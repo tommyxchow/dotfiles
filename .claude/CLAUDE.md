@@ -133,6 +133,7 @@ Each step below is a default sized to the task, not a checklist to run in full e
 ## Working preferences
 
 - For unfamiliar, version-sensitive, or uncertain usage, check the installed version against its matching official docs rather than relying on memory. Official docs outrank X, blogs, and forums, which show what people are running into, never what the API is.
+- **When a search tool is connected next to the built-in web search, search with the connected one first.** Dedicated search tools tend to find more, and they read pages the built-in fetch can't. The built-in search stays as the fallback when the connected tool fails or comes back empty, and as the second opinion on a pick that matters. Before trusting a price, a version, or a date from a fetched page, check when that copy was captured if the tool says, and fetch it again when it is old. With no extra search tool connected, nothing changes.
 - If a newer release already fixes the problem, prefer that bump over a workaround. A patch or minor bump that fixes something is fine; the ask-first list below covers the rest.
 - Default to the recommended approach, plus cheap follow-through that is already in scope. Don't start a second task, and don't add a README or docs page the task didn't ask for.
 - Don't add `.vscode/` settings or per-repo agent permissions to a product repo when the dotfiles already cover them.

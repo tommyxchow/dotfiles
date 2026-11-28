@@ -62,7 +62,7 @@ For a dev question inside a repo, read the installed version from the manifest o
 - **Flag what's missing**, not just what's wrong, because omissions are the most common miss.
 - **Past a handful of fetches and still not settled?** That is open-ended research, not a vet. Give the verdict with what's still missing and stop. Don't start a second topic. Each leaf has its own budget, and the coordinator doesn't add fetches after the leaves return.
 - **Fallback when web is blocked:** read the manifest, lockfile, and bundled docs directly, and say so. Vet never reads binaries, runs scripts against an install, or reverse-engineers anything, because that is a normal session's job. If neither the web nor the bundled docs work, say you couldn't check rather than asserting anything.
-- **An empty fetch is a miss, not something to work around.** Don't curl the page, open a browser, go through a third-party proxy, or scrape a dump with a script. Try at most one other verified official source for the same project, including its official GitHub repository. If that also fails to settle the claim, stop and say you couldn't verify it.
+- **An empty fetch is a miss, not something to work around.** Don't curl the page, open a browser, go through a third-party proxy, or scrape a dump with a script. The session's own search and fetch tools are not a workaround, whether built in or connected, so try the page once with the other one before calling it a miss. Try at most one other verified official source for the same project, including its official GitHub repository. If that also fails to settle the claim, stop and say you couldn't verify it.
 
 ## 4. Present the result
 
