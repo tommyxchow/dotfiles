@@ -153,6 +153,18 @@ never patches, and nothing that names work gets committed here.
   chat to see each model's default style; an audit that finds those gaps is
   looking at a decision, not drift.
 
+- **The chat file and `vet` set different bars for sources on purpose
+  (2026-11-28).** The chat file researches by default and reads several
+  independent sources, because chat is where I compare products and make
+  picks. `vet` still settles a fact with one good source, since one
+  version-matched official page is the right bar for a code fact and it
+  already takes a second source for a recommendation. Making two sources its
+  default was rejected. The search-tool line in both files names no tool, so
+  a machine can use whichever one it has. A personal search server is added
+  by hand on each machine and never by the installer or resync, since a work
+  machine may not allow it. The chat file dropped its emoji rule that day to
+  stay under the cap.
+
 - **The installer links first-party skills into `~/.claude/skills`.** Claude
   Code, Cursor, Grok Build, and OpenCode 2 all read that path. OpenCode 2
   reaches them through its `/skills` picker. No build through v2.2.5 reads an
