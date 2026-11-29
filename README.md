@@ -49,7 +49,7 @@ dotfiles checkout.
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked beside them (the Herdr desktop app's sidebar) |
-| `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, converted from the Ghostty versions) |
+| `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Cursor's rule file needs `alwaysApply: true` frontmatter that the shared file
@@ -287,5 +287,5 @@ components, that's a conflict and the plugin fails to load. Switch the entry to
 ## Credits
 
 - [emilkowalski/skills](https://github.com/emilkowalski/skills) - © Emil Kowalski, MIT. Referenced by `ek@chow`; not modified in this repo.
-- [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette, converted from the Ghostty versions in iTerm2-Color-Schemes.
+- [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette and started from the Ghostty versions in iTerm2-Color-Schemes. They differ from stock Flexoki: the light background and grays are near-neutral instead of cream, each bright color is the next shade away from the background (300 on dark, 700 on light), bright black is a readable gray, and bright white on light is the text color.
 - [mattpocock/skills](https://github.com/mattpocock/skills) - © 2026 Matt Pocock, MIT. Nothing here is a copy of his files. `grill-me` is written from scratch and keeps his design-tree and frontier framing. `tdd` is also from scratch, with its seam idea and its anti-patterns adapted from that repo's `tdd`, plus the red-before-green gates from [obra/superpowers](https://github.com/obra/superpowers) and the find-the-repo's-test-command rule from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills).
