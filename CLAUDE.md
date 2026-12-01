@@ -231,10 +231,10 @@ never patches, and nothing that names work gets committed here.
   otherwise load a second, stale copy of the skills.
 
 - **The `chow` marketplace resolves from GitHub's default branch, not this working
-  tree.** That matters for `ek@chow` and for machines that install `tc@chow`
+  tree.** That matters for machines that install `tc@chow`
   instead of running the installer. After changing `.claude-plugin/marketplace.json`
   or `plugins/tc/`: push, then `/plugin marketplace update chow`,
-  `/plugin update ek@chow`, `/reload-plugins`. Local edits to any skill under
+  `/reload-plugins`. Local edits to any skill under
   `plugins/tc/skills` are live through `~/.claude/skills` with no push.
 
 - **Catalog entries for plugins in other repos need `source: url` with an
@@ -242,14 +242,11 @@ never patches, and nothing that names work gets committed here.
   exception, where `source: github` is correct and must stay. The Plugins
   section of `README.md` says why.
 
-- **`ek@chow` is upstream-only.** Never vendor, copy, or edit its skill files here.
-  Refresh it with `/plugin update ek@chow`. It is on in `.claude/settings.json`
-  as a trial from 2026-11-14: left off, its skills never loaded and so never
-  helped, and on they cost about 2,100 tokens of descriptions per session.
-  After two weeks of UI work, check whether any of them fired (the skill
-  report in `docs/audit.md` section 2 lists each skill's uses), then keep it
-  on or uninstall it. Off but installed is the one
-  state not to go back to.
+- **Emil Kowalski's skills come from his own marketplace as `emil@emilkowalski`.**
+  Never vendor, copy, or edit them here, and don't wrap them in the `chow`
+  catalog again. They stay on even though this machine rarely does UI work,
+  because they are meant for the machines that do. Off but installed is the
+  state not to go back to, since the skills then never load.
 
 - **The `gh`, `hc`, and `herdr-app` skills live in `~/.claude/skills`, not in
   this repo.** `gh` comes from `gh skill install`, and the other two from their

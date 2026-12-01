@@ -146,14 +146,14 @@ them (see Maintenance below). Install each, then `/reload-plugins`. Skip
 linked:
 
 ```bash
-claude plugin install ek@chow --scope user
 claude plugin install typescript-lsp@claude-plugins-official --scope user
 claude plugin install frontend-design@claude-plugins-official --scope user
+claude plugin install emil@emilkowalski --scope user
 ```
 
-`ek@chow` is enabled in `settings.json`, so its design and animation skills
-are there in every session, for about 2,100 tokens of descriptions. It is on
-as a trial; `CLAUDE.md` says when to keep or uninstall it.
+`emil@emilkowalski` is enabled in `settings.json`, so Emil's design and
+animation skills are there in every session, for a couple thousand tokens of
+descriptions.
 
 Use the CLI over the interactive `/plugin` menu: the menu installs to
 **project** scope, which pins the plugin to one repo while user-scope
@@ -192,7 +192,7 @@ It reads user-global instructions from `~/.config/opencode/AGENTS.md` and
 project `AGENTS.md` walking up from the working directory; the installer links
 those to the shared `.claude/CLAUDE.md` and this repo's `CLAUDE.md`. Skills
 come from `~/.claude/skills`. OpenCode 2 does not load Claude marketplace
-plugins, so `ek` is Claude Code-only.
+plugins, so Emil's skills are Claude Code-only.
 
 ### Herdr
 
@@ -221,7 +221,8 @@ line counts show. When it refreshes and how to debug it are in
 
 ## Plugins
 
-Personal plugins ship from the `chow` marketplace in this same repo, declared in
+Personal plugins ship from the `chow` marketplace in this same repo. It and
+Emil Kowalski's `emilkowalski` marketplace are declared in
 `.claude/settings.json` under `extraKnownMarketplaces`. Official plugins come
 from `claude-plugins-official`, which needs no declaration.
 
@@ -229,36 +230,30 @@ from `claude-plugins-official`, which needs no declaration.
 |------|---------|
 | `.claude-plugin/marketplace.json` | Marketplace catalog (`chow`) |
 | `plugins/tc/` | Personal agent skills for planning, building, reviewing, and shipping |
-| `ek` (git url source) | [emilkowalski/skills](https://github.com/emilkowalski/skills), fetched at install time, not vendored here |
 
 ### `chow` (this repo)
 
 | Plugin | Source | Skills |
 |--------|--------|--------|
 | `tc@chow` | `./plugins/tc` | The same skill directories. Marketplace packaging for machines that never ran the installer. Not installed on claude.ai, where its snapshot goes stale. |
-| `ek@chow` | `emilkowalski/skills` (git url) | Whatever is in upstream `skills/` (not vendored here) |
 
-Plugin names are owner initials (`tc`, `ek`) because the name prefixes every
-skill at the call site: `/ek:improve-animations`.
+The plugin name is owner initials (`tc`) because the name prefixes every
+skill at the call site.
 
-`ek` uses a `url` plugin source with `strict: false` so Claude Code installs
-Emil's upstream `skills/` tree directly. Upstream has no `plugin.json`, so this
-catalog entry is the only place the name lives. Do not copy those files into
-this repo or install them via `skills.sh` / `npx skills`.
-
-**Do not "simplify" this to a `github` source.** `/plugin install` builds an SSH
+If this catalog ever lists a plugin from another repo, give it a `url` source
+with an `https://` URL, not a `github` source. `/plugin install` builds an SSH
 clone URL (`git@github.com:owner/repo.git`) for `source: github` and has no
 HTTPS fallback, so it dies with `Permission denied (publickey)` on any machine
 without a GitHub SSH key
 ([#47088](https://github.com/anthropics/claude-code/issues/47088), among several
-dupes). `source: url` with an explicit `https://` URL clones anonymously and
-needs no keys. `/plugin marketplace add` *does* have the HTTPS fallback, which
-is why the `chow` marketplace resolves fine either way.
+dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
+`extraKnownMarketplaces` entries use `source: github` fine.
 
-Caveat: `strict: false` means the marketplace entry is the *entire* definition.
-The upstream repo has no `plugin.json` today; if Emil adds one that declares
-components, that's a conflict and the plugin fails to load. Switch the entry to
-`strict: true` (or drop the field) if that happens.
+### `emilkowalski` ([emilkowalski/skills](https://github.com/emilkowalski/skills))
+
+| Plugin | Skills |
+|--------|--------|
+| `emil@emilkowalski` | Emil's design and animation skills, called as `/emil:animate` and so on. Packaged by Emil, nothing vendored here. Don't also install them through `skills.sh` / `npx skills`, which would load a second copy. |
 
 ### Official marketplace (`claude-plugins-official`)
 
@@ -276,16 +271,17 @@ components, that's a conflict and the plugin fails to load. Switch the entry to
   `claude plugin list` shows the truth.
 - `/plugin marketplace update` refreshes the catalog only;
   `/plugin update <plugin>@<marketplace>` is what updates an installed plugin.
-  To refresh Emil's upstream skills: `/plugin update ek@chow`.
+  To refresh Emil's skills: `/plugin update emil@emilkowalski`.
 - No plugin here pins a `version`, so each resolves to its source's latest
   commit SHA. Pushing is what publishes; no version bump needed.
-- `autoUpdate: true` is set on `chow` only, so `ek@chow` refreshes after a push
-  (random delay up to 10 min), then Claude Code prompts for `/reload-plugins`.
+- `autoUpdate: true` is set on both marketplaces, so `tc@chow` and
+  `emil@emilkowalski` refresh after a push to their repo (random delay up to
+  10 min), then Claude Code prompts for `/reload-plugins`.
   First-party skills on this machine do not wait on that: they are installer
   links.
 
 ## Credits
 
-- [emilkowalski/skills](https://github.com/emilkowalski/skills) - © Emil Kowalski, MIT. Referenced by `ek@chow`; not modified in this repo.
+- [emilkowalski/skills](https://github.com/emilkowalski/skills) - © Emil Kowalski, MIT. Installed as `emil@emilkowalski`; not modified in this repo.
 - [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette and started from the Ghostty versions in iTerm2-Color-Schemes. They differ from stock Flexoki: the light background and grays are near-neutral instead of cream, each bright color is the next shade away from the background (300 on dark, 700 on light), bright black is a readable gray, and bright white on light is the text color.
 - [mattpocock/skills](https://github.com/mattpocock/skills) - © 2026 Matt Pocock, MIT. Nothing here is a copy of his files. `grill-me` is written from scratch and keeps his design-tree and frontier framing. `tdd` is also from scratch, with its seam idea and its anti-patterns adapted from that repo's `tdd`, plus the red-before-green gates from [obra/superpowers](https://github.com/obra/superpowers) and the find-the-repo's-test-command rule from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills).

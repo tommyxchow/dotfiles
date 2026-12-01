@@ -9,18 +9,6 @@
       "name": "tc",
       "source": "./plugins/tc",
       "description": "Personal agent skills for planning, building, reviewing, and shipping"
-    },
-    {
-      "name": "ek",
-      "source": {
-        "source": "url",
-        "url": "https://github.com/emilkowalski/skills.git"
-      },
-      "strict": false,
-      "description": "Emil Kowalski design-engineering skills from emilkowalski/skills (animation, motion, design systems)",
-      "skills": ["./skills/"],
-      "category": "design",
-      "tags": ["design", "animation", "motion", "design-engineering"]
     }
   ]
 }

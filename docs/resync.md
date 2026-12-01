@@ -8,7 +8,7 @@ here. This is not a docs rewrite or a plugin redesign, and it never runs the
 Harnesses: **Claude Code** and **OpenCode 2** are the daily CLIs, **Grok Build**
 is occasional, and **Cursor** is the desktop editor, which never runs inside
 the Herdr desktop app. The installer is enough for instructions and first-party skills on all of
-those. Marketplace plugins (`ek`, `frontend-design`, `typescript-lsp`) need the
+those. Marketplace plugins (`emil`, `frontend-design`, `typescript-lsp`) need the
 `claude` CLI; skip that section if it is not installed.
 
 The installer is the mechanical source of truth (`install.sh`). Do not
@@ -84,7 +84,8 @@ Then update the ones that do not come from this working tree:
 
 ```bash
 claude plugin marketplace update chow
-claude plugin update ek@chow
+claude plugin marketplace update emilkowalski
+claude plugin update emil@emilkowalski
 ```
 
 Skip `tc@chow`. First-party skills are installer links into `~/.claude/skills`.
@@ -181,7 +182,7 @@ Delete only what is clearly leftover from an older layout:
   binary itself is the user's to uninstall, so report it rather than removing it
 
 Do not delete skills in `~/.claude/skills` that are not from this repo. Do not
-delete the `ek@chow` cache while that plugin is installed.
+delete the `emil@emilkowalski` cache while that plugin is installed.
 
 ## Stale worktrees and branches
 
@@ -317,7 +318,7 @@ folders and `herdr-app status` with no errors confirm they load. Switching to
 
 Nothing here is vendored. Every skill in `plugins/tc/skills` is written in this
 repo, so there is no upstream file to diff; credits for borrowed ideas live in
-`README.md`. Never copy Emil's files in, since `ek@chow` is a marketplace plugin
+`README.md`. Never copy Emil's files in, since `emil@emilkowalski` is a marketplace plugin
 and its update already ran, and do not install `mattpocock-skills` from the
 marketplace, whose `grill-me` would collide with ours.
 
