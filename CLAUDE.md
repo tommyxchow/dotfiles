@@ -255,7 +255,11 @@ never patches, and nothing that names work gets committed here.
   Never vendor, copy, or edit them here, and don't wrap them in the `chow`
   catalog again. They stay on even though this machine rarely does UI work,
   because they are meant for the machines that do. Off but installed is the
-  state not to go back to, since the skills then never load.
+  state not to go back to, since the skills then never load. OpenCode 2
+  doesn't read Claude Code's plugins, so each machine's own
+  `~/.config/opencode/opencode.jsonc` lists the marketplace copy Claude Code
+  keeps, `"skills": ["~/.claude/plugins/marketplaces/emilkowalski/skills"]`.
+  That file isn't in this repo, so the line is added by hand per machine.
 
 - **The `gh`, `hc`, and `herdr-app` skills live in `~/.claude/skills`, not in
   this repo.** `gh` comes from `gh skill install`, and the other two from their
