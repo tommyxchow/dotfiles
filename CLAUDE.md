@@ -122,6 +122,26 @@ never patches, and nothing that names work gets committed here.
   and decide whether that default belongs in the repo. Discarding it with
   `git checkout` also undoes the live setting, since the two are one file.
 
+- **Show wording first, then commit on `main`.** An edit here goes live when
+  it is saved, and that is still no reason for a branch, worktree, or PR. When
+  wording needs my review first, paste it in the reply and wait for my pick.
+
+- **Keep the Herdr desktop app near its defaults.** Don't add config or a mod
+  for something I can toggle in the UI. Propose one only when it shows
+  information I can't get otherwise, like CI in the sidebar badge.
+
+- **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
+  the Flutter debugger, so formatters, linters, debug settings, and themes
+  stay. Suggest a drop only for deprecated extensions, secondary AI tools, and
+  stacks confirmed dead.
+
+- **Theme taste.** Light backgrounds stay near-neutral white, dark ones
+  near-black, and every ANSI slot has to be readable against its background.
+  Tune the scheme I'm on before proposing another.
+
+- **Settings key order.** Keep `.claude/settings.json` in the order Claude
+  Code itself writes, and put a new key where it would.
+
 - **Don't `git switch` the linked checkout under a running session.** A branch
   swap there rewrites the live config and skill files. Offer a worktree the
   global way instead.
