@@ -127,16 +127,21 @@ something wants attention, so it's findable without reading the line.
 
 ## Herdr labels
 
-In the Herdr desktop app the script also writes three labels on its terminal
+In the Herdr desktop app the script also writes four labels on its terminal
 with `hc label`: `model`, the live model's name, so it follows `/model`;
 `effort`; and the context as `30% 120K/400K`, the same text as the statusline,
-under `ctx` or `ctxhigh`, clearing the one that doesn't apply.
+under `ctx` or `ctxhigh`, clearing the one that doesn't apply. The fourth,
+`usage`, carries the rate-limit segment without its colors, like
+`5h 82% 1h48m · 7d 40%`, so hq can ask before starting a worker on a nearly
+spent window. The sidebar doesn't show it. It is empty on API pricing, which
+sends no rate limits, and hq skips the check then.
 The model never sees its own statusline, so this is how an `hq` session reads
 a worker's context and effort, with `hc get <terminal> --json`. The sidebar's
 agents list shows the context next to each agent, and the model and effort on
 a row with nothing else to say. Labels have no TTL and end
 with the terminal. For OpenCode 2, which has no statusline hook, the
-`opencode/tc-context` plugin writes the same labels after each turn.
+`opencode/tc-context` plugin writes the same labels after each turn, except
+`usage`, since OpenCode has no rate-limit data to publish.
 
 Context goes out under one of two names. It is `ctxhigh` once a session passes
 80% of an auto-compact limit below its window, which with `auto` at 400K is

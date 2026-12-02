@@ -331,33 +331,41 @@ if [ -n "$used_raw" ] && [ "$used_raw" -gt 0 ] && [ -n "$limit_raw" ] && [ "$lim
   fi
 fi
 
-# In the Herdr desktop app, publish the agent's model, effort, and context as
-# labels on its terminal, so the agents list shows them and hq reads them with
-# `hc get`. The model is the live one, so it follows `/model`.
-# The model itself never sees this line. Context goes out as `ctxhigh` instead
-# of `ctx` once it reaches the orange point above, so the threshold lives here
-# rather than in the mod. Labels have no TTL; they end with the terminal, and
-# `key=` clears one. It runs in the background because the statusline must
-# never wait on hc.
-if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
-  [ "$model" = "--" ] && label_model="" || label_model="$model"
-  labels=("model=${label_model}" "effort=${effort}" "ctx=" "ctxhigh=")
-  if [ -n "$pct" ]; then
-    if [ "$pct" -ge "$ctx_orange" ]; then
-      labels=("model=${label_model}" "effort=${effort}" "ctxhigh=${pct}% ${ctxtext}" "ctx=")
-    else
-      labels=("model=${label_model}" "effort=${effort}" "ctx=${pct}% ${ctxtext}" "ctxhigh=")
-    fi
-  fi
-  hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &
-fi
-
 # Segment 4: rate-limit usage, 5h · 7d (dot only between two present windows)
 usage=""
 for w in "$(win_seg 5h "$five_used" "$five_over" "$five_in")" "$(win_seg 7d "$seven_used" "$seven_over" "$seven_in")"; do
   [ -n "$w" ] || continue
   if [ -n "$usage" ]; then usage="${usage} ${dot} ${w}"; else usage="$w"; fi
 done
+
+# In the Herdr desktop app, publish the agent's model, effort, context, and the
+# account's usage as labels on its terminal, so the agents list shows the
+# first three and hq reads all four with `hc get`. The model is the live one,
+# so it follows `/model`.
+# The model itself never sees this line. Context goes out as `ctxhigh` instead
+# of `ctx` once it reaches the orange point above, so the threshold lives here
+# rather than in the mod. Usage is segment 4 without its colors, like
+# "5h 82% 1h48m · 7d 40%", so hq can warn before starting a worker on a nearly
+# spent window. It is empty on API pricing, which sends no rate limits. Labels
+# have no TTL; they end with the terminal, and `key=` clears one. It runs in
+# the background because the statusline must never wait on hc.
+if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
+  [ "$model" = "--" ] && label_model="" || label_model="$model"
+  # Quoted, so the escape codes' "[" matches literally instead of as a glob.
+  usage_plain="${usage//"$muted"/}"
+  usage_plain="${usage_plain//"$reset"/}"
+  usage_plain="${usage_plain//"$orange"/}"
+  usage_plain="${usage_plain//"$red"/}"
+  labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctx=" "ctxhigh=")
+  if [ -n "$pct" ]; then
+    if [ "$pct" -ge "$ctx_orange" ]; then
+      labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctxhigh=${pct}% ${ctxtext}" "ctx=")
+    else
+      labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctx=${pct}% ${ctxtext}" "ctxhigh=")
+    fi
+  fi
+  hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &
+fi
 
 # Segment 5: estimated session cost, client-side and reset by /clear. Shown
 # only when tokens are actually being billed: a spent window means usage is
