@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -128,4 +128,20 @@ test("a failed send says why in plain words", () => {
   assert.equal(sendFailure({ code: 9, stdout: '{"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}', stderr: "" }), "it's waiting on a prompt. Answer it there, then send again");
   assert.equal(sendFailure({ code: 3, stdout: '{"error":{"kind":"gone","message":"no terminal t9"}}', stderr: "" }), "no terminal t9");
   assert.equal(sendFailure({ code: 1, stdout: "", stderr: "boom\n" }), "boom");
+});
+
+test("saved options read back, and anything unreadable falls back to the defaults", () => {
+  const defaults = { compare: "branch", hideWhitespace: false, wholeFile: false };
+  assert.deepEqual(readOptions(null), defaults);
+  assert.deepEqual(readOptions("{not json"), defaults);
+  assert.deepEqual(readOptions("7"), defaults);
+  assert.deepEqual(readOptions('{"compare":"yesterday","hideWhitespace":"yes"}'), defaults);
+  assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":true,"wholeFile":true}'), { compare: "last", hideWhitespace: true, wholeFile: true });
+});
+
+test("the file list's diffs take only the whitespace flag; a file's diff also takes the context flag", () => {
+  const both = { compare: "branch", hideWhitespace: true, wholeFile: true };
+  assert.deepEqual(diffFlags(both), ["-w"]);
+  assert.deepEqual(diffFlags(both, { file: true }), ["-w", "-U1000000"]);
+  assert.deepEqual(diffFlags({ compare: "branch", hideWhitespace: false, wholeFile: false }, { file: true }), []);
 });

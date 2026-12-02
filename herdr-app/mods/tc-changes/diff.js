@@ -233,3 +233,31 @@ export function sendFailure(result) {
   } catch {}
   return (result.stderr || result.stdout).trim() || `hc send exited with ${result.code}`;
 }
+
+// The view options: what the diff compares against, whether whitespace-only
+// changes are hidden, and whether a diff shows the whole file around its changes.
+export const COMPARE = ["branch", "uncommitted", "last"];
+
+// Saved options, read back; anything missing or unknown falls back to the default.
+export function readOptions(text) {
+  let saved = null;
+  try { saved = JSON.parse(text ?? "null"); } catch {}
+  if (typeof saved !== "object" || saved === null) saved = {};
+  return {
+    compare: COMPARE.includes(saved.compare) ? saved.compare : "branch",
+    hideWhitespace: saved.hideWhitespace === true,
+    wholeFile: saved.wholeFile === true,
+  };
+}
+
+// Enough context lines that a diff carries the whole file in one hunk.
+const WHOLE_FILE_CONTEXT = 1000000;
+
+// The flags a git diff takes for these options: the file list's diffs get only
+// the whitespace flag, and a file's own diff also gets the context flag.
+export function diffFlags(options, { file = false } = {}) {
+  const flags = [];
+  if (options.hideWhitespace) flags.push("-w");
+  if (file && options.wholeFile) flags.push(`-U${WHOLE_FILE_CONTEXT}`);
+  return flags;
+}

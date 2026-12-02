@@ -24,15 +24,20 @@
 //   comments are listed per repo folder, kept in localStorage, open their line
 //   when clicked, and go as one `hc send` message to the shown session's agent
 //   (the pinned one, or the focused pane's agent when following focus).
+// - View options, kept in localStorage: compare against the branch base (the
+//   default), uncommitted changes (HEAD) or the last commit (HEAD~1); hide
+//   whitespace changes (`git diff -w`); show the whole file around the changes.
+//   The whitespace and whole-file icons are Lucide's (ISC), like Herdr's own.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
-//   prev-session, next-file, prev-file, send.
+//   prev-session, next-file, prev-file, send, compare-branch,
+//   compare-uncommitted, compare-last, toggle-whitespace, toggle-whole-file.
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure } from "./diff.js";
+import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -118,6 +123,20 @@ async function branchBase(git) {
   return { sha, ref, ahead: Number(count.stdout.trim()) || 0 };
 }
 
+// Git's empty tree, for the last-commit view of a repo's first commit (SHA-1 repos).
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+// What the diff runs against, by the Compare option.
+async function compareBase(git, compare) {
+  if (compare === "branch") return branchBase(git);
+  if (compare === "uncommitted") return { sha: "HEAD" };
+  const parent = await git(["rev-parse", "--verify", "--quiet", "HEAD~1^{commit}"]);
+  return { sha: parent.code === 0 ? "HEAD~1" : EMPTY_TREE };
+}
+
+const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
+const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
+
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
 export default class Changes extends View {
@@ -125,6 +144,7 @@ export default class Changes extends View {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
     this.roots = new Map(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.options = readOptions(localStorage.getItem("options"));
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
@@ -157,6 +177,9 @@ export default class Changes extends View {
         else if (command === "next-file") this.stepFile(1, cx);
         else if (command === "prev-file") this.stepFile(-1, cx);
         else if (command === "send") this.send(cx);
+        else if (command.startsWith("compare-") && command.slice(8) in COMPARE_LABELS) this.setOption("compare", command.slice(8), cx);
+        else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
+        else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
         cx.notify();
       }
     });
@@ -381,6 +404,16 @@ export default class Changes extends View {
     this.pick(this.open, cx, true);
   }
 
+  // Forced, so it runs while the window is in the background too. A load already
+  // out under the old options throws its result away and starts this one when it ends.
+  setOption(name, value, cx) {
+    if (this.options[name] === value) return;
+    this.options = { ...this.options, [name]: value };
+    localStorage.setItem("options", JSON.stringify(this.options));
+    this.refresh(cx, true);
+    cx.notify();
+  }
+
   refreshIfDue(cx) {
     const active = window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
@@ -448,6 +481,8 @@ export default class Changes extends View {
     context.catchUp = false;
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
+    const options = this.options;
+    let stale = false;
     cx.spawn(async (cx) => {
       try {
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
@@ -472,11 +507,12 @@ export default class Changes extends View {
           return xy.includes("U") || xy === "AA" || xy === "DD";
         }).map(entry => entry.slice(3)));
         const hasHead = (await git(["rev-parse", "--verify", "HEAD"])).code === 0;
-        const base = hasHead ? await branchBase(git) : null;
+        const base = hasHead ? await compareBase(git, options.compare) : null;
+        const flags = diffFlags(options);
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
         const tracked = [];
         if (base) {
-          const names = await git(["diff", base.sha, "--name-status", "-z", "--no-renames"]);
+          const names = await git(["diff", base.sha, "--name-status", "-z", "--no-renames", ...flags]);
           if (names.code !== 0) throw new Error(names.stderr);
           const parts = names.stdout.split("\0");
           for (let i = 0; i + 1 < parts.length && parts[i]; i += 2) tracked.push({ letter: parts[i][0], path: parts[i + 1] });
@@ -484,7 +520,7 @@ export default class Changes extends View {
           for (const entry of entries) if (!entry.startsWith("??")) tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
         }
         const stats = {};
-        const results = !tracked.length ? [] : base ? [await git(["diff", base.sha, "--numstat", "-z", "--no-renames"])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames"]), await git(["diff", "--numstat", "-z", "--no-renames"])];
+        const results = !tracked.length ? [] : base ? [await git(["diff", base.sha, "--numstat", "-z", "--no-renames", ...flags])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]), await git(["diff", "--numstat", "-z", "--no-renames", ...flags])];
         for (const result of results) {
           if (result.code !== 0) throw new Error(result.stderr);
           for (const entry of result.stdout.split("\0")) {
@@ -500,6 +536,7 @@ export default class Changes extends View {
         ].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
         if (!this.current(context)) return;
+        if (this.options !== options) { stale = true; return; }
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.hidden = null; this.setLines([]); }
         // The first file's diff shows until you pick another.
@@ -511,13 +548,14 @@ export default class Changes extends View {
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) this.loading = false;
+        if (stale && this.current(context)) this.refresh(cx, true);
         cx.notify();
       }
     });
   }
 
   async load(path, context) {
-    const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
+    const file = this.files.find((f) => f.path === path), root = this.root, on = this.on, options = this.options;
     if (!file) return;
     const shown = this.revealed.has(path);
     // Known-heavy diffs wait for "Show diff" before any git work.
@@ -541,12 +579,12 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...text.replace(/\n$/, "").split("\n").slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on, timeout: 120000 });
+      const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on, timeout: 120000 });
       if (r.code !== 0) throw new Error(r.stderr);
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
     }
-    if (this.current(context) && this.open === path) {
+    if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
       this.setLines(lines.slice(0, LIMITS.maxRows).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line), syntaxFor(path));
@@ -603,6 +641,13 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  // On a branch with nothing ahead, the branch view is the uncommitted view, so it says that.
+  emptyText(branchDiff) {
+    const compare = this.options.compare;
+    const text = !this.hasHead ? "No changes yet" : compare === "branch" && !branchDiff ? EMPTY_TEXT.uncommitted : EMPTY_TEXT[compare];
+    return this.options.hideWhitespace ? `${text} (whitespace hidden)` : text;
+  }
+
   gutter(size) { return Math.ceil(this.gutterChars * charWidth(size)) + 2; }
 
   // Files' syntax palette, so a diff reads like the file preview beside it.
@@ -657,6 +702,22 @@ export default class Changes extends View {
       .when(count > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.accent).child(String(count))));
   }
 
+  // An icon that stays highlighted while its option is on.
+  toggleButton(id, icon, on, tip, t, onClick) {
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
+      .bg(on ? t.selected : t.background).hover((s) => s.bg(t.hover)).tooltip(tip).on_click((_e, cx) => onClick(cx))
+      .child(svg(icon).size(14).text_color(on ? t.foreground : t.muted));
+  }
+
+  optionsRow(t) {
+    const o = this.options;
+    return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
+      .children(Object.entries(COMPARE_LABELS).map(([value, label]) => this.sessionChip(`compare-${value}`, label, o.compare === value, null, 0, t, (cx) => this.setOption("compare", value, cx))))
+      .child(div().flex_1())
+      .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
+      .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)));
+  }
+
   // A small square text button, like the panel header's controls.
   iconButton(id, label, enabled, t, onClick) {
     return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_size(13)
@@ -693,7 +754,7 @@ export default class Changes extends View {
     const selRows = this.selectedRows();
     const canAdd = Boolean(selRows.length && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending);
-    const branchDiff = this.base?.ahead > 0;
+    const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     const canCommit = !this.pinned && !WORKTREE.test(this.root ?? "");
     const listHeight = Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX);
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
@@ -713,6 +774,7 @@ export default class Changes extends View {
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.sessionChip("session-follow", "Follow focus", !this.pinned, null, 0, t, (cx) => this.pin(null, cx)))
         .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))))
+      .when(Boolean(this.root && this.hasHead), (e) => e.child(this.optionsRow(t)))
       .when(this.files.length > FILTER_AFTER, (e) => e.child(div().flex_none().px(6).pt(6)
         .child(div().id("file-filter").h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.filterInput).h_full().w_full().text_size(12).text_color(t.foreground)))))
@@ -722,7 +784,7 @@ export default class Changes extends View {
           .child(div().absolute().inset_0().child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
             .on_item_click((path, cx) => this.pick(path, cx))))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? (branchDiff ? "No changes on this branch" : "No uncommitted changes") : "No folder")))))
+        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
