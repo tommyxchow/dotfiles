@@ -255,7 +255,12 @@ never patches, and nothing that names work gets committed here.
   frontmatter, so resync adds it. Do not vendor any of them into
   `plugins/tc/skills`, and do not also install them for cursor, opencode, or grok.
 
-- **Two hooks in `.claude/settings.json` are ours and stay.** The
+- **Three hooks in `.claude/settings.json` are ours and stay.** The
+  `PreToolUse` entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
+  PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
+  is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
+  rule in words for OpenCode, which runs no such hook. Its test is
+  `bash .claude/hooks/pnpm-guard.test.sh`. The
   `SessionStart` entry prints one line saying the session is in the Herdr
   desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
   fires (see the rejected list below). The `Stop` entry saves each named

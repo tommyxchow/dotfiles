@@ -138,6 +138,16 @@ for agent in "$DOTFILES"/.claude/agents/*.md; do
   link ".claude/agents/$name" "$HOME/.claude/agents/$name"
 done
 
+# Claude Code hook scripts that .claude/settings.json runs. Linked one file at
+# a time, so hooks made on this machine can sit in the same folder, and tests
+# stay in the repo.
+for hook in "$DOTFILES"/.claude/hooks/*.sh; do
+  [ -f "$hook" ] || continue
+  name="$(basename "$hook")"
+  case "$name" in *.test.sh) continue ;; esac
+  link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
+done
+
 # The Herdr desktop app's sidebar mods. Copied, not linked, because the app
 # reloads a mod only when a file in its own folder changes; badge.mjs is
 # linked, since node reads it fresh each run.

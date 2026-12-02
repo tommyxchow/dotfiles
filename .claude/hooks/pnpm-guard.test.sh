@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Tests for pnpm-guard.sh. Run: bash .claude/hooks/pnpm-guard.test.sh
+# Each case feeds the guard the JSON Claude Code sends a PreToolUse hook and
+# checks its exit code: 2 blocks the command, 0 lets it run.
+guard="$(cd "$(dirname "$0")" && pwd)/pnpm-guard.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+mkdir -p "$tmp/pnpm-app/src" "$tmp/npm-app" "$tmp/pnpm-app/vendored-npm" "$tmp/bare"
+touch "$tmp/pnpm-app/pnpm-lock.yaml" "$tmp/npm-app/package-lock.json" \
+  "$tmp/pnpm-app/vendored-npm/package-lock.json"
+
+# expect <exit code> <folder> <command> <what the case shows>
+expect() {
+  local want="$1" dir="$2" command="$3" name="$4" got
+  jq -n --arg cwd "$dir" --arg command "$command" \
+    '{tool_name: "Bash", cwd: $cwd, tool_input: {command: $command}}' |
+    bash "$guard" 2>/dev/null
+  got=$?
+  if [ "$got" != "$want" ]; then
+    echo "FAIL  $name: \`$command\` exited $got, expected $want"
+    failed=1
+  fi
+}
+
+expect 2 "$tmp/pnpm-app"     'npm install left-pad'           "npm is blocked in a pnpm project"
+expect 2 "$tmp/pnpm-app/src" 'npx prettier --check .'         "npx is blocked from a subfolder of a pnpm project"
+expect 2 "$tmp/pnpm-app"     'yarn add left-pad'              "yarn is blocked in a pnpm project"
+expect 2 "$tmp/pnpm-app"     'git pull && npm ci'             "npm after another command is blocked"
+expect 2 "$tmp/pnpm-app"     'CI=1 npm test'                  "npm behind an env assignment is blocked"
+expect 0 "$tmp/pnpm-app"     'npm view left-pad version'      "npm view is allowed in a pnpm project"
+expect 0 "$tmp/pnpm-app"     'pnpm install && pnpm dlx tsx x' "pnpm itself runs"
+expect 0 "$tmp/pnpm-app"     'git commit -m "swap npm install for pnpm"' "npm inside a quoted message is not a command"
+expect 0 "$tmp/pnpm-app"     'grep -r npm docs'               "npm as an argument is not a command"
+expect 0 "$tmp/npm-app"      'npm install'                    "npm runs in an npm project"
+expect 0 "$tmp/pnpm-app/vendored-npm" 'npm install'           "the nearest lockfile decides"
+expect 0 "$tmp/bare"         'npx create-next-app'            "a folder with no lockfile is left alone"
+
+expect 2 "$tmp/pnpm-app"     'if true; then npm install; fi'  "npm after a shell keyword is blocked"
+expect 2 "$tmp/bare"         "cd $tmp/pnpm-app && npm install" "a leading cd into a pnpm project is blocked"
+expect 0 "$tmp/pnpm-app"     "cd $tmp/npm-app && npm ci"      "a leading cd into an npm project runs"
+expect 0 "$tmp/pnpm-app"     'npm-check-updates -u'           "a tool whose name starts with npm runs"
+expect 0 "$tmp/pnpm-app"     'npm_config_registry=https://r.example pnpm install' "an npm_ variable in front of pnpm runs"
+expect 0 "$tmp/pnpm-app"     'rm -f package-lock.json \
+  yarn.lock'                                                  "an argument on a continued line is not a command"
+expect 0 "$tmp/pnpm-app"     'cat > NOTES.md <<EOF
+npm install -g pnpm
+a 27" monitor
+EOF'                                                          "a heredoc body is not a command"
+
+printf 'not json, but it says npm install' | bash "$guard" 2>/dev/null
+if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
+jq -n '{tool_input: {command: "npm install"}}' | bash "$guard" 2>/dev/null
+if [ $? != 0 ]; then echo "FAIL  input with no folder is let through"; failed=1; fi
+
+blocked_message=$(jq -n --arg cwd "$tmp/pnpm-app" '{cwd: $cwd, tool_input: {command: "npm install"}}' |
+  bash "$guard" 2>&1 >/dev/null)
+case "$blocked_message" in
+  *pnpm*) ;;
+  *) echo "FAIL  a blocked command says to use pnpm, got: $blocked_message"; failed=1 ;;
+esac
+
+[ "$failed" = 0 ] && echo "pnpm-guard: all cases pass"
+exit "$failed"
