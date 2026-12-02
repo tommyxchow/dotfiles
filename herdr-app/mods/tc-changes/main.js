@@ -47,7 +47,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -198,7 +198,7 @@ export default class Changes extends View {
         else if (command === "find") this.openFind();
         else if (command.startsWith("find=")) this.openFind(command.slice(5));
         else if (command === "send") this.send(cx);
-        else if (command.startsWith("compare-") && command.slice(8) in COMPARE_LABELS) this.setOption("compare", command.slice(8), cx);
+        else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
         else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
         cx.notify();
@@ -419,11 +419,16 @@ export default class Changes extends View {
     this.fileScroll.scroll_to_item(next);
   }
 
+  // The first and last diff rows on screen, from a scroll offset (the current one by default).
+  visibleRows(top = this.diffScroll.offset().y) {
+    const row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
+    return [Math.floor(top / row), Math.floor((top + height - 1) / row)];
+  }
+
   // From the change last jumped to while it's on screen, else from the top row shown.
   stepChange(by) {
     if (!this.changes?.length) return;
-    const row = rowHeight(settings().font_size), top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height;
-    const first = Math.floor(top / row), last = Math.floor((top + height - 1) / row);
+    const [first, last] = this.visibleRows();
     const anchor = this.changeAt >= first && this.changeAt <= last ? this.changeAt : first;
     this.changeAt = stepChange(this.changes, anchor, by);
     this.diffScroll.scroll_to_item(this.changeAt, "center");
@@ -440,14 +445,19 @@ export default class Changes extends View {
     cx.notify();
   }
 
-  // A new query starts at the first match from the top row shown, like an editor's find.
   setQuery(text) {
     this.query = text;
     this.findMatchesNow();
+    this.findFrom(this.visibleRows());
+  }
+
+  // Starts at the first match from the top row shown, like an editor's find, and
+  // scrolls to it only when it's off screen, so a reload doesn't jump the view.
+  findFrom([top, bottom]) {
     if (!this.matches.length) return;
-    const first = Math.floor(this.diffScroll.offset().y / rowHeight(settings().font_size));
-    this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= first));
-    this.diffScroll.scroll_to_item(this.matches[this.findAt].row, "center");
+    this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= top));
+    const row = this.matches[this.findAt].row;
+    if (row < top || row > bottom) this.diffScroll.scroll_to_item(row, "center");
   }
 
   findMatchesNow() {
@@ -589,7 +599,6 @@ export default class Changes extends View {
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
     const options = this.options;
-    let stale = false;
     cx.spawn(async (cx) => {
       try {
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
@@ -644,10 +653,12 @@ export default class Changes extends View {
           if (r.code === 0) r.stdout.trim().split("\n").forEach((sha, k) => { hashes[chunk[k]] = sha; });
         }
         if (!this.current(context)) return;
-        if (this.options !== options) { stale = true; return; }
-        const kept = applyViewed(files, stored, hashes);
-        // With the list cut off at the cap, a missing file may only be past it, so nothing is dropped.
-        if (all.length <= LIMITS.maxFiles) this.setViewedStore(kept, root, on);
+        if (this.options !== options) return;
+        // Read again: a Viewed click during the hashing above wrote a newer copy.
+        const kept = applyViewed(files, this.viewedStore(root, on), hashes);
+        // Marks for unlisted files are dropped only from a full list: one past the
+        // cap, or one that -w left out for having only whitespace changes, isn't gone.
+        if (all.length <= LIMITS.maxFiles && !options.hideWhitespace) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.hidden = null; this.setLines([]); }
         // The first file's diff shows until you pick another.
@@ -659,7 +670,8 @@ export default class Changes extends View {
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) this.loading = false;
-        if (stale && this.current(context)) this.refresh(cx, true);
+        // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
+        if (this.options !== options && this.current(context)) this.refresh(cx, true);
         cx.notify();
       }
     });
@@ -710,7 +722,12 @@ export default class Changes extends View {
     if (changed) { this.sel = null; this.changeAt = undefined; }
     this.rows = diffRows(lines);
     this.changes = changeStarts(this.rows);
-    if (this.query) { if (changed) this.findAt = 0; this.findMatchesNow(); }
+    if (this.query) {
+      this.findMatchesNow();
+      // A newly opened file starts at its top; scroll_to_item(0) from pick() hasn't run yet.
+      if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined));
+    }
+    if (lines.length) this.newFile = false;
     this.linesText = text;
     // Tokens once per load; the frame only draws the visible rows' pieces.
     if (family && this.rows.length <= TOKEN_ROWS) {
@@ -727,7 +744,7 @@ export default class Changes extends View {
 
   pick(path, cx, keepOpen = false) {
     this.open = this.open === path && !keepOpen ? null : path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
-    this.closed = !this.open;
+    this.closed = !this.open; this.newFile = true;
     this.diffScroll.scroll_to_item(0);
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {

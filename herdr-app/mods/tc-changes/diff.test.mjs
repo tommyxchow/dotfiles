@@ -234,3 +234,15 @@ test("the file filter also matches a renamed file's old path", () => {
   const files = [{ path: "src/moved.ts", oldPath: "lib/keep.ts" }, { path: "src/other.ts" }];
   assert.deepEqual(filterFiles(files, "keep").map(f => f.path), ["src/moved.ts"]);
 });
+
+test("find offsets stay on the original text when lowercasing would shift them", () => {
+  const rows = diffRows(["@@ -1 +1 @@", "+İstanbul stan"]);
+  const hits = findMatches(rows, "stan").map(m => rows[m.row].text.slice(m.from, m.to));
+  assert.deepEqual(hits, ["stan", "stan"]);
+});
+
+test("find treats the query as plain text, not a pattern", () => {
+  const rows = diffRows(["@@ -1 +1 @@", "+a.b axb (c)"]);
+  assert.deepEqual(findMatches(rows, "a.b").map(m => m.from), [0]);
+  assert.deepEqual(findMatches(rows, "(c)").map(m => m.from), [8]);
+});

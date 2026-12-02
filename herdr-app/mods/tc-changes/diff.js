@@ -179,15 +179,18 @@ export function segments(tokens, change, marks = []) {
 }
 
 // Every occurrence of `query` in the numbered rows, case ignored, as
-// { row, from, to } in reading order, stopping at `limit`.
+// { row, from, to } in reading order, stopping at `limit`. A case-insensitive
+// pattern keeps offsets in the original text, where lowercasing would not
+// ("İ" lowercases to two characters).
 export function findMatches(rows, query, limit = 10000) {
-  const needle = query.toLowerCase(), matches = [];
-  if (!needle) return matches;
+  const matches = [];
+  if (!query) return matches;
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
   for (let row = 0; row < rows.length && matches.length < limit; row++) {
     if (rows[row].number === undefined) continue;
-    const text = rows[row].text.toLowerCase();
-    for (let at = text.indexOf(needle); at >= 0 && matches.length < limit; at = text.indexOf(needle, at + needle.length)) {
-      matches.push({ row, from: at, to: at + needle.length });
+    for (const hit of rows[row].text.matchAll(pattern)) {
+      matches.push({ row, from: hit.index, to: hit.index + hit[0].length });
+      if (matches.length >= limit) break;
     }
   }
   return matches;
