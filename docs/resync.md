@@ -64,7 +64,8 @@ read what each update changes before keeping it.
 
 - `gh skill` skills: `gh skill update --dry-run` lists what changed. For each
   one, copy `~/.claude/skills/<name>` to a temp folder, run
-  `gh skill update <name>`, then `git diff --no-index <copy> ~/.claude/skills/<name>`.
+  `gh skill update <name> --all` (without `--all` it only asks, and a session
+  can't answer), then `git diff --no-index <copy> ~/.claude/skills/<name>`.
 - Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
   run `claude plugin marketplace update emilkowalski`, and read
   `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
@@ -252,8 +253,8 @@ gh skill install GoogleChrome/modern-web-guidance skills/modern-web-guidance --a
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 ```
 
-Update all four through the check in Outside updates, never with a bare
-`gh skill update --all`. When `modern-web-guidance` changes, also check that
+Update all four through the check in Outside updates, one name at a time,
+never with a bare `gh skill update --all`. When `modern-web-guidance` changes, also check that
 `DISABLE_TELEMETRY` is still the only switch its tool reads.
 
 The desktop app bundles its two: `hc --skill` for herdr-core and
