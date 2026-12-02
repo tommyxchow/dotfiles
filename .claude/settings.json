@@ -3,7 +3,8 @@
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "DISABLE_TELEMETRY": "1"
   },
   "permissions": {
     "defaultMode": "auto"

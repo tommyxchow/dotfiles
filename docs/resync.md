@@ -219,6 +219,23 @@ If `gh` is on PATH, refresh its skill with `gh skill update`. `gh skill list`
 shows what is installed; install it when missing with
 `gh skill install cli/cli gh --agent claude-code --scope user`.
 
+Two more come through `gh skill`, each pinned to a commit, so `gh skill update`
+skips them: `react-best-practices` from `vercel-labs/agent-skills` and
+`modern-web-guidance` from `GoogleChrome/modern-web-guidance`. Install either
+one when `gh skill list` doesn't show it:
+
+```bash
+gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user --pin 5a37a6329fbad3666c3207392a6a7c0110e92efb
+gh skill install GoogleChrome/modern-web-guidance skills/modern-web-guidance --agent claude-code --scope user --pin 9eb7c2884b645e85d6da1731fcaa96f5146f01a6
+```
+
+A pin moves only on purpose, since a skill that was clean when installed can
+change later. When the repo's head for that folder is newer than the pin, read
+the change with `gh skill preview <repo> <skill>@<new sha>`, and for
+`modern-web-guidance` check that `DISABLE_TELEMETRY` is still what its tool
+reads. Then install again with the new `--pin` and `--force`, and update the
+sha in the commands above.
+
 The desktop app bundles its two: `hc --skill` for herdr-core and
 `herdr-app --skill` for the window. Neither carries frontmatter, so add it
 while writing them. Rewrite both on every resync, since nothing here tells when
