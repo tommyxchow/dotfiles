@@ -7,7 +7,7 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 # HQ
 
-This file is longer than what survives a compaction, since Claude Code keeps only the first part of a loaded skill. After any compaction or resume, load this skill again, or read this file from its path, before you act on a worker.
+This file is longer than what survives a compaction, since Claude Code keeps only the first part of a loaded skill. After any compaction or resume, Read this file from its path before you act on a worker, since loading a skill that is already loaded only adds an "already loaded" note.
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
