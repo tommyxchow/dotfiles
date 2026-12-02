@@ -175,13 +175,13 @@ never patches, and nothing that names work gets committed here.
   default was rejected. The search-tool line in both files names no tool, so
   a machine can use whichever one it has. A personal search server is added
   by hand on each machine and never by the installer or resync, since a work
-  machine may not allow it. The chat file dropped its emoji rule that day to
-  stay under the cap.
+  machine may not allow it. The chat file has no emoji rule, which keeps it
+  under the cap.
 
 - **The installer links first-party skills into `~/.claude/skills`.** Claude
   Code and OpenCode 2 both read that path. OpenCode 2 reaches them through
   its `/skills` picker. No build through v2.2.5 reads an
-  `opencode/slash` key, so the skills dropped it (2026-10-31). Do not copy
+  `opencode/slash` key, so the skills carry none (2026-10-31). Do not copy
   those skills into `~/.config/opencode/skills`, do not enable `tc@chow` on a
   machine that ran the installer or install it on claude.ai (both copies would
   load; see the `tc` gotcha below), and do not install `mattpocock-skills` from
@@ -227,16 +227,14 @@ never patches, and nothing that names work gets committed here.
   The catalog entry serves machines that install the plugin instead of running
   the installer. On claude.ai the plugin only surfaces in chat; it
   does not update itself from GitHub (a snapshot there still served a retired
-  skill two days after the pushes). claude.ai's own skills (docx,
-  pptx, xlsx, and the rest) synced the same way until 2026-11-14, when
-  `syncClaudeAiSkills` went to `false` in `.claude/settings.json`: 18 of them
-  cost about 2,700 tokens of descriptions in every terminal session, and none
-  is for coding. They still work on claude.ai and in the desktop app. On
-  2026-11-15 `syncClaudeAiPlugins` went to `false` and
-  `disableClaudeAiConnectors` to `true` for the same reason: a claude.ai
-  plugin no longer syncs down at all, and the account's connectors (Google
-  Sheets, Spotify, Claude Docs) no longer load their tools into terminal
-  sessions. If `tc:`-prefixed skills or `tc@synced` show up, that key was lost
+  skill two days after the pushes). `.claude/settings.json` keeps
+  `syncClaudeAiSkills` and `syncClaudeAiPlugins` at `false` and
+  `disableClaudeAiConnectors` at `true`. claude.ai's own skills (docx, pptx,
+  xlsx, and the rest) cost about 2,700 tokens of descriptions in every
+  terminal session and none is for coding; they still work on claude.ai and
+  in the desktop app. A claude.ai plugin would sync down a stale copy, and
+  the account's connectors (Google Sheets, Spotify, Claude Docs) would load
+  their tools into terminal sessions. If `tc:`-prefixed skills or `tc@synced` show up, that key was lost
   and the plugin is installed on claude.ai: put the key back, uninstall the
   plugin there, and don't add a local override. Each terminal session would
   otherwise load a second, stale copy of the skills.
