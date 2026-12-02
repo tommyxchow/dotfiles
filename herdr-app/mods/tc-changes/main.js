@@ -28,16 +28,21 @@
 //   default), uncommitted changes (HEAD) or the last commit (HEAD~1); hide
 //   whitespace changes (`git diff -w`); show the whole file around the changes.
 //   The whitespace and whole-file icons are Lucide's (ISC), like Herdr's own.
+// - Review: previous/next change buttons in the file header, wrapping within
+//   the file; a Viewed checkbox per file, remembered per repo and compare option
+//   until the file's diff changes (its counts, or an untracked file's blob hash),
+//   with viewed files dimmed and "n of N viewed" in the header.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
-//   prev-session, next-file, prev-file, send, compare-branch,
-//   compare-uncommitted, compare-last, toggle-whitespace, toggle-whole-file.
+//   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
+//   send, compare-branch, compare-uncommitted, compare-last, toggle-whitespace,
+//   toggle-whole-file.
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags } from "./diff.js";
+import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -176,6 +181,9 @@ export default class Changes extends View {
         else if (command === "prev-session") this.step(-1, cx);
         else if (command === "next-file") this.stepFile(1, cx);
         else if (command === "prev-file") this.stepFile(-1, cx);
+        else if (command === "next-change") this.stepChange(1);
+        else if (command === "prev-change") this.stepChange(-1);
+        else if (command === "toggle-viewed") this.toggleViewed(cx);
         else if (command === "send") this.send(cx);
         else if (command.startsWith("compare-") && command.slice(8) in COMPARE_LABELS) this.setOption("compare", command.slice(8), cx);
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
@@ -398,6 +406,54 @@ export default class Changes extends View {
     this.fileScroll.scroll_to_item(next);
   }
 
+  // From the change last jumped to while it's on screen, else from the top row shown.
+  stepChange(by) {
+    if (!this.changes?.length) return;
+    const row = rowHeight(settings().font_size), top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height;
+    const first = Math.floor(top / row), last = Math.floor((top + height - 1) / row);
+    const anchor = this.changeAt >= first && this.changeAt <= last ? this.changeAt : first;
+    this.changeAt = stepChange(this.changes, anchor, by);
+    this.diffScroll.scroll_to_item(this.changeAt, "center");
+  }
+
+  viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
+
+  viewedStore(root = this.root, on = this.on) {
+    try { return JSON.parse(localStorage.getItem(this.viewedKey(root, on)) ?? "{}") ?? {}; }
+    catch { return {}; }
+  }
+
+  setViewedStore(store, root = this.root, on = this.on) {
+    if (Object.keys(store).length) localStorage.setItem(this.viewedKey(root, on), JSON.stringify(store));
+    else localStorage.removeItem(this.viewedKey(root, on));
+  }
+
+  toggleViewed(cx) {
+    const file = this.files.find(f => f.path === this.open), root = this.root, on = this.on, context = this.context;
+    if (!file || !root) return;
+    if (file.viewed) {
+      const store = this.viewedStore(root, on);
+      delete store[file.path];
+      this.setViewedStore(store, root, on);
+      file.viewed = false;
+      cx.notify();
+      return;
+    }
+    cx.spawn(async cx => {
+      let sig = file.sig;
+      if (file.fresh) {
+        const r = await exec("git", [...READ, "hash-object", "--", file.path], { cwd: root, on });
+        if (r.code !== 0 || !this.current(context)) return;
+        sig = `blob:${r.stdout.trim()}`;
+      }
+      const store = this.viewedStore(root, on);
+      store[file.path] = sig;
+      this.setViewedStore(store, root, on);
+      file.sig = sig; file.viewed = true;
+      cx.notify();
+    });
+  }
+
   reveal(cx) {
     if (!this.open) return;
     this.revealed.add(this.open);
@@ -535,8 +591,18 @@ export default class Changes extends View {
           ...entries.filter(entry => entry.startsWith("??")).map(entry => ({ path: entry.slice(3), status: "A", fresh: true })),
         ].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
+        // Untracked files are hashed only when they carry a viewed mark to check.
+        const stored = this.viewedStore(root, on), hashes = {};
+        const marked = files.filter(f => f.fresh && stored[f.path] !== undefined).map(f => f.path);
+        for (let i = 0; i < marked.length; i += 100) {
+          const chunk = marked.slice(i, i + 100), r = await git(["hash-object", "--", ...chunk]);
+          if (r.code === 0) r.stdout.trim().split("\n").forEach((sha, k) => { hashes[chunk[k]] = sha; });
+        }
         if (!this.current(context)) return;
         if (this.options !== options) { stale = true; return; }
+        const kept = applyViewed(files, stored, hashes);
+        // With the list cut off at the cap, a missing file may only be past it, so nothing is dropped.
+        if (all.length <= LIMITS.maxFiles) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.hidden = null; this.setLines([]); }
         // The first file's diff shows until you pick another.
@@ -595,9 +661,10 @@ export default class Changes extends View {
   setLines(lines, family = null) {
     // A selection points at row numbers, so it only survives a reload that changed nothing.
     const text = lines.join("\n");
-    if (text !== this.linesText) this.sel = null;
+    if (text !== this.linesText) { this.sel = null; this.changeAt = undefined; }
     this.linesText = text;
     this.rows = diffRows(lines);
+    this.changes = changeStarts(this.rows);
     // Tokens once per load; the frame only draws the visible rows' pieces.
     if (family && this.rows.length <= TOKEN_ROWS) {
       let inBlock = false;
@@ -678,7 +745,7 @@ export default class Changes extends View {
 
   fileRow(f, t) {
     const parts = f.path.split("/"), name = parts.pop();
-    return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
+    return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
       .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
       .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
       .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
@@ -718,22 +785,35 @@ export default class Changes extends View {
       .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)));
   }
 
-  // A small square text button, like the panel header's controls.
-  iconButton(id, label, enabled, t, onClick) {
+  // A small square button, like the panel header's controls; the label is text or an svg.
+  iconButton(id, label, enabled, t, onClick, tip) {
     return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_size(13)
       .text_color(enabled ? t.muted : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+      .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
+  }
+
+  // GitHub's per-file Viewed checkbox.
+  viewedToggle(file, t) {
+    return h_flex().id("file-viewed").h(22).px(6).gap(5).flex_none().items_center().rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
+      .text_size(11).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
+      .child(div().size(13).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
+        .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
+      .child("Viewed");
   }
 
   fileHeader(shown, t) {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
-    const parts = file.path.split("/"), name = parts.pop();
+    const parts = file.path.split("/"), name = parts.pop(), hasChanges = !this.hidden && this.changes?.length > 0;
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
-      .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx)))
-      .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx)))
+      .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
+      .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
       .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
-      .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)));
+      .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
+      .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
+      .child(this.iconButton("change-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
+      .child(this.viewedToggle(file, t));
   }
 
   hiddenNotice(t) {
@@ -751,7 +831,7 @@ export default class Changes extends View {
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = new Set(comments.filter(c => c.path === this.open).flatMap(c => c.marks));
-    const selRows = this.selectedRows();
+    const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     const canAdd = Boolean(selRows.length && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending);
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
@@ -767,7 +847,7 @@ export default class Changes extends View {
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Changes"))
-        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(plural(this.files.length, "file", "files")))
+        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
         .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
           .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`)))
         .child(div().flex_1()).child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`)))

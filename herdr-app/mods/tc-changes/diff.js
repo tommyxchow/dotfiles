@@ -261,3 +261,38 @@ export function diffFlags(options, { file = false } = {}) {
   if (file && options.wholeFile) flags.push(`-U${WHOLE_FILE_CONTEXT}`);
   return flags;
 }
+
+// Where each block of changed lines starts: a removed or added row after one that isn't.
+export function changeStarts(rows) {
+  const changed = (row) => row?.kind === "+" || row?.kind === "-";
+  const starts = [];
+  rows.forEach((row, i) => { if (changed(row) && !changed(rows[i - 1])) starts.push(i); });
+  return starts;
+}
+
+// The change block after `anchor` (by 1) or before it (by -1), wrapping around
+// the file like an editor's next-change key; -1 when the file has none.
+export function stepChange(starts, anchor, by) {
+  if (!starts.length) return -1;
+  if (by > 0) return starts.find(start => start > anchor) ?? starts[0];
+  for (let k = starts.length - 1; k >= 0; k--) if (starts[k] < anchor) return starts[k];
+  return starts[starts.length - 1];
+}
+
+// What a viewed mark remembers about a tracked file: a new count means a new diff to read.
+export const viewedSig = (file) => `${file.status}:${file.add}:${file.del}`;
+
+// Marks each file viewed whose remembered signature still matches. An untracked
+// file has no counts until it's read, so its signature is its blob hash, from
+// `hashes`. Returns the marks for files still listed, so marks for files gone
+// from the diff drop out; a mark that no longer matches stays, so toggling an
+// option back brings it back.
+export function applyViewed(files, stored, hashes = {}) {
+  const kept = {};
+  for (const f of files) {
+    f.sig = f.fresh ? (hashes[f.path] ? `blob:${hashes[f.path]}` : undefined) : viewedSig(f);
+    f.viewed = f.sig !== undefined && stored[f.path] === f.sig;
+    if (stored[f.path] !== undefined) kept[f.path] = stored[f.path];
+  }
+  return kept;
+}

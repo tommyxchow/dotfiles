@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -144,4 +144,39 @@ test("the file list's diffs take only the whitespace flag; a file's diff also ta
   assert.deepEqual(diffFlags(both), ["-w"]);
   assert.deepEqual(diffFlags(both, { file: true }), ["-w", "-U1000000"]);
   assert.deepEqual(diffFlags({ compare: "branch", hideWhitespace: false, wholeFile: false }, { file: true }), []);
+});
+
+test("change blocks start at the first removed or added row of each run", () => {
+  const rows = diffRows(hunk);
+  assert.deepEqual(changeStarts(rows), [2, 5]);
+  assert.deepEqual(changeStarts(diffRows(["@@ -1,2 +1,2 @@", " a", " b"])), []);
+});
+
+test("next and previous change step from the anchor and wrap around the file", () => {
+  const starts = [2, 5, 9];
+  assert.equal(stepChange(starts, 0, 1), 2);
+  assert.equal(stepChange(starts, 2, 1), 5);
+  assert.equal(stepChange(starts, 9, 1), 2);
+  assert.equal(stepChange(starts, 5, -1), 2);
+  assert.equal(stepChange(starts, 2, -1), 9);
+  assert.equal(stepChange([], 0, 1), -1);
+});
+
+test("a viewed mark holds while the file's diff is unchanged and lapses when it changes", () => {
+  const files = [
+    { path: "a.ts", status: "M", add: 3, del: 1 },
+    { path: "b.ts", status: "M", add: 5, del: 0 },
+    { path: "new.ts", status: "A", add: 0, del: 0, fresh: true },
+    { path: "c.ts", status: "M", add: 1, del: 1 },
+  ];
+  const stored = { "a.ts": "M:3:1", "b.ts": "M:4:0", "new.ts": "blob:abc", "gone.ts": "M:1:1" };
+  const kept = applyViewed(files, stored, { "new.ts": "abc" });
+  assert.deepEqual(files.map(f => f.viewed), [true, false, true, false]);
+  assert.deepEqual(kept, { "a.ts": "M:3:1", "b.ts": "M:4:0", "new.ts": "blob:abc" });
+});
+
+test("an untracked file with no hash yet is never shown as viewed", () => {
+  const files = [{ path: "new.ts", status: "A", add: 0, del: 0, fresh: true }];
+  applyViewed(files, { "new.ts": "blob:abc" });
+  assert.equal(files[0].viewed, false);
 });
