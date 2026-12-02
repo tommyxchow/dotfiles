@@ -42,7 +42,9 @@ fork, or send anything anywhere.
    matches is the starting point.
    An import's bodies account for every item of an earlier note by its
    number, so anything they call applied, adapted, or skipped is already
-   answered and stays out of this note.
+   answered and stays out of this note. An item they call held goes into this
+   note again as a short spec: the commands, conditions, and numbers a rebuild
+   can't guess, about five lines, never file text.
 3. Find candidates from the work side only: the fork's own commits to shared
    files since that sync, commits with an `Upstream: yes` trailer, and any
    remaining difference in the shared files. A difference that this repo's
@@ -93,7 +95,9 @@ may already cover it.
 
 The import's commit bodies are the reply to the note. Between them they
 account for every item by its number: applied as written, adapted and how, or
-skipped and why. Nothing else carries the outcome back.
+skipped and why. An item is held instead when the idea is wanted but the note
+didn't carry enough to rebuild it the way it works in the fork. Nothing else
+carries the outcome back.
 
 ## 3. At work: `sync from personal`
 
@@ -112,7 +116,8 @@ ever pushed to this repo.
 4. Settle the queue, meaning the fork's own edits to shared files. An idea
    the bodies account for is cleared, so this repo's text replaces the fork's
    edit. An idea this repo skipped stays only as a work-only rule in a file
-   of its own. An edit no note has carried yet is kept on top of the new
+   of its own. An idea this repo held stays in the fork as it is, queued for
+   the next note. An edit no note has carried yet is kept on top of the new
    text, so the next `upstream note` still finds it.
 5. Run `./install.sh` from the permanent checkout and read its output, since
    new links and copies exist only after it runs. A `WARN` about this machine,
