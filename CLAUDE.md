@@ -312,7 +312,7 @@ never patches, and nothing that names work gets committed here.
   are Next.js, globals are the source of truth, and the security line guards
   a bug class that is costly to miss. Don't propose the move again.
 
-- **Models are set by alias, and effort stays at each model's default.**
+- **Models are set by alias, and effort stays at each model's default, except Opus 5.5 at `high`.**
   `model` is `opus`, the one model every plan and
   machine of mine has. Fable leads Artificial Analysis (checked 2026-11-09), but
   it sits outside the Pro plan, takes at most half of Max's weekly limit, and
@@ -326,10 +326,14 @@ never patches, and nothing that names work gets committed here.
   Cloud's Agent Platform, where `sonnet` and `haiku` resolve to the 4.5
   models (checked 2026-11-15), so a machine on one of those pins
   `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL` in its
-  own settings, and the installer warns when they are missing. No effort is
-  saved, so every model runs at its own default, which keeps sessions cheaper
-  and faster, and the final review asks for `high` itself. Any `modelSettings` entry
-  or top-level `effortLevel` or `autoCompactWindow` that appears is a
+  own settings, and the installer warns when they are missing. The one saved
+  effort is `modelSettings.claude-opus-5-5.effortLevel` at `high`, my choice
+  (2026-12-01), since Opus 5.5 defaults to `medium`. It is keyed to that model,
+  so a newer Opus behind the `opus` alias starts at its own default until I
+  pick again. Every other model runs at its own default, which keeps sessions
+  cheaper and faster, and the final review asks for `high` itself. Any other
+  `modelSettings` entry or top-level `effortLevel` or `autoCompactWindow` that
+  appears is a
   `/effort`, `/model`, or `/autocompact` write-back; discard it unless I say
   to keep that level. A stray top-level `effortLevel` does more harm here than elsewhere:
   inside this checkout this file is also project settings, and a project-level
