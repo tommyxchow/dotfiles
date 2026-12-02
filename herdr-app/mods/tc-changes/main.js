@@ -795,6 +795,7 @@ export default class Changes extends View {
   }
 
   // What sits before a file's name: its folder, after "old path → " for a rename.
+  // A rename's prefix is cut from the start, so the arrow and the new folder stay in view.
   pathPrefix(f) {
     const parts = f.path.split("/");
     parts.pop();
@@ -805,7 +806,7 @@ export default class Changes extends View {
     const name = f.path.split("/").pop();
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
       .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
-      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(this.pathPrefix(f))).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
+      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(f))).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
       .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
   }
 
@@ -867,7 +868,7 @@ export default class Changes extends View {
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
       .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
-      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
+      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path).child(div().text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
       .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
