@@ -8,7 +8,8 @@ every platform. See `README.md` for the full mapping.
 **`./install.sh` is this repo's own check.** Run it from the permanent checkout
 before calling a change here verified, and read its output: it validates every
 skill description against the 1024-character spec cap and `.claude/CLAUDE.web.md`
-against grok.com's 4000-character limit, reports every link target, and rewrites
+against grok.com's 4000-character limit and `.claude/CLAUDE.md` against its
+byte budget, reports every link target, and rewrites
 Cursor's copy of the global file. It also warns when this machine's provider
 needs the small models pinned, when its Herdr is older than the sidebar
 mods, and when an edit has joined a bullet or list step onto the line before

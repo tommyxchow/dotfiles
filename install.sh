@@ -443,6 +443,24 @@ check_web_instructions() {
 }
 check_web_instructions
 
+# The global file loads into every session of every harness, and a longer
+# file is followed worse, so growth past the budget has to be a decision
+# rather than drift. .claude/references/instruction-files.md says how the
+# budget is met. Raise the number only on purpose.
+GLOBAL_FILE_BUDGET=52000
+check_global_file_size() {
+  local src="$DOTFILES/.claude/CLAUDE.md"
+  local len
+  [ -f "$src" ] || return 0
+  len="$(wc -c < "$src" | tr -d ' ')"
+  if [ "$len" -gt "$GLOBAL_FILE_BUDGET" ]; then
+    printf "  WARN  .claude/CLAUDE.md is %s bytes, over its %s budget; move a procedure into a skill or cut a duplicate\n" "$len" "$GLOBAL_FILE_BUDGET"
+  else
+    printf "  OK    .claude/CLAUDE.md is within its %s-byte budget (%s bytes)\n" "$GLOBAL_FILE_BUDGET" "$len"
+  fi
+}
+check_global_file_size
+
 # The global file keeps situational rules (herdr, testing, instruction
 # files) in reference files it tells the agent to read by path, and skills
 # name them too. A path to a missing file fails silently, so check each.
