@@ -12,19 +12,19 @@ If the user named a focus ("just the skills", "the pr flow"), audit that; if the
 
 - `.claude/CLAUDE.md`: the global instructions every harness loads, and `.claude/references/`: the situational rules it tells the agent to read by path.
 - `plugins/tc/skills/*/SKILL.md`: the first-party skills and their `references/`.
-- `opencode/cli.json`, `.claude/settings.json`, `grok/config.toml`, and the rest of what `install.sh` links: harness config.
+- `opencode/cli.json`, `.claude/settings.json`, and the rest of what `install.sh` links: harness config.
 - `README.md`, `CLAUDE.md`, `docs/`: the docs that describe all of the above.
 
 Read the requested surfaces first. A content-focused audit can skip local machine diagnostics and usage data; do not treat an infrequently used machine as evidence about the user's normal workflow.
 
 ## 1. Harness delta
 
-What changed in Claude Code, OpenCode 2, Grok Build, Cursor, and the Herdr desktop app since the last audit (`git log` on this repo dates it)? Follow `vet`, local first: the harness's own tool list and help output are version-matched and settle most of it, so fetch release notes only for the gap since the last audit, one leaf per harness, with no forum as the cite. Look for:
+What changed in Claude Code, OpenCode 2, and the Herdr desktop app since the last audit (`git log` on this repo dates it)? Follow `vet`, local first: the harness's own tool list and help output are version-matched and settle most of it, so fetch release notes only for the gap since the last audit, one leaf per harness, with no forum as the cite. Look for:
 
 - A rule in the global file or a skill that a harness now enforces natively (a permission mode, a built-in plan artifact, a built-in review command, a hook), so the text can go.
 - A capability worth adopting: a new frontmatter key the skills should carry, a question tool where a skill still asks in text, a subagent or worktree feature `pr` or `review` could use.
 - A key or setting in the configs that a harness renamed, deprecated, or now defaults to.
-- A capability `hq` depends on that differs by harness: waking a session when a background command ends, since only those harnesses can run as HQ. Claude Code and OpenCode 2 could as of 2026-09-27. Grok Build's own docs say a finished background command wakes the parent too, so it is a candidate once a real `hq` trial on it passes. Manual-only skills are settled: `hq` carries `disable-model-invocation`, which Claude Code and OpenCode 2 (from v2.2.5) both read.
+- A capability `hq` depends on that differs by harness: waking a session when a background command ends, since only those harnesses can run as HQ. Claude Code and OpenCode 2 could as of 2026-09-27. Manual-only skills are settled: `hq` carries `disable-model-invocation`, which Claude Code and OpenCode 2 (from v2.2.5) both read.
 - An `hc` or `herdr-app` command that would simplify `hq`, like a way to send text into a Claude worker as the user. As of hc 0.1.21 `hc send` tags its text as another agent's, and `hc keys`, which `hq` uses for slash commands, can't type capitals or shifted punctuation.
 - What Anthropic's docs for the newest Opus say now: its prompting guide, which the voice rule in `.claude/references/instruction-files.md` follows. Propose what changed, but leave any difference the repo `CLAUDE.md` records as a choice.
 
@@ -154,12 +154,12 @@ Drop
 - The Codex approval-prompt line in the global file: Codex is no longer managed here, so nothing reads it.
 
 Change
-- grill-me still asks in text on Grok Build; its question tool landed in the last release, so the fallback branch can go.
+- grill-me still asks in text on OpenCode 2; its question tool landed in the last release, so the fallback branch can go.
 
 Add
 - The last ten PRs in the work repo each got a "missing loading state" bot comment. That is a repo rule, not a global one; proposed line in the report below.
 
-I couldn't confirm Cursor's current plan-mode behavior from its docs; the changelog entry is ambiguous.
+I couldn't confirm OpenCode 2's current plan-mode behavior from its docs; the changelog entry is ambiguous.
 ```
 
 Do not edit until the user picks. Do not push.

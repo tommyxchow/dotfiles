@@ -1,11 +1,9 @@
 # dotfiles
 
-Personal config for git, VS Code, Ghostty, the Herdr desktop app, Claude Code,
-OpenCode 2, Cursor, and Grok Build. The installer symlinks files from this repo
-into their real locations, so edits update the linked files immediately. Active
-sessions may need a reload or restart to use revised instructions. The exception
-is Cursor's global instructions, which the installer copies instead (see below
-the table).
+Personal config for git, VS Code and Cursor, Ghostty, the Herdr desktop app,
+Claude Code, and OpenCode 2. The installer symlinks files from this repo into
+their real locations, so edits update the linked files immediately. Active
+sessions may need a reload or restart to use revised instructions.
 
 ## Install
 
@@ -19,7 +17,7 @@ Same command everywhere. On Windows run it from Git Bash with **Developer
 Mode** on (Settings > System > For developers); the installer stops with that
 hint when it cannot create symlinks.
 
-On a fresh machine you can also clone, open this repo in Cursor, Grok Build, or
+On a fresh machine you can also clone, open this repo in Claude Code or
 OpenCode 2, and say **resync**, which follows `docs/resync.md`.
 
 The installer is idempotent. An existing real file at a target gets moved to `.bak`
@@ -53,13 +51,6 @@ dotfiles checkout.
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
-Cursor's rule file needs `alwaysApply: true` frontmatter that the shared file
-doesn't carry, so the installer writes a real plugin at
-`~/.cursor/plugins/local/tc` whose `rules/global.mdc` is a copy of
-`.claude/CLAUDE.md` with that key added. Re-run the installer after editing
-that file, then **Developer: Reload Window**. Don't also paste it into User
-Rules, or the same text is injected twice.
-
 Ghostty is macOS/Linux only, so the installer skips it on Windows.
 
 Windows Terminal settings are not linked (profiles and GUIDs are machine-local).
@@ -88,9 +79,6 @@ plugin. Nothing else reads the marketplace file locally.
 claude.ai and grok.com. The installer never touches it; paste it by hand. How
 to keep it in step is in `CLAUDE.md`.
 
-`~/.grok/config.toml` is seeded from `grok/config.toml` and then patched, never
-linked; see Grok Build below. `~/.cursor/mcp.json` stays outside the installer.
-
 ## Instructions
 
 `.claude/CLAUDE.md` is the one global instruction file; how each harness
@@ -105,10 +93,9 @@ permissions, model, theme, plugins, statusline, and marketplaces.
 ## Skills
 
 First-party skills are the directories under `plugins/tc/skills`, live links
-into `~/.claude/skills` that Claude Code, Cursor, Grok Build, and OpenCode 2 all
-read. Slash any of them from any repo after the installer has run; OpenCode 2
-reaches them through its `/skills` picker instead. Details live
-in the skill files.
+into `~/.claude/skills` that Claude Code and OpenCode 2 both read. Slash any
+of them from any repo after the installer has run; OpenCode 2 reaches them
+through its `/skills` picker instead. Details live in the skill files.
 
 | Slash | When |
 |-------|------|
@@ -163,27 +150,6 @@ missing" in every other repo. Check the `/plugin`
 **Errors** tab afterwards; `typescript-lsp` reports `Executable not found in
 $PATH` until `typescript-language-server` is installed. Saying **resync** in
 this repo does all of this.
-
-### Cursor
-
-The installer links editor settings and writes the local `tc` plugin above.
-Cursor also loads installed Claude plugins and skills while **Cursor Settings
-→ Agents → Third-Party Imports → Include Third-Party Plugins, Skills, and Other
-Configs** is on, which is its default. Cursor
-does not run Claude's marketplace install, so install those plugins in Claude
-Code first.
-
-### Grok Build
-
-Grok Build reads `~/.claude/CLAUDE.md` through its built-in Claude Code compatibility,
-so it does not need a separate instructions link. Confirm effective discovery
-with the inspector inside an active Grok session; the standalone `grok inspect`
-command may report a different instruction list. Its own settings live in
-`grok/config.toml` here, non-default keys only. Grok writes runtime state back
-into `~/.grok/config.toml`, which is why the installer seeds and patches that
-file instead of linking it. It also seeds `~/.grok/lsp.json` from
-`grok/lsp.json` when missing, rewriting the Windows `.cmd` shim on that
-platform.
 
 ### OpenCode 2
 

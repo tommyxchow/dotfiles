@@ -2,7 +2,7 @@
 
 Read this before editing the global instruction file (`.claude/CLAUDE.md` in the dotfiles repo), a repo AGENTS.md / CLAUDE.md, or a first-party skill, as the global instructions say.
 
-The global file goes to every harness (Claude Code, Cursor, OpenCode 2, Grok Build) and to whichever current top model runs there:
+The global file goes to both harnesses (Claude Code and OpenCode 2) and to whichever current top model runs there:
 
 - Include only what a model can't infer: project facts, commands, and gotchas. Leave out style a linter already enforces and conventions that can be read from the code itself.
 - Write for the current top models, meaning the leaders on Artificial Analysis (artificialanalysis.ai): constrain outcomes, not step-by-step process, and leave out what they already do untold, like generic engineering, testing, or security practice. Use one idea per bullet and a short example where it helps, and nothing as vague as "write clean code".

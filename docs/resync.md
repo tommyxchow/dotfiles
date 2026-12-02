@@ -5,10 +5,9 @@ check whether copied skills have drifted from upstream, but do not apply that
 here. This is not a docs rewrite or a plugin redesign, and it never runs the
 `refresh` skill, which is for packages in a product repo.
 
-Harnesses: **Claude Code** and **OpenCode 2** are the daily CLIs, **Grok Build**
-is occasional, and **Cursor** is the desktop editor, which never runs inside
-the Herdr desktop app. The installer is enough for instructions and first-party skills on all of
-those. Marketplace plugins (`emil`, `frontend-design`, `typescript-lsp`) need the
+Harnesses: **Claude Code** and **OpenCode 2**, the two agent CLIs. The
+installer is enough for instructions and first-party skills on both.
+Marketplace plugins (`emil`, `frontend-design`, `typescript-lsp`) need the
 `claude` CLI; skip that section if it is not installed.
 
 The installer is the mechanical source of truth (`install.sh`). Do not
@@ -43,19 +42,15 @@ clone.
 `./install.sh` on every platform, from Git Bash on Windows.
 
 It links configs, first-party skills, the statusline script, and `bin/wait-for`
-into `~/.local/bin`, prunes links from older layouts, copies Cursor's local `tc`
-plugin, and copies the Herdr desktop app's mods and themes, with the badge
-script linked beside the mods. The `gh`, `hc`, and `herdr-app` skills are not installer links; see Third-party skills below. It also seeds
-`~/.grok/config.toml` from `grok/config.toml` on new machines and on re-runs
-patches only that file's non-default keys, because Grok writes runtime state
-into it, so it is never symlinked. It seeds `~/.grok/lsp.json` the same way but
-never overwrites an existing one, and warns if `typescript-language-server` is
-not on PATH. Act on what it warns about yourself: add the `~/.local/bin`
-export line it prints to the shell profile, and pin the model names it says
+into `~/.local/bin`, prunes links from older layouts, and copies the Herdr
+desktop app's mods and themes, with the badge script linked beside the mods.
+The `gh`, `hc`, and `herdr-app` skills are not installer links; see
+Third-party skills below. Act on what it warns about yourself: add the
+`~/.local/bin` export line it prints to the shell profile, and pin the model names it says
 are unpinned in this machine's settings, looking the ids up in the provider's
-model list. Re-running is safe. This is the step that makes Claude Code,
-Cursor, Grok Build, and OpenCode 2 pick up the instructions and every skill
-under `plugins/tc/skills` on a new machine.
+model list. Re-running is safe. This is the step that makes Claude Code and
+OpenCode 2 pick up the instructions and every skill under `plugins/tc/skills`
+on a new machine.
 
 On Windows, symlink creation needs Developer Mode (or an elevated shell). If a
 link comes out dead, fix the mode and re-run the installer rather than replacing
@@ -63,9 +58,8 @@ links with copies.
 
 ## Marketplace plugins
 
-Only if `claude` is on PATH. Cursor and Grok Build import these from Claude
-Code's plugin cache; OpenCode 2 does not. A Cursor-only or OpenCode 2-only
-machine still gets first-party skills from the installer.
+Only if `claude` is on PATH. OpenCode 2 does not load these. A machine with
+only OpenCode 2 still gets first-party skills from the installer.
 
 Read `.claude/settings.json` `enabledPlugins` **after** the pull. That list is
 what should be installed at **user** scope. `enabledPlugins` does not install;
@@ -109,19 +103,6 @@ plugins nor claude.ai's own skills sync any more, since `syncClaudeAiPlugins`
 and `syncClaudeAiSkills` are `false` in the settings file. So a
 `~/.claude/plugins/synced/*/tc` folder, or a `~/.claude/skills/synced` folder
 with skills in it, means that key was lost: report it and put the key back.
-
-**Cursor:** `~/.cursor/plugins/local/tc/rules/global.mdc` must match
-`.claude/CLAUDE.md` plus `alwaysApply: true` and no `description`. Delete
-`~/.cursor/plugins/cache/chow/tc` if it exists. Do not paste `CLAUDE.md` into
-User Rules. Third-party import should stay on so Cursor reads
-`~/.claude/skills`.
-
-**Grok Build:** `~/.grok/config.toml` must carry the non-default keys from
-`grok/config.toml`; re-run the installer if they drifted. Everything else in
-that file is Grok-owned runtime state, so do not manage it. `~/.grok/lsp.json`
-should exist; warn if `typescript-language-server` is missing from PATH. No
-extra links: Grok reads `~/.claude/CLAUDE.md` and `~/.claude/skills` through
-Claude Code compatibility.
 
 **OpenCode 2:** `~/.config/opencode/AGENTS.md` must be a symlink to
 `.claude/CLAUDE.md`. In this repo, root `AGENTS.md` must be a symlink to
@@ -176,8 +157,7 @@ Delete only what is clearly leftover from an older layout:
   `~/.claude/hooks/herdr-agent-state.*`, `~/.config/opencode/herdr-opencode/`,
   `~/.config/opencode/herdr-tui-session.js`,
   `~/.config/opencode/plugins/herdr-agent-state.js`,
-  `~/.config/opencode/tui.jsonc` when it lists only herdr's plugin, and
-  `~/.grok/hooks/herdr-agent-state.*` and `~/.grok/hooks/herdr.json`. Never
+  and `~/.config/opencode/tui.jsonc` when it lists only herdr's plugin. Never
   touch `~/.herdr/worktrees`, where the desktop app's worktrees live. The herdr
   binary itself is the user's to uninstall, so report it rather than removing it
 
@@ -194,14 +174,7 @@ approval.
 No tool cleans everything on its own, so survey rather than assume. Git GC
 prunes stale worktree registrations only when its conditional automatic run
 happens. Claude Code periodically cleans eligible subagent and
-background-session worktrees, not every ordinary worktree session. Cursor has
-configurable retention-based periodic cleanup. Grok Build's docs disagree on its
-worktree GC: the website says it runs only when invoked, while the user guide
-bundled with the installed build says it also runs on a timer, and neither says
-whether `worktree.auto_gc` is on by default. Report any Grok cleanup separately;
-do not run `grok worktree gc --max-age 7d` automatically, since it removes
-worktree folders by age, without the evidence or the approval the cleanup skill
-requires.
+background-session worktrees, not every ordinary worktree session.
 
 ## OpenCode install and channel
 
@@ -234,19 +207,13 @@ so upgrades there have to route through Git Bash. This machine does that with an
 `opencode` function in `Microsoft.PowerShell_profile.ps1`, which this repo does
 not track.
 
-## Grok Build update
-
-If `grok` is on PATH, run `grok update`, which installs the newest stable
-build. A running Grok session keeps the old build until it restarts, so say so
-in the report.
-
 ## Third-party skills
 
 Three skills in `~/.claude/skills` come from somewhere other than the
 installer: `gh` from `cli/cli` through `gh skill`, and `hc` and `herdr-app`
 from the Herdr desktop app's own binaries. All are user scope, Claude Code
-agent only; Cursor, Grok Build, and OpenCode 2 read that same folder, so do not
-install them again for those agents.
+agent only; OpenCode 2 reads that same folder, so do not install them again
+for it.
 
 If `gh` is on PATH, refresh its skill with `gh skill update`. `gh skill list`
 shows what is installed; install it when missing with
@@ -340,8 +307,7 @@ the global memory rule says, and stays in memory until I pick.
 
 What changed, anything still broken, and what the user must do.
 
-- Cursor: **Developer: Reload Window** after the local plugin rewrite.
-- Grok Build / OpenCode 2: links are updated on disk. Reload or start a new session if it has not loaded the revised instructions; link presence alone does not prove that.
+- OpenCode 2: links are updated on disk. Reload or start a new session if it has not loaded the revised instructions; link presence alone does not prove that.
 - Claude Code: `/reload-plugins` if marketplace plugins changed.
 - If the installer warned that `~/.local/bin` is not on PATH, you added the export line it prints to the shell profile: say which file, and that `wait-for` resolves from the next shell on.
 

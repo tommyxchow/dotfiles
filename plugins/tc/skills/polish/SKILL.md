@@ -10,7 +10,7 @@ This skill improves the **shape** of working code. It scopes the work, runs the 
 
 It is tuned for React + TypeScript (Next.js, Expo, Vite, etc.) with **Prettier + ESLint**, and portable: when the tools are missing, skip autofix and don't invent formatting findings. Use only installed local binaries (e.g. `pnpm exec prettier` / `node_modules/.bin`). **Never install** packages or use `npx`/`pnpm dlx`/`npm exec` to fetch tools for polish.
 
-Format-on-save in the harness is unreliable across Cursor / Claude Code / OpenCode 2, so batch the autofix first, then spend the lens reviews on judgment.
+Format-on-save in the harness is unreliable across Claude Code and OpenCode 2, so batch the autofix first, then spend the lens reviews on judgment.
 
 ## Phase 0 — Scope and recon
 

@@ -242,155 +242,30 @@ for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills
   rmdir "$dir" 2>/dev/null || true
 done
 
-# Cursor loads a symlinked local plugin only when it points inside
-# ~/.cursor/plugins/local, and the rule file needs alwaysApply frontmatter
-# that .claude/CLAUDE.md does not carry. Write a real
-# directory under ~/.cursor/plugins/local and copy CLAUDE.md into an
-# alwaysApply rule. Re-run the installer after editing .claude/CLAUDE.md, then
-# Developer: Reload Window. Do not put a description on the rule; Cursor has
-# mapped alwaysApply + description to agent-requestable.
-write_cursor_plugin() {
-  local src="$DOTFILES/.claude/CLAUDE.md"
+# An earlier installer generated this folder for Cursor. Remove it only when
+# its manifest is exactly the one that installer wrote.
+prune_cursor_plugin() {
   local dest="$HOME/.cursor/plugins/local/tc"
   local manifest="$dest/.cursor-plugin/plugin.json"
-  local rule="$dest/rules/global.mdc"
-  local tmp
-
-  if [ ! -f "$src" ]; then
-    printf "  SKIP  .claude/CLAUDE.md (not in repo)\n"
-    return
-  fi
-
-  mkdir -p "$dest/.cursor-plugin" "$dest/rules"
-  local desired_manifest='{"name":"tc","description":"Personal global instructions from dotfiles"}'
-  if [ "$(cat "$manifest" 2>/dev/null | tr -d '\n')" != "$desired_manifest" ]; then
-    printf '%s\n' "$desired_manifest" > "$manifest"
-  fi
-
-  tmp="$(mktemp)"
-  printf '%s\n' '---' 'alwaysApply: true' '---' '' > "$tmp"
-  cat "$src" >> "$tmp"
-  if [ -f "$rule" ] && cmp -s "$tmp" "$rule"; then
-    rm -f "$tmp"
-    printf "  OK    %s\n" "$rule"
-    return
-  fi
-  mv "$tmp" "$rule"
-  printf "  WRITE %s\n" "$rule"
-}
-write_cursor_plugin
-
-# Grok Build reads ~/.grok/config.toml and writes runtime state back into it
-# (marketplace bookkeeping, pinned sessions), so it is never symlinked. Seed a
-# missing config from grok/config.toml; otherwise patch only the keys we set
-# in place, leaving everything Grok wrote untouched.
-grok_toml_set() { # file section key value
-  local file="$1" sec="$2" key="$3" val="$4"
-  local tmp
-  tmp="$(mktemp)"
-  awk -v want="[$sec]" -v key="$key" -v val="$val" \
-      -v pat="^[[:space:]]*${key}[[:space:]]*=" '
-    BEGIN { insec = 0; seen = 0; done = 0; last = "x" }
-    function emit(s) { print s; last = s }
-    insec && /^\[/ && !done { emit(key " = " val); done = 1 }
-    {
-      if (!seen && $0 == want) { seen = 1; insec = 1; emit($0); next }
-      if (insec && !done && $0 ~ pat) {
-        cur = $0
-        sub(/^[^=]*=[[:space:]]*/, "", cur)
-        gsub(/[[:space:]]/, "", cur)
-        wnt = val
-        gsub(/[[:space:]]/, "", wnt)
-        if (cur == wnt) emit($0)
-        else emit(key " = " val)
-        done = 1
-        next
-      }
-      emit($0)
-    }
-    END {
-      if (!seen) {
-        if (last != "") print ""
-        print want
-        print key " = " val
-      } else if (!done) {
-        print key " = " val
-      }
-    }
-  ' "$file" > "$tmp"
-  if cmp -s "$tmp" "$file"; then
-    rm -f "$tmp"
-    return 1
-  fi
-  mv "$tmp" "$file"
-  return 0
-}
-
-write_grok_config() {
-  local seed="$DOTFILES/grok/config.toml"
-  local dest="$HOME/.grok/config.toml"
-
-  if [ ! -f "$seed" ]; then
-    printf "  SKIP  grok/config.toml (not in repo)\n"
-    return
-  fi
-  if [ ! -d "$HOME/.grok" ]; then
-    printf "  SKIP  %s (no ~/.grok)\n" "$dest"
-    return
-  fi
-  if [ ! -f "$dest" ]; then
-    cp "$seed" "$dest"
-    printf "  SEED  %s\n" "$dest"
-    return
-  fi
-
-  local changed=0
-  grok_toml_set "$dest" memory enabled true && changed=1
-  grok_toml_set "$dest" features lsp_tools true && changed=1
-  grok_toml_set "$dest" features two_pass_compaction true && changed=1
-  grok_toml_set "$dest" ui theme '"auto"' && changed=1
-  grok_toml_set "$dest" ui auto_dark_theme '"oscura-midnight"' && changed=1
-  grok_toml_set "$dest" models default_reasoning_effort '"high"' && changed=1
-  if [ "$changed" = 1 ]; then
-    printf "  PATCH %s\n" "$dest"
-  else
-    printf "  OK    %s\n" "$dest"
+  local generated='{"name":"tc","description":"Personal global instructions from dotfiles"}'
+  [ -f "$manifest" ] || return 0
+  if [ "$(tr -d '\r\n' < "$manifest")" = "$generated" ]; then
+    rm -rf "$dest"
+    printf "  PRUNE %s\n" "$dest"
   fi
 }
-write_grok_config
+prune_cursor_plugin
 
-# Seed user-scoped LSP definitions once and leave an existing file alone. The
-# repo file names the bare binary; a Windows npm-style install exposes a .cmd
-# shim instead, so that one field is rewritten on seed there.
-write_grok_lsp() {
-  local seed="$DOTFILES/grok/lsp.json"
-  local dest="$HOME/.grok/lsp.json"
-
-  if [ ! -f "$seed" ]; then
-    printf "  SKIP  grok/lsp.json (not in repo)\n"
-    return
-  fi
-  if [ ! -d "$HOME/.grok" ]; then
-    printf "  SKIP  %s (no ~/.grok)\n" "$dest"
-    return
-  fi
-  if [ ! -f "$dest" ]; then
-    if [ "$WINDOWS" = 1 ]; then
-      sed 's/"typescript-language-server"/"typescript-language-server.cmd"/' "$seed" > "$dest"
-    else
-      cp "$seed" "$dest"
-    fi
-    printf "  SEED  %s\n" "$dest"
-  else
-    printf "  OK    %s\n" "$dest"
-  fi
+# The typescript-lsp Claude Code plugin starts this server from PATH and
+# fails without a message when it is missing.
+check_typescript_lsp() {
   if command -v typescript-language-server >/dev/null 2>&1; then
     printf "  OK    typescript-language-server on PATH\n"
   else
     printf "  WARN  typescript-language-server not on PATH; run pnpm add -g typescript-language-server typescript\n"
   fi
 }
-write_grok_lsp
+check_typescript_lsp
 
 # The Agent Skills spec caps description at 1024 characters and Claude Code
 # allows more, so an over-cap description passes here and only misbehaves in

@@ -9,10 +9,9 @@ every platform. See `README.md` for the full mapping.
 before calling a change here verified, and read its output: it validates every
 skill description against the 1024-character spec cap and `.claude/CLAUDE.web.md`
 against grok.com's 4000-character limit and `.claude/CLAUDE.md` against its
-byte budget, reports every link target, and rewrites
-Cursor's copy of the global file. It also warns when this machine's provider
-needs the small models pinned, when its Herdr is older than the sidebar
-mods, and when an edit has joined a bullet or list step onto the line before
+byte budget, and reports every link target. It also warns when this
+machine's provider needs the small models pinned, when its Herdr is older than
+the sidebar mods, and when an edit has joined a bullet or list step onto the line before
 it. A `WARN` line is a failing check.
 
 It is a gate with side effects, since it repoints the machine's live links, so
@@ -96,15 +95,7 @@ never patches, and nothing that names work gets committed here.
   `~/.config/opencode/AGENTS.md` (installer link to `.claude/CLAUDE.md`) and
   never reads a `CLAUDE.md` (checked in the v2.0.18 binary), so the link is
   the only thing that feeds it. In this repo the installer also links `AGENTS.md` to
-  this file so OpenCode 2 sees these gotchas. Cursor loads a symlink in its
-  local plugins folder only when it points inside that folder, and
-  `rules/global.mdc` needs `alwaysApply: true` frontmatter that
-  `.claude/CLAUDE.md` doesn't carry, so the installer writes a real folder
-  and copies it into `~/.cursor/plugins/local/tc/rules/global.mdc`. That copy is stale until you
-  re-run `./install.sh` after editing that file, whichever agent or editor made
-  the edit, and then **Developer: Reload Window**. Do not also keep a User Rule
-  with the same text. Cursor's third-party config setting still imports
-  installed Claude plugins and skills. `.claude/CLAUDE.md` is global, so
+  this file so OpenCode 2 sees these gotchas. `.claude/CLAUDE.md` is global, so
   anything specific to this repo belongs in this file instead.
 
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
@@ -152,9 +143,10 @@ never patches, and nothing that names work gets committed here.
 
 - **Harness response-style defaults conflict, so `.claude/CLAUDE.md` overrides
   them rather than assuming them.** Claude Code's Default is not the short
-  style, Concise is opt-in, other harnesses still push brevity, and Grok Build
-  asks for complete sentences over identifiers. The `IMPORTANT: readable beats
-  brief` line exists so a terse default does not win; don't prune it because
+  style, Concise is opt-in, and other vendors' models, which run in OpenCode 2,
+  can default to terse answers. The
+  `IMPORTANT: readable beats brief` line exists so a terse default does not
+  win; don't prune it because
   the harness you are testing in already reads fine. Don't move the shared
   Communication rules into a Claude Code output style either: styles are
   Claude-only, so OpenCode 2 would lose them, and
@@ -187,18 +179,18 @@ never patches, and nothing that names work gets committed here.
   stay under the cap.
 
 - **The installer links first-party skills into `~/.claude/skills`.** Claude
-  Code, Cursor, Grok Build, and OpenCode 2 all read that path. OpenCode 2
-  reaches them through its `/skills` picker. No build through v2.2.5 reads an
+  Code and OpenCode 2 both read that path. OpenCode 2 reaches them through
+  its `/skills` picker. No build through v2.2.5 reads an
   `opencode/slash` key, so the skills dropped it (2026-10-31). Do not copy
   those skills into `~/.config/opencode/skills`, do not enable `tc@chow` on a
   machine that ran the installer or install it on claude.ai (both copies would
   load; see the `tc` gotcha below), and do not install `mattpocock-skills` from
   the official marketplace (its `grill-me` collides with ours).
 
-- **Claude Code and OpenCode 2 set the bar (2026-11-15).** A rule or feature
-  has to work in those two. Cursor and Grok Build keep reading the same
-  files, but they no longer limit the design, so a rule that must never bend
-  may also become a Claude Code hook, with its text kept for OpenCode.
+- **Claude Code and OpenCode 2 are the only harnesses (2026-12-01).** Claude
+  models run in Claude Code, and every other model, like Gemini 4 Neon, runs
+  in OpenCode 2. A rule that must never bend may also become a Claude Code
+  hook, with its text kept for OpenCode.
 
 - **`.claude/agents/reviewer.md` is the final review as a Claude Code agent.**
   The installer links it into `~/.claude/agents`. It fixes what the `review`
@@ -210,26 +202,24 @@ never patches, and nothing that names work gets committed here.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
   required). Claude Code-only `context` / `agent` / `background` are fine where
-  a skill should fork, and `disable-model-invocation` is read by Claude Code,
-  Cursor, Grok Build, and OpenCode 2 (from v2.2.5, checked in the binary), so
-  a manual-only skill needs only that key. Whatever
-  such a key enforces has to be written into the skill's own text as well, or
+  a skill should fork, and `disable-model-invocation` is read by Claude Code
+  and OpenCode 2 (from v2.2.5, checked in the binary), so a manual-only skill
+  needs only that key. Whatever such a key enforces has to be written into the skill's own text as well, or
   it only holds where the key is read. Don't put `allowed-tools` on a shared
   skill.
 
 - **Don't list harness-shipped review, cleanup, or audit skills** here or in a
   skill body; they arrive and get renamed release to release. Two cases cover
-  it. A **name collision**, like the built-in `review` in Claude Code, Cursor,
-  and OpenCode 2: Claude Code keeps `/review` as an alias of its bundled
-  `/code-review`, Cursor's precedence is undocumented, and OpenCode 2 runs its
-  own command before a same-named skill, so asking in words or `finalize`
-  still reaches ours while typing `/review` is theirs or ambiguous. The name
+  it. A **name collision**, like the built-in `review` in Claude Code and
+  OpenCode 2: Claude Code keeps `/review` as an alias of its bundled
+  `/code-review`, and OpenCode 2 runs its own command before a same-named
+  skill, so asking in words or `finalize` still reaches ours while typing `/review` is theirs or ambiguous. The name
   stays on purpose; renaming would touch every rule and phrase that routes to
   it. A **different name for stronger tooling**, like a paid cloud review:
   `.claude/CLAUDE.md` says ours run unless I name the built-in or it does
   something ours can't, and the `review` skill defers to tooling the repo
   itself configures. Ours stay because they are the only copies that work in
-  all four harnesses and read a repo's own rules first. The cloud review can
+  both harnesses and read a repo's own rules first. The cloud review can
   be started from a script, but it bills per run, so no session starts it
   unasked.
 
@@ -274,7 +264,7 @@ never patches, and nothing that names work gets committed here.
   binary's `--skill`, the copy bundled with the installed version,
   which resync rewrites after each update. `hc` and `herdr-app` print no
   frontmatter, so resync adds it. Do not vendor any of them into
-  `plugins/tc/skills`, and do not also install them for cursor, opencode, or grok.
+  `plugins/tc/skills`, and do not also install them for opencode.
 
 - **Three hooks in `.claude/settings.json` are ours and stay.** The
   `PreToolUse` entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
@@ -361,10 +351,10 @@ never patches, and nothing that names work gets committed here.
   already gets the hour, so the key only matters for paid usage there.
 
 - **Rejected, don't propose again.** Loading the herdr rules only inside the
-  Herdr desktop app through a hook: hooks are Claude Code-only, so Cursor, Grok
-  Build, and OpenCode 2 would lose them. They now live in
-  `.claude/references/herdr.md`, which an always-loaded line tells the agent to
-  read on its first turn in the desktop app, and that works in every harness.
+  Herdr desktop app through a hook: hooks are Claude Code-only, so OpenCode 2
+  would lose them. They now live in `.claude/references/herdr.md`, which an
+  always-loaded line tells the agent to read on its first turn in the desktop
+  app, and that works in every harness.
   The one `SessionStart` hook that stays only says the session is in the desktop
   app, because no harness shows `HC_TERMINAL_ID` in context; a live trial showed
   the first-turn rule never fired without it, and the other harnesses check the

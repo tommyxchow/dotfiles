@@ -125,7 +125,7 @@ reports `ctxhigh`, because auto-compact handles it well enough. The flag marks w
 starts paying off, not where the window runs out.
 
 The label write runs in the background, so the statusline never waits on
-`hc`. Grok Build has no statusline hook, so its agents show no context.
+`hc`.
 
 ## Requirements (cross-platform)
 
