@@ -233,6 +233,21 @@ so upgrades there have to route through Git Bash. This machine does that with an
 `opencode` function in `Microsoft.PowerShell_profile.ps1`, which this repo does
 not track.
 
+## Machine tools
+
+gh, Node, and pnpm don't come from this repo, but its skills call them.
+Compare each with its latest release: `gh --version` against
+`gh api repos/cli/cli/releases/latest -q .tag_name`, `node --version` against
+the newest release on the same major in `https://nodejs.org/dist/index.json`,
+and `pnpm --version` against `npm view pnpm version`. Update a minor or patch
+release with whatever installed that copy, such as winget or Homebrew for gh
+and `pnpm self-update` for pnpm. A new major waits for the user.
+
+Check the result from a new terminal, since a machine can hold several copies
+and the first one on PATH wins. When a new terminal still shows the old
+version, report which folder holds the copy it found, and leave the system
+PATH alone.
+
 ## Third-party skills
 
 Six skills in `~/.claude/skills` come from somewhere other than the
