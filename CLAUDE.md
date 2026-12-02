@@ -261,19 +261,21 @@ never patches, and nothing that names work gets committed here.
   keeps, `"skills": ["~/.claude/plugins/marketplaces/emilkowalski/skills"]`.
   That file isn't in this repo, so the line is added by hand per machine.
 
-- **Two more outside skills are installed globally, pinned, through
-  `gh skill`: Vercel's `react-best-practices` and Chrome's
-  `modern-web-guidance`.** Neither repo has a plugin marketplace worth using:
-  Vercel's has none, and Chrome's plugin also brings a Chrome extensions
-  skill, and one skill inside a plugin can't be turned off. They live in
-  `~/.claude/skills`, which OpenCode 2 reads too, and `docs/resync.md` holds
-  the install commands and how a pin moves. Never vendor them here. The
-  `modern-web-guidance` tool sends each search query to Google unless
-  `DISABLE_TELEMETRY` is `1`, and that variable is the only switch its code
-  reads (v1.0.3), so `.claude/settings.json` sets it under `env`. That also
-  turns off Claude Code's own usage telemetry, and it doesn't reach OpenCode,
-  whose shell needs the variable set on the machine. Its commands say `npx`,
-  which the pnpm guard blocks in a pnpm repo; `pnpm dlx` runs the same tool.
+- **Three more outside skills are installed globally through `gh skill`:
+  Vercel's `react-best-practices`, Chrome's `modern-web-guidance`, and
+  shadcn's `shadcn`.** None comes as a plugin worth using: Vercel's and
+  shadcn's repos have none, and Chrome's plugin also brings a Chrome
+  extensions skill, and one skill inside a plugin can't be turned off. They
+  live in `~/.claude/skills`, which OpenCode 2 reads too, and update on
+  resync only after its Outside updates check, which also covers Emil's
+  plugin; that's why his marketplace doesn't update itself. Never vendor them
+  here. The `modern-web-guidance` tool sends each search query to Google
+  unless `DISABLE_TELEMETRY` is `1`, the only switch its code reads (v1.0.3).
+  Don't set that variable here: Claude Code reads it too, and it turns off
+  feature flags, which can make Remote Control unavailable. A work fork sets
+  it in its own settings, since telemetry is always off at work. Its commands
+  say `npx`, which the pnpm guard blocks in a pnpm repo; `pnpm dlx` runs the
+  same tool.
 
 - **The `gh`, `hc`, and `herdr-app` skills live in `~/.claude/skills`, not in
   this repo.** `gh` comes from `gh skill install`, and the other two from their

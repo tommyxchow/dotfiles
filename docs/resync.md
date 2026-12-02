@@ -56,6 +56,34 @@ On Windows, symlink creation needs Developer Mode (or an elevated shell). If a
 link comes out dead, fix the mode and re-run the installer rather than replacing
 links with copies.
 
+## Outside updates
+
+Emil's plugin and the `gh skill` skills are text other people write and an
+agent follows, and a skill that was clean when installed can change later. So
+read what each update changes before keeping it.
+
+- `gh skill` skills: `gh skill update --dry-run` lists what changed. For each
+  one, copy `~/.claude/skills/<name>` to a temp folder, run
+  `gh skill update <name>`, then `git diff --no-index <copy> ~/.claude/skills/<name>`.
+- Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
+  run `claude plugin marketplace update emilkowalski`, and read
+  `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
+  `claude plugin update emil@emilkowalski`.
+
+In the added lines, look for what a UI or docs skill has no reason to do: read
+or send credentials, keys, tokens, or env files; contact a host that isn't the
+vendor's; pipe a download into a shell; skip approvals or checks; widen
+`allowed-tools`; add a hook, MCP server, or install script; or hide text in
+HTML comments or invisible characters. For the last, pipe the diff's added
+lines through `LC_ALL=C.UTF-8 grep -P '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{FEFF}]'`
+and read each match, since a zero-width space before a code fence or inside a
+test emoji is normal. On a real finding, put the copy back (for Emil's, skip
+the plugin update), and report the lines. Ordinary rule edits get one line in
+the report.
+
+OpenCode's installer and the Herdr binaries come straight from their vendors
+and can't be read this way; report their old and new versions.
+
 ## Marketplace plugins
 
 Only if `claude` is on PATH. OpenCode 2 does not load these. A machine with
@@ -75,12 +103,9 @@ Installing enables a plugin, which matches the list, so
 `git diff .claude/settings.json` should be clean afterwards.
 
 Then update the ones that do not come from this working tree:
-
-```bash
-claude plugin marketplace update chow
-claude plugin marketplace update emilkowalski
-claude plugin update emil@emilkowalski
-```
+`claude plugin marketplace update chow`, and Emil's through the check in
+Outside updates. His marketplace doesn't update itself, so that check sees
+every change.
 
 Skip `tc@chow`. First-party skills are installer links into `~/.claude/skills`.
 Enabling the plugin loads a second cached copy. A copy installed on claude.ai
@@ -209,32 +234,27 @@ not track.
 
 ## Third-party skills
 
-Three skills in `~/.claude/skills` come from somewhere other than the
-installer: `gh` from `cli/cli` through `gh skill`, and `hc` and `herdr-app`
-from the Herdr desktop app's own binaries. All are user scope, Claude Code
+Six skills in `~/.claude/skills` come from somewhere other than the
+installer: four through `gh skill`, and `hc` and `herdr-app` from the Herdr
+desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
 
-If `gh` is on PATH, refresh its skill with `gh skill update`. `gh skill list`
-shows what is installed; install it when missing with
-`gh skill install cli/cli gh --agent claude-code --scope user`.
-
-Two more come through `gh skill`, each pinned to a commit, so `gh skill update`
-skips them: `react-best-practices` from `vercel-labs/agent-skills` and
-`modern-web-guidance` from `GoogleChrome/modern-web-guidance`. Install either
-one when `gh skill list` doesn't show it:
+Three more come through `gh skill`: `react-best-practices` from
+`vercel-labs/agent-skills`, `modern-web-guidance` from
+`GoogleChrome/modern-web-guidance`, and `shadcn` from `shadcn-ui/ui`.
+`gh skill list` shows what is installed; install any that is missing:
 
 ```bash
-gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user --pin 5a37a6329fbad3666c3207392a6a7c0110e92efb
-gh skill install GoogleChrome/modern-web-guidance skills/modern-web-guidance --agent claude-code --scope user --pin 9eb7c2884b645e85d6da1731fcaa96f5146f01a6
+gh skill install cli/cli gh --agent claude-code --scope user
+gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user
+gh skill install GoogleChrome/modern-web-guidance skills/modern-web-guidance --agent claude-code --scope user
+gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 ```
 
-A pin moves only on purpose, since a skill that was clean when installed can
-change later. When the repo's head for that folder is newer than the pin, read
-the change with `gh skill preview <repo> <skill>@<new sha>`, and for
-`modern-web-guidance` check that `DISABLE_TELEMETRY` is still what its tool
-reads. Then install again with the new `--pin` and `--force`, and update the
-sha in the commands above.
+Update all four through the check in Outside updates, never with a bare
+`gh skill update --all`. When `modern-web-guidance` changes, also check that
+`DISABLE_TELEMETRY` is still the only switch its tool reads.
 
 The desktop app bundles its two: `hc --skill` for herdr-core and
 `herdr-app --skill` for the window. Neither carries frontmatter, so add it
