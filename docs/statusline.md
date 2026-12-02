@@ -29,6 +29,9 @@ something wants attention, so it's findable without reading the line.
 
 - **`frosty main`**: where you are, then the branch a tier down in gray. Shows
   the project alone if not in a repo; the whole segment drops if there's no dir.
+  Inside the Herdr desktop app (`HC_TERMINAL_ID` set) it is left out, and git
+  isn't asked, because the sidebar already shows the repo and branch; that
+  line starts at the model.
 - Inside a **worktree** it becomes **`frosty:my-feature feat/thing`**: repo bound
   to the worktree by a gray `:`, branch still held off by the space. The dir
   basename in a worktree is the worktree, not the repo, so without the prefix a

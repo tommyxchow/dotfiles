@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code Statusline
-# Format: repo:worktree branch | Model window effort [fast] | N% NK/limit [cold] | 5h N% [reset] · 7d N% [reset] | $cost
+# Format: [repo:worktree branch |] Model window effort [fast] | N% NK/limit [cold] | 5h N% [reset] · 7d N% [reset] | $cost
+# The location comes first outside the Herdr desktop app, which shows it in its sidebar.
 # Structure comes from spacing and tier, not color: gray is chrome, orange/red
 # mean attention, and a healthy line carries neither.
 
@@ -155,9 +156,13 @@ fi
 # strip it so the size isn't stated twice.
 model="${model% (*)}"
 
-# Current git branch for the session's directory (empty if not a repo)
+# Current git branch for the session's directory (empty if not a repo). The
+# Herdr desktop app's sidebar already shows the repo and branch, so inside it
+# the location segment is left out and git isn't asked.
 branch=""
-[ -n "$cur_dir" ] && branch=$(git -C "$cur_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+if [ -z "$HC_TERMINAL_ID" ] && [ -n "$cur_dir" ]; then
+  branch=$(git -C "$cur_dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+fi
 
 reset=$'\033[0m'
 # One gray for everything structural, so the muting reads as a system rather than
@@ -269,7 +274,7 @@ name=$(clip "$name" 24)
 wtpart=$(clip "$wtpart" 24)
 branch=$(clip "$branch" 24)
 loc=""
-if [ -n "$name" ]; then
+if [ -z "$HC_TERMINAL_ID" ] && [ -n "$name" ]; then
   loc="${reset}${name}"
   [ -n "$wtpart" ] && loc="${loc}${muted}:${reset}${wtpart}"
   [ -n "$branch" ] && loc="${loc} ${muted}${branch}"
