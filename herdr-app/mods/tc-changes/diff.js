@@ -152,20 +152,45 @@ export function tokenize(text, family, inBlock = false) {
   return { tokens, inBlock: false };
 }
 
-// What a row draws: its tokens split where the changed-word range starts and ends.
-export function segments(tokens, change) {
-  if (!change) return tokens.map(t => ({ ...t, changed: false }));
-  const [from, to] = change, out = [];
+// What a row draws: its tokens cut wherever the changed-word range or a find
+// match starts or ends. `marks` are find matches in the row's text as
+// { from, to, current }; a piece inside one gets match "match" or "current".
+export function segments(tokens, change, marks = []) {
+  const cuts = new Set(marks.flatMap(m => [m.from, m.to]));
+  if (change) { cuts.add(change[0]); cuts.add(change[1]); }
+  const out = [];
   let at = 0;
   for (const t of tokens) {
     const start = at, end = at + t.text.length;
     at = end;
-    const cuts = [start, Math.min(Math.max(from, start), end), Math.min(Math.max(to, start), end), end];
-    for (let k = 0; k < 3; k++) {
-      if (cuts[k + 1] > cuts[k]) out.push({ text: t.text.slice(cuts[k] - start, cuts[k + 1] - start), kind: t.kind, changed: k === 1 });
+    const points = [start, ...[...cuts].filter(c => c > start && c < end).sort((a, b) => a - b), end];
+    for (let k = 0; k + 1 < points.length; k++) {
+      const from = points[k], to = points[k + 1];
+      if (to <= from) continue;
+      const hit = marks.find(m => from >= m.from && to <= m.to);
+      out.push({
+        text: t.text.slice(from - start, to - start), kind: t.kind,
+        changed: Boolean(change) && from >= change[0] && to <= change[1],
+        match: hit ? (hit.current ? "current" : "match") : null,
+      });
     }
   }
   return out;
+}
+
+// Every occurrence of `query` in the numbered rows, case ignored, as
+// { row, from, to } in reading order, stopping at `limit`.
+export function findMatches(rows, query, limit = 10000) {
+  const needle = query.toLowerCase(), matches = [];
+  if (!needle) return matches;
+  for (let row = 0; row < rows.length && matches.length < limit; row++) {
+    if (rows[row].number === undefined) continue;
+    const text = rows[row].text.toLowerCase();
+    for (let at = text.indexOf(needle); at >= 0 && matches.length < limit; at = text.indexOf(needle, at + needle.length)) {
+      matches.push({ row, from: at, to: at + needle.length });
+    }
+  }
+  return matches;
 }
 
 // Files a person almost never reads line by line.

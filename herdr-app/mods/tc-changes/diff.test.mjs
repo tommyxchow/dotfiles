@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -79,10 +79,34 @@ test("an unknown file type and a very long line stay plain", () => {
 test("segments cut tokens where the word mark starts and ends", () => {
   const tokens = [{ text: "return ", kind: "keyword" }, { text: "null;", kind: "plain" }];
   assert.deepEqual(segments(tokens, [7, 11]), [
-    { text: "return ", kind: "keyword", changed: false },
-    { text: "null", kind: "plain", changed: true },
-    { text: ";", kind: "plain", changed: false },
+    { text: "return ", kind: "keyword", changed: false, match: null },
+    { text: "null", kind: "plain", changed: true, match: null },
+    { text: ";", kind: "plain", changed: false, match: null },
   ]);
+});
+
+test("segments also cut at find matches, telling the current match from the rest", () => {
+  const tokens = [{ text: "status === status", kind: "plain" }];
+  assert.deepEqual(segments(tokens, null, [{ from: 0, to: 6, current: false }, { from: 11, to: 17, current: true }]), [
+    { text: "status", kind: "plain", changed: false, match: "match" },
+    { text: " === ", kind: "plain", changed: false, match: null },
+    { text: "status", kind: "plain", changed: false, match: "current" },
+  ]);
+});
+
+test("a find match and a word mark can overlap", () => {
+  const tokens = [{ text: "return null;", kind: "plain" }];
+  assert.deepEqual(segments(tokens, [7, 11], [{ from: 9, to: 12, current: true }]).map(p => [p.text, p.changed, p.match]), [
+    ["return ", false, null], ["nu", true, null], ["ll", true, "current"], [";", false, "current"],
+  ]);
+});
+
+test("find matches every occurrence in numbered rows, case ignored, and skips hunk headers", () => {
+  const rows = diffRows(hunk);
+  assert.deepEqual(findMatches(rows, "STATUS").map(m => [m.row, m.from]), [[1, 20], [2, 6], [3, 6]]);
+  assert.deepEqual(findMatches(rows, "@@"), []);
+  assert.deepEqual(findMatches(rows, ""), []);
+  assert.equal(findMatches(rows, "s", 3).length, 3);
 });
 
 test("lockfiles, minified files, and very large diffs start hidden", () => {

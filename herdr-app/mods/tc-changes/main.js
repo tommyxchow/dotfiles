@@ -32,19 +32,22 @@
 //   the file; a Viewed checkbox per file, remembered per repo and compare option
 //   until the file's diff changes (its counts, or an untracked file's blob hash),
 //   with viewed files dimmed and "n of N viewed" in the header.
+// - Find in the open diff: Ctrl/Cmd+F, the file header's search button or the
+//   find command opens a find box with a match count and previous/next (Enter,
+//   Shift+Enter); matches are tinted, the current one stronger; Escape closes it.
 // - Renames: the file list and the diffs keep git's rename detection (no
 //   --no-renames), so a moved file shows as "old → new" with its real changes.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
-//   send, compare-branch, compare-uncommitted, compare-last, toggle-whitespace,
-//   toggle-whole-file.
+//   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
+//   toggle-whitespace, toggle-whole-file.
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat } from "./diff.js";
+import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -170,6 +173,12 @@ export default class Changes extends View {
     this.comment.on("submit", (_e, cx) => this.addComment(cx));
     this.comment.on("focus", (_e, cx) => { this.commenting = true; cx.notify(); });
     this.comment.on("blur", (_e, cx) => { this.commenting = false; cx.notify(); });
+    this.query = ""; this.matches = []; this.matchesByRow = new Map(); this.findAt = -1;
+    this.findInput = InputState.new({ placeholder: "Find in this diff" });
+    this.findInput.on("change", (_e, cx) => { this.setQuery(this.findInput.value()); cx.notify(); });
+    this.findInput.on("submit", (e, cx) => { this.stepFind(e?.shift ? -1 : 1); cx.notify(); });
+    this.findInput.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
+    this.findInput.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
     this.filterInput = InputState.new({ placeholder: "Filter files" });
     this.filterInput.on("change", (_e, cx) => { this.filter = this.filterInput.value(); cx.notify(); });
     this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
@@ -186,6 +195,8 @@ export default class Changes extends View {
         else if (command === "next-change") this.stepChange(1);
         else if (command === "prev-change") this.stepChange(-1);
         else if (command === "toggle-viewed") this.toggleViewed(cx);
+        else if (command === "find") this.openFind();
+        else if (command.startsWith("find=")) this.openFind(command.slice(5));
         else if (command === "send") this.send(cx);
         else if (command.startsWith("compare-") && command.slice(8) in COMPARE_LABELS) this.setOption("compare", command.slice(8), cx);
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
@@ -416,6 +427,44 @@ export default class Changes extends View {
     const anchor = this.changeAt >= first && this.changeAt <= last ? this.changeAt : first;
     this.changeAt = stepChange(this.changes, anchor, by);
     this.diffScroll.scroll_to_item(this.changeAt, "center");
+  }
+
+  openFind(text) {
+    this.findOpen = true;
+    if (text !== undefined) { this.findInput.set_value(text); this.setQuery(text); }
+    this.findInput.focus();
+  }
+
+  closeFind(cx) {
+    this.findOpen = false; this.findInput.set_value(""); this.setQuery(""); this.findInput.blur(); this.handle.focus();
+    cx.notify();
+  }
+
+  // A new query starts at the first match from the top row shown, like an editor's find.
+  setQuery(text) {
+    this.query = text;
+    this.findMatchesNow();
+    if (!this.matches.length) return;
+    const first = Math.floor(this.diffScroll.offset().y / rowHeight(settings().font_size));
+    this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= first));
+    this.diffScroll.scroll_to_item(this.matches[this.findAt].row, "center");
+  }
+
+  findMatchesNow() {
+    this.matches = findMatches(this.rows, this.query);
+    this.matchesByRow = new Map();
+    this.matches.forEach((m, index) => {
+      if (!this.matchesByRow.has(m.row)) this.matchesByRow.set(m.row, []);
+      this.matchesByRow.get(m.row).push({ ...m, index });
+    });
+    this.findAt = this.matches.length ? Math.min(Math.max(this.findAt, 0), this.matches.length - 1) : -1;
+  }
+
+  stepFind(by) {
+    const count = this.matches.length;
+    if (!count) return;
+    this.findAt = (this.findAt + by + count) % count;
+    this.diffScroll.scroll_to_item(this.matches[this.findAt].row, "center");
   }
 
   viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
@@ -657,10 +706,12 @@ export default class Changes extends View {
   setLines(lines, family = null) {
     // A selection points at row numbers, so it only survives a reload that changed nothing.
     const text = lines.join("\n");
-    if (text !== this.linesText) { this.sel = null; this.changeAt = undefined; }
-    this.linesText = text;
+    const changed = text !== this.linesText;
+    if (changed) { this.sel = null; this.changeAt = undefined; }
     this.rows = diffRows(lines);
     this.changes = changeStarts(this.rows);
+    if (this.query) { if (changed) this.findAt = 0; this.findMatchesNow(); }
+    this.linesText = text;
     // Tokens once per load; the frame only draws the visible rows' pieces.
     if (family && this.rows.length <= TOKEN_ROWS) {
       let inBlock = false;
@@ -718,12 +769,16 @@ export default class Changes extends View {
     return { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground;
   }
 
-  rowText(row, t) {
+  rowText(row, index, t) {
     const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }];
-    if (tokens.length === 1 && tokens[0].kind === "plain" && !row.change) return div().flex_1().min_w(0).truncate().child(row.text);
+    const marks = this.matchesByRow.get(index)?.map(m => ({ ...m, current: m.index === this.findAt })) ?? [];
+    if (tokens.length === 1 && tokens[0].kind === "plain" && !row.change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
     const strong = row.kind === "+" ? t.ansi2 + "40" : t.ansi1 + "40";
-    return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, row.change).map(piece =>
-      div().flex_none().text_color(this.tokenColor(piece.kind, t)).when(piece.changed, (e) => e.bg(strong).rounded(2)).child(piece.text)));
+    // Find matches in the editor's yellow, over any word mark; the current one stronger.
+    const found = { match: t.ansi3 + "55", current: t.ansi3 + "b0" };
+    return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, row.change, marks).map(piece =>
+      div().flex_none().text_color(piece.match === "current" ? t.background : this.tokenColor(piece.kind, t))
+        .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text)));
   }
 
   diffRow(row, index, t, size, marked) {
@@ -736,7 +791,7 @@ export default class Changes extends View {
       .when(number !== undefined, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       .child(div().w(this.gutter(size)).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
-      .child(this.rowText(row, t));
+      .child(this.rowText(row, index, t));
   }
 
   // What sits before a file's name: its folder, after "old path → " for a rename.
@@ -814,9 +869,22 @@ export default class Changes extends View {
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
       .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
       .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
+      .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(this.iconButton("change-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
       .child(this.viewedToggle(file, t));
+  }
+
+  findBar(t) {
+    const count = this.matches.length, limited = count >= 10000;
+    return h_flex().h(36).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(div().id("find-text").flex_1().min_w(0).h(26).px(8).flex().items_center().rounded(6).border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.findInput).h_full().w_full().text_size(12).text_color(t.foreground)))
+      .child(div().flex_none().text_size(11).text_color(this.query && !count ? t.ansi1 : t.dim)
+        .child(!this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results"))
+      .child(this.iconButton("find-prev", svg("mods/tc-changes/chevron-up.svg").size(14), count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
+      .child(this.iconButton("find-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
+      .child(this.iconButton("find-close", svg("mods/workspace-chrome/x.svg").size(13), true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
   }
 
   hiddenNotice(t) {
@@ -842,8 +910,10 @@ export default class Changes extends View {
     const listHeight = Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX);
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.typing && !this.commenting && !this.filtering && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
+        if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.typing && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
+        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
+        if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel) { this.clearSelection(cx); this.handle.focus(); cx.stop_propagation(); }
         else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
         else if (this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
@@ -870,6 +940,7 @@ export default class Changes extends View {
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
+      .when(Boolean(this.open) && Boolean(this.findOpen), (e) => e.child(this.findBar(t)))
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
       .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
