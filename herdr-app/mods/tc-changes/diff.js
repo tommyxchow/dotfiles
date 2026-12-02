@@ -1,0 +1,235 @@
+// The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
+
+export const LIMITS = {
+  // A diff with more changed lines than this starts hidden behind "Show diff".
+  autoLines: 4000,
+  // The most diff lines a shown file draws.
+  maxRows: 20000,
+  // The most changed files listed.
+  maxFiles: 5000,
+  // Longer lines are drawn plain: thousands of colored pieces per row would cost every frame.
+  tokenChars: 500,
+};
+
+const wideGlyph = /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/gu;
+
+// Keep room for spacing marks and give wide glyphs at least two columns.
+export function displayColumns(text) {
+  let columns = text.length;
+  for (const glyph of text.match(wideGlyph) ?? []) {
+    if (glyph.length === 1) columns++;
+  }
+  return columns;
+}
+
+// Text draws a tab as nothing: pad each to the next 4-column stop.
+export const untab = (text) => text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
+
+// Numbers each diff line once and marks the changed words of paired lines,
+// so a frame only draws the rows on screen.
+export function diffRows(lines) {
+  let old = 0, next = 0;
+  const rows = lines.map((line) => {
+    const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
+    const kind = line[0];
+    if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
+    if (kind === "+") return { kind, number: next++, text: untab(line.slice(1)) || " " };
+    if (kind === " ") { old++; return { kind, number: next++, text: untab(line.slice(1)) || " " }; }
+    return { kind: "", text: line };
+  });
+  markChangedWords(rows);
+  return rows;
+}
+
+// A row's identity across reloads: a removed line has its old number, others their new one.
+export const mark = (row) => `${row.kind}${row.number}`;
+
+// The part of each line that differs from its partner, as [start, end) in its text.
+// A run of removed lines followed by added lines pairs them in order; a pair that
+// shares too little is a rewrite, and marking nearly the whole line says nothing.
+export function changedRange(before, after) {
+  if (before === after) return null;
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start
+    && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  // Widen to whole words so a mark never splits an identifier.
+  const word = /[\w$]/;
+  while (start > 0 && word.test(before[start - 1]) && word.test(before[start])) start--;
+  const shared = start + end;
+  if (shared < Math.min(before.length, after.length) * 0.3) return null;
+  return { before: [start, before.length - end], after: [start, after.length - end] };
+}
+
+function markChangedWords(rows) {
+  let i = 0;
+  while (i < rows.length) {
+    if (rows[i].kind !== "-") { i++; continue; }
+    let removedEnd = i;
+    while (removedEnd < rows.length && rows[removedEnd].kind === "-") removedEnd++;
+    let addedEnd = removedEnd;
+    while (addedEnd < rows.length && rows[addedEnd].kind === "+") addedEnd++;
+    const pairs = Math.min(removedEnd - i, addedEnd - removedEnd);
+    for (let k = 0; k < pairs; k++) {
+      const removed = rows[i + k], added = rows[removedEnd + k];
+      const range = changedRange(removed.text, added.text);
+      if (range) { removed.change = range.before; added.change = range.after; }
+    }
+    i = addedEnd;
+  }
+}
+
+// Which syntax a file gets, by extension; null means drawn plain.
+const FAMILY = {
+  slash: ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "java", "kt", "kts", "swift", "dart", "go", "rs", "c", "h", "cc", "cpp", "hpp", "cs", "scala", "php", "zig", "css", "scss", "less"],
+  hash: ["py", "rb", "sh", "bash", "zsh", "fish", "ps1", "yaml", "yml", "toml", "r", "pl", "nix", "tf", "dockerfile", "mk", "makefile", "ex", "exs"],
+  json: ["json", "jsonc", "json5"],
+};
+export function syntaxFor(path) {
+  const base = path.split("/").pop().toLowerCase();
+  const ext = base.includes(".") ? base.split(".").pop() : base;
+  for (const [family, exts] of Object.entries(FAMILY)) if (exts.includes(ext)) return family;
+  return null;
+}
+
+const KEYWORDS = new Set(("abstract as async await break case catch class const continue default defer delete do else enum export extends "
+  + "final finally fn for from func function get go if impl implements import in instanceof interface is let loop match mod module move mut "
+  + "new override package private protected pub public readonly return set static struct super switch this throw throws trait try type "
+  + "typeof unsafe use var void where while with yield def elif except lambda pass raise not and or del global nonlocal assert then fi "
+  + "done esac echo local begin end unless until module require self").split(" "));
+const CONSTANTS = new Set("true false null nil none undefined True False None NaN Infinity".split(" "));
+
+// One line's tokens, carrying "inside a block comment" from the line before.
+// Returns { tokens: [{ text, kind }], inBlock } with kind one of plain, keyword,
+// string, comment, number, type, function, constant.
+export function tokenize(text, family, inBlock = false) {
+  if (!family || text.length > LIMITS.tokenChars) return { tokens: [{ text, kind: "plain" }], inBlock: false };
+  const tokens = [];
+  const push = (part, kind) => {
+    const last = tokens[tokens.length - 1];
+    if (last && last.kind === kind) last.text += part;
+    else tokens.push({ text: part, kind });
+  };
+  let i = 0;
+  if (inBlock) {
+    const close = text.indexOf("*/");
+    if (close < 0) return { tokens: [{ text, kind: "comment" }], inBlock: true };
+    push(text.slice(0, close + 2), "comment");
+    i = close + 2;
+  }
+  const lineComment = family === "slash" ? "//" : family === "hash" ? "#" : null;
+  while (i < text.length) {
+    const rest = text.slice(i);
+    if (lineComment && rest.startsWith(lineComment)) { push(rest, "comment"); break; }
+    if (family === "slash" && rest.startsWith("/*")) {
+      const close = rest.indexOf("*/", 2);
+      if (close < 0) { push(rest, "comment"); return { tokens, inBlock: true }; }
+      push(rest.slice(0, close + 2), "comment"); i += close + 2; continue;
+    }
+    const quote = rest[0];
+    if (quote === '"' || quote === "'" || (quote === "`" && family === "slash")) {
+      let j = 1;
+      while (j < rest.length && rest[j] !== quote) j += rest[j] === "\\" ? 2 : 1;
+      push(rest.slice(0, j + 1), "string"); i += j + 1; continue;
+    }
+    const number = /^(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)/.exec(rest);
+    if (number && !/[\w$]/.test(text[i - 1] ?? "")) { push(number[0], "number"); i += number[0].length; continue; }
+    const word = /^[A-Za-z_$][\w$]*/.exec(rest);
+    if (word) {
+      const name = word[0], after = rest.slice(name.length);
+      const kind = CONSTANTS.has(name) ? "constant"
+        : family === "json" ? "plain"
+        : KEYWORDS.has(name) ? "keyword"
+        : /^\s*\(/.test(after) ? "function"
+        : /^[A-Z][a-z0-9]/.test(name) ? "type"
+        : "plain";
+      push(name, kind); i += name.length; continue;
+    }
+    push(rest[0], "plain"); i++;
+  }
+  return { tokens, inBlock: false };
+}
+
+// What a row draws: its tokens split where the changed-word range starts and ends.
+export function segments(tokens, change) {
+  if (!change) return tokens.map(t => ({ ...t, changed: false }));
+  const [from, to] = change, out = [];
+  let at = 0;
+  for (const t of tokens) {
+    const start = at, end = at + t.text.length;
+    at = end;
+    const cuts = [start, Math.min(Math.max(from, start), end), Math.min(Math.max(to, start), end), end];
+    for (let k = 0; k < 3; k++) {
+      if (cuts[k + 1] > cuts[k]) out.push({ text: t.text.slice(cuts[k] - start, cuts[k + 1] - start), kind: t.kind, changed: k === 1 });
+    }
+  }
+  return out;
+}
+
+// Files a person almost never reads line by line.
+const GENERATED = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock", "cargo.lock", "gemfile.lock",
+  "poetry.lock", "uv.lock", "composer.lock", "go.sum", "podfile.lock", "pubspec.lock", "flake.lock", "packages.lock.json"]);
+export function hiddenReason(file) {
+  const base = file.path.split("/").pop().toLowerCase();
+  if (GENERATED.has(base)) return "lockfile";
+  if (/\.(min\.(js|css)|map|snap)$/.test(base)) return "generated";
+  if ((file.add ?? 0) + (file.del ?? 0) > LIMITS.autoLines) return "large";
+  return null;
+}
+
+// Every space-separated term must appear in the path, case ignored.
+export function filterFiles(files, query) {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return files;
+  return files.filter(f => {
+    const path = f.path.toLowerCase();
+    return terms.every(term => path.includes(term));
+  });
+}
+
+// The row under the pointer. `y` is window px from the list's top edge, which
+// is in zoomed px, while the scroll offset and row height are written px.
+export function rowAt(y, zoom, scrollTop, rowHeight, count) {
+  if (count <= 0) return -1;
+  const index = Math.floor((y / zoom + scrollTop) / rowHeight);
+  return Math.max(0, Math.min(count - 1, index));
+}
+
+// "41" or "41-43" on the new side; a selection of only removed lines uses the old side.
+export function lineLabel(rows) {
+  const kept = rows.filter(r => r.kind !== "-");
+  const side = kept.length ? kept : rows;
+  const first = side[0].number, last = side[side.length - 1].number;
+  const span = first === last ? `${first}` : `${first}-${last}`;
+  return kept.length ? span : `${span} (removed lines, old numbering)`;
+}
+
+// The selected rows as diff text, for the clipboard and for a comment's quote.
+export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.text}`);
+
+const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+const QUOTE_LINES = 12;
+
+export function reviewMessage(comments, root) {
+  const items = comments.map((c, i) => {
+    const quote = c.quote.slice(0, QUOTE_LINES).map(line => `   > ${line}`);
+    if (c.quote.length > QUOTE_LINES) quote.push(`   > … ${c.quote.length - QUOTE_LINES} more lines`);
+    return [`${i + 1}. ${c.path}:${c.lines}`, ...quote, `   ${c.text}`].join("\n");
+  });
+  return [
+    `My review comments on your changes in ${basename(root)}, sent from Herdr's Changes panel. Check each one against the code, fix what holds up, and tell me which you skipped and why.`,
+    ...items,
+  ].join("\n\n");
+}
+
+// hc prints a failed send as JSON on stdout, like {"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}.
+export function sendFailure(result) {
+  try {
+    const error = JSON.parse(result.stdout).error;
+    if (error?.kind === "blocked") return "it's waiting on a prompt. Answer it there, then send again";
+    if (error?.message) return error.message;
+  } catch {}
+  return (result.stderr || result.stdout).trim() || `hc send exited with ${result.code}`;
+}

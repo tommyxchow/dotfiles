@@ -191,8 +191,10 @@ copy_herdr_app_mods() {
     if version_older "$mod_version" "$app_version"; then
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
     fi
-    for file in main.js mod.json; do
-      src="$DOTFILES/herdr-app/mods/$name/$file"
+    # Every file the mod loads; its Node tests stay in the repo.
+    for src in "$DOTFILES/herdr-app/mods/$name"/*; do
+      file="$(basename "$src")"
+      case "$file" in *.test.*) continue ;; esac
       target="$HERDR_APP_DIR/mods/$name/$file"
       # A link from an earlier run would make cp write through it into the repo.
       [ -L "$target" ] && rm -f "$target"

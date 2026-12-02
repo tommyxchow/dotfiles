@@ -1,0 +1,131 @@
+// node --test herdr-app/mods/tc-changes/diff.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, LIMITS } from "./diff.js";
+
+const hunk = [
+  "@@ -1,4 +1,5 @@",
+  " export function nav(status) {",
+  '-  if (status === "loading") return null;',
+  '+  if (status === "loading") return skeleton();',
+  "   return \"links\";",
+  "+function skeleton() { return \"...\"; }",
+  " }",
+];
+
+test("diff rows number each side: removed lines by old line, the rest by new line", () => {
+  const rows = diffRows(hunk);
+  assert.deepEqual(rows.map(mark), ["@undefined", " 1", "-2", "+2", " 3", "+4", " 5"]);
+});
+
+test("a changed line pair marks only the words that differ", () => {
+  const rows = diffRows(hunk);
+  const removed = rows[2], added = rows[3];
+  assert.equal(removed.text.slice(...removed.change), "null");
+  assert.equal(added.text.slice(...added.change), "skeleton()");
+});
+
+test("a rewritten line gets no word mark, since marking all of it says nothing", () => {
+  assert.equal(changedRange("const a = 1;", "return fetch(url);"), null);
+});
+
+test("an unpaired added line has no word mark", () => {
+  const rows = diffRows(hunk);
+  assert.equal(rows[5].change, undefined);
+});
+
+test("a word mark never splits an identifier", () => {
+  const range = changedRange("let userName = 1", "let userEmail = 1");
+  assert.equal("let userEmail = 1".slice(...range.after), "userEmail");
+});
+
+test("code is split into keywords, strings, functions, types, numbers and comments", () => {
+  const { tokens } = tokenize('const total = sum(items, 42); // Total', "slash");
+  assert.deepEqual(tokens.filter(t => t.kind !== "plain"), [
+    { text: "const", kind: "keyword" },
+    { text: "sum", kind: "function" },
+    { text: "42", kind: "number" },
+    { text: "// Total", kind: "comment" },
+  ]);
+  assert.equal(tokens.map(t => t.text).join(""), 'const total = sum(items, 42); // Total');
+});
+
+test("strings keep escaped quotes inside them", () => {
+  const { tokens } = tokenize('say("a \\" b") + x', "slash");
+  assert.equal(tokens.find(t => t.kind === "string").text, '"a \\" b"');
+});
+
+test("a block comment carries over to the next line until it closes", () => {
+  const first = tokenize("x = 1; /* start", "slash");
+  assert.equal(first.inBlock, true);
+  const second = tokenize("still comment */ y = Foo", "slash", true);
+  assert.deepEqual(second.tokens.map(t => t.kind), ["comment", "plain", "type"]);
+  assert.equal(second.inBlock, false);
+});
+
+test("hash-comment languages treat # as a comment, and JSON colors only values", () => {
+  assert.equal(tokenize("x = 1  # note", "hash").tokens.at(-1).text, "# note");
+  assert.deepEqual(tokenize('{"done": true, "n": 3}', "json").tokens.filter(t => t.kind !== "plain").map(t => t.kind), ["string", "constant", "string", "number"]);
+});
+
+test("an unknown file type and a very long line stay plain", () => {
+  assert.equal(syntaxFor("README.md"), null);
+  assert.equal(syntaxFor("src/app/page.tsx"), "slash");
+  assert.equal(syntaxFor("scripts/build.sh"), "hash");
+  const long = "const x = " + "1, ".repeat(LIMITS.tokenChars);
+  assert.deepEqual(tokenize(long, "slash").tokens, [{ text: long, kind: "plain" }]);
+});
+
+test("segments cut tokens where the word mark starts and ends", () => {
+  const tokens = [{ text: "return ", kind: "keyword" }, { text: "null;", kind: "plain" }];
+  assert.deepEqual(segments(tokens, [7, 11]), [
+    { text: "return ", kind: "keyword", changed: false },
+    { text: "null", kind: "plain", changed: true },
+    { text: ";", kind: "plain", changed: false },
+  ]);
+});
+
+test("lockfiles, minified files, and very large diffs start hidden", () => {
+  assert.equal(hiddenReason({ path: "pnpm-lock.yaml", add: 3, del: 1 }), "lockfile");
+  assert.equal(hiddenReason({ path: "web/dist/app.min.js", add: 1, del: 1 }), "generated");
+  assert.equal(hiddenReason({ path: "src/huge.ts", add: 3000, del: 1500 }), "large");
+  assert.equal(hiddenReason({ path: "src/nav.ts", add: 30, del: 4 }), null);
+});
+
+test("the file filter needs every term somewhere in the path, case ignored", () => {
+  const files = [{ path: "src/components/NavBar.tsx" }, { path: "src/lib/nav.ts" }, { path: "docs/README.md" }];
+  assert.deepEqual(filterFiles(files, "nav tsx").map(f => f.path), ["src/components/NavBar.tsx"]);
+  assert.deepEqual(filterFiles(files, "  ").map(f => f.path), files.map(f => f.path));
+  assert.deepEqual(filterFiles(files, "zzz"), []);
+});
+
+test("the row under the pointer accounts for zoom and scroll, and stays in range", () => {
+  // 25px rows, zoom 1.5, scrolled 100px: a press 75 window px down is 50 written px, row (50 + 100) / 25 = 6.
+  assert.equal(rowAt(75, 1.5, 100, 25, 40), 6);
+  assert.equal(rowAt(-30, 1, 0, 25, 40), 0);
+  assert.equal(rowAt(99999, 1, 0, 25, 40), 39);
+  assert.equal(rowAt(10, 1, 0, 25, 0), -1);
+});
+
+test("a selection is labelled by new line numbers, or old ones when only removed lines are picked", () => {
+  const rows = diffRows(hunk);
+  assert.equal(lineLabel(rows.slice(1, 5)), "1-3");
+  assert.equal(lineLabel([rows[2]]), "2 (removed lines, old numbering)");
+});
+
+test("the review message lists each comment with its place, quoted code, and note", () => {
+  const quote = Array.from({ length: 14 }, (_, i) => `+ line ${i}`);
+  const message = reviewMessage([
+    { path: "src/nav.js", lines: "2", quote: ["+ return skeleton();"], text: "this hides the skeleton too" },
+    { path: "a.js", lines: "1-14", quote, text: "long one" },
+  ], "C:/work/review-demo");
+  assert.match(message, /^My review comments on your changes in review-demo,/);
+  assert.match(message, /1\. src\/nav\.js:2\n   > \+ return skeleton\(\);\n   this hides the skeleton too/);
+  assert.match(message, /   > … 2 more lines\n   long one$/);
+});
+
+test("a failed send says why in plain words", () => {
+  assert.equal(sendFailure({ code: 9, stdout: '{"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}', stderr: "" }), "it's waiting on a prompt. Answer it there, then send again");
+  assert.equal(sendFailure({ code: 3, stdout: '{"error":{"kind":"gone","message":"no terminal t9"}}', stderr: "" }), "no terminal t9");
+  assert.equal(sendFailure({ code: 1, stdout: "", stderr: "boom\n" }), "boom");
+});
