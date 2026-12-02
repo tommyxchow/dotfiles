@@ -37,20 +37,34 @@
 //   Shift+Enter); matches are tinted, the current one stronger; Escape closes it.
 // - Renames: the file list and the diffs keep git's rename detection (no
 //   --no-renames), so a moved file shows as "old → new" with its real changes.
+// - Side by side: past 900px wide the diff shows the old lines on the left and
+//   the new on the right, paired like the changed-word marks, with a toggle
+//   that overrides the width until reload; a selection and its comment stay on
+//   one side, and a before-side comment is labelled in the old numbering.
+// - Open in tab: a header button opens the same panel as a tab of its own, on
+//   the shown session and file (handed over through shared state, since a copy
+//   with props would get its own localStorage); in a tab holding only this
+//   panel it closes that tab. While a mod pane has focus, following focus keeps
+//   the folder of the terminal focused before it.
+// - Diff rows are as tall as a terminal row, following terminal_line_height,
+//   instead of 1.8 times the font size.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
-//   toggle-whitespace, toggle-whole-file.
+//   toggle-whitespace, toggle-whole-file, toggle-split, open-tab.
+//   The split and tab icons are Lucide's (ISC) too.
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches } from "./diff.js";
+import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared } from "herdr";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+// When a copy last opened or closed the Changes tab, shared by every copy.
+const tabToggle = globalThis[Symbol.for("tc-changes.tabToggle")] ??= {};
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]), now = Date.now();
@@ -111,8 +125,12 @@ const WORKTREE = /[\\/]\.herdr[\\/]worktrees[\\/]/;
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
 
-// The diff was laid out for 11px text: 20px rows, 7px characters.
-const rowHeight = size => Math.ceil(size * 1.8), charWidth = size => size * 0.64;
+// Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
+const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1), charWidth = size => size * 0.64;
+// Past this panel width (written px) the diff shows before and after side by side.
+const SPLIT_AT = 900;
+// What "Open in tab" hands the new tab's copy: it reads this once when it starts.
+const HANDOFF = "tc-changes.handoff";
 
 // Where the diff starts: where HEAD left the default branch, or HEAD itself.
 async function branchBase(git) {
@@ -155,6 +173,15 @@ export default class Changes extends View {
     this.roots = new Map(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
+    this.width = 0; this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
+    // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
+    const handoff = shared(HANDOFF);
+    if (handoff && Date.now() - handoff.at < 10000) {
+      setShared(HANDOFF, null);
+      this.pinned = handoff.pinned ?? null;
+      this.lastFocus = handoff.location ?? null;
+      this.wantOpen = handoff.open ? { path: handoff.open, revealed: handoff.revealed } : null;
+    }
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
@@ -201,6 +228,8 @@ export default class Changes extends View {
         else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
         else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
+        else if (command === "toggle-split") this.toggleSplit();
+        else if (command === "open-tab") this.toggleTab();
         cx.notify();
       }
     });
@@ -215,9 +244,15 @@ export default class Changes extends View {
     }
     const space = spaces().find((s) => s.active), f = focused();
     const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+    // A mod pane, like this panel's own tab, has no folder: keep showing the terminal focused before it.
+    if (pane?.mod && this.lastFocus) {
+      const alive = isAgent(terminals().find(t => t.address === this.lastFocus.target));
+      return alive ? this.lastFocus : { ...this.lastFocus, target: null };
+    }
     const on = f?.pane === null ? machineOf(f.terminal) : space?.machine ?? null;
     const target = isAgent(terminals().find(t => t.address === f?.terminal)) ? f.terminal : null;
-    return { cwd: pane?.cwd || f?.cwd || space?.folder, on, target };
+    this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on, target };
+    return this.lastFocus;
   }
 
   key() {
@@ -292,6 +327,7 @@ export default class Changes extends View {
 
   selectedRows() {
     if (!this.sel || this.sel.path !== this.open) return [];
+    if (this.sel.side) return splitSelection(this.rows, this.cells, this.sel.a, this.sel.b, this.sel.side);
     const lo = Math.min(this.sel.a, this.sel.b), hi = Math.max(this.sel.a, this.sel.b);
     return this.rows.slice(lo, hi + 1).filter(r => r.number !== undefined);
   }
@@ -299,14 +335,26 @@ export default class Changes extends View {
   // Diff rows can't hold their own handlers, so the list's frame turns pointer positions into rows.
   rowUnder(event) {
     if (!event.local_position) return -1;
-    return rowAt(event.local_position.y, settings().zoom ?? 1, this.diffScroll.offset().y, rowHeight(settings().font_size), this.rows.length);
+    return rowAt(event.local_position.y, settings().zoom ?? 1, this.diffScroll.offset().y, rowHeight(settings().font_size), this.listCount());
+  }
+
+  // The diff list's rows: one per diff line, or one per side-by-side cell.
+  listCount() { return this.split ? this.cells.length : this.rows.length; }
+
+  // Scrolls to a diff line, wherever the current view shows it.
+  scrollToRow(index, strategy) {
+    this.diffScroll.scroll_to_item(this.split ? this.cellAt[index] ?? index : index, strategy);
   }
 
   pressRow(event, cx) {
     const index = this.rowUnder(event);
-    if (index < 0 || this.rows[index].number === undefined || !this.open) return;
-    if (event.modifiers.shift && this.sel?.path === this.open) this.sel.b = index;
-    else this.sel = { path: this.open, a: index, b: index };
+    if (index < 0 || !this.open) return;
+    // Side by side, a selection stays on the side it started on.
+    const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
+    const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
+    if (row === undefined || row === null || this.rows[row].number === undefined) return;
+    if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel.b = index;
+    else this.sel = { path: this.open, a: index, b: index, side };
     this.dragging = true; this.sent = null; this.sendError = null; this.copied = null;
     cx.notify();
   }
@@ -349,7 +397,7 @@ export default class Changes extends View {
     const rows = this.selectedRows(), text = this.draft.trim();
     if (!rows.length || !text || !this.root) return;
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this.setPending([...this.pending(), { id, path: this.sel.path, lines: lineLabel(rows), quote: quoteRows(rows), marks: rows.map(mark), text }]);
+    this.setPending([...this.pending(), { id, path: this.sel.path, side: this.sel.side, lines: lineLabel(rows, this.sel.side), quote: quoteRows(rows), marks: rows.map(mark), text }]);
     this.clearSelection(cx);
   }
 
@@ -369,7 +417,7 @@ export default class Changes extends View {
   jumpToMark() {
     if (!this.jump) return;
     const index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
-    if (index >= 0) this.diffScroll.scroll_to_item(index, "center");
+    if (index >= 0) this.scrollToRow(index, "center");
     this.jump = null;
   }
 
@@ -419,10 +467,16 @@ export default class Changes extends View {
     this.fileScroll.scroll_to_item(next);
   }
 
-  // The first and last diff rows on screen, from a scroll offset (the current one by default).
+  // The first and last diff lines on screen, from a scroll offset (the current one by default).
   visibleRows(top = this.diffScroll.offset().y) {
     const row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
-    return [Math.floor(top / row), Math.floor((top + height - 1) / row)];
+    const first = Math.floor(top / row), last = Math.floor((top + height - 1) / row);
+    if (!this.split || !this.cells.length) return [first, last];
+    const lines = (k) => {
+      const cell = this.cells[Math.max(0, Math.min(this.cells.length - 1, k))];
+      return [cell.hunk, cell.note, cell.left, cell.right].filter(i => i !== undefined && i !== null);
+    };
+    return [Math.min(...lines(first)), Math.max(...lines(last))];
   }
 
   // From the change last jumped to while it's on screen, else from the top row shown.
@@ -431,7 +485,7 @@ export default class Changes extends View {
     const [first, last] = this.visibleRows();
     const anchor = this.changeAt >= first && this.changeAt <= last ? this.changeAt : first;
     this.changeAt = stepChange(this.changes, anchor, by);
-    this.diffScroll.scroll_to_item(this.changeAt, "center");
+    this.scrollToRow(this.changeAt, "center");
   }
 
   openFind(text) {
@@ -457,7 +511,7 @@ export default class Changes extends View {
     if (!this.matches.length) return;
     this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= top));
     const row = this.matches[this.findAt].row;
-    if (row < top || row > bottom) this.diffScroll.scroll_to_item(row, "center");
+    if (row < top || row > bottom) this.scrollToRow(row, "center");
   }
 
   findMatchesNow() {
@@ -474,7 +528,7 @@ export default class Changes extends View {
     const count = this.matches.length;
     if (!count) return;
     this.findAt = (this.findAt + by + count) % count;
-    this.diffScroll.scroll_to_item(this.matches[this.findAt].row, "center");
+    this.scrollToRow(this.matches[this.findAt].row, "center");
   }
 
   viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
@@ -513,6 +567,32 @@ export default class Changes extends View {
       file.sig = sig; file.viewed = true;
       cx.notify();
     });
+  }
+
+  // Flips the view from what the width picked; once the width would pick the same, it follows the width again.
+  toggleSplit() {
+    const next = !this.split;
+    this.splitOverride = next === (this.width >= SPLIT_AT) ? null : next;
+  }
+
+  // The tab on screen when it holds only copies of this panel, so closing it ends no terminal.
+  reviewTab() {
+    const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);
+    const inTab = tab ? panes().filter(p => p.tab === tab.id) : [];
+    return inTab.length && inTab.every(p => p.mod === "tc-changes") ? tab : null;
+  }
+
+  // Opens the panel as a tab, or closes the Changes tab on screen. Every shown copy gets
+  // the open-tab command, and a double click sends two: only the first in a second acts.
+  toggleTab() {
+    const now = Date.now();
+    if (now - (tabToggle.at ?? 0) < 1000) return;
+    tabToggle.at = now;
+    const tab = this.reviewTab();
+    if (tab) { run("tab.close", { id: tab.id }); return; }
+    // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
+    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, revealed: Boolean(this.open && this.revealed.has(this.open)), at: now });
+    run("tab.new", { name: "Changes", mod: "tc-changes" });
   }
 
   reveal(cx) {
@@ -660,6 +740,14 @@ export default class Changes extends View {
         // cap, or one that -w left out for having only whitespace changes, isn't gone.
         if (all.length <= LIMITS.maxFiles && !options.hideWhitespace) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        // The file the sidebar showed when it opened this tab.
+        if (this.wantOpen) {
+          if (files.some(f => f.path === this.wantOpen.path)) {
+            this.open = this.wantOpen.path;
+            if (this.wantOpen.revealed) this.revealed.add(this.open);
+          }
+          this.wantOpen = null;
+        }
         if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.hidden = null; this.setLines([]); }
         // The first file's diff shows until you pick another.
         if (!this.open && !this.closed && files.length) this.open = files[0].path;
@@ -721,6 +809,7 @@ export default class Changes extends View {
     const changed = text !== this.linesText;
     if (changed) { this.sel = null; this.changeAt = undefined; }
     this.rows = diffRows(lines);
+    ({ cells: this.cells, at: this.cellAt } = splitRows(this.rows));
     this.changes = changeStarts(this.rows);
     if (this.query) {
       this.findMatchesNow();
@@ -739,7 +828,7 @@ export default class Changes extends View {
       }
     }
     this.longest = Math.max(0, ...this.rows.map(row => displayColumns(row.text)));
-    this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map(row => row.number ?? 0))).length);
+    this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length);
   }
 
   pick(path, cx, keepOpen = false) {
@@ -798,17 +887,46 @@ export default class Changes extends View {
         .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text)));
   }
 
-  diffRow(row, index, t, size, marked) {
-    const { kind, number, text } = row, height = rowHeight(size);
-    if (kind === "@") return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
-    const sel = this.sel?.path === this.open && index >= Math.min(this.sel.a, this.sel.b) && index <= Math.max(this.sel.a, this.sel.b);
-    const commented = number !== undefined && marked.has(`${kind}${number}`);
-    return h_flex().w_full().h(height).flex_none().gap(7).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
-      .when(sel, (e) => e.bg(t.selected))
+  // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
+  inSelection(listIndex, side) {
+    const sel = this.sel;
+    return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b));
+  }
+
+  hunkRow(text, t, height) {
+    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
+  }
+
+  // One diff line: comment bar, line number (`number`, so the before side can show the old one) and code.
+  lineCell(row, index, t, size, marked, selected, number) {
+    const { kind } = row, commented = number !== undefined && marked.has(mark(row));
+    return h_flex().h(rowHeight(size)).flex_none().gap(7).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
+      .when(selected, (e) => e.bg(t.selected))
       .when(number !== undefined, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       .child(div().w(this.gutter(size)).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
       .child(this.rowText(row, index, t));
+  }
+
+  diffRow(row, index, t, size, marked) {
+    if (row.kind === "@") return this.hunkRow(row.text, t, rowHeight(size));
+    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), row.number).w_full();
+  }
+
+  // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
+  splitRow(cell, k, t, size, marked) {
+    const height = rowHeight(size);
+    if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk].text, t, height);
+    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().text_color(t.dim).child(this.rows[cell.note].text);
+    const half = (index, side) => {
+      if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
+      const row = this.rows[index];
+      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), side === "before" ? oldNumber(row) : row.number).flex_1().min_w(0);
+    };
+    return h_flex().w_full().h(height).flex_none()
+      .child(half(cell.left, "before"))
+      .child(div().w(1).h_full().flex_none().bg(t.border))
+      .child(half(cell.right, "after"));
   }
 
   // What sits before a file's name: its folder, after "old path → " for a rename.
@@ -857,6 +975,7 @@ export default class Changes extends View {
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
       .children(Object.entries(COMPARE_LABELS).map(([value, label]) => this.sessionChip(`compare-${value}`, label, o.compare === value, null, 0, t, (cx) => this.setOption("compare", value, cx))))
       .child(div().flex_1())
+      .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }))
       .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
       .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)));
   }
@@ -916,6 +1035,14 @@ export default class Changes extends View {
   render(cx) {
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
+    // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
+    const split = this.splitOverride ?? this.width >= SPLIT_AT;
+    if (split !== this.split) {
+      const [top] = this.visibleRows();
+      this.split = split; this.sel = null; this.dragging = false;
+      if (this.rows.length) this.scrollToRow(top, "top");
+    }
+    const reviewTab = this.reviewTab();
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
@@ -927,6 +1054,10 @@ export default class Changes extends View {
     const canCommit = !this.pinned && !WORKTREE.test(this.root ?? "");
     const listHeight = Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX);
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+      .on_size_change((size, cx) => {
+        const width = size.width / (settings().zoom ?? 1);
+        if (width !== this.width) { this.width = width; cx.notify(); }
+      })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.typing && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
         if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
@@ -941,7 +1072,10 @@ export default class Changes extends View {
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
         .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
           .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`)))
-        .child(div().flex_1()).child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`)))
+        .child(div().flex_1()).child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`))
+        .child(reviewTab
+          ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
+          : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.sessionChip("session-follow", "Follow focus", !this.pinned, null, 0, t, (cx) => this.pin(null, cx)))
         .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))))
@@ -960,21 +1094,24 @@ export default class Changes extends View {
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
       .when(Boolean(this.open) && Boolean(this.findOpen), (e) => e.child(this.findBar(t)))
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
-      .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+      .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
-          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, this.longest * charWidth(size) + this.gutter(size) + 30)).h_full()
+          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.gutter(size) + 30))).h_full()
+            .on_size_change((size) => { this.frameWidth = size.width; })
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
             .on_window_mouse_up("left", (_e, cx) => this.releaseRow(cx))
-            .child(v_virtual_list("changes-diff", this.rows.length, rowHeight(size), (i) => String(i),
-              (range) => this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
+            .child(v_virtual_list("changes-diff", this.listCount(), rowHeight(size), (i) => `${this.split ? "s" : "u"}${i}`,
+              (range) => this.split
+                ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
+                : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes")))))
       .when(this.truncated, (e) => e.child(div().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`)))
       .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
       .when(selRows.length > 0 && !this.dragging, (e) => e.child(v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
         .child(h_flex().gap(6).items_center().text_size(11)
-          .child(div().flex_1().min_w(0).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows)}`))
+          .child(div().flex_1().min_w(0).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
           .child(div().id("selection-copy").px(6).h(20).flex().items_center().rounded(4).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
           .child(div().id("comment-cancel").px(6).h(20).flex().items_center().rounded(4).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
         .child(h_flex().gap(8)

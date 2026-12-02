@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -245,4 +245,68 @@ test("find treats the query as plain text, not a pattern", () => {
   const rows = diffRows(["@@ -1 +1 @@", "+a.b axb (c)"]);
   assert.deepEqual(findMatches(rows, "a.b").map(m => m.from), [0]);
   assert.deepEqual(findMatches(rows, "(c)").map(m => m.from), [8]);
+});
+
+test("side by side puts a removed line beside the added line that replaced it, and context on both sides", () => {
+  const { cells } = splitRows(diffRows(hunk));
+  assert.deepEqual(cells, [
+    { hunk: 0 },
+    { left: 1, right: 1 },
+    { left: 2, right: 3 },
+    { left: 4, right: 4 },
+    { left: null, right: 5 },
+    { left: 6, right: 6 },
+  ]);
+});
+
+test("side by side leaves the other side blank when the removed and added runs differ in length", () => {
+  const rows = diffRows(["@@ -1,3 +1,1 @@", "-a", "-b", "-c", "+A", " d", "+e"]);
+  assert.deepEqual(splitRows(rows).cells, [
+    { hunk: 0 },
+    { left: 1, right: 4 },
+    { left: 2, right: null },
+    { left: 3, right: null },
+    { left: 5, right: 5 },
+    { left: null, right: 6 },
+  ]);
+});
+
+test("side by side keeps a last-line change paired across git's no-newline notes", () => {
+  const rows = diffRows(["@@ -1 +1 @@", "-old", "\\ No newline at end of file", "+new", "\\ No newline at end of file"]);
+  const { cells, at } = splitRows(rows);
+  assert.deepEqual(cells, [{ hunk: 0 }, { left: 1, right: 3 }]);
+  assert.deepEqual(at, [0, 1, 1, 1, 1]);
+});
+
+test("side by side spans a message that isn't a diff line across both sides", () => {
+  assert.deepEqual(splitRows(diffRows(["Binary file changed"])).cells, [{ note: 0 }]);
+});
+
+test("each row maps to the side-by-side row that shows it, so jumps land on the right line", () => {
+  assert.deepEqual(splitRows(diffRows(hunk)).at, [0, 1, 2, 2, 3, 4, 5]);
+});
+
+test("a side-by-side selection takes one side's lines and skips blank cells", () => {
+  const rows = diffRows(hunk);
+  const { cells } = splitRows(rows);
+  assert.deepEqual(splitSelection(rows, cells, 1, 4, "before").map(mark), [" 1", "-2", " 3"]);
+  assert.deepEqual(splitSelection(rows, cells, 4, 1, "after").map(mark), [" 1", "+2", " 3", "+4"]);
+});
+
+test("a selection on the before side is labelled in the old file's numbering", () => {
+  const rows = diffRows(hunk);
+  assert.equal(oldNumber(rows[6]), 4);
+  assert.equal(lineLabel([rows[4], rows[6]], "before"), "3-4 (old numbering)");
+  assert.equal(lineLabel([rows[3], rows[4], rows[5]], "after"), "2-4");
+});
+
+test("the pointer's half of the diff picks the side", () => {
+  assert.equal(splitSide(399, 800), "before");
+  assert.equal(splitSide(400, 800), "after");
+});
+
+test("diff rows take the terminal's row height, following its line-height setting", () => {
+  assert.equal(rowPitch(14), 18);
+  assert.equal(rowPitch(14, 1.5), 27);
+  assert.equal(rowPitch(12), 15);
 });

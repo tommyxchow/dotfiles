@@ -35,7 +35,7 @@ export function diffRows(lines) {
     const kind = line[0];
     if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
     if (kind === "+") return { kind, number: next++, text: untab(line.slice(1)) || " " };
-    if (kind === " ") { old++; return { kind, number: next++, text: untab(line.slice(1)) || " " }; }
+    if (kind === " ") return { kind, number: next++, old: old++, text: untab(line.slice(1)) || " " };
     return { kind: "", text: line };
   });
   markChangedWords(rows);
@@ -253,14 +253,78 @@ export function rowAt(y, zoom, scrollTop, rowHeight, count) {
   return Math.max(0, Math.min(count - 1, index));
 }
 
-// "41" or "41-43" on the new side; a selection of only removed lines uses the old side.
-export function lineLabel(rows) {
+// "41" or "41-43" on the new side; a selection of only removed lines uses the old side,
+// as does one made on the before side of the side-by-side view.
+export function lineLabel(rows, side = "after") {
+  if (side === "before") {
+    const first = oldNumber(rows[0]), last = oldNumber(rows[rows.length - 1]);
+    return `${first === last ? first : `${first}-${last}`} (old numbering)`;
+  }
   const kept = rows.filter(r => r.kind !== "-");
-  const side = kept.length ? kept : rows;
-  const first = side[0].number, last = side[side.length - 1].number;
+  const numbered = kept.length ? kept : rows;
+  const first = numbered[0].number, last = numbered[numbered.length - 1].number;
   const span = first === last ? `${first}` : `${first}-${last}`;
   return kept.length ? span : `${span} (removed lines, old numbering)`;
 }
+
+// A row's line number in the old file: a removed row's own, a context row's other one.
+export const oldNumber = (row) => row.kind === " " ? row.old : row.number;
+
+// The side-by-side layout: one cell per screen row, { left, right } as row
+// indices (null for the blank side), { hunk } for a hunk header, or { note }
+// for a message that spans both sides. A run of removed lines and the added
+// lines after it pair in order, like the changed-word marks; "\ No newline"
+// lines fold into the cell above. `at[row]` is each row's cell.
+export function splitRows(rows) {
+  const cells = [], at = new Array(rows.length);
+  const noNewline = (row) => row?.kind === "" && row.text.startsWith("\\");
+  const add = (cell) => cells.push(cell) - 1;
+  let i = 0;
+  while (i < rows.length) {
+    const row = rows[i];
+    if (row.kind === "@") { at[i] = add({ hunk: i }); i++; continue; }
+    if (row.kind === " ") { at[i] = add({ left: i, right: i }); i++; continue; }
+    if (row.kind !== "-" && row.kind !== "+") {
+      at[i] = noNewline(row) && cells.length ? cells.length - 1 : add({ note: i });
+      i++; continue;
+    }
+    const removed = [], added = [], folded = [];
+    for (const [kind, run] of [["-", removed], ["+", added]]) {
+      while (i < rows.length && (rows[i].kind === kind || (run.length && noNewline(rows[i])))) {
+        (rows[i].kind === kind ? run : folded).push(i);
+        i++;
+      }
+    }
+    for (let k = 0; k < Math.max(removed.length, added.length); k++) {
+      const left = removed[k] ?? null, right = added[k] ?? null, cell = add({ left, right });
+      if (left !== null) at[left] = cell;
+      if (right !== null) at[right] = cell;
+    }
+    // Each folded line follows the line it's about.
+    for (const f of folded) at[f] = at[f - 1];
+  }
+  return { cells, at };
+}
+
+// The rows a side-by-side selection covers: cells a through b on one side,
+// skipping blank cells and hunk headers.
+export function splitSelection(rows, cells, a, b, side) {
+  const key = side === "before" ? "left" : "right", picked = [];
+  for (let k = Math.min(a, b); k <= Math.max(a, b); k++) {
+    const index = cells[k]?.[key];
+    if (index !== undefined && index !== null && rows[index].number !== undefined) picked.push(rows[index]);
+  }
+  return picked;
+}
+
+// The side of a side-by-side row under the pointer, from its x across the frame.
+export const splitSide = (x, width) => x < width / 2 ? "before" : "after";
+
+// A terminal row's height at a font size and line-height setting. Measured from
+// a Herdr screenshot: OpenMono at 14px with terminal_line_height 1 draws a row
+// every 18px. Other fonts' metrics differ a little; this keeps the same density.
+export const TERMINAL_PITCH = 18 / 14;
+export const rowPitch = (size, lineHeight = 1) => Math.round(size * TERMINAL_PITCH * lineHeight);
 
 // The selected rows as diff text, for the clipboard and for a comment's quote.
 export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.text}`);
