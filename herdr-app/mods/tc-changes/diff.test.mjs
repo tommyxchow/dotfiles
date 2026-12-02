@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -179,4 +179,34 @@ test("an untracked file with no hash yet is never shown as viewed", () => {
   const files = [{ path: "new.ts", status: "A", add: 0, del: 0, fresh: true }];
   applyViewed(files, { "new.ts": "blob:abc" });
   assert.equal(files[0].viewed, false);
+});
+
+// Output copied from git 2.x on a repo with a moved-and-edited file and a modified one.
+const NAME_STATUS = "R083\0keep.txt\0moved.txt\0M\0ws.txt\0";
+const NUMSTAT = ["1\t1\t", "keep.txt", "moved.txt", "1\t1\tws.txt", "-\t-\tlogo.png", ""].join("\0");
+
+test("name-status entries carry a rename's old path", () => {
+  assert.deepEqual(parseNameStatus(NAME_STATUS), [
+    { letter: "R", oldPath: "keep.txt", path: "moved.txt" },
+    { letter: "M", path: "ws.txt" },
+  ]);
+  assert.deepEqual(parseNameStatus(""), []);
+});
+
+test("numstat counts key a rename by its new path and mark binary files", () => {
+  assert.deepEqual(parseNumstat(NUMSTAT), {
+    "moved.txt": { add: 1, del: 1, binary: false },
+    "ws.txt": { add: 1, del: 1, binary: false },
+    "logo.png": { add: 0, del: 0, binary: true },
+  });
+});
+
+test("numstat halves add up per file", () => {
+  const stats = parseNumstat("2\t0\ta.ts\0", parseNumstat("1\t3\ta.ts\0"));
+  assert.deepEqual(stats["a.ts"], { add: 3, del: 3, binary: false });
+});
+
+test("the file filter also matches a renamed file's old path", () => {
+  const files = [{ path: "src/moved.ts", oldPath: "lib/keep.ts" }, { path: "src/other.ts" }];
+  assert.deepEqual(filterFiles(files, "keep").map(f => f.path), ["src/moved.ts"]);
 });

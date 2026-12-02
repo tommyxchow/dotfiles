@@ -32,6 +32,8 @@
 //   the file; a Viewed checkbox per file, remembered per repo and compare option
 //   until the file's diff changes (its counts, or an untracked file's blob hash),
 //   with viewed files dimmed and "n of N viewed" in the header.
+// - Renames: the file list and the diffs keep git's rename detection (no
+//   --no-renames), so a moved file shows as "old → new" with its real changes.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   send, compare-branch, compare-uncommitted, compare-last, toggle-whitespace,
@@ -42,7 +44,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand } from "herdr";
-import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed } from "./diff.js";
+import { LIMITS, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat } from "./diff.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -568,26 +570,20 @@ export default class Changes extends View {
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
         const tracked = [];
         if (base) {
-          const names = await git(["diff", base.sha, "--name-status", "-z", "--no-renames", ...flags]);
+          const names = await git(["diff", base.sha, "--name-status", "-z", ...flags]);
           if (names.code !== 0) throw new Error(names.stderr);
-          const parts = names.stdout.split("\0");
-          for (let i = 0; i + 1 < parts.length && parts[i]; i += 2) tracked.push({ letter: parts[i][0], path: parts[i + 1] });
+          tracked.push(...parseNameStatus(names.stdout));
         } else {
           for (const entry of entries) if (!entry.startsWith("??")) tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
         }
         const stats = {};
-        const results = !tracked.length ? [] : base ? [await git(["diff", base.sha, "--numstat", "-z", "--no-renames", ...flags])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]), await git(["diff", "--numstat", "-z", "--no-renames", ...flags])];
+        const results = !tracked.length ? [] : base ? [await git(["diff", base.sha, "--numstat", "-z", ...flags])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]), await git(["diff", "--numstat", "-z", "--no-renames", ...flags])];
         for (const result of results) {
           if (result.code !== 0) throw new Error(result.stderr);
-          for (const entry of result.stdout.split("\0")) {
-            const [a, d, ...parts] = entry.split("\t");
-            if (!parts.length) continue;
-            const path = parts.join("\t"), old = stats[path] ?? { add: 0, del: 0 };
-            stats[path] = { add: old.add + (Number(a) || 0), del: old.del + (Number(d) || 0), binary: a === "-" };
-          }
+          parseNumstat(result.stdout, stats);
         }
         const all = [
-          ...tracked.map(({ letter, path }) => ({ path, status: conflicts.has(path) ? "U" : letter === "D" ? "D" : letter === "A" ? "A" : "M", fresh: false })),
+          ...tracked.map(({ letter, path, oldPath }) => ({ path, oldPath, status: conflicts.has(path) ? "U" : "DARC".includes(letter) ? letter : "M", fresh: false })),
           ...entries.filter(entry => entry.startsWith("??")).map(entry => ({ path: entry.slice(3), status: "A", fresh: true })),
         ].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
@@ -645,10 +641,10 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...text.replace(/\n$/, "").split("\n").slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", path], { cwd: root, on, timeout: 120000 });
+      const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
       if (r.code !== 0) throw new Error(r.stderr);
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-      lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
+      lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text diff available"] : all.slice(first);
     }
     if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
@@ -743,11 +739,18 @@ export default class Changes extends View {
       .child(this.rowText(row, t));
   }
 
+  // What sits before a file's name: its folder, after "old path → " for a rename.
+  pathPrefix(f) {
+    const parts = f.path.split("/");
+    parts.pop();
+    return (f.oldPath ? `${f.oldPath} → ` : "") + (parts.length ? parts.join("/") + "/" : "");
+  }
+
   fileRow(f, t) {
-    const parts = f.path.split("/"), name = parts.pop();
+    const name = f.path.split("/").pop();
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
-      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : f.status === "U" ? t.ansi1 : t.blocked).child(f.status))
-      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
+      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
+      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(this.pathPrefix(f))).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
       .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
   }
 
@@ -805,11 +808,11 @@ export default class Changes extends View {
   fileHeader(shown, t) {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
-    const parts = file.path.split("/"), name = parts.pop(), hasChanges = !this.hidden && this.changes?.length > 0;
+    const name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
       .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
-      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
+      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
       .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(this.iconButton("change-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))

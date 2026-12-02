@@ -179,14 +179,42 @@ export function hiddenReason(file) {
   return null;
 }
 
-// Every space-separated term must appear in the path, case ignored.
+// Every space-separated term must appear in the path, or a renamed file's old path, case ignored.
 export function filterFiles(files, query) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return files;
   return files.filter(f => {
-    const path = f.path.toLowerCase();
+    const path = `${f.oldPath ?? ""}\n${f.path}`.toLowerCase();
     return terms.every(term => path.includes(term));
   });
+}
+
+// `git diff --name-status -z`: "M\0path\0", and for a rename or copy "R087\0old\0new\0".
+export function parseNameStatus(stdout) {
+  const parts = stdout.split("\0"), entries = [];
+  for (let i = 0; i + 1 < parts.length && parts[i]; ) {
+    const letter = parts[i][0];
+    if (letter === "R" || letter === "C") { entries.push({ letter, oldPath: parts[i + 1], path: parts[i + 2] }); i += 3; }
+    else { entries.push({ letter, path: parts[i + 1] }); i += 2; }
+  }
+  return entries;
+}
+
+// `git diff --numstat -z`: "add\tdel\tpath\0", and for a rename "add\tdel\t\0old\0new\0",
+// keyed by the new path; "-" counts mean a binary file. Adds into `stats`, so
+// the staged and unstaged halves of a repo with no commit yet sum per file.
+export function parseNumstat(stdout, stats = {}) {
+  const parts = stdout.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const [add, del, ...rest] = parts[i].split("\t");
+    if (del === undefined) continue;
+    let path = rest.join("\t");
+    if (!path) { path = parts[i + 2]; i += 2; }
+    if (!path) continue;
+    const old = stats[path] ?? { add: 0, del: 0 };
+    stats[path] = { add: old.add + (Number(add) || 0), del: old.del + (Number(del) || 0), binary: add === "-" };
+  }
+  return stats;
 }
 
 // The row under the pointer. `y` is window px from the list's top edge, which
