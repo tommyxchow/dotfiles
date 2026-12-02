@@ -124,7 +124,7 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
     this.roots = new Map(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
-    this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new();
+    this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
       const hadMessage = Boolean(this.message.trim());
@@ -372,6 +372,7 @@ export default class Changes extends View {
     const at = shown.findIndex(f => f.path === this.open);
     const next = at < 0 ? (by > 0 ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + by));
     if (shown[next].path !== this.open) this.pick(shown[next].path, cx, true);
+    this.fileScroll.scroll_to_item(next);
   }
 
   reveal(cx) {
@@ -717,7 +718,8 @@ export default class Changes extends View {
           .child(Input.new(this.filterInput).h_full().w_full().text_size(12).text_color(t.foreground)))))
       .child(div().h(listHeight).flex_none().relative().border_b(1).border_color(t.border)
         .when(shown.length > 0, (e) => e
-          .child(div().absolute().inset_0().p(6).child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full()
+          // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
+          .child(div().absolute().inset_0().child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
             .on_item_click((path, cx) => this.pick(path, cx))))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? (branchDiff ? "No changes on this branch" : "No uncommitted changes") : "No folder")))))
@@ -744,20 +746,21 @@ export default class Changes extends View {
         .child(h_flex().gap(8)
           .child(div().id("comment-text").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.commenting ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.comment).h_full().text_size(12).text_color(t.foreground)))
           .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(8).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")))))
-      .when(comments.length > 0 || Boolean(this.sent || this.sendError), (e) => e.child(v_flex().flex_none().p(6).gap(2).border_t(1).border_color(t.border)
+      .when(comments.length > 0 || Boolean(this.sent || this.sendError), (e) => e.child(v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(comments.length > 0, (e) => e
           .child(h_flex().h(32).px(8).gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().child(plural(comments.length, "comment", "comments")))
             .child(div().id("comments-send").h(28).px(12).flex().items_center().rounded(8).max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(12).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => this.send(cx))
               .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
-          .child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).text_size(11)
+          // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
+          .child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).text_size(11)
             .on_click((_e, cx) => this.openComment(c, cx))
             .child(div().flex_none().max_w(140).truncate().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
             .child(div().flex_1().min_w(0).truncate().child(c.text))
             .child(div().id(`comment-remove-${c.id}`).flex_none().px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
-          .when(!target, (e) => e.child(div().px(8).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).text_size(11).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).text_size(11).text_color(t.ansi1).child(this.sendError)))))
+          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi2).child(this.sent)))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi1).child(this.sendError)))))
       .when(canCommit, (e) => e.child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
         .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit"))));
