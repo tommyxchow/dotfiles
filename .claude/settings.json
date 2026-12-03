@@ -93,5 +93,9 @@
       "$defaults",
       "Linked git worktrees of the working repo, including the ones under ~/.herdr/worktrees, are part of that repo"
     ]
+  },
+  "skillOverrides": {
+    "learning-opportunities": "user-invocable-only",
+    "socratic-tutor": "user-invocable-only"
   }
 }

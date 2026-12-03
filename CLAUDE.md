@@ -277,6 +277,23 @@ never patches, and nothing that names work gets committed here.
   say `npx`, which the pnpm guard blocks in a pnpm repo; `pnpm dlx` runs the
   same tool.
 
+- **Two learning skills also come through `gh skill`, and they are
+  manual-only:** DrCatHicks' `learning-opportunities` and Jane Street's
+  `socratic-tutor`, started by typing `/learning-opportunities` or
+  `/socratic-tutor <topic>`. Left alone, both would start themselves: the
+  first offers an exercise after new files or a refactor, a question nobody
+  answers in an unattended `hq` worker, and the second lists "teach me" as a
+  trigger, which `.claude/CLAUDE.md` uses for something else. `skillOverrides`
+  in `.claude/settings.json` sets both to `"user-invocable-only"`, which hides
+  them from Claude without editing their files, so never vendor them to add
+  `disable-model-invocation`. That key doesn't reach plugin skills, which is
+  why `learning-opportunities` comes through `gh skill` and not its author's
+  marketplace; her `-auto` plugin, which nudges after every commit, stays
+  out too. OpenCode 2 has no manual-only setting, only a `deny` that also
+  refuses to load the skill, so each machine's
+  `~/.config/opencode/opencode.jsonc` denies both by hand, like Emil's line,
+  and they run only in Claude Code.
+
 - **The `gh`, `hc`, and `herdr-app` skills live in `~/.claude/skills`, not in
   this repo.** `gh` comes from `gh skill install`, and the other two from their
   binary's `--skill`, the copy bundled with the installed version,

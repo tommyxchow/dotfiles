@@ -250,15 +250,19 @@ PATH alone.
 
 ## Third-party skills
 
-Six skills in `~/.claude/skills` come from somewhere other than the
-installer: four through `gh skill`, and `hc` and `herdr-app` from the Herdr
+Eight skills in `~/.claude/skills` come from somewhere other than the
+installer: six through `gh skill`, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
 
-Three more come through `gh skill`: `react-best-practices` from
+Five more come through `gh skill`: `react-best-practices` from
 `vercel-labs/agent-skills`, `modern-web-guidance` from
-`GoogleChrome/modern-web-guidance`, and `shadcn` from `shadcn-ui/ui`.
+`GoogleChrome/modern-web-guidance`, `shadcn` from `shadcn-ui/ui`,
+`learning-opportunities` from `DrCatHicks/learning-opportunities`, and
+`socratic-tutor` from `janestreet/agent_skills`. The last two are
+manual-only, which the repo's `CLAUDE.md` explains; on a new machine, add
+their two `deny` lines to `~/.config/opencode/opencode.jsonc`.
 `gh skill list` shows what is installed; install any that is missing:
 
 ```bash
@@ -266,9 +270,11 @@ gh skill install cli/cli gh --agent claude-code --scope user
 gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user
 gh skill install GoogleChrome/modern-web-guidance skills/modern-web-guidance --agent claude-code --scope user
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
+gh skill install DrCatHicks/learning-opportunities learning-opportunities/skills/learning-opportunities --agent claude-code --scope user
+gh skill install janestreet/agent_skills socratic-tutor --agent claude-code --scope user
 ```
 
-Update all four through the check in Outside updates, one name at a time,
+Update all six through the check in Outside updates, one name at a time,
 never with a bare `gh skill update --all`. When `modern-web-guidance` changes, also check that
 `DISABLE_TELEMETRY` is still the only switch its tool reads.
 
