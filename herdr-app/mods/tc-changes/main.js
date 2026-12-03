@@ -48,18 +48,25 @@
 //   the folder of the terminal focused before it.
 // - Diff rows are as tall as a terminal row, following terminal_line_height,
 //   instead of 1.8 times the font size.
+// - Plan view: a Changes | Plan switch in the header shows the shown session's
+//   plan file as Markdown, reloaded when its folder changes, with a count of its
+//   checklist items done. The plan is the one the session names with a
+//   `tc.plan=<path>` terminal label, else the newest plan in ~/.claude/plans that
+//   names its checkout or branch (plan.js, tested in plan.test.mjs).
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
-//   toggle-whitespace, toggle-whole-file, toggle-split, open-tab.
+//   toggle-whitespace, toggle-whole-file, toggle-split, open-tab, show-changes,
+//   show-plan, toggle-plan.
 //   The split and tab icons are Lucide's (ISC) too.
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared } from "herdr";
+import { v_flex, h_flex, InputState, Input, Scrollbar, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch } from "./diff.js";
+import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -165,6 +172,26 @@ async function compareBase(git, compare) {
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
 const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
 
+// Where plans live on this computer, and a file's folder.
+const planDir = () => `${home().replace(/[\\/]+$/, "")}/.claude/plans`;
+const dirname = (path) => path.replace(/[\\/][^\\/]*$/, "");
+
+// The plan files on a machine, newest first. Mods can list a folder but not read its
+// files' times, so a shell sorts them: cmd here on Windows (a drive-letter home, since
+// os.platform() doesn't say win32 here), sh on Unix and remote machines.
+async function planFiles(on) {
+  if (!on && /^[a-z]:[\\/]/i.test(home())) {
+    const dir = planDir().replace(/\//g, "\\");
+    const r = await exec("cmd", ["/d", "/c", "dir", "/b", "/o-d", "/a-d", `${dir}\\*.md`]);
+    return r.code === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).map(name => `${dir}\\${name}`) : [];
+  }
+  const r = await exec("sh", ["-c", 'cd "$HOME/.claude/plans" 2>/dev/null && pwd && ls -t -- *.md 2>/dev/null'], { on });
+  const [dir, ...names] = r.stdout.split("\n").filter(Boolean);
+  return dir ? names.map(name => `${dir}/${name}`) : [];
+}
+
+const GUESS_TIP = "This session has no tc.plan label, so this is the newest plan in ~/.claude/plans that names its folder or branch";
+
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
 export default class Changes extends View {
@@ -173,6 +200,7 @@ export default class Changes extends View {
     this.roots = new Map(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
+    this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
     this.width = 0; this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
     const handoff = shared(HANDOFF);
@@ -181,6 +209,7 @@ export default class Changes extends View {
       this.pinned = handoff.pinned ?? null;
       this.lastFocus = handoff.location ?? null;
       this.wantOpen = handoff.open ? { path: handoff.open, revealed: handoff.revealed } : null;
+      if (handoff.view) this.view = handoff.view;
     }
     this.input = InputState.new({ placeholder: "Commit message" });
     this.input.on("change", (_e, cx) => {
@@ -211,7 +240,7 @@ export default class Changes extends View {
     this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
     this.filterInput.on("blur", (_e, cx) => { this.filtering = false; cx.notify(); });
     this.refresh(cx);
-    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); });
+    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); this.pollPlan(cx); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -230,6 +259,8 @@ export default class Changes extends View {
         else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
         else if (command === "toggle-split") this.toggleSplit();
         else if (command === "open-tab") this.toggleTab();
+        else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
+        else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
         cx.notify();
       }
     });
@@ -591,8 +622,93 @@ export default class Changes extends View {
     const tab = this.reviewTab();
     if (tab) { run("tab.close", { id: tab.id }); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
-    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, revealed: Boolean(this.open && this.revealed.has(this.open)), at: now });
+    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, view: this.view, revealed: Boolean(this.open && this.revealed.has(this.open)), at: now });
     run("tab.new", { name: "Changes", mod: "tc-changes" });
+  }
+
+  setView(view) {
+    this.view = view;
+    localStorage.setItem("view", view);
+    if (view !== "plan") this.stopPlanWatch();
+  }
+
+  // What the Plan view looks for: the shown session's tc.plan label, else a plan naming its checkout.
+  planWant() {
+    const { cwd, on, target } = this.location();
+    const label = target ? terminals().find(t => t.address === target)?.labels?.[PLAN_LABEL] ?? null : null;
+    // The checkout is the one the changes refresh found, once it caught up with this folder.
+    const root = this.context?.key === this.key() ? this.root : null;
+    const key = JSON.stringify(label ? [on, target, label] : [on, cwd, target, root]);
+    return { key, on, target, label, root };
+  }
+
+  // Reads the plan again when what it looks for changed, or always when forced (its folder changed).
+  loadPlan(cx, force = false) {
+    const want = this.planWant(), last = this.plan;
+    if (!force && last?.key === want.key) return;
+    if (last?.loading && last.key === want.key) { last.again = true; return; }
+    // A reload of the same plan keeps showing the old text until the new one arrives.
+    const same = last?.key === want.key ? last : null;
+    const state = { key: want.key, on: want.on, target: want.target, root: want.root, loading: true, path: same?.path ?? null, text: same?.text ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
+    this.plan = state;
+    if (want.on) this.stopPlanWatch();
+    cx.spawn(async cx => {
+      try {
+        let path = labelPath(want.label, home()), text = null, guessed = false;
+        if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
+        else if (want.root) {
+          const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], { cwd: want.root, on: want.on }).catch(() => null);
+          const checkout = { root: want.root, home: want.on ? null : home(), branch: head?.code === 0 ? head.stdout.trim() : null };
+          for (const file of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
+            const body = await readTextFile(file, { on: want.on }).catch(() => null);
+            if (this.plan !== state) return;
+            if (body !== null && namesCheckout(body, checkout)) { path = file; text = body; guessed = true; break; }
+          }
+        }
+        if (this.plan !== state) return;
+        Object.assign(state, { path, text, guessed, progress: text === null ? null : planProgress(text), error: path && text === null ? `Couldn't read ${path}` : null });
+        // Only this computer's folders can be watched; another machine's plan is polled.
+        if (!want.on) this.watchPlan(path ? dirname(path) : planDir(), cx);
+      } catch (e) {
+        if (this.plan === state) state.error = String(e?.message ?? e);
+      } finally {
+        if (this.plan === state) {
+          state.loading = false; state.loadedAt = Date.now();
+          if (state.again) this.loadPlan(cx, true);
+        }
+        cx.notify();
+      }
+    });
+  }
+
+  watchPlan(dir, cx) {
+    if (this.planWatch?.dir === dir) return;
+    this.stopPlanWatch();
+    const watch = { dir };
+    this.planWatch = watch;
+    cx.spawn(async cx => {
+      try {
+        while (this.planWatch === watch) {
+          watch.pending = watchFolder(dir);
+          const paths = await watch.pending;
+          if (paths.length && this.planWatch === watch) this.loadPlan(cx, true);
+        }
+      } catch {
+        if (this.planWatch === watch) this.planWatch = null;
+      }
+    });
+  }
+
+  stopPlanWatch() {
+    this.planWatch?.pending?.cancel();
+    this.planWatch = null;
+  }
+
+  // Another machine's plan can't be watched, so it's read again every 10 seconds while shown.
+  pollPlan(cx) {
+    const plan = this.plan;
+    if (this.view !== "plan" || !plan?.on || plan.loading || window()?.active === false) return;
+    if (Date.now() - (plan.loadedAt ?? 0) >= 10000) this.loadPlan(cx, true);
   }
 
   reveal(cx) {
@@ -1032,6 +1148,52 @@ export default class Changes extends View {
       .child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff"));
   }
 
+  // The plan's file name, a "guessed" note when no label named it, and its checklist count over a thin bar.
+  planBar(plan, t) {
+    const name = basename(plan.path), text = plan.progress && progressText(plan.progress);
+    const { done = 0, dropped = 0, total = 0 } = plan.progress ?? {}, counted = total - dropped;
+    const finished = counted > 0 && done === counted;
+    return v_flex().flex_none()
+      .child(h_flex().h(34).px(12).gap(8).items_center().text_size(12)
+        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_semibold().tooltip(plan.path).child(name))
+        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
+        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(text))))
+      // The bar stands in for the bottom border, filled as far as the checklist is done.
+      .child(div().h(text ? 2 : 1).w_full().flex_none().bg(t.border)
+        .when(Boolean(text) && done > 0, (e) => e.child(div().h_full().w(`${(100 * done) / counted}%`).bg(t.ansi2))));
+  }
+
+  // Says why there's no plan and how a session gets one.
+  planEmpty(plan, t) {
+    const target = plan?.target;
+    const [title, hint] = target
+      ? ["No plan for this session", `It shows here once the session labels its plan file: hc label ${target} tc.plan=<path>. A plan in ~/.claude/plans that names this checkout or its branch shows too.`]
+      : ["No plan names this folder", "Pick a session above, or focus an agent's pane."];
+    return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
+      .child(div().text_color(t.muted).child(title))
+      .child(div().text_size(11).text_color(t.dim).child(hint));
+  }
+
+  planView(t) {
+    const plan = this.plan;
+    if (!plan || (plan.loading && plan.text === null && !plan.error)) {
+      return div().flex_1().min_h(0).px(14).py(16).text_size(12).text_color(t.dim).child("Looking for this session's plan…");
+    }
+    if (!plan.path) return this.planEmpty(plan, t);
+    if (plan.error) {
+      return v_flex().flex_1().min_h(0)
+        .child(this.planBar(plan, t))
+        .child(div().px(14).py(16).text_size(12).text_color(t.ansi1).child(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`));
+    }
+    // The padding sits inside the scroll, so the text scrolls flush to the bar and the panel's edge.
+    return v_flex().flex_1().min_h(0)
+      .child(this.planBar(plan, t))
+      .child(div().flex_1().min_h(0).relative()
+        .child(v_flex().id("plan-body").size_full().overflow_y_scroll()
+          .child(div().w_full().max_w(760).px(16).pt(12).pb(20).text_size(13).child(TextView.markdown("plan-text", plan.text).selectable(true))))
+        .child(Scrollbar.vertical("plan-body").absolute().inset_0()));
+  }
+
   render(cx) {
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
@@ -1042,6 +1204,8 @@ export default class Changes extends View {
       this.split = split; this.sel = null; this.dragging = false;
       if (this.rows.length) this.scrollToRow(top, "top");
     }
+    const planning = this.view === "plan";
+    if (planning) this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
@@ -1053,14 +1217,14 @@ export default class Changes extends View {
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     const canCommit = !this.pinned && !WORKTREE.test(this.root ?? "");
     const listHeight = Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX);
-    return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    const panel = v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
         if (width !== this.width) { this.width = width; cx.notify(); }
       })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.typing && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
-        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
+        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open && !planning) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel) { this.clearSelection(cx); this.handle.focus(); cx.stop_propagation(); }
@@ -1068,17 +1232,23 @@ export default class Changes extends View {
         else if (this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Changes"))
-        .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
-        .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
-          .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`)))
-        .child(div().flex_1()).child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`))
+        .child(h_flex().flex_none().gap(2).ml(-8)
+          .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, () => this.setView("changes")))
+          .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, () => this.setView("plan"))))
+        .when(!planning, (e) => e
+          .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
+          .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
+            .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
+        .child(div().flex_1())
+        .when(!planning, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`)))
         .child(reviewTab
           ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.sessionChip("session-follow", "Follow focus", !this.pinned, null, 0, t, (cx) => this.pin(null, cx)))
-        .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))))
+        .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))));
+    if (planning) return panel.child(this.planView(t));
+    return panel
       .when(Boolean(this.root && this.hasHead), (e) => e.child(this.optionsRow(t)))
       .when(this.files.length > FILTER_AFTER, (e) => e.child(div().flex_none().px(6).pt(6)
         .child(div().id("file-filter").h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
