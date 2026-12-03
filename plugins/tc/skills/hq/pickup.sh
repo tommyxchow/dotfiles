@@ -49,6 +49,13 @@ for f in "$state"/closes/*.md; do
   fi
 done
 echo "${found# }" | sed 's/^$/none/'
+seen=""
+for f in "$state"/closes/seen/*.md; do
+  [ -f "$f" ] || continue
+  name=$(basename "$f" .md)
+  [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board" || seen="$seen $name"
+done
+[ -z "$seen" ] || echo "seen/ holds closes of untracked workers (delete):$seen"
 
 echo "== Live agents other than you"
 agents=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
@@ -73,10 +80,12 @@ waits=$( [ -n "$root" ] && bash "$here/hq-waits.sh" "$root" 2>/dev/null)
 echo "${waits:-unknown} hc wait --children under you"
 
 echo "== Your open PRs"
+# Without it a failed gh would hide behind tr and read as no open PRs.
+set -o pipefail
 prs=$(gh search prs --author=@me --state=open --json url,title --limit 20 \
   --jq '.[] | "\(.url) \(.title)"' 2>/dev/null | tr -d '\r') || prs="lookup failed"
-if [ -z "$prs" ]; then
-  echo "none"
+if [ -z "$prs" ] || [ "$prs" = "lookup failed" ]; then
+  echo "${prs:-none}"
 else
   printf '%s\n' "$prs" | while IFS= read -r line; do
     url=${line%% *}

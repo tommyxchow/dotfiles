@@ -7,16 +7,21 @@
 # deletes a worktree or branch, edits the board, or fetches. It must stay
 # portable to Git Bash on Windows and bash 3.2 on macOS.
 #
-#   end    finished, its close is saved, no PR of its is open, the board's
-#          Needs you doesn't name it, its close asks nothing, and nothing of
-#          its own is unpushed
-#   keep   a PR of its is open, Needs you names it, its close asks something,
-#          or its board line says its goal is still on
+#   end    finished, hq has read its close (it sits in closes/seen/), no PR of
+#          its is open, the board's Needs you doesn't name it, its close asks
+#          nothing and leaves nothing running for Tommy, and nothing of its
+#          own is unpushed
+#   keep   its close is unread, a PR of its is open, Needs you names it, its
+#          close asks something or leaves a still-running server up to try,
+#          or its board line says its goal is on or a message is queued
 #   check  anything this script can't judge, like a worker that hasn't
-#          finished a turn, no close, a failed lookup, or unpushed work
+#          finished a turn, background work still running, no close, a
+#          failed lookup, or unpushed work
 #
-# Finished means hc shows it done. OpenCode reports idle and never done, so an
-# idle OpenCode worker with a close counts as finished too.
+# Finished means hc shows it done with no background work still running.
+# OpenCode reports idle and never done, so an idle OpenCode worker with a
+# close counts as finished too. A close hq hasn't read yet is closes/<name>.md;
+# once read, hq moves it to closes/seen/<name>.md.
 #
 # hq ends a worker marked end without asking, so every doubt comes out as check.
 # A worker's PRs are the ones on its checkout's branch plus every PR link in its
@@ -44,7 +49,8 @@ pr_fields='.[] | "\(.state) \(.number) \(.url)"'
 
 # A worker is a child of this terminal that runs an agent, which leaves out the
 # dev servers a worker or hq started.
-workers=$(hc ls --json | jq -r --arg me "$HC_TERMINAL_ID" '
+terminals=$(hc ls --json) || exit 1
+workers=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
   .terminals[]
   | select(.parent == $me and .agent != null and (.status == "done" or .status == "idle"))
   | [.address, (.name // .address), .cwd, .agent, .status, (.turn | tostring)] | @tsv') || exit 1
@@ -80,11 +86,28 @@ worker_lines=$(section "Workers")
 # blocked asks nothing.
 close_asks() {
   local last
-  grep -qE '^[*_ ]*Next( \(|:|[*_ ]*$)' "$1" && return 0
+  grep -qE '^[*_ ]*Next[*_]*( \(|:|[*_ ]*$)' "$1" && return 0
   last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } { last = $0 } END { print last }')
   printf '%s\n' "$last" |
     grep -qiE "\?([[:space:]\"')*_]|$)|tell me|let me know|still open|want me to|should I|do you want|shall I"
 }
+
+# Whether a close leaves something running for me to try, like a dev server
+# on a port, which the global rules keep up past the close.
+close_leaves_running() {
+  grep -qiE 'localhost:[0-9]+|127\.0\.0\.1:[0-9]+|(^|[^A-Za-z])port [0-9]+' "$1"
+}
+
+# How many background jobs hc still lists as working for the terminal at $1,
+# like a CI watch a worker left running after its turn ended.
+background_jobs() {
+  hc get "$1" --json | jq '[(.records // {})[] | select(.state == "working")] | length' | tr -d '\r'
+}
+
+# Whether the worker's board line, past its name, says its goal is on or a
+# message waits for its next run, as whole words so a task or worker named
+# queued-jobs doesn't count.
+board_says_waiting() { printf '%s' "${line#*:}" | grep -qiwE 'goal on|queued'; }
 
 # The numbers of this worker's PRs in one state, like "#41, #44".
 numbers() { printf '%s\n' "$prs" | awk -v state="$1" '$1 == state { printf "%s#%s", sep, $2; sep = ", " }'; }
@@ -156,6 +179,10 @@ end_worker() {
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
     return
   fi
+  if [ "$(background_jobs "$address")" != 0 ]; then
+    echo "      not ended: $name started background work since the listing"
+    return
+  fi
   # Its children, like a dev server it started, and any server still running
   # in its own worktree. A shared checkout's servers may be someone else's.
   extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
@@ -181,16 +208,21 @@ end_worker() {
 
 # The list comes in on its own descriptor so no command in the loop can read it.
 while IFS=$'\t' read -r address name cwd agent status turn <&3; do
+  # An unread close wins over a seen one, since it is from a newer turn.
   close="$closes/$name.md"
+  unread=""
+  if [ -f "$close" ]; then unread=1; else close="$closes/seen/$name.md"; fi
   prs=""
   named=""
   lookup_failed=""
   line=$(printf '%s\n' "$worker_lines" | grep '^- ' | lines_naming "$name")
 
   finished=""
+  busy=""
   if [ "$status" = done ]; then
-    finished=1
-  elif [ "$agent" = opencode ] && [ -f "$close" ] && ! printf '%s' "$line" | grep -qi 'goal on'; then
+    busy=$(background_jobs "$address")
+    [ "$busy" = 0 ] && finished=1
+  elif [ "$agent" = opencode ] && [ -f "$close" ] && ! board_says_waiting; then
     finished=1
   fi
 
@@ -221,6 +253,21 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   if [ -n "$finished" ]; then
     is_own_worktree "$cwd" && own=1
     unpushed_in "$cwd"
+    # Another agent still at work in its worktree, like the session it
+    # handed off to, may be using a server --apply would stop with it.
+    sharers=0
+    [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg cwd "$cwd" '
+      [.terminals[] | select(.agent != null and .address != $w and .status != "done" and .status != "idle")
+        | (.cwd | gsub("\\\\"; "/")) as $at | select($at == $cwd or ($at | startswith($cwd + "/")))]
+      | length' | tr -d '\r')
+    # Servers --apply would stop with it: its children, and in its own
+    # worktree any server hq started there.
+    servers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
+      [.terminals[] | select(.agent == null)
+        | (.cwd | gsub("\\\\"; "/")) as $at
+        | select(.parent == $w or ($own == "1" and .parent == $me
+            and ($at == $cwd or ($at | startswith($cwd + "/")))))]
+      | length' | tr -d '\r')
     while IFS= read -r path; do
       [ -z "$unpushed" ] || break
       [ -z "$path" ] || unpushed_in "$path" named
@@ -232,26 +279,34 @@ EOF
   open=$(numbers OPEN)
   merged=$(numbers MERGED)
 
-  if [ -z "$finished" ] && printf '%s' "$line" | grep -qi 'goal on'; then
-    hint=keep why="its board line says its goal is still on"
+  if [ -z "$finished" ] && board_says_waiting; then
+    hint=keep why="its board line says its goal is on or a message waits for its next run"
+  elif [ -z "$finished" ] && [ "$status" = done ]; then
+    hint=check why="its turn is over, but ${busy:-some} background job(s) still run"
   elif [ -z "$finished" ] && [ "$agent" = opencode ]; then
     hint=check why="idle with no close, so it may not have finished"
   elif [ -z "$finished" ]; then
     hint=check why="idle without finishing a turn"
   elif [ ! -f "$close" ]; then
     hint=check why="no close file, so its result can't be judged"
+  elif [ -n "$unread" ]; then
+    hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$open" ]; then
     hint=keep why="PR $open is still open"
   elif [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$name")" ]; then
     hint=keep why="Needs you on the board still names it"
   elif close_asks "$close"; then
     hint=keep why="its close asks you something"
+  elif [ "${servers:-0}" != 0 ] && close_leaves_running "$close"; then
+    hint=keep why="its close leaves a server up for you to try"
+  elif [ "${sharers:-0}" != 0 ]; then
+    hint=check why="another agent works in its worktree, so ending it could stop a server they share"
   elif [ -n "$lookup_failed" ]; then
     hint=check why="a PR lookup failed, so its PRs are unknown"
   elif [ -n "$unpushed" ]; then
     hint=check why="$unpushed"
   else
-    hint=end why="done with its close saved, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
+    hint=end why="done with its close read, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
   fi
 
   printf '%-5s %s (%s): %s\n' "$hint" "$name" "$address" "$why"

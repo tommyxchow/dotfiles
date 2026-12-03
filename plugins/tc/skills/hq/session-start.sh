@@ -40,7 +40,7 @@ fi
 ended=$(bash "$here/finished-workers.sh" --apply 2>&1)
 case "$ended" in
   "" | "No done or idle workers.") ;;
-  *) printf 'finished-workers.sh --apply ran. Update the board for each worker it ended, and handle the rest as finishing.md says:\n%s\n' "$ended" ;;
+  *) printf 'finished-workers.sh --apply ran. Update the board for each worker it ended, read and relay each close it calls unread, and handle the rest as finishing.md says:\n%s\n' "$ended" ;;
 esac
 
 live=$(hc ls --json 2>/dev/null |
