@@ -53,6 +53,9 @@
 //   checklist items done. The plan is the one the session names with a
 //   `tc.plan=<path>` terminal label, else the newest plan in ~/.claude/plans that
 //   names its checkout or branch (plan.js, tested in plan.test.mjs).
+// - Holding still: while a newly picked session loads, its sections keep the last
+//   one's sizes; a reload of the open file keeps the line at the top of the view
+//   in place when lines above it changed; session status marks sit in a fixed slot.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
@@ -914,7 +917,9 @@ export default class Changes extends View {
     if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
+      const anchor = this.topLine();
       this.setLines(lines.slice(0, LIMITS.maxRows).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line), syntaxFor(path));
+      this.keepTopLine(anchor);
       this.jumpToMark();
     }
   }
@@ -945,6 +950,29 @@ export default class Changes extends View {
     }
     this.longest = Math.max(0, ...this.rows.map(row => displayColumns(row.text)));
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length);
+  }
+
+  // The line at the top of a file's diff on screen, so a reload can put it back there.
+  topLine() {
+    if (this.newFile || !this.rows.length) return null;
+    const [first] = this.visibleRows();
+    const index = this.rows.findIndex((row, i) => i >= first && row.number !== undefined);
+    return index < 0 ? null : { index, kind: this.rows[index].kind, text: this.rows[index].text };
+  }
+
+  // A worker editing above the line you're reading changes the line count before it:
+  // scroll by that much, to the same line nearest its old place, so the text holds still.
+  keepTopLine(anchor) {
+    if (!anchor) return;
+    let best = -1;
+    this.rows.forEach((row, i) => {
+      if (row.kind === anchor.kind && row.text === anchor.text && (best < 0 || Math.abs(i - anchor.index) < Math.abs(best - anchor.index))) best = i;
+    });
+    if (best < 0 || best === anchor.index) return;
+    // scroll_to_item only brings a row to the nearer edge, so lines added above aim one
+    // screen past the line (it lands at the bottom edge), and lines removed aim at the line.
+    const [first, last] = this.visibleRows();
+    this.scrollToRow(best > anchor.index ? best + (last - first) : best, "top");
   }
 
   pick(path, cx, keepOpen = false) {
@@ -1074,7 +1102,8 @@ export default class Changes extends View {
     return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).max_w(200).flex_none()
       .bg(selected ? t.selected : t.background).hover((s) => s.bg(t.hover))
       .text_size(12).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
-      .when(Boolean(status), (e) => e.child(this.statusMark(status, t)))
+      // A fixed slot, so a session going from working to idle doesn't move the chips after it.
+      .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
       .child(div().min_w(0).truncate().child(label))
       .when(count > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.accent).child(String(count))));
   }
@@ -1216,7 +1245,16 @@ export default class Changes extends View {
     const canSend = Boolean(comments.length && target && !this.sending);
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     const canCommit = !this.pinned && !WORKTREE.test(this.root ?? "");
-    const listHeight = Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX);
+    // While a newly picked session loads, the sections keep the last one's sizes, so the
+    // panel changes once when the files arrive instead of collapsing and springing back.
+    const settling = Boolean(this.loading && !this.root && this.layout);
+    const layout = settling ? this.layout : {
+      options: Boolean(this.root && this.hasHead),
+      filter: this.files.length > FILTER_AFTER,
+      listHeight: Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX),
+      header: Boolean(this.open),
+    };
+    if (!settling) this.layout = layout;
     const panel = v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -1249,11 +1287,11 @@ export default class Changes extends View {
         .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))));
     if (planning) return panel.child(this.planView(t));
     return panel
-      .when(Boolean(this.root && this.hasHead), (e) => e.child(this.optionsRow(t)))
-      .when(this.files.length > FILTER_AFTER, (e) => e.child(div().flex_none().px(6).pt(6)
+      .when(layout.options, (e) => e.child(this.optionsRow(t)))
+      .when(layout.filter, (e) => e.child(div().flex_none().px(6).pt(6)
         .child(div().id("file-filter").h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(Input.new(this.filterInput).h_full().w_full().text_size(12).text_color(t.foreground)))))
-      .child(div().h(listHeight).flex_none().relative().border_b(1).border_color(t.border)
+      .child(div().h(layout.listHeight).flex_none().relative().border_b(1).border_color(t.border)
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
           .child(div().absolute().inset_0().child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
@@ -1262,6 +1300,7 @@ export default class Changes extends View {
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
+      .when(settling && layout.header && !this.open, (e) => e.child(div().h(34).flex_none().border_b(1).border_color(t.border)))
       .when(Boolean(this.open) && Boolean(this.findOpen), (e) => e.child(this.findBar(t)))
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
       .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
