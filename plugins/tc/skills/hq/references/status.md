@@ -1,0 +1,20 @@
+# Status
+
+When I ask for status, read the board and run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said. Open with one sentence counting the workers that need me, the ones working, and the ones waiting on CI or review, then a table with one row per worker, the ones waiting on me first: the worker, the repo, the PR or ticket, and what it waits on. Under the table, give each worker that needs me one line saying what I have to do, with the full PR link when there is one, since the table is too narrow for it. After those, list the incidents added since the last status report, when there are any. For example:
+
+```
+Two need you, two are working, and one is in CI.
+
+| Worker          | Repo          | PR or ticket | Waiting on                  |
+|-----------------|---------------|--------------|-----------------------------|
+| nav-flicker     | tommychow.com | ABC-123      | You: plan approval          |
+| channel-search  | frosty        | #41          | You: `uat`, after the draft |
+| settings-page   | frosty        | #88          | CI, running                 |
+| sidebar-tidy    | frosty        |              | Worker, building            |
+| og-images       | tommychow.com | #90          | Worker, review comments     |
+
+- **nav-flicker**: the plan adds a loading gate to the nav and two tests. Approve it, or tell me what to change.
+- **channel-search**: the draft is open at https://github.com/tommyxchow/frosty/pull/41. Say `uat channel-search` to check it in the browser.
+```
+
+When I ask to see a worker, bring it up with `herdr-app do terminal.peek --terminal <t>`, which opens it over my tab, the same as my click, rather than telling me where it is. I'm usually here so I don't have to click around. Pressing `keep` there gives it a tab and its own row, and closing that tab ends it.
