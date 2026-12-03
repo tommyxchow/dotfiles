@@ -261,21 +261,17 @@ never patches, and nothing that names work gets committed here.
   keeps, `"skills": ["~/.claude/plugins/marketplaces/emilkowalski/skills"]`.
   That file isn't in this repo, so the line is added by hand per machine.
 
-- **Three more outside skills are installed globally through `gh skill`:
-  Vercel's `react-best-practices`, Chrome's `modern-web-guidance`, and
-  shadcn's `shadcn`.** None comes as a plugin worth using: Vercel's and
-  shadcn's repos have none, and Chrome's plugin also brings a Chrome
-  extensions skill, and one skill inside a plugin can't be turned off. They
-  live in `~/.claude/skills`, which OpenCode 2 reads too, and update on
-  resync only after its Outside updates check, which also covers Emil's
-  plugin; that's why his marketplace doesn't update itself. Never vendor them
-  here. The `modern-web-guidance` tool sends each search query to Google
-  unless `DISABLE_TELEMETRY` is `1`, the only switch its code reads (v1.0.3).
-  Don't set that variable here: Claude Code reads it too, and it turns off
-  feature flags, which can make Remote Control unavailable. A work fork sets
-  it in its own settings, since telemetry is always off at work. Its commands
-  say `npx`, which the pnpm guard blocks in a pnpm repo; `pnpm dlx` runs the
-  same tool.
+- **Two more outside skills are installed globally through `gh skill`:
+  Vercel's `react-best-practices` and shadcn's `shadcn`.** Neither repo has
+  a plugin. They live in `~/.claude/skills`, which OpenCode 2 reads too, and
+  update on resync only after its Outside updates check, which also covers
+  Emil's plugin; that's why his marketplace doesn't update itself. Never
+  vendor them here. Chrome's `modern-web-guidance` was dropped on 2026-12-02,
+  on my pick: its steps run `npx -y modern-web-guidance@latest` on nearly
+  every HTML, CSS, or client-side JS task, so each use runs whatever npm
+  published that day, which is the case Outside updates exists to stop, and
+  the skill's pin covered only its local guide files. Don't reinstall it
+  unless it can run from files the update check has read.
 
 - **Two learning skills also come through `gh skill`, and they are
   manual-only:** DrCatHicks' `learning-opportunities` and Jane Street's
