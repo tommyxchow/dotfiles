@@ -367,9 +367,10 @@ never patches, and nothing that names work gets committed here.
   to keep that level. A stray top-level `effortLevel` does more harm here than elsewhere:
   inside this checkout this file is also project settings, and a project-level
   `effortLevel` overrides every model's own default. This covers saved
-  settings only: `hq` picks a worker's effort per launch with `--effort` and
-  gives it a 500K auto-compact window with `--autocompact 500k`, both lasting
-  one session and writing nothing back. Its worker list picks by role (the
+  settings only: `hq` picks a worker's effort per launch with `--effort`,
+  which lasts one session and writes nothing back, and passes no
+  `--autocompact`, since Claude Code's `auto` setting already compacts near
+  400K on 1M models (2.1.334, 2026-12-01). Its worker list picks by role (the
   cheapest, the small one, the daily driver, the top model) with today's
   Claude model beside each, so another vendor's model can take a role when I
   name it. The pairings follow Artificial Analysis's score and cost per task
@@ -378,8 +379,7 @@ never patches, and nothing that names work gets committed here.
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
   say Haiku at `xhigh` can end a turn with no visible text, which reaches
   `hq` as an empty close, and Sonnet at `medium`, the documented start for
-  well-specified work. Recheck them when a model in a role changes. Other sessions keep Claude Code's
-  default window, since I can compact or clear the ones I sit in.
+  well-specified work. Recheck them when a model in a role changes.
   `promptCacheTtl` is `1h` (2026-10-04) because API and Vertex billing default
   the main conversation's cache to 5 minutes, and a pause past that, like an
   hq worker waiting on me, re-caches the whole conversation. A subscription

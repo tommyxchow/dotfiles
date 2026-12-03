@@ -90,9 +90,9 @@ something wants attention, so it's findable without reading the line.
   update, so context 50K or more past an `auto` value reads against the full
   window; the margin keeps one large final turn, which can carry a session a
   little past its limit just before compaction, reading red. The
-  one source a script can't see is the per-launch `--autocompact` flag, so hq
-  also sets the variable on its workers: a worker at 457K reads
-  `91% 457K/500K`.
+  one source a script can't see is a per-launch `--autocompact` flag, so a
+  session started with one still reads against `auto`; hq starts its workers
+  without it.
 - **`cold`**: the prompt cache has expired (`prompt_cache.warm` is false), so
   the next message re-caches the whole conversation. It shows only from 50K
   tokens, where that re-cache costs enough to matter, and it's the moment a
@@ -151,7 +151,7 @@ context fills but publishes no threshold, so 50% is a judgment call: 500K
 tokens is already two and a half full 200K windows of history, every turn re-
 sends all of it, and the flag only suggests a `/compact` at the next break, so
 an early one costs little. hq watches it for its own terminal; its workers
-compact on their own near 470K, inside the 500K cap hq gives them, and a
+compact on their own on `auto`, near 400K, and a
 capped session reports `ctxhigh` from 80% of its cap, which leaves time to
 compact on purpose first. A smaller window has no soft ceiling and never
 reports `ctxhigh`, because auto-compact handles it well enough. The flag marks where a `/compact` at the next break
