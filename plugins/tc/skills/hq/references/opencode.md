@@ -8,6 +8,12 @@ When you run in OpenCode, give every worker your `OPENCODE_SESSION_ID` in its fi
 
 In OpenCode, compact yourself at the moment Context in `SKILL.md` names with `opencode api session.compact --param sessionID=$OPENCODE_SESSION_ID -d '{}'` and tell me in a line that you did.
 
+OpenCode runs none of Claude Code's hooks or scheduled tasks, so do their work by hand:
+
+- **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
+- **Before you end any turn** with live agent children, check that your background `hc wait --children` is still running, which `wait-guard.sh` checks for a Claude Code HQ.
+- **Reminders** have no scheduler here, so keep them only on the board's Reminders list and check that list at each status report.
+
 ## A fresh HQ in OpenCode
 
 In OpenCode, which has no `/hq` command, create the successor's session on your own model and variant with `opencode api session.create`, give it the skill and the board's path with `opencode api session.prompt --param sessionID=<id> -d '{"text":"I want HQ mode on. The board is at <path>.","skills":[{"id":"hq"}]}'`, and open it in the split with `opencode -s <id>`.
@@ -26,4 +32,6 @@ An OpenCode worker's question and permission cards are on its server, so answer 
 
 ## Its close
 
-An OpenCode worker has no Stop hook, so read its close whole from its server with `opencode api session.message.list --param sessionID=<id> --param order=desc --param type=assistant --param limit=1`, which is the turn's last reply, and take only its `text` items, since its reasoning and tool output would flood your context, and read its screen only when it is blocked.
+The `tc-context` plugin saves an OpenCode worker's last reply at the end of each finished turn to `~/.local/state/hq/closes/<name>.md`, text only, the way the Stop hook does for a Claude worker, so read and delete it as `waits.md` says. OpenCode reports idle and never done, so `finished-workers.sh` counts an idle OpenCode worker with a close as finished unless its board line says its goal is on; keep "goal on" on the line while one runs. When there is no file, read the close from its server with `opencode api session.message.list --param sessionID=<id> --param order=desc --param type=assistant --param limit=1`, which is the turn's last reply, and take only its `text` items, since its reasoning and tool output would flood your context. Read its screen only when it is blocked.
+
+Under a Claude Code HQ, an OpenCode worker can't send a cross-session message, so it is the one worker that types into your terminal: in place of step 5 of `dispatch.md`'s never-type line, tell it in the dispatch message to report mid-task with `hc send <your address> "<note>"`, giving it your `$HC_TERMINAL_ID`, since your terminal may carry no `hc` name.

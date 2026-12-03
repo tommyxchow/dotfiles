@@ -2,8 +2,12 @@
 // context use as labels on its terminal, the same `model`, `effort`, `ctx`, and
 // `ctxhigh` values .claude/statusline-command.sh writes for Claude Code. The
 // tc-agents sidebar mod draws a row's model and effort and its context bar from
-// them, and an OpenCode hq reads its own `ctx` with `hc get`.
+// them, and an OpenCode hq reads its own `ctx` with `hc get`. It also saves each
+// finished turn's reply for hq, as save-close.sh does for a Claude worker.
 import { execFile } from "node:child_process";
+import { mkdir, rename, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 // The Claude statusline's soft ceiling: 50% on a window of 1M or more.
 const CTX_HIGH_PCT = 50;
@@ -72,6 +76,44 @@ async function labelsFor(sessionID) {
   return [model, effort, `ctx=${label}`, "ctxhigh="];
 }
 
+// hq reads a worker's whole last reply from closes/<name>.md, since its screen
+// cuts long ones off. No state folder means hq has never run on this machine.
+const HQ_STATE = join(homedir(), ".local", "state", "hq");
+// No dots or slashes, so the name can't point outside closes/.
+const CLOSE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+// The terminal's hc name, which a worker hq started carries, else the
+// tc.agent label hq gives a session it picked up.
+async function closeName(terminal) {
+  try {
+    const t = JSON.parse(await run("hc", ["get", terminal, "--json"]));
+    return [t.name, t.labels?.["tc.agent"]].find((n) => n);
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveClose(terminal, sessionID) {
+  try {
+    await stat(HQ_STATE);
+  } catch {
+    return;
+  }
+  const name = await closeName(terminal);
+  if (!name || !CLOSE_NAME.test(name) || name === "hq") return; // hq reads closes, never writes its own
+  const [last] = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
+    "--param", "order=desc", "--param", "type=assistant", "--param", "limit=1")) ?? [];
+  // Text only: reasoning and tool output would flood hq's context.
+  const text = (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
+  if (!text.trim()) return; // an empty reply would overwrite a real close with nothing
+  const dir = join(HQ_STATE, "closes");
+  await mkdir(dir, { recursive: true });
+  // Written beside the close and renamed over it, so hq never reads half of one.
+  const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+  await writeFile(tmp, text);
+  await rename(tmp, join(dir, `${name}.md`));
+}
+
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
 function setup(api) {
   const terminal = process.env.HC_TERMINAL_ID;
@@ -94,7 +136,11 @@ function setup(api) {
   // A turn ending is when the context size settles.
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   const unsubscribe = api.data.listen(({ details: event }) => {
-    if (settled.has(event.type) && event.data?.sessionID === routeSession()) publish();
+    if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
+    publish();
+    // Only a turn that finished leaves a close; an interrupted or failed one
+    // may end mid-sentence.
+    if (event.type === "session.execution.succeeded") saveClose(terminal, event.data.sessionID).catch(() => {});
   });
   // Opening another session in this TUI changes whose numbers belong here.
   // Publishing once up front also clears labels an earlier program in this
