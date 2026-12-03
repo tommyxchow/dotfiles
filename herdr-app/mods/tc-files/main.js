@@ -1,0 +1,796 @@
+// A lazy file browser for a session's folder, with go-to-file, search in files and
+// read-only previews that open in your editor.
+//
+// Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
+// the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
+// - Sessions: the same strip as tc-changes under the header, "Follow focus" first
+//   and then every live agent whose folder is a git checkout, so a worker's
+//   worktree is one click away. (Mods can't import a sibling mod's files, so the
+//   strip is a copy of tc-changes' code.)
+// - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
+// - Ignored files: gitignored entries are dimmed, and the header's eye button
+//   hides them (kept in localStorage).
+// - Go to file: a box over the tree (Ctrl/Cmd+P while the panel has the keyboard)
+//   ranks the checkout's files by name as you type (files.js, tested in
+//   files.test.mjs); Up/Down pick and Enter opens.
+// - Search in files: `git grep` over tracked and untracked files, ignoring case,
+//   with hits grouped by file, the query tinted, and a cap with a note; clicking a
+//   hit opens the file with that line selected.
+// - The preview has a file header with a back button and "Open in VS Code",
+//   Cursor or Zed at the line, the choice remembered; editing happens there.
+// - The tree is a virtual list, and its padding sits inside the scroll.
+// - tc-changes' "Open in Files" hands over its session and file through shared state.
+// - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
+//   quick-open=<text>, search, search=<text>, show-files, show-search,
+//   toggle-ignored, open=<path>[:line], back, open-editor, choose-editor,
+//   next-session, prev-session.
+//   The eye and external-link icons are Lucide's (ISC), like Herdr's own.
+
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared } from "herdr";
+import { rankFiles, isIgnored, parseGrep, matchRanges, lineRange, editorCommand, EDITORS, LIMITS } from "./files.js";
+
+// The panels share data in one VM, but their host tasks belong to separate copies.
+const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+
+async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
+  const repo = JSON.stringify([on, root]), now = Date.now();
+  for (const [key, scan] of scans) {
+    if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(key);
+  }
+  while (current()) {
+    let scan = scans.get(repo);
+    const pending = scan && !scan.pollAt && !scan.task.is_done();
+    const reusable = scan?.status?.code === 0 && Date.now() < scan.pollAt
+      && (scan.started >= after || (!urgent && Date.now() < scan.watchAt));
+    if (!reusable && (!pending || (visiting && scan.started !== undefined && scan.started < after))) {
+      if (!allowInactive && window()?.active === false) return null;
+      const next = {};
+      next.task = cx.spawn(async cx => {
+        await cx.sleep(25); // Let both listeners for a watch batch join before starting Git.
+        if (!allowInactive && window()?.active === false) return;
+        next.started = Date.now();
+        try {
+          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+        } catch (error) {
+          next.error = error;
+        } finally {
+          const finished = Date.now(), duration = finished - next.started;
+          const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
+          next.watchAt = finished + delay;
+          next.pollAt = finished + Math.max(10000, delay);
+          if (next.status?.code !== 0 && scans.get(repo) === next) scans.delete(repo);
+        }
+      });
+      scans.set(repo, next);
+      scan = next;
+    }
+    // Resume through our own host task, so another copy's close cannot cancel our follow-up work.
+    while (current() && !scan.pollAt && !scan.task.is_done()) await cx.sleep(50);
+    if (!current()) return null;
+    if (!scan.pollAt) continue; // The scanning copy closed or reloaded.
+    return scan;
+  }
+  return null;
+}
+
+const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
+const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
+const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
+const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
+// What sits before a file's name: its folder, with a trailing slash.
+const folderOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+// Windows, where VS Code and Cursor install .cmd launchers. A drive-letter home too,
+// since tc-changes found os.platform() doesn't say win32 here.
+const onWindows = () => window()?.platform === "windows" || /^[a-z]:[\\/]/i.test(home());
+
+// Code lines sit as close as the terminal's rows and tc-changes' diff rows: 18px for 14px
+// text at terminal_line_height 1 (the pitch tc-changes measured).
+const codePitch = () => Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
+
+const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
+const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
+// A folder's root is looked up again after this long, in case the checkout moved.
+const ROOT_TTL = 60000;
+// Go to file reads the checkout's file list again when it's older than this.
+const LIST_TTL = 15000;
+// What tc-changes' "Open in Files" leaves for this panel: it reads this once.
+const HANDOFF = "tc-files.open";
+// Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
+
+async function directory(path, on) {
+  const windowsDirectory = async () => {
+    // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
+    // Links keep directory attributes even when dangling; check their target.
+    // Other reparse points (OneDrive's folders) have no LinkType and are folders.
+    // PowerShell reads curly single quotes as quotes too, so they're doubled like '.
+    const r = await exec("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) | ConvertTo-Json -Compress } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'"], { on });
+    if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
+    const result = JSON.parse(r.stdout || "[]");
+    return Array.isArray(result) ? result : [result];
+  };
+  if (!on && window()?.platform === "windows") return windowsDirectory();
+  const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
+  let r;
+  try { r = await exec("sh", ["-c", script, "files", path], { on }); }
+  catch (e) {
+    if (on && String(e).includes("cannot start sh: program not found")) return windowsDirectory();
+    throw e;
+  }
+  if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
+  const fields = r.stdout.split("\0"), out = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
+  return out;
+}
+
+export default class Files extends View {
+  init(_props, cx) {
+    this.saved = new Map(); this.roots = new Map(); this.pinned = null; this.handle = cx.focus_handle();
+    this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
+    this.view = localStorage.getItem("view") === "search" ? "search" : "files";
+    this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
+    this.editor = EDITORS[localStorage.getItem("editor")] ? localStorage.getItem("editor") : "code";
+    this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
+    this.query = ""; this.results = null;
+    this.quickInput = InputState.new({ placeholder: "Go to file" });
+    this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
+    this.quickInput.on("submit", (_e, cx) => { const m = this.matches()[this.quickAt]; if (m) this.show({ path: m.path }, cx); cx.notify(); });
+    this.quickInput.on("focus", (_e, cx) => { this.quickFocused = true; this.loadList(cx); cx.notify(); });
+    this.quickInput.on("blur", (_e, cx) => { this.quickFocused = false; cx.notify(); });
+    this.searchInput = InputState.new({ placeholder: "Search in files, Enter to search" });
+    this.searchInput.on("change", (_e, cx) => { this.query = this.searchInput.value(); });
+    this.searchInput.on("submit", (_e, cx) => this.search(cx));
+    this.searchInput.on("focus", (_e, cx) => { this.searchFocused = true; cx.notify(); });
+    this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
+    this.takeHandoff();
+    this.refresh(cx);
+    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); });
+    cx.spawn(async cx => {
+      for (;;) {
+        const command = String(await nextCommand()).replace(/^tc-files\./, "");
+        try { this.runCommand(command, cx); }
+        // A command that throws mustn't end the loop that listens for the rest.
+        catch (e) { console.log(`tc-files: ${command} failed: ${e?.message ?? e}`); }
+        cx.notify();
+      }
+    });
+  }
+
+  runCommand(command, cx) {
+    if (command === "next-session") this.step(1, cx);
+    else if (command === "prev-session") this.step(-1, cx);
+    else if (command === "quick-open") this.openQuick(undefined, cx);
+    else if (command.startsWith("quick-open=")) this.openQuick(command.slice(11), cx);
+    else if (command === "search") this.openSearch(undefined, cx);
+    else if (command.startsWith("search=")) this.openSearch(command.slice(7), cx);
+    else if (command === "show-files" || command === "show-search") this.setView(command.slice(5), cx);
+    else if (command === "toggle-ignored") this.toggleIgnored();
+    else if (command.startsWith("open=")) {
+      const [, path, line] = command.slice(5).match(/^(.*?)(?::(\d+))?$/);
+      this.show({ path, line: line ? Number(line) : null }, cx);
+    }
+    else if (command === "back") this.show(null, cx);
+    else if (command === "open-editor") this.openInEditor(cx);
+    else if (command === "choose-editor") this.picking = Boolean(this.file) && !this.picking;
+  }
+
+  // The folder shown: the pinned session's, else the focused pane's.
+  location() {
+    if (this.pinned) {
+      const t = terminals().find(t => t.address === this.pinned);
+      if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address) };
+      this.pinned = null; // It ended: fall back to following focus.
+    }
+    const space = spaces().find(s => s.active), f = focused();
+    const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+    // A mod pane has no folder: keep showing the terminal focused before it.
+    if (pane?.mod && this.lastFocus) return this.lastFocus;
+    const on = f?.pane === null ? machineOf(f.terminal) : space?.machine ?? null;
+    this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on };
+    return this.lastFocus;
+  }
+
+  key() { return JSON.stringify(this.location()); }
+
+  // tc-changes' "Open in Files" leaves its session and file; a fresh one is taken once.
+  // The file opens now when that folder is already shown, else once refresh visits it.
+  takeHandoff(cx) {
+    const handoff = shared(HANDOFF);
+    if (!handoff) return;
+    setShared(HANDOFF, null);
+    if (Date.now() - handoff.at > 10000) return;
+    this.pinned = handoff.pinned ?? null;
+    if (handoff.location) this.lastFocus = handoff.location;
+    const want = { abs: `${handoff.root}/${handoff.path}`, path: handoff.path, line: handoff.line ?? null }, key = this.key();
+    // Back from a handed-over file goes to the tree, not to an old search or Go to file matches.
+    this.view = "files";
+    localStorage.setItem("view", "files");
+    this.quick = ""; this.quickInput.set_value("");
+    if (cx && this.context?.key === key) this.show(want, cx);
+    else this.wantOpen = { ...want, key };
+  }
+
+  // Finds each live agent's checkout in the background; render reads the cache.
+  resolveRoots(cx) {
+    if (this.resolving) return;
+    const now = Date.now();
+    const stale = terminals().filter(t => isAgent(t) && t.cwd).filter(t => {
+      const cached = this.roots.get(rootKey(machineOf(t.address), t.cwd));
+      return !cached || now - cached.at > ROOT_TTL;
+    });
+    if (!stale.length) return;
+    this.resolving = true;
+    cx.spawn(async cx => {
+      let changed = false;
+      try {
+        for (const t of stale) {
+          const on = machineOf(t.address), id = rootKey(on, t.cwd);
+          const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: t.cwd, on }).catch(() => null);
+          const root = top?.code === 0 ? top.stdout.trim() : null;
+          if (this.roots.get(id)?.root !== root) changed = true;
+          this.roots.set(id, { root, at: Date.now() });
+        }
+      } finally {
+        this.resolving = false;
+        if (changed) cx.notify();
+      }
+    });
+  }
+
+  sessions() {
+    const list = [];
+    for (const t of terminals()) {
+      if (!isAgent(t) || !t.cwd) continue;
+      const on = machineOf(t.address), root = this.roots.get(rootKey(on, t.cwd))?.root;
+      if (!root) continue;
+      list.push({ address: t.address, name: t.name || basename(root), status: t.status || "idle" });
+    }
+    const uses = {};
+    for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
+    for (const s of list) s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
+    return list;
+  }
+
+  pin(address, cx) {
+    this.pinned = address;
+    this.refresh(cx);
+    cx.notify();
+  }
+
+  // Moves through "Follow focus" and then each session, wrapping.
+  step(by, cx) {
+    const order = [null, ...this.sessions().map(s => s.address)];
+    const at = Math.max(0, order.indexOf(this.pinned));
+    this.pin(order[(at + by + order.length) % order.length], cx);
+  }
+
+  setView(view, cx) {
+    this.view = view;
+    localStorage.setItem("view", view);
+    this.show(null, cx);
+    if (view === "search" && this.searchAgain && this.isRepo && cx) { this.searchAgain = false; this.search(cx); }
+  }
+
+  toggleIgnored() {
+    this.hideIgnored = !this.hideIgnored;
+    localStorage.setItem("hideIgnored", String(this.hideIgnored));
+  }
+
+  setEditor(editor) {
+    this.editor = editor; this.picking = false;
+    localStorage.setItem("editor", editor);
+  }
+
+  openQuick(text, cx) {
+    if (this.view !== "files" || this.file) this.setView("files", cx);
+    if (text !== undefined) { this.quickInput.set_value(text); this.setQuick(text, cx); }
+    this.quickInput.focus();
+  }
+
+  openSearch(text, cx) {
+    if (this.view !== "search" || this.file) this.setView("search", cx);
+    if (text !== undefined) { this.searchInput.set_value(text); this.query = text; this.search(cx); }
+    this.searchInput.focus();
+  }
+
+  setQuick(text, cx) {
+    this.quick = text; this.quickAt = 0;
+    this.matchScroll.scroll_to_item(0);
+    if (text.trim()) this.loadList(cx);
+  }
+
+  // The checkout's files under the shown folder, for Go to file, read again when stale.
+  loadList(cx) {
+    const context = this.context;
+    if (!cx || !context || !this.isRepo || this.listing) return;
+    if (this.list?.context === context && Date.now() - this.list.at < LIST_TTL) return;
+    this.listing = true;
+    cx.spawn(async cx => {
+      try {
+        const r = await exec("git", [...READ, "ls-files", "-co", "--exclude-standard", "-z"], { cwd: context.cwd, on: context.on });
+        if (this.current(context)) this.list = r.code === 0 ? { context, at: Date.now(), paths: r.stdout.split("\0").filter(Boolean) } : { context, at: Date.now(), paths: [], failed: true };
+      } catch {
+        // Recorded like a list, so the retry waits out LIST_TTL instead of running every frame.
+        if (this.current(context)) this.list = { context, at: Date.now(), paths: [], failed: true };
+      }
+      finally { this.listing = false; cx.notify(); }
+    });
+  }
+
+  matches() {
+    if (!this.quick.trim() || this.list?.context !== this.context) return [];
+    if (this.ranked?.query !== this.quick || this.ranked.list !== this.list) {
+      // One past the limit, so the count can tell "50+" from exactly 50.
+      const ranked = rankFiles(this.list.paths, this.quick, LIMITS.matches + 1);
+      this.ranked = { query: this.quick, list: this.list, matches: ranked.slice(0, LIMITS.matches), more: ranked.length > LIMITS.matches };
+    }
+    return this.ranked.matches;
+  }
+
+  search(cx) {
+    const query = this.query, context = this.context;
+    if (!query.trim() || !context?.cwd) return;
+    // The empty state already says so; a search here would only be git's error.
+    if (!this.isRepo) return;
+    const results = { query, context, searching: true };
+    this.results = results;
+    cx.spawn(async cx => {
+      try {
+        // At most 20 hits per file: git prints everything before the 2,000 cap applies, so a
+        // short query in a big checkout would otherwise buffer a line for every hit in every file.
+        const r = await exec("git", [...READ, "grep", "-n", "-I", "-i", "-z", "-F", "--untracked", "--no-color", "-m", "20", "-e", query], { cwd: context.cwd, on: context.on, timeout: 60000 });
+        if (this.results !== results) return;
+        // git grep exits 1 when nothing matched.
+        if (r.code > 1) throw new Error(r.stderr.trim() || `git grep exited ${r.code}`);
+        Object.assign(results, parseGrep(r.stdout));
+        results.rows = results.groups.flatMap(g => [{ group: g }, ...g.hits.map(hit => ({ path: g.path, hit }))]);
+      } catch (e) {
+        if (this.results === results) results.error = `Search failed: ${e?.message ?? e}`;
+      } finally {
+        if (this.results === results) results.searching = false;
+        cx.notify();
+      }
+    });
+    cx.notify();
+  }
+
+  refreshIfDue(cx) {
+    const active = window()?.active !== false, context = this.context;
+    const refocused = active && this.windowActive === false;
+    this.windowActive = active;
+    if (!context) return;
+    if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
+    if (!active || this.loading) return;
+    const now = Date.now();
+    if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
+  }
+
+  watch(root, context, cx) {
+    if (context.on || context.watch?.root === root) return;
+    context.watch?.pending?.cancel();
+    const watch = { root };
+    context.watch = watch;
+    cx.spawn(async cx => {
+      try {
+        while (this.context === context && context.watch === watch) {
+          watch.pending = watchFolder(root);
+          const paths = await watch.pending;
+          if (paths.length && context.watch === watch && this.current(context)) {
+            context.dirtyAt = Date.now() + 1;
+            this.refreshIfDue(cx);
+          }
+        }
+      } catch {
+        if (context.watch === watch) context.watch = null;
+      }
+    });
+  }
+
+  current(context) {
+    return this.context === context && this.key() === context.key;
+  }
+
+  async loadFolder(path, context) {
+    const { on, cwd: root } = context;
+    const entries = await directory(path ? `${root}/${path}` : root, on);
+    if (!this.current(context) || (path && !this.folders.has(path))) return;
+    const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
+    this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
+    if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
+  }
+
+  refresh(cx) {
+    const { cwd, on } = this.location(), next = this.key();
+    const visiting = next !== this.context?.key;
+    if (visiting) {
+      if (this.context) {
+        this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+        this.context.watch?.pending?.cancel();
+      }
+      const saved = this.saved.get(next);
+      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+      this.pending = new Set(); this.marks = {}; this.ignored = new Set(); this.isRepo = false; this.show(null); this.error = null; this.limited = false;
+      this.list = null; this.results = null; this.quickAt = 0;
+      // A query left in the search box searches the new folder once it's known to be a checkout,
+      // while the results are on screen; otherwise switching to Search runs it.
+      this.searchAgain = Boolean(this.query.trim());
+      this.loading = false;
+      const want = this.wantOpen?.key === next ? this.wantOpen : null;
+      this.wantOpen = null;
+      if (want || saved?.file) this.show(want ?? saved.file, cx);
+    }
+    const context = this.context;
+    const now = Date.now();
+    if (!cwd) {
+      context.catchUp = false;
+      context.dirtyAt = 0;
+      context.pollAt = now + 10000;
+      return;
+    }
+    if (this.loading) return;
+    if (context.catchUp && !context.dirtyAt) context.dirtyAt = now + 1;
+    const request = {
+      after: visiting ? now + 1 : context.dirtyAt || (context.lastStatus ?? -1) + 1,
+      visiting,
+      urgent: visiting || context.catchUp,
+      allowInactive: visiting,
+    };
+    context.catchUp = false;
+    context.pollAt = context.watchAt = now + 10000;
+    this.loading = true;
+    this.limited = false;
+    cx.spawn(async cx => {
+      try {
+        this.watch(cwd, context, cx);
+        const dirtyAtListing = context.dirtyAt;
+        for (const path of ["", ...this.folders]) {
+          if (!this.current(context)) return;
+          await this.loadFolder(path, context);
+        }
+        // The checkout's root and where this folder sits in it, since status paths start at the root.
+        const top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
+        if (!this.current(context)) return;
+        const marks = {};
+        let covered = dirtyAtListing, ignored = new Set();
+        if (top?.code === 0) {
+          const [root, prefix = ""] = top.stdout.split(/\r?\n/);
+          const listed = await exec("git", [...READ, "ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], { cwd, on }).catch(() => null);
+          if (listed?.code === 0) ignored = new Set(listed.stdout.split("\0").filter(Boolean));
+          const scan = await repoStatus(root, on, request, cx, () => this.context === context);
+          if (!scan || !this.current(context)) return;
+          const { status, started, pollAt, watchAt } = scan;
+          context.lastStatus = started;
+          context.pollAt = pollAt;
+          context.watchAt = watchAt;
+          covered = Math.min(dirtyAtListing, started);
+          if (request.urgent && request.after > started) context.catchUp = true;
+          if (status?.code === 0) for (const entry of status.stdout.split("\0").filter(Boolean).slice(0, TOTAL)) {
+            const xy = entry.slice(0, 2), path = entry.slice(3);
+            if (!path.startsWith(prefix)) continue;
+            marks[path.slice(prefix.length)] = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
+          }
+        } else {
+          context.watchAt = Date.now();
+        }
+        if (!this.current(context)) return;
+        if (context.dirtyAt <= covered) context.dirtyAt = 0;
+        this.marks = marks; this.ignored = ignored; this.isRepo = top?.code === 0; this.error = null;
+        if (this.searchAgain && this.view === "search") { this.searchAgain = false; this.search(cx); }
+      } catch (e) { if (this.current(context)) this.error = String(e); }
+      finally {
+        if (this.context === context) this.loading = false;
+        cx.notify();
+      }
+    });
+  }
+
+  toggle(path, cx) {
+    if (this.folders.has(path)) {
+      for (const folder of [...this.folders]) if (folder === path || folder.startsWith(path + "/")) {
+        this.folders.delete(folder);
+        this.entries.delete(folder);
+      }
+    } else {
+      this.folders.add(path);
+      if (!this.entries.has(path) && !this.pending.has(path)) {
+        const context = this.context;
+        this.pending.add(path);
+        cx.spawn(async cx => {
+          try { await this.loadFolder(path, context); }
+          catch (e) { if (this.current(context)) this.error = String(e); }
+          finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
+        });
+      }
+    }
+    cx.notify();
+  }
+
+  // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
+  show(target, cx) {
+    this.code?.release(); this.code = null; this.fileError = null; this.picking = false; this.launchError = null;
+    this.file = target ? { abs: target.abs ?? `${this.root}/${target.path}`, path: target.path, line: target.line ?? null } : null;
+    if (!this.file || !cx) return;
+    const file = this.file, context = this.context, on = this.on;
+    cx.spawn(async cx => {
+      try {
+        const text = await readTextFile(file.abs, { on });
+        if (this.file !== file || !this.current(context)) return;
+        if (text === null) { this.fileError = "This file is no longer available"; return; }
+        if (text.includes("\0")) { this.fileError = "Binary file, no text preview"; return; }
+        const t = theme(), font = settings(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
+        const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
+        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, value, font_family: font.font_family, font_size: font.font_size,
+          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        // The editor scrolls a selection only to the nearer edge, which would leave the line on
+        // the bottom row: select a line further down first, then this one, now already in view.
+        if (file.line) {
+          this.code.set_selected_range(lineRange(value, file.line + 20));
+          cx.notify();
+          await cx.sleep(50);
+          if (this.file === file && this.code) this.code.set_selected_range(lineRange(value, file.line));
+        }
+      } catch { if (this.file === file && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
+      finally { cx.notify(); }
+    });
+  }
+
+  openInEditor(cx) {
+    const file = this.file;
+    if (!file || this.on) return;
+    const { cmd, args } = editorCommand(this.editor, file.abs, file.line, onWindows());
+    this.launchError = null;
+    cx.spawn(async cx => {
+      try {
+        const r = await exec(cmd, args, { cwd: this.root });
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `exited ${r.code}`);
+      } catch (e) {
+        if (this.file === file) this.launchError = `Couldn't start ${EDITORS[this.editor]}: ${e?.message ?? e}. Is its command-line launcher on PATH?`;
+      } finally { cx.notify(); }
+    });
+  }
+
+  // The tree as flat rows, depth first, honoring open folders and the ignored toggle.
+  treeRows(prefix = "", depth = 0, out = []) {
+    if (out.length >= TOTAL || depth > 40) return out;
+    for (const entry of this.entries.get(prefix) ?? []) {
+      if (out.length >= TOTAL) break;
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name, ignored = isIgnored(path, entry.dir, this.ignored);
+      if (ignored && this.hideIgnored) continue;
+      out.push({ path, name: entry.name, dir: entry.dir, depth, ignored });
+      if (entry.dir && this.folders.has(path)) this.treeRows(path, depth + 1, out);
+    }
+    return out;
+  }
+
+  treeRow(row, t) {
+    const open = this.folders.has(row.path), mark = this.marks[row.path];
+    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 16).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+      .when(row.ignored, el => el.opacity(0.45))
+      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
+      .child(div().flex_1().min_w(0).truncate().child(row.name))
+      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
+  }
+
+  // Text with some characters picked out: Go to file's matched letters, or a search hit's query.
+  marked(text, ranges, color, mark) {
+    if (!ranges.length) return div().min_w(0).truncate().text_color(color).child(text);
+    const pieces = [];
+    let at = 0;
+    for (const [start, end] of ranges) {
+      if (start > at) pieces.push(div().flex_none().child(text.slice(at, start)));
+      pieces.push(mark(div().flex_none().child(text.slice(start, end))));
+      at = end;
+    }
+    if (at < text.length) pieces.push(div().flex_none().child(text.slice(at)));
+    return h_flex().min_w(0).overflow_hidden().whitespace_nowrap().text_color(color).children(pieces);
+  }
+
+  // Runs of consecutive hit positions as [start, end) ranges, offset into a slice.
+  static runs(hits, from, to) {
+    const out = [];
+    for (const at of hits) {
+      if (at < from || at >= to) continue;
+      const last = out[out.length - 1];
+      if (last && last[1] === at - from) last[1]++;
+      else out.push([at - from, at - from + 1]);
+    }
+    return out;
+  }
+
+  matchRow(m, index, t) {
+    const folder = folderOf(m.path), name = m.path.slice(folder.length);
+    const bold = (el) => el.text_color(t.accent).font_semibold();
+    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer()
+      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+      .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
+      .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold)))
+      .child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
+  }
+
+  searchRow(row, t, size) {
+    if (row.group) {
+      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length);
+      return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().text_size(12)
+        .child(svg("mods/tc-files/file.svg").size(13).flex_none().text_color(t.muted))
+        .child(div().flex_none().max_w(220).truncate().font_semibold().child(name))
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folder))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(thousands(row.group.hits.length)));
+    }
+    let text = row.hit.text.replace(/	/g, "  ").trimStart();
+    // A match far along a line would sit past the panel's edge: start a little before it.
+    const first = matchRanges(text, this.results.query)[0]?.[0] ?? 0;
+    if (first > 40) text = "…" + text.slice(first - 16);
+    const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
+    return h_flex().h(ROW).flex_none().pl(8).pr(8).gap(8).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+      .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+      .child(div().w(36).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
+      .child(div().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
+  }
+
+  // Styled like the tab bar's Files and Changes toggles, and tc-changes' session chips.
+  chip(id, label, selected, status, t, onClick) {
+    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).max_w(200).flex_none()
+      .bg(selected ? t.selected : t.background).hover((s) => s.bg(t.hover))
+      .text_size(12).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
+      // A fixed slot, so a session going from working to idle doesn't move the chips after it.
+      .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
+      .child(div().min_w(0).truncate().child(label));
+  }
+
+  // Herdr's agents list draws status the same way, in compact form.
+  statusMark(status, t) {
+    if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+    if (status === "blocked") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+    if (status === "idle") return div().size(7).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(7).flex_none().rounded(4).bg(status === "done" ? t.done ?? t.dim : t.dim + "00");
+  }
+
+  // A small square button, like the panel header's controls; the label is text or an svg.
+  iconButton(id, label, enabled, t, onClick, tip) {
+    return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_size(13)
+      .text_color(enabled ? t.muted : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+      .when(Boolean(tip), (e) => e.tooltip(tip))
+      .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
+  }
+
+  // An icon that stays highlighted while its option is on.
+  toggleButton(id, icon, on, tip, t, onClick) {
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
+      .bg(on ? t.selected : t.background).hover((s) => s.bg(t.hover)).tooltip(tip).on_click((_e, cx) => onClick(cx))
+      .child(svg(icon).size(14).text_color(on ? t.foreground : t.muted));
+  }
+
+  // A text box like tc-changes' "Filter files", with a note at its right edge.
+  box(id, state, focusedNow, note, noteColor, t) {
+    return div().flex_none().px(6).pt(6)
+      .child(h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12).text_color(t.foreground)))
+        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(note))));
+  }
+
+  // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
+  // Rows of a virtual list can't hold their own click handlers, so the list hands over the row's key.
+  scrollList(id, count, keyOf, renderRange, onItem, scroll) {
+    const list = v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem);
+    return div().flex_1().min_h(0).relative()
+      .child(div().absolute().inset_0().child(scroll ? list.track_scroll(scroll) : list))
+      .child(Scrollbar.vertical(id).absolute().inset_0());
+  }
+
+  notice(text, color, t) {
+    return div().flex_none().px(14).py(12).text_size(12).text_color(color ?? t.dim).child(text);
+  }
+
+  fileHeader(t) {
+    const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
+    const editorName = EDITORS[this.editor];
+    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
+      .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.show(null, cx); cx.notify(); }, this.view === "search" ? "Back to results" : "Back to files"))
+      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
+        .child(div().text_color(t.dim).truncate().child(folder))
+        .child(div().flex_none().max_w(220).truncate().font_semibold().child(name))
+        .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
+      // A split button: open in the chosen editor, or pick another.
+      .child(h_flex().flex_none().items_center()
+        .child(h_flex().id("open-editor").h(22).pl(6).pr(7).gap(5).items_center().rounded(5).text_size(11)
+          .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+          .tooltip(remote ? "Opening in an editor works for this computer's files" : `Open in ${editorName}${file.line ? ` at line ${file.line}` : ""}`)
+          .on_click((_e, cx) => this.openInEditor(cx))
+          .child(svg("mods/tc-files/external-link.svg").size(12)).child(editorName))
+        .child(this.iconButton("pick-editor", svg("mods/workspace-chrome/chevron-down.svg").size(13), true, t, (cx) => { this.picking = !this.picking; cx.notify(); }, "Choose the editor")));
+  }
+
+  // The editor choices, as a row of chips under the file header, like tc-changes' options row.
+  editorRow(t) {
+    return h_flex().flex_none().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
+      .child(div().pl(4).pr(4).text_size(11).text_color(t.dim).child("Open files in"))
+      .children(Object.entries(EDITORS).map(([id, label]) => this.chip(`editor-${id}`, label, this.editor === id, null, t, (cx) => { this.setEditor(id); cx.notify(); })));
+  }
+
+  preview(t) {
+    const font = settings();
+    return v_flex().flex_1().min_h(0)
+      .child(this.fileHeader(t))
+      .when(Boolean(this.picking), (e) => e.child(this.editorRow(t)))
+      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
+      .child(this.code
+        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0)
+        : div().px(14).py(12).text_size(12).text_color(this.fileError ? t.muted : t.dim).child(this.fileError || "Loading file…"));
+  }
+
+  filesView(t) {
+    const quick = this.quick.trim(), matches = this.matches();
+    const box = this.isRepo ? this.box("quick-open", this.quickInput, this.quickFocused, quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "", t.dim, t) : null;
+    if (quick && this.isRepo) {
+      const waiting = !this.list || this.list.context !== this.context;
+      return v_flex().flex_1().min_h(0).child(box)
+        .child(matches.length
+          ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
+              (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
+          : this.notice(waiting ? "Loading files…" : this.list.failed ? "Couldn't list this checkout's files" : "No files match", this.list?.failed && !waiting ? t.ansi1 : null, t));
+    }
+    const rows = this.treeRows();
+    return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
+      .child(rows.length
+        ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
+            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
+        : this.notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : null, t))
+      .when(this.limited, (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
+  }
+
+  searchView(t) {
+    const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
+    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
+    return v_flex().flex_1().min_h(0)
+      .child(this.box("search-text", this.searchInput, this.searchFocused, note, r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, t))
+      .child(r?.error ? this.notice(r.error, t.ansi1, t)
+        : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
+            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
+        : this.notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", null, t))
+      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
+  }
+
+  render(cx) {
+    if (shared(HANDOFF)) this.takeHandoff(cx);
+    if (this.key() !== this.context?.key) this.refresh(cx);
+    else this.refreshIfDue(cx);
+    // A query typed before the folder was known to be a checkout still gets its file list.
+    if (this.quick.trim()) this.loadList(cx);
+    const t = theme(), sessions = this.sessions(), searching = this.view === "search";
+    return v_flex().id("files").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+      .on_mouse_down("left", () => this.handle.focus())
+      .on_key_down((e, cx) => {
+        if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") { this.openQuick(undefined, cx); cx.stop_propagation(); cx.notify(); return; }
+        if (this.quickFocused && (e.key === "down" || e.key === "up")) {
+          const count = this.matches().length;
+          if (count) {
+            this.quickAt = (this.quickAt + (e.key === "down" ? 1 : -1) + count) % count;
+            this.matchScroll.scroll_to_item(this.quickAt);
+          }
+          cx.stop_propagation(); cx.notify(); return;
+        }
+        if (e.key !== "escape") return;
+        if (this.quickFocused && this.quick) { this.quickInput.set_value(""); this.setQuick("", cx); }
+        else if (this.picking) this.picking = false;
+        else if (this.file) this.show(null, cx);
+        else { this.quickInput.blur(); this.searchInput.blur(); }
+        this.handle.focus(); cx.stop_propagation(); cx.notify();
+      })
+      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(h_flex().flex_none().gap(2).ml(-8)
+          .child(this.chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
+          .child(this.chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(this.root ? basename(this.root) : ""))
+        .when(!searching, (e) => e.child(this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); }))))
+      .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
+        .child(this.chip("session-follow", "Follow focus", !this.pinned, null, t, (cx) => this.pin(null, cx)))
+        .children(sessions.map(s => this.chip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, t, (cx) => this.pin(s.address, cx)))))
+      .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
+  }
+}

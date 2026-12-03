@@ -60,8 +60,10 @@
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
 //   toggle-whitespace, toggle-whole-file, toggle-split, open-tab, show-changes,
-//   show-plan, toggle-plan.
+//   show-plan, toggle-plan, open-files.
 //   The split and tab icons are Lucide's (ISC) too.
+// - Open in Files: a file header button shows the file in tc-files, on the same
+//   session, at the first line on screen (handed over through shared state).
 // - The commit box is hidden while a session is pinned and in Herdr worktrees,
 //   so the panel never commits into a worker's checkout behind its back.
 
@@ -143,6 +145,8 @@ const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height)
 const SPLIT_AT = 900;
 // What "Open in tab" hands the new tab's copy: it reads this once when it starts.
 const HANDOFF = "tc-changes.handoff";
+// What "Open in Files" leaves for tc-files, which reads it once.
+const FILES_HANDOFF = "tc-files.open";
 
 // Where the diff starts: where HEAD left the default branch, or HEAD itself.
 async function branchBase(git) {
@@ -266,6 +270,7 @@ export default class Changes extends View {
         else if (command === "open-tab") this.toggleTab();
         else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
         else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
+        else if (command === "open-files") this.openInFiles();
         cx.notify();
       }
     });
@@ -629,6 +634,19 @@ export default class Changes extends View {
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
     setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, view: this.view, revealed: Boolean(this.open && this.revealed.has(this.open)), at: now });
     run("tab.new", { name: "Changes", mod: "tc-changes" });
+  }
+
+  // Shows the open file in the Files panel, on the same session, at the first line on
+  // screen that the working tree has (a removed line's number is the old file's).
+  openInFiles() {
+    const file = this.files.find(f => f.path === this.open);
+    if (!file || file.status === "D" || !this.root) return;
+    const [first] = this.visibleRows();
+    const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
+    const { cwd, on } = this.location();
+    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, at: Date.now() });
+    run("layout.select", { stack: "panel-body", child: "files" });
+    run("layout.show", { id: "panel" });
   }
 
   setView(view) {
@@ -1180,6 +1198,7 @@ export default class Changes extends View {
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
       .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path).child(div().text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
       .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
+      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(13), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(this.iconButton("change-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
