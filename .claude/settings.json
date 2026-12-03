@@ -19,6 +19,11 @@
             "type": "command",
             "command": "if [ -n \"$HC_TERMINAL_ID\" ]; then echo 'This session runs inside the Herdr desktop app (HC_TERMINAL_ID is set), so the global rule for the Herdr desktop app applies.'; fi",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/skills/hq/session-start.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 60
           }
         ]
       }
@@ -41,6 +46,11 @@
           {
             "type": "command",
             "command": "s=\"$HOME/.claude/skills/hq/save-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/skills/hq/wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
           }
         ]

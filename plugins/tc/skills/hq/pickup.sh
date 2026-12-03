@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# hq's pick-up snapshot: the read-only checks pickup.md needs, in one run of
+# about 30 lines, in place of a tool call per check. It reads only. Written for
+# Tommy's machines: Windows Git Bash first, with macOS and Linux where cheap.
+[ -n "$HC_TERMINAL_ID" ] || { echo "pickup: HC_TERMINAL_ID is not set, so there is no hq" >&2; exit 1; }
+here="$(cd "$(dirname "$0")" && pwd)"
+state="$HOME/.local/state/hq"
+board="$state/board.md"
+
+terminals=$(hc ls --json | tr -d '\r') || { echo "pickup: hc ls failed" >&2; exit 1; }
+me=$(hc get "$HC_TERMINAL_ID" --json | tr -d '\r')
+label() { hc get "$1" --json 2>/dev/null | jq -r --arg k "$2" '.labels[$k] // empty' | tr -d '\r'; }
+
+echo "== You"
+session="unknown"
+if [ -n "$CLAUDE_PID" ]; then
+  session=$(claude agents --json 2>/dev/null |
+    jq -r --arg p "$CLAUDE_PID" '.[] | select((.pid | tostring) == $p) | .name // "none"' | tr -d '\r')
+fi
+printf '%s, tc.agent=%s, session name %s, context %s\n' "$HC_TERMINAL_ID" \
+  "$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // "none"')" "${session:-unknown}" \
+  "$(printf '%s' "$me" | jq -r '.labels.ctxhigh // .labels.ctx // "unknown"')"
+
+echo "== Other terminals labeled hq or hq-retired"
+others=$(for l in hq hq-retired; do
+  hc ls --label "tc.agent=$l" --json 2>/dev/null |
+    jq -r --arg me "$HC_TERMINAL_ID" --arg l "$l" '.terminals[] | select(.address != $me) | "\(.address) \($l), status \(.status // "none")"'
+done | tr -d '\r')
+echo "${others:-none}"
+
+echo "== Board"
+if [ -f "$board" ]; then
+  needs=$(awk '/^## / { on = ($0 == "## Needs you") } on && /^- / && !/Nothing open/' "$board" | wc -l | tr -d ' ')
+  workers=$(awk '/^## / { on = ($0 == "## Workers") } on && /^- /' "$board" | wc -l | tr -d ' ')
+  printf '%s lines, %s under Needs you, %s worker lines\n' "$(wc -l <"$board" | tr -d ' ')" "$needs" "$workers"
+else
+  echo "no board yet"
+fi
+
+echo "== Close files"
+found=""
+for f in "$state"/closes/*.md; do
+  [ -f "$f" ] || continue
+  name=$(basename "$f" .md)
+  if [ -f "$board" ] && grep -qE "^- $name[ :(]" "$board"; then
+    found="$found $name (tracked)"
+  else
+    found="$found $name (untracked: delete)"
+  fi
+done
+echo "${found# }" | sed 's/^$/none/'
+
+echo "== Live agents other than you"
+agents=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
+  .terminals[] | select(.agent != null and .address != $me)
+  | [.address, (.name // "-"), .agent, (.status // "none"), (if .parent == $me then "child" else "not yours" end), .cwd] | @tsv')
+count=0
+while IFS=$'\t' read -r address name agent status owner cwd; do
+  [ -n "$address" ] || continue
+  count=$((count + 1))
+  cwd=$(printf '%s' "$cwd" | tr '\\' '/')
+  branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
+  printf '%s %s, tc.agent=%s, %s %s, %s, %s%s\n' "$address" "$name" "$(label "$address" tc.agent)" \
+    "$agent" "$status" "$owner" "${cwd##*/}" "${branch:+@$branch}"
+done <<EOF
+$agents
+EOF
+[ "$count" -gt 0 ] || echo "none"
+
+echo "== Background waits"
+root=$(printf '%s' "$me" | jq -r '.foreground.pid // empty')
+waits=$( [ -n "$root" ] && bash "$here/hq-waits.sh" "$root" 2>/dev/null)
+echo "${waits:-unknown} hc wait --children under you"
+
+echo "== Your open PRs"
+prs=$(gh search prs --author=@me --state=open --json url,title --limit 20 \
+  --jq '.[] | "\(.url) \(.title)"' 2>/dev/null | tr -d '\r') || prs="lookup failed"
+if [ -z "$prs" ]; then
+  echo "none"
+else
+  printf '%s\n' "$prs" | while IFS= read -r line; do
+    url=${line%% *}
+    if [ -f "$board" ] && grep -qF "$url" "$board"; then echo "$line"; else echo "$line (no board line)"; fi
+  done
+fi
+
+echo "== Machine"
+free_gb=$(df -Pk "$HOME" 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }')
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    memory_gb=$(powershell.exe -NoProfile -NonInteractive -Command \
+      '[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)' 2>/dev/null | tr -d '\r') ;;
+  Linux) memory_gb=$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo) ;;
+esac
+line="$count live agents, ${free_gb:-?} GB disk free, ${memory_gb:-?} GB memory free"
+[ "$count" -gt 8 ] && line="$line. Over eight agents: tell Tommy before starting more"
+[ -n "$free_gb" ] && [ "$free_gb" -lt 30 ] && line="$line. Disk under 30 GB: tell Tommy"
+echo "$line"

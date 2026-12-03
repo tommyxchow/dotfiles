@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Tests for hq's hooks, wait-guard.sh and session-start.sh, and the wait
+# counter they share. Run: bash plugins/tc/skills/hq/hooks.test.sh
+# The hooks run from a temp copy of this folder, where process-table.sh and
+# finished-workers.sh are stand-ins that print fixtures, and fake hc and
+# claude commands answer from files.
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+hq="$tmp/hq"
+stub="$tmp/stub"
+mkdir -p "$hq" "$stub/bin" "$tmp/home/.local/state/hq"
+cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$hq/"
+echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
+echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
+cat >"$stub/bin/hc" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  get) cat "$STUB/me.json" ;;
+  ls) cat "$STUB/ls.json" ;;
+esac
+EOF
+cat >"$stub/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = agents ] && cat "$STUB/agents.json"
+EOF
+chmod +x "$stub/bin/hc" "$stub/bin/claude"
+export STUB="$stub" PATH="$stub/bin:$PATH" HOME="$tmp/home" HC_TERMINAL_ID=t1
+board="$HOME/.local/state/hq/board.md"
+
+# me <tc.agent label>: HQ's terminal, whose foreground process is pid 100.
+me() { jq -n --arg l "$1" '{address: "t1", labels: {"tc.agent": $l}, foreground: {pid: 100}}' >"$stub/me.json"; }
+# children <status>...: HQ's children, one per status; null is a server.
+children() {
+  local s list="[]"
+  for s in "$@"; do
+    list=$(jq -c --argjson s "$s" '. + [{address: "t\(length + 2)", parent: "t1", status: $s}]' <<<"$list")
+  done
+  jq -n --argjson t "$list" '{terminals: ($t + [{address: "t1", parent: null, status: "working"}])}' >"$stub/ls.json"
+}
+# procs <line>...: the process table, as "<pid> <parent> <command line>".
+procs() { printf '%s\n' "$@" >"$stub/procs"; }
+claude_exe='100 1 "C:\Users\me\.local\bin\claude.exe"'
+wrapper='201 100 "C:\Program Files\Git\bin\bash.exe" -c "eval '"'"'hc wait --children any --timeout 7200'"'"'"'
+inner='202 201 "C:\Program Files\Git\usr\bin\bash.exe" -c "eval '"'"'hc wait --children any --timeout 7200'"'"'"'
+wait_here='203 202 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait --children any --timeout 7200'
+wait_unix='204 202 /usr/local/bin/hc wait --children any --timeout 7200'
+single_wait='205 202 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait t9 --timeout 7200'
+wait_elsewhere='302 301 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait --children any --timeout 7200'
+
+# guard <stop_hook_active> <what the case shows> <expected output: "quiet" or a pattern>
+guard() {
+  local out code
+  out=$(jq -n --argjson a "$1" '{stop_hook_active: $a}' | bash "$hq/wait-guard.sh" 2>&1)
+  code=$?
+  [ "$code" = 0 ] || { echo "FAIL  wait guard, $2: exited $code"; failed=1; }
+  if [ "$3" = quiet ]; then
+    [ -z "$out" ] || { echo "FAIL  wait guard, $2: wanted no output, got: $out"; failed=1; }
+  elif ! printf '%s' "$out" | grep -qE "$3"; then
+    echo "FAIL  wait guard, $2: wanted /$3/, got: ${out:-nothing}"
+    failed=1
+  fi
+}
+
+me hq
+children '"working"' '"done"' null
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+guard false "a wait under HQ keeps it quiet" quiet
+procs "$claude_exe" "$wrapper" "$inner" "$wait_unix"
+guard false "a wait whose hc runs from a Unix path counts" quiet
+
+procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
+guard false "only another terminal's wait and a single-worker wait" '"additionalContext": *"No background hc wait --children is running for HQ, so 2 agent\(s\)'
+guard false "the message also goes to me" '"systemMessage": *"No background'
+guard false "the hook event is named" '"hookEventName": *"Stop"'
+procs "$claude_exe" "$wrapper" "$inner"
+guard false "shells whose command lines name the wait aren't the wait" 'No background hc wait'
+guard true "stop_hook_active set" quiet
+procs
+guard false "a process list that can't be read" quiet
+
+children null
+guard false "only server children" quiet
+children
+guard false "no children" quiet
+children '"working"'
+me hq-retired
+guard false "a terminal that isn't HQ" quiet
+me hq
+(unset HC_TERMINAL_ID; jq -n '{stop_hook_active: false}' | bash "$hq/wait-guard.sh" >"$tmp/out" 2>&1)
+[ -s "$tmp/out" ] && { echo "FAIL  wait guard outside the desktop app is quiet"; failed=1; }
+
+# start <source> <session id>: runs the startup hook, checks its exit code.
+start() {
+  out=$(jq -n --arg s "$1" --arg id "$2" '{source: $s, session_id: $id}' | bash "$hq/session-start.sh" 2>&1)
+  local code=$?
+  [ "$code" = 0 ] || { echo "FAIL  session start ($1): exited $code"; failed=1; }
+}
+has() { printf '%s\n' "$out" | grep -qE "$1" || { echo "FAIL  session start, $2: wanted /$1/, got: ${out:-nothing}"; failed=1; }; }
+lacks() { printf '%s\n' "$out" | grep -qE "$1" && { echo "FAIL  session start, $2: didn't want /$1/, got: $out"; failed=1; }; }
+
+echo '[{"pid": 100, "sessionId": "s1", "name": "hq"}, {"pid": 9, "sessionId": "s2", "name": "hq-old"}]' >"$stub/agents.json"
+echo "No done or idle workers." >"$stub/finished"
+children '"working"'
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+: >"$board"
+
+start compact s1
+has "^This is HQ after a compact\. Use the Read tool on .*/hq/SKILL\.md now" "after a compaction it says to Read the core"
+lacks "rename|finished-workers|board is|background hc wait" "a healthy HQ gets only the Read line"
+start resume s1
+has "^This is HQ after a resume\." "after a resume too"
+start startup s1
+has "^This terminal is HQ\. The hq skill's core is .*/hq/SKILL\.md\.$" "on startup it gives the core's path"
+
+start compact s2
+has "session name is hq-old, not hq.*/rename hq" "a wrong session name asks for /rename hq"
+start compact s3
+lacks "rename" "a session claude agents doesn't list gets no rename line"
+
+printf 'end   nav-flicker (t4): done\n      ended nav-flicker (t4); its close is in closes-archive/\n' >"$stub/finished"
+start compact s1
+has "^finished-workers.sh --apply ran" "it reports what --apply did"
+has "ended nav-flicker \(t4\)" "with the ended worker"
+
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here" "$wait_unix"
+start compact s1
+has "^2 background hc wait --children are running for HQ" "it warns about a second wait"
+procs "$claude_exe" "$wrapper" "$inner"
+start resume s1
+has "^No background hc wait --children is running for HQ, so 1 agent" "it says when no wait is running"
+children
+start resume s1
+lacks "background hc wait" "no children, no wait needed"
+
+for i in $(seq 1 101); do echo "line $i"; done >"$board"
+start compact s1
+has "^The board is 101 lines, over 100\." "it warns about a long board"
+sed -i.bak '$d' "$board"
+start compact s1
+lacks "board is" "a 100-line board is fine"
+
+me hq-retired
+start compact s1
+[ -z "$out" ] || { echo "FAIL  session start outside HQ is quiet, got: $out"; failed=1; }
+
+[ "$failed" = 0 ] && echo "All hq hook tests pass."
+exit "$failed"

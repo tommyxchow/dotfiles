@@ -7,7 +7,7 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 # HQ
 
-Claude Code keeps only the first 5K tokens of a loaded skill through a compaction, so this file holds what always applies, and Moments names the reference to Read for everything else. After any compaction or resume, Read this file from its path before you act on a worker, since loading a skill that is already loaded only adds an "already loaded" note.
+Claude Code keeps only the first 5K tokens of a loaded skill through a compaction, so this file holds what always applies, and Moments names the reference to Read for everything else. After any compaction or resume, Read this file from its path before you act on a worker, since loading a skill that is already loaded only adds an "already loaded" note. In Claude Code, `session-start.sh` prints that reminder with the path, runs `finished-workers.sh --apply`, and warns about your session name, your waits, and a board past 100 lines; act on what it prints.
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
@@ -40,7 +40,7 @@ Planning happens in the worker too. Don't enter plan mode, write a plan, or run 
 
 ## Wait on signals
 
-Keep exactly one background `hc wait --children any --timeout 7200` for all your children, worker handoffs included, and don't start another while it runs. Start the next one in the same turn the last one returns, before you reply, and check that one is running before you end any turn, since a worker that finishes with no wait running finishes unnoticed. Your own children get no background wait of their own, because `hc wait <t>` on a worker that already reports done returns at once. A terminal is your child when its `parent` in `hc get <t> --json` is you. A session you picked up or I started by hand isn't, so it gets its own background `hc wait <t> --timeout 7200`. Keep working or stay idle until one returns. Don't loop over `hc read` to check on them; a wait returns the moment the state changes, and reading a half-finished screen leads to acting on half-finished output.
+Keep exactly one background `hc wait --children any --timeout 7200` for all your children, worker handoffs included, and don't start another while it runs. Start the next one in the same turn the last one returns, before you reply, and check that one is running before you end any turn, since a worker that finishes with no wait running finishes unnoticed. Start it with the Bash tool's background flag, never a bare `&`: in Claude Code, `wait-guard.sh` checks at the end of each turn for a `--children` wait under your process, and a bare `&` hides it, so the guard would tell you to start a second one. Your own children get no background wait of their own, because `hc wait <t>` on a worker that already reports done returns at once. A terminal is your child when its `parent` in `hc get <t> --json` is you. A session you picked up or I started by hand isn't, so it gets its own background `hc wait <t> --timeout 7200`. Keep working or stay idle until one returns. Don't loop over `hc read` to check on them; a wait returns the moment the state changes, and reading a half-finished screen leads to acting on half-finished output.
 
 ## Questions and decisions
 
