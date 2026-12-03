@@ -3,20 +3,27 @@
 // Modified by tc from Herdr's shipped `agents` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
 // every row is two lines of fixed height, the name with its status, then one
-// line that never comes and goes; that line's left end says what the agent
-// reports it's doing while it works or waits on you, and otherwise where it
-// runs (its tab and space, or a paneless hq worker's branch and uncommitted
-// lines, since it has no space row of its own), and when it has neither, the
-// model and effort the agent runs on, like "Fable · medium"; its right end
-// keeps the worker's PR badge, the agent's context as a fill bar and percent,
-// and the time label, which drops first in a narrow sidebar; a row leading with the
-// agent's own title; a sub-agent with its own row not repeated under its
-// parent; a row without a space header leading with the agent's own name; and
-// hover tooltips in plain words for the context, the time label, the badge,
-// and the line counts.
+// line that never comes and goes; that line leads with the worker's PR badge
+// (a passing default-branch CI badge is left off, since it says nothing about
+// the worker), then says what the agent reports it's doing while it works or
+// waits on you, and otherwise where it runs (its tab and space, or a paneless
+// hq worker's branch and uncommitted lines, since it has no space row of its
+// own), and when it has neither, the model and effort the agent runs on, like
+// "Fable · medium"; its right end keeps the agent's context as a fill bar and
+// percent, and the time label, which drops first in a narrow sidebar; the
+// focused row's second line a step brighter; a row leading with the agent's
+// own title; a sub-agent with its own row not repeated under its parent, the
+// rest sorted needs you, working, idle, and counted in their status section;
+// idle shown as no mark at all; a row without a space header leading with the
+// agent's own name; hover tooltips in plain words for the context, the time
+// label, the badge, the line counts, and a status sentence likely cut short;
+// the list's scroll edges fading into the panel; and text sizes on the tc
+// panels' scale (rows 13px, headers and chips 12px, notes 11px). Not taken from
+// upstream: a kept sub-agent keeping its own done (kidStatus and kidRank), since
+// a sub-agent with a row of its own is never in the tree here.
 
-import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { View, div, image, svg, Background, PathBuilder } from "gpui-kit";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { agents, terminals, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, appHome } from "herdr";
 
 // The context the dotfiles status line publishes, like "12% 126K/1M", at the end
@@ -85,6 +92,26 @@ function badgeTip(text) {
   return `Pull request #${number}: ${[words, ci].filter(Boolean).join(", ")}`;
 }
 
+// The list's scroll edges fade into the panel while more of it sits past them.
+// `window` from "herdr" shadows the global one that paints.
+const FADE_PX = 16;
+const FADE_RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
+// A stop's position is a fraction from 0 to 1, though the kit's types call it a percentage.
+function fade(t, edge) {
+  const toward = Background.linear_gradient(edge === "top" ? 180 : 0, Background.stop(t.chrome, 0), Background.stop(`${t.chrome}00`, 1));
+  return div().absolute().left(0).right(0).h(FADE_PX).when(edge === "top", (el) => el.top(0)).when(edge === "bottom", (el) => el.bottom(0))
+    .child(globalThis.window.paint_path(FADE_RECT, toward).size_full());
+}
+// Which edges have more past them, like "top bottom". The sizes are the last
+// layout's, so a render after rows or height change reads them a frame late;
+// a timer compares this against what was drawn and redraws on a change.
+function fadeEdges(scroll) {
+  const y = scroll.offset().y;
+  const atEnd = y + scroll.viewport_size().height >= scroll.content_size().height - 1;
+  return [y > 0 && "top", !atEnd && "bottom"].filter(Boolean).join(" ");
+}
+const FADE_CHECK_MS = 250;
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -93,6 +120,10 @@ function find(node, id) {
   }
   return null;
 }
+
+// About how wide a line of UI text draws: 0.55em a character is the UI font's
+// average, close enough to tell whether a line likely got cut.
+const textPx = (text, size) => text.length * size * 0.55;
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
@@ -111,8 +142,9 @@ function toggleSidebar() {
 
 // Drops what an agent puts before its title: a status glyph or spinner and the separator
 // after it ("✦  Working", "⠋ - Thinking"), and Codex's blinking "[ ! ] " / "[ . ] " mark.
-// Stops at an opening bracket or quote, so a title that starts with one ("[web] login") keeps it.
-const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+// Stops at an opening bracket or quote, so a title that starts with one ("[web] login") keeps it,
+// and at an emoji ("🔴 login", "❤️ deploy"), except for known status marks.
+const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 
 // The terminal's title when it names the work, like Claude Code's own session
 // title; null when it only repeats the program, its terminal's address, a path,
@@ -175,6 +207,8 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     this.folded = new Set();
+    this.scroll = ScrollHandle.new();
+    cx.timer.every(FADE_CHECK_MS, (cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); });
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -263,15 +297,23 @@ export default class Agents extends View {
     if (tail.where) where.push(div().min_w(0).truncate().child(tail.where));
     const doing = status === "working" || status === "blocked" ? activity(k) : null;
     const model = !doing && !where.length ? modelLine(k) : null;
-    const left = doing
-      ? [div().min_w(0).truncate().text_color(status === "blocked" ? t.blocked : t.muted).child(doing)]
+    // A passing default branch says nothing about this worker; a red or running one still shows.
+    const pr = g.pr && g.pr !== "CI ✓" ? g.pr : null;
+    // The PR leads the line and keeps its width, so only the sentence truncates.
+    const badge = pr ? div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, pr)).tooltip(badgeTip(pr)).child(pr) : null;
+    const ctx = ctxLabel(t, k);
+    // What's left for the sentence after the row's padding (a top-level row's
+    // and the list's, unless the row says otherwise), indent, tree lines and the other parts.
+    const room = sidebarWidth() - (tail.pad ?? 32) - indent - rail.length * 13 - (pr ? textPx(pr, 11) + 5 : 0) - (ctx ? 56 : 0) - (tail.when ? 34 : 0);
+    const sentence = doing
+      ? [div().id(`doing-${id}`).min_w(0).truncate().text_color(status === "blocked" ? t.blocked : t.muted)
+        .when(textPx(doing, 11) > room, (el) => el.tooltip(doing)).child(doing)]
       : model
         ? [div().min_w(0).truncate().child(model)]
         : where.flatMap((b, i) => (i ? [div().flex_none().child("·"), b] : [b]));
-    // The badge gives way before the sentence does: it truncates, and the left end keeps a floor.
-    const badge = g.pr ? div().id(`badge-${id}`).min_w(0).truncate().text_color(badgeColor(t, g.pr)).tooltip(badgeTip(g.pr)).child(g.pr) : null;
-    const right = [badge, ctxLabel(t, k), tail.when].filter(Boolean);
-    return [h_flex().h(16).items_center().text_size(11).text_color(t.dim)
+    const left = [badge, ...sentence].filter(Boolean);
+    const right = [ctx, tail.when].filter(Boolean);
+    return [h_flex().h(16).items_center().text_size(11).text_color(tail.focused ? t.muted : t.dim)
       .children(rail.map((l) => div().w(9).mr(4).h_full().flex_none().when(l === "│" || l === "├", (el) => el.border_l(1.5).border_color(t.input))))
       .child(div().w(indent).flex_none())
       .child(h_flex().flex_1().min_w(0).gap(8).items_center()
@@ -330,8 +372,8 @@ export default class Agents extends View {
       .w_full()
       .p(5)
       .bg(t.popover)
-      .text_size(12.8)
-      .child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort agents"))
+      .text_size(13)
+      .child(div().px(8).pt(4).pb(6).text_size(12).text_color(t.dim).child("Sort agents"))
       .children(SORTS.map((s) => h_flex()
         .id(`sort-${s.id}`)
         .h(31)
@@ -357,7 +399,9 @@ export default class Agents extends View {
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
   // One with a pane already has its own row, so it isn't repeated under its parent.
   tree(all, addr, lead = []) {
-    const kids = all.filter((k) => k.parent === addr && k.state === "live" && !this.listed?.has(k.address));
+    // Blocked first, then working, then idle, so a sub-agent that needs you is on top.
+    const kids = all.filter((k) => k.parent === addr && k.state === "live" && !this.listed?.has(k.address))
+      .sort((x, y) => (RANK[kidStatus(y, this.listed)] ?? 0) - (RANK[kidStatus(x, this.listed)] ?? 0));
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
@@ -372,7 +416,8 @@ export default class Agents extends View {
     const st = kidStatus(k, this.listed);
     const pic = icon(k.program, 14, t.foreground);
     const on = k.address === shown;
-    const extra = this.extras(t, k, st, pic ? 22 : 0, s.lines);
+    // 63: the row's pl(39) and pr(8), and the list's 8 on each side.
+    const extra = this.extras(t, k, st, pic ? 22 : 0, s.lines, { focused: on, pad: 63 });
     return v_flex()
       .id(`sub-${k.address}`)
       .pl(39)
@@ -389,7 +434,7 @@ export default class Agents extends View {
         .h(22)
         .gap(0)
         .items_center()
-        .text_size(12.5)
+        .text_size(13)
         .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
           .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
           .when(l === "└" || l === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -404,9 +449,8 @@ export default class Agents extends View {
     const color = t[a.status] ?? t.dim;
     if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
     if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-    // Idle: a ring; done: a dot.
-    if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(12).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+    // Done: a dot. Idle draws nothing in the same slot, so the name doesn't move.
     return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
   }
 
@@ -457,7 +501,7 @@ export default class Agents extends View {
         .flex()
         .items_center()
         .rounded(4)
-        .text_size(11)
+        .text_size(12)
         .text_color(open ? t.dim : (t[top] ?? t.dim))
         .cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -506,13 +550,16 @@ export default class Agents extends View {
         return h_flex()
           .id(`ag-${a.address}`)
           .h(26)
-          .px(8)
+          .mx(6)
+          .px(2)
+          .rounded(6)
           .flex_none()
           .items_center()
           .gap(4)
+          .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
           .on_click(() => run("pane.focus", { pane: a.pane }))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
+          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
       const when = this.since(a);
@@ -548,7 +595,7 @@ export default class Agents extends View {
         ? div().id(`when-${a.address}`).flex_none().tooltip(timeTip(a.status, now - when)).child(duration(now - when))
         : null;
       // Under the name, past the 16px icon and its 9px gap.
-      const extra = this.extras(t, this.byAddr.get(a.address), a.status, pic ? 25 : 0, [], { where: after, when: age });
+      const extra = this.extras(t, this.byAddr.get(a.address), a.status, pic ? 25 : 0, [], { where: after, when: age, focused: a.focused });
       return v_flex()
         .id(`ag-${a.address}`)
         .px(8)
@@ -576,7 +623,7 @@ export default class Agents extends View {
               cx.notify();
             })).child(pic)))
           .child(div().flex_1().min_w(36).truncate().text_color(idle ? t.muted : t.foreground).child(name))
-          .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+          .when(Boolean(machine), el => el.child(div().text_size(11).text_color(t.dim).child(machine)))
           .when(subs.length > 0, el => el.child(fold(a, subs)))
           // The pin's slot is always there, so the name doesn't re-truncate on hover.
           .child(this.hovered === a.address ? pin : div().size(17).flex_none())
@@ -594,6 +641,9 @@ export default class Agents extends View {
       else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
     }
 
+    // A status section counts the sub-agent rows it shows too; a folded parent's are hidden, so they don't count.
+    const shownKids = (a) => (this.folded.has(a.address) ? 0 : this.tree(all, a.address).length);
+    const count = (g) => (byPriority ? g.members.reduce((n, a) => n + 1 + shownKids(a), 0) : g.members.length);
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     const header = (g) => {
       const open = !this.folded.has(g.id);
@@ -606,7 +656,7 @@ export default class Agents extends View {
         .flex_none()
         .gap(6)
         .items_center()
-        .text_size(11)
+        .text_size(12)
         .font_medium()
         .cursor_pointer()
         .hover((s) => s.text_color(t.foreground))
@@ -615,12 +665,13 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
-        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
+        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(count(g)))))
         .child(div().flex_1())
         .when(!open, (el) => el
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
     };
+    this.fadesDrawn = fadeEdges(this.scroll);
     const rows = collapsed
       ? list.flatMap(withKids)
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
@@ -642,7 +693,7 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
+            .child(div().text_size(12).font_medium().text_color(t.dim).child("Agents"))
             .child(
               div()
                 .id("ag-sort")
@@ -658,7 +709,11 @@ export default class Agents extends View {
       .when(list.length === 0 && !collapsed, (el) =>
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
-      .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
+      .child(div().relative().flex_1().min_h(0)
+        .child(v_flex().id("ag-list").size_full().px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+          .on_scroll_wheel((_e, cx) => cx.notify())
+          .children(rows))
+        .children(this.fadesDrawn.split(" ").filter(Boolean).map((edge) => fade(t, edge))))
       .when(collapsed, (el) =>
         el.child(
           h_flex()
