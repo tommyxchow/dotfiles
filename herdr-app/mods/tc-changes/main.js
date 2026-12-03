@@ -1183,7 +1183,7 @@ export default class Changes extends View {
     const { done = 0, dropped = 0, total = 0 } = plan.progress ?? {}, counted = total - dropped;
     const finished = counted > 0 && done === counted;
     return v_flex().flex_none()
-      .child(h_flex().h(34).px(12).gap(8).items_center().text_size(12)
+      .child(h_flex().h(34).px(14).gap(8).items_center().text_size(12)
         .child(div().id("plan-path").flex_1().min_w(0).truncate().font_semibold().tooltip(plan.path).child(name))
         .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
         .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(text))))
@@ -1192,15 +1192,19 @@ export default class Changes extends View {
         .when(Boolean(text) && done > 0, (e) => e.child(div().h_full().w(`${(100 * done) / counted}%`).bg(t.ansi2))));
   }
 
-  // Says why there's no plan and how a session gets one.
+  // Says why there's no plan and how a session gets one, with the label command on its own line.
   planEmpty(plan, t) {
     const target = plan?.target;
-    const [title, hint] = target
-      ? ["No plan for this session", `It shows here once the session labels its plan file: hc label ${target} tc.plan=<path>. A plan in ~/.claude/plans that names this checkout or its branch shows too.`]
-      : ["No plan names this folder", "Pick a session above, or focus an agent's pane."];
+    if (!target) {
+      return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
+        .child(div().text_color(t.muted).child("No plan names this folder"))
+        .child(div().text_size(11).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
+    }
     return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
-      .child(div().text_color(t.muted).child(title))
-      .child(div().text_size(11).text_color(t.dim).child(hint));
+      .child(div().text_color(t.muted).child("No plan for this session"))
+      .child(div().text_size(11).text_color(t.dim).child("It shows here once the session labels its plan file:"))
+      .child(div().px(8).py(5).rounded(6).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
+      .child(div().text_size(11).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
   }
 
   planView(t) {
@@ -1219,7 +1223,7 @@ export default class Changes extends View {
       .child(this.planBar(plan, t))
       .child(div().flex_1().min_h(0).relative()
         .child(v_flex().id("plan-body").size_full().overflow_y_scroll()
-          .child(div().w_full().max_w(760).px(16).pt(12).pb(20).text_size(13).child(TextView.markdown("plan-text", plan.text).selectable(true))))
+          .child(div().w_full().max_w(760).px(14).pt(12).pb(20).text_size(13).child(TextView.markdown("plan-text", plan.text).selectable(true))))
         .child(Scrollbar.vertical("plan-body").absolute().inset_0()));
   }
 
