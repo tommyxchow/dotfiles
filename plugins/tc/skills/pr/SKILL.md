@@ -22,6 +22,7 @@ Before acting, run `gh pr view --json number,isDraft,baseRefName,headRefOid,url,
 - **`ready` or "mark it ready"**: check readiness and mark ready (section 4). Without a PR, report that rather than opening one.
 - **Explicit `rebase`, "restack", or "sync the stack"**: run Restack (section 5), then Update when a PR exists. Identify the stack branches before acting, and ask if the intended stack is unclear.
 - **No PR yet, an open/create request or bare `pr`**: run Open (section 2).
+- **A PR out of draft that is about to take new scope, a CI gate, or a rework before anyone has reviewed it**: flip it back with `gh pr ready --undo` first and hold the review request, so reviewers aren't pinged on a PR that is still moving. When the request already went out, draft a note to the reviewer and post it on the user's yes. Then run Update; it goes ready again, with the request, through `pr ready` once the work settles.
 - **PR exists, anything else**: run Update (section 3). Refresh the body, then work through the open ledger items and unresolved review threads. When neither has anything open, say so and stop.
 - **A parent moved or merged without a restack request**: report the dependency and ask before rewriting pushed history. Noticing the move is not permission to restack.
 - **Pasted UAT feedback or a scope change**: account for it in the ledger (section 1). In `check`, report the needed update without changing the PR.
@@ -35,6 +36,8 @@ Each criterion ends in exactly one of three states:
 - **Proven by a test**: record the test name and its last result on this head.
 - **Exercised**: record what was driven and where (preview URL, localhost, browser tool, `curl`), with a screenshot for anything visual.
 - **Unverified**: record why, and what the reviewer has to do instead.
+
+A criterion or reply that claims completeness, like "every column", "all of X", or "same as Y", is proven only by a diff of the build against the source list that names each gap or deliberate exception. A commit message, the plan's done mark, or a paraphrase of the ask is not that evidence.
 
 Include the relevant UI states, keyboard path, and mutation failure paths from the global rules. Shared handling counts, so a state that is already covered needs no separate implementation.
 
