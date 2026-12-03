@@ -5,11 +5,16 @@ export const PLAN_LABEL = "tc.plan";
 // How many of the newest plan files a guess reads before giving up.
 export const GUESS_FILES = 50;
 
-// A label's path, with a leading ~ meaning this computer's home folder.
-export function labelPath(label, home) {
+// A label's path as this computer reads it: a leading ~ is this computer's home folder,
+// and on Windows Git Bash's /c/... is C:/..., since Bash writes $HOME that way. A
+// session on another machine keeps its path as written.
+export function labelPath(label, home, remote = false) {
   const path = String(label ?? "").trim();
   if (!path) return null;
-  return /^~(?=$|[\\/])/.test(path) ? home.replace(/[\\/]+$/, "") + path.slice(1) : path;
+  if (remote) return path;
+  if (/^~(?=$|[\\/])/.test(path)) return home.replace(/[\\/]+$/, "") + path.slice(1);
+  const bash = /^[a-z]:[\\/]/i.test(home) ? path.match(/^\/([a-z])(\/.*)$/i) : null;
+  return bash ? `${bash[1].toUpperCase()}:${bash[2]}` : path;
 }
 
 // Branches every checkout has, which name no particular piece of work.
@@ -39,11 +44,16 @@ export function namesCheckout(text, checkout) {
   return checkoutNames(checkout).some(name => new RegExp(`(?<![\\w./-])${escapeRegex(name)}(?![\\w-])`).test(haystack));
 }
 
-// How an item reads: done or dropped when it says so at its start or end, or in parentheses.
+// How an item reads: done or dropped only when a status marker says so, like a leading
+// "Done:", a closing "Done." sentence, or "(done)" / "(dropped: why)" / "(done 12-01)",
+// so ordinary wording ("items marked done", "Not verified") stays open.
+const LEADING = /^[\s([]*(done|verified|dropped)\s*(?:[:)\]]|\s[—–-]\s)/i;
+const CLOSING = /(?:^|[.;!?)]\s+)(done|verified|dropped)[.!]?\s*$/i;
+const NOTED = /\((done|verified|dropped)(?:[):,]|\s+\d)/i;
 function itemStatus(text) {
   const plain = text.replace(/[*_`]/g, "").trim();
   if (/^~~.+~~\W*$/.test(plain)) return "dropped";
-  const word = plain.match(/^\W*(done|verified|dropped)\b/i) ?? plain.match(/\b(done|verified|dropped)\W*$/i) ?? plain.match(/\((done|verified|dropped)\b/i);
+  const word = plain.match(LEADING) ?? plain.match(CLOSING) ?? plain.match(NOTED);
   if (word) return word[1].toLowerCase() === "dropped" ? "dropped" : "done";
   if (/[✅✓✔]/.test(plain)) return "done";
   return "open";

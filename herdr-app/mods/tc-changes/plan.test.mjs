@@ -10,6 +10,12 @@ test("a label's ~ path opens under this computer's home folder", () => {
   assert.equal(labelPath("C:/Users/Tommy/.claude/plans/nav-flicker.md", home), "C:/Users/Tommy/.claude/plans/nav-flicker.md");
 });
 
+test("a label written from Git Bash opens as a Windows path, and another machine's stays as written", () => {
+  assert.equal(labelPath("/c/Users/Tommy/.claude/plans/nav-flicker.md", home), "C:/Users/Tommy/.claude/plans/nav-flicker.md");
+  assert.equal(labelPath("/home/tommy/.claude/plans/nav-flicker.md", "/home/tommy"), "/home/tommy/.claude/plans/nav-flicker.md");
+  assert.equal(labelPath("~/.claude/plans/nav-flicker.md", home, true), "~/.claude/plans/nav-flicker.md");
+});
+
 test("an empty or removed label names no plan", () => {
   assert.equal(labelPath("", home), null);
   assert.equal(labelPath(undefined, home), null);
@@ -53,6 +59,18 @@ test("progress counts checkboxes anywhere and the acceptance list's numbered ite
   ].join("\n");
   assert.deepEqual(planProgress(plan), { done: 3, dropped: 2, total: 7 });
   assert.equal(progressText(planProgress(plan)), "3 of 5 done, 2 dropped");
+});
+
+test("ordinary wording about done or verified doesn't mark an item done", () => {
+  const plan = [
+    "## Acceptance checklist",
+    "1. The progress line counts items marked done.",
+    "2. Works on the profile tab. Not verified.",
+    "3. Plan reloads when the file is saved (done when CI is green is out of scope).",
+    "4. Done-state badge uses the accent color.",
+    "5. Sign-out works. (done 2026-12-02)",
+  ].join("\n");
+  assert.deepEqual(planProgress(plan), { done: 1, dropped: 0, total: 5 });
 });
 
 test("checklists inside code blocks and an unmarked acceptance list read as not done", () => {

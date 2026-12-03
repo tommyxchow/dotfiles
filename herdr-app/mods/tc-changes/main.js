@@ -632,32 +632,37 @@ export default class Changes extends View {
   setView(view) {
     this.view = view;
     localStorage.setItem("view", view);
-    if (view !== "plan") this.stopPlanWatch();
+    if (view === "plan") return;
+    // Off screen the plan isn't watched, so coming back reads it again (keeping its text meanwhile).
+    this.stopPlanWatch();
+    if (this.plan) this.plan.stale = true;
   }
 
   // What the Plan view looks for: the shown session's tc.plan label, else a plan naming its checkout.
   planWant() {
     const { cwd, on, target } = this.location();
     const label = target ? terminals().find(t => t.address === target)?.labels?.[PLAN_LABEL] ?? null : null;
-    // The checkout is the one the changes refresh found, once it caught up with this folder.
-    const root = this.context?.key === this.key() ? this.root : null;
-    const key = JSON.stringify(label ? [on, target, label] : [on, cwd, target, root]);
-    return { key, on, target, label, root };
+    if (label) return { key: JSON.stringify([on, target, label]), on, target, label, root: null };
+    // A guess needs the checkout, which the changes refresh finds: until it has, keep looking.
+    const caughtUp = this.context?.key === this.key() && !(this.loading && !this.root);
+    if (!caughtUp) return { key: JSON.stringify([on, cwd, target, "waiting"]), on, target, waiting: true };
+    return { key: JSON.stringify([on, cwd, target, this.root]), on, target, label: null, root: this.root };
   }
 
   // Reads the plan again when what it looks for changed, or always when forced (its folder changed).
   loadPlan(cx, force = false) {
     const want = this.planWant(), last = this.plan;
-    if (!force && last?.key === want.key) return;
+    if (!force && last?.key === want.key && !last.stale) return;
     if (last?.loading && last.key === want.key) { last.again = true; return; }
     // A reload of the same plan keeps showing the old text until the new one arrives.
     const same = last?.key === want.key ? last : null;
-    const state = { key: want.key, on: want.on, target: want.target, root: want.root, loading: true, path: same?.path ?? null, text: same?.text ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
+    const state = { key: want.key, on: want.on, target: want.target, loading: true, path: same?.path ?? null, text: same?.text ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
     this.plan = state;
     if (want.on) this.stopPlanWatch();
+    if (want.waiting) return;
     cx.spawn(async cx => {
       try {
-        let path = labelPath(want.label, home()), text = null, guessed = false;
+        let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false;
         if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
         else if (want.root) {
           const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], { cwd: want.root, on: want.on }).catch(() => null);
@@ -670,8 +675,10 @@ export default class Changes extends View {
         }
         if (this.plan !== state) return;
         Object.assign(state, { path, text, guessed, progress: text === null ? null : planProgress(text), error: path && text === null ? `Couldn't read ${path}` : null });
-        // Only this computer's folders can be watched; another machine's plan is polled.
-        if (!want.on) this.watchPlan(path ? dirname(path) : planDir(), cx);
+        // Only this computer's folders can be watched, and only while the plan is on screen;
+        // another machine's plan is polled. A labelled plan's folder can be busy, so its
+        // watch reacts to the plan file alone; a guess watches the whole plans folder.
+        if (!want.on && this.view === "plan") this.watchPlan(path ? dirname(path) : planDir(), want.label ? path : null, cx);
       } catch (e) {
         if (this.plan === state) state.error = String(e?.message ?? e);
       } finally {
@@ -684,17 +691,21 @@ export default class Changes extends View {
     });
   }
 
-  watchPlan(dir, cx) {
-    if (this.planWatch?.dir === dir) return;
+  // Reloads the plan when its folder changes: for `file`, only when that file (or the whole folder) changed.
+  watchPlan(dir, file, cx) {
+    const id = `${dir}|${file ?? ""}`;
+    if (this.planWatch?.id === id) return;
     this.stopPlanWatch();
-    const watch = { dir };
+    const watch = { id };
     this.planWatch = watch;
+    const same = (a, b) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
     cx.spawn(async cx => {
       try {
         while (this.planWatch === watch) {
           watch.pending = watchFolder(dir);
           const paths = await watch.pending;
-          if (paths.length && this.planWatch === watch) this.loadPlan(cx, true);
+          const relevant = file ? paths.some(p => same(p, file) || same(p, dir)) : paths.length > 0;
+          if (relevant && this.planWatch === watch) this.loadPlan(cx, true);
         }
       } catch {
         if (this.planWatch === watch) this.planWatch = null;
@@ -952,27 +963,37 @@ export default class Changes extends View {
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length);
   }
 
-  // The line at the top of a file's diff on screen, so a reload can put it back there.
+  // The lines at the top of a file's diff on screen, so a reload can put them back there.
   topLine() {
     if (this.newFile || !this.rows.length) return null;
     const [first] = this.visibleRows();
     const index = this.rows.findIndex((row, i) => i >= first && row.number !== undefined);
-    return index < 0 ? null : { index, kind: this.rows[index].kind, text: this.rows[index].text };
+    if (index < 0) return null;
+    // A run of lines, since one blank line or "}" matches too many places.
+    const run = this.rows.slice(index, index + 5).map(row => row.kind + row.text);
+    const listIndex = (row) => this.split ? this.cellAt[row] ?? row : row;
+    return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index) };
   }
 
-  // A worker editing above the line you're reading changes the line count before it:
-  // scroll by that much, to the same line nearest its old place, so the text holds still.
+  // A worker editing above the lines you're reading changes how many rows come before
+  // them: scroll by that much, to the same lines nearest their old place, so the text holds still.
   keepTopLine(anchor) {
     if (!anchor) return;
     let best = -1;
-    this.rows.forEach((row, i) => {
-      if (row.kind === anchor.kind && row.text === anchor.text && (best < 0 || Math.abs(i - anchor.index) < Math.abs(best - anchor.index))) best = i;
-    });
-    if (best < 0 || best === anchor.index) return;
-    // scroll_to_item only brings a row to the nearer edge, so lines added above aim one
-    // screen past the line (it lands at the bottom edge), and lines removed aim at the line.
-    const [first, last] = this.visibleRows();
-    this.scrollToRow(best > anchor.index ? best + (last - first) : best, "top");
+    for (let i = 0; i < this.rows.length; i++) {
+      const matches = anchor.run.every((key, k) => this.rows[i + k] && this.rows[i + k].kind + this.rows[i + k].text === key);
+      if (matches && (best < 0 || Math.abs(i - anchor.index) < Math.abs(best - anchor.index))) best = i;
+    }
+    if (best < 0) return;
+    // Worked in list rows, which are side-by-side cells in that view.
+    const shift = (this.split ? this.cellAt[best] ?? best : best) - anchor.at;
+    if (!shift) return;
+    const row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
+    const want = Math.max(0, anchor.offset + shift * row);
+    // scroll_to_item only brings a row to the nearer edge. Moving down, pick the row whose
+    // bottom edge alignment lands closest to the wanted offset; moving up, the new top row.
+    if (shift > 0) this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, Math.round((want + height) / row) - 1));
+    else this.diffScroll.scroll_to_item(Math.floor(want / row));
   }
 
   pick(path, cx, keepOpen = false) {
@@ -1275,8 +1296,8 @@ export default class Changes extends View {
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(h_flex().flex_none().gap(2).ml(-8)
-          .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, () => this.setView("changes")))
-          .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, () => this.setView("plan"))))
+          .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, (cx) => { this.setView("changes"); cx.notify(); }))
+          .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
           .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
           .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
