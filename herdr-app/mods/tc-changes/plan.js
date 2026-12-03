@@ -45,10 +45,11 @@ export function namesCheckout(text, checkout) {
 }
 
 // How an item reads: done or dropped only when a status marker says so, like a leading
-// "Done:", a closing "Done." sentence, or "(done)" / "(dropped: why)" / "(done 12-01)",
-// so ordinary wording ("items marked done", "Not verified") stays open.
-const LEADING = /^[\s([]*(done|verified|dropped)\s*(?:[:)\]]|\s[—–-]\s)/i;
-const CLOSING = /(?:^|[.;!?)]\s+)(done|verified|dropped)[.!]?\s*$/i;
+// "Done:" or "Dropped (why):", a closing "Done." / ": done" / "— done" (a sha or date
+// may follow), or "(done)" / "(done 12-01)", so ordinary wording ("items marked done",
+// "Not verified") stays open.
+const LEADING = /^[\s([]*(done|verified|dropped)\s*(?:[:)\],(]|\s[—–-]\s)/i;
+const CLOSING = /(?:^|[.;!?)]\s+|:\s*|\s[—–-]\s+)(done|verified|dropped)(?:\s*\([^)]*\)|\s+\d[\d-]*)?[.!]?\s*$/i;
 const NOTED = /\((done|verified|dropped)(?:[):,]|\s+\d)/i;
 function itemStatus(text) {
   const plain = text.replace(/[*_`]/g, "").trim();

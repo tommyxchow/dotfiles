@@ -73,6 +73,19 @@ test("ordinary wording about done or verified doesn't mark an item done", () => 
   assert.deepEqual(planProgress(plan), { done: 1, dropped: 0, total: 5 });
 });
 
+test("the ways agents mark an item done or dropped all count", () => {
+  const plan = [
+    "## Acceptance checklist",
+    "1. Check: browser: done",
+    "2. Foo works — done",
+    "3. Foo works. Done (45a64cd).",
+    "4. Foo works. Done 12-02.",
+    "5. Done, verified in browser.",
+    "6. Dropped (out of scope): keyboard shortcut",
+  ].join("\n");
+  assert.deepEqual(planProgress(plan), { done: 5, dropped: 1, total: 6 });
+});
+
 test("checklists inside code blocks and an unmarked acceptance list read as not done", () => {
   const plan = [
     "## Acceptance checklist",

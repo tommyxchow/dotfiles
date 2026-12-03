@@ -133,6 +133,8 @@ const WORKTREE = /[\\/]\.herdr[\\/]worktrees[\\/]/;
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
+// How the reload anchor compares rows: a hunk header by kind alone, since its numbers shift.
+const rowKey = (row) => row.kind === "@" ? "@" : row.kind + row.text;
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
 
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
@@ -969,8 +971,9 @@ export default class Changes extends View {
     const [first] = this.visibleRows();
     const index = this.rows.findIndex((row, i) => i >= first && row.number !== undefined);
     if (index < 0) return null;
-    // A run of lines, since one blank line or "}" matches too many places.
-    const run = this.rows.slice(index, index + 5).map(row => row.kind + row.text);
+    // A run of lines, since one blank line or "}" matches too many places. A hunk header
+    // counts by kind alone, since its line numbers change when lines are added above.
+    const run = this.rows.slice(index, index + 5).map(rowKey);
     const listIndex = (row) => this.split ? this.cellAt[row] ?? row : row;
     return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index) };
   }
@@ -979,10 +982,15 @@ export default class Changes extends View {
   // them: scroll by that much, to the same lines nearest their old place, so the text holds still.
   keepTopLine(anchor) {
     if (!anchor) return;
+    // The longest run that still matches, in case the edit reached the lines on screen too.
     let best = -1;
-    for (let i = 0; i < this.rows.length; i++) {
-      const matches = anchor.run.every((key, k) => this.rows[i + k] && this.rows[i + k].kind + this.rows[i + k].text === key);
-      if (matches && (best < 0 || Math.abs(i - anchor.index) < Math.abs(best - anchor.index))) best = i;
+    for (const length of [5, 3, 1]) {
+      const run = anchor.run.slice(0, length);
+      for (let i = 0; i < this.rows.length; i++) {
+        const matches = run.every((key, k) => this.rows[i + k] && rowKey(this.rows[i + k]) === key);
+        if (matches && (best < 0 || Math.abs(i - anchor.index) < Math.abs(best - anchor.index))) best = i;
+      }
+      if (best >= 0) break;
     }
     if (best < 0) return;
     // Worked in list rows, which are side-by-side cells in that view.
