@@ -297,7 +297,7 @@ never patches, and nothing that names work gets committed here.
   frontmatter, so resync adds it. Do not vendor any of them into
   `plugins/tc/skills`, and do not also install them for opencode.
 
-- **Three hooks in `.claude/settings.json` are ours and stay.** The
+- **The hooks in `.claude/settings.json` are ours and stay.** The
   `PreToolUse` entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
   PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
   is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
@@ -305,14 +305,20 @@ never patches, and nothing that names work gets committed here.
   `bash .claude/hooks/pnpm-guard.test.sh`. The
   `SessionStart` entry prints one line saying the session is in the Herdr
   desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
-  fires (see the rejected list below). The `Stop` entry saves each named
-  desktop agent's last message for `hq` to read, through
-  `plugins/tc/skills/hq/save-close.sh`. `finished-workers.sh` beside it is not
-  a hook: `hq` runs it itself to see which finished workers can end. The desktop app needs no hook of its
+  fires (see the rejected list below). Its second entry,
+  `plugins/tc/skills/hq/session-start.sh`, acts only in the terminal labeled
+  `hq`: it tells HQ to Read its core after a compaction or resume, runs
+  `finished-workers.sh --apply` to end finished workers, and warns about HQ's
+  waits and board. The `Stop` entry saves each named desktop agent's last
+  message for `hq` through `save-close.sh`, and `wait-guard.sh` tells HQ, and
+  only HQ, to start its `hc wait --children` when none is running. Both hq
+  hooks always exit 0. Their tests are `finished-workers.test.sh` and
+  `hooks.test.sh` in the same folder. The desktop app needs no hook of its
   own, since it reads Claude Code's status by itself. In `opencode/cli.json`,
   keep `"plugins": ["./tc-context"]`: it's ours, linked from
-  `opencode/tc-context`, and sets the desktop app's context labels for
-  OpenCode 2.
+  `opencode/tc-context`, sets the desktop app's context labels for
+  OpenCode 2, and saves an OpenCode worker's last reply for `hq`, which has
+  no hooks there.
 
 - **`herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice

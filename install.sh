@@ -338,6 +338,24 @@ check_global_file_size() {
 }
 check_global_file_size
 
+# Claude Code keeps only the first 5K tokens of a loaded skill through a
+# compaction, and hq runs for days, so its core has to fit inside that or the
+# rules past the cut drop out unseen. 18,000 bytes is about 5K tokens of this
+# prose. A rule that doesn't fit moves to the reference for its moment.
+HQ_CORE_BUDGET=18000
+check_hq_core_size() {
+  local src="$DOTFILES/plugins/tc/skills/hq/SKILL.md"
+  local len
+  [ -f "$src" ] || return 0
+  len="$(wc -c < "$src" | tr -d ' ')"
+  if [ "$len" -gt "$HQ_CORE_BUDGET" ]; then
+    printf "  WARN  hq's SKILL.md is %s bytes, over its %s budget; move a rule into the reference for its moment\n" "$len" "$HQ_CORE_BUDGET"
+  else
+    printf "  OK    hq's SKILL.md is within its %s-byte budget (%s bytes)\n" "$HQ_CORE_BUDGET" "$len"
+  fi
+}
+check_hq_core_size
+
 # The global file keeps situational rules (herdr, testing, instruction
 # files) in reference files it tells the agent to read by path, and skills
 # name them too. A path to a missing file fails silently, so check each.
