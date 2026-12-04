@@ -42,6 +42,29 @@ const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
+// Each listed agent's helper rows, nested: { terminal, status, lines } per helper, where
+// lines are the tree marks drawn before it. A sub-agent with a pane has its own row, so
+// it isn't repeated under its parent.
+export function helperTrees(list, all) {
+  const listed = new Set(list.map(a => a.address));
+  const families = new Map();
+  for (const k of all) {
+    if (!k.parent || k.state !== "live" || listed.has(k.address)) continue;
+    if (!families.has(k.parent)) families.set(k.parent, []);
+    families.get(k.parent).push(k);
+  }
+  const kidStatus = k => k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status;
+  const tree = (parent, lead = []) => {
+    // Needs you first, then working, then idle, so a helper that needs you is on top.
+    const members = [...(families.get(parent) ?? [])].sort((x, y) => urgency(kidStatus(y)) - urgency(kidStatus(x)));
+    return members.flatMap((k, i) => {
+      const last = i === members.length - 1;
+      return [{ terminal: k, status: kidStatus(k), lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
+    });
+  };
+  return new Map(list.map(a => [a.address, tree(a.address)]));
+}
+
 // Fixed heights: a row's two lines, and a helper's, Herdr's 4px shorter.
 const ROW_PX = 48;
 const HELPER_PX = 44;
@@ -202,6 +225,23 @@ function helperChoices() {
   } catch { return {}; }
 }
 const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+
+// Until the person chooses, the layout's option decides; a helper that needs you always shows.
+function helpersFolded(address, kids, choices) {
+  const forced = kids.some(k => k.status === "blocked");
+  return { forced, folded: (choices[address] ?? layoutOptions().helpers === "folded") && !forced };
+}
+
+// The Agents heading's count: the rows the status sections count, so the two agree. By
+// priority that is each agent plus its helpers unless they're folded; grouped by space,
+// where the sections count agents only, it is the agents alone.
+export function shownAgentCount(list, all) {
+  if (groupedBySpace()) return list.length;
+  const choices = helperChoices();
+  let count = list.length;
+  for (const [address, kids] of helperTrees(list, all)) if (!helpersFolded(address, kids, choices).folded) count += kids.length;
+  return count;
+}
 
 export class AgentList {
   constructor(cx, persist) {
@@ -498,24 +538,8 @@ export class AgentList {
       return { ...agent, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
-    // A sub-agent with a pane has its own row, so it isn't repeated under its parent.
-    const families = new Map();
-    for (const k of all) {
-      if (!k.parent || k.state !== "live" || listed.has(k.address)) continue;
-      if (!families.has(k.parent)) families.set(k.parent, []);
-      families.get(k.parent).push(k);
-    }
     if (cx) this.gitDue(all, cx);
-    const kidStatus = k => k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status;
-    const tree = (parent, lead = []) => {
-      // Needs you first, then working, then idle, so a helper that needs you is on top.
-      const members = [...(families.get(parent) ?? [])].sort((x, y) => urgency(kidStatus(y)) - urgency(kidStatus(x)));
-      return members.flatMap((k, i) => {
-        const last = i === members.length - 1;
-        return [{ terminal: k, status: kidStatus(k), lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
-      });
-    };
-    const helpers = new Map(list.map(a => [a.address, tree(a.address)]));
+    const helpers = helperTrees(list, all);
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
@@ -550,11 +574,7 @@ export class AgentList {
       else groups.push({ id, label: byPriority ? sections[section] : agent.space_name, members: [item], state: byPriority ? section : null });
     }
     const choices = helperChoices();
-    // Until the person chooses, the layout's option decides; a helper that needs you always shows.
-    const foldedOf = a => {
-      const forced = helpers.get(a.address).some(k => k.status === "blocked");
-      return { forced, folded: (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced };
-    };
+    const foldedOf = a => helpersFolded(a.address, helpers.get(a.address), choices);
     return groups.flatMap(({ id, label, members, state }) => {
       const idle = state === "idle";
       const open = idle ? this.idleOpen : !this.folded.has(id);

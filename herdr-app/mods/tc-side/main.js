@@ -4,13 +4,15 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// second line and its workers' git. The lists' own changes are listed in spaces.js
-// and agents.js.
+// second line and its workers' git; the Agents heading counts the rows the status
+// sections under it count, shown helpers included, so the two numbers agree (Herdr's
+// counts top-level agents only, while our sections count helper rows). The lists'
+// own changes are listed in spaces.js and agents.js.
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace } from "./agents.js";
+import { agents, checking, keys, layout, openOverlay, props, run, spaces, terminals, theme, updates, window } from "herdr";
+import { AgentList, groupedBySpace, shownAgentCount } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
@@ -70,9 +72,10 @@ export default class SheetSide extends View {
   // "Needs you" group says how many need you, so the heading does.
   agentsTitle(t) {
     const list = agents();
+    const total = shownAgentCount(list, terminals());
     const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
     return h_flex().gap(6).items_center().child("Agents")
-      .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(list.length))))
+      .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(total))))
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 

@@ -285,3 +285,35 @@ test("a new copy of the list draws a worker's badge from what the badge script s
   assert.equal(text(find(worker, "badge-t2")), "#12 approved ✓");
   assert.deepEqual(asked, [WORKER]);
 });
+
+test("the Agents heading counts helpers too, so it agrees with the section under it", async () => {
+  // hq with one helper: the section reads "Working 2", so the heading must too.
+  host.reset({
+    props: { part: "agents" },
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working", name: "herdr-redesign" }],
+    spaces: space(["tab-t1"]),
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js");
+  const side = new SheetSide();
+
+  const title = side.agentsTitle(theme());
+
+  assert.equal(text(title), "Agents2");
+});
+
+test("with a parent's helpers folded, the Agents heading leaves them out as the section does", async () => {
+  host.reset({
+    props: { part: "agents" },
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working", name: "herdr-redesign" }],
+    spaces: space(["tab-t1"]),
+    layoutOptions: { helpers: "folded" },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js");
+  const side = new SheetSide();
+
+  const title = side.agentsTitle(theme());
+
+  assert.equal(text(title), "Agents1");
+});
