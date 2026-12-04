@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-files/files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scorePath, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -30,16 +30,16 @@ test("a query found in a folder name beats letters scattered along a path", () =
 });
 
 test("letters typed in order find a file across folders, and the hits mark those letters", () => {
-  const m = scorePath("herdr-app/mods/tc-changes/main.js", "tcmain");
+  const [m] = rankFiles(["herdr-app/mods/tc-changes/main.js"], "tcmain");
   assert.ok(m, "expected tcmain to match");
   assert.equal(m.hits.map(i => "herdr-app/mods/tc-changes/main.js"[i]).join(""), "tcmain");
 });
 
 test("letters that all fit in the file name are marked there, and that beats a match spread across folders", () => {
-  const panel = scorePath("src/changes-panel.js", "chpan");
+  const [panel] = rankFiles(["src/changes-panel.js"], "chpan");
   assert.equal(panel.hits.map(i => "src/changes-panel.js"[i]).join(""), "chpan");
   assert.ok(panel.hits.every(i => i >= "src/".length), `expected every hit in the file name, got ${panel.hits}`);
-  const spread = scorePath("src/c/h/p/a/n/long-name.ts", "chpan");
+  const [spread] = rankFiles(["src/c/h/p/a/n/long-name.ts"], "chpan");
   assert.ok(panel.score > spread.score, `expected ${panel.score} > ${spread.score}`);
 });
 
@@ -59,8 +59,8 @@ test("quick open returns the best matches up to the limit, wherever they sit in 
 });
 
 test("any whitespace starts a word, and the length penalty counts the path as written", () => {
-  assert.equal(scorePath("a/x　mxn.ts", "mn").score, scorePath("a/x mxn.ts", "mn").score);
-  assert.equal(scorePath("İİİ/abc.ts", "abc").score, scorePath("III/abc.ts", "abc").score);
+  assert.equal(rankFiles(["a/x　mxn.ts"], "mn")[0].score, rankFiles(["a/x mxn.ts"], "mn")[0].score);
+  assert.equal(rankFiles(["İİİ/abc.ts"], "abc")[0].score, rankFiles(["III/abc.ts"], "abc")[0].score);
 });
 
 test("an entry inside an ignored folder, the folder itself, and a listed file are ignored; a sibling isn't", () => {
@@ -119,9 +119,7 @@ test("a line's range skips the CRLF ending and stays inside the file", () => {
   assert.deepEqual(lineRange("😀x\ny", 2), { start: 4, end: 5 });
 });
 
-test("each editor opens the file at the line, with the Windows launchers named in full", () => {
-  assert.deepEqual(editorCommand("code", "C:/repo/a b.ts", 12, true), { cmd: "code.cmd", args: ["-g", "C:/repo/a b.ts:12"] });
-  assert.deepEqual(editorCommand("cursor", "/repo/a.ts", 3, false), { cmd: "cursor", args: ["-g", "/repo/a.ts:3"] });
-  assert.deepEqual(editorCommand("zed", "/repo/a.ts", 3, false), { cmd: "zed", args: ["/repo/a.ts:3"] });
-  assert.deepEqual(editorCommand("code", "/repo/a.ts", null, false), { cmd: "code", args: ["-g", "/repo/a.ts"] });
+test("VS Code opens the file at the line, with the Windows launcher named in full", () => {
+  assert.deepEqual(editorCommand("C:/repo/a b.ts", 12, true), { cmd: "code.cmd", args: ["-g", "C:/repo/a b.ts:12"] });
+  assert.deepEqual(editorCommand("/repo/a.ts", null, false), { cmd: "code", args: ["-g", "/repo/a.ts"] });
 });

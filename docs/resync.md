@@ -316,8 +316,8 @@ worker's worktree is one click away. Its diff runs from where the branch left
 the default branch, so committed slices show too, and comments left on diff
 lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
-Go to file box, search in files through `git grep`, and an "Open in" button for
-VS Code, Cursor or Zed. It copies every file in a mod's folder except its Node
+Go to file box, search in files through `git grep`, and an "Open in VS Code"
+button. It copies every file in a mod's folder except its Node
 tests; `node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs
 those.
 The installer copies rather than links because the app reloads a mod only

@@ -28,8 +28,6 @@
 //   and a status sentence likely cut short.
 // - Workers' git answers are kept in storage, so a new copy of the list draws the
 //   badge on its first frame and looks again at once.
-// - `tc.debug.delay` in this part's storage (ms) holds each badge lookup that long,
-//   a test tool for shooting the loading state; unset, it does nothing.
 // The scroll-edge fades are in main.js.
 
 import { div, image, svg } from "gpui-kit";
@@ -198,7 +196,6 @@ function remembered() {
   } catch { return {}; }
 }
 const recent = answers => Object.fromEntries(Object.entries(answers).slice(-100));
-const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 
 function appIcon(program, size, t) {
   if (!program?.icon) return null;
@@ -279,7 +276,6 @@ export class AgentList {
     cx.spawn(async cx => {
       // finally: one bad folder must not leave refreshing stuck and stop every later refresh.
       try {
-        if (debugDelay()) await cx.sleep(debugDelay());
         // In parallel, so one folder whose gh call hangs (offline) doesn't hold up the rest.
         await Promise.all(folders.map(async cwd => {
           const values = await this.lookup(cwd);

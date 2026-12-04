@@ -152,6 +152,13 @@ done
 # reloads a mod only when a file in its own folder changes; badge.mjs is
 # linked, since node reads it fresh each run.
 HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+# Only tc-side runs the badge script; the sweep below prunes links an older run
+# left in the other mod folders.
+link_herdr_badge() {
+  if [ "$1" = tc-side ]; then
+    link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
+  fi
+}
 # True when version $1 sorts before $2. An unknown version is never older.
 version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
@@ -161,13 +168,13 @@ copy_herdr_app_mods() {
   local dir name file src target app_version mod_version held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
-    # Still repoint the badge link in each mod folder an earlier run made, so an
-    # old link into a deleted path gets fixed and the sweep below keeps it.
+    # Still repoint the badge link in tc-side's folder if an earlier run made it, so
+    # an old link into a deleted path gets fixed and the sweep below keeps it.
     for dir in "$DOTFILES"/herdr-app/mods/*/; do
       [ -f "${dir}mod.json" ] || continue
       name="$(basename "$dir")"
       [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
-      link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$name/badge.mjs"
+      link_herdr_badge "$name"
     done
     return
   fi
@@ -184,7 +191,7 @@ copy_herdr_app_mods() {
     if version_older "$app_version" "$mod_version"; then
       if [ -f "$HERDR_APP_DIR/mods/$name/main.js" ]; then
         printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (kept the installed copy)\n" "$name" "$mod_version" "$app_version"
-        link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$name/badge.mjs"
+        link_herdr_badge "$name"
       else
         printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (not installed)\n" "$name" "$mod_version" "$app_version"
       fi
@@ -209,7 +216,7 @@ copy_herdr_app_mods() {
         printf "  COPY  %s -> herdr-app/mods/%s/%s\n" "$target" "$name" "$file"
       fi
     done
-    link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$name/badge.mjs"
+    link_herdr_badge "$name"
   done
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"

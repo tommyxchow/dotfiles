@@ -1,5 +1,5 @@
 // A lazy file browser for a session's folder, with go-to-file, search in files and
-// read-only previews that open in your editor.
+// read-only previews that open in VS Code.
 //
 // Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
@@ -16,8 +16,8 @@
 // - Search in files: `git grep` over tracked and untracked files, ignoring case,
 //   with hits grouped by file, the query tinted, and a cap with a note; clicking a
 //   hit opens the file with that line selected.
-// - The preview has a file header with a back button and "Open in VS Code",
-//   Cursor or Zed at the line, the choice remembered; editing happens there.
+// - The preview has a file header with a back button and "Open in VS Code" at the
+//   line; editing happens there.
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
 //   cut at 400,000, since highlighting held the window for seconds. The preview has
 //   no fold column and a 10px inset, so line numbers sit close to the code and off
@@ -40,7 +40,7 @@
 //   when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
-//   toggle-ignored, open=<path>[:line], back, open-editor, choose-editor,
+//   toggle-ignored, open=<path>[:line], back, open-editor,
 //   next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
@@ -49,7 +49,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props } from "herdr";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, EDITORS, LIMITS } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -114,7 +114,7 @@ const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 // What sits before a file's name: its folder, with a trailing slash.
 const folderOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
-// Windows, where VS Code and Cursor install .cmd launchers. A drive-letter home too,
+// Windows, where VS Code installs a .cmd launcher. A drive-letter home too,
 // since tc-changes found os.platform() doesn't say win32 here.
 const onWindows = () => window()?.platform === "windows" || /^[a-z]:[\\/]/i.test(home());
 
@@ -172,7 +172,6 @@ export default class Files extends View {
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
-    this.editor = EDITORS[localStorage.getItem("editor")] ? localStorage.getItem("editor") : "code";
     this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
     this.query = ""; this.results = null;
     this.quickInput = InputState.new({ placeholder: "Go to file" });
@@ -214,7 +213,6 @@ export default class Files extends View {
     }
     else if (command === "back") this.show(null, cx);
     else if (command === "open-editor") this.openInEditor(cx);
-    else if (command === "choose-editor") this.picking = Boolean(this.file) && !this.picking;
     else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
 
@@ -318,11 +316,6 @@ export default class Files extends View {
   toggleIgnored() {
     this.hideIgnored = !this.hideIgnored;
     localStorage.setItem("hideIgnored", String(this.hideIgnored));
-  }
-
-  setEditor(editor) {
-    this.editor = editor; this.picking = false;
-    localStorage.setItem("editor", editor);
   }
 
   openQuick(text, cx) {
@@ -580,7 +573,7 @@ export default class Files extends View {
 
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
-    this.code?.release(); this.code = null; this.fileError = null; this.picking = false; this.launchError = null;
+    this.code?.release(); this.code = null; this.fileError = null; this.launchError = null;
     this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
@@ -614,14 +607,14 @@ export default class Files extends View {
   openInEditor(cx) {
     const file = this.file;
     if (!file || this.on) return;
-    const { cmd, args } = editorCommand(this.editor, file.abs, file.line, onWindows());
+    const { cmd, args } = editorCommand(file.abs, file.line, onWindows());
     this.launchError = null;
     cx.spawn(async cx => {
       try {
         const r = await exec(cmd, args, { cwd: this.root });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `exited ${r.code}`);
       } catch (e) {
-        if (this.file === file) this.launchError = `Couldn't start ${EDITORS[this.editor]}: ${e?.message ?? e}. Is its command-line launcher on PATH?`;
+        if (this.file === file) this.launchError = `Couldn't start VS Code: ${e?.message ?? e}. Is its command-line launcher on PATH?`;
       } finally { cx.notify(); }
     });
   }
@@ -765,35 +758,23 @@ export default class Files extends View {
 
   fileHeader(t) {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
-    const editorName = EDITORS[this.editor];
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.show(null, cx); cx.notify(); }, this.view === "search" ? "Back to results" : "Back to files"))
       .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
         .child(div().text_color(t.dim).truncate().child(folder))
         .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
         .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
-      // A split button: open in the chosen editor, or pick another.
-      .child(h_flex().flex_none().items_center()
-        .child(h_flex().id("open-editor").h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11.5)
+      .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11.5)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
-          .tooltip(remote ? "Opening in an editor works for this computer's files" : `Open in ${editorName}${file.line ? ` at line ${file.line}` : ""}`)
-          .on_click((_e, cx) => this.openInEditor(cx))
-          .child(svg("mods/tc-files/external-link.svg").size(12)).child(editorName))
-        .child(this.iconButton("pick-editor", svg("mods/workspace-chrome/chevron-down.svg").size(13), true, t, (cx) => { this.picking = !this.picking; cx.notify(); }, "Choose the editor")));
-  }
-
-  // The editor choices, as a row of chips under the file header, like tc-changes' options row.
-  editorRow(t) {
-    return h_flex().flex_none().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
-      .child(div().pl(4).pr(4).text_size(11.5).text_color(t.dim).child("Open files in"))
-      .children(Object.entries(EDITORS).map(([id, label]) => this.chip(`editor-${id}`, label, this.editor === id, null, t, (cx) => { this.setEditor(id); cx.notify(); })));
+        .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
+        .on_click((_e, cx) => this.openInEditor(cx))
+        .child(svg("mods/tc-files/external-link.svg").size(12)).child("VS Code"));
   }
 
   preview(t) {
     const font = settings();
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
-      .when(Boolean(this.picking), (e) => e.child(this.editorRow(t)))
       .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11.5).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
@@ -860,7 +841,6 @@ export default class Files extends View {
         }
         if (e.key !== "escape") return;
         if (this.quickFocused && this.quick) { this.quickInput.set_value(""); this.setQuick("", cx); }
-        else if (this.picking) this.picking = false;
         else if (this.file) this.show(null, cx);
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();

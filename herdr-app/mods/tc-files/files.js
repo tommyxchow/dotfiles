@@ -51,16 +51,6 @@ function match(lower, q, length) {
   return { score, hits };
 }
 
-// How well one path fits a quick-open query, with the matched characters for
-// highlighting. A query found whole in the file name beats one found whole in a
-// folder, which beats letters scattered along the path; within each, an earlier and
-// tighter match and a shorter path win.
-export function scorePath(path, query) {
-  const q = normalize(query);
-  const m = q ? match(path.toLowerCase(), q, path.length) : null;
-  return m && { score: m.score, hits: m.hits ?? run(m.start, q.length) };
-}
-
 // Lowercased copies of a file list, made once per list rather than on every keystroke.
 const lowered = new WeakMap();
 function lowerPaths(paths) {
@@ -71,8 +61,11 @@ function lowerPaths(paths) {
 
 const ahead = (a, b) => a.score > b.score || (a.score === b.score && a.path < b.path);
 
-// The best quick-open matches for a query, best first. Only the best `limit` are kept
-// while scanning, since a one-letter query can match nearly every file.
+// The best quick-open matches for a query, best first, with the matched characters for
+// highlighting. A query found whole in the file name beats one found whole in a folder,
+// which beats letters scattered along the path; within each, an earlier and tighter
+// match and a shorter path win. Only the best `limit` are kept while scanning, since a
+// one-letter query can match nearly every file.
 export function rankFiles(paths, query, limit = LIMITS.matches) {
   const q = normalize(query);
   if (!q || limit < 1) return [];
@@ -164,14 +157,10 @@ export function lineRange(text, line) {
   return { start, end };
 }
 
-export const EDITORS = { code: "VS Code", cursor: "Cursor", zed: "Zed" };
-
-// The program and arguments that open a file at a line in an editor, run without a
-// shell. On Windows, VS Code and Cursor put .cmd launchers on PATH, so those are
-// named with the extension.
-export function editorCommand(editor, file, line, windows) {
+// The program and arguments that open a file at a line in VS Code, run without a
+// shell. On Windows, VS Code puts a .cmd launcher on PATH, so it's named with the
+// extension.
+export function editorCommand(file, line, windows) {
   const at = line ? `${file}:${line}` : file;
-  if (editor === "zed") return { cmd: "zed", args: [at] };
-  const cmd = editor === "cursor" ? "cursor" : "code";
-  return { cmd: windows ? `${cmd}.cmd` : cmd, args: ["-g", at] };
+  return { cmd: windows ? "code.cmd" : "code", args: ["-g", at] };
 }
