@@ -158,12 +158,13 @@ version_older() {
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 copy_herdr_app_mods() {
-  local dir name file src target app_version mod_version
+  local dir name file src target app_version mod_version held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in each mod folder an earlier run made, so an
     # old link into a deleted path gets fixed and the sweep below keeps it.
     for dir in "$DOTFILES"/herdr-app/mods/*/; do
+      [ -f "${dir}mod.json" ] || continue
       name="$(basename "$dir")"
       [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
       link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$name/badge.mjs"
@@ -172,6 +173,8 @@ copy_herdr_app_mods() {
   fi
   app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
   for dir in "$DOTFILES"/herdr-app/mods/*/; do
+    # A mod deleted from the repo can leave its gitignored typings behind.
+    [ -f "${dir}mod.json" ] || continue
     name="$(basename "$dir")"
     mod_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${dir}mod.json")"
     # A copy uses what Herdr added up to the version it was ported from, so an
@@ -185,6 +188,7 @@ copy_herdr_app_mods() {
       else
         printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (not installed)\n" "$name" "$mod_version" "$app_version"
       fi
+      held="$held $name"
       continue
     fi
     mkdir -p "$HERDR_APP_DIR/mods/$name"
@@ -218,6 +222,46 @@ copy_herdr_app_mods() {
       cp "$src" "$target"
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
+  done
+  write_herdr_app_layout "$app_version" "$held"
+}
+# The tc layout is the app's own main layout with our mods in its places, built
+# fresh each run so Herdr's layout changes arrive with its updates. It names
+# every mod above, so it waits while one is held back. Installed tc-* mods the
+# repo no longer has go only after the layout stops naming them.
+write_herdr_app_layout() {
+  local app_version="$1" held="$2" dir name
+  local main="$HERDR_APP_DIR/layouts/main.json" target="$HERDR_APP_DIR/layouts/tc.json"
+  if [ -n "$held" ]; then
+    printf "  SKIP  herdr-app tc layout (waits for%s, see the WARN above)\n" "$held"
+    return
+  fi
+  if [ ! -f "$main" ]; then
+    printf "  WARN  herdr-app tc layout not written: %s is missing; open Herdr once and re-run\n" "$main"
+    return
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    printf "  WARN  herdr-app tc layout not written: node is not on PATH\n"
+    return
+  fi
+  if ! node "$DOTFILES/herdr-app/make-layout.mjs" "$main" "$app_version" > "$target.new"; then
+    rm -f "$target.new"
+    printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
+    return
+  fi
+  if cmp -s "$target.new" "$target"; then
+    rm -f "$target.new"
+    printf "  OK    %s\n" "$target"
+  else
+    mv "$target.new" "$target"
+    printf "  WRITE %s (from main.json, Herdr %s)\n" "$target" "$app_version"
+  fi
+  for dir in "$HERDR_APP_DIR"/mods/tc-*/; do
+    [ -d "$dir" ] || continue
+    name="$(basename "$dir")"
+    [ -f "$DOTFILES/herdr-app/mods/$name/mod.json" ] && continue
+    rm -rf "${dir%/}"
+    printf "  PRUNE %s (no longer in the repo)\n" "${dir%/}"
   done
 }
 copy_herdr_app_mods
