@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-files/files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scorePath, rankFiles, isIgnored, parseGrep, matchRanges, lineRange, editorCommand } from "./files.js";
+import { scorePath, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -49,11 +49,18 @@ test("quick open ignores case and spaces, and leaves out paths that don't contai
   assert.deepEqual(rankFiles(REPO, "  "), []);
 });
 
-test("quick open returns at most the limit, best first", () => {
-  const many = Array.from({ length: 500 }, (_v, i) => `src/file-${i}.ts`);
-  const ranked = rankFiles(many, "file", 50);
-  assert.equal(ranked.length, 50);
-  assert.ok(ranked.every((m, i) => i === 0 || ranked[i - 1].score >= m.score));
+test("quick open returns the best matches up to the limit, wherever they sit in the list", () => {
+  // Best last, so a scan that stopped at the first 50 matches would get it wrong.
+  const many = Array.from({ length: 500 }, (_v, i) => `src/file-${i}.ts`).reverse();
+  const ranked = rankFiles(many, "file", 50).map(m => m.path);
+  // Shorter paths win, and equal scores go by path: file-0 to file-9, then file-10 on.
+  const expected = [...Array.from({ length: 10 }, (_v, i) => `src/file-${i}.ts`), ...Array.from({ length: 40 }, (_v, i) => `src/file-${i + 10}.ts`)];
+  assert.deepEqual(ranked, expected);
+});
+
+test("any whitespace starts a word, and the length penalty counts the path as written", () => {
+  assert.equal(scorePath("a/x　mxn.ts", "mn").score, scorePath("a/x mxn.ts", "mn").score);
+  assert.equal(scorePath("İİİ/abc.ts", "abc").score, scorePath("III/abc.ts", "abc").score);
 });
 
 test("an entry inside an ignored folder, the folder itself, and a listed file are ignored; a sibling isn't", () => {
@@ -84,6 +91,19 @@ test("search stops at the cap and says so, and cuts very long lines", () => {
   assert.equal(limited, true);
   assert.equal(groups[0].hits[0].text.length, 301);
   assert.ok(groups[0].hits[0].text.endsWith("…"));
+});
+
+test("search fetches lines only from the files its first hits come from, at most 20 a file", () => {
+  // git grep --count -z: path NUL count, one file a line, in git's order.
+  const counts = "a.txt\u0000500\nsrc/b:c.ts\u00003\nd.md\u000012\ne.md\u00001\n";
+  assert.deepEqual(grepPlan(counts, 30), { batches: [["a.txt", "src/b:c.ts", "d.md"]], limited: true });
+  assert.deepEqual(grepPlan(counts, 36), { batches: [["a.txt", "src/b:c.ts", "d.md", "e.md"]], limited: false });
+  assert.deepEqual(grepPlan("", 2000), { batches: [], limited: false });
+});
+
+test("search splits those files into batches that fit on a command line, keeping their order", () => {
+  const counts = ["aaaa", "bbbb", "cccc", "a-very-long-name"].map(p => `${p}\u00001`).join("\n");
+  assert.deepEqual(grepPlan(counts, 2000, 16).batches, [["aaaa", "bbbb"], ["cccc"], ["a-very-long-name"]]);
 });
 
 test("a search hit's query is found in its line whatever the case", () => {

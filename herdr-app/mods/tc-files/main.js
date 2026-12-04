@@ -18,7 +18,11 @@
 //   hit opens the file with that line selected.
 // - The preview has a file header with a back button and "Open in VS Code",
 //   Cursor or Zed at the line, the choice remembered; editing happens there.
+//   Files over 100,000 characters preview whole as plain text, not highlighted and
+//   cut at 400,000, since highlighting held the window for seconds.
 // - The tree is a virtual list, and its padding sits inside the scroll.
+// - A refresh due only to the timer, while the folder watch is live, reruns git
+//   status but lists the open folders again only once a minute.
 // - tc-changes' "Open in Files" hands over its session and file through shared state.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
@@ -29,7 +33,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared } from "herdr";
-import { rankFiles, isIgnored, parseGrep, matchRanges, lineRange, editorCommand, EDITORS, LIMITS } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, EDITORS, LIMITS } from "./files.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -91,12 +95,17 @@ const onWindows = () => window()?.platform === "windows" || /^[a-z]:[\\/]/i.test
 // text at terminal_line_height 1 (the pitch tc-changes measured).
 const codePitch = () => Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
 
+// Highlighting runs on the UI thread at about 6 ms per KB of code (an 85 KB file held the
+// window for half a second, a 400 KB one for five), so longer files show as plain text.
+const HIGHLIGHT_LIMIT = 100000;
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
 // A folder's root is looked up again after this long, in case the checkout moved.
 const ROOT_TTL = 60000;
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
+// The tree lists its open folders again at least this often, even with a quiet folder watch.
+const RELIST_TTL = 60000;
 // What tc-changes' "Open in Files" leaves for this panel: it reads this once.
 const HANDOFF = "tc-files.open";
 // Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
@@ -340,13 +349,23 @@ export default class Files extends View {
     this.results = results;
     cx.spawn(async cx => {
       try {
-        // At most 20 hits per file: git prints everything before the 2,000 cap applies, so a
-        // short query in a big checkout would otherwise buffer a line for every hit in every file.
-        const r = await exec("git", [...READ, "grep", "-n", "-I", "-i", "-z", "-F", "--untracked", "--no-color", "-m", "20", "-e", query], { cwd: context.cwd, on: context.on, timeout: 60000 });
+        // Two steps keep git's output small: a count per file first, then lines from only the
+        // files the first 2,000 hits come from. Lines from every file at once were 32 MB for
+        // "e" in a 16,000-file checkout, past exec's 8 MiB.
+        const grep = async (args) => {
+          const r = await exec("git", [...READ, "--literal-pathspecs", "grep", "-I", "-i", "-z", "-F", "--untracked", "--no-color", ...args], { cwd: context.cwd, on: context.on, timeout: 60000 });
+          // git grep exits 1 when nothing matched.
+          if (r.code > 1) throw new Error(r.stderr.trim() || `git grep exited ${r.code}`);
+          return r.stdout;
+        };
+        const { batches, limited } = grepPlan(await grep(["--count", "-e", query]));
+        let lines = "";
+        for (const batch of batches) {
+          if (this.results !== results) return;
+          lines += await grep(["-n", "-m", String(LIMITS.searchPerFile), "-e", query, "--", ...batch]);
+        }
         if (this.results !== results) return;
-        // git grep exits 1 when nothing matched.
-        if (r.code > 1) throw new Error(r.stderr.trim() || `git grep exited ${r.code}`);
-        Object.assign(results, parseGrep(r.stdout));
+        Object.assign(results, parseGrep(lines), limited ? { limited } : {});
         results.rows = results.groups.flatMap(g => [{ group: g }, ...g.hits.map(hit => ({ path: g.path, hit }))]);
       } catch (e) {
         if (this.results === results) results.error = `Search failed: ${e?.message ?? e}`;
@@ -439,27 +458,42 @@ export default class Files extends View {
       urgent: visiting || context.catchUp,
       allowInactive: visiting,
     };
+    // When only the timer is due and the folder watch is live, nothing on disk has been
+    // reported to change, so only git status runs again (marks can change without an event
+    // when the shown folder is below the checkout's root). Listing every open folder starts
+    // a PowerShell per folder on Windows, about 330 ms each. Still list at least once a
+    // minute, in case the watch missed something, and always when an open folder is
+    // ignored, since the watch skips ignored folders on Linux.
+    const relist = visiting || context.catchUp || Boolean(context.dirtyAt) || !context.watch || !context.top
+      || now - (context.listedAt ?? 0) >= RELIST_TTL || [...this.folders].some(f => isIgnored(f, true, this.ignored));
+    if (relist) context.listedAt = now;
     context.catchUp = false;
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
-    this.limited = false;
     cx.spawn(async cx => {
       try {
         this.watch(cwd, context, cx);
         const dirtyAtListing = context.dirtyAt;
-        for (const path of ["", ...this.folders]) {
-          if (!this.current(context)) return;
-          await this.loadFolder(path, context);
+        if (relist) {
+          this.limited = false;
+          for (const path of ["", ...this.folders]) {
+            if (!this.current(context)) return;
+            await this.loadFolder(path, context);
+          }
+          // The checkout's root and where this folder sits in it, since status paths start at the root.
+          context.top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
         }
-        // The checkout's root and where this folder sits in it, since status paths start at the root.
-        const top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
+        const top = context.top;
         if (!this.current(context)) return;
         const marks = {};
-        let covered = dirtyAtListing, ignored = new Set();
+        let covered = dirtyAtListing, ignored = top?.code === 0 ? this.ignored : new Set();
         if (top?.code === 0) {
           const [root, prefix = ""] = top.stdout.split(/\r?\n/);
-          const listed = await exec("git", [...READ, "ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], { cwd, on }).catch(() => null);
-          if (listed?.code === 0) ignored = new Set(listed.stdout.split("\0").filter(Boolean));
+          // Below the checkout's root, the watch can't see the root's .gitignore change.
+          if (relist || prefix) {
+            const listed = await exec("git", [...READ, "ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], { cwd, on }).catch(() => null);
+            ignored = new Set(listed?.code === 0 ? listed.stdout.split("\0").filter(Boolean) : []);
+          }
           const scan = await repoStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;
@@ -494,6 +528,8 @@ export default class Files extends View {
         this.folders.delete(folder);
         this.entries.delete(folder);
       }
+      // The cap note may have come from this folder: list what's left again to recount.
+      if (this.limited && this.context) this.context.catchUp = true;
     } else {
       this.folders.add(path);
       if (!this.entries.has(path) && !this.pending.has(path)) {
@@ -522,8 +558,9 @@ export default class Files extends View {
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file, no text preview"; return; }
         const t = theme(), font = settings(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
-        const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, value, font_family: font.font_family, font_size: font.font_size,
+        // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
+        const value = text, language = text.length > HIGHLIGHT_LIMIT ? "txt" : LANG[ext] ?? ext;
+        this.code = EditorState.new({ language, readonly: true, value, font_family: font.font_family, font_size: font.font_size,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
         // The editor scrolls a selection only to the nearer edge, which would leave the line on
         // the bottom row: select a line further down first, then this one, now already in view.
@@ -586,7 +623,8 @@ export default class Files extends View {
       pieces.push(mark(div().flex_none().child(text.slice(start, end))));
       at = end;
     }
-    if (at < text.length) pieces.push(div().flex_none().child(text.slice(at)));
+    // The rest after the last mark is what a long name overflows with, so it ends in "…".
+    if (at < text.length) pieces.push(div().min_w(0).truncate().child(text.slice(at)));
     return h_flex().min_w(0).overflow_hidden().whitespace_nowrap().text_color(color).children(pieces);
   }
 

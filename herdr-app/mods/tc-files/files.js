@@ -1,9 +1,11 @@
 // Pure helpers for the Files panel, kept apart from main.js so Node can test them
 // (files.test.mjs).
 
-export const LIMITS = { matches: 50, searchHits: 2000, searchText: 300 };
+export const LIMITS = { matches: 50, searchHits: 2000, searchPerFile: 20, searchText: 300 };
 
-const WORD_START = /[\\/._\-\s]/;
+// What can come right before a word: a separator, or whitespace of any script.
+const SEPARATORS = "\\/._-";
+const wordStart = (ch) => SEPARATORS.includes(ch) || ((ch <= " " || ch > "\x7f") && /\s/.test(ch));
 
 // Where each query character lands in `text`, left to right, or null when it doesn't fit.
 function subsequence(text, query, from = 0) {
@@ -17,43 +19,75 @@ function subsequence(text, query, from = 0) {
   return hits;
 }
 
+const normalize = (query) => query.toLowerCase().replace(/\s+/g, "");
+const run = (start, length) => Array.from({ length }, (_v, i) => start + i);
+
+// How a lowercased path fits a normalized query: its score, and either the matched
+// characters or where a whole-query run starts (made into hits only for the winners).
+// `length` is the path's own length, which lowercasing can change (İ becomes two).
+function match(lower, q, length) {
+  const nameStart = lower.lastIndexOf("/") + 1;
+  const inName = lower.indexOf(q, nameStart);
+  if (inName >= 0) {
+    const at = inName - nameStart, end = inName + q.length;
+    const exact = at === 0 && (end === lower.length || lower[end] === ".");
+    return { score: 3000 + (exact ? 500 : 0) - at * 10 - length, start: inName };
+  }
+  const inPath = lower.indexOf(q);
+  if (inPath >= 0) return { score: 2000 - inPath - length, start: inPath };
+  // Most paths miss: one scan of the whole path rules them out. Letters that all fit in
+  // the file name are marked there, not on the first match in a folder.
+  const anywhere = subsequence(lower, q);
+  if (!anywhere) return null;
+  const inNameHits = anywhere[0] >= nameStart ? anywhere : subsequence(lower, q, nameStart);
+  const hits = inNameHits ?? anywhere;
+  let score = 1000 - length + (inNameHits ? 200 : 0);
+  for (let i = 0; i < hits.length; i++) {
+    const at = hits[i];
+    if (i > 0 && hits[i - 1] === at - 1) score += 15;
+    if (at === 0 || wordStart(lower[at - 1])) score += 10;
+    if (at >= nameStart) score += 5;
+  }
+  return { score, hits };
+}
+
 // How well one path fits a quick-open query, with the matched characters for
 // highlighting. A query found whole in the file name beats one found whole in a
 // folder, which beats letters scattered along the path; within each, an earlier and
 // tighter match and a shorter path win.
 export function scorePath(path, query) {
-  const lower = path.toLowerCase(), q = query.toLowerCase().replace(/\s+/g, "");
-  if (!q) return null;
-  const nameStart = lower.lastIndexOf("/") + 1, name = lower.slice(nameStart);
-  const run = (start) => Array.from(q, (_c, i) => start + i);
-  const inName = name.indexOf(q);
-  if (inName >= 0) {
-    const exact = name === q || name.startsWith(q + ".");
-    return { score: 3000 + (exact ? 500 : 0) - inName * 10 - path.length, hits: run(nameStart + inName) };
-  }
-  const inPath = lower.indexOf(q);
-  if (inPath >= 0) return { score: 2000 - inPath - path.length, hits: run(inPath) };
-  // Letters that all fit in the file name are marked there, not on the first match in a folder.
-  const inNameHits = subsequence(lower, q, nameStart);
-  const hits = inNameHits ?? subsequence(lower, q);
-  if (!hits) return null;
-  let score = 1000 - path.length + (inNameHits ? 200 : 0);
-  hits.forEach((at, i) => {
-    if (i > 0 && hits[i - 1] === at - 1) score += 15;
-    if (at === 0 || WORD_START.test(lower[at - 1])) score += 10;
-    if (at >= nameStart) score += 5;
-  });
-  return { score, hits };
+  const q = normalize(query);
+  const m = q ? match(path.toLowerCase(), q, path.length) : null;
+  return m && { score: m.score, hits: m.hits ?? run(m.start, q.length) };
 }
 
-// The best quick-open matches for a query, best first.
+// Lowercased copies of a file list, made once per list rather than on every keystroke.
+const lowered = new WeakMap();
+function lowerPaths(paths) {
+  let lower = lowered.get(paths);
+  if (!lower) lowered.set(paths, lower = paths.map(p => p.toLowerCase()));
+  return lower;
+}
+
+const ahead = (a, b) => a.score > b.score || (a.score === b.score && a.path < b.path);
+
+// The best quick-open matches for a query, best first. Only the best `limit` are kept
+// while scanning, since a one-letter query can match nearly every file.
 export function rankFiles(paths, query, limit = LIMITS.matches) {
-  const out = [];
-  for (const path of paths) {
-    const m = scorePath(path, query);
-    if (m) out.push({ path, ...m });
+  const q = normalize(query);
+  if (!q || limit < 1) return [];
+  const lower = lowerPaths(paths), best = [];
+  for (let i = 0; i < paths.length; i++) {
+    const m = match(lower[i], q, paths[i].length);
+    if (!m) continue;
+    m.path = paths[i];
+    if (best.length === limit && !ahead(m, best[limit - 1])) continue;
+    let lo = 0, hi = best.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (ahead(best[mid], m)) lo = mid + 1; else hi = mid; }
+    best.splice(lo, 0, m);
+    if (best.length > limit) best.pop();
   }
-  return out.sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1)).slice(0, limit);
+  return best.map(m => ({ path: m.path, score: m.score, hits: m.hits ?? run(m.start, q.length) }));
 }
 
 // `git ls-files -o -i --exclude-standard --directory` names ignored folders with a
@@ -85,6 +119,26 @@ export function parseGrep(stdout, limit = LIMITS.searchHits) {
     count++;
   }
   return { groups, count, limited };
+}
+
+// Which files a search reads lines from, from `git grep --count -z` (path NUL count, one
+// file a line): files in git's order until their hits, at most `perFile` each, reach
+// `limit`. They come in batches whose paths fit in `maxChars`, counting quotes and a
+// space for each, so every command line stays under Windows' 32,767-character limit.
+export function grepPlan(stdout, limit = LIMITS.searchHits, maxChars = 24000, perFile = LIMITS.searchPerFile) {
+  const batches = [];
+  let hits = 0, batch = null, chars = 0;
+  for (const record of stdout.split("\n")) {
+    const nul = record.indexOf("\0");
+    if (nul < 0) continue;
+    const path = record.slice(0, nul), count = Math.min(Number(record.slice(nul + 1)) || 0, perFile);
+    if (hits >= limit) return { batches, limited: true };
+    hits += count;
+    if (!batch || chars + path.length + 3 > maxChars) { batches.push(batch = []); chars = 0; }
+    batch.push(path);
+    chars += path.length + 3;
+  }
+  return { batches, limited: hits > limit };
 }
 
 // Where a search hit's query sits in its line, ignoring case like the search did.
