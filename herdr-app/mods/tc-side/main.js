@@ -1,9 +1,11 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
 // and agents parts of the `tc` layout; the top and foot stay on Herdr's own
-// sheet-side. Changes here: the spaces list's scroll edges fade into the sidebar
-// while more of it sits past them, as overlays that take no room (Herdr's lists
-// have none). The lists' own changes are listed in spaces.js and agents.js.
+// sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
+// more of the list sits past them, as overlays that take no room (Herdr's lists
+// have none); the agents list gets the sidebar's width and the view's cx, for its
+// second line and its workers' git. The lists' own changes are listed in spaces.js
+// and agents.js.
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -20,15 +22,14 @@ export default class SheetSide extends View {
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
-    if (this.part === "spaces") {
-      this.spaces = new SpaceList(cx, persist);
+    if (this.part === "spaces") this.spaces = new SpaceList(cx, persist);
+    else if (this.part === "agents") this.agents = new AgentList(cx, persist);
+    if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       this.fadesDrawn = "";
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
       if (persist) cx.timer.every(250, cx => { if (window()?.visible && fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); });
-    } else if (this.part === "agents") {
-      this.agents = new AgentList(cx, persist);
     }
   }
 
@@ -145,7 +146,8 @@ export default class SheetSide extends View {
         .children(fades(t, this.fadesDrawn = fadeEdges(this.scroll))));
   }
 
-  agentList(t, narrow) {
+  agentList(t, narrow, width, cx) {
+    this.agents.width = width;
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
@@ -155,14 +157,19 @@ export default class SheetSide extends View {
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
-      .child(v_flex().id("sheet-agents").flex_1().min_h(0).px(narrow ? 0 : 8)
-        .overflow_y_scrollbar().mode("hover").children(this.agents.rows(t, narrow)))
+      .child(div().relative().flex_1().min_h(0)
+        .child(v_flex().id("sheet-agents").size_full().px(narrow ? 0 : 8)
+          .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+          // Redraw only when an edge's fade comes or goes, not on every wheel step.
+          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
+          .children(this.agents.rows(t, narrow, cx)))
+        .children(fades(t, this.fadesDrawn = fadeEdges(this.scroll))))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     if (this.menu) return this.menu.render(t);
     const root = layout();
@@ -173,7 +180,7 @@ export default class SheetSide extends View {
     switch (this.part) {
       case "top": return this.top(t, narrow, window()?.platform === "macos", width);
       case "foot": return this.footer(t, narrow);
-      case "agents": return this.agents ? this.agentList(t, narrow) : div().size_full();
+      case "agents": return this.agents ? this.agentList(t, narrow, width, cx) : div().size_full();
       default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
     }
   }
