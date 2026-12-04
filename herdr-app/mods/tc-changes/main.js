@@ -47,7 +47,9 @@
 //   panel it closes that tab. While a mod pane has focus, following focus keeps
 //   the folder of the terminal focused before it.
 // - Diff rows are as tall as a terminal row, following terminal_line_height,
-//   instead of 1.8 times the font size.
+//   instead of 1.8 times the font size. The line-number gutter is as wide as the
+//   file's longest number, not at least four digits, so short files don't push
+//   their numbers right.
 // - Plan view: a Changes | Plan switch in the header shows the shown session's
 //   plan file as Markdown, reloaded when its folder changes, with a count of its
 //   checklist items done. The plan is the one the session names with a
@@ -980,7 +982,9 @@ export default class Changes extends View {
       }
     }
     this.longest = Math.max(0, ...this.rows.map(row => displayColumns(row.text)));
-    this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length);
+    // As wide as this file's longest line number, so short files don't push the numbers
+    // right (Herdr's own sizes for four digits whatever the file).
+    this.gutterChars = String(Math.max(1, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length;
   }
 
   // The lines at the top of a file's diff on screen, so a reload can put them back there.

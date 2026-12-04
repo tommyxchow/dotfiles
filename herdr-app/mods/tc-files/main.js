@@ -19,7 +19,9 @@
 // - The preview has a file header with a back button and "Open in VS Code",
 //   Cursor or Zed at the line, the choice remembered; editing happens there.
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
-//   cut at 400,000, since highlighting held the window for seconds.
+//   cut at 400,000, since highlighting held the window for seconds. The preview has
+//   no fold column and a 10px inset, so line numbers sit close to the code and off
+//   the panel's edge, as in tc-changes' diff.
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
@@ -367,6 +369,7 @@ export default class Files extends View {
         if (this.results !== results) return;
         Object.assign(results, parseGrep(lines), limited ? { limited } : {});
         results.rows = results.groups.flatMap(g => [{ group: g }, ...g.hits.map(hit => ({ path: g.path, hit }))]);
+        results.numberChars = String(Math.max(1, ...results.rows.map(row => row.hit?.line ?? 0))).length;
       } catch (e) {
         if (this.results === results) results.error = `Search failed: ${e?.message ?? e}`;
       } finally {
@@ -560,7 +563,9 @@ export default class Files extends View {
         const t = theme(), font = settings(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
         // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
         const value = text, language = text.length > HIGHLIGHT_LIMIT ? "txt" : LANG[ext] ?? ext;
-        this.code = EditorState.new({ language, readonly: true, value, font_family: font.font_family, font_size: font.font_size,
+        // No fold column: in a read-only preview it only put three characters of gap
+        // between the line numbers and the code.
+        this.code = EditorState.new({ language, readonly: true, folding: false, value, font_family: font.font_family, font_size: font.font_size,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
         // The editor scrolls a selection only to the nearer edge, which would leave the line on
         // the bottom row: select a line further down first, then this one, now already in view.
@@ -666,7 +671,9 @@ export default class Files extends View {
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
     return h_flex().h(ROW).flex_none().pl(8).pr(8).gap(8).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-      .child(div().w(36).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
+      // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
+      // and at least the file icon's width, so the text starts under the file name.
+      .child(div().w(Math.max(12, Math.ceil(this.results.numberChars * size * 0.64) + 2)).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
       .child(div().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
@@ -758,7 +765,9 @@ export default class Files extends View {
       .when(Boolean(this.picking), (e) => e.child(this.editorRow(t)))
       .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.code
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0)
+        // The inset keeps four-digit line numbers off the panel's edge and starts them
+        // where tc-changes' diff numbers start.
+        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
         : div().px(14).py(12).text_size(12).text_color(this.fileError ? t.muted : t.dim).child(this.fileError || "Loading file…"));
   }
 
