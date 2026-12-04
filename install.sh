@@ -227,8 +227,9 @@ copy_herdr_app_mods() {
 }
 # The tc layout is the app's own main layout with our mods in its places, built
 # fresh each run so Herdr's layout changes arrive with its updates. It names
-# every mod above, so it waits while one is held back. Installed tc-* mods the
-# repo no longer has go only after the layout stops naming them.
+# every mod above, so it waits while one is held back. The mods it replaced go
+# only after the layout stops naming them, and only by name, since a mod
+# duplicated in Herdr, like tc-side-copy, is the person's own.
 write_herdr_app_layout() {
   local app_version="$1" held="$2" dir name
   local main="$HERDR_APP_DIR/layouts/main.json" target="$HERDR_APP_DIR/layouts/tc.json"
@@ -256,12 +257,11 @@ write_herdr_app_layout() {
     mv "$target.new" "$target"
     printf "  WRITE %s (from main.json, Herdr %s)\n" "$target" "$app_version"
   fi
-  for dir in "$HERDR_APP_DIR"/mods/tc-*/; do
+  for name in tc-agents tc-spaces; do
+    dir="$HERDR_APP_DIR/mods/$name"
     [ -d "$dir" ] || continue
-    name="$(basename "$dir")"
-    [ -f "$DOTFILES/herdr-app/mods/$name/mod.json" ] && continue
-    rm -rf "${dir%/}"
-    printf "  PRUNE %s (no longer in the repo)\n" "${dir%/}"
+    rm -rf "$dir"
+    printf "  PRUNE %s (replaced by tc-side)\n" "$dir"
   done
 }
 copy_herdr_app_mods

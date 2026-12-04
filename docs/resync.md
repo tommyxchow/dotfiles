@@ -294,8 +294,8 @@ mkdir -p ~/.claude/skills/herdr-app && {
 
 ## Herdr desktop app
 
-Skip this section if `herdr-app` is not on PATH or its window isn't open,
-since these commands talk to the running app.
+Skip this section if `herdr-app` is not on PATH. The status and switch commands
+in it need the window open.
 
 The installer copies `tc-side`, our copy of Herdr's `sheet-side`, from
 `herdr-app/mods` into `~/.config/herdr-app/mods` and links `herdr-app/badge.mjs`
@@ -330,8 +330,10 @@ agents parts, so the layout follows Herdr's `main` after every update and the
 sidebar's top and foot stay Herdr's. Node ids stay the same, so sizes in
 `layouts/.state/` and the Look choices saved under `layouts.tc` in
 `settings.json` keep applying. It waits while the version gate holds a mod
-back, and only after writing does it remove installed `tc-*` mods the repo no
-longer has.
+back, and only after writing does it remove the retired `tc-agents` and
+`tc-spaces` mods. Writing the file doesn't switch the window, so when
+`herdr-app status` shows a `"layout"` other than `tc`, as on a new machine,
+switch it once with `herdr-app do layout.switch --name tc`; Herdr remembers it.
 
 The three mods are frozen copies of Herdr's own, so an app update doesn't reach
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
