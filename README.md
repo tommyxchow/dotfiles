@@ -48,6 +48,7 @@ dotfiles checkout.
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked beside them (the Herdr desktop app's sidebar) |
+| `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places |
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 

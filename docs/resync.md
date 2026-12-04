@@ -297,19 +297,19 @@ mkdir -p ~/.claude/skills/herdr-app && {
 Skip this section if `herdr-app` is not on PATH or its window isn't open,
 since these commands talk to the running app.
 
-The installer copies the `tc-agents` and `tc-spaces` mods from `herdr-app/mods`
-into `~/.config/herdr-app/mods` and links `herdr-app/badge.mjs` into each, so
-the app's sidebar shows each space's branch, PR or CI badge, and uncommitted
-lines; each agent as two lines that never change height, its name, then what
-it is doing (from Claude Code's own status report) or where it runs, or else
-its model and effort (from the status line's `model` and `effort` labels), with its
-context at the end of that line; and the
-branch and badge on a paneless `hq` worker, which has no space row of its own.
-The spaces mod reruns the badge when a checkout changes, at most every 10
-seconds, and the agents mod every 90 seconds and when a worker ends a turn.
-When a badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by
-hand: it prints the same JSON the mods read, with the reason in `error` when
-the PR lookup failed.
+The installer copies `tc-side`, our copy of Herdr's `sheet-side`, from
+`herdr-app/mods` into `~/.config/herdr-app/mods` and links `herdr-app/badge.mjs`
+into it. Its spaces list shows each space's branch, PR or CI badge, and
+uncommitted lines. Its agents list shows each agent as two lines that never
+change height: Herdr's own first line, then what the agent is doing (from
+Claude Code's own status report) or where it runs, or else its model and effort
+(from the status line's `model` and `effort` labels), with its context at the
+end of that line, plus the branch and badge on a paneless `hq` worker, which
+has no space row of its own. The spaces list reruns the badge when a checkout
+changes, at most every 10 seconds, and the agents list every 90 seconds. When a
+badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by hand: it
+prints the same JSON the lists read, with the reason in `error` when the PR
+lookup failed.
 The installer also copies `tc-changes`, Herdr's Changes panel with a strip of sessions
 under its header: every live agent whose folder is a git checkout, so an `hq`
 worker's worktree is one click away. Its diff runs from where the branch left
@@ -318,34 +318,31 @@ lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in" button for
 VS Code, Cursor or Zed. It copies every file in a mod's folder except its Node
-tests; `node --test herdr-app/mods/tc-changes/*.test.mjs herdr-app/mods/tc-files/*.test.mjs`
-runs those.
+tests; `node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs
+those.
 The installer copies rather than links because the app reloads a mod only
 when a file in its own folder changes, so rerun it after editing a mod.
 
-The layout that shows them is regenerated here rather than committed, so it
-follows Herdr's own `main` after an update. `layout.clone` won't overwrite, so
-the old copy goes first. Sizes and other clicks live in `layouts/.state/` and
-stay:
+The installer also writes the `tc` layout that shows them, with
+`herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
+swaps in `tc-files`, `tc-changes`, and `tc-side` for the sidebar's spaces and
+agents parts, so the layout follows Herdr's `main` after every update and the
+sidebar's top and foot stay Herdr's. Node ids stay the same, so sizes in
+`layouts/.state/` and the Look choices saved under `layouts.tc` in
+`settings.json` keep applying. It waits while the version gate holds a mod
+back, and only after writing does it remove installed `tc-*` mods the repo no
+longer has.
 
-```sh
-h="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-herdr-app do layout.switch --name main
-rm -f "$h/layouts/tc.json"
-herdr-app do layout.clone --name main --as tc   # also switches to it
-# Through a temp file, since macOS sed has no plain -i.
-t="$(mktemp)" && sed -e 's/"mod": "agents"/"mod": "tc-agents"/' -e 's/"mod": "spaces"/"mod": "tc-spaces"/' -e 's/"mod": "changes"/"mod": "tc-changes"/' -e 's/"mod": "files"/"mod": "tc-files"/' "$h/layouts/tc.json" > "$t" && mv "$t" "$h/layouts/tc.json"
-grep -c '"mod": "tc-' "$h/layouts/tc.json"      # 4; anything else means main's blocks changed
-```
-
-The four mods are frozen copies of Herdr's own, so an app update doesn't reach
+The three mods are frozen copies of Herdr's own, so an app update doesn't reach
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
-`mod.json`, diff the repo copy against Herdr's shipped `mods/agents/main.js`,
-`mods/spaces/main.js`, `mods/changes/main.js`, or `mods/files/main.js`. Each copy's header lists what tc changed, so anything
-else that differs is Herdr's update: port it into the repo copy, bump the
-version, and rerun the installer. `herdr-app check` on each
-folder and `herdr-app status` with no errors confirm they load. Switching to
-`main` shows Herdr's own lists and panel again.
+`mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
+Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
+`menus.js`, `sidebar.js`), `mods/changes/main.js`, or `mods/files/main.js`.
+Each copy's header lists what tc changed, so anything else that differs is
+Herdr's update: port it into the repo copy, bump the version, and rerun the
+installer. `herdr-app check` on each folder and `herdr-app status` with no
+errors confirm they load. Switching to `main` shows Herdr's own lists and
+panels again.
 
 ## Skill sources
 

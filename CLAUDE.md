@@ -323,7 +323,7 @@ never patches, and nothing that names work gets committed here.
 - **`herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
-  `herdr-app/badge.mjs`, which both mods run.
+  `herdr-app/badge.mjs`, which both of `tc-side`'s lists run.
 
 - **OpenCode 2 replaces the `cli.json` link when it saves a setting.** A
   toggle in its UI, like turning tabs on, writes a regular file over the
