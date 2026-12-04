@@ -82,3 +82,15 @@ test("switching away from a folder still loading to a checkout found before draw
 
   assert.ok(find(root, "compare-branch"), "the web checkout's compare row is there before git answers");
 });
+
+// Agents make every commit. Herdr's own changes mod has a commit box whose `git add -A`
+// would sweep another session's half-done work in, and a port of upstream could bring it back.
+test("the panel offers no way to commit, even on an unpinned checkout of its own", async () => {
+  const root = await render({ bare: true }, {
+    focused: { terminal: "t1", cwd: "C:/repos/api", space: "s1" },
+    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", status: "working" }],
+  });
+
+  const commitButtons = findAll(root, (node) => text(node) === "Commit");
+  assert.equal(commitButtons.length, 0, "no control is labelled Commit");
+});

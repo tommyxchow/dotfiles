@@ -83,8 +83,8 @@
 //   The split and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state).
-// - The commit box is hidden while a session is pinned and in Herdr worktrees,
-//   so the panel never commits into a worker's checkout behind its back.
+// - No commit box: agents make every commit, and the box's `git add -A` would have
+//   swept another session's half-done work into it. The panel only shows changes.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
@@ -166,7 +166,6 @@ const ROOT_TTL = 60000;
 // Syntax coloring needs every row before it (block comments), so very long diffs stay plain.
 const TOKEN_ROWS = 3000;
 const FILE_ROW = 28, FILE_LIST_MAX = 280, FILTER_AFTER = 8;
-const WORKTREE = /[\\/]\.herdr[\\/]worktrees[\\/]/;
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
@@ -241,7 +240,7 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.message = ""; this.handle = cx.focus_handle();
+    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
@@ -256,15 +255,6 @@ export default class Changes extends View {
       this.wantOpen = handoff.open ? { path: handoff.open, revealed: handoff.revealed } : null;
       if (handoff.view) this.view = handoff.view;
     }
-    this.input = InputState.new({ placeholder: "Commit message" });
-    this.input.on("change", (_e, cx) => {
-      const hadMessage = Boolean(this.message.trim());
-      this.message = this.input.value();
-      if (hadMessage !== Boolean(this.message.trim())) cx.notify();
-    });
-    this.input.on("submit", (_e, cx) => this.commit(cx));
-    this.input.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
-    this.input.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     this.comment = InputState.new({ placeholder: "Comment on these lines, Enter to add" });
     this.comment.on("change", (_e, cx) => {
       const hadDraft = Boolean(this.draft.trim());
@@ -805,7 +795,7 @@ export default class Changes extends View {
     this.windowActive = active;
     if (!context) return;
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
-    if (!active || this.loading || this.busy) return;
+    if (!active || this.loading) return;
     const now = Date.now();
     if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
   }
@@ -842,7 +832,7 @@ export default class Changes extends View {
     if (visiting) {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
-      this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.closed = false; this.limited = false;
+      this.setLines([]); this.error = null; this.note = null; this.closed = false; this.limited = false;
       this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.jump = null;
       this.loading = false;
     }
@@ -855,7 +845,7 @@ export default class Changes extends View {
       context.pollAt = now + 10000;
       return;
     }
-    if (this.loading || this.busy) return;
+    if (this.loading) return;
     if (force || (context.catchUp && !context.dirtyAt)) context.dirtyAt = now + 1;
     const request = {
       after: visiting ? now + 1 : context.dirtyAt || (context.lastStatus ?? -1) + 1,
@@ -1075,23 +1065,6 @@ export default class Changes extends View {
       }
       catch (e) { if (this.current(context) && this.open === path) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
       cx.notify();
-    });
-    cx.notify();
-  }
-
-  commit(cx) {
-    if (!this.message.trim() || !this.root || this.busy || this.loading || this.context?.key !== this.key()) return;
-    const root = this.root, on = this.on, context = this.context, message = this.message.trim();
-    this.busy = true; this.note = null;
-    cx.spawn(async (cx) => {
-      try {
-        for (const args of [["add", "-A"], ["commit", "-m", message]]) {
-          const r = await exec("git", args, { cwd: root, on });
-          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
-        }
-        if (this.current(context)) { this.message = ""; this.input.set_value(""); }
-      } catch (e) { if (this.current(context)) this.note = `Commit failed: ${e}`; }
-      finally { this.busy = false; this.refresh(cx, true); cx.notify(); }
     });
     cx.notify();
   }
@@ -1337,14 +1310,12 @@ export default class Changes extends View {
     if (planning) this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = new Set(comments.filter(c => c.path === this.open).flatMap(c => c.marks));
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     const canAdd = Boolean(selRows.length && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending);
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
-    const canCommit = !this.pinned && !WORKTREE.test(this.root ?? "");
     // While a newly picked session loads, the sections keep the last one's sizes, so the
     // panel changes once when the files arrive instead of collapsing and springing back.
     const settling = Boolean(this.loading && !this.root && this.layout);
@@ -1375,13 +1346,12 @@ export default class Changes extends View {
         if (width !== this.width) { this.width = width; cx.notify(); }
       })
       .on_key_down((e, cx) => {
-        if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.typing && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
+        if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
         if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open && !planning) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel) { this.clearSelection(cx); this.handle.focus(); cx.stop_propagation(); }
         else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
-        else if (this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       // Herdr's bare panel header: 32px, no line under it.
       .child(h_flex().h(32).flex_none().px(14).gap(8).items_center().text_size(12.5)
@@ -1457,9 +1427,6 @@ export default class Changes extends View {
             .child(div().id(`comment-remove-${c.id}`).flex_none().px(5).rounded(5).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
           .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError)))))
-      .when(canCommit, (e) => e.child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
-        .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(7).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12.5).text_color(t.foreground)))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(7).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12.5).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit"))));
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError)))));
   }
 }
