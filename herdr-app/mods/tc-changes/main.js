@@ -1348,8 +1348,17 @@ export default class Changes extends View {
     // While a newly picked session loads, the sections keep the last one's sizes, so the
     // panel changes once when the files arrive instead of collapsing and springing back.
     const settling = Boolean(this.loading && !this.root && this.layout);
-    const layout = settling ? this.layout : {
-      options: Boolean(this.root && this.hasHead),
+    // Until a newly picked folder's first load lands, its counts are unknown: the count chip
+    // and totals keep their places but stay hidden, rather than reading "0 files" and "+0 −0".
+    const counting = Boolean(this.loading && !this.root);
+    // A folder it found a checkout for before will get the compare row, so the row is drawn
+    // from the first frame, even when the last folder's sizes (or a fresh copy) had none.
+    // Roots are saved under terminals' folders, which use forward slashes; a Windows pane's
+    // folder uses backslashes.
+    const { cwd, on } = this.location();
+    const knownCheckout = counting && Boolean(cwd && this.roots.get(rootKey(on, cwd.replace(/\\/g, "/")))?.root);
+    const layout = settling ? { ...this.layout, options: this.layout.options || knownCheckout } : {
+      options: this.root ? Boolean(this.hasHead) : knownCheckout,
       filter: this.files.length > FILTER_AFTER,
       listHeight: Math.min(Math.max(shown.length, 1) * FILE_ROW + 12, FILE_LIST_MAX),
       header: Boolean(this.open),
@@ -1380,11 +1389,13 @@ export default class Changes extends View {
           .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, (cx) => { this.setView("changes"); cx.notify(); }))
           .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
-          .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).child(countLabel))
+          .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).when(counting, (e) => e.opacity(0)).child(countLabel))
           .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
             .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
         .child(div().flex_1())
-        .when(!planning, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(del)}`)))
+        .when(!planning, (e) => e.child(h_flex().flex_none().gap(8).when(counting, (e) => e.opacity(0))
+          .child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(add)}`))
+          .child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(del)}`))))
         .child(reviewTab
           ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
