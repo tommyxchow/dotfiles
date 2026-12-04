@@ -9,7 +9,8 @@
 // lines added and removed, from the dotfiles badge script, so this and the agents
 // mod show the same values; behind in gray, since it isn't an error; the
 // name capped at 150px with no SIDE_MIN floor (upstream's floor would push the
-// badge out of a narrow row), truncating before the git tail, which drops the line
+// badge out of a narrow row); the repo and branch truncating first, then the
+// name, while the marks keep their width, and a narrow row dropping the line
 // counts and then ahead/behind first, never the badge; hover tooltips in
 // plain words for ahead/behind, the badge, and the line counts; the list's
 // scroll edges fading into the panel; and text sizes on the tc panels' scale
@@ -80,8 +81,9 @@ function find(node, id) {
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+// layout() copies the whole window layout, so a render reads the width once (this.width).
 const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
-const narrow = () => sidebarWidth() < 160;
+const RAIL_MAX_PX = 160;
 // Below these widths a space row drops its extras, least useful first, so the
 // name keeps room; the badge always stays.
 const LINES_MIN_PX = 230;
@@ -564,19 +566,24 @@ export default class Spaces extends View {
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    const width = sidebarWidth();
-    const aheadBehind = width >= AHEAD_BEHIND_MIN_PX;
-    const lines = width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
+    const aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
+    const lines = this.width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
     const changed = [b?.added && `${b.added.slice(1)} added`, b?.removed && `${b.removed.slice(1)} removed`].filter(Boolean).join(", ");
-    // No min_w(0) here, so the tail keeps its badges' width and the name truncates.
-    return h_flex()
-      .flex_1()
+    // Two parts beside the name: the repo and branch take what's left and truncate
+    // first, then the name does, while the marks keep their width. One block
+    // holding both would never shrink below a long branch and squeeze the name out.
+    // An empty part is left out, since the row's gap would still space it.
+    const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
+    // mr(-4): the row's 9px gap, less 4, leaves the marks' own 5px after the branch.
+    const whereText = div().flex_1().min_w(0).truncate().text_right().text_size(11).text_color(t.dim)
+      .when(hasMarks, (el) => el.mr(-4)).child(where);
+    const marks = h_flex()
+      .flex_none()
+      .when(!where, (el) => el.ml_auto())
       .gap(5)
-      .justify_end()
       .items_center()
       .text_size(11)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none().text_color(t.ansi2)
         .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(`\u2191${g.ahead}`)))
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
@@ -585,6 +592,7 @@ export default class Spaces extends View {
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).tooltip(`Not committed yet: ${changed} lines`)
         .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(b.added)))
         .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(b.removed)))));
+    return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
   row({ w, i, g, b, tree }, t) {
@@ -640,7 +648,7 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
           .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(w.id, g, tree, w.name, t, b) : div().flex_1()),
+          .children(g ? this.gitTail(w.id, g, tree, w.name, t, b) : [div().flex_1()]),
       );
   }
 
@@ -662,7 +670,8 @@ export default class Spaces extends View {
 
   render() {
     const t = theme();
-    const collapsed = narrow();
+    this.width = sidebarWidth();
+    const collapsed = this.width < RAIL_MAX_PX;
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
     const ids = new Set(sp.map(p => p.id));
@@ -694,7 +703,8 @@ export default class Spaces extends View {
         .child(v_flex().id("space-list").size_full().px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
           // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
           .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
-          .on_scroll_wheel((_e, cx) => cx.notify())
+          // Redraw only when an edge's fade comes or goes, not on every wheel step; the timer catches the rest.
+          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
           .children(list))
         .children(this.fadesDrawn.split(" ").filter(Boolean).map((edge) => fade(t, edge))));

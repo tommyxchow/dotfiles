@@ -59,7 +59,7 @@ function modelLine(k) {
 // Folders of live paneless workers on this computer: the only rows that show
 // git, since an agent with a pane has its space's row for that. Another
 // machine's would need `on`.
-const gitFolders = () => [...new Set(terminals()
+const gitFolders = (all = terminals()) => [...new Set(all
   .filter((k) => k.state === "live" && k.cwd && k.parent && !k.address.includes("/"))
   .map((k) => k.cwd))];
 
@@ -126,8 +126,10 @@ function find(node, id) {
 const textPx = (text, size) => text.length * size * 0.55;
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
+// layout() copies the whole window layout, so a render reads the width once (this.width).
 const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
-const narrow = () => sidebarWidth() < 160;
+const RAIL_MAX_PX = 160;
+const narrow = () => sidebarWidth() < RAIL_MAX_PX;
 // Below this width a row drops its time label, so the line under the name keeps room.
 const TIME_MIN_PX = 190;
 
@@ -304,7 +306,7 @@ export default class Agents extends View {
     const ctx = ctxLabel(t, k);
     // What's left for the sentence after the row's padding (a top-level row's
     // and the list's, unless the row says otherwise), indent, tree lines and the other parts.
-    const room = sidebarWidth() - (tail.pad ?? 32) - indent - rail.length * 13 - (pr ? textPx(pr, 11) + 5 : 0) - (ctx ? 56 : 0) - (tail.when ? 34 : 0);
+    const room = this.width - (tail.pad ?? 32) - indent - rail.length * 13 - (pr ? textPx(pr, 11) + 5 : 0) - (ctx ? 56 : 0) - (tail.when ? 34 : 0);
     const sentence = doing
       ? [div().id(`doing-${id}`).min_w(0).truncate().text_color(status === "blocked" ? t.blocked : t.muted)
         .when(textPx(doing, 11) > room, (el) => el.tooltip(doing)).child(doing)]
@@ -396,17 +398,17 @@ export default class Agents extends View {
     run("terminal.peek", { terminal: addr });
   }
 
-  // Live sub-agents of `addr`, depth first, each with the tree lines in front of it.
-  // One with a pane already has its own row, so it isn't repeated under its parent.
-  tree(all, addr, lead = []) {
+  // Live sub-agents of `addr`, depth first, each with the tree lines in front of it,
+  // from `kidsOf` (each parent's sub-agents, grouped once a render).
+  tree(kidsOf, addr, lead = []) {
     // Blocked first, then working, then idle, so a sub-agent that needs you is on top.
-    const kids = all.filter((k) => k.parent === addr && k.state === "live" && !this.listed?.has(k.address))
+    const kids = (kidsOf.get(addr) ?? [])
       .sort((x, y) => (RANK[kidStatus(y, this.listed)] ?? 0) - (RANK[kidStatus(x, this.listed)] ?? 0));
     return kids.flatMap((k, i) => {
       const last = i === kids.length - 1;
       return [
         { t: k, lines: [...lead, last ? "└" : "├"] },
-        ...this.tree(all, k.address, [...lead, last ? "" : "│"]),
+        ...this.tree(kidsOf, k.address, [...lead, last ? "" : "│"]),
       ];
     });
   }
@@ -457,7 +459,8 @@ export default class Agents extends View {
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
-    const collapsed = narrow();
+    this.width = sidebarWidth();
+    const collapsed = this.width < RAIL_MAX_PX;
     const sort = sortOf();
     let list = agents();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
@@ -468,12 +471,21 @@ export default class Agents extends View {
     // PR), shouldn't wait for the next timer.
     const settled = all.some((k) => k.parent && this.kidWas?.[k.address] === "working" && k.status !== "working");
     this.kidWas = Object.fromEntries(all.filter((k) => k.parent).map((k) => [k.address, k.status]));
-    if (settled || gitFolders().some((cwd) => !(cwd in this.git))) this.refreshGit(cx);
+    if (settled || gitFolders(all).some((cwd) => !(cwd in this.git))) this.refreshGit(cx);
     const shown = focused()?.agent;
     const now = Date.now();
     this.track(list, now);
     const byPriority = sort.id === "priority";
-    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
+    // Each row's sub-agents, built once here: the urgency, the rows and the counts all read them.
+    // One with a pane already has its own row, so it isn't repeated under its parent.
+    const kidsOf = new Map();
+    for (const k of all) {
+      if (!k.parent || k.state !== "live" || this.listed.has(k.address)) continue;
+      if (!kidsOf.has(k.parent)) kidsOf.set(k.parent, []);
+      kidsOf.get(k.parent).push(k);
+    }
+    const subsOf = new Map(list.map((a) => [a.address, this.tree(kidsOf, a.address)]));
+    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...subsOf.get(a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
     const rankOf = (a) => urgency.get(a.address);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     const pinned = list.filter((a) => a.pinned);
@@ -482,7 +494,7 @@ export default class Agents extends View {
     setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
-      const subs = collapsed ? [] : this.tree(all, a.address);
+      const subs = collapsed ? [] : subsOf.get(a.address);
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
@@ -518,11 +530,12 @@ export default class Agents extends View {
     // harness sets none, and puts that named tab on the line below a title. A tab carrying
     // only the program's name ("Claude Code") counts as unnamed, and an
     // automatic tab number shows only when two rows would otherwise read the same.
-    const tabs = spaces().flatMap(s => s.tabs);
+    const sps = spaces();
+    const tabs = sps.flatMap(s => s.tabs);
     // An unnamed tab's name is its position label, like "2"; a tab someone named
     // after the program gets its position instead, so two of them still differ.
     const tabNumber = (a) => {
-      const own = spaces().find(s => s.tabs.some(tab => tab.id === a.tab))?.tabs ?? [];
+      const own = sps.find(s => s.tabs.some(tab => tab.id === a.tab))?.tabs ?? [];
       const at = own.findIndex(tab => tab.id === a.tab);
       if (at === -1) return null;
       return own[at].named ? String(at + 1) : own[at].name;
@@ -591,7 +604,7 @@ export default class Agents extends View {
       const tab = namedTab(a) !== name ? namedTab(a) : null;
       // The tab before the space, so a narrow sidebar cuts the space first.
       const after = [tab, where].filter(Boolean).join(" · ");
-      const age = Boolean(when) && sidebarWidth() >= TIME_MIN_PX
+      const age = Boolean(when) && this.width >= TIME_MIN_PX
         ? div().id(`when-${a.address}`).flex_none().tooltip(timeTip(a.status, now - when)).child(duration(now - when))
         : null;
       // Under the name, past the 16px icon and its 9px gap.
@@ -642,7 +655,7 @@ export default class Agents extends View {
     }
 
     // A status section counts the sub-agent rows it shows too; a folded parent's are hidden, so they don't count.
-    const shownKids = (a) => (this.folded.has(a.address) ? 0 : this.tree(all, a.address).length);
+    const shownKids = (a) => (this.folded.has(a.address) ? 0 : subsOf.get(a.address).length);
     const count = (g) => (byPriority ? g.members.reduce((n, a) => n + 1 + shownKids(a), 0) : g.members.length);
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     const header = (g) => {
@@ -711,7 +724,8 @@ export default class Agents extends View {
       )
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("ag-list").size_full().px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
-          .on_scroll_wheel((_e, cx) => cx.notify())
+          // Redraw only when an edge's fade comes or goes, not on every wheel step; the timer catches the rest.
+          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .children(rows))
         .children(this.fadesDrawn.split(" ").filter(Boolean).map((edge) => fade(t, edge))))
       .when(collapsed, (el) =>
