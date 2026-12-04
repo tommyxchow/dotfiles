@@ -21,7 +21,9 @@
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
 //   cut at 400,000, since highlighting held the window for seconds. The preview has
 //   no fold column and a 10px inset, so line numbers sit close to the code and off
-//   the panel's edge, as in tc-changes' diff.
+//   the panel's edge, as in tc-changes' diff. A switch between light and dark opens the
+//   file again at its selected line, since an editor keeps the code colors it was made
+//   with.
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
@@ -125,6 +127,8 @@ const codePitch = () => Math.round(settings().font_size * (18 / 14) * (Number(se
 // Highlighting runs on the UI thread at about 6 ms per KB of code (an 85 KB file held the
 // window for half a second, a 400 KB one for five), so longer files show as plain text.
 const HIGHLIGHT_LIMIT = 100000;
+// The theme's colors for code, the same as tc-changes' diff uses.
+const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
 // A folder's root is looked up again after this long, in case the checkout moved.
@@ -584,13 +588,14 @@ export default class Files extends View {
         if (this.file !== file || !this.current(context)) return;
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file, no text preview"; return; }
-        const t = theme(), font = settings(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
+        const t = theme(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
         // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
         const value = text, language = text.length > HIGHLIGHT_LIMIT ? "txt" : LANG[ext] ?? ext;
+        const syntax = syntaxColors(t), font = settings();
+        this.codeColors = JSON.stringify(syntax); this.codeText = value;
         // No fold column: in a read-only preview it only put three characters of gap
         // between the line numbers and the code.
-        this.code = EditorState.new({ language, readonly: true, folding: false, value, font_family: font.font_family, font_size: font.font_size,
-          syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        this.code = EditorState.new({ language, readonly: true, folding: false, value, font_family: font.font_family, font_size: font.font_size, syntax });
         // The editor scrolls a selection only to the nearer edge, which would leave the line on
         // the bottom row: select a line further down first, then this one, now already in view.
         if (file.line) {
@@ -602,6 +607,15 @@ export default class Files extends View {
       } catch { if (this.file === file && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
+  }
+
+  // An editor's syntax colors are fixed when it's made, so after a switch between light
+  // and dark the file opens again at its selected line, as a fresh open places it.
+  recolorCode(t, cx) {
+    if (!this.code || this.codeColors === JSON.stringify(syntaxColors(t))) return;
+    const range = this.code.selected_range();
+    const line = range.start > 0 ? this.codeText.slice(0, range.start).split("\n").length : null;
+    this.show({ abs: this.file.abs, path: this.file.path, line }, cx);
   }
 
   openInEditor(cx) {
@@ -825,6 +839,7 @@ export default class Files extends View {
     // A query typed before the folder was known to be a checkout still gets its file list.
     if (this.quick.trim()) this.loadList(cx);
     const t = theme(), sessions = this.sessions(), searching = this.view === "search";
+    this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
