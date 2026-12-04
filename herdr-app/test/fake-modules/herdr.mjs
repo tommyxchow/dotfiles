@@ -1,0 +1,90 @@
+// Fake "herdr": host functions that read from `host.state`, which a test sets
+// with host.reset({...}). Commands a mod runs land in `host.ran`.
+
+const THEME = new Proxy({}, {
+  // Each color is its own name after a "#", like "#dim", so a test can tell them apart
+  // and a mod's `+ "26"` alpha suffix still makes a string.
+  get: (_t, name) => (typeof name === "string" ? `#${name}` : undefined),
+});
+
+function defaults() {
+  return {
+    agents: [],
+    terminals: [],
+    spaces: [],
+    panes: [],
+    machines: [],
+    focused: null,
+    sidebarWidth: 268,
+    layoutOptions: {},
+    shared: {},
+    props: {},
+    settings: { font_size: 14, font_family: "Nordwand Mono" },
+    window: { platform: "windows", visible: true, active: true, fullscreen: false },
+    keys: [],
+    exec: async () => ({ code: 1, stdout: "", stderr: "not in tests" }),
+  };
+}
+
+export const host = {
+  state: defaults(),
+  ran: [],
+  order: null,
+  reset(state = {}) {
+    this.state = { ...defaults(), ...state };
+    this.ran = [];
+    this.order = null;
+    const store = new Map(Object.entries(state.localStorage ?? {}));
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      store,
+    };
+  },
+};
+host.reset();
+
+export const agents = () => host.state.agents;
+export const terminals = () => host.state.terminals;
+export const spaces = () => host.state.spaces;
+export const panes = () => host.state.panes;
+export const machines = () => host.state.machines;
+export const focused = () => host.state.focused;
+export const layout = () => ({ id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] });
+export const layoutOptions = () => host.state.layoutOptions;
+export const layouts = () => [];
+export const shared = (key) => host.state.shared[key];
+export const setShared = (key, value) => { host.state.shared[key] = value; };
+export const setAgentOrder = (order) => { host.order = order; };
+export const run = (command, args) => { host.ran.push([command, args]); };
+export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); };
+export const closeOverlay = () => {};
+export const props = () => host.state.props;
+export const theme = () => THEME;
+export const themes = () => [];
+export const settings = () => host.state.settings;
+export const window = () => host.state.window;
+export const keys = () => host.state.keys;
+export const updates = () => ({ app: {} });
+export const checking = () => false;
+export const appHome = () => "/fake/herdr-app";
+export const home = () => "/fake/home";
+export const exec = (...args) => host.state.exec(...args);
+export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
+export const readTextFile = async () => null;
+export const writeTextFile = async () => {};
+export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
+export const nextCommand = () => null;
+export const notify = () => {};
+export const terminalRows = () => [];
+export const commands = () => [];
+export const fonts = () => [];
+export const knownAgents = () => [];
+export const placement = () => null;
+export const setWindowTitle = () => {};
+export const setBadge = () => {};
+export const playSound = () => {};
+export const pickFolder = async () => null;
+export const pickFiles = async () => [];
+export const telemetry = () => {};

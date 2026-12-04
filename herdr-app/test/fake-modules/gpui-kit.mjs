@@ -1,0 +1,43 @@
+// Fake "gpui-kit": elements that record what a render asks of them.
+//
+// An element is { kind, arg, elementId, calls, children, hoverStyle, tip, handlers }. Every builder
+// method returns the element, as the real kit's do; style methods are recorded in
+// `calls` as [name, args], in order.
+
+// The recorded data behind an element, for the test helpers: `children` and `id`
+// read through the element itself are the builder methods.
+export const RAW = Symbol.for("fake-host.raw");
+
+export function element(kind, arg) {
+  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, handlers: {} };
+  const proxy = new Proxy(node, {
+    get(target, prop) {
+      if (prop === RAW) return node;
+      if (typeof prop === "symbol" || prop === "then") return undefined;
+      switch (prop) {
+        case "id": return (id) => { node.elementId = id; return proxy; };
+        case "child": return (c) => { if (c != null && c !== false) node.children.push(c); return proxy; };
+        case "children": return (cs) => { for (const c of cs ?? []) if (c != null && c !== false) node.children.push(c); return proxy; };
+        case "when": return (cond, then, otherwise) => (cond ? then(proxy) : otherwise ? otherwise(proxy) : proxy);
+        case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
+        case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };
+        case "tooltip": return (tip) => { node.tip = tip; return proxy; };
+        default:
+          if (prop in target) return target[prop];
+          if (prop.startsWith("on_")) return (...args) => { node.handlers[prop] = args.at(-1); return proxy; };
+          return (...args) => { node.calls.push([prop, args]); return proxy; };
+      }
+    },
+  });
+  return proxy;
+}
+
+export class View {}
+export const div = () => element("div");
+export const svg = (path) => element("svg", path);
+export const image = (path) => element("image", path);
+
+// Chainable stand-ins for the painting helpers the fades use.
+const chain = () => new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
+export const PathBuilder = chain();
+export const Background = chain();

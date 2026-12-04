@@ -1,0 +1,42 @@
+// Fake "gpui-base": the layout helpers and widgets the tc mods use.
+import { element } from "./gpui-kit.mjs";
+
+export const h_flex = () => element("h_flex");
+export const v_flex = () => element("v_flex");
+
+// A list that fits in its viewport unless a test says otherwise.
+export class ScrollHandle {
+  static new() { return new ScrollHandle(); }
+  constructor() { this.y = 0; this.viewport = 400; this.content = 0; this.scrolledTo = []; }
+  offset() { return { x: 0, y: this.y }; }
+  viewport_size() { return { width: 268, height: this.viewport }; }
+  content_size() { return { width: 268, height: this.content }; }
+  scroll_to_item(i) { this.scrolledTo.push(i); }
+}
+export class VirtualListScrollHandle extends ScrollHandle {}
+
+export const v_virtual_list = (id, count, rowHeight, keyOf, renderRange) => {
+  const list = element("v_virtual_list", { id, count, rowHeight });
+  // Renders every row, as a list tall enough to show them all would.
+  for (const row of renderRange({ start: 0, end: count })) list.child(row);
+  return list;
+};
+export const Scrollbar = { vertical: (id) => element("scrollbar", id), horizontal: (id) => element("scrollbar", id) };
+
+export class InputState {
+  static new(options = {}) { return new InputState(options); }
+  constructor(options) { this.text = options.value ?? ""; this.options = options; this.listeners = {}; }
+  set_value(v) { this.text = v; }
+  value() { return this.text; }
+  focus() {}
+  blur() {}
+  on(event, fn) { this.listeners[event] = fn; return this; }
+}
+export const Input = { new: (state) => element("input", state) };
+
+export class EditorState {
+  static new(options = {}) { return new EditorState(options); }
+  constructor(options) { this.options = options; }
+}
+export const Editor = { new: (state) => element("editor", state) };
+export const TextView = { markdown: (id, text) => element("text_view", { id, text }) };

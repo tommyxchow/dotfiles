@@ -1,0 +1,72 @@
+// A stand-in for the Herdr app, so Node tests can load a mod's files unchanged.
+//
+// Herdr tests its own mods the same way (scripts/*.test.ts in herdr-app): the
+// mod's code runs against hand-made host functions. Here the mod's imports of
+// "gpui-kit", "gpui-base" and "herdr" resolve to the fakes below, and every
+// element a render builds records its style calls and children, so a test can
+// read sizes, colors and tooltips off the tree.
+//
+//   import { host, loadMod, find, style } from "../../test/fake-host.mjs";
+//   host.reset({ agents: [...], terminals: [...] });
+//   const { AgentList } = await loadMod("tc-side/agents.js");
+
+import { register } from "node:module";
+
+const fakes = new URL("./fake-modules/", import.meta.url).href;
+const resolver = `
+const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
+export async function resolve(specifier, context, next) {
+  if (specifier in map) return { url: map[specifier], shortCircuit: true };
+  return next(specifier, context);
+}`;
+register(`data:text/javascript,${encodeURIComponent(resolver)}`);
+
+const { host } = await import(`${fakes}herdr.mjs`);
+const { RAW } = await import(`${fakes}gpui-kit.mjs`);
+export { host };
+const raw = (node) => node?.[RAW] ?? node;
+
+const mods = new URL("../mods/", import.meta.url);
+// A fresh copy of the module each call, so module-level state never leaks between tests.
+let loads = 0;
+export const loadMod = (path) => import(`${new URL(path, mods).href}?load=${++loads}`);
+
+// The first element in the tree with this id, depth first.
+export function find(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.elementId === id) return node;
+  for (const child of raw(node).children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Every element the predicate accepts, depth first.
+export function findAll(node, accept, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (accept(node)) out.push(node);
+  for (const child of raw(node).children ?? []) findAll(child, accept, out);
+  return out;
+}
+
+// The arguments of the last call to a style method, like style(row, "h") -> 30;
+// true for one called with none, like border_1(), and undefined for one never called.
+export function style(node, method) {
+  const call = node?.calls?.findLast(([name]) => name === method);
+  if (!call) return undefined;
+  if (!call[1].length) return true;
+  return call[1].length === 1 ? call[1][0] : call[1];
+}
+
+// All the text an element draws, its children's included, in order.
+export function text(node) {
+  if (node == null || node === false) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  return (raw(node).children ?? []).map(text).join("");
+}
+
+// An element's children as recorded.
+export const kids = (node) => raw(node)?.children ?? [];
+
+export { theme } from "./fake-modules/herdr.mjs";

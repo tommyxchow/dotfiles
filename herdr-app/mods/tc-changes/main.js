@@ -57,7 +57,24 @@
 //   names its checkout or branch (plan.js, tested in plan.test.mjs).
 // - Holding still: while a newly picked session loads, its sections keep the last
 //   one's sizes; a reload of the open file keeps the line at the top of the view
-//   in place when lines above it changed; session status marks sit in a fixed slot.
+//   in place when lines above it changed; session status marks sit in a fixed slot;
+//   the file header's "n of N" and the find count keep the width of their longest
+//   value, and the header's file count a width set by its length, so nothing beside
+//   them shifts as digits tick.
+// - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
+//   its 32px header and no line under it; as a tab of its own, a filled background without
+//   the old card's border. Text on the sidebar's scale: rows 13, controls 12.5, notes and
+//   counts 11.5, the file count chip 10.5, and 12 for empty and loading lines, as Herdr's
+//   own panels write them. Radius 7 on every row, control and box, the sheet's. Where it
+//   differs: the session and view chips are the tab bar's Files and Changes toggles at
+//   24px, not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15,
+//   so both fit the 32-34px bars; a pressed control takes the selected color, a press
+//   response that moves nothing; the strips under the header keep their separator lines.
+//   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
+//   comment bar and a 7px gap.
+// - debug-delay=<ms> (a command, below) is a test tool: it holds each file list, diff and
+//   plan read that long so the loading state can be shot; debug-delay=0 ends it. Send
+//   it while the panel shows: a hidden one drops it.
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
@@ -71,9 +88,17 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch } from "./diff.js";
+import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
+
+// A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
+const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+// A test tool: `herdr-app do tc-changes.debug-delay=3000` holds each file list, diff and plan
+// read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
+const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
+// About how wide a line of UI text draws: 0.55em a character is the UI font's average.
+const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -125,6 +150,15 @@ const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : 
 const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
 const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
+// Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
+// start, a layout switch) draws its session chips on the first frame rather than a moment
+// later, when they'd push everything below them down. Saved ones count as stale, so each is
+// checked again on the first tick.
+function savedRoots() {
+  try { return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }])); }
+  catch { return new Map(); }
+}
+const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
 // A folder's root is looked up again after this long, in case the checkout moved.
@@ -142,7 +176,7 @@ const rowKey = (row) => row.kind === "@" ? "@" : row.kind + row.text;
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
 
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
-const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1), charWidth = size => size * 0.64;
+const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Past this panel width (written px) the diff shows before and after side by side.
 const SPLIT_AT = 900;
 // What "Open in tab" hands the new tab's copy: it reads this once when it starts.
@@ -207,8 +241,8 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 4; this.message = ""; this.handle = cx.focus_handle();
-    this.roots = new Map(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
+    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.message = ""; this.handle = cx.focus_handle();
+    this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
@@ -273,6 +307,7 @@ export default class Changes extends View {
         else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
         else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
         else if (command === "open-files") this.openInFiles();
+        else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
         cx.notify();
       }
     });
@@ -325,7 +360,7 @@ export default class Changes extends View {
         }
       } finally {
         this.resolving = false;
-        if (changed) cx.notify();
+        if (changed) { saveRoots(this.roots); cx.notify(); }
       }
     });
   }
@@ -684,6 +719,7 @@ export default class Changes extends View {
     if (want.waiting) return;
     cx.spawn(async cx => {
       try {
+        if (debugDelay()) await cx.sleep(debugDelay());
         let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false;
         if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
         else if (want.root) {
@@ -833,6 +869,7 @@ export default class Changes extends View {
     const options = this.options;
     cx.spawn(async (cx) => {
       try {
+        if (debugDelay()) await cx.sleep(debugDelay());
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (!this.current(context)) return;
         if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
@@ -929,7 +966,7 @@ export default class Changes extends View {
     }
     let lines;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
-      const text = await readTextFile(`${root}/${path}`, { on }).catch(() => null);
+      const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
       else if (text.includes("\0")) lines = ["Binary file · no text diff"];
       else {
@@ -984,7 +1021,7 @@ export default class Changes extends View {
     this.longest = Math.max(0, ...this.rows.map(row => displayColumns(row.text)));
     // As wide as this file's longest line number, so short files don't push the numbers
     // right (Herdr's own sizes for four digits whatever the file).
-    this.gutterChars = String(Math.max(1, ...this.rows.map(row => Math.max(row.number ?? 0, row.old ?? 0)))).length;
+    this.gutterChars = lineNumberDigits(this.rows);
   }
 
   // The lines at the top of a file's diff on screen, so a reload can put them back there.
@@ -1032,7 +1069,10 @@ export default class Changes extends View {
     this.diffScroll.scroll_to_item(0);
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {
-      try { await this.load(path, context); }
+      try {
+        if (debugDelay()) await cx.sleep(debugDelay());
+        await this.load(path, context);
+      }
       catch (e) { if (this.current(context) && this.open === path) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
       cx.notify();
     });
@@ -1063,7 +1103,7 @@ export default class Changes extends View {
     return this.options.hideWhitespace ? `${text} (whitespace hidden)` : text;
   }
 
-  gutter(size) { return Math.ceil(this.gutterChars * charWidth(size)) + 2; }
+  gutter(size) { return gutterWidth(this.gutterChars, size); }
 
   // Files' syntax palette, so a diff reads like the file preview beside it.
   tokenColor(kind, t) {
@@ -1099,7 +1139,8 @@ export default class Changes extends View {
       .when(selected, (e) => e.bg(t.selected))
       .when(number !== undefined, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
-      .child(div().w(this.gutter(size)).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
+      // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
+      .child(div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
       .child(this.rowText(row, index, t));
   }
 
@@ -1134,36 +1175,36 @@ export default class Changes extends View {
 
   fileRow(f, t) {
     const name = f.path.split("/").pop();
-    return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
-      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
+    return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
+      .child(div().w(14).flex_none().text_size(11.5).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
       .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(f))).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
-      .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
+      .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
   }
 
   // Herdr's agents list draws status the same way, in compact form.
   statusMark(status, t) {
     if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-    if (status === "blocked") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (status === "idle") return div().size(7).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).flex_none().rounded(4).bg(status === "done" ? t.done ?? t.dim : t.dim + "00");
+    if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
+    if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
   }
 
-  // Styled like the tab bar's Files and Changes toggles.
+  // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar.
   sessionChip(id, label, selected, status, count, t, onClick) {
-    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).max_w(200).flex_none()
-      .bg(selected ? t.selected : t.background).hover((s) => s.bg(t.hover))
-      .text_size(12).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
+    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(200).flex_none().cursor_pointer()
+      .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+      .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
       // A fixed slot, so a session going from working to idle doesn't move the chips after it.
       .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
       .child(div().min_w(0).truncate().child(label))
-      .when(count > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.accent).child(String(count))));
+      .when(count > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.accent).child(String(count))));
   }
 
   // An icon that stays highlighted while its option is on.
   toggleButton(id, icon, on, tip, t, onClick) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-      .bg(on ? t.selected : t.background).hover((s) => s.bg(t.hover)).tooltip(tip).on_click((_e, cx) => onClick(cx))
-      .child(svg(icon).size(14).text_color(on ? t.foreground : t.muted));
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+      .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tip).on_click((_e, cx) => onClick(cx))
+      .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
   }
 
   optionsRow(t) {
@@ -1178,16 +1219,16 @@ export default class Changes extends View {
 
   // A small square button, like the panel header's controls; the label is text or an svg.
   iconButton(id, label, enabled, t, onClick, tip) {
-    return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_size(13)
-      .text_color(enabled ? t.muted : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).text_size(13)
+      .text_color(enabled ? t.dim : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
       .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
   }
 
   // GitHub's per-file Viewed checkbox.
   viewedToggle(file, t) {
-    return h_flex().id("file-viewed").h(22).px(6).gap(5).flex_none().items_center().rounded(5).cursor_pointer().hover((s) => s.bg(t.hover))
-      .text_size(11).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
+    return h_flex().id("file-viewed").h(24).px(7).gap(5).flex_none().items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+      .text_size(11.5).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
       .child(div().size(13).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .child("Viewed");
@@ -1197,11 +1238,13 @@ export default class Changes extends View {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
     const name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
-    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
+    // "n of N" keeps the width of its longest value, so the path beside it doesn't shift as it ticks.
+    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`;
+    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
-      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path).child(div().text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_semibold().child(name)))
-      .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
+      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path).child(div().text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_medium().child(name)))
+      .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_right().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
       .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(13), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
@@ -1212,9 +1255,10 @@ export default class Changes extends View {
   findBar(t) {
     const count = this.matches.length, limited = count >= 10000;
     return h_flex().h(36).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border)
-      .child(div().id("find-text").flex_1().min_w(0).h(26).px(8).flex().items_center().rounded(6).border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.findInput).h_full().w_full().text_size(12).text_color(t.foreground)))
-      .child(div().flex_none().text_size(11).text_color(this.query && !count ? t.ansi1 : t.dim)
+      .child(div().id("find-text").flex_1().min_w(0).h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.findInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
+      // The count's slot fits "No results" and a four-digit "n of N", so the box doesn't move as it ticks.
+      .child(div().flex_none().min_w(textPx("9,999 of 9,999+", 11.5)).text_right().text_size(11.5).text_color(this.query && !count ? t.ansi1 : t.dim)
         .child(!this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results"))
       .child(this.iconButton("find-prev", svg("mods/tc-changes/chevron-up.svg").size(14), count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
       .child(this.iconButton("find-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
@@ -1226,7 +1270,7 @@ export default class Changes extends View {
     const text = HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
     return v_flex().flex_1().min_h(0).px(14).py(16).gap(10).items_start().text_size(12)
       .child(div().text_color(t.muted).child(text))
-      .child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff"));
+      .child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(7).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(12.5).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff"));
   }
 
   // The plan's file name, a "guessed" note when no label named it, and its checklist count over a thin bar.
@@ -1235,10 +1279,10 @@ export default class Changes extends View {
     const { done = 0, dropped = 0, total = 0 } = plan.progress ?? {}, counted = total - dropped;
     const finished = counted > 0 && done === counted;
     return v_flex().flex_none()
-      .child(h_flex().h(34).px(14).gap(8).items_center().text_size(12)
-        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_semibold().tooltip(plan.path).child(name))
-        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
-        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(text))))
+      .child(h_flex().h(34).px(14).gap(8).items_center().text_size(12.5)
+        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_medium().tooltip(plan.path).child(name))
+        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11.5).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
+        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11.5).text_color(finished ? t.ansi2 : t.muted).child(text))))
       // The bar stands in for the bottom border, filled as far as the checklist is done.
       .child(div().h(text ? 2 : 1).w_full().flex_none().bg(t.border)
         .when(Boolean(text) && done > 0, (e) => e.child(div().h_full().w(`${(100 * done) / counted}%`).bg(t.ansi2))));
@@ -1250,13 +1294,13 @@ export default class Changes extends View {
     if (!target) {
       return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
         .child(div().text_color(t.muted).child("No plan names this folder"))
-        .child(div().text_size(11).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
+        .child(div().text_size(11.5).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
     }
     return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
       .child(div().text_color(t.muted).child("No plan for this session"))
-      .child(div().text_size(11).text_color(t.dim).child("It shows here once the session labels its plan file:"))
-      .child(div().px(8).py(5).rounded(6).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
-      .child(div().text_size(11).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
+      .child(div().text_size(11.5).text_color(t.dim).child("It shows here once the session labels its plan file:"))
+      .child(div().px(8).py(5).rounded(7).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11.5).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
+      .child(div().text_size(11.5).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
   }
 
   planView(t) {
@@ -1311,7 +1355,12 @@ export default class Changes extends View {
       header: Boolean(this.open),
     };
     if (!settling) this.layout = layout;
-    const panel = v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    // Bare in the layout's sheet, as Herdr's own panels are; as a tab of its own, on a filled background.
+    const bare = props()?.bare === true;
+    // The file count's width follows its length, not its glyphs, so the base beside it holds
+    // still while digits tick ("12 files" to "13 files").
+    const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files");
+    const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
         if (width !== this.width) { this.width = width; cx.notify(); }
@@ -1325,16 +1374,17 @@ export default class Changes extends View {
         else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
         else if (this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      // Herdr's bare panel header: 32px, no line under it.
+      .child(h_flex().h(32).flex_none().px(14).gap(8).items_center().text_size(12.5)
         .child(h_flex().flex_none().gap(2).ml(-8)
           .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, (cx) => { this.setView("changes"); cx.notify(); }))
           .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
-          .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files")))
-          .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(10).text_color(t.dim)
+          .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).child(countLabel))
+          .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
             .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
         .child(div().flex_1())
-        .when(!planning, (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`)))
+        .when(!planning, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(add)}`)).child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(del)}`)))
         .child(reviewTab
           ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
@@ -1346,7 +1396,7 @@ export default class Changes extends View {
       .when(layout.options, (e) => e.child(this.optionsRow(t)))
       .when(layout.filter, (e) => e.child(div().flex_none().px(6).pt(6)
         .child(div().id("file-filter").h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(this.filterInput).h_full().w_full().text_size(12).text_color(t.foreground)))))
+          .child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))))
       .child(div().h(layout.listHeight).flex_none().relative().border_b(1).border_color(t.border)
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
@@ -1354,7 +1404,7 @@ export default class Changes extends View {
             .on_item_click((path, cx) => this.pick(path, cx))))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
-      .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
+      .when(this.limited, el => el.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
       .when(settling && layout.header && !this.open, (e) => e.child(div().h(34).flex_none().border_b(1).border_color(t.border)))
       .when(Boolean(this.open) && Boolean(this.findOpen), (e) => e.child(this.findBar(t)))
@@ -1371,34 +1421,34 @@ export default class Changes extends View {
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
                 : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes")))))
-      .when(this.truncated, (e) => e.child(div().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`)))
-      .when(Boolean(this.note), (e) => e.child(div().px(10).pb(8).text_size(11).text_color(t.ansi1).child(this.note)))
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11.5).text_color(t.dim).child("Select a file to view its changes")))))
+      .when(this.truncated, (e) => e.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`)))
+      .when(Boolean(this.note), (e) => e.child(div().px(14).py(6).text_size(11.5).text_color(t.ansi1).child(this.note)))
       .when(selRows.length > 0 && !this.dragging, (e) => e.child(v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
-        .child(h_flex().gap(6).items_center().text_size(11)
+        .child(h_flex().gap(4).items_center().text_size(11.5)
           .child(div().flex_1().min_w(0).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
-          .child(div().id("selection-copy").px(6).h(20).flex().items_center().rounded(4).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
-          .child(div().id("comment-cancel").px(6).h(20).flex().items_center().rounded(4).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
+          .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
+          .child(div().id("comment-cancel").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
         .child(h_flex().gap(8)
-          .child(div().id("comment-text").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.commenting ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.comment).h_full().text_size(12).text_color(t.foreground)))
-          .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(8).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")))))
+          .child(div().id("comment-text").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.comment).h_full().text_size(12.5).text_color(t.foreground)))
+          .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(7).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12.5).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")))))
       .when(comments.length > 0 || Boolean(this.sent || this.sendError), (e) => e.child(v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(comments.length > 0, (e) => e
           .child(h_flex().h(32).px(8).gap(8).items_center()
-            .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().child(plural(comments.length, "comment", "comments")))
-            .child(div().id("comments-send").h(28).px(12).flex().items_center().rounded(8).max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(12).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => this.send(cx))
+            .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().child(plural(comments.length, "comment", "comments")))
+            .child(div().id("comments-send").h(28).px(12).flex().items_center().rounded(7).max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(12.5).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => this.send(cx))
               .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
           // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-          .child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).text_size(11)
+          .child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11.5)
             .on_click((_e, cx) => this.openComment(c, cx))
             .child(div().flex_none().max_w(140).truncate().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
             .child(div().flex_1().min_w(0).truncate().child(c.text))
-            .child(div().id(`comment-remove-${c.id}`).flex_none().px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
-          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi1).child(this.sendError)))))
+            .child(div().id(`comment-remove-${c.id}`).flex_none().px(5).rounded(5).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
+          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi2).child(this.sent)))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError)))))
       .when(canCommit, (e) => e.child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
-        .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit"))));
+        .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(7).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12.5).text_color(t.foreground)))
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(7).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12.5).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit"))));
   }
 }

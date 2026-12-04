@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -309,4 +309,17 @@ test("diff rows take the terminal's row height, following its line-height settin
   assert.equal(rowPitch(14), 18);
   assert.equal(rowPitch(14, 1.5), 27);
   assert.equal(rowPitch(12), 15);
+});
+
+test("the number column fits the file's largest line number, at 0.64em a digit plus 2px", () => {
+  const nineLines = diffRows(["@@ -9,1 +9,1 @@", "-old", "+new"]);
+  const tens = diffRows(["@@ -40,2 +40,2 @@", " a", "+b"]);
+  const thousands = diffRows(["@@ -3998,2 +3998,3 @@", " a", "+b", " c"]);
+  // An unchanged line shows its new number, but its old one counts too: lines were removed above.
+  const oldSidePastTenThousand = diffRows(["@@ -10000,1 +9999,1 @@", " a"]);
+
+  assert.equal(gutterWidth(lineNumberDigits(nineLines), 14), 11);
+  assert.equal(gutterWidth(lineNumberDigits(tens), 14), 20);
+  assert.equal(gutterWidth(lineNumberDigits(thousands), 14), 38);
+  assert.equal(gutterWidth(lineNumberDigits(oldSidePastTenThousand), 14), 47);
 });

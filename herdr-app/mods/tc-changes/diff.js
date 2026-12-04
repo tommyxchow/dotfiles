@@ -326,6 +326,18 @@ export const splitSide = (x, width) => x < width / 2 ? "before" : "after";
 export const TERMINAL_PITCH = 18 / 14;
 export const rowPitch = (size, lineHeight = 1) => Math.round(size * TERMINAL_PITCH * lineHeight);
 
+// A digit of the terminal font is about 0.64em wide.
+export const charWidth = (size) => size * 0.64;
+// The digits of the diff's largest line number, old or new, so the number column fits
+// this file rather than a fixed four digits.
+export function lineNumberDigits(rows) {
+  let largest = 1;
+  for (const row of rows) largest = Math.max(largest, row.number ?? 0, row.old ?? 0);
+  return String(largest).length;
+}
+// The number column's width, with 2px so the last digit never touches the clip.
+export const gutterWidth = (digits, size) => Math.ceil(digits * charWidth(size)) + 2;
+
 // The selected rows as diff text, for the clipboard and for a comment's quote.
 export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.text}`);
 

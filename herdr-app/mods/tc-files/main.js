@@ -26,15 +26,29 @@
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
 // - tc-changes' "Open in Files" hands over its session and file through shared state.
+// - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
+//   its 32px header and no line under it; elsewhere, as a tab, a filled background without
+//   the old card's border. Text on the sidebar's scale: rows 13, controls 12.5, notes 11.5,
+//   and 12 for empty and loading lines, as Herdr's own panels write them. Radius 7 on every
+//   row and control, the sheet's. Where it differs: the header and strip chips are the tab
+//   bar's Files and Changes toggles at 24px, not 28, and icon buttons are 24px with 14px
+//   icons, not the sidebar's 26 and 15, so both fit the 32-34px bars; a pressed control
+//   takes the selected color, a press response that moves nothing; a file's change mark
+//   sits in a fixed 14px slot, so names don't shift when one comes or goes.
+// - Holding still: while a folder loads, the Go to file box keeps whether the last folder
+//   had one (and assumes a checkout before any is known), so the tree doesn't jump down
+//   when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
 //   toggle-ignored, open=<path>[:line], back, open-editor, choose-editor,
-//   next-session, prev-session.
+//   next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
+//   folder listing and file read that long so the loading state can be shot (send it
+//   while the panel shows: a hidden one drops it).
 //   The eye and external-link icons are Lucide's (ISC), like Herdr's own.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, EDITORS, LIMITS } from "./files.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -85,8 +99,19 @@ const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : 
 const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
 const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
+// Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
+// start, a layout switch) draws its session chips on the first frame rather than a moment
+// later, when they'd push everything below them down. Saved ones count as stale, so each is
+// checked again on the first tick.
+function savedRoots() {
+  try { return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }])); }
+  catch { return new Map(); }
+}
+const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
+// A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
+const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 // What sits before a file's name: its folder, with a trailing slash.
 const folderOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
 // Windows, where VS Code and Cursor install .cmd launchers. A drive-letter home too,
@@ -108,6 +133,9 @@ const ROOT_TTL = 60000;
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
 const RELIST_TTL = 60000;
+// A test tool: `herdr-app do tc-files.debug-delay=3000` holds every folder listing and file
+// read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
+const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 // What tc-changes' "Open in Files" leaves for this panel: it reads this once.
 const HANDOFF = "tc-files.open";
 // Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
@@ -124,7 +152,7 @@ async function directory(path, on) {
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
-  if (!on && window()?.platform === "windows") return windowsDirectory();
+  if (!on && window()?.platform === "windows" && !settings()?.wsl) return windowsDirectory();
   const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
   let r;
   try { r = await exec("sh", ["-c", script, "files", path], { on }); }
@@ -140,7 +168,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
-    this.saved = new Map(); this.roots = new Map(); this.pinned = null; this.handle = cx.focus_handle();
+    this.saved = new Map(); this.roots = savedRoots(); this.pinned = null; this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
@@ -187,6 +215,7 @@ export default class Files extends View {
     else if (command === "back") this.show(null, cx);
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command === "choose-editor") this.picking = Boolean(this.file) && !this.picking;
+    else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
 
   // The folder shown: the pinned session's, else the focused pane's.
@@ -216,7 +245,7 @@ export default class Files extends View {
     if (Date.now() - handoff.at > 10000) return;
     this.pinned = handoff.pinned ?? null;
     if (handoff.location) this.lastFocus = handoff.location;
-    const want = { abs: `${handoff.root}/${handoff.path}`, path: handoff.path, line: handoff.line ?? null }, key = this.key();
+    const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null }, key = this.key();
     // Back from a handed-over file goes to the tree, not to an old search or Go to file matches.
     this.view = "files";
     localStorage.setItem("view", "files");
@@ -247,7 +276,7 @@ export default class Files extends View {
         }
       } finally {
         this.resolving = false;
-        if (changed) cx.notify();
+        if (changed) { saveRoots(this.roots); cx.notify(); }
       }
     });
   }
@@ -418,7 +447,7 @@ export default class Files extends View {
 
   async loadFolder(path, context) {
     const { on, cwd: root } = context;
-    const entries = await directory(path ? `${root}/${path}` : root, on);
+    const entries = await directory(path ? under(root, path) : root, on);
     if (!this.current(context) || (path && !this.folders.has(path))) return;
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
     this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
@@ -475,6 +504,7 @@ export default class Files extends View {
     this.loading = true;
     cx.spawn(async cx => {
       try {
+        if (debugDelay()) await cx.sleep(debugDelay());
         this.watch(cwd, context, cx);
         const dirtyAtListing = context.dirtyAt;
         if (relist) {
@@ -551,11 +581,12 @@ export default class Files extends View {
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
     this.code?.release(); this.code = null; this.fileError = null; this.picking = false; this.launchError = null;
-    this.file = target ? { abs: target.abs ?? `${this.root}/${target.path}`, path: target.path, line: target.line ?? null } : null;
+    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
     cx.spawn(async cx => {
       try {
+        if (debugDelay()) await cx.sleep(debugDelay());
         const text = await readTextFile(file.abs, { on });
         if (this.file !== file || !this.current(context)) return;
         if (text === null) { this.fileError = "This file is no longer available"; return; }
@@ -610,12 +641,12 @@ export default class Files extends View {
 
   treeRow(row, t) {
     const open = this.folders.has(row.path), mark = this.marks[row.path];
-    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 16).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .when(row.ignored, el => el.opacity(0.45))
       .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
       .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().child(row.name))
-      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
+      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11.5).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
   }
 
   // Text with some characters picked out: Go to file's matched letters, or a search hit's query.
@@ -647,41 +678,41 @@ export default class Files extends View {
 
   matchRow(m, index, t) {
     const folder = folderOf(m.path), name = m.path.slice(folder.length);
-    const bold = (el) => el.text_color(t.accent).font_semibold();
+    const bold = (el) => el.text_color(t.accent).font_medium();
     return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer()
-      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold)))
-      .child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
+      .child(div().flex_1().min_w(0).text_size(11.5).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
   }
 
   searchRow(row, t, size) {
     if (row.group) {
       const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length);
-      return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().text_size(12)
-        .child(svg("mods/tc-files/file.svg").size(13).flex_none().text_color(t.muted))
-        .child(div().flex_none().max_w(220).truncate().font_semibold().child(name))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folder))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(thousands(row.group.hits.length)));
+      return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
+        .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
+        .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(folder))
+        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(thousands(row.group.hits.length)));
     }
     let text = row.hit.text.replace(/	/g, "  ").trimStart();
     // A match far along a line would sit past the panel's edge: start a little before it.
     const first = matchRanges(text, this.results.query)[0]?.[0] ?? 0;
     if (first > 40) text = "…" + text.slice(first - 16);
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
-    return h_flex().h(ROW).flex_none().pl(8).pr(8).gap(8).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+    return h_flex().h(ROW).flex_none().pl(8).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
       // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
       // and at least the file icon's width, so the text starts under the file name.
-      .child(div().w(Math.max(12, Math.ceil(this.results.numberChars * size * 0.64) + 2)).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
+      .child(div().w(Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2)).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
       .child(div().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
-  // Styled like the tab bar's Files and Changes toggles, and tc-changes' session chips.
+  // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar; tc-changes' session chips match.
   chip(id, label, selected, status, t, onClick) {
-    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(6).max_w(200).flex_none()
-      .bg(selected ? t.selected : t.background).hover((s) => s.bg(t.hover))
-      .text_size(12).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
+    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(200).flex_none().cursor_pointer()
+      .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+      .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
       // A fixed slot, so a session going from working to idle doesn't move the chips after it.
       .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
       .child(div().min_w(0).truncate().child(label));
@@ -690,24 +721,24 @@ export default class Files extends View {
   // Herdr's agents list draws status the same way, in compact form.
   statusMark(status, t) {
     if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-    if (status === "blocked") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (status === "idle") return div().size(7).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).flex_none().rounded(4).bg(status === "done" ? t.done ?? t.dim : t.dim + "00");
+    if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
+    if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
   }
 
   // A small square button, like the panel header's controls; the label is text or an svg.
   iconButton(id, label, enabled, t, onClick, tip) {
-    return div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_size(13)
-      .text_color(enabled ? t.muted : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).text_size(13)
+      .text_color(enabled ? t.dim : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
       .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
   }
 
   // An icon that stays highlighted while its option is on.
   toggleButton(id, icon, on, tip, t, onClick) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-      .bg(on ? t.selected : t.background).hover((s) => s.bg(t.hover)).tooltip(tip).on_click((_e, cx) => onClick(cx))
-      .child(svg(icon).size(14).text_color(on ? t.foreground : t.muted));
+    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+      .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tip).on_click((_e, cx) => onClick(cx))
+      .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
   }
 
   // A text box like tc-changes' "Filter files", with a note at its right edge.
@@ -715,8 +746,8 @@ export default class Files extends View {
     return div().flex_none().px(6).pt(6)
       .child(h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12).text_color(t.foreground)))
-        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(note))));
+        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12.5).text_color(t.foreground)))
+        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11.5).text_color(noteColor).child(note))));
   }
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
@@ -735,16 +766,16 @@ export default class Files extends View {
   fileHeader(t) {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
     const editorName = EDITORS[this.editor];
-    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12)
+    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.show(null, cx); cx.notify(); }, this.view === "search" ? "Back to results" : "Back to files"))
       .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
         .child(div().text_color(t.dim).truncate().child(folder))
-        .child(div().flex_none().max_w(220).truncate().font_semibold().child(name))
+        .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
         .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
       // A split button: open in the chosen editor, or pick another.
       .child(h_flex().flex_none().items_center()
-        .child(h_flex().id("open-editor").h(22).pl(6).pr(7).gap(5).items_center().rounded(5).text_size(11)
-          .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+        .child(h_flex().id("open-editor").h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11.5)
+          .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
           .tooltip(remote ? "Opening in an editor works for this computer's files" : `Open in ${editorName}${file.line ? ` at line ${file.line}` : ""}`)
           .on_click((_e, cx) => this.openInEditor(cx))
           .child(svg("mods/tc-files/external-link.svg").size(12)).child(editorName))
@@ -754,7 +785,7 @@ export default class Files extends View {
   // The editor choices, as a row of chips under the file header, like tc-changes' options row.
   editorRow(t) {
     return h_flex().flex_none().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
-      .child(div().pl(4).pr(4).text_size(11).text_color(t.dim).child("Open files in"))
+      .child(div().pl(4).pr(4).text_size(11.5).text_color(t.dim).child("Open files in"))
       .children(Object.entries(EDITORS).map(([id, label]) => this.chip(`editor-${id}`, label, this.editor === id, null, t, (cx) => { this.setEditor(id); cx.notify(); })));
   }
 
@@ -763,7 +794,7 @@ export default class Files extends View {
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
       .when(Boolean(this.picking), (e) => e.child(this.editorRow(t)))
-      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
+      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11.5).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
@@ -773,7 +804,10 @@ export default class Files extends View {
 
   filesView(t) {
     const quick = this.quick.trim(), matches = this.matches();
-    const box = this.isRepo ? this.box("quick-open", this.quickInput, this.quickFocused, quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "", t.dim, t) : null;
+    // The box shows in a checkout. While a folder loads, it keeps whether the last one had it,
+    // and before any folder is known it assumes a checkout, so the tree doesn't jump when git answers.
+    if (!this.loading) this.boxShown = this.isRepo;
+    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "", t.dim, t) : null;
     if (quick && this.isRepo) {
       const waiting = !this.list || this.list.context !== this.context;
       return v_flex().flex_1().min_h(0).child(box)
@@ -788,7 +822,7 @@ export default class Files extends View {
         ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
         : this.notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : null, t))
-      .when(this.limited, (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
+      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
 
   searchView(t) {
@@ -800,7 +834,7 @@ export default class Files extends View {
         : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
         : this.notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", null, t))
-      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(12).py(4).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
+      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 
   render(cx) {
@@ -810,7 +844,9 @@ export default class Files extends View {
     // A query typed before the folder was known to be a checkout still gets its file list.
     if (this.quick.trim()) this.loadList(cx);
     const t = theme(), sessions = this.sessions(), searching = this.view === "search";
-    return v_flex().id("files").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
+    const bare = props()?.bare === true;
+    return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => {
         if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") { this.openQuick(undefined, cx); cx.stop_propagation(); cx.notify(); return; }
@@ -829,11 +865,12 @@ export default class Files extends View {
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      // Herdr's bare panel header: 32px, no line under it, the folder in the controls' size.
+      .child(h_flex().h(32).flex_none().px(14).gap(8).items_center().text_size(12.5)
         .child(h_flex().flex_none().gap(2).ml(-8)
           .child(this.chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
           .child(this.chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(this.root ? basename(this.root) : ""))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         .when(!searching, (e) => e.child(this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); }))))
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.chip("session-follow", "Follow focus", !this.pinned, null, t, (cx) => this.pin(null, cx)))
