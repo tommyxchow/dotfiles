@@ -42,7 +42,7 @@ dotfiles checkout.
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
-| `.claude/hooks/*.sh` | `~/.claude/hooks/<name>.sh` (Claude Code hook scripts; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project) |
+| `.claude/hooks/*.sh` | `~/.claude/hooks/<name>.sh` (Claude Code hook scripts; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |

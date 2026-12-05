@@ -35,6 +35,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/shell-parse-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           {

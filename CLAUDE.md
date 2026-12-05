@@ -300,8 +300,16 @@ never patches, and nothing that names work gets committed here.
   frontmatter, so resync adds it. Do not vendor any of them into
   `plugins/tc/skills`, and do not also install them for opencode.
 
-- **The hooks in `.claude/settings.json` are ours and stay.** The
-  `PreToolUse` entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
+- **The hooks in `.claude/settings.json` are ours and stay.** The first
+  `PreToolUse` entry, Bash only, runs `.claude/hooks/shell-parse-guard.sh`:
+  it parses the command with `zsh -n` under Claude Code's shell options and
+  blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code
+  shell other than zsh, it lets everything run, so it only works on a Mac; a
+  `bash -n` branch for Git Bash is a follow-up with no replay behind it yet.
+  Its test is
+  `bash .claude/hooks/shell-parse-guard.test.sh`, written with a file tool,
+  never a heredoc, since its broken commands would run if one ended early.
+  The second runs `.claude/hooks/pnpm-guard.sh` before each Bash or
   PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
   is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
   rule in words for OpenCode, which runs no such hook. Its test is
