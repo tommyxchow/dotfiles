@@ -84,7 +84,7 @@ to keep it in step is in `CLAUDE.md`.
 
 `.claude/CLAUDE.md` is the one global instruction file; how each harness
 picks it up is under Harnesses below. Rules that only matter in one situation
-live in `.claude/references/` (working inside the Herdr desktop app, writing tests, and
+live in `.claude/references/` (working inside the Herdr desktop app, writing tests, building a screen, and
 editing instruction files), and the global file names each one with the moment
 to read it, so every session doesn't carry them. Anything
 specific to this repo belongs in the root `CLAUDE.md`, which also carries the
