@@ -320,3 +320,16 @@ test("an untracked file read again with the same text keeps its drawn diff, and 
 
   assert.equal(panel.rows.at(-1).text, "second line, edited");
 });
+
+test("an untracked file with Windows line endings draws its lines without the carriage return", async () => {
+  host.reset({ props: { bare: true }, readTextFile: async () => "first line\r\nsecond line\r\n" });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "notes.md", context: { key: panel.key() } });
+  panel.files = [{ path: "notes.md", status: "A", add: 0, del: 0, fresh: true }];
+
+  await panel.load("notes.md", panel.context);
+
+  assert.deepEqual(panel.rows.filter(row => row.kind === "+").map(row => row.text), ["first line", "second line"]);
+});

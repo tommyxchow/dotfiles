@@ -22,11 +22,9 @@
 //   in Files' palette; changed words marked in paired removed/added lines. The
 //   diff rows, tokenizer and the other pure helpers moved to diff.js (tested in
 //   diff.test.mjs), the wide-glyph regex and untab among them, untab returning a
-//   tabless line at once, since Herdr's pattern costs the square of its length there.
-// - Reloads: a poll or folder event whose git answer, base and options match what the
-//   open diff came from stops before rereading the file and recoloring the rows (an
-//   untracked file is still read, as its text is the answer, but not recolored), and
-//   the file splits into lines with a plain split, not a pattern.
+//   tabless line at once. An untracked file's lines drop their \r.
+// - Reloads: a reload whose git answer, base and options are unchanged skips recoloring
+//   the open file, and rereading it unless it is untracked.
 // - Comments: press and drag across diff lines to select them, Shift-click to
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard; a comment box adds a note on those lines,
@@ -112,7 +110,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./fade.js";
 
@@ -207,7 +205,6 @@ function savedRoots() {
   catch { return new Map(); }
 }
 const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
-const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
 // A folder's root is looked up again after this long, in case the checkout moved.
 const ROOT_TTL = 60000;
@@ -1044,7 +1041,7 @@ export default class Changes extends View {
         }
         answer = { path, options, output: text };
         if (this.showsAnswer(answer)) return;
-        lines = [`@@ -0,0 +1,${file.add} @@`, ...text.replace(/\n$/, "").split("\n").slice(0, LIMITS.maxRows).map(l => `+${l}`)];
+        lines = [`@@ -0,0 +1,${file.add} @@`, ...splitLines(text).slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
       const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });

@@ -200,8 +200,7 @@ never patches, and nothing that names work gets committed here.
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
   read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
-  cheapest model at. On Bedrock or Vertex the `haiku` alias is the old model
-  unless the machine pins it, which the installer already warns about.
+  cheapest model at.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
   required). Claude Code-only `context` / `agent` / `background` are fine where
@@ -306,10 +305,7 @@ never patches, and nothing that names work gets committed here.
   blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code
   shell other than zsh, it lets everything run, so it only works on a Mac; a
   `bash -n` branch for Git Bash is a follow-up with no replay behind it yet.
-  Its test is
-  `bash .claude/hooks/shell-parse-guard.test.sh`, written with a file tool,
-  never a heredoc, since its broken commands would run if one ended early.
-  The second runs `.claude/hooks/pnpm-guard.sh` before each Bash or
+  Its test is `bash .claude/hooks/shell-parse-guard.test.sh`. The second runs `.claude/hooks/pnpm-guard.sh` before each Bash or
   PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
   is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
   rule in words for OpenCode, which runs no such hook. Its test is

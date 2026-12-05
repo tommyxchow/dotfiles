@@ -67,7 +67,7 @@ export function splitLines(text) {
   return lines;
 }
 
-const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 // Longer diff lines are cut: a megabyte-long line would draw a row millions of pixels wide.
 export const LINE_CHARS = 4000;
