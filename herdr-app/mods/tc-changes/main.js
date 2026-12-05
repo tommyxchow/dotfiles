@@ -12,13 +12,14 @@
 //   tree, plus untracked files, so a worker's committed slices show too; the header
 //   names that base and the commit count when it isn't HEAD.
 // - Big changes: the file list is a virtual list of up to 5,000 files with a
-//   "Filter files" box past 8; lockfiles, minified, map and snapshot files, and
+//   "Filter files" box past 8, its match count or "No files match" inside at the right
+//   as in tc-files' boxes; lockfiles, minified, map and snapshot files, and
 //   diffs over 4,000 changed lines start hidden behind "Show diff"; a shown diff
 //   draws up to 20,000 lines and says when it stops.
 // - Reading: a file header with previous/next buttons and the open file's place as a
 //   short "n/N" between them, beside what changes it and cheap enough that the side
 //   panel's name keeps room; the name shrinks beside them and its folder goes first when
-//   the row is tight; syntax colors
+//   the row is tight, as a file list row's folder does; syntax colors
 //   in Files' palette; changed words marked in paired removed/added lines. The
 //   diff rows, tokenizer and the other pure helpers moved to diff.js (tested in
 //   diff.test.mjs), the wide-glyph regex and untab among them, untab returning a
@@ -31,7 +32,9 @@
 //   and Escape clears the selection; commented lines get an accent bar; pending
 //   comments are listed per repo folder, kept in localStorage, open their line
 //   when clicked, and go as one `hc send` message to the shown session's agent
-//   (the pinned one, or the focused pane's agent when following focus).
+//   (the pinned one, or the focused pane's agent when following focus). In the shown
+//   folder only that session's chip carries the count; Send's tooltip has its full
+//   name, and each comment's remove button is a 24px target.
 // - View options, kept in localStorage: compare against the branch base (the
 //   default), uncommitted changes (HEAD) or the last commit (HEAD~1); hide
 //   whitespace changes (`git diff -w`); show the whole file around the changes.
@@ -60,7 +63,8 @@
 //   their numbers right. In one column a line shows its old and new numbers in two
 //   columns, as GitHub's unified diff does, so a removed line's old number doesn't
 //   repeat a nearby new one; side by side, each side shows its own. A new file has no
-//   old numbers and a deleted one no new numbers, so those draw one column.
+//   old numbers and a deleted one no new numbers, so those draw one column, an empty
+//   one too.
 // - Hunk headers start their text where the code starts, so the numbers read as a
 //   margin. Clicking one shows the unchanged lines between it and the hunk above,
 //   read from the working tree file every compare option diffs against, right
@@ -100,7 +104,10 @@
 //   hides lines, counting the end row; the click's keyboard path).
 //   The split and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
-//   session, at the first line on screen (handed over through shared state).
+//   session, at the first line on screen (handed over through shared state); its
+//   "Back to changes" hands the session and file back the same way.
+// - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
+//   that are off.
 // - Scroll-edge fades: the file list's and the Plan view's clipped edges fade into the
 //   background, as tc-side's lists do (fade.js, a copy of its helper). The diff stays
 //   unfaded so code at its edges stays readable.
@@ -227,6 +234,8 @@ const SPLIT_AT = 900;
 const HANDOFF = "tc-changes.handoff";
 // What "Open in Files" leaves for tc-files, which reads it once.
 const FILES_HANDOFF = "tc-files.open";
+// What tc-files' "Back to changes" leaves: the session and file to show again.
+const BACK_HANDOFF = "tc-changes.back";
 
 // Where the diff starts: where HEAD left the default branch, or HEAD itself.
 async function branchBase(git) {
@@ -438,7 +447,9 @@ export default class Changes extends View {
     else localStorage.removeItem(this.commentsKey(root, on));
   }
 
-  shownFiles() { return filterFiles(this.files, this.filter); }
+  // The filter applies only while its box shows: text left over from a longer list would
+  // otherwise empty a short one with no box to clear it in.
+  shownFiles() { return this.files.length > FILTER_AFTER ? filterFiles(this.files, this.filter) : this.files; }
 
   selectedRows() {
     if (!this.sel || this.sel.path !== this.open) return [];
@@ -744,9 +755,25 @@ export default class Changes extends View {
     const [first] = this.visibleRows();
     const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
     const { cwd, on } = this.location();
-    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, at: Date.now() });
+    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, from: "changes", revealed: this.revealed.has(file.path), at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "files" });
     run("layout.show", { id: "panel" });
+  }
+
+  // tc-files' "Back to changes": show its session and file again. Only the copy in the side
+  // panel takes it, since that's the one the button switches to; a Changes tab stays as it was.
+  takeBack(cx) {
+    const back = shared(BACK_HANDOFF);
+    if (!back || props()?.bare !== true) return;
+    setShared(BACK_HANDOFF, null);
+    if (Date.now() - back.at > 10000) return;
+    this.pinned = back.pinned ?? null;
+    if (back.location) this.lastFocus = back.location;
+    this.setView("changes");
+    if (back.revealed) this.revealed.add(back.path);
+    // Already showing that folder with the file listed: open it now, else once refresh lists it.
+    if (this.context?.key === this.key() && this.files.some(f => f.path === back.path)) this.pick(back.path, cx, true);
+    else this.wantOpen = { path: back.path, revealed: back.revealed };
   }
 
   setView(view) {
@@ -1265,11 +1292,25 @@ export default class Changes extends View {
     return (f.oldPath ? `${f.oldPath} → ` : "") + (parts.length ? parts.join("/") + "/" : "");
   }
 
+  // The room a file row leaves its folder: the panel less the list's and row's padding, the
+  // status letter, the counts and the gaps between them, and the name (capped at 260).
+  folderRoom(f, name) {
+    const counts = [f.add > 0 && `+${thousands(f.add)}`, f.del > 0 && `−${thousands(f.del)}`].filter(Boolean);
+    const besides = 12 + 16 + 14 + 8 + counts.reduce((n, c) => n + 8 + textPx(c, 11.5), 0);
+    return this.width - besides - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55));
+  }
+
   fileRow(f, t) {
-    const name = f.path.split("/").pop();
+    const name = f.path.split("/").pop(), prefix = this.pathPrefix(f);
+    // Like the file header, a folder too long to fit whole drops once less than FOLDER_MIN is
+    // left for it, rather than squeezing to a stray "s…" that reads as part of the name.
+    const folder = !this.width || this.folderRoom(f, name) >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 13 * 0.55)) ? prefix : "";
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
       .child(div().w(14).flex_none().text_size(11.5).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
-      .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(f))).child(div().max_w(260).min_w(0).flex_none().truncate().child(name)))
+      .child(h_flex().flex_1().min_w(0)
+        .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
+        // Alone, the name can shrink to an ellipsis instead of running under the counts.
+        .child(div().max_w(260).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().child(name)))
       .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
   }
 
@@ -1279,6 +1320,15 @@ export default class Changes extends View {
     if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
     if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
     return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
+  }
+
+  // A session chip's comment count. In the folder on screen it goes only on the session a
+  // send would reach, since the others in that folder wouldn't get the comments. With no
+  // receiver yet, or in another folder, it shows on each session: picking any one makes it
+  // the receiver.
+  chipCount(s, comments, target) {
+    if (target && s.root === this.root && s.on === this.on) return target?.address === s.address ? comments.length : 0;
+    return this.pending(s.root, s.on).length;
   }
 
   // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar.
@@ -1292,21 +1342,25 @@ export default class Changes extends View {
       .when(count > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.accent).child(String(count))));
   }
 
-  // An icon that stays highlighted while its option is on.
-  toggleButton(id, icon, on, tip, t, onClick) {
+  // An icon that stays highlighted while its option is on. Faded, it still works: it only
+  // says there's nothing for it to act on right now.
+  toggleButton(id, icon, on, tip, t, onClick, faded = false) {
     return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+      .when(faded && !on, (e) => e.opacity(0.4))
       .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tip).on_click((_e, cx) => onClick(cx))
       .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
   }
 
-  optionsRow(t) {
+  // With no files the three diff switches fade, but one that's on stays bright: hidden
+  // whitespace can be what emptied the list, and that switch is the way back.
+  optionsRow(t, empty) {
     const o = this.options;
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
       .children(Object.entries(COMPARE_LABELS).map(([value, label]) => this.sessionChip(`compare-${value}`, label, o.compare === value, null, 0, t, (cx) => this.setOption("compare", value, cx))))
       .child(div().flex_1())
-      .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }))
-      .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
-      .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)));
+      .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
+      .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx), empty))
+      .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty));
   }
 
   // A small square button, like the panel header's controls; the label is text or an svg.
@@ -1437,6 +1491,7 @@ export default class Changes extends View {
   }
 
   render(cx) {
+    if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
@@ -1462,6 +1517,9 @@ export default class Changes extends View {
     // Until a newly picked folder's first load lands, its counts are unknown: the count chip
     // and totals keep their places but stay hidden, rather than reading "0 files" and "+0 −0".
     const counting = Boolean(this.loading && !this.root);
+    // With no files, "0 files" and "+0 −0" say nothing the empty line below doesn't. They keep
+    // their places, hidden, so the header doesn't shift when the first file arrives.
+    const empty = !counting && !this.files.length;
     // A folder it found a checkout for before will get the compare row, so the row is drawn
     // from the first frame, even when the last folder's sizes (or a fresh copy) had none.
     // Roots are saved under terminals' folders, which use forward slashes; a Windows pane's
@@ -1499,11 +1557,11 @@ export default class Changes extends View {
           .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, (cx) => { this.setView("changes"); cx.notify(); }))
           .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
-          .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).when(counting, (e) => e.opacity(0)).child(countLabel))
+          .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(countLabel))
           .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
             .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
         .child(div().flex_1())
-        .when(!planning, (e) => e.child(h_flex().flex_none().gap(8).when(counting, (e) => e.opacity(0))
+        .when(!planning, (e) => e.child(h_flex().flex_none().gap(8).when(counting || empty, (e) => e.opacity(0))
           .child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(add)}`))
           .child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(del)}`))))
         .child(reviewTab
@@ -1511,13 +1569,16 @@ export default class Changes extends View {
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.sessionChip("session-follow", "Follow focus", !this.pinned, null, 0, t, (cx) => this.pin(null, cx)))
-        .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.pending(s.root, s.on).length, t, (cx) => this.pin(s.address, cx)))));
+        .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.chipCount(s, comments, target), t, (cx) => this.pin(s.address, cx)))));
     if (planning) return panel.child(this.planView(t));
     return panel
-      .when(layout.options, (e) => e.child(this.optionsRow(t)))
+      .when(layout.options, (e) => e.child(this.optionsRow(t, empty)))
+      // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right.
       .when(layout.filter, (e) => e.child(div().flex_none().px(6).pt(6)
-        .child(div().id("file-filter").h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))))
+        .child(h_flex().id("file-filter").h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
+          .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11.5).text_color(shown.length ? t.dim : t.ansi1)
+            .child(shown.length ? plural(shown.length, "match", "matches") : "No files match"))))))
       .child(div().h(layout.listHeight).flex_none().relative().border_b(1).border_color(t.border)
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
@@ -1528,7 +1589,7 @@ export default class Changes extends View {
             .on_item_click((path, cx) => this.pick(path, cx))))
           .children(fades(t, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
+        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
       .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
       .when(settling && layout.header && !this.open, (e) => e.child(div().h(34).flex_none().border_b(1).border_color(t.border)))
@@ -1562,13 +1623,16 @@ export default class Changes extends View {
           .child(h_flex().h(32).px(8).gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().child(plural(comments.length, "comment", "comments")))
             .child(div().id("comments-send").h(28).px(12).flex().items_center().rounded(7).max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(12.5).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => this.send(cx))
+              // The button cuts a long session name; the tooltip has all of it.
+              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
               .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
           // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
           .child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11.5)
             .on_click((_e, cx) => this.openComment(c, cx))
             .child(div().flex_none().max_w(140).truncate().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
             .child(div().flex_1().min_w(0).truncate().child(c.text))
-            .child(div().id(`comment-remove-${c.id}`).flex_none().px(5).rounded(5).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
+            // 24px, WCAG's least target size, beside a row whose own click jumps the diff.
+            .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×")))))
           .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi2).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError)))));

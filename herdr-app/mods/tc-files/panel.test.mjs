@@ -61,3 +61,66 @@ test("a session chip falls back to its tc.agent label, then its title, before it
   assert.match(text(find(root, "session-t4")), /^[^O]*Fix the export$/);
   assert.match(text(find(root, "session-t5")), /^[^A-Za-z]*site$/);
 });
+
+// A panel showing C:/repos/api's tree, as a finished refresh leaves it.
+async function panelOnRepo(state = {}) {
+  host.reset({ props: { bare: true }, ...state });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, isRepo: true, loading: false, context: { key: panel.key() } });
+  return panel;
+}
+
+test("Go to file with no match says so in red inside the box, where search says \"No results\"", async () => {
+  const panel = await panelOnRepo();
+  panel.list = { context: panel.context, paths: ["src/mod1.js", "README.md"] };
+  panel.quick = "zzzz";
+
+  const box = find(panel.render(cx), "quick-open");
+  const [, note] = kids(box);
+
+  assert.equal(text(note), "No files match");
+  assert.equal(style(note, "text_color"), theme().ansi1);
+});
+
+test("Search view keeps the eye's slot, so the folder name doesn't shift when the view changes", async () => {
+  const panel = await panelOnRepo();
+  const header = (root) => kids(root)[0];
+
+  const files = kids(header(panel.render(cx)));
+  panel.view = "search";
+  const search = kids(header(panel.render(cx)));
+
+  assert.equal(files.length, search.length);
+  assert.equal(style(search.at(-1), "size"), 24, "an empty 24px slot where the eye was");
+});
+
+test("a file opened from Changes' file header goes back to Changes, on the same session and file", async () => {
+  const panel = await panelOnRepo({ terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" }] });
+  panel.pinned = "t1";
+  panel.context = { key: panel.key() };
+  host.state.shared["tc-files.open"] = { pinned: "t1", location: { cwd: "C:/repos/api", on: null }, root: "C:/repos/api", path: "src/a.js", line: 4, from: "changes", revealed: false, at: Date.now() };
+  const back = find(panel.render(cx), "file-back");
+
+  assert.equal(back.tip, "Back to changes");
+
+  panel.goBack(cx);
+
+  assert.equal(panel.file, null);
+  assert.equal(host.state.shared["tc-changes.back"].path, "src/a.js");
+  assert.equal(host.state.shared["tc-changes.back"].pinned, "t1");
+  assert.deepEqual(host.ran.at(-1), ["layout.select", { stack: "panel-body", child: "changes" }]);
+});
+
+test("a file opened from the tree goes back to the tree, leaving Changes alone", async () => {
+  const panel = await panelOnRepo();
+  panel.show({ path: "src/a.js" }, cx);
+
+  assert.equal(find(panel.render(cx), "file-back").tip, "Back to files");
+
+  panel.goBack(cx);
+
+  assert.equal(host.state.shared["tc-changes.back"], undefined);
+  assert.deepEqual(host.ran, []);
+});

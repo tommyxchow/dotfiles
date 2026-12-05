@@ -184,6 +184,12 @@ test("a deleted file draws one number column, with no empty new column between i
   assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 31);
 });
 
+test("an empty new file's @@ header lines up with other new files', with no lines to say so", async () => {
+  const panel = await panelWithDiff(["@@ -0,0 +1,0 @@"]);
+
+  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 31);
+});
+
 test("a changed file keeps its old and new number columns", async () => {
   const panel = await panelWithDiff(["@@ -1,2 +1,2 @@", " same", "-old", "+new"]);
 
@@ -332,4 +338,141 @@ test("an untracked file with Windows line endings draws its lines without the ca
   await panel.load("notes.md", panel.context);
 
   assert.deepEqual(panel.rows.filter(row => row.kind === "+").map(row => row.text), ["first line", "second line"]);
+});
+
+// A panel already showing C:/repos/api, as a finished refresh leaves it.
+async function panelOnRepo(files, state = {}) {
+  host.reset({ props: { bare: true }, ...state });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, loading: false, files, context: { key: panel.key() } });
+  return panel;
+}
+
+test("an empty panel hides its zero counts and fades the diff switches that are off", async () => {
+  const panel = await panelOnRepo([]);
+  panel.options = { ...panel.options, hideWhitespace: true };
+
+  const root = panel.render(cx);
+  const countChip = findAll(root, (node) => text(node) === "0 files" && style(node, "border_1"))[0];
+
+  assert.equal(style(countChip, "opacity"), 0, "\"0 files\" is hidden but keeps its place");
+  const totals = findAll(root, (node) => text(node) === "+0−0" && style(node, "gap") === 8)[0];
+  assert.equal(style(totals, "opacity"), 0, "\"+0 −0\" too");
+  assert.equal(style(find(root, "whole-file"), "opacity"), 0.4);
+  assert.equal(style(find(root, "hide-whitespace"), "opacity"), undefined, "a switch that's on stays bright, since it can be what emptied the list");
+});
+
+test("with files, the counts and switches show as usual", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+
+  const root = panel.render(cx);
+
+  assert.equal(style(find(root, "whole-file"), "opacity"), undefined);
+  assert.ok(findAll(root, (node) => text(node) === "+2" && style(node, "flex_none")).length, "the +2 total shows");
+});
+
+const manyFiles = Array.from({ length: 12 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+
+test("filtering files shows the match count inside the box, as Go to file does", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.filter = "file-1";
+
+  assert.equal(text(find(panel.render(cx), "file-filter")), "3 matches");
+});
+
+test("a filter that matches nothing says so in red inside the box, not under it", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.filter = "zzzz";
+
+  const root = panel.render(cx);
+  const [, note] = kids(find(root, "file-filter"));
+
+  assert.equal(text(note), "No files match");
+  assert.equal(style(note, "text_color"), theme().ansi1);
+  const elsewhere = findAll(root, (node) => text(node) === "No files match" && node !== note && !find(node, "file-filter"));
+  assert.equal(elsewhere.length, 0, "no second line under the box");
+});
+
+test("in the side panel a long file name drops its folder from the list row, instead of a stray cut glyph", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 368;
+
+  const row = panel.fileRow({ path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 }, theme());
+
+  assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
+});
+
+test("a short folder still shows whole beside its name in the list", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 368;
+
+  assert.equal(text(panel.fileRow({ path: "src/crlf.txt", status: "M", add: 30, del: 30 }, theme())), "Msrc/crlf.txt+30−30");
+});
+
+test("the comment count shows only on the chip of the session a send would reach", async () => {
+  const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
+  const agent = (address, name) => ({ address, state: "live", agent: "claude", cwd: "C:/repos/api", name, status: "idle" });
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
+    terminals: [agent("t1", "fix-nav"), agent("t2", "docs-pass")],
+    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([{ id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" }]) },
+  });
+  panel.pinned = "t1";
+  panel.context = { key: panel.key() };
+
+  const root = panel.render(cx);
+
+  assert.equal(text(find(root, "session-t1")), "fix-nav1");
+  assert.equal(text(find(root, "session-t2")), "docs-pass", "the other session in the folder wouldn't get the comments");
+  assert.equal(find(root, "comments-send").tip, "Send to fix-nav");
+  assert.equal(style(find(root, "comment-remove-c1"), "size"), 24);
+});
+
+test("Back to changes from Files opens that session and file in the side panel's Changes", async () => {
+  const files = [{ path: "src/a.js", status: "M", add: 1, del: 0 }, { path: "src/b.js", status: "M", add: 1, del: 0 }];
+  const panel = await panelOnRepo(files);
+  panel.open = "src/a.js";
+  panel.view = "plan";
+  host.state.shared["tc-changes.back"] = { pinned: null, location: null, path: "src/b.js", revealed: false, at: Date.now() };
+
+  panel.render(cx);
+
+  assert.equal(panel.open, "src/b.js");
+  assert.equal(panel.view, "changes");
+  assert.equal(host.state.shared["tc-changes.back"], null, "taken once");
+});
+
+test("a Changes tab leaves Back to changes for the side panel's copy", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], { props: {} });
+  host.state.shared["tc-changes.back"] = { pinned: null, location: null, path: "src/a.js", at: Date.now() };
+
+  panel.render(cx);
+
+  assert.ok(host.state.shared["tc-changes.back"], "still there for the side panel");
+});
+
+test("a filter left over from a longer list doesn't empty a short one that has no box to clear it", async () => {
+  const panel = await panelOnRepo(manyFiles.slice(0, 5));
+  panel.filter = "zzzz";
+
+  const root = panel.render(cx);
+
+  assert.equal(find(root, "file-filter"), null, "no box past 8 files");
+  assert.equal(panel.shownFiles().length, 5, "every file still listed");
+});
+
+test("with no agent to receive the send, each session in the folder shows the count, so you can pick one", async () => {
+  const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
+  const agent = (address, name) => ({ address, state: "live", agent: "claude", cwd: "C:/repos/api", name, status: "idle" });
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
+    terminals: [agent("t1", "fix-nav"), agent("t2", "docs-pass")],
+    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([{ id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" }]) },
+  });
+
+  const root = panel.render(cx);
+
+  assert.equal(panel.target(), null, "following focus with no agent focused");
+  assert.equal(text(find(root, "session-t1")), "fix-nav1");
+  assert.equal(text(find(root, "session-t2")), "docs-pass1");
 });

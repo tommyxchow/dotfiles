@@ -28,7 +28,10 @@
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
-// - tc-changes' "Open in Files" hands over its session and file through shared state.
+// - tc-changes' "Open in Files" hands over its session and file through shared state,
+//   and the preview's back button then reads "Back to changes" and hands them back.
+// - Go to file's "No files match" sits inside the box in red, as search's "No results"
+//   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still.
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; elsewhere, as a tab, a filled background without
 //   the old card's border. Text on the sidebar's scale: rows 13, controls 12.5, notes 11.5,
@@ -51,7 +54,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -160,6 +163,8 @@ const RELIST_TTL = 60000;
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 // What tc-changes' "Open in Files" leaves for this panel: it reads this once.
 const HANDOFF = "tc-files.open";
+// What "Back to changes" leaves for tc-changes: the session and file to show again.
+const BACK_HANDOFF = "tc-changes.back";
 // Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
@@ -233,7 +238,7 @@ export default class Files extends View {
       const [, path, line] = command.slice(5).match(/^(.*?)(?::(\d+))?$/);
       this.show({ path, line: line ? Number(line) : null }, cx);
     }
-    else if (command === "back") this.show(null, cx);
+    else if (command === "back") this.goBack(cx);
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
@@ -265,7 +270,9 @@ export default class Files extends View {
     if (Date.now() - handoff.at > 10000) return;
     this.pinned = handoff.pinned ?? null;
     if (handoff.location) this.lastFocus = handoff.location;
-    const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null }, key = this.key();
+    // A file from tc-changes' file header remembers where it came from, so Back returns there.
+    const back = handoff.from === "changes" ? { pinned: handoff.pinned ?? null, location: handoff.location ?? null, path: handoff.path, revealed: Boolean(handoff.revealed) } : null;
+    const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null, back }, key = this.key();
     // Back from a handed-over file goes to the tree, not to an old search or Go to file matches.
     this.view = "files";
     localStorage.setItem("view", "files");
@@ -596,7 +603,7 @@ export default class Files extends View {
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
     this.code?.release(); this.code = null; this.fileError = null; this.launchError = null;
-    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null } : null;
+    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, back: target.back ?? null } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
     cx.spawn(async cx => {
@@ -633,7 +640,16 @@ export default class Files extends View {
     if (!this.code || this.codeColors === JSON.stringify(syntaxColors(t))) return;
     const range = this.code.selected_range();
     const line = range.start > 0 ? this.codeText.slice(0, range.start).split("\n").length : null;
-    this.show({ abs: this.file.abs, path: this.file.path, line }, cx);
+    this.show({ abs: this.file.abs, path: this.file.path, line, back: this.file.back }, cx);
+  }
+
+  // Closes the preview. One opened from tc-changes goes back there, to the same session and file.
+  goBack(cx) {
+    const back = this.file?.back;
+    this.show(null, cx);
+    if (!back) return;
+    setShared(BACK_HANDOFF, { ...back, at: Date.now() });
+    run("layout.select", { stack: "panel-body", child: "changes" });
   }
 
   openInEditor(cx) {
@@ -791,7 +807,7 @@ export default class Files extends View {
   fileHeader(t) {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
-      .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.show(null, cx); cx.notify(); }, this.view === "search" ? "Back to results" : "Back to files"))
+      .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
         .child(div().text_color(t.dim).truncate().child(folder))
         .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
@@ -820,14 +836,17 @@ export default class Files extends View {
     // The box shows in a checkout. While a folder loads, it keeps whether the last one had it,
     // and before any folder is known it assumes a checkout, so the tree doesn't jump when git answers.
     if (!this.loading) this.boxShown = this.isRepo;
-    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "", t.dim, t) : null;
+    // "No files match" sits inside the box in red, where the count goes, as search's "No results" does.
+    const waiting = !this.list || this.list.context !== this.context;
+    const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
+    const note = quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : none ? "No files match" : "";
+    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, none ? t.ansi1 : t.dim, t) : null;
     if (quick && this.isRepo) {
-      const waiting = !this.list || this.list.context !== this.context;
       return v_flex().flex_1().min_h(0).child(box)
-        .child(matches.length
+        .when(!none, (e) => e.child(matches.length
           ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
-          : this.notice(waiting ? "Loading files…" : this.list.failed ? "Couldn't list this checkout's files" : "No files match", this.list?.failed && !waiting ? t.ansi1 : null, t));
+          : this.notice(waiting ? "Loading files…" : "Couldn't list this checkout's files", waiting ? null : t.ansi1, t)));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
@@ -874,7 +893,7 @@ export default class Files extends View {
         }
         if (e.key !== "escape") return;
         if (this.quickFocused && this.quick) { this.quickInput.set_value(""); this.setQuick("", cx); }
-        else if (this.file) this.show(null, cx);
+        else if (this.file) this.goBack(cx);
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
@@ -884,7 +903,8 @@ export default class Files extends View {
           .child(this.chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
           .child(this.chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
         .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
-        .when(!searching, (e) => e.child(this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); }))))
+        // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
+        .child(searching ? div().size(24).flex_none() : this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
       .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
         .child(this.chip("session-follow", "Follow focus", !this.pinned, null, t, (cx) => this.pin(null, cx)))
         .children(sessions.map(s => this.chip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, t, (cx) => this.pin(s.address, cx)))))

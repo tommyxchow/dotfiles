@@ -408,12 +408,16 @@ export function lineNumberDigits(rows) {
   return String(largest).length;
 }
 // The number columns one column of diff draws: a new file has no old numbers and a deleted
-// one no new numbers, so an empty column doesn't push the code right. Rows with no numbers
-// at all, like "Binary file changed", keep both.
+// one no new numbers, so an empty column doesn't push the code right. An empty untracked
+// file has no lines at all, so the "-0,0" of the header the panel writes for it says it's
+// new. Anything else with no numbers, like "Binary file changed", keeps both.
 export function numberColumns(rows) {
   const old = rows.some(row => row.kind === "-" || row.kind === " ");
   const next = rows.some(row => row.kind === "+" || row.kind === " ");
-  if (!old && !next) return ["old", "new"];
+  if (!old && !next) {
+    const hunk = rows.find(row => row.kind === "@")?.text ?? "";
+    return /^@@ -0,0 /.test(hunk) ? ["new"] : ["old", "new"];
+  }
   return [...(old ? ["old"] : []), ...(next ? ["new"] : [])];
 }
 // The number column's width, with 2px so the last digit never touches the clip.
