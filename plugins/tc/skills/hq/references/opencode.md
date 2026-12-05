@@ -22,7 +22,7 @@ In OpenCode, which has no `/hq` command, create the successor's session on your 
 
 OpenCode's interactive mode takes no model flag, so create the worker's session on that model first with `opencode api session.create -d '{"model":{"providerID":"<provider>","id":"<model>"},"location":{"directory":"<checkout>"}}' | jq -r .data.id`, which prints the session id. Write the checkout path with forward slashes, like `C:/Users/me/repo`, since from Git Bash a Windows path's backslashes reach OpenCode as invalid JSON and it answers with HTTP 400. `opencode models` lists the `<provider>/<model>` names. Add `"variant":"<effort>"` to that model object when the model's `variants` in `opencode api model.list` include the effort you picked. When the task's plan will wait for my approval under the global rules, also add `"agent":"plan"` to the body, which blocks the worker's edit tools until I approve. Its shell still runs, so tell it in the dispatch message to change no files before approval and to ask for approval with its question tool, offering Approve and Change.
 
-An OpenCode worker runs `opencode -s <session id> --prompt "$msg"` in place of `claude …`, which opens the session you created on its model and effort.
+An OpenCode worker gets its first message through its server, since `opencode -s <id> --prompt "$msg"` only fills its input box and leaves it unsent. Post it with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`, then run `opencode -s <session id>` in place of `claude …`, which opens the session you created on its model and effort with its first turn under way. Check that turn is running with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
 
 ## Reaching an OpenCode worker
 

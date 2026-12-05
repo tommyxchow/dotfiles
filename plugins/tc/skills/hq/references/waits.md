@@ -1,6 +1,6 @@
 # When a wait returns
 
-A return with `reason: message` (I typed to you) or `reason: timeout` isn't news about a worker, and neither is a worker whose `turn` hasn't moved since you last looked, so wait again without reporting anything. The two-hour deadline keeps those empty wake-ups rare across a full day. A wait that returns for something you already relayed gets no second update.
+A return with `reason: message` (I typed to you) or `reason: timeout` isn't news about a worker, and neither is a worker whose `turn` hasn't moved since you last looked, so wait again without reporting anything. The two-hour deadline keeps those empty wake-ups rare across a full day. A wait that returns for something you already relayed gets no second update. Nor does a worker that is neither done nor blocked, like one that flipped back to working or ended a turn with only progress to report: update its board line at most and wait again. Message me only for a choice I have to make, a finished result, or a break that needs me.
 
 A child's wait entry with `"reason":"exit"`, plus an `exit_code` or `signal`, is a crash or a quit to report to me, not a finish, and any close file it left is from an earlier turn.
 
