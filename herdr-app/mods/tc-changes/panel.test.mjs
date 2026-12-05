@@ -150,3 +150,134 @@ test("the Plan view fades its bottom edge while more of the plan sits below", as
   assert.deepEqual(fadesIn(panel.planView(theme())), [{ angle: 0, color: theme().background }]);
   assert.equal(panel.fadesMoved(), false);
 });
+
+// A diff line's number cells, the right-aligned ones between the comment bar and the code.
+const numberCells = (line) => kids(line).filter((node) => style(node, "text_right"));
+
+async function panelWithDiff(lines) {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.setLines(lines);
+  return panel;
+}
+
+// At font size 14 a one-digit number column is 11px wide. Code starts after the 3px bar and
+// a 7px gap, then each column and the 10px after it: 31px with one column, 52px with two.
+test("a new file draws one number column, and its @@ text starts where its code does", async () => {
+  const panel = await panelWithDiff(["@@ -0,0 +1,3 @@", "+one", "+two", "+three"]);
+
+  const header = panel.diffRow(panel.rows[0], 0, theme(), 14, new Set());
+  const line = panel.diffRow(panel.rows[1], 1, theme(), 14, new Set());
+
+  assert.deepEqual(numberCells(line).map(text), ["1"], "only the new number, with no empty old column before it");
+  assert.equal(style(header, "pl"), 31);
+});
+
+test("a deleted file draws one number column, with no empty new column between its numbers and code", async () => {
+  const panel = await panelWithDiff(["@@ -1,2 +0,0 @@", "-gone 1", "-gone 2"]);
+
+  const line = panel.diffRow(panel.rows[2], 2, theme(), 14, new Set());
+
+  assert.deepEqual(numberCells(line).map(text), ["2"]);
+  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 31);
+});
+
+test("a changed file keeps its old and new number columns", async () => {
+  const panel = await panelWithDiff(["@@ -1,2 +1,2 @@", " same", "-old", "+new"]);
+
+  const added = panel.diffRow(panel.rows[3], 3, theme(), 14, new Set());
+
+  assert.deepEqual(numberCells(added).map(text), ["", "2"], "an added line leaves its old column blank");
+  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 52);
+});
+
+async function panelShowing(path, width) {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.files = Array.from({ length: 27 }, (_, i) => ({ path: i === 2 ? path : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+  panel.open = path;
+  panel.width = width;
+  return panel;
+}
+
+test("in the side panel the file name gives way to 'n of N' and drops its folder, instead of drawing over them", async () => {
+  const panel = await panelShowing("src/components/pnpm-lock.yaml", 368);
+
+  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
+  const [name] = kids(pathCell);
+
+  assert.equal(text(pathCell), "pnpm-lock.yaml", "no folder squeezed down beside the name");
+  assert.equal(style(name, "flex_none"), undefined, "the name can shrink");
+  assert.equal(style(name, "min_w"), 0, "all the way, with an ellipsis");
+});
+
+test("with room to spare, the file header shows the folder before the name", async () => {
+  const panel = await panelShowing("src/components/pnpm-lock.yaml", 1000);
+
+  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
+
+  assert.equal(text(pathCell), "src/components/pnpm-lock.yaml");
+});
+
+test("a refresh whose git answer hasn't changed leaves the open diff as it is, and a new answer redraws it", async () => {
+  let diff = "diff --git a/src/a.js b/src/a.js\n@@ -2,1 +2,1 @@\n-const a = 1;\n+const a = 2;\n";
+  const reads = [];
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: diff, stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async (path) => { reads.push(path); return "// a\nconst a = 2;\n"; },
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+
+  await panel.load("src/a.js", panel.context);
+  const drawn = panel.rows;
+  await panel.load("src/a.js", panel.context);
+
+  assert.equal(reads.length, 1, "the second, unchanged answer reads no file");
+  assert.equal(panel.rows, drawn, "and redraws nothing");
+
+  diff = diff.replace("const a = 2;", "const a = 3;");
+  await panel.load("src/a.js", panel.context);
+
+  assert.equal(reads.length, 2);
+  assert.equal(panel.rows.find((row) => row.kind === "+").text, "const a = 3;");
+});
+
+test("a name longer than the header ever draws it still leaves its folder room in a wider tab", async () => {
+  const panel = await panelShowing("docs/2026-12-04-herdr-final-check-and-followups.md", 600);
+
+  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
+
+  assert.equal(text(pathCell), "docs/2026-12-04-herdr-final-check-and-followups.md");
+});
+
+test("an untracked file read again with the same text keeps its drawn diff, and new text redraws it", async () => {
+  let content = "first line\nsecond line\n";
+  host.reset({ props: { bare: true }, readTextFile: async () => content });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "notes.md", context: { key: panel.key() } });
+  panel.files = [{ path: "notes.md", status: "A", add: 0, del: 0, fresh: true }];
+
+  await panel.load("notes.md", panel.context);
+  const drawn = panel.rows;
+  panel.files = [{ path: "notes.md", status: "A", add: 0, del: 0, fresh: true }];
+  await panel.load("notes.md", panel.context);
+
+  assert.equal(panel.rows, drawn, "the same text redraws nothing");
+  assert.equal(panel.files[0].add, 2, "a refreshed list still learns the file's line count");
+
+  content = "first line\nsecond line, edited\n";
+  await panel.load("notes.md", panel.context);
+
+  assert.equal(panel.rows.at(-1).text, "second line, edited");
+});

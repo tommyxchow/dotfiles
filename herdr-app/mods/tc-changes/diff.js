@@ -22,8 +22,9 @@ export function displayColumns(text) {
   return columns;
 }
 
-// Text draws a tab as nothing: pad each to the next 4-column stop.
-export const untab = (text) => text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
+// Text draws a tab as nothing: pad each to the next 4-column stop. Most lines have no tab, and
+// the pattern rescans the rest of a tabless line from every position, so those return first.
+export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
 
 // Numbers each diff line once and marks the changed words of paired lines,
 // so a frame only draws the rows on screen.
@@ -52,6 +53,18 @@ export function hunkRange(header) {
     return { first, last: first + +count - 1 };
   };
   return { old: side(match[1], match[2]), new: side(match[3], match[4]) };
+}
+
+// A file's text by line, without the last line's newline or any line's \r. A plain split:
+// a pattern split takes over 30 times as long on a megabyte file inside Herdr.
+export function splitLines(text) {
+  if (text === "") return [];
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  if (text.includes("\r")) {
+    for (let i = 0; i < lines.length; i++) if (lines[i].endsWith("\r")) lines[i] = lines[i].slice(0, -1);
+  }
+  return lines;
 }
 
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -393,6 +406,15 @@ export function lineNumberDigits(rows) {
   let largest = 1;
   for (const row of rows) largest = Math.max(largest, row.number ?? 0, row.old ?? 0);
   return String(largest).length;
+}
+// The number columns one column of diff draws: a new file has no old numbers and a deleted
+// one no new numbers, so an empty column doesn't push the code right. Rows with no numbers
+// at all, like "Binary file changed", keep both.
+export function numberColumns(rows) {
+  const old = rows.some(row => row.kind === "-" || row.kind === " ");
+  const next = rows.some(row => row.kind === "+" || row.kind === " ");
+  if (!old && !next) return ["old", "new"];
+  return [...(old ? ["old"] : []), ...(next ? ["new"] : [])];
 }
 // The number column's width, with 2px so the last digit never touches the clip.
 export const gutterWidth = (digits, size) => Math.ceil(digits * charWidth(size)) + 2;

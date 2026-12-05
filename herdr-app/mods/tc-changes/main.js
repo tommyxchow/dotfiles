@@ -15,10 +15,16 @@
 //   "Filter files" box past 8; lockfiles, minified, map and snapshot files, and
 //   diffs over 4,000 changed lines start hidden behind "Show diff"; a shown diff
 //   draws up to 20,000 lines and says when it stops.
-// - Reading: a file header with previous/next buttons and "n of N"; syntax colors
+// - Reading: a file header with previous/next buttons and "n of N", where the name
+//   shrinks beside them and its folder goes first when the row is tight; syntax colors
 //   in Files' palette; changed words marked in paired removed/added lines. The
 //   diff rows, tokenizer and the other pure helpers moved to diff.js (tested in
-//   diff.test.mjs), the wide-glyph regex and untab among them.
+//   diff.test.mjs), the wide-glyph regex and untab among them, untab returning a
+//   tabless line at once, since Herdr's pattern costs the square of its length there.
+// - Reloads: a poll or folder event whose git answer, base and options match what the
+//   open diff came from stops before rereading the file and recoloring the rows (an
+//   untracked file is still read, as its text is the answer, but not recolored), and
+//   the file splits into lines with a plain split, not a pattern.
 // - Comments: press and drag across diff lines to select them, Shift-click to
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard; a comment box adds a note on those lines,
@@ -53,7 +59,8 @@
 //   file's longest number, not at least four digits, so short files don't push
 //   their numbers right. In one column a line shows its old and new numbers in two
 //   columns, as GitHub's unified diff does, so a removed line's old number doesn't
-//   repeat a nearby new one; side by side, each side shows its own.
+//   repeat a nearby new one; side by side, each side shows its own. A new file has no
+//   old numbers and a deleted one no new numbers, so those draw one column.
 // - Hunk headers start their text where the code starts, so the numbers read as a
 //   margin. Clicking one shows the unchanged lines between it and the hunk above,
 //   read from the working tree file every compare option diffs against, right
@@ -103,7 +110,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, withGaps, capLine } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./fade.js";
 
@@ -114,6 +121,13 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 // About how wide a line of UI text draws: 0.55em a character is the UI font's average.
 const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
+// The file header's Viewed checkbox: 7px padding each side, the 13px box, a 5px gap, the word.
+const VIEWED_WIDTH = 14 + 13 + 5 + textPx("Viewed", 11.5);
+// The least room the file header gives its folder before dropping it, about six characters:
+// any less shows a cut glyph that reads as part of the name.
+const FOLDER_MIN = 40;
+// The widest the file header draws a name, so a long one leaves its folder some room.
+const NAME_MAX = 220;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -272,7 +286,7 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
+    this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
@@ -1014,7 +1028,7 @@ export default class Changes extends View {
       if (this.current(context) && this.open === path) { this.hidden = reason; this.truncated = false; this.setLines([]); }
       return;
     }
-    let lines, fileLines = null;
+    let lines, fileLines = null, answer = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
@@ -1026,11 +1040,15 @@ export default class Changes extends View {
           if (this.current(context) && this.open === path) { this.hidden = hiddenReason(file); this.setLines([]); }
           return;
         }
+        answer = { path, options, output: text };
+        if (this.showsAnswer(answer)) return;
         lines = [`@@ -0,0 +1,${file.add} @@`, ...text.replace(/\n$/, "").split("\n").slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
       const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
       if (r.code !== 0) throw new Error(r.stderr);
+      answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
+      if (this.showsAnswer(answer)) return;
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text diff available"] : all.slice(first);
       // The lines between hunks are unchanged, so the working tree file, which every compare
@@ -1038,7 +1056,7 @@ export default class Changes extends View {
       // isn't two-sided, a cut-off diff's end isn't the file's, and the whole file has no gaps.
       if (first >= 0 && file.status !== "D" && file.status !== "U" && !options.wholeFile && lines.length <= LIMITS.maxRows) {
         const text = await readTextFile(under(root, path), { on }).catch(() => null);
-        if (text !== null && !text.includes("\0")) fileLines = text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/);
+        if (text !== null && !text.includes("\0")) fileLines = splitLines(text);
       }
     }
     if (this.current(context) && this.open === path && this.options === options) {
@@ -1046,9 +1064,20 @@ export default class Changes extends View {
       this.truncated = lines.length > LIMITS.maxRows;
       const anchor = this.topLine();
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
+      this.drawnFrom = answer;
       this.keepTopLine(anchor);
       this.jumpToMark();
     }
+  }
+
+  // Every 10-second poll and every folder event reloads the open file. When git's answer, the
+  // base and the options are what the diff on screen came from, the working tree file it read
+  // for the gaps can't differ either, so the reload stops before that read and the re-color.
+  // An untracked file's text is its answer, so that one is still read, then not recolored.
+  showsAnswer(answer) {
+    const drawn = this.drawnFrom;
+    return Boolean(drawn) && !this.hidden && this.open === answer.path && drawn.path === answer.path && drawn.oldPath === answer.oldPath
+      && drawn.base === answer.base && drawn.options === answer.options && drawn.output === answer.output;
   }
 
   // `fileLines` is the new side's text by line, which the gaps between hunks show; null means no gaps.
@@ -1057,6 +1086,8 @@ export default class Changes extends View {
     // The file's length counts, since it sets how many lines the end row shows.
     const text = lines.join("\n") + (fileLines ? `\0${fileLines.length}` : "");
     const changed = text !== this.linesText;
+    // Whatever drew the diff before, load() names the answer this one came from after this call.
+    this.drawnFrom = null;
     this.diffLines = diffRows(lines); this.fileLines = fileLines; this.family = family;
     this.buildRows(changed);
     if (lines.length) this.newFile = false;
@@ -1090,6 +1121,7 @@ export default class Changes extends View {
     // As wide as this file's longest line number, so short files don't push the numbers
     // right (Herdr's own sizes for four digits whatever the file).
     this.gutterChars = lineNumberDigits(this.rows);
+    this.numberColumns = numberColumns(this.rows);
   }
 
   // The lines at the top of a file's diff on screen, so a reload can put them back there.
@@ -1205,8 +1237,8 @@ export default class Changes extends View {
   }
 
   diffRow(row, index, t, size, marked) {
-    if (row.kind === "@") return this.hunkRow(row, t, rowHeight(size), this.codeInset(2, size));
-    const numbers = [row.kind === "+" ? undefined : oldNumber(row), row.kind === "-" ? undefined : row.number];
+    if (row.kind === "@") return this.hunkRow(row, t, rowHeight(size), this.codeInset(this.numberColumns.length, size));
+    const numbers = this.numberColumns.map(column => column === "old" ? (row.kind === "+" ? undefined : oldNumber(row)) : (row.kind === "-" ? undefined : row.number));
     return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers).w_full();
   }
 
@@ -1300,12 +1332,20 @@ export default class Changes extends View {
     if (!file) return null;
     const name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
     // "n of N" keeps the width of its longest value, so the path beside it doesn't shift as it ticks.
-    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`;
+    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
+    // The path's room: the row less its padding, the two arrows and four icon buttons, the count,
+    // Viewed and the gaps between them. The folder goes before the name would cut, rather than
+    // squeezing down to a stray glyph beside it; the name itself shrinks only once it's alone.
+    const besides = 16 + 6 * 24 + (counted ? textPx(counter, 11.5) : 0) + VIEWED_WIDTH + (counted ? 8 : 7) * 6;
+    const nameWidth = Math.min(NAME_MAX, Math.ceil(displayColumns(name) * 12.5 * 0.55));
+    const folder = !this.width || this.width - besides - nameWidth >= FOLDER_MIN ? this.pathPrefix(file) : "";
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
       .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
-      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path).child(div().text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(this.pathPrefix(file))).child(div().flex_none().max_w(220).truncate().font_medium().child(name)))
-      .when(at >= 0 && shown.length > 1, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_right().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
+      .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
+        .child(div().min_w(0).max_w(NAME_MAX).truncate().font_medium().child(name)))
+      .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_right().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
       .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(13), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
@@ -1494,7 +1534,7 @@ export default class Changes extends View {
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
       .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
-          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.codeInset(this.split ? 1 : 2, size) + 20))).h_full()
+          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.codeInset(this.split ? 1 : this.numberColumns.length, size) + 20))).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))

@@ -23,6 +23,7 @@ function defaults() {
     window: { platform: "windows", visible: true, active: true, fullscreen: false },
     keys: [],
     exec: async () => ({ code: 1, stdout: "", stderr: "not in tests" }),
+    readTextFile: async () => null,
   };
 }
 
@@ -72,7 +73,7 @@ export const appHome = () => "/fake/herdr-app";
 export const home = () => "/fake/home";
 export const exec = (...args) => host.state.exec(...args);
 export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
-export const readTextFile = async () => null;
+export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async () => {};
 export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 export const nextCommand = () => null;

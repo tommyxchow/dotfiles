@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -442,4 +442,29 @@ test("the end of a 140,000-line file opens in full", () => {
 
   assert.equal(rows.length, 4 + 139999, "the hunk's three rows, the end row, and every line after line 1");
   assert.equal(rows.at(-1).number, 140000);
+});
+
+test("a tab pads to the next 4-column stop, and a line with no tab comes back as it was", () => {
+  assert.equal(untab("\treturn x;"), "    return x;");
+  assert.equal(untab("ab\tc\td"), "ab  c   d");
+  assert.equal(untab("abcd\tx"), "abcd    x");
+  assert.equal(untab("  const total = 4;"), "  const total = 4;");
+});
+
+// Inside Herdr this code runs about 100 times slower than in Node: the old pattern spent
+// 80ms there on one such line, which froze the window on a Markdown file or a lockfile.
+test("a long line with no tab costs no more than a short one to expand", () => {
+  const paragraph = "A long unwrapped paragraph in a Markdown file. ".repeat(85);
+  const started = performance.now();
+  for (let i = 0; i < 100; i++) untab(paragraph);
+  const elapsed = performance.now() - started;
+
+  assert.ok(elapsed < 50, `100 lines of ${paragraph.length} characters took ${elapsed.toFixed(1)}ms`);
+});
+
+test("a file's lines drop the last newline and every line's \r, and keep a blank last line", () => {
+  assert.deepEqual(splitLines("one\r\ntwo\r\n"), ["one", "two"]);
+  assert.deepEqual(splitLines("one\ntwo"), ["one", "two"]);
+  assert.deepEqual(splitLines("one\n\n"), ["one", ""]);
+  assert.deepEqual(splitLines(""), []);
 });
