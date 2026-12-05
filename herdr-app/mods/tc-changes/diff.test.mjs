@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -322,4 +322,124 @@ test("the number column fits the file's largest line number, at 0.64em a digit p
   assert.equal(gutterWidth(lineNumberDigits(tens), 14), 20);
   assert.equal(gutterWidth(lineNumberDigits(thousands), 14), 38);
   assert.equal(gutterWidth(lineNumberDigits(oldSidePastTenThousand), 14), 47);
+});
+
+// A 14-line file whose lines 5 and 11 changed, as `git diff -U1` shows it.
+const fourteen = ["a", "b", "c", "d", "E", "f", "g", "h", "i", "j", "K", "l", "m", "n"];
+const twoHunks = ["@@ -4,3 +4,3 @@", " d", "-e", "+E", " f", "@@ -10,3 +10,3 @@ function k()", " j", "-k", "+K", " l"];
+const numbered = (rows) => rows.map(r => r.kind === "@" ? `@${r.gap?.count ?? ""}` : r.old === undefined ? `${r.kind}${r.number}` : `${r.kind}${r.old}/${r.number}`);
+
+test("closed gaps add no lines: each hunk header and a row after the last hunk count what's hidden", () => {
+  const rows = withGaps(diffRows(twoHunks), fourteen);
+
+  assert.deepEqual(numbered(rows), ["@3", " 4/4", "-5", "+5", " 6/6", "@3", " 10/10", "-11", "+11", " 12/12", "@2"]);
+  assert.equal(rows.at(-1).text, "Show 2 more lines");
+});
+
+test("opening the gap between two hunks shows its lines right after the header that opened it", () => {
+  const closed = withGaps(diffRows(twoHunks), fourteen);
+  const rows = withGaps(diffRows(twoHunks), fourteen, new Set([closed[5].gap.key]));
+
+  assert.deepEqual(numbered(rows).slice(5, 9), ["@3", " 7/7", " 8/8", " 9/9"]);
+  assert.deepEqual(rows.slice(6, 9).map(r => r.text), ["g", "h", "i"]);
+});
+
+test("the first gap shows the file from line 1, and the end row shows the file's last lines", () => {
+  const closed = withGaps(diffRows(twoHunks), fourteen);
+  const rows = withGaps(diffRows(twoHunks), fourteen, new Set([closed[0].gap.key, "end"]));
+
+  assert.deepEqual(rows.slice(0, 4).map(r => r.text), ["@@ -4,3 +4,3 @@", "a", "b", "c"]);
+  assert.deepEqual(rows.slice(-3).map(r => r.text), ["Hide the 2 lines below", "m", "n"]);
+});
+
+test("a shown line carries its old number too, which differs once lines above were removed", () => {
+  const removedLine = ["@@ -4,3 +4,2 @@", " d", "-x", " e", "@@ -11,3 +10,3 @@", " j", "-k", "+K", " l"];
+  const file = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "K", "l"];
+  const closed = withGaps(diffRows(removedLine), file);
+  const rows = withGaps(diffRows(removedLine), file, new Set([closed[4].gap.key]));
+
+  assert.deepEqual(numbered(rows).slice(4, 9), ["@4", " 7/6", " 8/7", " 9/8", " 10/9"]);
+  assert.equal(mark(rows[5]), " 6", "a shown line is commented like a context line, by its new number");
+});
+
+test("an open gap stays open when an edit above renumbers its hunk", () => {
+  const before = withGaps(diffRows(twoHunks), fourteen);
+  const open = new Set([before[5].gap.key]);
+  const lineAddedAtTop = ["@@ -1,1 +1,2 @@", "+new", " a", "@@ -4,3 +5,3 @@", " d", "-e", "+E", " f", "@@ -10,3 +11,3 @@ function k()", " j", "-k", "+K", " l"];
+  const file = ["new", ...fourteen];
+
+  const rows = withGaps(diffRows(lineAddedAtTop), file, open);
+
+  assert.deepEqual(rows.slice(8, 12).map(r => r.text), ["@@ -10,3 +11,3 @@ function k()", "g", "h", "i"]);
+});
+
+test("a file with no new side, or a diff with no hunks, gets no gaps", () => {
+  const deleted = diffRows(["@@ -1,2 +0,0 @@", "-a", "-b"]);
+  const binary = diffRows(["Binary file changed"]);
+
+  assert.equal(withGaps(deleted, null), deleted);
+  assert.deepEqual(withGaps(binary, ["x"]), binary);
+});
+
+test("a gap next to the file's start or a hunk right after another has nothing to show", () => {
+  const fromLineOne = ["@@ -1,2 +1,2 @@", "-a", "+A", " b"];
+
+  const rows = withGaps(diffRows(fromLineOne), ["A", "b"]);
+
+  assert.equal(rows[0].gap, undefined);
+  assert.equal(rows.length, 4, "no end row when the last hunk reaches the file's end");
+});
+
+test("a hunk header that covers no lines on one side starts after the line git names", () => {
+  assert.deepEqual(hunkRange("@@ -3,2 +2,0 @@"), { old: { first: 3, last: 4 }, new: { first: 3, last: 2 } });
+  assert.deepEqual(hunkRange("@@ -7 +7 @@ x"), { old: { first: 7, last: 7 }, new: { first: 7, last: 7 } });
+});
+
+test("the number column also fits the lines an open gap shows", () => {
+  const file = Array.from({ length: 120 }, (_, i) => `line ${i + 1}`);
+  const rows = withGaps(diffRows(["@@ -2,1 +2,1 @@", "-x", "+line 2"]), file, new Set(["end"]));
+
+  assert.equal(lineNumberDigits(rows), 3);
+});
+
+test("an open gap stays on its own hunk when a new hunk above starts with the same blank line", () => {
+  const file = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
+  file[9] = ""; file[10] = "X"; file[19] = ""; file[20] = "Y";
+  const diff = ["@@ -10,3 +10,3 @@", " ", "-x", "+X", " line 12", "@@ -20,3 +20,3 @@", " ", "-y", "+Y", " line 22"];
+  const closed = withGaps(diffRows(diff), file);
+  const open = new Set([closed[5].gap.key]);
+  const withNewTopHunk = ["@@ -1,1 +1,3 @@", " ", "+new", " line 1", "@@ -10,3 +12,3 @@", " ", "-x", "+X", " line 12", "@@ -20,3 +22,3 @@", " ", "-y", "+Y", " line 22"];
+  const grown = ["", "new", ...file];
+
+  const rows = withGaps(diffRows(withNewTopHunk), grown, open);
+
+  assert.deepEqual(rows.filter(r => r.gap).map(r => r.gap.open), [false, true, false], "the line-20 hunk's gap is the open one");
+});
+
+test("a very long unchanged line is cut like any other diff line when its gap opens", () => {
+  const file = ["x".repeat(100000), "a", "B"];
+  const key = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file)[0].gap.key;
+  const opened = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file, new Set([key]));
+
+  assert.equal(opened[1].text, "x".repeat(4000) + "… (line truncated)");
+});
+
+test("an open gap above a block of added lines stays open while those lines are rewritten", () => {
+  const file = ["a", "b", "c", "d", "first try", "e"];
+  const closed = withGaps(diffRows(["@@ -4,1 +4,2 @@", " d", "+first try"]), file);
+  const open = new Set([closed[0].gap.key]);
+
+  const rows = withGaps(diffRows(["@@ -4,1 +4,2 @@", " d", "+second try"]), ["a", "b", "c", "d", "second try", "e"], open);
+
+  assert.deepEqual(rows.slice(0, 4).map(r => r.text), ["@@ -4,1 +4,2 @@", "a", "b", "c"]);
+});
+
+test("the end of a 140,000-line file opens in full", () => {
+  const file = Array.from({ length: 140000 }, (_, i) => `row ${i + 1}`);
+  const diff = diffRows(["@@ -1,1 +1,1 @@", "-old", "+row 1"]);
+
+  const rows = withGaps(diff, file, new Set(["end"]));
+
+  assert.equal(rows.length, 4 + 139999, "the hunk's three rows, the end row, and every line after line 1");
+  assert.equal(rows.at(-1).number, 140000);
 });

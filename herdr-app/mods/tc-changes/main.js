@@ -47,9 +47,17 @@
 //   panel it closes that tab. While a mod pane has focus, following focus keeps
 //   the folder of the terminal focused before it.
 // - Diff rows are as tall as a terminal row, following terminal_line_height,
-//   instead of 1.8 times the font size. The line-number gutter is as wide as the
+//   instead of 1.8 times the font size. Each line-number column is as wide as the
 //   file's longest number, not at least four digits, so short files don't push
-//   their numbers right.
+//   their numbers right. In one column a line shows its old and new numbers in two
+//   columns, as GitHub's unified diff does, so a removed line's old number doesn't
+//   repeat a nearby new one; side by side, each side shows its own.
+// - Hunk headers start their text where the code starts, so the numbers read as a
+//   margin. Clicking one shows the unchanged lines between it and the hunk above,
+//   read from the working tree file every compare option diffs against, right
+//   under the header so a second click there hides them; a row after the last hunk
+//   does the same for the file's end. Open gaps stay open across a reload while
+//   their hunk is still there, and reset when another file opens.
 // - Plan view: a Changes | Plan switch in the header shows the shown session's
 //   plan file as Markdown, reloaded when its folder changes, with a count of its
 //   checklist items done. The plan is the one the session names with a
@@ -71,7 +79,7 @@
 //   so both fit the 32-34px bars; a pressed control takes the selected color, a press
 //   response that moves nothing; the strips under the header keep their separator lines.
 //   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
-//   comment bar and a 7px gap.
+//   comment bar and a 7px gap; two number columns sit 10px apart.
 // - debug-delay=<ms> (a command, below) is a test tool: it holds each file list, diff and
 //   plan read that long so the loading state can be shot; debug-delay=0 ends it. Send
 //   it while the panel shows: a hidden one drops it.
@@ -79,7 +87,8 @@
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
 //   toggle-whitespace, toggle-whole-file, toggle-split, open-tab, show-changes,
-//   show-plan, toggle-plan, open-files.
+//   show-plan, toggle-plan, open-files, toggle-gap=<n> (the nth row that shows or
+//   hides lines, counting the end row; the click's keyboard path).
 //   The split and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state).
@@ -89,7 +98,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, withGaps, capLine } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
@@ -242,7 +251,7 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
-    this.filter = ""; this.revealed = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
     this.width = 0; this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
@@ -297,6 +306,7 @@ export default class Changes extends View {
         else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
         else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
         else if (command === "open-files") this.openInFiles();
+        else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
         else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
         cx.notify();
       }
@@ -414,9 +424,28 @@ export default class Changes extends View {
     this.diffScroll.scroll_to_item(this.split ? this.cellAt[index] ?? index : index, strategy);
   }
 
+  // Shows or hides the unchanged lines a hunk header (or the row after the last hunk) stands
+  // for. They go after that row, so it stays under the pointer for the click that hides them.
+  toggleGap(gap) {
+    if (!gap) return;
+    if (this.openGaps.has(gap.key)) this.openGaps.delete(gap.key);
+    else this.openGaps.add(gap.key);
+    // Row indices move, so a selection goes, but the view stays where it is, and find keeps
+    // its current match by line rather than by its place in the list.
+    this.sel = null; this.changeAt = undefined;
+    const current = this.matches?.[this.findAt], at = current && { key: mark(this.rows[current.row]), from: current.from };
+    this.buildRows(false);
+    if (at) {
+      const kept = this.matches.findIndex(m => mark(this.rows[m.row]) === at.key && m.from === at.from);
+      if (kept >= 0) this.findAt = kept;
+    }
+  }
+
   pressRow(event, cx) {
     const index = this.rowUnder(event);
     if (index < 0 || !this.open) return;
+    const hunk = this.split ? this.cells[index].hunk : index;
+    if (this.rows[hunk]?.gap) { this.toggleGap(this.rows[hunk].gap); cx.notify(); return; }
     // Side by side, a selection stays on the side it started on.
     const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
     const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
@@ -484,7 +513,14 @@ export default class Changes extends View {
 
   jumpToMark() {
     if (!this.jump) return;
-    const index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
+    let index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
+    // A comment on a shown line whose gap is closed: open that gap first.
+    const line = this.jump.startsWith(" ") ? Number(this.jump.slice(1)) : NaN;
+    const gap = index < 0 ? this.rows.find(row => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count)?.gap : null;
+    if (gap) {
+      this.toggleGap(gap);
+      index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
+    }
     if (index >= 0) this.scrollToRow(index, "center");
     this.jump = null;
   }
@@ -833,7 +869,7 @@ export default class Changes extends View {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
       this.setLines([]); this.error = null; this.note = null; this.closed = false; this.limited = false;
-      this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.jump = null;
+      this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.openGaps = new Set(); this.jump = null;
       this.loading = false;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
@@ -954,7 +990,7 @@ export default class Changes extends View {
       if (this.current(context) && this.open === path) { this.hidden = reason; this.truncated = false; this.setLines([]); }
       return;
     }
-    let lines;
+    let lines, fileLines = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
@@ -973,23 +1009,40 @@ export default class Changes extends View {
       if (r.code !== 0) throw new Error(r.stderr);
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text diff available"] : all.slice(first);
+      // The lines between hunks are unchanged, so the working tree file, which every compare
+      // option diffs against, has them. A deleted file has no new side, a conflict's diff
+      // isn't two-sided, a cut-off diff's end isn't the file's, and the whole file has no gaps.
+      if (first >= 0 && file.status !== "D" && file.status !== "U" && !options.wholeFile && lines.length <= LIMITS.maxRows) {
+        const text = await readTextFile(under(root, path), { on }).catch(() => null);
+        if (text !== null && !text.includes("\0")) fileLines = text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/);
+      }
     }
     if (this.current(context) && this.open === path && this.options === options) {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
       const anchor = this.topLine();
-      this.setLines(lines.slice(0, LIMITS.maxRows).map(line => line.length > 4000 ? line.slice(0, 4000) + "… (line truncated)" : line), syntaxFor(path));
+      this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
       this.keepTopLine(anchor);
       this.jumpToMark();
     }
   }
 
-  setLines(lines, family = null) {
+  // `fileLines` is the new side's text by line, which the gaps between hunks show; null means no gaps.
+  setLines(lines, family = null, fileLines = null) {
     // A selection points at row numbers, so it only survives a reload that changed nothing.
-    const text = lines.join("\n");
+    // The file's length counts, since it sets how many lines the end row shows.
+    const text = lines.join("\n") + (fileLines ? `\0${fileLines.length}` : "");
     const changed = text !== this.linesText;
+    this.diffLines = diffRows(lines); this.fileLines = fileLines; this.family = family;
+    this.buildRows(changed);
+    if (lines.length) this.newFile = false;
+    this.linesText = text;
+  }
+
+  // The rows drawn: the diff's, plus the lines of each open gap between hunks.
+  buildRows(changed) {
     if (changed) { this.sel = null; this.changeAt = undefined; }
-    this.rows = diffRows(lines);
+    this.rows = withGaps(this.diffLines, this.fileLines, this.openGaps);
     ({ cells: this.cells, at: this.cellAt } = splitRows(this.rows));
     this.changes = changeStarts(this.rows);
     if (this.query) {
@@ -997,9 +1050,8 @@ export default class Changes extends View {
       // A newly opened file starts at its top; scroll_to_item(0) from pick() hasn't run yet.
       if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined));
     }
-    if (lines.length) this.newFile = false;
-    this.linesText = text;
-    // Tokens once per load; the frame only draws the visible rows' pieces.
+    const family = this.family;
+    // Tokens once per build; the frame only draws the visible rows' pieces.
     if (family && this.rows.length <= TOKEN_ROWS) {
       let inBlock = false;
       for (const row of this.rows) {
@@ -1008,7 +1060,9 @@ export default class Changes extends View {
         row.tokens = result.tokens; inBlock = result.inBlock;
       }
     }
-    this.longest = Math.max(0, ...this.rows.map(row => displayColumns(row.text)));
+    // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
+    this.longest = 0;
+    for (const row of this.rows) this.longest = Math.max(this.longest, displayColumns(row.text));
     // As wide as this file's longest line number, so short files don't push the numbers
     // right (Herdr's own sizes for four digits whatever the file).
     this.gutterChars = lineNumberDigits(this.rows);
@@ -1055,7 +1109,7 @@ export default class Changes extends View {
 
   pick(path, cx, keepOpen = false) {
     this.open = this.open === path && !keepOpen ? null : path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
-    this.closed = !this.open; this.newFile = true;
+    this.closed = !this.open; this.newFile = true; this.openGaps = new Set();
     this.diffScroll.scroll_to_item(0);
     const context = this.context;
     if (this.open) cx.spawn(async (cx) => {
@@ -1101,36 +1155,46 @@ export default class Changes extends View {
     return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b));
   }
 
-  hunkRow(text, t, height) {
-    return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
+  // Where a line's code starts: after the 3px comment bar, a 7px gap, and each number
+  // column with the 10px that follows it.
+  codeInset(columns, size) { return 10 + columns * (this.gutter(size) + 10); }
+
+  // A hunk header, or the row after the last hunk. Its text starts where the code does, so
+  // the numbers read as a margin; one that hides lines shows or hides them when clicked.
+  hunkRow(row, t, height, inset) {
+    return div().w_full().pl(inset).pr(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim)
+      .when(Boolean(row.gap), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
+      .child(row.text);
   }
 
-  // One diff line: comment bar, line number (`number`, so the before side can show the old one) and code.
-  lineCell(row, index, t, size, marked, selected, number) {
-    const { kind } = row, commented = number !== undefined && marked.has(mark(row));
+  // One diff line: comment bar, its line numbers (one column side by side, where the before
+  // side shows the old one; old and new in one column) and code.
+  lineCell(row, index, t, size, marked, selected, numbers) {
+    const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
     return h_flex().h(rowHeight(size)).flex_none().gap(7).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
       .when(selected, (e) => e.bg(t.selected))
-      .when(number !== undefined, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
+      .when(numbered, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
-      .child(div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number)))
+      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
       .child(this.rowText(row, index, t));
   }
 
   diffRow(row, index, t, size, marked) {
-    if (row.kind === "@") return this.hunkRow(row.text, t, rowHeight(size));
-    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), row.number).w_full();
+    if (row.kind === "@") return this.hunkRow(row, t, rowHeight(size), this.codeInset(2, size));
+    const numbers = [row.kind === "+" ? undefined : oldNumber(row), row.kind === "-" ? undefined : row.number];
+    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers).w_full();
   }
 
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
   splitRow(cell, k, t, size, marked) {
     const height = rowHeight(size);
-    if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk].text, t, height);
+    if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, height, this.codeInset(1, size));
     if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().text_color(t.dim).child(this.rows[cell.note].text);
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
       const row = this.rows[index];
-      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), side === "before" ? oldNumber(row) : row.number).flex_1().min_w(0);
+      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number]).flex_1().min_w(0);
     };
     return h_flex().w_full().h(height).flex_none()
       .child(half(cell.left, "before"))
@@ -1392,7 +1456,7 @@ export default class Changes extends View {
       .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
       .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
-          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.gutter(size) + 30))).h_full()
+          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.codeInset(this.split ? 1 : 2, size) + 20))).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))

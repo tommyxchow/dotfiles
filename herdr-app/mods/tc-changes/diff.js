@@ -42,6 +42,65 @@ export function diffRows(lines) {
   return rows;
 }
 
+// The lines a hunk header covers on each side, as { first, last }. A side with a
+// count of 0 covers nothing, and git gives the line before it as its start.
+export function hunkRange(header) {
+  const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(header);
+  if (!match) return null;
+  const side = (start, count = "1") => {
+    const first = +count === 0 ? +start + 1 : +start;
+    return { first, last: first + +count - 1 };
+  };
+  return { old: side(match[1], match[2]), new: side(match[3], match[4]) };
+}
+
+const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+// Longer diff lines are cut: a megabyte-long line would draw a row millions of pixels wide.
+export const LINE_CHARS = 4000;
+export const capLine = (line) => line.length > LINE_CHARS ? line.slice(0, LINE_CHARS) + "… (line truncated)" : line;
+
+// The diff rows with the unchanged lines git left out between hunks. Each hunk header
+// gets `gap` ({ key, count, open, first }) for the lines between it and the hunk above, and a
+// row after the last hunk does the same for the file's end. An open gap's lines follow
+// the row that opened it, so that row stays where it was clicked. `fileLines` is the
+// new side's text by line, the side context lines are read from; null means no gaps.
+// A gap's key is its hunk's heading and the context lines before its first change, so it
+// holds across a reload that renumbers or adds hunks above; a count tells exact repeats apart.
+export function withGaps(rows, fileLines, open = new Set()) {
+  if (!fileLines || !rows.some(row => row.kind === "@")) return rows;
+  const out = [], seen = new Map();
+  let lastOld = 0, lastNew = 0;
+  const reveal = (key, firstNew, lastShown) => {
+    const count = Math.max(0, lastShown - firstNew + 1);
+    const gap = count ? { key, count, open: open.has(key), first: firstNew } : undefined;
+    const firstOld = lastOld + 1;
+    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => ({ kind: " ", number: firstNew + k, old: firstOld + k, text: untab(capLine(line)) || " ", shown: true })) : [] };
+  };
+  rows.forEach((row, i) => {
+    const range = row.kind === "@" ? hunkRange(row.text) : null;
+    if (!range) { out.push(row); return; }
+    const lead = [];
+    for (let k = i + 1; k < rows.length && rows[k].kind === " " && lead.length < 3; k++) lead.push(rows[k].text);
+    // The first removed line pins the hunk further; an added one is still being rewritten.
+    const change = rows[i + lead.length + 1];
+    const start = [row.text.replace(/^@@[^@]*@@/, ""), ...lead, change?.kind === "-" ? change.text : ""].join("\n");
+    const nth = seen.get(start) ?? 0;
+    seen.set(start, nth + 1);
+    // A file that changed since the diff ran can be shorter than the hunk says: no gap then.
+    const fits = range.new.first - 1 <= fileLines.length;
+    const { gap, shown } = fits ? reveal(`${nth}:${start}`, lastNew + 1, range.new.first - 1) : { shown: [] };
+    out.push({ ...row, gap });
+    // One at a time: a big gap holds more lines than one call takes arguments.
+    for (const line of shown) out.push(line);
+    lastOld = range.old.last; lastNew = range.new.last;
+  });
+  const { gap, shown } = reveal("end", lastNew + 1, fileLines.length);
+  if (gap) out.push({ kind: "@", text: gap.open ? (gap.count === 1 ? "Hide the line below" : `Hide the ${thousands(gap.count)} lines below`) : gap.count === 1 ? "Show 1 more line" : `Show ${thousands(gap.count)} more lines`, gap });
+  for (const line of shown) out.push(line);
+  return out;
+}
+
 // A row's identity across reloads: a removed line has its old number, others their new one.
 export const mark = (row) => `${row.kind}${row.number}`;
 
