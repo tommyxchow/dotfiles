@@ -37,7 +37,13 @@ export const div = () => element("div");
 export const svg = (path) => element("svg", path);
 export const image = (path) => element("image", path);
 
-// Chainable stand-ins for the painting helpers the fades use.
+// Stand-ins for the painting helpers the fades use. A path is only chained; a
+// gradient records its angle and stops, so a test can read a fade's colors.
 const chain = () => new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
 export const PathBuilder = chain();
-export const Background = chain();
+export const Background = {
+  stop: (color, position) => ({ color, position }),
+  linear_gradient: (angle, ...stops) => ({ angle, stops }),
+};
+// The kit paints through the global window, which "herdr"'s window() shadows in a mod.
+globalThis.window = { ...globalThis.window, paint_path: (_path, background) => element("paint_path", background) };

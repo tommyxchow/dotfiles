@@ -14,6 +14,9 @@ const agent = (address, status, extra = {}) => ({
   address, status, pane: `p-${address}`, tab: `tab-${address}`, space: "s1", space_name: "api",
   tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false, ...extra,
 });
+// Working folds by default in the priority view; these tests read its rows, so they
+// start with it open. The fold's own tests call host.reset directly.
+const reset = (state) => host.reset({ ...state, localStorage: { "working.open": "true", ...state.localStorage } });
 const space = (tabs) => [{ id: "s1", name: "api", tabs: tabs.map((id) => ({ id, name: "1" })) }];
 
 const WORKER = "C:/repos/api-search";
@@ -33,7 +36,7 @@ function hqWithWorker({ badge = { branch: "search-endpoint", pr: "#12 approved �
 }
 
 test("rows are grouped by status, most urgent first, and that order drives agent navigation", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "working"), agent("t2", "blocked")],
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }],
     spaces: space(["tab-t1", "tab-t2"]),
@@ -48,7 +51,7 @@ test("rows are grouped by status, most urgent first, and that order drives agent
 });
 
 test("a paneless worker's row shows its PR badge, branch and uncommitted lines from the badge script, each explained on hover", async () => {
-  host.reset(hqWithWorker({ worker: { status: "idle" } }));
+  reset(hqWithWorker({ worker: { status: "idle" } }));
   const { AgentList } = await loadMod("tc-side/agents.js");
   const { cx, settle } = context();
   const list = new AgentList(cx, true);
@@ -64,12 +67,12 @@ test("a paneless worker's row shows its PR badge, branch and uncommitted lines f
 });
 
 test("a passing default-branch CI badge is left off a worker's row, but a failed one shows", async () => {
-  host.reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✓", added: "", removed: "" } }));
+  reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✓", added: "", removed: "" } }));
   const { AgentList } = await loadMod("tc-side/agents.js");
   const passing = context();
   const quiet = new AgentList(passing.cx, true);
   await passing.settle();
-  host.reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✗", added: "", removed: "" } }));
+  reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✗", added: "", removed: "" } }));
   const failing = context();
   const loud = new AgentList(failing.cx, true);
   await failing.settle();
@@ -79,7 +82,7 @@ test("a passing default-branch CI badge is left off a worker's row, but a failed
 });
 
 test("every row keeps its height whether or not its second line has anything to say yet", async () => {
-  host.reset({
+  reset({
     ...hqWithWorker(),
     agents: [agent("t1", "working"), agent("t3", "idle")],
     terminals: [
@@ -104,7 +107,7 @@ test("every row keeps its height whether or not its second line has anything to 
 });
 
 test("the second line says what a working agent reports, else where it runs, else its model and effort", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "working"), agent("t2", "idle"), agent("t3", "idle", { tab: "tab-t3" })],
     terminals: [
       { address: "t1", state: "live", report: { msg: "Running the tests" }, labels: { model: "Fable 5.2", effort: "medium" } },
@@ -128,7 +131,7 @@ test("the second line says what a working agent reports, else where it runs, els
 
 test("a status sentence likely cut short gets the whole sentence as its tooltip", async () => {
   const long = "Reading every file under src/components to find where the sign-in page loads the session";
-  host.reset({
+  reset({
     agents: [agent("t1", "working"), agent("t2", "working")],
     terminals: [{ address: "t1", state: "live", report: { msg: long } }, { address: "t2", state: "live", report: { msg: "Testing" } }],
     spaces: space(["tab-t1", "tab-t2"]),
@@ -144,7 +147,7 @@ test("a status sentence likely cut short gets the whole sentence as its tooltip"
 });
 
 test("the context shows as a fill bar and percent in a fixed-width slot, with the token counts on hover", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "idle"), agent("t2", "idle")],
     terminals: [{ address: "t1", state: "live", labels: { ctx: "9% 90K/1M" } }, { address: "t2", state: "live", labels: { ctxhigh: "100% 400K/400K" } }],
     spaces: space(["tab-t1", "tab-t2"]),
@@ -165,7 +168,7 @@ test("the context shows as a fill bar and percent in a fixed-width slot, with th
 
 test("the age and the pin share one fixed-width slot, so hovering a row doesn't move its name", async () => {
   const now = Date.now();
-  host.reset({
+  reset({
     agents: [agent("t1", "working")],
     terminals: [{ address: "t1", state: "live" }],
     spaces: space(["tab-t1"]),
@@ -185,7 +188,7 @@ test("the age and the pin share one fixed-width slot, so hovering a row doesn't 
 });
 
 test("an idle agent draws no mark, in a slot as wide as a done agent's dot", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "idle"), agent("t2", "done")],
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }],
     spaces: space(["tab-t1", "tab-t2"]),
@@ -201,7 +204,7 @@ test("an idle agent draws no mark, in a slot as wide as a done agent's dot", asy
 });
 
 test("a row leads with the agent's own name, then its own title, before the program", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "idle", { title: "✳ Fix the nav flicker" }), agent("t2", "idle"), agent("t3", "idle", { title: "C:\\Users\\me" })],
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", name: "reviewer" }, { address: "t3", state: "live" }],
     spaces: [{ id: "s1", name: "api", tabs: [{ id: "tab-t1", name: "1" }, { id: "tab-t2", name: "2" }, { id: "tab-t3", name: "3" }] }],
@@ -218,7 +221,7 @@ test("a row leads with the agent's own name, then its own title, before the prog
 });
 
 test("a sub-agent with a pane keeps its own row instead of repeating under its parent, and helpers sort needs you first", async () => {
-  host.reset({
+  reset({
     agents: [agent("t1", "working"), agent("t4", "working")],
     terminals: [
       { address: "t1", state: "live" },
@@ -241,10 +244,10 @@ test("a status section counts the helper rows it shows, and a folded parent's he
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working" }],
     spaces: space(["tab-t1"]),
   };
-  host.reset(state);
+  reset(state);
   const { AgentList } = await loadMod("tc-side/agents.js");
   const open = new AgentList(context().cx, false).rows(theme(), false);
-  host.reset({ ...state, localStorage: { "helpers.folded": JSON.stringify({ t1: true }) } });
+  reset({ ...state, localStorage: { "helpers.folded": JSON.stringify({ t1: true }) } });
   const folded = new AgentList(context().cx, false).rows(theme(), false);
 
   assert.equal(text(open[0]), "Working2");
@@ -259,10 +262,10 @@ test("helpers start folded under the layout's Helpers option, except one that ne
     spaces: space(["tab-t1"]),
     layoutOptions: { helpers: "folded" },
   });
-  host.reset(state("working"));
+  reset(state("working"));
   const { AgentList } = await loadMod("tc-side/agents.js");
   const quiet = new AgentList(context().cx, false).rows(theme(), false).map((r) => r.elementId);
-  host.reset(state("blocked"));
+  reset(state("blocked"));
   const stuck = new AgentList(context().cx, false).rows(theme(), false).map((r) => r.elementId);
 
   assert.deepEqual(quiet, ["agent-section-status-working", "agent-t1"]);
@@ -271,7 +274,7 @@ test("helpers start folded under the layout's Helpers option, except one that ne
 
 test("a new copy of the list draws a worker's badge from what the badge script said last time, then asks again at once", async () => {
   const asked = [];
-  host.reset({
+  reset({
     ...hqWithWorker(),
     exec: async (command, args) => { asked.push(args[1]); return { code: 1, stdout: "", stderr: "offline" }; },
     localStorage: { "agents.git": JSON.stringify({ [WORKER]: { branch: "search-endpoint", pr: "#12 approved ✓", added: "", removed: "" } }) },
@@ -288,7 +291,7 @@ test("a new copy of the list draws a worker's badge from what the badge script s
 
 test("the Agents heading counts helpers too, so it agrees with the section under it", async () => {
   // hq with one helper: the section reads "Working 2", so the heading must too.
-  host.reset({
+  reset({
     props: { part: "agents" },
     agents: [agent("t1", "working")],
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working", name: "herdr-redesign" }],
@@ -303,7 +306,7 @@ test("the Agents heading counts helpers too, so it agrees with the section under
 });
 
 test("with a parent's helpers folded, the Agents heading leaves them out as the section does", async () => {
-  host.reset({
+  reset({
     props: { part: "agents" },
     agents: [agent("t1", "working")],
     terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working", name: "herdr-redesign" }],
@@ -316,4 +319,66 @@ test("with a parent's helpers folded, the Agents heading leaves them out as the 
   const title = side.agentsTitle(theme());
 
   assert.equal(text(title), "Agents1");
+});
+
+test("in the priority view Working folds by default into its header and one line naming its agents", async () => {
+  host.reset({
+    agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "blocked")],
+    terminals: [{ address: "t1", state: "live", name: "nav-flicker" }, { address: "t2", state: "live", name: "search" }, { address: "t3", state: "live" }],
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.deepEqual(rows.map((r) => r.elementId), ["agent-section-status-blocked", "agent-t3", "agent-section-status-working", "agent-section-working-names"]);
+  assert.match(text(rows[3]), /^(nav-flicker, search|search, nav-flicker)$/);
+  // The names start where a row's name does: its padding, icon, and gap.
+  assert.equal(style(rows[3], "pl"), 30);
+});
+
+test("a click on the folded Working line opens it, and the choice is kept for the next copy of the list", async () => {
+  host.reset({
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live", name: "nav-flicker" }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const { cx } = context();
+  const list = new AgentList(cx, true);
+
+  list.rows(theme(), false)[1].handlers.on_click(null, cx);
+
+  assert.deepEqual(list.rows(theme(), false).map((r) => r.elementId), ["agent-section-status-working", "agent-t1"]);
+  assert.equal(localStorage.getItem("working.open"), "true");
+  assert.deepEqual(new AgentList(cx, false).rows(theme(), false).map((r) => r.elementId), ["agent-section-status-working", "agent-t1"]);
+});
+
+test("grouped by space, a space with working agents doesn't fold into a names line", async () => {
+  host.reset({
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live", name: "nav-flicker" }],
+    spaces: space(["tab-t1"]),
+    shared: { "agents.sort": "grouped" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.deepEqual(rows.map((r) => r.elementId), ["agent-section-space-s1", "agent-t1"]);
+});
+
+test("an OpenCode row's title drops OpenCode's OC prefix, which its icon already says", async () => {
+  const opencode = { name: "OpenCode", key: "opencode", agent: true };
+  reset({
+    agents: [agent("t1", "working", { program: opencode, title: "OC | Fix the nav flicker" }), agent("t2", "working", { title: "OC | Not OpenCode" })],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }],
+    spaces: space(["tab-t1", "tab-t2"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.match(text(rows.find((r) => r.elementId === "agent-t1")), /^Fix the nav flicker/);
+  assert.match(text(rows.find((r) => r.elementId === "agent-t2")), /^OC \| Not OpenCode/);
 });

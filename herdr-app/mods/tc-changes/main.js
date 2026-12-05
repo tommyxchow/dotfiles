@@ -3,8 +3,10 @@
 // Modified by tc from Herdr's shipped `changes` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
 // - Sessions: a strip under the header, "Follow focus" first and then every live
-//   agent whose folder is a git checkout, labelled by its name or else its folder,
-//   with Herdr's agent status mark, so an hq worker's worktree is one click away.
+//   agent whose folder is a git checkout, labelled by its name, else its tc.agent
+//   label, else its title (an OpenCode one without its "OC | "), else its folder,
+//   as tc-side's agents list names a row, with Herdr's agent status mark, so an hq
+//   worker's worktree is one click away.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
 //   tree, plus untracked files, so a worker's committed slices show too; the header
@@ -92,14 +94,18 @@
 //   The split and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state).
+// - Scroll-edge fades: the file list's and the Plan view's clipped edges fade into the
+//   background, as tc-side's lists do (fade.js, a copy of its helper). The diff stays
+//   unfaded so code at its edges stays readable.
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, Scrollbar, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, withGaps, capLine } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
+import { fadeEdges, fades } from "./fade.js";
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -157,6 +163,23 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 
 const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
 const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+// A session chip's name, as tc-side's agents list names a row: the terminal's name,
+// else its tc.agent label, else its title when that names the work, and its checkout's
+// folder last. clean() and ownTitle() are copies of tc-side/agents.js's.
+const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+
+// The terminal's title when it names the work, like Claude Code's own session title;
+// null when it only repeats the program, its terminal's address, a path, or user@host.
+function ownTitle(raw, program, address) {
+  let live = clean(raw);
+  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
+  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
+  const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
+  return telling ? live : null;
+}
+
+const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
 const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
 const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
 // Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
@@ -252,6 +275,7 @@ export default class Changes extends View {
     this.files = []; this.rows = []; this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
     this.width = 0; this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
@@ -284,7 +308,7 @@ export default class Changes extends View {
     this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
     this.filterInput.on("blur", (_e, cx) => { this.filtering = false; cx.notify(); });
     this.refresh(cx);
-    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); this.pollPlan(cx); });
+    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); this.pollPlan(cx); if (this.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -371,7 +395,7 @@ export default class Changes extends View {
       if (!isAgent(t) || !t.cwd) continue;
       const on = machineOf(t.address), root = this.roots.get(rootKey(on, t.cwd))?.root;
       if (!root) continue;
-      list.push({ address: t.address, on, root, name: t.name || basename(root), status: t.status || "idle" });
+      list.push({ address: t.address, on, root, name: sessionName(t, root), status: t.status || "idle" });
     }
     const uses = {};
     for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
@@ -1355,9 +1379,19 @@ export default class Changes extends View {
     return v_flex().flex_1().min_h(0)
       .child(this.planBar(plan, t))
       .child(div().flex_1().min_h(0).relative()
-        .child(v_flex().id("plan-body").size_full().overflow_y_scroll()
+        .child(v_flex().id("plan-body").size_full().overflow_y_scroll().track_scroll(this.planScroll)
+          // Redraw only when an edge's fade comes or goes, not on every wheel step.
+          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.planScroll) !== this.planFades) cx.notify(); })
           .child(div().w_full().max_w(760).px(14).pt(12).pb(20).text_size(13).child(TextView.markdown("plan-text", plan.text).selectable(true))))
+        .children(fades(t, this.planFades = fadeEdges(this.planScroll)))
         .child(Scrollbar.vertical("plan-body").absolute().inset_0()));
+  }
+
+  // Whether a fade on the file list or the Plan view should come or go since the last draw,
+  // like after rows load or the panel's height changes.
+  fadesMoved() {
+    if (!window()?.visible) return false;
+    return this.view === "plan" ? fadeEdges(this.planScroll) !== this.planFades : fadeEdges(this.fileScroll) !== this.fileFades;
   }
 
   render(cx) {
@@ -1445,8 +1479,12 @@ export default class Changes extends View {
       .child(div().h(layout.listHeight).flex_none().relative().border_b(1).border_color(t.border)
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
-          .child(div().absolute().inset_0().child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
+          .child(div().absolute().inset_0()
+            // Redraw only when an edge's fade comes or goes, not on every wheel step.
+            .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.fileScroll) !== this.fileFades) cx.notify(); })
+            .child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
             .on_item_click((path, cx) => this.pick(path, cx))))
+          .children(fades(t, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter ? "No files match" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))

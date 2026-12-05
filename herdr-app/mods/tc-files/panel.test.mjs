@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, style, kids, find, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, style, kids, find, text, theme } from "../../test/fake-host.mjs";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -39,4 +39,25 @@ test("a new copy of the panel shows the session chips it saw last time on its fi
   });
 
   assert.ok(find(root, "session-t1"), "the api session's chip is drawn before git answers");
+});
+
+test("a session chip falls back to its tc.agent label, then its title, before its folder's name", async () => {
+  const roots = ["api", "web", "docs", "site"].map((repo) => [JSON.stringify([null, `C:/repos/${repo}`]), `C:/repos/${repo}`]);
+  const root = await render({ bare: true }, {
+    terminals: [
+      { address: "t1", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/api", labels: { "tc.agent": "hq" }, title: "✳ Watch the workers", status: "working" },
+      { address: "t2", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/web", title: "✳ Fix the nav flicker", status: "idle" },
+      { address: "t3", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/docs", title: "claude", status: "idle" },
+      { address: "t4", state: "live", report: {}, program: { key: "opencode", name: "OpenCode" }, cwd: "C:/repos/api", title: "OC | Fix the export", status: "working" },
+      // Claude Code's title before it names the session is only the program's name.
+      { address: "t5", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/site", title: "✳ Claude Code", status: "idle" },
+    ],
+    localStorage: { roots: JSON.stringify(roots) },
+  });
+
+  assert.match(text(find(root, "session-t1")), /^[^A-Za-z]*hq$/);
+  assert.match(text(find(root, "session-t2")), /Fix the nav flicker/);
+  assert.match(text(find(root, "session-t3")), /docs/);
+  assert.match(text(find(root, "session-t4")), /^[^O]*Fix the export$/);
+  assert.match(text(find(root, "session-t5")), /^[^A-Za-z]*site$/);
 });

@@ -24,6 +24,11 @@
 //   sorted needs you, working, idle, and a status section counts the sub-agent rows
 //   it shows.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71).
+// - In the priority view, Working folds like Idle, by default, into its header (the
+//   working mark and a chevron) plus one line naming its agents, lined up with the
+//   row names, so busy agents cost two lines instead of a row each. Its choice is
+//   kept in storage as working.open.
+// - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - Tooltips in plain words for the context, the age, the badge, the line counts,
 //   and a status sentence likely cut short.
 // - Workers' git answers are kept in storage, so a new copy of the list draws the
@@ -80,7 +85,8 @@ const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\
 // The terminal's title when it names the work, like Claude Code's own session title;
 // null when it only repeats the program, its terminal's address, a path, or user@host.
 function ownTitle(raw, program, address) {
-  const live = clean(raw);
+  let live = clean(raw);
+  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
   // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
   const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
   const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
@@ -244,6 +250,7 @@ export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
     this.idleOpen = localStorage.getItem("idle.open") === "true";
+    this.workingOpen = localStorage.getItem("working.open") === "true";
     this.folded = new Set();
     this.pendingPins = new Map();
     this.writingPins = new Set();
@@ -573,7 +580,20 @@ export class AgentList {
     const foldedOf = a => helpersFolded(a.address, helpers.get(a.address), choices);
     return groups.flatMap(({ id, label, members, state }) => {
       const idle = state === "idle";
-      const open = idle ? this.idleOpen : !this.folded.has(id);
+      // state is set only in the priority view, where Working folds like Idle.
+      const working = state === "working";
+      const open = idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id);
+      const toggle = (_e, cx) => {
+        if (idle) {
+          this.idleOpen = !open;
+          if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
+        } else if (working) {
+          this.workingOpen = !open;
+          if (this.persist) localStorage.setItem("working.open", String(this.workingOpen));
+        } else if (open) this.folded.add(id);
+        else this.folded.delete(id);
+        cx.notify();
+      };
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       // A status section counts the helper rows it shows too; a folded parent's are hidden.
       const count = byPriority
@@ -583,17 +603,18 @@ export class AgentList {
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(count))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
-        .on_click((_e, cx) => {
-          if (idle) {
-            this.idleOpen = !open;
-            if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
-          } else if (open) this.folded.add(id);
-          else this.folded.delete(id);
-          cx.notify();
-        })
+        .on_click(toggle)
         .child(div().flex_1())
-        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
-        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+        .when(!open && (working || (!byPriority && top && top !== "idle")), el => el.child(mark(t, working ? "working" : top, true)))
+        .when(!open || idle || working, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+      if (working && !open) {
+        // 30: a row's padding (8), icon (15) and gap (7), so the names start where theirs do.
+        const names = members.map(({ agent: a }) => titles.get(a.address).detail || a.program?.name || a.tab_name).join(", ");
+        return [header, h_flex().id("agent-section-working-names").h(20).pl(30).pr(8).flex_none().items_center()
+          .text_size(11.5).text_color(t.muted).rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
+          .tooltip("Show the working agents").on_click(toggle)
+          .child(div().min_w(0).truncate().child(names))];
+      }
       return [header, ...(open ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);

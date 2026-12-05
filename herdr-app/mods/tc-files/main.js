@@ -4,9 +4,10 @@
 // Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
 // - Sessions: the same strip as tc-changes under the header, "Follow focus" first
-//   and then every live agent whose folder is a git checkout, so a worker's
-//   worktree is one click away. (Mods can't import a sibling mod's files, so the
-//   strip is a copy of tc-changes' code.)
+//   and then every live agent whose folder is a git checkout, labelled by its name,
+//   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
+//   else its folder, so a worker's worktree is one click away. (Mods can't import
+//   a sibling mod's files, so the strip is a copy of tc-changes' code.)
 // - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button
 //   hides them (kept in localStorage).
@@ -99,6 +100,23 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 
 const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
 const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+// A session chip's name, as tc-side's agents list names a row: the terminal's name,
+// else its tc.agent label, else its title when that names the work, and its checkout's
+// folder last. clean() and ownTitle() are copies of tc-side/agents.js's.
+const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+
+// The terminal's title when it names the work, like Claude Code's own session title;
+// null when it only repeats the program, its terminal's address, a path, or user@host.
+function ownTitle(raw, program, address) {
+  let live = clean(raw);
+  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
+  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
+  const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
+  return telling ? live : null;
+}
+
+const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
 const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
 const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
 // Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
@@ -289,7 +307,7 @@ export default class Files extends View {
       if (!isAgent(t) || !t.cwd) continue;
       const on = machineOf(t.address), root = this.roots.get(rootKey(on, t.cwd))?.root;
       if (!root) continue;
-      list.push({ address: t.address, name: t.name || basename(root), status: t.status || "idle" });
+      list.push({ address: t.address, name: sessionName(t, root), status: t.status || "idle" });
     }
     const uses = {};
     for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;

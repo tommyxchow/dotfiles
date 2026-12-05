@@ -6,8 +6,9 @@
 // have none); the agents list gets the sidebar's width and the view's cx, for its
 // second line and its workers' git; the Agents heading counts the rows the status
 // sections under it count, shown helpers included, so the two numbers agree (Herdr's
-// counts top-level agents only, while our sections count helper rows). The lists'
-// own changes are listed in spaces.js and agents.js.
+// counts top-level agents only, while our sections count helper rows); both lists end
+// 6px above the divider below them, so a short list's last row doesn't sit on it. The
+// lists' own changes are listed in spaces.js and agents.js.
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -17,6 +18,10 @@ import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./tc.js";
+
+// Room under each list, the same as the Agents heading's top margin. It sits outside
+// the scroll area, since padding inside made the block's height jitter.
+const LIST_END = 6;
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -126,7 +131,7 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().size_full().min_h(0).text_size(13)
+    return v_flex().size_full().min_h(0).pb(LIST_END).text_size(13)
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
@@ -155,8 +160,8 @@ export default class SheetSide extends View {
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
-    return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
+    return v_flex().size_full().min_h(0).pb(LIST_END).text_size(13)
+      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(LIST_END).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))

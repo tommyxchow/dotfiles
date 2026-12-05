@@ -94,3 +94,59 @@ test("the panel offers no way to commit, even on an unpinned checkout of its own
   const commitButtons = findAll(root, (node) => text(node) === "Commit");
   assert.equal(commitButtons.length, 0, "no control is labelled Commit");
 });
+
+test("a session chip falls back to its tc.agent label, then its title, before its folder's name", async () => {
+  const roots = ["api", "web", "docs", "site"].map((repo) => [JSON.stringify([null, `C:/repos/${repo}`]), `C:/repos/${repo}`]);
+  const root = await render({ bare: true }, {
+    terminals: [
+      { address: "t1", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/api", labels: { "tc.agent": "hq" }, title: "✳ Watch the workers", status: "working" },
+      { address: "t2", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/web", title: "✳ Fix the nav flicker", status: "idle" },
+      { address: "t3", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/docs", title: "claude", status: "idle" },
+      { address: "t4", state: "live", report: {}, program: { key: "opencode", name: "OpenCode" }, cwd: "C:/repos/api", title: "OC | Fix the export", status: "working" },
+      // Claude Code's title before it names the session is only the program's name.
+      { address: "t5", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/site", title: "✳ Claude Code", status: "idle" },
+    ],
+    localStorage: { roots: JSON.stringify(roots) },
+  });
+
+  assert.match(text(find(root, "session-t1")), /^[^A-Za-z]*hq$/);
+  assert.match(text(find(root, "session-t2")), /Fix the nav flicker/);
+  assert.match(text(find(root, "session-t3")), /docs/);
+  assert.match(text(find(root, "session-t4")), /^[^O]*Fix the export$/);
+  assert.match(text(find(root, "session-t5")), /^[^A-Za-z]*site$/);
+});
+
+// The fades a render drew, as { angle, color }: angle 180 fades the top edge, 0 the bottom.
+const fadesIn = (root) => findAll(root, (node) => node.kind === "paint_path").map((node) => ({ angle: node.arg.angle, color: node.arg.stops[0].color }));
+
+test("a file list with more above and below fades both edges into the panel's background", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.files = Array.from({ length: 40 }, (_, i) => ({ path: `file-${i}.txt`, status: "M", add: 1, del: 0 }));
+  Object.assign(panel.fileScroll, { y: 120, viewport: 300, content: 1400 });
+
+  assert.equal(panel.fadesMoved(), true, "the timer sees fades the last frame didn't draw");
+  const root = panel.render(cx);
+
+  assert.deepEqual(fadesIn(root), [{ angle: 180, color: theme().background }, { angle: 0, color: theme().background }]);
+  assert.equal(panel.fadesMoved(), false, "and stops redrawing once they're drawn");
+  Object.assign(panel.fileScroll, { y: 1100 });
+  assert.equal(panel.fadesMoved(), true, "scrolled to the end, the bottom fade has to go");
+});
+
+test("the Plan view fades its bottom edge while more of the plan sits below", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.view = "plan";
+  panel.plan = { on: true, path: "C:/Users/me/.claude/plans/fix-nav.md", text: "# Fix the nav\n\n- [ ] Step 1", loading: false, error: null };
+  Object.assign(panel.planScroll, { y: 0, viewport: 300, content: 2000 });
+  Object.assign(panel.fileScroll, { y: 0, viewport: 300, content: 300 });
+
+  assert.equal(panel.fadesMoved(), true, "the timer reads the Plan view's handle while the plan shows");
+  assert.deepEqual(fadesIn(panel.planView(theme())), [{ angle: 0, color: theme().background }]);
+  assert.equal(panel.fadesMoved(), false);
+});
