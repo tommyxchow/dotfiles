@@ -10,7 +10,7 @@ In OpenCode, compact yourself at the moment Context in `SKILL.md` names with `op
 
 OpenCode runs none of Claude Code's hooks or scheduled tasks, so do their work by hand:
 
-- **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
+- **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended or paused, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
 - **Before you end any turn** with live agent children, check that your background `hc wait --children` is still running, which `wait-guard.sh` checks for a Claude Code HQ.
 - **Reminders** have no scheduler here, so keep them only on the board's Reminders list and check that list at each status report.
 

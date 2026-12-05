@@ -10,6 +10,9 @@ failed=0
 export HOME="$tmp/home" HC_TERMINAL_ID=t1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+# git/.gitconfig turns core.fsmonitor on, which would leave a daemon running
+# for every scratch repo this test makes.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
 stub="$tmp/stub"
 state="$HOME/.local/state/hq"
 mkdir -p "$stub/bin" "$state/closes"
@@ -68,10 +71,11 @@ worker() {
   terminals=$(jq -c --arg a "$1" --arg n "$2" --arg c "$3" --arg g "$4" --arg s "$5" \
     '. + [{address: $a, name: $n, cwd: $c, agent: $g, status: $s, turn: 3, parent: "t1"}]' <<<"$terminals")
 }
-# server <address> <parent> <cwd>: a terminal running no agent.
+# server <address> <parent> <cwd>: a terminal running no agent. hc names its
+# program, like pnpm, as its agent and gives it no status.
 server() {
   terminals=$(jq -c --arg a "$1" --arg p "$2" --arg c "$3" \
-    '. + [{address: $a, name: null, cwd: $c, agent: null, status: null, turn: 0, parent: $p}]' <<<"$terminals")
+    '. + [{address: $a, name: null, cwd: $c, agent: "pnpm", status: null, turn: 0, parent: $p}]' <<<"$terminals")
 }
 # close <name> <text>: a close hq has read; unread_close: one it hasn't.
 mkdir -p "$state/closes/seen"
@@ -153,6 +157,49 @@ close queued "First pass done."
 worktree queued-jobs; worker t40 queued-jobs "$tmp/wt/queued-jobs" opencode idle
 close queued-jobs "Done."
 
+# An OpenCode worker that another worker's board line mentions next to the
+# word queued, which is that worker's news, not its own.
+worktree mentioned; worker t54 mentioned "$tmp/wt/mentioned" opencode idle
+close mentioned "Done."
+
+# Pause: done two hours or more with its PR open, waiting on someone else.
+# paused meets every condition; each pause-* worker fails exactly one.
+# old_close <name> <text>: a read close saved long ago.
+old_close() { close "$1" "$2"; touch -t 202001010000 "$state/closes/seen/$1.md"; }
+# open_pr <worker> <number>: its close links an open PR.
+open_pr() {
+  echo "https://github.com/me/app/pull/$2 OPEN $2" >>"$stub/prs"
+  printf 'Draft is up at https://github.com/me/app/pull/%s.\n' "$2"
+}
+
+worktree paused;        worker t41 paused        "$tmp/wt/paused"        claude-code done
+old_close paused "$(open_pr paused 41)"
+worktree pause-fresh;   worker t42 pause-fresh   "$tmp/wt/pause-fresh"   claude-code done
+close pause-fresh "$(open_pr pause-fresh 42)"
+worktree pause-worker;  worker t43 pause-worker  "$tmp/wt/pause-worker"  claude-code done
+old_close pause-worker "$(open_pr pause-worker 43)"
+worktree pause-nobody;  worker t44 pause-nobody  "$tmp/wt/pause-nobody"  claude-code done
+old_close pause-nobody "$(open_pr pause-nobody 44)"
+worktree pause-hq;      worker t45 pause-hq      "$tmp/wt/pause-hq"      claude-code done
+old_close pause-hq "$(open_pr pause-hq 45)"
+worktree pause-unread;  worker t46 pause-unread  "$tmp/wt/pause-unread"  claude-code done
+unread_close pause-unread "$(open_pr pause-unread 46)"
+touch -t 202001010000 "$state/closes/pause-unread.md"
+worktree pause-asks;    worker t47 pause-asks    "$tmp/wt/pause-asks"    claude-code done
+old_close pause-asks "$(open_pr pause-asks 47) Should I ask Alex for a review?"
+worktree pause-named;   worker t48 pause-named   "$tmp/wt/pause-named"   claude-code done
+old_close pause-named "$(open_pr pause-named 48)"
+worktree pause-ticket;  worker t49 pause-ticket  "$tmp/wt/pause-ticket"  claude-code done
+old_close pause-ticket "$(open_pr pause-ticket 49)"
+worktree pause-pr;      worker t50 pause-pr      "$tmp/wt/pause-pr"      claude-code done
+old_close pause-pr "$(open_pr pause-pr 50)"
+worktree pause-dirty;   worker t51 pause-dirty   "$tmp/wt/pause-dirty"   claude-code done
+old_close pause-dirty "$(open_pr pause-dirty 51)"
+touch "$tmp/wt/pause-dirty/draft.txt"
+worktree pause-local;   worker t52 pause-local   "$tmp/wt/pause-local"   claude-code done
+old_close pause-local "$(open_pr pause-local 52)"
+git -C "$tmp/wt/pause-local" commit -q --allow-empty -m "never pushed"
+
 # A worker and the session it handed off to, both finished.
 worktree pair;      worker t36 pair-a    "$tmp/wt/pair"      claude-code done
 close pair-a "Handed off to pair-b."
@@ -180,6 +227,8 @@ worker t24 shared-ok  "$tmp/main" claude-code done
 close shared-ok "Committed $pushed and pushed it to main."
 worker t25 shared-bad "$tmp/main" claude-code done
 close shared-bad "Committed $unpushed on main."
+worker t53 pause-shared "$tmp/main" claude-code done
+old_close pause-shared "Committed $pushed. $(open_pr pause-shared 53)"
 
 # The clean worker's dev server, and a server hq left in its worktree.
 server t30 t10 "$tmp/wt/clean"
@@ -194,6 +243,9 @@ cat >"$state/board.md" <<'EOF'
 ## Needs you
 
 - **4.** waiting: plan approval.
+- **6.** pause-named: merge its PR?
+- **7.** Is ABC-49 still wanted?
+- **8.** Close #50 or keep it?
 
 ## Workers
 
@@ -201,6 +253,21 @@ cat >"$state/board.md" <<'EOF'
 - waiting (t19): app, plan. Waiting on me.
 - queued (t39): app, sweep, follow-up queued for its next run.
 - queued-jobs (t40): app, job list. Waiting on worker.
+- other-job (t60): app, picks up where mentioned left off, follow-up queued.
+- mentioned (t54): app, research. Waiting on worker.
+- paused (t41): app, export fix (ABC-41) · Alex
+- pause-fresh (t42): app, export fix · Alex
+- pause-worker (t43): app, export fix · worker
+- pause-nobody (t44): app, export fix · nobody
+- pause-hq (t45): app, export fix · HQ
+- pause-unread (t46): app, export fix · Alex
+- pause-asks (t47): app, export fix · Alex
+- pause-named (t48): app, export fix · Alex
+- pause-ticket (t49): app, export fix (ABC-49) · Alex
+- pause-pr (t50): app, export fix · CI
+- pause-dirty (t51): app, export fix · Alex
+- pause-local (t52): app, export fix · Alex
+- pause-shared (t53): app, export fix · Alex
 EOF
 
 out=$(bash "$script")
@@ -239,6 +306,20 @@ expect end   pair-a     "a finished handoff doesn't block its finished successor
 expect end   pair-b     "nor the other way round"
 expect end   shared-ok  "a shared checkout is judged by the commits its close names"
 expect check shared-bad "a commit the close names that no remote has is unpushed"
+expect end   mentioned  "another worker's board line that mentions it isn't its own"
+expect pause paused     "done two hours with its PR open, waiting on someone else, can pause"
+expect keep  pause-fresh  "a close saved under two hours ago keeps it"
+expect keep  pause-worker "waiting on the worker keeps it"
+expect keep  pause-nobody "waiting on nobody keeps it"
+expect keep  pause-hq     "waiting on HQ keeps it"
+expect keep  pause-unread "an unread close keeps it"
+expect keep  pause-asks   "a close that asks keeps it"
+expect keep  pause-named  "Needs you naming it keeps it"
+expect keep  pause-ticket "Needs you naming its line's ticket keeps it"
+expect keep  pause-pr     "Needs you naming its PR keeps it"
+expect keep  pause-dirty  "uncommitted work in its worktree keeps it"
+expect keep  pause-local  "an unpushed commit keeps it"
+expect keep  pause-shared "uncommitted work in a shared checkout keeps it"
 
 if printf '%s\n' "$out" | grep -q '^      ended'; then
   echo "FAIL  without --apply nothing is ended"
@@ -251,13 +332,16 @@ echo t20 >"$stub/moved"
 out=$(bash "$script" --apply)
 log=$(cat "$stub/log")
 
-for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40; do
+for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t11 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39; do
+for t in t11 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
+  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
 printf '%s\n' "$out" | grep -q "not ended: junk" || { echo "FAIL  --apply says why it skipped a worker that moved"; failed=1; }
+printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends.*closes-archive/paused-.*\.md$" ||
+  { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }
 ls "$state/closes-archive" 2>/dev/null | grep -q '^clean-.*\.md$' || { echo "FAIL  --apply archives the close"; failed=1; }
 [ -f "$state/closes/seen/clean.md" ] && { echo "FAIL  --apply moves the close out of closes/seen/"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }

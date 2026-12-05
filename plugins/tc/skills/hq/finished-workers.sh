@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # For hq: lists its done or idle workers, one line each, with a hint on whether
 # the worker can end. On its own it only reads. With --apply it then ends each
-# worker marked end whose status and turn haven't moved since the listing: it
-# stops the worker's child terminals and any server left in its worktree, ends
-# it with hc kill and hc rm, and moves its close to closes-archive/. It never
-# deletes a worktree or branch, edits the board, or fetches. It must stay
-# portable to Git Bash on Windows and bash 3.2 on macOS.
+# worker marked end or pause whose status and turn haven't moved since the
+# listing: it stops the worker's child terminals and any server left in its
+# worktree, ends it with hc kill and hc rm, and moves its close to
+# closes-archive/. It never deletes a worktree or branch, edits the board, or
+# fetches. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   end    finished, hq has read its close (it sits in closes/seen/), no PR of
 #          its is open, the board's Needs you doesn't name it, its close asks
@@ -14,6 +14,12 @@
 #   keep   its close is unread, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
 #          or its board line says its goal is on or a message is queued
+#   pause  would be end but for an open PR: done two hours or more by its
+#          close's age, its board line's last " · <who>" waits on someone
+#          other than the worker, nobody, or HQ, Needs you names neither it
+#          nor its line's ticket or PR, and nothing is uncommitted, even in a
+#          shared checkout. --apply ends it like end, and hq restarts it from
+#          its archived close when the wait ends.
 #   check  anything this script can't judge, like a worker that hasn't
 #          finished a turn, background work still running, no close, a
 #          failed lookup, or unpushed work
@@ -48,7 +54,8 @@ board="$state/board.md"
 pr_fields='.[] | "\(.state) \(.number) \(.url)"'
 
 # A worker is a child of this terminal that runs an agent, which leaves out the
-# dev servers a worker or hq started.
+# dev servers a worker or hq started. hc gives a server its program's name as
+# its agent, like pnpm, and no status, so status is what tells them apart.
 terminals=$(hc ls --json) || exit 1
 workers=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
   .terminals[]
@@ -73,6 +80,16 @@ lines_naming() {
       if (before !~ /[A-Za-z0-9_-]/ && after !~ /[A-Za-z0-9_-]/) { print; next }
       start = at + 1
     }
+  }'
+}
+
+# The Workers bullet that $1 opens, like "- nav-flicker: ..." or
+# "- nav-flicker (t4): ...", so another worker's line that mentions it
+# doesn't count as its own.
+own_line() {
+  awk -v name="$1" 'index($0, "- " name) == 1 {
+    after = substr($0, length(name) + 3, 1)
+    if (after !~ /[A-Za-z0-9_-]/) { print; exit }
   }'
 }
 
@@ -108,6 +125,51 @@ background_jobs() {
 # message waits for its next run, as whole words so a task or worker named
 # queued-jobs doesn't count.
 board_says_waiting() { printf '%s' "${line#*:}" | grep -qiwE 'goal on|queued'; }
+
+# Sets $who to whom the worker's board line says it waits on, from its last
+# " · <who>", and succeeds when that is someone other than the worker, nobody,
+# or hq, like me, CI, or a reviewer.
+waits_on_someone_else() {
+  case "$line" in *" · "*) ;; *) return 1 ;; esac
+  who=$(printf '%s' "${line##* · }" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:].]*$//')
+  case "$(printf '%s' "$who" | tr 'A-Z' 'a-z')" in
+    "" | nobody | none | worker | "the worker" | hq | "$name") return 1 ;;
+  esac
+}
+
+# Whether Needs you names the worker, or a ticket or PR that its board line or
+# its open PRs name, like ABC-123, #41, or a PR link.
+needs_you_names_its_work() {
+  local ref
+  [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$name")" ] && return 0
+  for ref in $({
+    printf '%s\n' "${line#*:}"
+    printf '%s\n' "$prs" | awk '$1 == "OPEN" { print "#" $2; print $3 }'
+  } | grep -oE '[A-Z][A-Z0-9]+-[0-9]+|#[0-9]+|https://[^[:space:])]+/pull/[0-9]+' | sort -u); do
+    [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$ref")" ] && return 0
+  done
+  return 1
+}
+
+# Whether the checkout at $1 has uncommitted changes. --no-optional-locks keeps
+# status from taking the index lock, which could fail a commit another session
+# is making. Finder's .DS_Store isn't work.
+has_uncommitted() {
+  [ -n "$(git --no-optional-locks -C "$1" status --porcelain 2>/dev/null |
+    grep -vE '^\?\? (.*/)?\.DS_Store$' | head -n 1)" ]
+}
+
+# Whether a finished worker that only an open PR keeps can end for now, as the
+# pause hint above says. The loop has already kept one whose close is unread.
+can_pause() {
+  [ -n "$(find "$close" -mmin +119 2>/dev/null)" ] || return 1
+  waits_on_someone_else || return 1
+  needs_you_names_its_work && return 1
+  close_asks "$close" && return 1
+  [ "${servers:-0}" != 0 ] && close_leaves_running "$close" && return 1
+  [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed" ] || return 1
+  ! has_uncommitted "$cwd"
+}
 
 # The numbers of this worker's PRs in one state, like "#41, #44".
 numbers() { printf '%s\n' "$prs" | awk -v state="$1" '$1 == state { printf "%s#%s", sep, $2; sep = ", " }'; }
@@ -150,10 +212,7 @@ unpushed_in() {
     return
   fi
   if is_own_worktree "$path"; then
-    # --no-optional-locks keeps status from taking the index lock, which could
-    # fail a commit another session is making. Finder's .DS_Store isn't work.
-    if [ -n "$(git --no-optional-locks -C "$path" status --porcelain 2>/dev/null |
-      grep -vE '^\?\? (.*/)?\.DS_Store$' | head -n 1)" ]; then
+    if has_uncommitted "$path"; then
       unpushed="uncommitted changes in $path"
     elif [ "$(git -C "$path" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)" -gt 0 ]; then
       unpushed="commits in $path that no remote has"
@@ -173,7 +232,7 @@ unpushed_in() {
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local now extra t ended=""
+  local now extra t archive ended=""
   now=$(hc get "$address" --json | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
@@ -189,7 +248,7 @@ end_worker() {
     .terminals[]
     | (.cwd | gsub("\\\\"; "/")) as $at
     | select(.parent == $w
-        or ($own == "1" and .agent == null and (.parent == $me or .parent == $w)
+        or ($own == "1" and .status == null and (.parent == $me or .parent == $w)
             and ($at == $cwd or ($at | startswith($cwd + "/")))))
     | .address' | tr -d '\r')
   for t in $extra; do
@@ -201,9 +260,13 @@ end_worker() {
     echo "      not ended: hc rm $address failed, so $name may still be running"
     return
   fi
-  mkdir -p "$state/closes-archive" &&
-    mv -f "$close" "$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
-  echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
+  archive="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
+  mkdir -p "$state/closes-archive" && mv -f "$close" "$archive"
+  if [ "$hint" = pause ]; then
+    echo "      paused $name ($address)${ended:+, and its terminals$ended}; keep its board line, and when the wait on $who ends, start it fresh from its close at $archive"
+  else
+    echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
+  fi
 }
 
 # The list comes in on its own descriptor so no command in the loop can read it.
@@ -215,7 +278,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   prs=""
   named=""
   lookup_failed=""
-  line=$(printf '%s\n' "$worker_lines" | grep '^- ' | lines_naming "$name")
+  line=$(printf '%s\n' "$worker_lines" | own_line "$name")
 
   finished=""
   busy=""
@@ -257,13 +320,13 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     # handed off to, may be using a server --apply would stop with it.
     sharers=0
     [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg cwd "$cwd" '
-      [.terminals[] | select(.agent != null and .address != $w and .status != "done" and .status != "idle")
+      [.terminals[] | select(.status != null and .address != $w and .status != "done" and .status != "idle")
         | (.cwd | gsub("\\\\"; "/")) as $at | select($at == $cwd or ($at | startswith($cwd + "/")))]
       | length' | tr -d '\r')
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
     servers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
-      [.terminals[] | select(.agent == null)
+      [.terminals[] | select(.status == null)
         | (.cwd | gsub("\\\\"; "/")) as $at
         | select(.parent == $w or ($own == "1" and .parent == $me
             and ($at == $cwd or ($at | startswith($cwd + "/")))))]
@@ -291,6 +354,8 @@ EOF
     hint=check why="no close file, so its result can't be judged"
   elif [ -n "$unread" ]; then
     hint=keep why="its close is unread: read it, then move it to closes/seen/"
+  elif [ -n "$open" ] && can_pause; then
+    hint=pause why="done two hours or more and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
   elif [ -n "$open" ]; then
     hint=keep why="PR $open is still open"
   elif [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$name")" ]; then
@@ -310,7 +375,7 @@ EOF
   fi
 
   printf '%-5s %s (%s): %s\n' "$hint" "$name" "$address" "$why"
-  [ -n "$apply" ] && [ "$hint" = end ] && end_worker
+  [ -n "$apply" ] && { [ "$hint" = end ] || [ "$hint" = pause ]; } && end_worker
 done 3<<EOF
 $workers
 EOF

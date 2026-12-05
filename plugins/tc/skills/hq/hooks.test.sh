@@ -92,11 +92,13 @@ me hq
 (unset HC_TERMINAL_ID; jq -n '{stop_hook_active: false}' | bash "$hq/wait-guard.sh" >"$tmp/out" 2>&1)
 [ -s "$tmp/out" ] && { echo "FAIL  wait guard outside the desktop app is quiet"; failed=1; }
 
-# start <source> <session id>: runs the startup hook, checks its exit code.
+# start <source> <session id> [notice]: runs the startup hook, checks its exit
+# code. settings.json runs it once with notice, for the Read line, and once
+# without, for everything else.
 start() {
-  out=$(jq -n --arg s "$1" --arg id "$2" '{source: $s, session_id: $id}' | bash "$hq/session-start.sh" 2>&1)
+  out=$(jq -n --arg s "$1" --arg id "$2" '{source: $s, session_id: $id}' | bash "$hq/session-start.sh" $3 2>&1)
   local code=$?
-  [ "$code" = 0 ] || { echo "FAIL  session start ($1): exited $code"; failed=1; }
+  [ "$code" = 0 ] || { echo "FAIL  session start ($1 $3): exited $code"; failed=1; }
 }
 has() { printf '%s\n' "$out" | grep -qE "$1" || { echo "FAIL  session start, $2: wanted /$1/, got: ${out:-nothing}"; failed=1; }; }
 lacks() { printf '%s\n' "$out" | grep -qE "$1" && { echo "FAIL  session start, $2: didn't want /$1/, got: $out"; failed=1; }; }
@@ -107,13 +109,16 @@ children '"working"'
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 : >"$board"
 
-start compact s1
+start compact s1 notice
 has "^This is HQ after a compact\. Use the Read tool on .*/hq/SKILL\.md now" "after a compaction it says to Read the core"
-lacks "rename|finished-workers|board is|background hc wait" "a healthy HQ gets only the Read line"
-start resume s1
+lacks "rename|finished-workers|board is|background hc wait|recorded" "the notice run prints only the Read line"
+start resume s1 notice
 has "^This is HQ after a resume\." "after a resume too"
-start startup s1
+start startup s1 notice
 has "^This terminal is HQ\. The hq skill's core is .*/hq/SKILL\.md\.$" "on startup it gives the core's path"
+
+start startup s1
+[ -z "$out" ] || { echo "FAIL  session start, a healthy HQ's plain run is quiet, got: $out"; failed=1; }
 
 start compact s2
 has "session name is hq-old, not hq.*/rename hq" "a wrong session name asks for /rename hq"
@@ -121,6 +126,28 @@ start compact s3
 lacks "rename" "a session claude agents doesn't list gets no rename line"
 
 printf 'end   nav-flicker (t4): done\n      ended nav-flicker (t4); its close is in closes-archive/\n' >"$stub/finished"
+session_file="$HOME/.local/state/hq/session-id"
+start resume s9
+has "this session \(s9\) isn't the one HQ recorded \(s1\)" "a resume of another conversation is warned about"
+lacks "finished-workers.sh --apply ran" "and ends no workers"
+start clear s7
+lacks "recorded" "/clear records the new session"
+start resume s7
+has "^finished-workers.sh --apply ran" "so resuming it later counts as HQ"
+rm -f "$session_file"
+start resume s8
+has "^finished-workers.sh --apply ran" "with nothing recorded, the first session counts as HQ"
+[ "$(cat "$session_file")" = s8 ] || { echo "FAIL  session start, first use records the session, got: $(cat "$session_file")"; failed=1; }
+start startup s1
+# A new HQ is labeled by /hq after its startup run, so it first gets here on a
+# compaction or resume, in a terminal the record doesn't name.
+HC_TERMINAL_ID=t5 start compact s5
+has "^finished-workers.sh --apply ran" "a new HQ terminal's first compaction counts as HQ"
+[ "$(cat "$session_file")" = s5 ] || { echo "FAIL  session start, a new HQ terminal records its session, got: $(cat "$session_file")"; failed=1; }
+HC_TERMINAL_ID=t5 start resume s6
+has "this session \(s6\) isn't the one HQ recorded \(s5\)" "then another conversation resumed in that terminal is warned about"
+start startup s1
+
 start compact s1
 has "^finished-workers.sh --apply ran" "it reports what --apply did"
 has "ended nav-flicker \(t4\)" "with the ended worker"

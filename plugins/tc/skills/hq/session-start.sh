@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Claude Code SessionStart hook for hq. In HQ's terminal (tc.agent=hq) it
-# prints, into HQ's context: the line to Read the skill's core, a warning when
-# the session name isn't hq, what `finished-workers.sh --apply` ended, and
-# warnings about HQ's background waits and the board's length. Quiet in every
-# other session, and it always exits 0. settings.json runs it; portable to Git
-# Bash and bash 3.2 on macOS.
+# Claude Code SessionStart hook for hq, run twice by settings.json. In HQ's
+# terminal (tc.agent=hq), `session-start.sh notice` prints only the line to
+# Read the skill's core, from its own fast entry, so a slow --apply in the
+# other run can't time out and drop it. The plain run prints a warning when
+# the session name isn't hq or the session isn't the one HQ recorded, what
+# `finished-workers.sh --apply` ended, and warnings about HQ's background
+# waits and the board's length. Quiet in every other session, and it always
+# exits 0. Portable to Git Bash and bash 3.2 on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
 input=$(cat)
 
@@ -14,19 +16,23 @@ me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || exit 0
 
 source=$(printf '%s' "$input" | jq -r '.source // empty' 2>/dev/null | tr -d '\r')
 session=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null | tr -d '\r')
-core="$here/SKILL.md"
-# The Read tool on Windows takes C:/..., not Git Bash's /c/... form.
-command -v cygpath >/dev/null 2>&1 && core=$(cygpath -m "$core")
+state="$HOME/.local/state/hq"
 
-# Invoking a skill that is already loaded only adds an "already loaded" note,
-# and a compaction keeps just the first 5K tokens of it, so after either one
-# HQ has to Read the file itself.
-case "$source" in
-  compact | resume)
-    echo "This is HQ after a $source. Use the Read tool on $core now, before you act on a worker, then Read the references it names for the moment you are in." ;;
-  *)
-    echo "This terminal is HQ. The hq skill's core is $core." ;;
-esac
+if [ "$1" = notice ]; then
+  core="$here/SKILL.md"
+  # The Read tool on Windows takes C:/..., not Git Bash's /c/... form.
+  command -v cygpath >/dev/null 2>&1 && core=$(cygpath -m "$core")
+  # Invoking a skill that is already loaded only adds an "already loaded"
+  # note, and a compaction keeps just the first 5K tokens of it, so after
+  # either one HQ has to Read the file itself.
+  case "$source" in
+    compact | resume)
+      echo "This is HQ after a $source. Use the Read tool on $core now, before you act on a worker, then Read the references it names for the moment you are in." ;;
+    *)
+      echo "This terminal is HQ. The hq skill's core is $core." ;;
+  esac
+  exit 0
+fi
 
 # Workers' cross-session messages go to the session named hq.
 if [ -n "$session" ]; then
@@ -37,11 +43,41 @@ if [ -n "$session" ]; then
   fi
 fi
 
-ended=$(bash "$here/finished-workers.sh" --apply 2>&1)
-case "$ended" in
-  "" | "No done or idle workers.") ;;
-  *) printf 'finished-workers.sh --apply ran. Update the board for each worker it ended, read and relay each close it calls unread, and handle the rest as finishing.md says:\n%s\n' "$ended" ;;
-esac
+# HQ's own conversation is recorded with its terminal when it starts fresh,
+# after /clear, on first use, or in a terminal other than the recorded one.
+# A new HQ gets its label from /hq after its startup run, so its first run
+# here is a compaction or resume in a new terminal. A resume in the recorded
+# terminal keeps the id it resumed, so a terminal labeled hq that resumed some
+# other conversation ends no workers.
+recorded="" recorded_terminal=""
+[ -f "$state/session-id" ] && recorded=$(tr -d '\r\n' <"$state/session-id")
+[ -f "$state/session-terminal" ] && recorded_terminal=$(tr -d '\r\n' <"$state/session-terminal")
+record() {
+  mkdir -p "$state" && printf '%s\n' "$session" >"$state/session-id" &&
+    printf '%s\n' "$HC_TERMINAL_ID" >"$state/session-terminal"
+}
+stranger=""
+if [ -n "$session" ]; then
+  case "$source" in
+    startup | clear | fork) record ;;
+    *)
+      if [ -z "$recorded" ] || [ "$recorded_terminal" != "$HC_TERMINAL_ID" ]; then
+        record
+      elif [ "$recorded" != "$session" ]; then
+        stranger=1
+      fi ;;
+  esac
+fi
+
+if [ -n "$stranger" ]; then
+  echo "This terminal is labeled hq, but this session ($session) isn't the one HQ recorded ($recorded), so it may have resumed another conversation, and finished-workers.sh --apply didn't run. If this conversation is HQ's, record it with: printf '%s\n' $session >\"$state/session-id\""
+else
+  ended=$(bash "$here/finished-workers.sh" --apply 2>&1)
+  case "$ended" in
+    "" | "No done or idle workers.") ;;
+    *) printf 'finished-workers.sh --apply ran. Update the board for each worker it ended or paused, read and relay each close it calls unread, and handle the rest as finishing.md says:\n%s\n' "$ended" ;;
+  esac
+fi
 
 live=$(hc ls --json 2>/dev/null |
   jq --arg me "$HC_TERMINAL_ID" '[.terminals[] | select(.parent == $me and .status != null)] | length' 2>/dev/null |
@@ -55,7 +91,7 @@ elif [ "$waits" = 0 ] && [ "${live:-0}" -gt 0 ] 2>/dev/null; then
   echo "No background hc wait --children is running for HQ, so $live agent(s) could finish unnoticed. Start one with the Bash tool's run_in_background: hc wait --children any --timeout 7200"
 fi
 
-board="$HOME/.local/state/hq/board.md"
+board="$state/board.md"
 if [ -f "$board" ]; then
   lines=$(wc -l <"$board" | tr -d ' \r')
   if [ "$lines" -gt 100 ]; then

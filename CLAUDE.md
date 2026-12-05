@@ -305,11 +305,13 @@ never patches, and nothing that names work gets committed here.
   `bash .claude/hooks/pnpm-guard.test.sh`. The
   `SessionStart` entry prints one line saying the session is in the Herdr
   desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
-  fires (see the rejected list below). Its second entry,
-  `plugins/tc/skills/hq/session-start.sh`, acts only in the terminal labeled
-  `hq`: it tells HQ to Read its core after a compaction or resume, runs
-  `finished-workers.sh --apply` to end finished workers, and warns about HQ's
-  waits and board. The `Stop` entry saves each named desktop agent's last
+  fires (see the rejected list below). Its next two entries run
+  `plugins/tc/skills/hq/session-start.sh`, which acts only in the terminal
+  labeled `hq`. The fast one, with `notice`, tells HQ to Read its core after
+  a compaction or resume, so a slow `--apply` can't time it out. The other
+  runs `finished-workers.sh --apply` to end finished workers, unless the
+  session isn't the one HQ recorded in its state folder, and warns about
+  HQ's waits and board. The `Stop` entry saves each named desktop agent's last
   message for `hq` through `save-close.sh`, and `wait-guard.sh` tells HQ, and
   only HQ, to start its `hc wait --children` when none is running. Both hq
   hooks always exit 0. Their tests are `finished-workers.test.sh` and
