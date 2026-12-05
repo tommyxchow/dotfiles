@@ -17,7 +17,7 @@ import { AgentList, groupedBySpace, shownAgentCount } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
-import { fadeEdges, fades } from "./tc.js";
+import { fadeEdges, fades } from "./shared/fade.js";
 
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
@@ -151,7 +151,7 @@ export default class SheetSide extends View {
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
           .children(spaceRows))
-        .children(fades(t, this.fadesDrawn = fadeEdges(this.scroll))));
+        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))));
   }
 
   agentList(t, narrow, width, cx) {
@@ -171,7 +171,7 @@ export default class SheetSide extends View {
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .children(this.agents.rows(t, narrow, cx)))
-        .children(fades(t, this.fadesDrawn = fadeEdges(this.scroll))))
+        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));

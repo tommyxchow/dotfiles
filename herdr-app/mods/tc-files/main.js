@@ -6,8 +6,8 @@
 // - Sessions: the same strip as tc-changes under the header, "Follow focus" first
 //   and then every live agent whose folder is a git checkout, labelled by its name,
 //   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
-//   else its folder, so a worker's worktree is one click away. (Mods can't import
-//   a sibling mod's files, so the strip is a copy of tc-changes' code.)
+//   else its folder, so a worker's worktree is one click away. The strip and its chips
+//   are shared/sessions.js, which the dotfiles installer copies into each panel.
 // - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button
 //   hides them (kept in localStorage).
@@ -57,6 +57,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
+import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, sessionStrip } from "./shared/sessions.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -102,36 +103,6 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
-const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-// A session chip's name, as tc-side's agents list names a row: the terminal's name,
-// else its tc.agent label, else its title when that names the work, and its checkout's
-// folder last. clean() and ownTitle() are copies of tc-side/agents.js's.
-const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
-
-// The terminal's title when it names the work, like Claude Code's own session title;
-// null when it only repeats the program, its terminal's address, a path, or user@host.
-function ownTitle(raw, program, address) {
-  let live = clean(raw);
-  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
-  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
-  const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
-  return telling ? live : null;
-}
-
-const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
-const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
-const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
-// Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
-// start, a layout switch) draws its session chips on the first frame rather than a moment
-// later, when they'd push everything below them down. Saved ones count as stale, so each is
-// checked again on the first tick.
-function savedRoots() {
-  try { return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }])); }
-  catch { return new Map(); }
-}
-const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
@@ -153,8 +124,6 @@ const HIGHLIGHT_LIMIT = 100000;
 const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
-// A folder's root is looked up again after this long, in case the checkout moved.
-const ROOT_TTL = 60000;
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
@@ -214,7 +183,7 @@ export default class Files extends View {
     this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
     this.takeHandoff();
     this.refresh(cx);
-    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");
@@ -282,46 +251,7 @@ export default class Files extends View {
     else this.wantOpen = { ...want, key };
   }
 
-  // Finds each live agent's checkout in the background; render reads the cache.
-  resolveRoots(cx) {
-    if (this.resolving) return;
-    const now = Date.now();
-    const stale = terminals().filter(t => isAgent(t) && t.cwd).filter(t => {
-      const cached = this.roots.get(rootKey(machineOf(t.address), t.cwd));
-      return !cached || now - cached.at > ROOT_TTL;
-    });
-    if (!stale.length) return;
-    this.resolving = true;
-    cx.spawn(async cx => {
-      let changed = false;
-      try {
-        for (const t of stale) {
-          const on = machineOf(t.address), id = rootKey(on, t.cwd);
-          const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: t.cwd, on }).catch(() => null);
-          const root = top?.code === 0 ? top.stdout.trim() : null;
-          if (this.roots.get(id)?.root !== root) changed = true;
-          this.roots.set(id, { root, at: Date.now() });
-        }
-      } finally {
-        this.resolving = false;
-        if (changed) { saveRoots(this.roots); cx.notify(); }
-      }
-    });
-  }
-
-  sessions() {
-    const list = [];
-    for (const t of terminals()) {
-      if (!isAgent(t) || !t.cwd) continue;
-      const on = machineOf(t.address), root = this.roots.get(rootKey(on, t.cwd))?.root;
-      if (!root) continue;
-      list.push({ address: t.address, name: sessionName(t, root), status: t.status || "idle" });
-    }
-    const uses = {};
-    for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
-    for (const s of list) s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
-    return list;
-  }
+  sessions() { return sessionList(this.roots); }
 
   pin(address, cx) {
     this.pinned = address;
@@ -750,24 +680,6 @@ export default class Files extends View {
       .child(div().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
-  // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar; tc-changes' session chips match.
-  chip(id, label, selected, status, t, onClick) {
-    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(200).flex_none().cursor_pointer()
-      .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-      .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
-      // A fixed slot, so a session going from working to idle doesn't move the chips after it.
-      .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
-      .child(div().min_w(0).truncate().child(label));
-  }
-
-  // Herdr's agents list draws status the same way, in compact form.
-  statusMark(status, t) {
-    if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-    if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
-    if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
-  }
-
   // A small square button, like the panel header's controls; the label is text or an svg.
   iconButton(id, label, enabled, t, onClick, tip) {
     return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).text_size(13)
@@ -902,14 +814,12 @@ export default class Files extends View {
       // 6px like the rows under it so its chips and its eye button line up with theirs.
       .child(h_flex().h(32).flex_none().px(6).gap(8).items_center().text_size(12.5)
         .child(h_flex().flex_none().gap(2)
-          .child(this.chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
-          .child(this.chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
+          .child(chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
+          .child(chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
         .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
         .child(searching ? div().size(24).flex_none() : this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
-      .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
-        .child(this.chip("session-follow", "Follow focus", !this.pinned, null, t, (cx) => this.pin(null, cx)))
-        .children(sessions.map(s => this.chip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, t, (cx) => this.pin(s.address, cx)))))
+      .child(sessionStrip(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
       .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
   }
 }

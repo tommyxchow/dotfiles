@@ -116,7 +116,7 @@
 // - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
 //   that are off.
 // - Scroll-edge fades: the file list's and the Plan view's clipped edges fade into the
-//   background, as tc-side's lists do (fade.js, a copy of its helper). The diff stays
+//   background, as tc-side's lists do (shared/fade.js, the same helper). The diff stays
 //   unfaded so code at its edges stays readable.
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
@@ -126,7 +126,8 @@ import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
-import { fadeEdges, fades } from "./fade.js";
+import { fadeEdges, fades } from "./shared/fade.js";
+import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, sessionStrip } from "./shared/sessions.js";
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -189,39 +190,7 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
-const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-// A session chip's name, as tc-side's agents list names a row: the terminal's name,
-// else its tc.agent label, else its title when that names the work, and its checkout's
-// folder last. clean() and ownTitle() are copies of tc-side/agents.js's.
-const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
-
-// The terminal's title when it names the work, like Claude Code's own session title;
-// null when it only repeats the program, its terminal's address, a path, or user@host.
-function ownTitle(raw, program, address) {
-  let live = clean(raw);
-  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
-  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
-  const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
-  return telling ? live : null;
-}
-
-const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
-const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
-const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
-// Each agent folder's checkout, kept in this mod's storage so a new copy of the panel (app
-// start, a layout switch) draws its session chips on the first frame rather than a moment
-// later, when they'd push everything below them down. Saved ones count as stale, so each is
-// checked again on the first tick.
-function savedRoots() {
-  try { return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }])); }
-  catch { return new Map(); }
-}
-const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
-// A folder's root is looked up again after this long, in case the checkout moved.
-const ROOT_TTL = 60000;
 // Syntax coloring needs every row before it (block comments), so very long diffs stay plain.
 const TOKEN_ROWS = 3000;
 // While a file is open the list shrinks to five rows, so the diff gets the height.
@@ -340,7 +309,7 @@ export default class Changes extends View {
     this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
     this.filterInput.on("blur", (_e, cx) => { this.filtering = false; cx.notify(); });
     this.refresh(cx);
-    cx.timer.every(500, cx => { this.resolveRoots(cx); this.refreshIfDue(cx); this.pollPlan(cx); if (this.fadesMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); if (this.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -394,46 +363,7 @@ export default class Changes extends View {
     return JSON.stringify({ cwd, on });
   }
 
-  // Finds each live agent's checkout in the background; render reads the cache.
-  resolveRoots(cx) {
-    if (this.resolving) return;
-    const now = Date.now();
-    const stale = terminals().filter(t => isAgent(t) && t.cwd).filter(t => {
-      const cached = this.roots.get(rootKey(machineOf(t.address), t.cwd));
-      return !cached || now - cached.at > ROOT_TTL;
-    });
-    if (!stale.length) return;
-    this.resolving = true;
-    cx.spawn(async cx => {
-      let changed = false;
-      try {
-        for (const t of stale) {
-          const on = machineOf(t.address), id = rootKey(on, t.cwd);
-          const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: t.cwd, on }).catch(() => null);
-          const root = top?.code === 0 ? top.stdout.trim() : null;
-          if (this.roots.get(id)?.root !== root) changed = true;
-          this.roots.set(id, { root, at: Date.now() });
-        }
-      } finally {
-        this.resolving = false;
-        if (changed) { saveRoots(this.roots); cx.notify(); }
-      }
-    });
-  }
-
-  sessions() {
-    const list = [];
-    for (const t of terminals()) {
-      if (!isAgent(t) || !t.cwd) continue;
-      const on = machineOf(t.address), root = this.roots.get(rootKey(on, t.cwd))?.root;
-      if (!root) continue;
-      list.push({ address: t.address, on, root, name: sessionName(t, root), status: t.status || "idle" });
-    }
-    const uses = {};
-    for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
-    for (const s of list) s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
-    return list;
-  }
+  sessions() { return sessionList(this.roots); }
 
   // Who a send goes to: the agent in the folder the panel shows.
   target() {
@@ -1339,14 +1269,6 @@ export default class Changes extends View {
       .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
   }
 
-  // Herdr's agents list draws status the same way, in compact form.
-  statusMark(status, t) {
-    if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-    if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
-    if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
-  }
-
   // A session chip's comment count. In the folder on screen it goes only on the session a
   // send would reach, since the others in that folder wouldn't get the comments. With no
   // receiver yet, or in another folder, it shows on each session: picking any one makes it
@@ -1354,17 +1276,6 @@ export default class Changes extends View {
   chipCount(s, comments, target) {
     if (target && s.root === this.root && s.on === this.on) return target?.address === s.address ? comments.length : 0;
     return this.pending(s.root, s.on).length;
-  }
-
-  // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar.
-  sessionChip(id, label, selected, status, count, t, onClick) {
-    return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(200).flex_none().cursor_pointer()
-      .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-      .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
-      // A fixed slot, so a session going from working to idle doesn't move the chips after it.
-      .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(this.statusMark(status, t))))
-      .child(div().min_w(0).truncate().child(label))
-      .when(count > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.accent).child(String(count))));
   }
 
   // An icon that stays highlighted while its option is on. Faded, it still works: it only
@@ -1381,7 +1292,7 @@ export default class Changes extends View {
   optionsRow(t, empty) {
     const o = this.options;
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
-      .children(Object.entries(COMPARE_LABELS).map(([value, label]) => this.sessionChip(`compare-${value}`, label, o.compare === value, null, 0, t, (cx) => this.setOption("compare", value, cx))))
+      .children(Object.entries(COMPARE_LABELS).map(([value, label]) => chip(`compare-${value}`, label, o.compare === value, null, t, (cx) => this.setOption("compare", value, cx))))
       .child(div().flex_1())
       .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
       .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx), empty))
@@ -1504,7 +1415,7 @@ export default class Changes extends View {
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.planScroll) !== this.planFades) cx.notify(); })
           .child(div().w_full().max_w(760).px(14).pt(12).pb(20).text_size(13).child(TextView.markdown("plan-text", plan.text).selectable(true))))
-        .children(fades(t, this.planFades = fadeEdges(this.planScroll)))
+        .children(fades(t.background, this.planFades = fadeEdges(this.planScroll)))
         .child(Scrollbar.vertical("plan-body").absolute().inset_0()));
   }
 
@@ -1580,8 +1491,8 @@ export default class Changes extends View {
       // its chips and its right-hand button line up with theirs.
       .child(h_flex().h(32).flex_none().px(6).gap(8).items_center().text_size(12.5)
         .child(h_flex().flex_none().gap(2)
-          .child(this.sessionChip("view-changes", "Changes", !planning, null, 0, t, (cx) => { this.setView("changes"); cx.notify(); }))
-          .child(this.sessionChip("view-plan", "Plan", planning, null, 0, t, (cx) => { this.setView("plan"); cx.notify(); })))
+          .child(chip("view-changes", "Changes", !planning, null, t, (cx) => { this.setView("changes"); cx.notify(); }))
+          .child(chip("view-plan", "Plan", planning, null, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
           .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(countLabel))
           .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
@@ -1593,9 +1504,7 @@ export default class Changes extends View {
         .child(reviewTab
           ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
-      .child(h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
-        .child(this.sessionChip("session-follow", "Follow focus", !this.pinned, null, 0, t, (cx) => this.pin(null, cx)))
-        .children(sessions.map(s => this.sessionChip(`session-${s.address}`, s.label, this.pinned === s.address, s.status, this.chipCount(s, comments, target), t, (cx) => this.pin(s.address, cx)))));
+      .child(sessionStrip(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
     if (planning) return panel.child(this.planView(t));
     return panel
       .when(layout.options, (e) => e.child(this.optionsRow(t, empty)))
@@ -1614,7 +1523,7 @@ export default class Changes extends View {
             .child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
-          .children(fades(t, this.fileFades = fadeEdges(this.fileScroll)))
+          .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))))
       .when(this.limited, el => el.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))

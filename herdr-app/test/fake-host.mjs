@@ -4,7 +4,8 @@
 // mod's code runs against hand-made host functions. Here the mod's imports of
 // "gpui-kit", "gpui-base" and "herdr" resolve to the fakes below, and every
 // element a render builds records its style calls and children, so a test can
-// read sizes, colors and tooltips off the tree.
+// read sizes, colors and tooltips off the tree. A mod's "./shared/..." resolves
+// to herdr-app/shared/, which the installer copies into each mod's folder.
 //
 //   import { host, loadMod, find, style } from "../../test/fake-host.mjs";
 //   host.reset({ agents: [...], terminals: [...] });
@@ -13,10 +14,15 @@
 import { register } from "node:module";
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
+const modsDir = new URL("../mods/", import.meta.url).href;
+const sharedDir = new URL("../shared/", import.meta.url).href;
 const resolver = `
 const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
 export async function resolve(specifier, context, next) {
   if (specifier in map) return { url: map[specifier], shortCircuit: true };
+  if (specifier.startsWith("./shared/") && context.parentURL?.startsWith("${modsDir}")) {
+    return { url: new URL(specifier.slice("./shared/".length), "${sharedDir}").href, shortCircuit: true };
+  }
   return next(specifier, context);
 }`;
 register(`data:text/javascript,${encodeURIComponent(resolver)}`);

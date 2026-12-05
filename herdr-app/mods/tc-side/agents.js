@@ -39,6 +39,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, exec } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { ownTitle } from "./shared/titles.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -78,20 +79,6 @@ const CTX_BAR_PX = 18;
 const CTX_PCT_PX = 30;
 // The workers' git is looked at this often, and whenever one settles.
 const GIT_EVERY_MS = 90_000;
-
-// Keep the same title rules as the shipped Agents list.
-const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
-
-// The terminal's title when it names the work, like Claude Code's own session title;
-// null when it only repeats the program, its terminal's address, a path, or user@host.
-function ownTitle(raw, program, address) {
-  let live = clean(raw);
-  if (program?.key === "opencode") live = live.replace(/^OC \| /, "");
-  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
-  const path = /^[~/]|^[A-Za-z]:\\/.test((raw ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
-  const telling = live && live !== address && live !== program?.name && !path && !live.includes("@") && live.toLowerCase() !== program?.key;
-  return telling ? live : null;
-}
 
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an

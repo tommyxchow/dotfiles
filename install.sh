@@ -159,6 +159,17 @@ link_herdr_badge() {
     link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
   fi
 }
+# Copies one mod file to where the app reads it; $3 names its source in the COPY line.
+copy_herdr_file() {
+  # A link from an earlier run would make cp write through it into the repo.
+  [ -L "$2" ] && rm -f "$2"
+  if cmp -s "$1" "$2"; then
+    printf "  OK    %s\n" "$2"
+  else
+    cp "$1" "$2"
+    printf "  COPY  %s -> %s\n" "$2" "$3"
+  fi
+}
 # True when version $1 sorts before $2. An unknown version is never older.
 version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
@@ -206,15 +217,13 @@ copy_herdr_app_mods() {
     for src in "$DOTFILES/herdr-app/mods/$name"/*; do
       file="$(basename "$src")"
       case "$file" in *.test.*) continue ;; esac
-      target="$HERDR_APP_DIR/mods/$name/$file"
-      # A link from an earlier run would make cp write through it into the repo.
-      [ -L "$target" ] && rm -f "$target"
-      if cmp -s "$src" "$target"; then
-        printf "  OK    %s\n" "$target"
-      else
-        cp "$src" "$target"
-        printf "  COPY  %s -> herdr-app/mods/%s/%s\n" "$target" "$name" "$file"
-      fi
+      copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+    done
+    # The helpers the mods share go into each one's shared/ folder, since the app
+    # refuses a mod's import from outside its own folder.
+    mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
+    for src in "$DOTFILES"/herdr-app/shared/*.js; do
+      copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/shared/$(basename "$src")" "herdr-app/shared/$(basename "$src")"
     done
     link_herdr_badge "$name"
   done

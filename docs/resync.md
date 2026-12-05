@@ -318,8 +318,9 @@ lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. It copies every file in a mod's folder except its Node
-tests; `node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs
-those.
+tests, plus `herdr-app/shared/` into each mod's `shared/` folder, since Herdr
+refuses an import from outside a mod's folder;
+`node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs the tests.
 The installer copies rather than links because the app reloads a mod only
 when a file in its own folder changes, so rerun it after editing a mod.
 
@@ -340,9 +341,12 @@ them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
 `menus.js`, `sidebar.js`), `mods/changes/main.js`, or `mods/files/main.js`.
+The session strip, title rules and scroll-edge fade moved out of those copies
+into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
 Herdr's update: port it into the repo copy, bump the version, and rerun the
-installer. `herdr-app check` on each folder and `herdr-app status` with no
+installer. `herdr-app check` on each installed folder (a repo folder lacks its
+`shared/` copy) and `herdr-app status` with no
 errors confirm they load. Switching to `main` shows Herdr's own lists and
 panels again.
 
