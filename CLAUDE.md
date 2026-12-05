@@ -198,7 +198,10 @@ never patches, and nothing that names work gets committed here.
   `high` effort, the `review` skill preloaded, and no Edit or Write tool. It has no
   body on purpose, since a body would replace Claude Code's own system
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
-  words.
+  words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
+  read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
+  cheapest model at. On Bedrock or Vertex the `haiku` alias is the old model
+  unless the machine pins it, which the installer already warns about.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
   required). Claude Code-only `context` / `agent` / `background` are fine where

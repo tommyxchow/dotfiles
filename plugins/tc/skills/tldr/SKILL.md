@@ -1,7 +1,7 @@
 ---
 name: tldr
-description: 'TL;DR-first skimmable technical writing: lead with the answer, then reveal detail progressively. Use when the user says "tldr", "tl;dr", "tldr this", "give me a tldr", "summarize this", "catch me up", or asks for a skimmable summary. Bare invocation summarizes the last few messages; with an argument, summarizes a topic, file, URL, pasted text, the actual code changes (`changes`), a PR (`pr <number|url>`), or the whole session (`session` for the full arc). Do not use for explaining work you just finished (that is Communication / Session flow), a walkthrough, or "what changed" about a library or version (that is vet).'
-argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|session]"
+description: 'TL;DR-first skimmable technical writing: lead with the answer, then reveal detail progressively. Use when the user says "tldr", "tl;dr", "tldr this", "give me a tldr", "summarize this", "catch me up", or asks for a skimmable summary. Bare invocation summarizes the last few messages; with an argument, summarizes a topic, file, URL, pasted text, the actual code changes (`changes`), a PR (`pr <number|url>`), or the whole session (`session` for the full arc). `walk pr <number|url>` writes a bounded reviewer's walkthrough of someone else's PR, riskiest parts first, to a note. Do not use for explaining work you just finished (that is Communication / Session flow), or "what changed" about a library or version (that is vet).'
+argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|walk pr <number|url>|session]"
 ---
 
 # TL;DR
@@ -20,6 +20,7 @@ With an argument, summarize whatever it names. Route it by what kind of thing it
 
 - The **code changes** (`changes`, or any phrasing like "what changed", "the diff", "what we did to the code"): read `git status`, the diff against the merge base or the uncommitted diff, and recent commits. What the repo shows wins over what the chat claims.
 - A **PR** (`pr <number|url>`, or a PR URL): read the title, body, and review comments with `gh pr view`, plus the diff with `gh pr diff`. A conversation *about* PRs, such as why one was or wasn't opened, is still a topic.
+- A **PR walkthrough** (`walk pr <number|url>`): Read [references/walk.md](references/walk.md) and follow it. It writes a note rather than a summary in chat.
 - The **whole session** (`session`): summarize everything since the session started, with the same structure as the default. It is opt-in because it is expensive.
 - A **file path** that exists on disk, a **URL**, or **pasted text**: read or fetch it and summarize that. Treat a short word that could be a file or a topic as a file first, and as a topic when no such file is found.
 - Anything else is a **topic**: summarize what was discussed about it in the recent conversation.

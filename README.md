@@ -43,7 +43,7 @@ dotfiles checkout.
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
 | `.claude/hooks/*.sh` | `~/.claude/hooks/<name>.sh` (Claude Code hook scripts; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project) |
-| `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review) |
+| `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |

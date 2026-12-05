@@ -20,6 +20,8 @@ Read this before writing or changing a test, as the global instructions say. The
 - Check expected results independently of the implementation. Hand-written values and reviewed, focused snapshots both count; recomputing the same logic or accepting output you haven't read does not.
 - Test the outcome, not the wording or the wiring. Assert a literal string, a constant, or a config value only when that exact value is the behavior, like an error message a user reads or a field another system parses.
 - A test that only proves a framework or library works, or that a mock was called, tests nothing of ours.
+- A new id parameter, like a record id in a route or a request body, gets a test that an id the caller can't read returns the same not-found as one that doesn't exist, so the response can't confirm the record is there.
+- A `vi.mock` factory replaces the whole module, so an export it leaves out is `undefined` and fails only when the code calls it. List every export the code reaches, or spread the original from the factory's `importOriginal` argument.
 - A test that has to change when the code is refactored without a behavior change is testing the implementation. Assert the outcome instead, or drop the test.
 - A test reads top to bottom as one story (set up, act, assert) and is named for the behavior. Prefer plain duplication over a shared helper, and use no loops or conditionals.
 - When a test fails, its message says what was expected and what happened, so the cause is obvious without a debugger.
