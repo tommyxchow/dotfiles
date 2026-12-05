@@ -15,8 +15,10 @@
 //   "Filter files" box past 8; lockfiles, minified, map and snapshot files, and
 //   diffs over 4,000 changed lines start hidden behind "Show diff"; a shown diff
 //   draws up to 20,000 lines and says when it stops.
-// - Reading: a file header with previous/next buttons and "n of N", where the name
-//   shrinks beside them and its folder goes first when the row is tight; syntax colors
+// - Reading: a file header with previous/next buttons and the open file's place as a
+//   short "n/N" between them, beside what changes it and cheap enough that the side
+//   panel's name keeps room; the name shrinks beside them and its folder goes first when
+//   the row is tight; syntax colors
 //   in Files' palette; changed words marked in paired removed/added lines. The
 //   diff rows, tokenizer and the other pure helpers moved to diff.js (tested in
 //   diff.test.mjs), the wide-glyph regex and untab among them, untab returning a
@@ -75,7 +77,7 @@
 // - Holding still: while a newly picked session loads, its sections keep the last
 //   one's sizes; a reload of the open file keeps the line at the top of the view
 //   in place when lines above it changed; session status marks sit in a fixed slot;
-//   the file header's "n of N" and the find count keep the width of their longest
+//   the file header's "n/N" and the find count keep the width of their longest
 //   value, and the header's file count a width set by its length, so nothing beside
 //   them shifts as digits tick.
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
@@ -123,8 +125,8 @@ const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 // The file header's Viewed checkbox: 7px padding each side, the 13px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 13 + 5 + textPx("Viewed", 11.5);
-// The least room the file header gives its folder before dropping it, about six characters:
-// any less shows a cut glyph that reads as part of the name.
+// The least room the file header gives a folder too long to fit whole before dropping it,
+// about six characters: any less shows a cut glyph that reads as part of the name.
 const FOLDER_MIN = 40;
 // The widest the file header draws a name, so a long one leaves its folder some room.
 const NAME_MAX = 220;
@@ -1331,21 +1333,24 @@ export default class Changes extends View {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
     const name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
-    // "n of N" keeps the width of its longest value, so the path beside it doesn't shift as it ticks.
-    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
-    // The path's room: the row less its padding, the two arrows and four icon buttons, the count,
-    // Viewed and the gaps between them. The folder goes before the name would cut, rather than
-    // squeezing down to a stray glyph beside it; the name itself shrinks only once it's alone.
-    const besides = 16 + 6 * 24 + (counted ? textPx(counter, 11.5) : 0) + VIEWED_WIDTH + (counted ? 8 : 7) * 6;
+    // "n/N" keeps the width of its longest value, so the arrow and path beside it don't shift as it ticks.
+    const counter = `${thousands(shown.length)}/${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
+    // The path's room: the row less its padding, the two arrows and four icon buttons, the count
+    // and its 2px gaps, Viewed and the six gaps between the row's parts. The folder goes before the
+    // name would cut, rather than squeezing down to a stray glyph beside it; the name itself shrinks
+    // only once it's alone. A short folder like "src/" shows whenever it fits whole.
+    const besides = 16 + 6 * 24 + (counted ? textPx(counter, 11.5) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
     const nameWidth = Math.min(NAME_MAX, Math.ceil(displayColumns(name) * 12.5 * 0.55));
-    const folder = !this.width || this.width - besides - nameWidth >= FOLDER_MIN ? this.pathPrefix(file) : "";
+    const prefix = this.pathPrefix(file);
+    const folder = !this.width || this.width - besides - nameWidth >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 12.5 * 0.55)) ? prefix : "";
     return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
-      .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
-      .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))
+      .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
+        .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
+        .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_center().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)}/${thousands(shown.length)}`)))
+        .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         .child(div().min_w(0).max_w(NAME_MAX).truncate().font_medium().child(name)))
-      .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_right().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)} of ${thousands(shown.length)}`)))
       .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(13), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevron-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))

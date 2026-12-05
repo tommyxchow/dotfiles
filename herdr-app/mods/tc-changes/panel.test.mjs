@@ -204,7 +204,46 @@ async function panelShowing(path, width) {
   return panel;
 }
 
-test("in the side panel the file name gives way to 'n of N' and drops its folder, instead of drawing over them", async () => {
+test("the open file's place reads n/N between the previous and next file buttons", async () => {
+  const panel = await panelShowing("src/notes.md", 368);
+
+  const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
+
+  assert.equal(text(steps), "‹3/27›");
+});
+
+test("with one file there is no place to show, only the two buttons", async () => {
+  const panel = await panelShowing("src/notes.md", 368);
+  panel.files = [{ path: "src/notes.md", status: "M", add: 1, del: 0 }];
+
+  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-steps")), "‹›");
+});
+
+test("a short folder shows whole beside the name once it fits, even in less room than a long one needs", async () => {
+  const panel = await panelShowing("src/file-19.js", 410);
+
+  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "src/file-19.js");
+});
+
+test("a short folder of wide glyphs is measured as wide, so it drops rather than showing a cut glyph", async () => {
+  const panel = await panelShowing("文档/file-19.js", 400);
+
+  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "file-19.js");
+});
+
+test("the place keeps the width of its longest value, thousands separators and all, so nothing beside it shifts", async () => {
+  const panel = await panelShowing("src/notes.md", 368);
+  panel.files = Array.from({ length: 1200 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+  panel.open = "src/file-2.js";
+
+  const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
+
+  assert.equal(text(place), "3/1,200");
+  // "1,200/1,200" is 11 characters at 11.5px, about 0.55em each: 70px.
+  assert.equal(style(place, "min_w"), 70);
+});
+
+test("in the side panel a name too long for the header drops its folder, instead of drawing over the buttons", async () => {
   const panel = await panelShowing("src/components/pnpm-lock.yaml", 368);
 
   const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
