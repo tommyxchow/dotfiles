@@ -42,6 +42,7 @@
 //   and a status sentence likely cut short.
 // - Workers' git answers are kept in storage, so a new copy of the list draws the
 //   badge on its first frame and looks again at once.
+// - A worker's branch cuts in the middle, keeping the end that differs.
 // The scroll-edge fades are in main.js.
 
 import { div, image, svg } from "gpui-kit";
@@ -422,7 +423,8 @@ export class AgentList {
     const counts = [g.added && div().flex_none().text_color(t.ansi2).child(figures(g.added, 11)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, 11))].filter(Boolean);
     const changed = [g.added && `${g.added.slice(1)} added`, g.removed && `${g.removed.slice(1)} removed`].filter(Boolean).join(", ");
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
-    const git = [g.branch && div().min_w(0).truncate().child(g.branch),
+    // A branch cuts in the middle: they often share a long prefix and differ at the end.
+    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_middle().child(g.branch),
       counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).tooltip(`Not committed yet: ${changed} lines`).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const doing = status === "working" || status === "blocked" ? activity(k) : null;

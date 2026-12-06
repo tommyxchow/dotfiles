@@ -1300,3 +1300,59 @@ test("a file git rm --cached left on disk says so on its status letter, and stil
   assert.equal(find(root, "file-status-gone.txt"), null, "a plain deletion's letter has no tooltip");
   assert.equal(find(root, "open-files").tip, "Open in Files");
 });
+
+test("a file row cuts its folder and name in the middle, so siblings that differ at the end read apart", async () => {
+  const panel = await panelShowing("src/components/very-long-component-name-for-the-check.test.tsx", 368);
+  const row = panel.fileRow(panel.files[2], theme(), { add: 20, del: 0 });
+  const path = findAll(row, (n) => text(n) === "very-long-component-name-for-the-check.test.tsx" && !kids(n).some((k) => typeof k === "object"));
+
+  assert.equal(style(path.at(-1), "text_ellipsis_middle"), true);
+});
+
+test("a renamed file's folder cuts in the middle, keeping the old path's start and the new folder", async () => {
+  const panel = await panelShowing("src/new-place/a.js", 900);
+  panel.files[2] = { ...panel.files[2], status: "R", oldPath: "src/old-place/a.js" };
+  const folder = findAll(panel.fileRow(panel.files[2], theme(), { add: 20, del: 0 }), (n) => text(n) === "src/old-place/a.js → src/new-place/" && style(n, "truncate"))[0];
+
+  assert.equal(style(folder, "text_ellipsis_middle"), true);
+  assert.equal(style(folder, "text_ellipsis_start"), undefined);
+});
+
+// The header's "vs main · 2 commits", at a panel width, on a branch two commits ahead.
+async function branchLabel(width) {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 12, del: 3 }]);
+  Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } });
+  panel.options = { ...panel.options, compare: "branch" };
+  const root = panel.render(cx);
+  return Object.assign(find(root, "branch-base"), { root });
+}
+
+test("a wide header shows the base and its commit count, the ref cut in the middle should it run long", async () => {
+  const label = await branchLabel(392);
+
+  assert.equal(text(label), "vs main · 2 commits");
+  assert.equal(style(kids(label)[0], "text_ellipsis_middle"), true);
+});
+
+test("as the header narrows the totals go first, since the commit count shows nowhere else", async () => {
+  const label = await branchLabel(340);
+
+  assert.equal(text(label), "vs main · 2 commits");
+  assert.equal(find(label.root, "changes-totals"), null);
+  assert.ok(find(await branchLabel(392).then((l) => l.root), "changes-totals"), "with room, the totals come back");
+});
+
+test("a narrow header drops the commit count whole rather than cutting it mid-word", async () => {
+  for (const width of [280, 300]) assert.equal(text(await branchLabel(width)), "vs main", `at ${width}px`);
+});
+
+test("at the side panel's narrowest the file header's name cuts at the start, keeping the end that tells siblings apart", async () => {
+  const name = "2026-12-06-quarterly-planning-notes-for-the-platform-team-v2.md";
+  const narrow = kids(find((await panelShowing(`docs/${name}`, 280)).render(cx), "file-path"));
+  assert.deepEqual(narrow.map(text), [name], "no room for the folder");
+  assert.equal(style(narrow[0], "text_ellipsis_start"), true);
+
+  const wide = kids(find((await panelShowing(`docs/${name}`, 368)).render(cx), "file-path"));
+  assert.equal(style(wide.at(-1), "text_ellipsis_middle"), true);
+  assert.equal(style(wide.at(-1), "text_ellipsis_start"), undefined);
+});

@@ -224,3 +224,84 @@ test("a file opened from the tree goes back to the tree, leaving Changes alone",
   assert.equal(host.state.shared["tc-changes.back"], undefined);
   assert.deepEqual(host.ran, []);
 });
+
+test("a long name in the file header cuts in the middle, so a sibling's extension stays in view", async () => {
+  const panel = await panelOnRepo();
+  panel.show({ path: "src/components/very-long-component-name-for-the-check.test.tsx" }, cx);
+
+  const [folder, name] = kids(find(panel.render(cx), "file-path"));
+
+  assert.equal(style(name, "text_ellipsis_middle"), true);
+  assert.equal(style(folder, "text_ellipsis_middle"), true, "deep folders that differ only in their last folder keep it");
+  assert.equal(text(name), "very-long-component-name-for-the-check.test.tsx", "the whole name is drawn; the cut is layout's");
+});
+
+// Go to file's rows, drawn at a panel width: `hits` are the matched letters' positions in the path.
+async function goToRow(path, hits, width) {
+  const panel = await panelOnRepo();
+  panel.width = width;
+  return panel.matchRow({ path, hits }, 0, theme());
+}
+const at = (path, part) => [...part].map((_, i) => path.lastIndexOf(part) + i);
+
+test("in Go to file, siblings with a long shared start cut in the middle and keep their ends", async () => {
+  const names = ["very-long-component-name-for-the-check.tsx", "very-long-component-name-for-the-check.test.tsx", "very-long-component-name-for-the-check.stories.tsx"];
+  for (const name of names) {
+    const path = `src/components/${name}`;
+    const row = await goToRow(path, at(path, "check"), 368);
+    const cut = findAll(row, (n) => style(n, "text_ellipsis_middle") === true);
+
+    assert.ok(cut.some((n) => text(n) === name), `${name} is drawn whole in the kit's middle cut`);
+    assert.equal(findAll(row, (n) => text(n) === "check" && style(n, "font_medium")).length, 0, "a cut name drops its marks, which can't follow the kit's cut");
+  }
+});
+
+test("in Go to file, a name that fits keeps its marks, and a one-letter mark at its end never takes the ellipsis", async () => {
+  const path = "apps/web/src/features/account-settings/components/profile/form.tsx";
+  const row = await goToRow(path, [path.length - 8, path.length - 1], 368);
+  const name = findAll(row, (n) => text(n) === "form.tsx" && kids(n).length > 1)[0];
+  const pieces = kids(name);
+
+  assert.deepEqual(pieces.map(text), ["f", "orm.ts", "x"]);
+  assert.equal(style(pieces[1], "truncate"), true, "the longest plain run gives way if the estimate runs short");
+  assert.equal(style(pieces[2], "flex_none"), true, "the last letter's mark keeps its width");
+});
+
+test("at a 280px panel Go to file drops a folder that only an ellipsis would fit, and keeps a short one", async () => {
+  const long = "packages/design-system/src/components/forms/inputs/text-field/very-long-component-name-for-the-check.tsx";
+  const longRow = await goToRow(long, at(long, "check"), 280);
+  assert.equal(findAll(longRow, (n) => text(n).startsWith("packages/")).length, 0);
+
+  const short = "docs/index.ts";
+  const shortRow = await goToRow(short, at(short, "index"), 280);
+  assert.ok(findAll(shortRow, (n) => text(n) === "docs/").length > 0);
+});
+
+test("before the panel's first layout nothing in Go to file counts as too long, so nothing drops", async () => {
+  const path = "src/components/very-long-component-name-for-the-check.test.tsx";
+  const row = await goToRow(path, at(path, "check"), 0);
+
+  assert.equal(findAll(row, (n) => style(n, "text_ellipsis_middle") === true).length, 0);
+  assert.ok(findAll(row, (n) => text(n) === "src/components/").length > 0);
+});
+
+test("at a 280px panel the file header drops a folder that would show only a stub like \"d…/\", and keeps one with room", async () => {
+  const panel = await panelOnRepo();
+  panel.width = 280;
+  panel.show({ path: "docs/2026-12-06-quarterly-planning-notes-for-the-platform-team-v2.md" }, cx);
+  assert.deepEqual(kids(find(panel.render(cx), "file-path")).map(text), ["2026-12-06-quarterly-planning-notes-for-the-platform-team-v2.md"]);
+
+  panel.width = 368;
+  panel.show({ path: "apps/web/src/form.tsx" }, cx);
+  assert.deepEqual(kids(find(panel.render(cx), "file-path")).map(text), ["apps/web/src/", "form.tsx"]);
+});
+
+test("at a 280px panel a search group drops a folder only an ellipsis would fit, keeping its count at the right", async () => {
+  const panel = await panelOnRepo();
+  panel.width = 280;
+  const path = "src/components/very-long-component-name-for-the-check.test.tsx";
+  const row = panel.searchRow({ group: { path, hits: [{ line: 2 }] } }, theme(), 12);
+
+  assert.equal(findAll(row, (n) => text(n) === "src/components/").length, 0);
+  assert.equal(text(kids(row).at(-1)), "1");
+});

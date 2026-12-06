@@ -152,6 +152,9 @@
 //   unfaded so code at its edges stays readable.
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
+// - Paths cut in the middle: a row's and the header's folder and name, the plan's name and
+//   the `name:lines` labels, so siblings that differ only at the end read apart. On a
+//   branch the header's ref cuts in the middle and its commit count drops whole.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
@@ -190,6 +193,8 @@ const FOLDER_MIN = 40;
 // The widest the file header draws a name when room is short, so a long one leaves its
 // folder some room.
 const NAME_MAX = 220;
+// Under this much room the file header's name cuts at the start, not the middle.
+const NAME_TIGHT = 100;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -1480,7 +1485,7 @@ export default class Changes extends View {
   }
 
   // What sits before a file's name: its folder, after "old path → " for a rename.
-  // A rename's prefix is cut from the start, so the arrow and the new folder stay in view.
+  // The prefix is cut in the middle, so the old path's start and the new folder both stay in view.
   pathPrefix(f) {
     const parts = f.path.split("/");
     parts.pop();
@@ -1520,9 +1525,9 @@ export default class Changes extends View {
       .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked)
         .when(Boolean(f.onDisk), (e) => e.id(`file-status-${f.path}`).tooltip("Removed from git, still on disk")).child(f.status))
       .child(h_flex().flex_1().min_w(0)
-        .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
+        .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
         // Alone, the name can shrink to an ellipsis instead of running under the counts.
-        .child(div().when(nameMax !== null, (e) => e.max_w(nameMax)).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().child(name)))
+        .child(div().when(nameMax !== null, (e) => e.max_w(nameMax)).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().text_ellipsis_middle().child(name)))
       .when(slots.add > 0, (e) => e.child(h_flex().flex_none().min_w(slots.add).justify_end().text_size(11).text_color(t.ansi2).when(f.add > 0, (e) => e.child(figures(`+${thousands(f.add)}`, 11)))))
       .when(slots.del > 0, (e) => e.child(h_flex().flex_none().min_w(slots.del).justify_end().text_size(11).text_color(t.ansi1).when(f.del > 0, (e) => e.child(figures(`−${thousands(f.del)}`, 11)))));
   }
@@ -1603,14 +1608,17 @@ export default class Changes extends View {
     // The cap only shares out room with a folder: the name gets what the whole folder leaves, never
     // under NAME_MAX, so a wide tab shows both whole. Alone, the name takes the row.
     const nameMax = !this.width ? NAME_MAX : folder ? Math.max(NAME_MAX, room - prefixWidth) : null;
+    // Squeezed past NAME_TIGHT, as at the side panel's narrowest, a middle cut leaves a stub at
+    // each end ("2026-…d"), so the name cuts at the start and keeps its end ("…team-v2.md").
+    const tight = Boolean(this.width) && !folder && room < Math.min(NAME_TIGHT, fullName);
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(this.iconButton("file-prev", svg("mods/workspace-chrome/chevron-left.svg").size(14), at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(showCount, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, 11)).justify_center().text_size(11).text_color(t.dim).child(figures(`${thousands(at + 1)}/${thousands(shown.length)}`, 11))))
         .child(this.iconButton("file-next", svg("mods/workspace-chrome/chevron-right.svg").size(14), at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
-        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
-        .child(div().min_w(0).when(nameMax !== null, (e) => e.max_w(nameMax)).truncate().font_medium().child(name)))
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
+        .child(div().min_w(0).when(nameMax !== null, (e) => e.max_w(nameMax)).truncate().when(tight, (e) => e.text_ellipsis_start()).when(!tight, (e) => e.text_ellipsis_middle()).font_medium().child(name)))
       .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), !gone, t, () => this.openInFiles(), gone ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
@@ -1647,7 +1655,7 @@ export default class Changes extends View {
     return v_flex().flex_none()
       // With its 1 or 2px bar, 35px in all, like the file header and find bar.
       .child(h_flex().h(text ? 33 : 34).px(14).gap(8).items_center().text_size(12.5)
-        .child(div().id("plan-path").flex_1().min_w(0).truncate().font_medium().tooltip(plan.path).child(name))
+        .child(div().id("plan-path").flex_1().min_w(0).truncate().text_ellipsis_middle().font_medium().tooltip(plan.path).child(name))
         .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
         .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(figures(text, 11)))))
       // The bar stands in for the bottom border, filled as far as the checklist is done.
@@ -1755,9 +1763,17 @@ export default class Changes extends View {
     // so when the header runs short the totals go, rather than pushing the button off the edge.
     const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
     // The count chip is its text plus 5px padding and a 1px border each side.
-    const headerPx = 12 + 2 * 16 + 2 + textPx("Changes", 12.5) + textPx("Plan", 12.5) + figuresPx(countLabel, 10.5) + 12
-      + 8 * (branchDiff ? 5 : 4) + countPx(addLabel) + 8 + countPx(delLabel) + 24;
-    const showTotals = !planning && (!this.width || headerPx <= this.width);
+    // On a branch, "vs main · 2 commits" goes beside the chip. Mostly lowercase letters, spaces
+    // and a dot, it draws at about 0.48em a character (measured), narrower than textPx's average.
+    const baseLabel = branchDiff ? `vs ${this.base.ref}` : "", aheadLabel = branchDiff ? ` · ${plural(this.base.ahead, "commit", "commits")}` : "";
+    const labelPx = (text) => Math.ceil(text.length * 11 * 0.48);
+    const totalsPx = countPx(addLabel) + 8 + countPx(delLabel);
+    const fixedPx = 12 + 2 * 16 + 2 + textPx("Changes", 12.5) + textPx("Plan", 12.5) + figuresPx(countLabel, 10.5) + 12
+      + 8 * (branchDiff ? 5 : 4) + 24;
+    // The base's commit count shows nowhere else, so it keeps its room before the totals, which
+    // repeat the rows' counts; it drops whole, never cut mid-word ("2 co…"), and "vs main" stays.
+    const showAhead = branchDiff && (!this.width || fixedPx + labelPx(baseLabel + aheadLabel) <= this.width);
+    const showTotals = !planning && (!this.width || fixedPx + labelPx(baseLabel + (showAhead ? aheadLabel : "")) + totalsPx <= this.width);
     const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -1785,8 +1801,10 @@ export default class Changes extends View {
             .child(chip("view-plan", "Plan", planning, null, t, (cx) => { this.setView("plan"); cx.notify(); })))
           .when(!planning, (e) => e
             .child(h_flex().flex_none().min_w(figuresPx(countLabel, 10.5)).justify_center().px(5).py(1).rounded(5).border_1().border_color(t.border).text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, 10.5)))
-            .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
-              .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
+            // The ref gives way first, cut in the middle.
+            .when(branchDiff, (e) => e.child(h_flex().id("branch-base").min_w(0).text_size(11).text_color(t.dim)
+              .child(div().min_w(0).truncate().text_ellipsis_middle().child(baseLabel))
+              .when(showAhead, (e) => e.child(div().flex_none().child(aheadLabel))))))
           .child(div().flex_1())
           .when(showTotals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(counting || empty, (e) => e.opacity(0))
             .child(div().flex_none().text_size(11).text_color(t.ansi2).child(figures(addLabel, 11)))
@@ -1854,7 +1872,7 @@ export default class Changes extends View {
       this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
       selRows.length > 0 && !this.dragging && v_flex().flex_none().p(6).gap(6).border_t(1).border_color(t.border)
         .child(h_flex().gap(4).items_center().text_size(11)
-          .child(div().flex_1().min_w(0).pl(8).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
+          .child(div().flex_1().min_w(0).pl(8).truncate().when(!this.copied, (e) => e.text_ellipsis_middle()).text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
           .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
           .child(div().id("comment-cancel").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
         .child(h_flex().gap(8)
@@ -1875,7 +1893,7 @@ export default class Changes extends View {
           // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
           .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11)
             .on_click((_e, cx) => this.openComment(c, cx))
-            .child(div().flex_none().max_w(140).truncate().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
+            .child(div().flex_none().max_w(140).truncate().text_ellipsis_middle().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
             .child(div().flex_1().min_w(0).truncate().child(c.text))
             // 24px, WCAG's least target size, beside a row whose own click jumps the diff.
             .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(12)))))))

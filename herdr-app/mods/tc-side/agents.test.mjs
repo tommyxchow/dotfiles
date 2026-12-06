@@ -62,6 +62,8 @@ test("a paneless worker's row shows its PR badge, branch and uncommitted lines f
   assert.equal(text(find(worker, "badge-t2")), "#12 approved ✓");
   assert.equal(find(worker, "badge-t2").tip, "Pull request #12: approved, CI passed");
   assert.match(text(find(worker, "second-t2")), /search-endpoint/);
+  const branch = findAll(find(worker, "second-t2"), (n) => text(n) === "search-endpoint" && style(n, "truncate"))[0];
+  assert.equal(style(branch, "text_ellipsis_middle"), true, "branches sharing a long prefix keep their ends");
   assert.equal(text(find(worker, "lines-t2")), "+12−2");
   assert.equal(find(worker, "lines-t2").tip, "Not committed yet: 12 added, 2 removed lines");
 });

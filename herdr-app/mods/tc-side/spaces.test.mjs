@@ -45,6 +45,7 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   const row = await spaceRow();
 
   assert.equal(text(find(row, "where-s1")), "search-endpoint");
+  assert.equal(style(find(row, "where-s1"), "text_ellipsis_middle"), true, "branches sharing a long prefix keep their ends");
   assert.equal(find(row, "ahead-s1").tip, "2 commits ahead of upstream: push to share");
   assert.equal(find(row, "behind-s1").tip, "1 commit behind upstream: pull to catch up");
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");

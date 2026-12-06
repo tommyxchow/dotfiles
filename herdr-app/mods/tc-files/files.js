@@ -164,3 +164,12 @@ export function editorCommand(file, line, windows) {
   const at = line ? `${file}:${line}` : file;
   return { cmd: windows ? "code.cmd" : "code", args: ["-g", at] };
 }
+
+// How wide text draws at a font size, by the mods' 0.55em estimate.
+export const textPx = (text, size) => Math.ceil(Array.from(text).length * size * 0.55);
+
+// Whether text runs past `room` pixels. Before the panel's first layout `room` isn't known,
+// and nothing counts as running over.
+export function overflows(text, room, size) {
+  return room > 0 && textPx(text, size) > room;
+}

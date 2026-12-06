@@ -60,13 +60,17 @@
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
 //   The eye and external-link icons are Lucide's (ISC), like Herdr's own.
+// - Long names, folders and the checkout's name cut in the middle, so siblings with a long
+//   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
+//   row whole, without its marks; one that fits keeps them, and should it still run over,
+//   its longest plain run gives way, never a one-letter mark (which left no ellipsis).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -134,6 +138,8 @@ const HIGHLIGHT_LIMIT = 100000;
 const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
+// The least room worth showing a dim folder in, as tc-changes keeps.
+const FOLDER_MIN = 40;
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
@@ -179,7 +185,7 @@ export default class Files extends View {
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
-    this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
+    this.width = 0; this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
     this.query = ""; this.results = null;
     this.quickInput = InputState.new({ placeholder: "Go to file" });
     this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
@@ -627,23 +633,39 @@ export default class Files extends View {
       .when(row.ignored, el => el.opacity(0.45))
       .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
       .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
-      .child(div().flex_1().min_w(0).truncate().child(row.name))
+      .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name))
       .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
   }
 
   // Text with some characters picked out: Go to file's matched letters, or a search hit's query.
-  marked(text, ranges, color, mark) {
-    if (!ranges.length) return div().min_w(0).truncate().text_color(color).child(text);
-    const pieces = [];
+  // `cut`: the text is too wide for its room, so it is drawn whole in the kit's middle cut,
+  // without marks. Marked pieces each round their own cut to a whole letter, which left a gap
+  // after the "…" when a name was split into a head and a tail.
+  marked(text, ranges, color, mark, cut = false) {
+    if (cut || !ranges.length) return div().min_w(0).truncate().when(cut, (e) => e.text_ellipsis_middle()).text_color(color).child(text);
+    return h_flex().min_w(0).overflow_hidden().whitespace_nowrap().text_color(color).children(this.pieces(text, ranges, mark));
+  }
+
+  // The runs of `text` as pieces, marked or plain. Should the text still run over, one piece
+  // gives way to an ellipsis: the longest plain run, or the last piece when every run is
+  // marked. A one-letter mark left to shrink would vanish with no ellipsis at all.
+  pieces(text, ranges, mark) {
+    const cuts = [];
     let at = 0;
     for (const [start, end] of ranges) {
-      if (start > at) pieces.push(div().flex_none().child(text.slice(at, start)));
-      pieces.push(mark(div().flex_none().child(text.slice(start, end))));
+      if (start > at) cuts.push([at, start, false]);
+      cuts.push([start, end, true]);
       at = end;
     }
-    // The rest after the last mark is what a long name overflows with, so it ends in "…".
-    if (at < text.length) pieces.push(div().min_w(0).truncate().child(text.slice(at)));
-    return h_flex().min_w(0).overflow_hidden().whitespace_nowrap().text_color(color).children(pieces);
+    if (at < text.length) cuts.push([at, text.length, false]);
+    let gives = cuts.length - 1, longest = 0;
+    for (const [i, [from, to, marked]] of cuts.entries()) {
+      if (!marked && to - from > longest) { longest = to - from; gives = i; }
+    }
+    return cuts.map(([from, to, marked], i) => {
+      const piece = i === gives ? div().min_w(0).truncate() : div().flex_none();
+      return marked ? mark(piece.child(text.slice(from, to))) : piece.child(text.slice(from, to));
+    });
   }
 
   // Runs of consecutive hit positions as [start, end) ranges, offset into a slice.
@@ -661,21 +683,31 @@ export default class Files extends View {
   matchRow(m, index, t) {
     const folder = folderOf(m.path), name = m.path.slice(folder.length);
     const bold = (el) => el.text_color(t.accent).font_medium();
+    // The row's room past the list's and row's padding, the icon and the gaps; the name takes
+    // up to 220 of it and the folder what's left. Either cuts in the middle when it runs over.
+    const room = this.width - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
+    const nameCut = overflows(name, nameRoom, 13);
+    const folderRoom = room - (nameCut ? nameRoom : textPx(name, 13)) - 7;
     return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer()
       .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
-      .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold)))
-      .child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
+      .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
+      // A folder squeezed under FOLDER_MIN would show only a stray "…", so it drops instead, as in Changes.
+      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, 11)), (el) => el.child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold, overflows(folder, folderRoom, 11)))));
   }
 
   searchRow(row, t, size) {
     if (row.group) {
-      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length);
+      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length), count = thousands(row.group.hits.length);
+      // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
+      const folderRoom = this.width - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, 13)) - 7 - figuresPx(count, 11) - 7;
+      const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, 11));
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
         .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
-        .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folder))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(thousands(row.group.hits.length), 11)));
+        .child(div().flex_none().max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
+        // Without its folder the row keeps the space, so the count stays at the right edge.
+        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(11).text_color(t.dim).child(folder) : div().flex_1())
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(count, 11)));
     }
     let text = row.hit.text.replace(/	/g, "  ").trimStart();
     // A match far along a line would sit past the panel's edge: start a little before it.
@@ -724,15 +756,20 @@ export default class Files extends View {
   }
 
   fileHeader(t) {
-    const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
+    const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
+    // The path's room: the row less its padding, the back button, the VS Code button and the
+    // gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
+    const room = this.width - 12 - 24 - 74 - 2 * 6, line = file.line > 1 ? `:${file.line}` : "";
+    const folder = !this.width || room - Math.min(220, textPx(name, 12.5)) - textPx(line, 12.5) >= Math.min(FOLDER_MIN, textPx(path, 12.5)) ? path : "";
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
-        .child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().child(folder))
-        .child(div().min_w(0).max_w(220).truncate().font_medium().child(name))
-        .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
+        // Beside a folder the name is capped so both show; alone it takes the row.
+        .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
+        .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
       .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
@@ -801,6 +838,11 @@ export default class Files extends View {
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
+      // Go to file splits a long name for its cut from this width; 0 until the first layout.
+      .on_size_change((size, cx) => {
+        const width = size.width / (settings().zoom ?? 1);
+        if (width !== this.width) { this.width = width; cx.notify(); }
+      })
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => {
         if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") { this.openQuick(undefined, cx); cx.stop_propagation(); cx.notify(); return; }
@@ -824,7 +866,7 @@ export default class Files extends View {
         .child(h_flex().flex_none().gap(2)
           .child(chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
           .child(chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
+        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
         .child(searching ? div().size(24).flex_none() : this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
