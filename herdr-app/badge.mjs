@@ -140,7 +140,8 @@ function diffCounts(checkout) {
   }
   return {
     added: added ? `+${compact(added)}` : null,
-    removed: removed ? `-${compact(removed)}` : null,
+    // A minus sign, not a hyphen, as the Changes panel writes it beside the sidebar.
+    removed: removed ? `−${compact(removed)}` : null,
   };
 }
 
