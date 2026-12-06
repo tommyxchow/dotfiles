@@ -1218,7 +1218,8 @@ export default class Changes extends View {
 
   // Moves the marks of each pending comment on this file onto the same lines in the diff just
   // drawn (followMarks), so its bar and its click follow lines the agent added or removed
-  // above. Stored only when a mark moved; nothing sent to the agent changes.
+  // above. When every line was found, its label (sent with it) names where they are now; one
+  // with a line the agent rewrote keeps the label you commented on. Stored only when it changed.
   followComments(path, before) {
     const list = this.pending();
     if (!list.some(c => c.path === path)) return;
@@ -1226,10 +1227,11 @@ export default class Changes extends View {
     let moved = false;
     const next = list.map(c => {
       if (c.path !== path) return c;
-      const { marks } = followMarks(c.marks, c.quote, after, beforeView, before?.base === this.diffBase);
-      if (marks.every((m, i) => m === c.marks[i])) return c;
+      const { marks, lines, found } = followMarks(c.marks, c.quote, after, beforeView, before?.base === this.diffBase);
+      const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
+      if (label === c.lines && marks.every((m, i) => m === c.marks[i])) return c;
       moved = true;
-      return { ...c, marks };
+      return { ...c, marks, lines: label };
     });
     if (moved) this.setPending(next);
   }

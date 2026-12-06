@@ -1142,3 +1142,33 @@ test("a comment's bar and click follow its lines when the agent adds lines above
   panel.openComment(panel.pending()[0], cx);
   assert.deepEqual(panel.diffScroll.scrolledTo, [at("changed 20")], "a click scrolls to the comment's first line");
 });
+
+test("a comment's line label follows its lines, and one whose line the agent rewrote keeps its label", async () => {
+  const base = Array.from({ length: 30 }, (_, k) => `line ${k + 1}`);
+  const hunk = (at, line, added) => [`@@ -${line - 3},7 +${at},7 @@`, ...[3, 2, 1].map(k => ` line ${line - k}`), `-line ${line}`, `+${added}`, ...[1, 2, 3].map(k => ` line ${line + k}`)];
+  const changed = base.with(9, "changed 10").with(19, "changed 20");
+  let file = changed, diff = [...hunk(7, 10, "changed 10"), ...hunk(17, 20, "changed 20")];
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => file.join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 2, del: 2, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  const at = (text) => panel.rows.findIndex(row => row.text === text);
+  for (const [first, last, note] of [["changed 20", "line 21", "why?"], ["changed 10", "changed 10", "rename"]]) {
+    panel.sel = { path: "src/a.js", a: at(first), b: at(last) };
+    panel.draft = note;
+    panel.addComment(cx);
+  }
+
+  file = ["// header", "import x;", ...changed.with(9, "rewritten 10")];
+  diff = ["@@ -1,3 +1,5 @@", "+// header", "+import x;", " line 1", " line 2", " line 3", ...hunk(9, 10, "rewritten 10"), ...hunk(19, 20, "changed 20")];
+  await panel.load("src/a.js", panel.context);
+
+  assert.deepEqual(panel.pending().map(c => `${c.lines} ${c.text}`), ["22-23 why?", "10 rename"]);
+});
