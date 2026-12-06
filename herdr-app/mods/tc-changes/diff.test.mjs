@@ -624,3 +624,24 @@ test("a comment on an added line the agent deleted, matched by text alone, doesn
   assert.deepEqual(marks, ["+50"], "not line 200, the only other return nil");
   assert.equal(found, false);
 });
+
+test("a comment beside a unique line the agent moved off doesn't follow it onto another brace", () => {
+  const newFile = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)]), lines);
+  // In a new file: func b's y() moves up into func a.
+  const moved = followMarks(["+6"], ["+ }"], newFile(["func a() {", "  x()", "  y()", "}", "func b() {", "}", "end", "tail"]), newFile(["func a() {", "  x()", "}", "func b() {", "  y()", "}", "end"]), true);
+  assert.deepEqual(moved.marks, ["+6"], "b's brace, not a's at 4");
+  assert.equal(moved.found, false, "nothing placed it, so its label stays");
+  // In a changed file, the unchanged lines around it still place it.
+  const before = lineView(diffRows(["@@ -1,6 +1,8 @@", " p1", " p2", " p3", "+  u()", "+}", " q1", " q2", " q3"]), ["p1", "p2", "p3", "  u()", "}", "q1", "q2", "q3"]);
+  const after = lineView(diffRows(["@@ -1,6 +1,8 @@", " p1", "+  u()", "+}", " p2", " p3", "+}", " q1", " q2", " q3"]), ["p1", "  u()", "}", "p2", "p3", "}", "q1", "q2", "q3"]);
+  assert.deepEqual(followMarks(["+5"], ["+ }"], after, before, true).marks, ["+6"], "between p3 and q1, not by u() at 2");
+});
+
+test("a comment on an unchanged line the agent deleted, matched by text alone, doesn't move onto a far copy", () => {
+  const base = Array.from({ length: 220 }, (_, i) => i === 49 || i === 199 ? "return nil" : `b${i + 1}`);
+  const now = base.filter((_, i) => i !== 49);
+  const after = lineView(diffRows(["@@ -48,5 +48,4 @@", " b48", " b49", "-return nil", " b51", " b52"]), now);
+  const { marks, found } = followMarks([" 50"], ["  return nil"], after, null, false);
+  assert.notDeepEqual(marks, [" 199"]);
+  assert.equal(found, false);
+});

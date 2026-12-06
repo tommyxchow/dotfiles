@@ -570,8 +570,11 @@ function commentsFollow(source, { reloads, opened = false }) {
     for (let k = row.number - 2; k >= 0; k--) if (kept(versions[0][k])) { above = nowAt(versions[0][k]); break; }
     for (let k = row.number; k < versions[0].length; k++) if (kept(versions[0][k])) { below = nowAt(versions[0][k]); break; }
     const between = (n) => n > above && n < below;
-    // Still between them: found, on a line that reads the same.
-    if (at >= 0 && between(at + 1)) assert.ok(result.lines[i] && readsAs(landed?.raw, quote[i]), `${was} is still line ${at + 1}, between lines ${above} and ${below}, but landed on ${result.marks[i]}`);
+    // Still between them: found, on a line that reads the same. With neither, as in a new file,
+    // a repeated line can't be told from its copies, so it may be left unfound.
+    const placeable = above > 0 || below <= version.length;
+    if (at >= 0 && between(at + 1) && !placeable && result.lines[i]) assert.ok(readsAs(landed?.raw, quote[i]), `${was} landed on ${result.marks[i]}, which reads otherwise`);
+    if (at >= 0 && between(at + 1) && placeable) assert.ok(result.lines[i] && readsAs(landed?.raw, quote[i]), `${was} is still line ${at + 1}, between lines ${above} and ${below}, but landed on ${result.marks[i]}`);
     // Never on a far line that only reads the same: only between them, or a moved added line no other line reads like.
     if (result.lines[i]) assert.ok(between(landed.number) || (landed.kind === "+" && unique(landed.raw)), `${was} was found on ${result.marks[i]}, outside lines ${above} to ${below}`);
   });

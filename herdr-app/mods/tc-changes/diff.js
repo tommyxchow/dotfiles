@@ -291,15 +291,15 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
     return null;
   };
   // Where a followed added line is, between the lines around it: found by its text, or null.
-  const within = (n, quoted, byText) => {
-    const above = anchor(n, -1, byText), below = anchor(n, 1, byText);
+  // `sure` is false when nothing placed it, so a line found is only a guess.
+  const within = (n, quoted, above, below) => {
     // On a side with none, as in a new file, within NEAR_LINES of where it would be.
     const expected = above ? above.now.number + n - above.k : n;
     const lo = above ? above.now.number + 1 : expected - NEAR_LINES;
     const hi = below ? below.now.number - 1 : expected + NEAR_LINES;
     const near = nearestReading(after, "new", expected, quoted, { lo, hi, accept: (line) => line.kind === "+" })
       ?? nearestReading(after, "new", expected, quoted, { lo, hi });
-    return { near, above, below, expected, lo, hi, byText: Boolean(above?.byText || below?.byText) };
+    return { near, above, below, expected, lo, hi, sure: Boolean(above || below) };
   };
   // Elsewhere, an added line that no other line reads like: the agent moved it. A line the old
   // file has was there before, so it's another line.
@@ -310,17 +310,22 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
     if (was && was.mark === m && readsAs(was.text, quoted)) {
       if (was.old !== undefined) return found(after.atOld(was.old));
       const n = was.number;
-      // It sat between the lines around it, wherever they are now. A line placed by its text
-      // alone may be one the agent moved: when that finds nothing, go by unchanged lines only.
-      let place = within(n, quoted, true);
-      if (!place.near && place.byText) place = within(n, quoted, false);
+      // It sat between the lines around it, wherever they are now. Lines placed by their text
+      // may be ones the agent moved, so they count only as a pair still as far apart as they
+      // were; otherwise, or when they find nothing, it goes by unchanged lines only.
+      const textAbove = anchor(n, -1, true), textBelow = anchor(n, 1, true);
+      const pairHolds = textAbove && textBelow && (textAbove.byText || textBelow.byText)
+        && textBelow.now.number - textAbove.now.number === textBelow.k - textAbove.k;
+      let place = pairHolds ? within(n, quoted, textAbove, textBelow) : null;
+      if (!place?.near) place = within(n, quoted, anchor(n, -1, false), anchor(n, 1, false));
       const { above, below, expected, lo, hi } = place;
       const between = (line) => line && line.number > (above?.now.number ?? 0) && line.number < (below?.now.number ?? Infinity);
       // The file's unchanged start and end hold it, unless a repeated line misled that text match.
       ends ??= commonEnds(before, after) ?? { prefix: 0, suffix: 0 };
       const kept = n <= ends.prefix ? after.atNew(n) : n > before.length - ends.suffix ? after.atNew(n + after.length - before.length) : null;
       if (between(kept)) return found(kept);
-      const near = place.near ?? movedAdded(after.onlyReading("new", quoted));
+      if (place.near) return place.sure ? found(place.near) : { line: place.near, found: false };
+      const near = movedAdded(after.onlyReading("new", quoted));
       if (near) return found(near);
       const first = Math.max(lo, 1), last = Math.min(hi, after.lastNew);
       const at = first <= last ? Math.min(Math.max(expected, first), last) : Math.min(Math.max(expected, 1), after.lastNew);
@@ -330,7 +335,9 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
     const here = side === "old" ? after.atOld(n) : after.atNew(n);
     if (here && readsAs(here.text, quoted)) return found(here);
     const only = after.onlyReading(side, quoted);
-    const near = nearestReading(after, side, n, quoted, { lo: n - NEAR_LINES, hi: n + NEAR_LINES }) ?? (m[0] === "+" ? movedAdded(only) : only);
+    // A line on the new side found far off was the old file's own line unless it's added: one
+    // the agent moved.
+    const near = nearestReading(after, side, n, quoted, { lo: n - NEAR_LINES, hi: n + NEAR_LINES }) ?? (side === "new" ? movedAdded(only) : only);
     return near ? found(near) : { line: null, found: false };
   });
   // Lines found out of order, each by its own text, aren't the comment's run any more.
