@@ -152,11 +152,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
+
+// No gap open, in a file's diff (or none yet).
+const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -320,7 +323,7 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
-    this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
@@ -464,8 +467,10 @@ export default class Changes extends View {
   // for. They go after that row, so it stays under the pointer for the click that hides them.
   toggleGap(gap) {
     if (!gap) return;
-    if (this.openGaps.has(gap.key)) this.openGaps.delete(gap.key);
-    else this.openGaps.add(gap.key);
+    // buildRows left this.gaps naming the open file and the diff on screen.
+    const gaps = this.gaps;
+    if (gap.open) { gaps.old = closeRange(gaps.old, gap.old); gaps.keys.delete(gap.key); }
+    else { gaps.old = [...gaps.old, gap.old]; gaps.keys.add(gap.key); }
     // Row indices move, so a selection goes, but the view stays where it is, and find keeps
     // its current match by line rather than by its place in the list.
     this.sel = null; this.changeAt = undefined;
@@ -1014,7 +1019,7 @@ export default class Changes extends View {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
       this.setLines([]); this.error = null; this.note = null; this.limited = false;
-      this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.openGaps = new Set(); this.jump = null;
+      this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
       this.loading = false;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
@@ -1184,6 +1189,8 @@ export default class Changes extends View {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
       const anchor = this.topLine();
+      // The old file this diff starts from, which old-side line numbers count in.
+      this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
       this.drawnFrom = answer;
       this.keepTopLine(anchor);
@@ -1218,7 +1225,16 @@ export default class Changes extends View {
   // The rows drawn: the diff's, plus the lines of each open gap between hunks.
   buildRows(changed) {
     if (changed) { this.sel = null; this.changeAt = undefined; }
-    this.rows = withGaps(this.diffLines, this.fileLines, this.openGaps);
+    // Gaps you opened are kept as the old-side lines they cover, which an edit to the working
+    // tree never moves, so a hunk added above can't take an open gap's place. Another compare
+    // option or a commit in the Uncommitted view changes the old file itself: for that one
+    // build, gaps match by key, and what's open after it becomes the new ranges.
+    const kept = this.gaps.path === this.open ? this.gaps : closedGaps(this.open);
+    const sameOld = kept.base === this.diffBase;
+    this.rows = withGaps(this.diffLines, this.fileLines, sameOld ? { old: kept.old } : kept.keys);
+    const shown = this.rows.filter(row => row.gap?.open).map(row => row.gap);
+    // A diff with no gaps, like one still loading, leaves what you opened as it was.
+    if (this.rows.some(row => row.gap)) this.gaps = { path: this.open, base: this.diffBase, old: sameOld ? kept.old : shown.map(g => g.old), keys: new Set(shown.map(g => g.key)) };
     ({ cells: this.cells, at: this.cellAt } = splitRows(this.rows));
     this.changes = changeStarts(this.rows);
     if (this.query) {
@@ -1298,7 +1314,7 @@ export default class Changes extends View {
 
   pick(path, cx) {
     this.open = path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
-    this.newFile = true; this.openGaps = new Set();
+    this.newFile = true; this.gaps = closedGaps(path);
     this.diffScroll.scroll_to_item(0);
     this.revealOpen();
     const context = this.context;

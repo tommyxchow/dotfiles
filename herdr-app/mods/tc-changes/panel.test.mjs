@@ -1084,3 +1084,27 @@ test("at 200% zoom a sideways scroll and the thumb move by written pixels, not w
   frame(panel).handlers.on_window_mouse_move({ position: { x: 800, y: 900 }, pressed_button: "left", modifiers: {} }, cx);
   assert.equal(panel.diffX, Math.round(50 * end / (track - thumb)));
 });
+
+test("lines you opened above a change stay shown when the agent changes a line among them", async () => {
+  const file = (changed) => Array.from({ length: 30 }, (_, k) => changed.includes(k + 1) ? `changed ${k + 1}` : `line ${k + 1}`).join("\n") + "\n";
+  const hunk = (at) => [`@@ -${at - 3},7 +${at - 3},7 @@`, ...[3, 2, 1].map(k => ` line ${at - k}`), `-line ${at}`, `+changed ${at}`, ...[1, 2, 3].map(k => ` line ${at + k}`)];
+  let changed = [20];
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...changed.flatMap(hunk), ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => file(changed),
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  panel.toggleGap(panel.rows.find(row => row.gap?.first === 1).gap);
+
+  changed = [5, 20];
+  await panel.load("src/a.js", panel.context);
+
+  const shown = panel.rows.filter(row => row.kind === " ").map(row => row.number);
+  assert.deepEqual(shown.filter(n => n < 17), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "every unchanged line you opened, on both sides of the new change");
+});

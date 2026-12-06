@@ -90,20 +90,25 @@ export function capLine(line) {
 }
 
 // The diff rows with the unchanged lines git left out between hunks. Each hunk header
-// gets `gap` ({ key, count, open, first }) for the lines between it and the hunk above, and a
-// row after the last hunk does the same for the file's end. An open gap's lines follow
+// gets `gap` ({ key, count, open, first, old }) for the lines between it and the hunk above, and
+// a row after the last hunk does the same for the file's end. An open gap's lines follow
 // the row that opened it, so that row stays where it was clicked. `fileLines` is the
 // new side's text by line, the side context lines are read from; null means no gaps.
-// A gap's key is its hunk's heading and the context lines before its first change, so it
-// holds across a reload that renumbers or adds hunks above; a count tells exact repeats apart.
+// `open` names the gaps that show their lines, one of two ways:
+// - { old: [[first, last], ...] }: old-side line ranges. A gap shows when its own old lines
+//   (`gap.old`) overlap one. An edit to the working tree never moves the old side, so these name
+//   the same lines across any reload whose diff starts from the same old file.
+// - A Set of keys, for a reload whose old file changed. A gap's key is its hunk's heading and the
+//   context lines before its first change, plus a count that tells exact repeats apart.
 export function withGaps(rows, fileLines, open = new Set()) {
   if (!fileLines || !rows.some(row => row.kind === "@")) return rows;
   const out = [], seen = new Map();
   let lastOld = 0, lastNew = 0;
   const reveal = (key, firstNew, lastShown) => {
     const count = Math.max(0, lastShown - firstNew + 1);
-    const gap = count ? { key, count, open: open.has(key), first: firstNew } : undefined;
-    const firstOld = lastOld + 1;
+    const firstOld = lastOld + 1, old = [firstOld, firstOld + count - 1];
+    const shows = open.old ? open.old.some(([first, last]) => first <= old[1] && old[0] <= last) : open.has(key);
+    const gap = count ? { key, count, open: shows, first: firstNew, old } : undefined;
     // Cut as a diff line is, prefix counted, so a long line reads the same opened from a gap.
     return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => {
       const raw = capLine(` ${line}`).slice(1);
@@ -132,6 +137,13 @@ export function withGaps(rows, fileLines, open = new Set()) {
   if (gap) out.push({ kind: "@", text: gap.open ? (gap.count === 1 ? "Hide the line below" : `Hide the ${thousands(gap.count)} lines below`) : gap.count === 1 ? "Show 1 more line" : `Show ${thousands(gap.count)} more lines`, gap });
   for (const line of shown) out.push(line);
   return out;
+}
+
+// Old-side ranges left open once a gap covering `[first, last]` closes. Only its own lines go, so
+// closing one half of a gap that an edit split in two leaves the other half open.
+export function closeRange(ranges, [first, last]) {
+  return ranges.flatMap(([a, b]) => b < first || a > last ? [[a, b]]
+    : [...(a < first ? [[a, first - 1]] : []), ...(b > last ? [[last + 1, b]] : [])]);
 }
 
 // A row's identity across reloads: a removed line has its old number, others their new one.

@@ -15,7 +15,7 @@ import {
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
   parseNameStatus, parseNumstat, rowAt, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
-  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset,
+  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange,
 } from "./diff.js";
 
 // Random cases per rule. Rules that build a whole diff per case, or drive the panel, run a fraction.
@@ -363,28 +363,66 @@ function gapRegions(diff, rows) {
   return regions;
 }
 
-function openGapsSurvive(source) {
-  const [before, after] = reload(source);
-  if (!before.hunks.length || !after.hunks.length) return;
-  const rowsBefore = drawn(before), rowsAfter = drawn(after);
-  const open = someOpen(rowsBefore, splitLines(before.newText), source.open);
-  const was = gapRegions(before, rowsBefore), now = gapRegions(after, rowsAfter);
-  const opened = [...open].map(key => was.get(key));
-  const reloaded = withGaps(rowsAfter, splitLines(after.newText), open);
-  for (const gap of gapsOf(reloaded)) {
-    const region = now.get(gap.key);
-    // The gap above the same hunk: one that starts and first changes where it did, which an
-    // edit elsewhere leaves alone. The gap itself may be shorter if a new hunk came between.
-    const same = opened.find(o => !o.hunk || !region.hunk ? !o.hunk && !region.hunk
-      : o.hunk.oldFirst === region.hunk.oldFirst && o.hunk.firstChange === region.hunk.firstChange && o.hunk.firstDeleted === region.hunk.firstDeleted);
-    const overlaps = opened.some(o => o.from < region.to && region.from < o.to);
-    if (same) assert.ok(gap.open, `the gap above the hunk at old line ${region.hunk ? region.hunk.oldFirst + 1 : "end"} was open and that hunk didn't change, but the gap closed`);
-    if (gap.open) assert.ok(overlaps, `the gap over old lines ${region.from + 1}-${region.to} opened, though no open gap covered those lines`);
+// The gaps the mask picks, as the old-side ranges the panel keeps for gaps you opened.
+const openRanges = (rows, fileLines, mask) => ({ old: gapsOf(withGaps(rows, fileLines)).filter((_, k) => mask[k % mask.length]).map(g => g.old) });
+
+// The panel keeps the ranges you opened until you click again, so each reload in a row gets the
+// same ranges against the newest diff.
+function openGapsSurvive(source, versions = reload(source)) {
+  const [before, ...reloads] = versions;
+  if (!before.hunks.length) return;
+  const rowsBefore = drawn(before), fileBefore = splitLines(before.newText);
+  const open = openRanges(rowsBefore, fileBefore, source.open);
+  const was = gapRegions(before, rowsBefore);
+  const opened = gapsOf(withGaps(rowsBefore, fileBefore, open)).filter(g => g.open).map(g => was.get(g.key));
+  // The unchanged lines you could read because you opened their gap, by old line number.
+  const read = withGaps(rowsBefore, fileBefore, open).filter(row => row.shown).map(row => row.old);
+  for (const after of reloads) {
+    if (!after.hunks.length) continue;
+    const rowsAfter = drawn(after), fileAfter = splitLines(after.newText), now = gapRegions(after, rowsAfter);
+    const reloaded = withGaps(rowsAfter, fileAfter, open);
+    for (const gap of gapsOf(reloaded)) {
+      const region = now.get(gap.key);
+      // The gap above the same hunk: one that starts and first changes where it did, which an
+      // edit elsewhere leaves alone. The gap itself may be shorter if a new hunk came between.
+      const same = opened.find(o => !o.hunk || !region.hunk ? !o.hunk && !region.hunk
+        : o.hunk.oldFirst === region.hunk.oldFirst && o.hunk.firstChange === region.hunk.firstChange && o.hunk.firstDeleted === region.hunk.firstDeleted);
+      const overlaps = opened.some(o => o.from < region.to && region.from < o.to);
+      if (same) assert.ok(gap.open, `the gap above the hunk at old line ${region.hunk ? region.hunk.oldFirst + 1 : "end"} was open and that hunk didn't change, but the gap closed`);
+      if (gap.open) assert.ok(overlaps, `the gap over old lines ${region.from + 1}-${region.to} opened, though no open gap covered those lines`);
+    }
+    // A line you opened that the edit left unchanged is still on screen, wherever it now sits.
+    const unchanged = new Set(oldSide(allOpen(rowsAfter, fileAfter)).filter(row => row.kind === " ").map(row => row.old));
+    const visible = new Set(oldSide(reloaded).filter(row => row.kind === " ").map(row => row.old));
+    for (const line of read) if (unchanged.has(line)) assert.ok(visible.has(line), `old line ${line} was open and is unchanged, but it's hidden again`);
   }
 }
 
 test("an open gap stays open across a reload that edits elsewhere, and no gap you didn't open opens", (t) => {
   holds(t, CASES, diffSource, openGapsSurvive);
+});
+
+test("lines you opened stay shown across two reloads in a row, even when an edit lands inside their gap", (t) => {
+  holds(t, CASES / 2, (r) => ({ ...diffSource(r), extra2: { at: r.int(31), del: r.int(4), add: Array.from({ length: r.int(4) }, () => textLine(r, VOCABULARY.slice(0, 3))) } }), (source) => {
+    const version = (edits) => build({ ...source, context: 3, edits });
+    openGapsSurvive(source, [version(source.edits), version([...source.edits, source.extra]), version([...source.edits, source.extra, source.extra2])]);
+  });
+});
+
+test("closing an open gap hides only its lines: every other open gap stays open, halves of a split one too", (t) => {
+  holds(t, CASES / 2, diffSource, (source) => {
+    const [before, after] = reload(source);
+    if (!before.hunks.length || !after.hunks.length) return;
+    const open = openRanges(drawn(before), splitLines(before.newText), source.open);
+    const rows = drawn(after), fileLines = splitLines(after.newText);
+    const shown = gapsOf(withGaps(rows, fileLines, open)).filter(g => g.open);
+    for (const closing of shown) {
+      const left = { old: closeRange(open.old, closing.old) };
+      const now = new Map(gapsOf(withGaps(rows, fileLines, left)).map(g => [g.key, g.open]));
+      assert.equal(now.get(closing.key), false, `the gap over old lines ${closing.old.join("-")} closed`);
+      for (const other of shown) if (other !== closing) assert.ok(now.get(other.key), `closing ${closing.old.join("-")} also closed ${other.old.join("-")}`);
+    }
+  });
 });
 
 // Copy-pasted code: a block that appears twice, changed in its second copy, and then the same
@@ -402,7 +440,7 @@ function copiedBlock(r) {
   };
 }
 
-test("an open gap stays on its own hunk when the same change is made to a copy of its code above", { todo: "the new hunk above takes the open gap's key, so that gap closes and the one above opens" }, (t) => {
+test("an open gap stays on its own hunk when the same change is made to a copy of its code above", (t) => {
   holds(t, CASES / 4, copiedBlock, openGapsSurvive);
 });
 
