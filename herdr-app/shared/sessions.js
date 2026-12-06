@@ -4,7 +4,7 @@
 // checkouts, lists the sessions and draws the chips.
 
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, Scrollbar, ScrollHandle } from "gpui-base";
 import { terminals, exec } from "herdr";
 import { ownTitle } from "./titles.js";
 
@@ -56,16 +56,18 @@ export function resolveRoots(panel, cx) {
   });
 }
 
-// The sessions the strip shows, each with the label its chip reads: a name two sessions
-// share gets each one's address after it.
+// The sessions the strip shows, in the order they started, each with the label its chip
+// reads: a name two sessions share gets each one's address after it. Start order holds a
+// chip in place when a session is retitled or changes status, and a new one joins at the end.
 export function sessionList(roots) {
   const list = [];
   for (const t of terminals()) {
     if (!isAgent(t) || !t.cwd) continue;
     const on = machineOf(t.address), root = roots.get(rootKey(on, t.cwd))?.root;
     if (!root) continue;
-    list.push({ address: t.address, on, root, name: sessionName(t, root), status: t.status || "idle" });
+    list.push({ address: t.address, on, root, name: sessionName(t, root), status: t.status || "idle", started: t.created_ms ?? 0 });
   }
+  list.sort((a, b) => a.started - b.started);
   const uses = {};
   for (const s of list) uses[s.name] = (uses[s.name] ?? 0) + 1;
   for (const s of list) s.label = uses[s.name] > 1 ? `${s.name} · ${s.address}` : s.name;
@@ -82,9 +84,11 @@ function statusMark(status, t) {
 
 // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar. The panels'
 // header switches and Changes' compare row use it too. `count`, when above 0, is a number
-// after the label, like a session's pending comments.
-export function chip(id, label, selected, status, t, onClick, count = 0) {
-  return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(200).flex_none().cursor_pointer()
+// after the label, like a session's pending comments; `tip` is the hover text. At most
+// 120px wide, so a long session title can't crowd the row.
+export function chip(id, label, selected, status, t, onClick, { count = 0, tip } = {}) {
+  return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(120).flex_none().cursor_pointer()
+    .when(Boolean(tip), (e) => e.tooltip(tip))
     .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
     .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
     // A fixed slot, so a session going from working to idle doesn't move the chips after it.
@@ -93,10 +97,41 @@ export function chip(id, label, selected, status, t, onClick, count = 0) {
     .when(count > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.accent).child(String(count))));
 }
 
-// The strip: "Follow focus", then a chip per session. `onPin` gets the session's address,
-// or null for Follow focus; `countOf` gives a session's chip its number.
-export function sessionStrip(t, sessions, pinned, onPin, countOf = () => 0) {
-  return h_flex().flex_none().flex_wrap().gap(3).p(6).border_b(1).border_color(t.border)
-    .child(chip("session-follow", "Follow focus", !pinned, null, t, (cx) => onPin(null, cx)))
-    .children(sessions.map(s => chip(`session-${s.address}`, s.label, pinned === s.address, s.status, t, (cx) => onPin(s.address, cx), countOf(s))));
+// The strip: "Follow focus", then a chip per session, on one row that scrolls sideways, so
+// it is one row high however many sessions run. The scrollbar lets a pointer reach chips
+// past the edge, and picking a session scrolls its chip into view, as Herdr's tab bar does
+// for the active tab. A panel makes one in init(), since the scroll handle must be made there.
+export class SessionStrip {
+  constructor() {
+    this.scroll = ScrollHandle.new();
+    this.revealed = undefined;
+  }
+
+  // `onPin` gets the session's address, or null for Follow focus; `countOf` gives a session's
+  // chip its number. Each chip's hover names its session in full.
+  render(t, sessions, pinned, onPin, countOf = () => 0) {
+    // Children: the start edge, Follow focus, the sessions, the end edge. Revealing scrolls a
+    // child just onto the screen, so Follow focus reveals the start edge and the last session
+    // the end edge, keeping the row's 6px margin there. A chip not drawn yet waits its turn.
+    const at = sessions.findIndex(s => s.address === pinned);
+    const target = !pinned ? 0 : at === sessions.length - 1 ? sessions.length + 2 : at + 2;
+    if (pinned !== this.revealed && (!pinned || at >= 0)) {
+      this.revealed = pinned;
+      this.scroll.scroll_to_item(target);
+    }
+    // A narrower row, or a chip before the picked one growing with a new title, could push
+    // the picked chip out: reveal it again then, as Herdr's tab bar does.
+    const reveal = (_size, cx) => { this.scroll.scroll_to_item(target); cx.notify(); };
+    // With the 3px gap, an edge puts 6px between the row's end and its outer chip.
+    const edge = () => div().w(3).h(24).flex_none();
+    return div().relative().flex_none().border_b(1).border_color(t.border)
+      .child(h_flex().id("session-strip").w_full().gap(3).py(6).overflow_x_scroll().track_scroll(this.scroll).on_size_change(reveal)
+        .child(edge())
+        .child(chip("session-follow", "Follow focus", !pinned, null, t, (cx) => onPin(null, cx)))
+        .children(sessions.map((s, i) => chip(`session-${s.address}`, s.label, pinned === s.address, s.status, t, (cx) => onPin(s.address, cx), { count: countOf(s), tip: s.label })
+          .when(i < at, (e) => e.on_size_change(reveal))))
+        .child(edge()))
+      // In the 6px under the chips, so the bar never takes a click meant for one.
+      .child(Scrollbar.horizontal("session-strip").viewport_from_layout().absolute().left(0).right(0).bottom(0).h(6));
+  }
 }

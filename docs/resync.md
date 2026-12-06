@@ -318,8 +318,8 @@ lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. It copies every file in a mod's folder except its Node
-tests, plus `herdr-app/shared/` into each mod's `shared/` folder, since Herdr
-refuses an import from outside a mod's folder;
+tests, plus the `herdr-app/shared/` files each mod imports into its `shared/`
+folder, since Herdr refuses an import from outside a mod's folder;
 `node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs the tests.
 The installer copies rather than links because the app reloads a mod only
 when a file in its own folder changes, so rerun it after editing a mod.

@@ -6,8 +6,10 @@
 // - Sessions: the same strip as tc-changes under the header, "Follow focus" first
 //   and then every live agent whose folder is a git checkout, labelled by its name,
 //   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
-//   else its folder, so a worker's worktree is one click away. The strip and its chips
-//   are shared/sessions.js, which the dotfiles installer copies into each panel.
+//   else its folder, so a worker's worktree is one click away.
+//   One row that scrolls sideways, chips in the order their sessions started, each at
+//   most 120px with the full name on hover; picking one scrolls it into view. The strip
+//   is shared/sessions.js, which the dotfiles installer copies into each panel.
 // - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button
 //   hides them (kept in localStorage).
@@ -57,7 +59,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
-import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, sessionStrip } from "./shared/sessions.js";
+import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -165,7 +167,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
-    this.saved = new Map(); this.roots = savedRoots(); this.pinned = null; this.handle = cx.focus_handle();
+    this.saved = new Map(); this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
@@ -819,7 +821,7 @@ export default class Files extends View {
         .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
         .child(searching ? div().size(24).flex_none() : this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
-      .child(sessionStrip(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
+      .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
       .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
   }
 }

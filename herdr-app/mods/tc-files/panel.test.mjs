@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, style, kids, find, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -39,6 +39,89 @@ test("a new copy of the panel shows the session chips it saw last time on its fi
   });
 
   assert.ok(find(root, "session-t1"), "the api session's chip is drawn before git answers");
+});
+
+// Live agents, one per checkout under C:/repos, with each checkout already found.
+function agentsIn(...sessions) {
+  return {
+    terminals: sessions.map(({ address, title, started, status = "idle" }) => ({ address, state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: `C:/repos/${address}`, title, created_ms: started, status })),
+    localStorage: { roots: JSON.stringify(sessions.map(({ address }) => [JSON.stringify([null, `C:/repos/${address}`]), `C:/repos/${address}`])) },
+  };
+}
+const chipIds = (strip) => kids(strip).map((chip) => chip.elementId).filter(Boolean);
+
+test("the session chips stay on one row that scrolls sideways, however many sessions run", async () => {
+  const nine = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"].map((address, i) => ({ address, title: `✳ Worker number ${i + 1} on a long task`, started: i }));
+  const root = await render({ bare: true }, agentsIn(...nine));
+  const strip = find(root, "session-strip");
+
+  assert.equal(style(strip, "overflow_x_scroll"), true);
+  assert.equal(style(strip, "flex_wrap"), undefined, "the row never wraps onto a second line");
+  assert.equal(chipIds(strip).length, 10, "Follow focus and all nine chips sit in the one row");
+  assert.ok(findAll(root, (node) => node.kind === "scrollbar" && node.arg === "session-strip").length, "a scrollbar lets a pointer reach chips past the edge");
+});
+
+test("a long session title is cut at 120px, and hovering its chip shows the whole name", async () => {
+  const root = await render({ bare: true }, agentsIn({ address: "t2", title: "✳ Fix the sign-in redirect loop on Safari and Firefox", started: 1 }));
+  const chip = find(root, "session-t2");
+
+  assert.equal(style(chip, "max_w"), 120);
+  assert.equal(chip.tip, "Fix the sign-in redirect loop on Safari and Firefox");
+});
+
+test("chips keep the order their sessions started in, not their names or addresses", async () => {
+  const root = await render({ bare: true }, agentsIn(
+    { address: "t5", title: "✳ Alpha", started: 1796515058000 },
+    { address: "t2", title: "✳ Zeta", started: 1796515050000 },
+    { address: "t9", title: "✳ Mid", started: 1796515054000, status: "working" },
+  ));
+
+  assert.deepEqual(chipIds(find(root, "session-strip")), ["session-follow", "session-t2", "session-t9", "session-t5"]);
+});
+
+test("picking a session scrolls its chip into view", async () => {
+  host.reset({ props: { bare: true }, ...agentsIn(
+    { address: "t1", title: "✳ First", started: 1 },
+    { address: "t2", title: "✳ Second", started: 2 },
+    { address: "t3", title: "✳ Third", started: 3 },
+  ) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+
+  const strip = () => find(panel.render(cx), "session-strip");
+
+  panel.pin("t2", cx);
+  const scroll = style(strip(), "track_scroll");
+  assert.equal(kids(strip())[scroll.scrolledTo.at(-1)].elementId, "session-t2");
+
+  // The first and last chips bring the row's end margin with them.
+  panel.pin("t3", cx);
+  strip();
+  assert.equal(scroll.scrolledTo.at(-1), kids(strip()).length - 1, "the last session reveals the row's end");
+  panel.pin(null, cx);
+  strip();
+  assert.equal(scroll.scrolledTo.at(-1), 0, "Follow focus reveals the row's start");
+});
+
+test("a picked chip is revealed again when the row narrows or a chip before it grows", async () => {
+  host.reset({ props: { bare: true }, ...agentsIn(
+    { address: "t1", title: "✳ First", started: 1 },
+    { address: "t2", title: "✳ Second", started: 2 },
+    { address: "t3", title: "✳ Third", started: 3 },
+  ) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.pin("t2", cx);
+  const strip = find(panel.render(cx), "session-strip");
+  const scroll = style(strip, "track_scroll");
+
+  strip.handlers.on_size_change({ width: 200, height: 36 }, cx);
+  assert.equal(kids(strip)[scroll.scrolledTo.at(-1)].elementId, "session-t2", "the row narrowed");
+
+  find(strip, "session-t1").handlers.on_size_change({ width: 120, height: 24 }, cx);
+  assert.equal(kids(strip)[scroll.scrolledTo.at(-1)].elementId, "session-t2", "t1 grew with a new title");
 });
 
 // A panel showing C:/repos/api's tree, as a finished refresh leaves it.

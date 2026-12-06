@@ -7,6 +7,9 @@
 //   label, else its title (an OpenCode one without its "OC | "), else its folder,
 //   as tc-side's agents list names a row, with Herdr's agent status mark, so an hq
 //   worker's worktree is one click away.
+//   One row that scrolls sideways, chips in the order their sessions started, each at
+//   most 120px with the full name on hover; picking one scrolls it into view. The strip
+//   is shared/sessions.js, which the dotfiles installer copies into each panel.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
 //   tree, plus untracked files, so a worker's committed slices show too; the header
@@ -127,7 +130,7 @@ import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchF
 import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
-import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, sessionStrip } from "./shared/sessions.js";
+import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
@@ -272,7 +275,7 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
-    this.roots = savedRoots(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
+    this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
@@ -1504,7 +1507,7 @@ export default class Changes extends View {
         .child(reviewTab
           ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
-      .child(sessionStrip(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
+      .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
     if (planning) return panel.child(this.planView(t));
     return panel
       .when(layout.options, (e) => e.child(this.optionsRow(t, empty)))

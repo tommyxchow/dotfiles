@@ -170,13 +170,31 @@ copy_herdr_file() {
     printf "  COPY  %s -> %s\n" "$2" "$3"
   fi
 }
+# The herdr-app/shared files the mod folder $1 imports, directly or through
+# another shared file, one name per line.
+herdr_shared_imports() {
+  local src file wanted="" grew=1
+  while [ "$grew" = 1 ]; do
+    grew=0
+    for src in "$DOTFILES"/herdr-app/shared/*.js; do
+      file="$(basename "$src")"
+      case " $wanted " in *" $file "*) continue ;; esac
+      if grep -qF "\"./shared/$file\"" "$1"/*.js ||
+        { [ -n "$wanted" ] && (cd "$DOTFILES/herdr-app/shared" && grep -qF "\"./$file\"" $wanted); }; then
+        wanted="$wanted $file"
+        grew=1
+      fi
+    done
+  done
+  printf '%s\n' $wanted
+}
 # True when version $1 sorts before $2. An unknown version is never older.
 version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 copy_herdr_app_mods() {
-  local dir name file src target app_version mod_version held=""
+  local dir name file src target shared app_version mod_version held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -213,18 +231,33 @@ copy_herdr_app_mods() {
     if version_older "$mod_version" "$app_version"; then
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
     fi
+    # The helpers the mods share go into each one's shared/ folder, since the app
+    # refuses a mod's import from outside its own folder. Only the ones it imports,
+    # since the app reloads a mod when any file in its folder changes, and before
+    # the mod's own files, so a new import never loads ahead of its file.
+    shared="$(herdr_shared_imports "$DOTFILES/herdr-app/mods/$name")"
+    for file in $shared; do
+      mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
+      copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
+    done
+    # One the mod stopped importing would otherwise sit there unupdated.
+    for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
+      [ -f "$target" ] || continue
+      case " $(echo $shared) " in *" $(basename "$target") "*) continue ;; esac
+      rm -f "$target"
+      printf "  PRUNE %s (no longer imported)\n" "$target"
+    done
     # Every file the mod loads; its Node tests stay in the repo.
     for src in "$DOTFILES/herdr-app/mods/$name"/*; do
       file="$(basename "$src")"
       case "$file" in *.test.*) continue ;; esac
       copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
     done
-    # The helpers the mods share go into each one's shared/ folder, since the app
-    # refuses a mod's import from outside its own folder.
-    mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
-    for src in "$DOTFILES"/herdr-app/shared/*.js; do
-      copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/shared/$(basename "$src")" "herdr-app/shared/$(basename "$src")"
-    done
+    # tc-changes' own copy of the fade, before it moved to shared/.
+    if [ "$name" = tc-changes ] && [ -f "$HERDR_APP_DIR/mods/$name/fade.js" ]; then
+      rm -f "$HERDR_APP_DIR/mods/$name/fade.js"
+      printf "  PRUNE %s (moved to shared/)\n" "$HERDR_APP_DIR/mods/$name/fade.js"
+    fi
     link_herdr_badge "$name"
   done
   # Themes are copied like the mods; a linked theme reloading is untested.
