@@ -171,6 +171,46 @@ test("Go to file with no match says so in red inside the box, where search says 
   assert.equal(style(note, "text_color"), theme().ansi1);
 });
 
+test("from a folder outside git into a checkout, the loading frame already has the Go to file box, so the tree doesn't move down", async () => {
+  // The panel follows the active space's folder; this test's spaces have no terminals.
+  const at = (folder) => [{ id: "s1", folder, active: true, tabs: [] }];
+  host.reset({ props: { bare: true }, spaces: at("C:/notes") });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.render(cx);
+  Object.assign(panel, { isRepo: false, loading: false });
+  const outside = panel.render(cx);
+
+  host.state.spaces = at("C:/repos/api");
+  const loading = panel.render(cx);
+
+  assert.equal(find(outside, "quick-open"), null, "a folder outside git has no box");
+  assert.equal(panel.loading, true);
+  assert.ok(find(loading, "quick-open"), "a folder not seen yet is taken for a checkout while it loads");
+});
+
+test("back in a folder already seen outside git, the loading frame keeps the box away", async () => {
+  const at = (folder) => [{ id: "s1", folder, active: true, tabs: [] }];
+  host.reset({ props: { bare: true }, spaces: at("C:/notes") });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.render(cx);
+  Object.assign(panel, { isRepo: false, loading: false });
+  panel.render(cx);
+  host.state.spaces = at("C:/repos/api");
+  panel.render(cx);
+  Object.assign(panel, { isRepo: true, loading: false });
+  panel.render(cx);
+
+  host.state.spaces = at("C:/notes");
+  const loading = panel.render(cx);
+
+  assert.equal(panel.loading, true);
+  assert.equal(find(loading, "quick-open"), null);
+});
+
 test("Search view keeps the eye's slot, so the folder name doesn't shift when the view changes", async () => {
   const panel = await panelOnRepo();
   const header = (root) => kids(root)[0];

@@ -50,9 +50,9 @@
 //   change mark sits in a fixed 14px slot, so names don't shift when one comes or goes. The
 //   header is padded 6px, not Herdr's 14, and so is the file header, so their chips and
 //   buttons share the rows' edges below.
-// - Holding still: while a folder loads, the Go to file box keeps whether the last folder
-//   had one (and assumes a checkout before any is known), so the tree doesn't jump down
-//   when git answers.
+// - Holding still: while a folder loads, the Go to file box shows as it did on this
+//   folder's last visit (and assumes a checkout for a folder not seen yet), so the tree
+//   doesn't jump when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
 //   toggle-ignored, open=<path>[:line], back, open-editor,
@@ -181,7 +181,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
-    this.saved = new Map(); this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.handle = cx.focus_handle();
+    this.saved = new Map(); this.repos = new Map(); this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
@@ -439,6 +439,9 @@ export default class Files extends View {
       // while the results are on screen; otherwise switching to Search runs it.
       this.searchAgain = Boolean(this.query.trim());
       this.loading = false;
+      // The Go to file box while it loads: as this folder last was, and a checkout if it's new,
+      // since most are. The last folder's answer says nothing about this one.
+      this.boxShown = this.repos.get(next) ?? true;
       const want = this.wantOpen?.key === next ? this.wantOpen : null;
       this.wantOpen = null;
       if (want || saved?.file) this.show(want ?? saved.file, cx);
@@ -801,9 +804,12 @@ export default class Files extends View {
 
   filesView(t) {
     const quick = this.quick.trim(), matches = this.matches();
-    // The box shows in a checkout. While a folder loads, it keeps whether the last one had it,
-    // and before any folder is known it assumes a checkout, so the tree doesn't jump when git answers.
-    if (!this.loading) this.boxShown = this.isRepo;
+    // The box shows in a checkout. While a folder loads it keeps what refresh guessed for it, so the
+    // tree doesn't jump when git answers; once known, the answer is kept for the next visit.
+    if (!this.loading) {
+      this.boxShown = this.isRepo;
+      if (this.root) this.repos.set(this.context.key, this.isRepo);
+    }
     // "No files match" sits inside the box in red, where the count goes, as search's "No results" does.
     const waiting = !this.list || this.list.context !== this.context;
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
