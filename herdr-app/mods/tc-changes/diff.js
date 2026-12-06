@@ -13,8 +13,12 @@ export const LIMITS = {
 
 const wideGlyph = /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/gu;
 
+// Every wide glyph is outside ASCII, and this check costs a fraction of wideGlyph's inside Herdr.
+const ascii = /^[\x00-\x7f]*$/;
+
 // Keep room for spacing marks and give wide glyphs at least two columns.
 export function displayColumns(text) {
+  if (ascii.test(text)) return text.length;
   let columns = text.length;
   for (const glyph of text.match(wideGlyph) ?? []) {
     if (glyph.length === 1) columns++;
@@ -26,12 +30,12 @@ export function displayColumns(text) {
 // the pattern rescans the rest of a tabless line from every position, so those return first.
 export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
 
-// Numbers each diff line once and marks the changed words of paired lines,
+// Numbers each diff line once and pairs changed lines for their word marks,
 // so a frame only draws the rows on screen.
 export function diffRows(lines) {
   let old = 0, next = 0;
   const rows = lines.map((line) => {
-    const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    const match = line.startsWith("@@") ? /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line) : null;
     if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
     const kind = line[0];
     if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
@@ -39,7 +43,7 @@ export function diffRows(lines) {
     if (kind === " ") return { kind, number: next++, old: old++, text: untab(line.slice(1)) || " " };
     return { kind: "", text: line };
   });
-  markChangedWords(rows);
+  pairChangedLines(rows);
   return rows;
 }
 
@@ -135,7 +139,7 @@ export function changedRange(before, after) {
   return { before: [start, before.length - end], after: [start, after.length - end] };
 }
 
-function markChangedWords(rows) {
+function pairChangedLines(rows) {
   let i = 0;
   while (i < rows.length) {
     if (rows[i].kind !== "-") { i++; continue; }
@@ -146,11 +150,23 @@ function markChangedWords(rows) {
     const pairs = Math.min(removedEnd - i, addedEnd - removedEnd);
     for (let k = 0; k < pairs; k++) {
       const removed = rows[i + k], added = rows[removedEnd + k];
-      const range = changedRange(removed.text, added.text);
-      if (range) { removed.change = range.before; added.change = range.after; }
+      removed.partner = added; added.partner = removed;
     }
     i = addedEnd;
   }
+}
+
+// A paired line's changed words, as [start, end) in its text, or undefined. Worked out when
+// either line is first drawn and kept on both: marking every pair up front took two thirds
+// of a 12,000-line diff's load inside Herdr.
+export function changeOf(row) {
+  if (row.change === undefined && row.partner) {
+    const removed = row.kind === "-" ? row : row.partner, added = removed.partner;
+    const range = changedRange(removed.text, added.text);
+    removed.change = range ? range.before : null;
+    added.change = range ? range.after : null;
+  }
+  return row.change ?? undefined;
 }
 
 // Which syntax a file gets, by extension; null means drawn plain.

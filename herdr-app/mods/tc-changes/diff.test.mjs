@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -21,8 +21,21 @@ test("diff rows number each side: removed lines by old line, the rest by new lin
 test("a changed line pair marks only the words that differ", () => {
   const rows = diffRows(hunk);
   const removed = rows[2], added = rows[3];
-  assert.equal(removed.text.slice(...removed.change), "null");
-  assert.equal(added.text.slice(...added.change), "skeleton()");
+  assert.equal(removed.text.slice(...changeOf(removed)), "null");
+  assert.equal(added.text.slice(...changeOf(added)), "skeleton()");
+});
+
+test("a pair's word marks are the same whichever line is drawn first", () => {
+  const rows = diffRows(hunk);
+  const removed = rows[2], added = rows[3];
+  assert.equal(added.text.slice(...changeOf(added)), "skeleton()");
+  assert.equal(removed.text.slice(...changeOf(removed)), "null");
+});
+
+test("a line's width counts wide glyphs as two columns and other characters as one", () => {
+  assert.equal(displayColumns("const a = 1;"), 12);
+  assert.equal(displayColumns("café"), 4);
+  assert.equal(displayColumns("行 10 日本語"), 12);
 });
 
 test("a rewritten line gets no word mark, since marking all of it says nothing", () => {
@@ -31,7 +44,7 @@ test("a rewritten line gets no word mark, since marking all of it says nothing",
 
 test("an unpaired added line has no word mark", () => {
   const rows = diffRows(hunk);
-  assert.equal(rows[5].change, undefined);
+  assert.equal(changeOf(rows[5]), undefined);
 });
 
 test("a word mark never splits an identifier", () => {

@@ -143,7 +143,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
@@ -1213,11 +1213,12 @@ export default class Changes extends View {
   rowText(row, index, t) {
     const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }];
     const marks = this.matchesByRow.get(index)?.map(m => ({ ...m, current: m.index === this.findAt })) ?? [];
-    if (tokens.length === 1 && tokens[0].kind === "plain" && !row.change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
+    const change = changeOf(row);
+    if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
     const strong = row.kind === "+" ? t.ansi2 + "40" : t.ansi1 + "40";
     // Find matches in the editor's yellow, over any word mark; the current one stronger.
     const found = { match: t.ansi3 + "55", current: t.ansi3 + "b0" };
-    return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, row.change, marks).map(piece =>
+    return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, change, marks).map(piece =>
       div().flex_none().text_color(piece.match === "current" ? t.background : this.tokenColor(piece.kind, t))
         .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text)));
   }
