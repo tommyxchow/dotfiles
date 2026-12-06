@@ -118,20 +118,22 @@ export function parseGrep(stdout, limit = LIMITS.searchHits) {
 // file a line): files in git's order until their hits, at most `perFile` each, reach
 // `limit`. They come in batches whose paths fit in `maxChars`, counting quotes and a
 // space for each, so every command line stays under Windows' 32,767-character limit.
+// `capped` lists the files read that have more hits than `perFile`, so their rows can say so.
 export function grepPlan(stdout, limit = LIMITS.searchHits, maxChars = 24000, perFile = LIMITS.searchPerFile) {
-  const batches = [];
+  const batches = [], capped = [];
   let hits = 0, batch = null, chars = 0;
   for (const record of stdout.split("\n")) {
     const nul = record.indexOf("\0");
     if (nul < 0) continue;
-    const path = record.slice(0, nul), count = Math.min(Number(record.slice(nul + 1)) || 0, perFile);
-    if (hits >= limit) return { batches, limited: true };
+    const path = record.slice(0, nul), all = Number(record.slice(nul + 1)) || 0, count = Math.min(all, perFile);
+    if (hits >= limit) return { batches, limited: true, capped };
+    if (all > perFile) capped.push(path);
     hits += count;
     if (!batch || chars + path.length + 3 > maxChars) { batches.push(batch = []); chars = 0; }
     batch.push(path);
     chars += path.length + 3;
   }
-  return { batches, limited: hits > limit };
+  return { batches, limited: hits > limit, capped };
 }
 
 // Where a search hit's query sits in its line, ignoring case like the search did.

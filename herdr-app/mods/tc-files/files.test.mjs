@@ -96,9 +96,9 @@ test("search stops at the cap and says so, and cuts very long lines", () => {
 test("search fetches lines only from the files its first hits come from, at most 20 a file", () => {
   // git grep --count -z: path NUL count, one file a line, in git's order.
   const counts = "a.txt\u0000500\nsrc/b:c.ts\u00003\nd.md\u000012\ne.md\u00001\n";
-  assert.deepEqual(grepPlan(counts, 30), { batches: [["a.txt", "src/b:c.ts", "d.md"]], limited: true });
-  assert.deepEqual(grepPlan(counts, 36), { batches: [["a.txt", "src/b:c.ts", "d.md", "e.md"]], limited: false });
-  assert.deepEqual(grepPlan("", 2000), { batches: [], limited: false });
+  assert.deepEqual(grepPlan(counts, 30), { batches: [["a.txt", "src/b:c.ts", "d.md"]], limited: true, capped: ["a.txt"] });
+  assert.deepEqual(grepPlan(counts, 36), { batches: [["a.txt", "src/b:c.ts", "d.md", "e.md"]], limited: false, capped: ["a.txt"] });
+  assert.deepEqual(grepPlan("", 2000), { batches: [], limited: false, capped: [] });
 });
 
 test("search splits those files into batches that fit on a command line, keeping their order", () => {

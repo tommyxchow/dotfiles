@@ -358,6 +358,30 @@ test("at a 280px panel the file header drops a folder that would show only a stu
   assert.deepEqual(kids(find(panel.render(cx), "file-path")).map(text), ["apps/web/src/", "form.tsx"]);
 });
 
+test("a file with more matches than the 20 a search lists reads 20+, and so does the total", async () => {
+  // git grep --count says big.txt has 4,200 matches; its lines come back capped at 20.
+  const lines = (path, n) => Array.from({ length: n }, (_, i) => `${path}\u0000${i + 1}\u0000an e here\n`).join("");
+  const panel = await panelOnRepo({
+    exec: async (_cmd, args) => ({
+      code: 0, stderr: "",
+      stdout: args.includes("--count") ? "big.txt\u00004200\nsmall.txt\u00003\n" : lines("big.txt", 20) + lines("small.txt", 3),
+    }),
+  });
+  const tasks = [];
+  const running = { ...cx, spawn: (fn) => tasks.push(fn(running)) };
+  panel.context.cwd = "C:/repos/api";
+  panel.view = "search";
+  panel.query = "e";
+
+  panel.search(running);
+  await Promise.all(tasks);
+  const [big, small] = panel.results.rows.filter((row) => row.group).map((row) => panel.searchRow(row, theme(), 12));
+
+  assert.equal(text(kids(big).at(-1)), "20+");
+  assert.equal(text(kids(small).at(-1)), "3");
+  assert.equal(text(kids(find(panel.render(cx), "search-text"))[1]), "23+ results in 2 files");
+});
+
 test("at a 280px panel a search group drops a folder only an ellipsis would fit, keeping its count at the right", async () => {
   const panel = await panelOnRepo();
   panel.width = 280;

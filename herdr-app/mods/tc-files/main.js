@@ -17,8 +17,9 @@
 //   ranks the checkout's files by name as you type (files.js, tested in
 //   files.test.mjs); Up/Down pick and Enter opens.
 // - Search in files: `git grep` over tracked and untracked files, ignoring case,
-//   with hits grouped by file, the query tinted, and a cap with a note; clicking a
-//   hit opens the file with that line selected.
+//   with hits grouped by file, the query tinted, and a cap with a note; a file with
+//   more hits than the 20 it lists reads "20+"; clicking a hit opens the file with
+//   that line selected.
 // - The preview has a file header with a back button and "Open in VS Code" at the
 //   line; editing happens there. A long name cuts before it reaches the button.
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
@@ -358,7 +359,7 @@ export default class Files extends View {
           if (r.code > 1) throw new Error(r.stderr.trim() || `git grep exited ${r.code}`);
           return r.stdout;
         };
-        const { batches, limited } = grepPlan(await grep(["--count", "-e", query]));
+        const { batches, limited, capped } = grepPlan(await grep(["--count", "-e", query]));
         let lines = "";
         for (const batch of batches) {
           if (this.results !== results) return;
@@ -366,6 +367,10 @@ export default class Files extends View {
         }
         if (this.results !== results) return;
         Object.assign(results, parseGrep(lines), limited ? { limited } : {});
+        // A file with more hits than a search lists reads "20+", and the total gets a "+" too.
+        const more = new Set(capped);
+        for (const group of results.groups) group.more = more.has(group.path);
+        results.more = results.groups.some(g => g.more);
         results.rows = results.groups.flatMap(g => [{ group: g }, ...g.hits.map(hit => ({ path: g.path, hit }))]);
         results.numberChars = String(Math.max(1, ...results.rows.map(row => row.hit?.line ?? 0))).length;
       } catch (e) {
@@ -711,7 +716,7 @@ export default class Files extends View {
 
   searchRow(row, t, size) {
     if (row.group) {
-      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length), count = thousands(row.group.hits.length);
+      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length), count = `${thousands(row.group.hits.length)}${row.group.more ? "+" : ""}`;
       // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
       const folderRoom = this.width - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, 13)) - 7 - figuresPx(count, 11) - 7;
       const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, 11));
@@ -833,7 +838,7 @@ export default class Files extends View {
 
   searchView(t) {
     const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
-    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
+    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
     return v_flex().flex_1().min_h(0)
       .child(this.box("search-text", this.searchInput, this.searchFocused, note, r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, t))
       .child(r?.error ? notice(r.error, t.ansi1)
