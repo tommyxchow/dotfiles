@@ -26,9 +26,13 @@ export function displayColumns(text) {
   return columns;
 }
 
-// Text draws a tab as nothing: pad each to the next 4-column stop. Most lines have no tab, and
-// the pattern rescans the rest of a tabless line from every position, so those return first.
-export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
+// Text draws a tab as nothing: pad each to the next 4-column stop, counting wide glyphs as the
+// panel measures them. Most lines have no tab, and the pattern rescans the rest of a tabless
+// line from every position, so those return first. Each piece ends on a stop, so it counts alone.
+export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]*\t/g, (s) => {
+  const head = s.slice(0, -1);
+  return head + " ".repeat(4 - displayColumns(head) % 4);
+});
 
 // Numbers each diff line once and pairs changed lines for their word marks,
 // so a frame only draws the rows on screen.
@@ -37,7 +41,8 @@ export function diffRows(lines) {
   const rows = lines.map((line) => {
     const match = line.startsWith("@@") ? /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line) : null;
     if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
-    const kind = line[0];
+    // With diff.suppressBlankEmpty, git prints an empty context line as nothing at all.
+    const kind = line === "" ? " " : line[0];
     if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
     if (kind === "+") return { kind, number: next++, text: untab(line.slice(1)) || " " };
     if (kind === " ") return { kind, number: next++, old: old++, text: untab(line.slice(1)) || " " };
@@ -75,7 +80,12 @@ export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 // Longer diff lines are cut: a megabyte-long line would draw a row millions of pixels wide.
 export const LINE_CHARS = 4000;
-export const capLine = (line) => line.length > LINE_CHARS ? line.slice(0, LINE_CHARS) + "… (line truncated)" : line;
+export function capLine(line) {
+  if (line.length <= LINE_CHARS) return line;
+  // Never cut between the halves of an emoji or other astral character.
+  const end = /[\ud800-\udbff]/.test(line[LINE_CHARS - 1]) ? LINE_CHARS - 1 : LINE_CHARS;
+  return line.slice(0, end) + "… (line truncated)";
+}
 
 // The diff rows with the unchanged lines git left out between hunks. Each hunk header
 // gets `gap` ({ key, count, open, first }) for the lines between it and the hunk above, and a
@@ -92,7 +102,8 @@ export function withGaps(rows, fileLines, open = new Set()) {
     const count = Math.max(0, lastShown - firstNew + 1);
     const gap = count ? { key, count, open: open.has(key), first: firstNew } : undefined;
     const firstOld = lastOld + 1;
-    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => ({ kind: " ", number: firstNew + k, old: firstOld + k, text: untab(capLine(line)) || " ", shown: true })) : [] };
+    // Cut as a diff line is, prefix counted, so a long line reads the same opened from a gap.
+    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => ({ kind: " ", number: firstNew + k, old: firstOld + k, text: untab(capLine(` ${line}`).slice(1)) || " ", shown: true })) : [] };
   };
   rows.forEach((row, i) => {
     const range = row.kind === "@" ? hunkRange(row.text) : null;
@@ -131,13 +142,21 @@ export function changedRange(before, after) {
   let end = 0;
   while (end < before.length - start && end < after.length - start
     && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
-  // Widen to whole words so a mark never splits an identifier.
-  const word = /[\w$]/;
-  while (start > 0 && word.test(before[start - 1]) && word.test(before[start])) start--;
+  // Two astral characters can share a half: never mark from the middle of one.
+  if (/[\ud800-\udbff]/.test(before[start - 1] ?? "")) start--;
+  if (/[\udc00-\udfff]/.test(before[before.length - end] ?? "")) end--;
+  // Widen to whole words so a mark never splits an identifier on either line. The characters
+  // just inside the shared start and end are the same on both lines; the ones next to them differ.
+  const word = (ch) => ch !== undefined && /[\w$]/.test(ch);
+  while (start > 0 && word(before[start - 1]) && (word(before[start]) || word(after[start]))) start--;
+  while (end > 0 && word(before[before.length - end]) && (word(before[before.length - end - 1]) || word(after[after.length - end - 1]))) end--;
   const shared = start + end;
   if (shared < Math.min(before.length, after.length) * 0.3) return null;
   return { before: [start, before.length - end], after: [start, after.length - end] };
 }
+
+// git's "\ No newline at end of file", which follows the line it's about.
+const noNewline = (row) => row?.kind === "" && row.text.startsWith("\\");
 
 function pairChangedLines(rows) {
   let i = 0;
@@ -145,11 +164,13 @@ function pairChangedLines(rows) {
     if (rows[i].kind !== "-") { i++; continue; }
     let removedEnd = i;
     while (removedEnd < rows.length && rows[removedEnd].kind === "-") removedEnd++;
-    let addedEnd = removedEnd;
+    // A changed last line's note sits between the removed line and the one replacing it.
+    const addedStart = noNewline(rows[removedEnd]) ? removedEnd + 1 : removedEnd;
+    let addedEnd = addedStart;
     while (addedEnd < rows.length && rows[addedEnd].kind === "+") addedEnd++;
-    const pairs = Math.min(removedEnd - i, addedEnd - removedEnd);
+    const pairs = Math.min(removedEnd - i, addedEnd - addedStart);
     for (let k = 0; k < pairs; k++) {
-      const removed = rows[i + k], added = rows[removedEnd + k];
+      const removed = rows[i + k], added = rows[addedStart + k];
       removed.partner = added; added.partner = removed;
     }
     i = addedEnd;
@@ -388,7 +409,6 @@ export const oldNumber = (row) => row.kind === " " ? row.old : row.number;
 // lines fold into the cell above. `at[row]` is each row's cell.
 export function splitRows(rows) {
   const cells = [], at = new Array(rows.length);
-  const noNewline = (row) => row?.kind === "" && row.text.startsWith("\\");
   const add = (cell) => cells.push(cell) - 1;
   let i = 0;
   while (i < rows.length) {
@@ -518,11 +538,12 @@ export function diffFlags(options, { file = false } = {}) {
   return flags;
 }
 
-// Where each block of changed lines starts: a removed or added row after one that isn't.
+// Where each block of changed lines starts: a removed or added row after one that isn't. A
+// changed last line's no-newline note between its removed and added rows doesn't end the block.
 export function changeStarts(rows) {
   const changed = (row) => row?.kind === "+" || row?.kind === "-";
   const starts = [];
-  rows.forEach((row, i) => { if (changed(row) && !changed(rows[i - 1])) starts.push(i); });
+  rows.forEach((row, i) => { if (changed(row) && !changed(noNewline(rows[i - 1]) ? rows[i - 2] : rows[i - 1])) starts.push(i); });
   return starts;
 }
 

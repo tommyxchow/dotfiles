@@ -462,7 +462,7 @@ test("a very long unchanged line is cut like any other diff line when its gap op
   const key = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file)[0].gap.key;
   const opened = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file, new Set([key]));
 
-  assert.equal(opened[1].text, "x".repeat(4000) + "… (line truncated)");
+  assert.equal(opened[1].text, "x".repeat(3999) + "… (line truncated)", "as a diff line, whose +, - or space counts toward the cap");
 });
 
 test("an open gap above a block of added lines stays open while those lines are rewritten", () => {
