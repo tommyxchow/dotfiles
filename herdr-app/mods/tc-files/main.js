@@ -36,14 +36,18 @@
 //   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still.
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; elsewhere, as a tab, a filled background without
-//   the old card's border. Text on the sidebar's scale: rows 13, controls 12.5, notes 11.5,
-//   and 12 for empty and loading lines, as Herdr's own panels write them. Radius 7 on every
-//   row and control, the sheet's. Where it differs: the header and strip chips are the tab
-//   bar's Files and Changes toggles at 24px, not 28, and icon buttons are 24px with 14px
-//   icons, not the sidebar's 26 and 15, so both fit the 32-34px bars; a pressed control
-//   takes the selected color, a press response that moves nothing; a file's change mark
-//   sits in a fixed 14px slot, so names don't shift when one comes or goes. The header is
-//   padded 6px, not Herdr's 14, so its chips and eye button share the rows' edges below.
+//   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty
+//   and loading lines, each 14px under its bar. 11, as Herdr's own Files and Changes panels
+//   write it, not the sidebar's 11.5: a half size beside 12.5 or 13px text in an even-height
+//   row draws its baseline 1px high. Radius 7 on every row and control, the sheet's. Where it
+//   differs: the header and strip chips are the tab bar's Files and Changes toggles at 24px,
+//   not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15, so both
+//   fit the 32-35px bars; the file header is 35px with its bottom line, so its 24px buttons
+//   center on whole pixels, and its back button is Lucide's chevron, as in tc-changes; a
+//   pressed control takes the selected color, a press response that moves nothing; a file's
+//   change mark sits in a fixed 14px slot, so names don't shift when one comes or goes. The
+//   header is padded 6px, not Herdr's 14, and so is the file header, so their chips and
+//   buttons share the rows' edges below.
 // - Holding still: while a folder loads, the Go to file box keeps whether the last folder
 //   had one (and assumes a checkout before any is known), so the tree doesn't jump down
 //   when git answers.
@@ -620,7 +624,7 @@ export default class Files extends View {
       .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
       .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().child(row.name))
-      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11.5).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
+      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
   }
 
   // Text with some characters picked out: Go to file's matched letters, or a search hit's query.
@@ -657,7 +661,7 @@ export default class Files extends View {
       .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold)))
-      .child(div().flex_1().min_w(0).text_size(11.5).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
+      .child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold)));
   }
 
   searchRow(row, t, size) {
@@ -666,8 +670,8 @@ export default class Files extends View {
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
         .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
         .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(folder))
-        .child(div().flex_none().text_size(11.5).text_color(t.dim).child(thousands(row.group.hits.length)));
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folder))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(thousands(row.group.hits.length)));
     }
     let text = row.hit.text.replace(/	/g, "  ").trimStart();
     // A match far along a line would sit past the panel's edge: start a little before it.
@@ -703,7 +707,7 @@ export default class Files extends View {
       .child(h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12.5).text_color(t.foreground)))
-        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11.5).text_color(noteColor).child(note))));
+        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(note))));
   }
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
@@ -721,13 +725,13 @@ export default class Files extends View {
 
   fileHeader(t) {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
-    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
-      .child(this.iconButton("file-back", "‹", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
+    return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
+      .child(this.iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
         .child(div().text_color(t.dim).truncate().child(folder))
         .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
         .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
-      .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11.5)
+      .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
         .on_click((_e, cx) => this.openInEditor(cx))
@@ -738,12 +742,12 @@ export default class Files extends View {
     const font = settings();
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
-      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11.5).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
+      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
         ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
-        : div().px(14).py(12).text_size(12).text_color(this.fileError ? t.muted : t.dim).child(this.fileError || "Loading file…"));
+        : div().p(14).text_size(12).text_color(this.fileError ? t.muted : t.dim).child(this.fileError || "Loading file…"));
   }
 
   filesView(t) {
@@ -769,7 +773,7 @@ export default class Files extends View {
         ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
         : this.notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : null, t))
-      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
+      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
 
   searchView(t) {
@@ -781,7 +785,7 @@ export default class Files extends View {
         : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
         : this.notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", null, t))
-      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
+      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 
   render(cx) {

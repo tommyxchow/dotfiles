@@ -95,7 +95,7 @@ export function chip(id, label, selected, status, t, onClick, { count = 0, tip }
     // A fixed slot, so a session going from working to idle doesn't move the chips after it.
     .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().child(statusMark(status, t))))
     .child(div().min_w(0).truncate().child(label))
-    .when(count > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.accent).child(String(count))));
+    .when(count > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.accent).child(String(count))));
 }
 
 // The strip: "Follow focus", then a chip per session, on one row that scrolls sideways, so

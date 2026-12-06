@@ -215,14 +215,18 @@ test("the open file's place reads n/N between the previous and next file buttons
 
   const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
 
-  assert.equal(text(steps), "‹3/27›");
+  const [previous, place, next] = kids(steps);
+  assert.equal(text(place), "3/27");
+  assert.equal(previous.elementId, "file-prev");
+  assert.equal(next.elementId, "file-next");
 });
 
 test("with one file there is no place to show, only the two buttons", async () => {
   const panel = await panelShowing("src/notes.md", 368);
   panel.files = [{ path: "src/notes.md", status: "M", add: 1, del: 0 }];
 
-  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-steps")), "‹›");
+  const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
+  assert.deepEqual(kids(steps).map(child => child.elementId), ["file-prev", "file-next"]);
 });
 
 test("a short folder shows whole beside the name once it fits, even in less room than a long one needs", async () => {
@@ -245,8 +249,8 @@ test("the place keeps the width of its longest value, thousands separators and a
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" is 11 characters at 11.5px, about 0.55em each: 70px.
-  assert.equal(style(place, "min_w"), 70);
+  // "1,200/1,200" is 11 characters at 11px, about 0.55em each: 67px.
+  assert.equal(style(place, "min_w"), 67);
 });
 
 test("in the side panel a name too long for the header drops its folder, instead of drawing over the buttons", async () => {
@@ -340,6 +344,22 @@ test("an untracked file with Windows line endings draws its lines without the ca
   assert.deepEqual(panel.rows.filter(row => row.kind === "+").map(row => row.text), ["first line", "second line"]);
 });
 
+test("opening a new file fills in its line count on its list row, even when no other file has additions", async () => {
+  host.reset({ props: { bare: true }, readTextFile: async () => "one\ntwo\nthree\n" });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, loading: false, open: "notes.md", context: { key: panel.key() } });
+  panel.files = [{ path: "notes.md", status: "A", add: 0, del: 0, fresh: true }, { path: "todo.md", status: "A", add: 0, del: 0, fresh: true }];
+  panel.render(cx);
+
+  await panel.load("notes.md", panel.context);
+
+  panel.render(cx);
+  const row = panel.fileRow(panel.files[0], theme(), panel.countSlots(panel.files));
+  assert.equal(text(row), "Anotes.md+3");
+});
+
 // A panel already showing C:/repos/api, as a finished refresh leaves it.
 async function panelOnRepo(files, state = {}) {
   host.reset({ props: { bare: true }, ...state });
@@ -399,7 +419,8 @@ test("in the side panel a long file name drops its folder from the list row, ins
   const panel = await panelOnRepo([]);
   panel.width = 368;
 
-  const row = panel.fileRow({ path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 }, theme());
+  const file = { path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 };
+  const row = panel.fileRow(file, theme(), panel.countSlots([file]));
 
   assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
 });
@@ -408,7 +429,27 @@ test("a short folder still shows whole beside its name in the list", async () =>
   const panel = await panelOnRepo([]);
   panel.width = 368;
 
-  assert.equal(text(panel.fileRow({ path: "src/crlf.txt", status: "M", add: 30, del: 30 }, theme())), "Msrc/crlf.txt+30−30");
+  const file = { path: "src/crlf.txt", status: "M", add: 30, del: 30 };
+
+  assert.equal(text(panel.fileRow(file, theme(), panel.countSlots([file]))), "Msrc/crlf.txt+30−30");
+});
+
+test("a file row's counts sit in two columns as wide as the list's longest, so they line up down the list", async () => {
+  const files = [
+    { path: "a.js", status: "M", add: 1, del: 1 },
+    { path: "b.js", status: "A", add: 1204, del: 0 },
+    { path: "c.js", status: "D", add: 0, del: 30 },
+  ];
+  const panel = await panelOnRepo(files);
+  panel.width = 368;
+  const slots = panel.countSlots(files);
+
+  const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
+
+  // "+1,204" is 6 characters and "−30" 3, at 11px and 0.62em a digit: 41px and 21px.
+  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[41, 21], [41, 21], [41, 21]]);
+  assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
+  assert.equal(style(counts[0][0], "text_right"), true, "right-aligned, so the last digits line up");
 });
 
 test("the comment count shows only on the chip of the session a send would reach", async () => {
@@ -561,7 +602,8 @@ test("in the column a long file name drops its folder, measured against the colu
   const panel = await panelOnRepo([]);
   panel.width = 1400;
 
-  const row = panel.fileRow({ path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 }, theme());
+  const file = { path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 };
+  const row = panel.fileRow(file, theme(), panel.countSlots([file]));
 
   assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
 });
@@ -646,7 +688,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   find(folded, "comments-toggle").handlers.on_click(null, cx);
 
   const open = panel.render(cx);
-  assert.equal(text(find(open, "comment-c2")), "a.js:4rename this×");
+  assert.equal(text(find(open, "comment-c2")), "a.js:4rename this");
   assert.equal(style(find(open, "comment-remove-c1"), "size"), 24, "WCAG's least target size, beside a row whose click jumps the diff");
 });
 

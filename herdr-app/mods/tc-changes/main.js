@@ -33,7 +33,7 @@
 // - Wide, past 900px (a Changes tab, or the side panel dragged to its widest): the Filter
 //   box and file list sit in a 280px column beside the diff, which gets the full height,
 //   and the list fills the column while still scrolling to the open file. The compare row
-//   spans both, so its diff switches sit over the diff. The Filter box sits in a 34px band
+//   spans both, so its diff switches sit over the diff. The Filter box sits in a 35px band
 //   level with the file header, so the line under both runs straight across and their text
 //   shares a baseline. A new tab starts from the last tab's width, so it draws no frame of
 //   the one-column stack first.
@@ -101,13 +101,20 @@
 //   them shifts as digits tick.
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; as a tab of its own, a filled background without
-//   the old card's border. Text on the sidebar's scale: rows 13, controls 12.5, notes and
-//   counts 11.5, the file count chip 10.5, and 12 for empty and loading lines, as Herdr's
-//   own panels write them. Radius 7 on every row, control and box, the sheet's. Where it
-//   differs: the session and view chips are the tab bar's Files and Changes toggles at
-//   24px, not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15,
-//   so both fit the 32-34px bars; the header, the file header and the find bar are padded
-//   6px, not Herdr's 14, so their chips, buttons and boxes share the edges of the rows below;
+//   the old card's border. Text: rows 13, controls 12.5, notes and counts 11, the file count
+//   chip 10.5, and 12 for empty and loading lines and notices, each 14px under its bar. 11,
+//   as Herdr's own Files and Changes panels write it, not the sidebar's 11.5: a half size
+//   centered beside 12.5 or 13px text in an even-height row draws its baseline 1px high.
+//   Radius 7 on every row, control and box, the sheet's. Where it differs: the session and
+//   view chips are the tab bar's Files and Changes toggles at 24px, not 28, and icon buttons
+//   are 24px with 14px icons, not the sidebar's 26 and 15, so both fit the 32-35px bars;
+//   every icon and box has an even size and every bar an even height inside its bottom line
+//   (the file header and find bar are 35px with it), since an odd one centers half a pixel
+//   up and left; the prev and next file buttons are Lucide's chevrons, which center where
+//   the ‹ › glyphs sat 1px left. The header, the file header, the find bar and the comment box
+//   are padded 6px, not Herdr's 14 or 10, so their chips, buttons and boxes share the edges
+//   of the rows below; a file row's counts sit in right-aligned columns as wide as the
+//   list's longest, so they line up down the list;
 //   a pressed control takes the selected color, a press response that moves nothing; the
 //   strips under the header keep their separator lines.
 //   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
@@ -148,8 +155,10 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 // About how wide a line of UI text draws: 0.55em a character is the UI font's average.
 const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
-// The file header's Viewed checkbox: 7px padding each side, the 13px box, a 5px gap, the word.
-const VIEWED_WIDTH = 14 + 13 + 5 + textPx("Viewed", 11.5);
+// A file row's count, like "+1,204", at 11px: digits draw wider than the average character.
+const countPx = (text) => Math.ceil(text.length * 11 * 0.62);
+// The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
+const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", 11);
 // The least room the file header gives a folder too long to fit whole before dropping it,
 // about six characters: any less shows a cut glyph that reads as part of the name.
 const FOLDER_MIN = 40;
@@ -1274,28 +1283,41 @@ export default class Changes extends View {
     return (f.oldPath ? `${f.oldPath} → ` : "") + (parts.length ? parts.join("/") + "/" : "");
   }
 
+  // The widths of the file list's two count columns, each its longest "+n" or "−n" among the
+  // listed files (0 when none has one), so the numbers line up down the list. Kept until the
+  // list or the filter changes, since a render reads them for every row.
+  // Not cached: opening a new file fills in its line count in place, which would slip past a cache.
+  countSlots(shown) {
+    let add = 0, del = 0;
+    for (const f of shown) {
+      if (f.add > 0) add = Math.max(add, countPx(`+${thousands(f.add)}`));
+      if (f.del > 0) del = Math.max(del, countPx(`−${thousands(f.del)}`));
+    }
+    return { add, del };
+  }
+
   // The room a file row leaves its folder: the list's width (the panel's, or its column's) less
-  // the list's and row's padding, the status letter, the counts and the gaps between them, and
-  // the name (capped at 260).
-  folderRoom(f, name) {
-    const counts = [f.add > 0 && `+${thousands(f.add)}`, f.del > 0 && `−${thousands(f.del)}`].filter(Boolean);
-    const besides = 12 + 16 + 14 + 8 + counts.reduce((n, c) => n + 8 + textPx(c, 11.5), 0);
+  // the list's and row's padding, the status letter, the count columns and the gaps between
+  // them, and the name (capped at 260).
+  folderRoom(name, slots) {
+    const besides = 12 + 16 + 14 + 8 + (slots.add && 8 + slots.add) + (slots.del && 8 + slots.del);
     const listWidth = this.columned() ? COLUMN_WIDTH : this.width;
     return listWidth - besides - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55));
   }
 
-  fileRow(f, t) {
+  fileRow(f, t, slots) {
     const name = f.path.split("/").pop(), prefix = this.pathPrefix(f);
     // Like the file header, a folder too long to fit whole drops once less than FOLDER_MIN is
     // left for it, rather than squeezing to a stray "s…" that reads as part of the name.
-    const folder = !this.width || this.folderRoom(f, name) >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 13 * 0.55)) ? prefix : "";
+    const folder = !this.width || this.folderRoom(name, slots) >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 13 * 0.55)) ? prefix : "";
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
-      .child(div().w(14).flex_none().text_size(11.5).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
+      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
       .child(h_flex().flex_1().min_w(0)
         .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         // Alone, the name can shrink to an ellipsis instead of running under the counts.
         .child(div().max_w(260).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().child(name)))
-      .when(f.add > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(f.add)}`))).when(f.del > 0, (e) => e.child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(f.del)}`)));
+      .when(slots.add > 0, (e) => e.child(div().flex_none().min_w(slots.add).text_right().text_size(11).text_color(t.ansi2).child(f.add > 0 ? `+${thousands(f.add)}` : "")))
+      .when(slots.del > 0, (e) => e.child(div().flex_none().min_w(slots.del).text_right().text_size(11).text_color(t.ansi1).child(f.del > 0 ? `−${thousands(f.del)}` : "")));
   }
 
   // A session chip's comment count. In the folder on screen it goes only on the session a
@@ -1339,8 +1361,8 @@ export default class Changes extends View {
   // GitHub's per-file Viewed checkbox.
   viewedToggle(file, t) {
     return h_flex().id("file-viewed").h(24).px(7).gap(5).flex_none().items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-      .text_size(11.5).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
-      .child(div().size(13).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
+      .text_size(11).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
+      .child(div().size(14).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .child("Viewed");
   }
@@ -1355,21 +1377,21 @@ export default class Changes extends View {
     // and its 2px gaps, Viewed and the six gaps between the row's parts. The folder goes before the
     // name would cut, rather than squeezing down to a stray glyph beside it; the name itself shrinks
     // only once it's alone. A short folder like "src/" shows whenever it fits whole.
-    const besides = 12 + 6 * 24 + (counted ? textPx(counter, 11.5) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
+    const besides = 12 + 6 * 24 + (counted ? textPx(counter, 11) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
     const nameWidth = Math.min(NAME_MAX, Math.ceil(displayColumns(name) * 12.5 * 0.55));
     const prefix = this.pathPrefix(file);
     // Beside the file list's column, the header spans only the diff's side.
     const folder = !this.width || this.diffWidth() - besides - nameWidth >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 12.5 * 0.55)) ? prefix : "";
-    return h_flex().h(34).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
+    return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
-        .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
-        .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_center().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)}/${thousands(shown.length)}`)))
-        .child(this.iconButton("file-next", "›", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
+        .child(this.iconButton("file-prev", svg("mods/workspace-chrome/chevron-left.svg").size(14), at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
+        .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11)).text_center().text_size(11).text_color(t.dim).child(`${thousands(at + 1)}/${thousands(shown.length)}`)))
+        .child(this.iconButton("file-next", svg("mods/workspace-chrome/chevron-right.svg").size(14), at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         .child(div().min_w(0).max_w(NAME_MAX).truncate().font_medium().child(name)))
-      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(13), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
-      .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(13), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
+      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
+      .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(this.iconButton("change-next", svg("mods/tc-changes/chevrons-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
       .child(this.viewedToggle(file, t));
@@ -1377,21 +1399,21 @@ export default class Changes extends View {
 
   findBar(t) {
     const count = this.matches.length, limited = count >= 10000;
-    return h_flex().h(36).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border)
+    return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().id("find-text").flex_1().min_w(0).h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.findInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
       // The count's slot fits "No results" and a four-digit "n of N", so the box doesn't move as it ticks.
-      .child(div().flex_none().min_w(textPx("9,999 of 9,999+", 11.5)).text_right().text_size(11.5).text_color(this.query && !count ? t.ansi1 : t.dim)
+      .child(div().flex_none().min_w(textPx("9,999 of 9,999+", 11)).text_right().text_size(11).text_color(this.query && !count ? t.ansi1 : t.dim)
         .child(!this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results"))
       .child(this.iconButton("find-prev", svg("mods/tc-changes/chevron-up.svg").size(14), count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
       .child(this.iconButton("find-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
-      .child(this.iconButton("find-close", svg("mods/workspace-chrome/x.svg").size(13), true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
+      .child(this.iconButton("find-close", svg("mods/workspace-chrome/x.svg").size(14), true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
   }
 
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
     const text = HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
-    return v_flex().flex_1().min_h(0).px(14).py(16).gap(10).items_start().text_size(12)
+    return v_flex().flex_1().min_h(0).p(14).gap(10).items_start().text_size(12)
       .child(div().text_color(t.muted).child(text))
       .child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(7).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(12.5).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff"));
   }
@@ -1404,8 +1426,8 @@ export default class Changes extends View {
     return v_flex().flex_none()
       .child(h_flex().h(34).px(14).gap(8).items_center().text_size(12.5)
         .child(div().id("plan-path").flex_1().min_w(0).truncate().font_medium().tooltip(plan.path).child(name))
-        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11.5).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
-        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11.5).text_color(finished ? t.ansi2 : t.muted).child(text))))
+        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
+        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(text))))
       // The bar stands in for the bottom border, filled as far as the checklist is done.
       .child(div().h(text ? 2 : 1).w_full().flex_none().bg(t.border)
         .when(Boolean(text) && done > 0, (e) => e.child(div().h_full().w(`${(100 * done) / counted}%`).bg(t.ansi2))));
@@ -1415,27 +1437,27 @@ export default class Changes extends View {
   planEmpty(plan, t) {
     const target = plan?.target;
     if (!target) {
-      return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
+      return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12)
         .child(div().text_color(t.muted).child("No plan names this folder"))
-        .child(div().text_size(11.5).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
+        .child(div().text_size(11).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
     }
-    return v_flex().flex_1().min_h(0).px(14).py(16).gap(6).text_size(12)
+    return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12)
       .child(div().text_color(t.muted).child("No plan for this session"))
-      .child(div().text_size(11.5).text_color(t.dim).child("It shows here once the session labels its plan file:"))
-      .child(div().px(8).py(5).rounded(7).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11.5).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
-      .child(div().text_size(11.5).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
+      .child(div().text_size(11).text_color(t.dim).child("It shows here once the session labels its plan file:"))
+      .child(div().px(8).py(5).rounded(7).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
+      .child(div().text_size(11).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
   }
 
   planView(t) {
     const plan = this.plan;
     if (!plan || (plan.loading && plan.text === null && !plan.error)) {
-      return div().flex_1().min_h(0).px(14).py(16).text_size(12).text_color(t.dim).child("Looking for this session's plan…");
+      return div().flex_1().min_h(0).p(14).text_size(12).text_color(t.dim).child("Looking for this session's plan…");
     }
     if (!plan.path) return this.planEmpty(plan, t);
     if (plan.error) {
       return v_flex().flex_1().min_h(0)
         .child(this.planBar(plan, t))
-        .child(div().px(14).py(16).text_size(12).text_color(t.ansi1).child(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`));
+        .child(div().p(14).text_size(12).text_color(t.ansi1).child(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`));
     }
     // The padding sits inside the scroll, so the text scrolls flush to the bar and the panel's edge.
     return v_flex().flex_1().min_h(0)
@@ -1529,28 +1551,28 @@ export default class Changes extends View {
           .child(chip("view-plan", "Plan", planning, null, t, (cx) => { this.setView("plan"); cx.notify(); })))
         .when(!planning, (e) => e
           .child(div().flex_none().min_w(textPx(countLabel, 10.5)).px(5).py(1).rounded(5).border_1().border_color(t.border).text_center().text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(countLabel))
-          .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
+          .when(branchDiff, (e) => e.child(div().min_w(0).truncate().text_size(11).text_color(t.dim)
             .child(`vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}`))))
         .child(div().flex_1())
         .when(!planning, (e) => e.child(h_flex().flex_none().gap(8).when(counting || empty, (e) => e.opacity(0))
-          .child(div().flex_none().text_size(11.5).text_color(t.ansi2).child(`+${thousands(add)}`))
-          .child(div().flex_none().text_size(11.5).text_color(t.ansi1).child(`−${thousands(del)}`))))
+          .child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${thousands(add)}`))
+          .child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${thousands(del)}`))))
         .child(reviewTab
-          ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(13), true, t, () => this.toggleTab(), "Close the Changes tab")
-          : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
+          ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(14), true, t, () => this.toggleTab(), "Close the Changes tab")
+          : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(14), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
     if (planning) return panel.child(this.planView(t));
     // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in the side panel they stack above it and the list shrinks while a file is open.
-    const columned = this.columned();
+    const columned = this.columned(), slots = this.countSlots(shown);
     const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right.
-      // In the column it sits in a 34px band level with the file header, so the line under both runs
-      // straight across; 2px above the box, not 3, puts its text on the file name's baseline beside it.
-      layout.filter && div().flex_none().px(6).when(!columned, (e) => e.pt(6)).when(columned, (e) => e.h(34).pt(2).border_b(1).border_color(t.border))
+      // In the column it sits in a 35px band level with the file header, so the line under both runs
+      // straight across, 3px above and below the box, which puts its text on the file name's baseline.
+      layout.filter && div().flex_none().px(6).when(!columned, (e) => e.pt(6)).when(columned, (e) => e.h(35).pt(3).border_b(1).border_color(t.border))
         .child(h_flex().id("file-filter").h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
-          .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11.5).text_color(shown.length ? t.dim : t.ansi1)
+          .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11).text_color(shown.length ? t.dim : t.ansi1)
             .child(shown.length ? plural(shown.length, "match", "matches") : "No files match")))),
       div().relative().when(columned, (e) => e.flex_1().min_h(0)).when(!columned, (e) => e.h(layout.listHeight).flex_none().border_b(1).border_color(t.border))
         .when(shown.length > 0, (e) => e
@@ -1558,18 +1580,18 @@ export default class Changes extends View {
           .child(div().absolute().inset_0()
             // Redraw only when an edge's fade comes or goes, not on every wheel step.
             .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.fileScroll) !== this.fileFades) cx.notify(); })
-            .child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t))).size_full().p(6).track_scroll(this.fileScroll)
+            .child(v_virtual_list("changes-list", shown.length, FILE_ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))),
+        .when(!shown.length, (e) => e.child(div().p(14).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
-      this.limited && div().px(14).py(5).text_size(11.5).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
+      this.limited && div().px(14).py(5).text_size(11).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);
     const diffSide = [
       this.open && this.fileHeader(shown, t),
-      settling && layout.header && !this.open && div().h(34).flex_none().border_b(1).border_color(t.border),
+      settling && layout.header && !this.open && div().h(35).flex_none().border_b(1).border_color(t.border),
       this.open && this.findOpen && this.findBar(t),
       this.hidden && this.open && this.hiddenNotice(t),
       !(this.hidden && this.open) && div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
@@ -1584,12 +1606,12 @@ export default class Changes extends View {
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
                 : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11.5).text_color(t.dim).child("Select a file to view its changes"))),
-      this.truncated && div().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
-      this.note && div().px(14).py(6).text_size(11.5).text_color(t.ansi1).child(this.note),
-      selRows.length > 0 && !this.dragging && v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
-        .child(h_flex().gap(4).items_center().text_size(11.5)
-          .child(div().flex_1().min_w(0).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))),
+      this.truncated && div().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
+      this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
+      selRows.length > 0 && !this.dragging && v_flex().flex_none().px(6).py(10).gap(6).border_t(1).border_color(t.border)
+        .child(h_flex().gap(4).items_center().text_size(11)
+          .child(div().flex_1().min_w(0).pl(8).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
           .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
           .child(div().id("comment-cancel").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
         .child(h_flex().gap(8)
@@ -1608,15 +1630,15 @@ export default class Changes extends View {
               .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
               .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
           // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-          .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11.5)
+          .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11)
             .on_click((_e, cx) => this.openComment(c, cx))
             .child(div().flex_none().max_w(140).truncate().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
             .child(div().flex_1().min_w(0).truncate().child(c.text))
             // 24px, WCAG's least target size, beside a row whose own click jumps the diff.
-            .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×"))))))
-          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError))),
+            .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(12)))))))
+          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi2).child(this.sent)))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
     const body = panel.when(layout.options, (e) => e.child(this.optionsRow(t, empty)));
     if (!columned) return body.children(listSide).children(diffSide);
