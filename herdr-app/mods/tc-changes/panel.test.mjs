@@ -1448,6 +1448,20 @@ test("a folder's list shows before its untracked files are read, and their count
   assert.equal(notified, 1, "it redraws once the reads are back");
 });
 
+test("the current find match draws its text in the theme's darkest color, readable on its yellow in light and dark", async () => {
+  // In light, the background color on the current match's tan read about 2.2 to 1; ansi0 reads 8.3.
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0, fresh: false }]);
+  panel.open = "src/a.js";
+  panel.setLines(["@@ -1,1 +1,2 @@", " const one = 1;", "+const two = one;"]);
+  panel.setQuery("one");
+
+  const { row } = panel.matches[panel.findAt];
+  const current = findAll(panel.rowText(panel.rows[row], row, theme()), (n) => text(n) === "one" && style(n, "bg") === theme().ansi3 + "b0");
+
+  assert.equal(current.length, 1);
+  assert.equal(style(current[0], "text_color"), theme().ansi0);
+});
+
 test("a file git rm --cached left on disk says so on its status letter, and still opens in Files", async () => {
   const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
   panel.open = "notes.txt";

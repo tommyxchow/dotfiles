@@ -1511,10 +1511,11 @@ export default class Changes extends View {
     const change = changeOf(row);
     if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
     const strong = row.kind === "+" ? t.ansi2 + "40" : t.ansi1 + "40";
-    // Find matches in the editor's yellow, over any word mark; the current one stronger.
+    // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
+    // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
     const found = { match: t.ansi3 + "55", current: t.ansi3 + "b0" };
     return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, change, marks).map(piece =>
-      div().flex_none().text_color(piece.match === "current" ? t.background : this.tokenColor(piece.kind, t))
+      div().flex_none().text_color(piece.match === "current" ? t.ansi0 : this.tokenColor(piece.kind, t))
         .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text)));
   }
 
