@@ -35,15 +35,21 @@ export const host = {
     this.state = { ...defaults(), ...state };
     this.ran = [];
     this.order = null;
-    const store = new Map(Object.entries(state.localStorage ?? {}));
-    globalThis.localStorage = {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v)),
-      removeItem: (k) => store.delete(k),
-      store,
-    };
+    globalThis.localStorage = storage(state.localStorage);
   },
 };
+
+// A mod's localStorage. Herdr gives each mod and props its own, so a test that runs two
+// copies with different props (the side panel's and a tab's) swaps in a second one.
+export function storage(entries = {}) {
+  const store = new Map(Object.entries(entries));
+  return {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    store,
+  };
+}
 host.reset();
 
 export const agents = () => host.state.agents;

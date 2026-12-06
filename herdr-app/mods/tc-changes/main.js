@@ -43,7 +43,8 @@
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard; a comment box adds a note on those lines,
 //   and Escape clears the selection; commented lines get an accent bar; pending
-//   comments are listed per repo folder, kept in localStorage, open their line
+//   comments are listed per repo folder, kept in Herdr's shared state so the side panel
+//   and a Changes tab list the same ones, open their line
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
 //   where a line still reads as quoted), and go as one `hc send` message to the shown session's agent
 //   (the pinned one, or the focused pane's agent when following focus). In the shown
@@ -441,15 +442,24 @@ export default class Changes extends View {
 
   commentsKey(root = this.root, on = this.on) { return `comments:${on ?? ""}:${root}`; }
 
+  // Pending comments live in Herdr's shared state, not localStorage, which Herdr keeps per mod
+  // and props: the side panel's copy and a Changes tab's would each see only their own. Ones
+  // a copy still has in its localStorage move over the first time it reads that folder.
   pending(root = this.root, on = this.on) {
     if (!root) return [];
-    try { return JSON.parse(localStorage.getItem(this.commentsKey(root, on)) ?? "[]"); }
-    catch { return []; }
+    const key = this.commentsKey(root, on);
+    let kept = [];
+    try { kept = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { /* unreadable: nothing to move */ }
+    const list = shared(key) ?? [];
+    if (localStorage.getItem(key) === null) return list;
+    localStorage.removeItem(key);
+    const merged = [...list, ...kept.filter(c => !list.some(d => d.id === c.id))];
+    if (merged.length) setShared(key, merged);
+    return merged;
   }
 
   setPending(list, root = this.root, on = this.on) {
-    if (list.length) localStorage.setItem(this.commentsKey(root, on), JSON.stringify(list));
-    else localStorage.removeItem(this.commentsKey(root, on));
+    setShared(this.commentsKey(root, on), list.length ? list : null);
   }
 
   // The filter applies only while its box shows: text left over from a longer list would

@@ -1306,6 +1306,54 @@ test("with the side panel and a Changes tab on one file, a comment moves once wh
   assert.deepEqual(side.pending().map(c => `${c.lines} ${c.marks}`), ["13  13"], "line 10 is line 13 now, and the tab doesn't move it again to 16");
 });
 
+test("a comment left in the side panel shows in the Changes tab, which has its own storage", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const { storage } = await import("../../test/fake-modules/herdr.mjs");
+  const onRepo = (props) => {
+    const panel = new Panel();
+    panel.init(props, cx);
+    Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+    panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 0, fresh: false }];
+    panel.setLines(["diff --git a/src/a.js b/src/a.js", "@@ -1,1 +1,2 @@", " one", "+two"]);
+    return panel;
+  };
+  const sideStore = globalThis.localStorage;
+  const side = onRepo({ bare: true });
+  side.sel = { path: "src/a.js", a: 3, b: 3 };
+  side.draft = "why two?";
+  side.addComment(cx);
+
+  globalThis.localStorage = storage();
+  host.state.props = {};
+  const tab = onRepo({});
+
+  assert.deepEqual(tab.pending().map(c => c.text), ["why two?"]);
+  tab.removeComment(tab.pending()[0].id, cx);
+  globalThis.localStorage = sideStore;
+  host.state.props = { bare: true };
+  assert.deepEqual(side.pending(), [], "removed in the tab, it's gone from the side panel too");
+});
+
+test("comments left before they were shared show in both copies, wherever they were kept", async () => {
+  const old = [{ id: "c1", path: "src/a.js", side: "new", lines: "1", quote: [], marks: [], text: "why?" }];
+  host.reset({ props: { bare: true }, localStorage: { "comments::C:/repos/api": JSON.stringify(old) } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const { storage } = await import("../../test/fake-modules/herdr.mjs");
+  const side = new Panel();
+  side.init({ bare: true }, cx);
+  Object.assign(side, { root: "C:/repos/api", on: null, context: { key: side.key() } });
+  const inSide = side.pending().map(c => c.text);
+
+  globalThis.localStorage = storage();
+  const tab = new Panel();
+  tab.init({}, cx);
+  Object.assign(tab, { root: "C:/repos/api", on: null, context: { key: tab.key() } });
+
+  assert.deepEqual(inSide, ["why?"]);
+  assert.deepEqual(tab.pending().map(c => c.text), ["why?"]);
+});
+
 test("a file git rm --cached left on disk says so on its status letter, and still opens in Files", async () => {
   const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
   panel.open = "notes.txt";
