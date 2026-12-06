@@ -602,3 +602,25 @@ test("an unchanged line between hunks moves by its old number, but isn't counted
   assert.deepEqual(marks, [" 7"]);
   assert.equal(found, false);
 });
+
+test("in a new file the agent grows above and edits below, a comment on a repeated brace stays on its own brace", () => {
+  const newFile = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)]), lines);
+  const draft = [];
+  for (let f = 0; f < 5; f++) draft.push(`func f${f}() {`, `  work${f}()`, "}");
+  draft.push("// end");
+  const grown = (above) => [...Array.from({ length: above }, (_, i) => `added ${i}`), ...draft.slice(0, -1), "// end!"];
+
+  assert.deepEqual(followMarks(["+6"], ["+ }"], newFile(grown(5)), newFile(draft), true).marks, ["+11"], "not the brace at 8");
+  const far = followMarks(["+6"], ["+ }"], newFile(grown(20)), newFile(draft), true);
+  assert.deepEqual(far.marks, ["+26"], "20 lines above, past the near search, still found");
+  assert.equal(far.found, true);
+  assert.deepEqual(followMarks(["+5", "+6"], ["+   work1()", "+ }"], newFile(grown(20)), newFile(draft), true).marks, ["+25", "+26"]);
+});
+
+test("a comment on an added line the agent deleted, matched by text alone, doesn't move onto a far line the old file had", () => {
+  const base = Array.from({ length: 220 }, (_, i) => i === 199 ? "return nil" : `b${i + 1}`);
+  const after = lineView(diffRows(["@@ -218,3 +218,3 @@", " b218", " b219", "-b220", "+z"]), [...base.slice(0, 219), "z"]);
+  const { marks, found } = followMarks(["+50"], ["+ return nil"], after, null, false);
+  assert.deepEqual(marks, ["+50"], "not line 200, the only other return nil");
+  assert.equal(found, false);
+});
