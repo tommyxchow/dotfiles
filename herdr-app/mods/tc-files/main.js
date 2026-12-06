@@ -20,7 +20,7 @@
 //   with hits grouped by file, the query tinted, and a cap with a note; clicking a
 //   hit opens the file with that line selected.
 // - The preview has a file header with a back button and "Open in VS Code" at the
-//   line; editing happens there.
+//   line; editing happens there. A long name cuts before it reaches the button.
 //   Files over 100,000 characters preview whole as plain text, not highlighted and
 //   cut at 400,000, since highlighting held the window for seconds. The preview has
 //   no fold column and a 10px inset, so line numbers sit close to the code and off
@@ -727,9 +727,11 @@ export default class Files extends View {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(this.iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
-      .child(h_flex().id("file-path").flex_1().min_w(0).tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
-        .child(div().text_color(t.dim).truncate().child(folder))
-        .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
+      // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
+      // drawing over the VS Code button.
+      .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
+        .child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().child(folder))
+        .child(div().min_w(0).max_w(220).truncate().font_medium().child(name))
         .when(file.line > 1, (e) => e.child(div().flex_none().text_color(t.dim).child(`:${file.line}`))))
       .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))

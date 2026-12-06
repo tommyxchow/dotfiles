@@ -200,6 +200,19 @@ test("a file opened from Changes' file header goes back to Changes, on the same 
   assert.deepEqual(host.ran.at(-1), ["layout.select", { stack: "panel-body", child: "changes" }]);
 });
 
+test("at the panel's narrowest a long file name cuts inside its own cell, leaving the VS Code button whole", async () => {
+  const panel = await panelOnRepo();
+  panel.show({ path: "src/components/a-very-long-folder-name-for-truncation/an-extremely-long-component-file-name-that-keeps-going-and-going.tsx" }, cx);
+
+  const path = find(panel.render(cx), "file-path");
+  const [folder, name] = kids(path);
+
+  assert.equal(style(path, "overflow_hidden"), true, "nothing in the path draws past its cell");
+  assert.equal(style(name, "flex_none"), undefined, "the name can shrink once the folder is gone");
+  assert.equal(style(name, "min_w"), 0);
+  assert.equal(style(folder, "flex_shrink"), 1000, "the folder gives way before the name");
+});
+
 test("a file opened from the tree goes back to the tree, leaving Changes alone", async () => {
   const panel = await panelOnRepo();
   panel.show({ path: "src/a.js" }, cx);

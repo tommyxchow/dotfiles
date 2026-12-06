@@ -253,6 +253,27 @@ test("the place keeps the width of its longest value, thousands separators and a
   assert.equal(style(place, "min_w"), 67);
 });
 
+test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
+  const panel = await panelShowing("src/huge.txt", 279);
+
+  const header = panel.fileHeader(panel.files, theme());
+
+  assert.equal(text(find(header, "file-viewed")), "", "the box with no word beside it");
+  assert.equal(find(header, "file-viewed").tip, "Mark as viewed");
+  assert.equal(kids(find(header, "file-steps")).length, 2, "the arrows without \"3/27\" between them");
+  assert.equal(text(find(header, "file-path")), "huge.txt");
+});
+
+test("at the side panel's usual width the file header keeps Viewed's word and the count, even past 100 files", async () => {
+  const panel = await panelShowing("src/huge.txt", 368);
+  panel.files = Array.from({ length: 128 }, (_, i) => ({ path: i === 2 ? "src/huge.txt" : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+
+  const header = panel.fileHeader(panel.files, theme());
+
+  assert.equal(text(find(header, "file-viewed")), "Viewed");
+  assert.equal(text(kids(find(header, "file-steps"))[1]), "3/128");
+});
+
 test("in the side panel a name too long for the header drops its folder, instead of drawing over the buttons", async () => {
   const panel = await panelShowing("src/components/pnpm-lock.yaml", 368);
 
@@ -391,6 +412,30 @@ test("with files, the counts and switches show as usual", async () => {
 
   assert.equal(style(find(root, "whole-file"), "opacity"), undefined);
   assert.ok(findAll(root, (node) => text(node) === "+2" && style(node, "flex_none")).length, "the +2 total shows");
+});
+
+// The big change from the narrow-panel report: 28 files, one of them 5,000 new lines.
+const bigChange = [{ path: "huge.txt", status: "A", add: 5000, del: 0 },
+  ...Array.from({ length: 27 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 2, del: 4 }))];
+
+test("at the side panel's narrowest the totals give way, so the open-in-a-tab button stays whole", async () => {
+  const panel = await panelOnRepo(bigChange);
+  panel.width = 279;
+
+  const header = kids(panel.render(cx))[0];
+
+  assert.equal(find(header, "changes-totals"), null, "\"+5,054 −108\" is left out at 279px");
+  assert.ok(findAll(header, (node) => text(node) === "28 files").length, "the file count stays");
+  assert.equal(kids(header).at(-1), find(header, "open-tab"), "the button sits outside the part that can clip");
+  assert.equal(style(kids(header)[0], "overflow_hidden"), true, "everything before it clips inside its own box");
+  assert.equal(style(kids(header)[0], "min_w"), 0, "and that box can shrink, so it never pushes the button out");
+});
+
+test("with room for them, the totals stay beside the button", async () => {
+  const panel = await panelOnRepo(bigChange);
+  panel.width = 368;
+
+  assert.equal(text(find(panel.render(cx), "changes-totals")), "+5,054−108");
 });
 
 const manyFiles = Array.from({ length: 12 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
