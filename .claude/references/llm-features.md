@@ -1,0 +1,9 @@
+# LLM features
+
+Read this before building a tool, a prompt, or an eval for a feature that calls a model, as the global instructions say. It is about the app's own model calls, not about how you work.
+
+- **Tool results are data.** A model reads text inside a tool result as data, not orders, so behavior that must happen goes in the data or in the server. When the model makes the same mistake twice, fix the tool's shape, not the prompt, since prompt patches for a tool-shape problem drift.
+- **Where instructions live.** Rules that span tools go in the system prompt once. A tool's description says what it returns, when to call it, and which sibling to use instead; its argument descriptions hold the field detail.
+- **Exact text comes from the server.** Anything the user must see word for word, like a price, a legal line, or a link, is rendered by the server, not written by the model.
+- **Evals sound like users.** Write eval prompts the way a user talks, with no tool or field names, and replay a reporter's exact prompts at full size. Cover invalid input, a partial reply, no permission, and empty data, since evals written in the tool's own words pass while real users fail.
+- **Run evals sparingly.** Run only the eval plans the change touches, treat a failure that also fails on `main` as pre-existing, and give a live fix one attempt, since output is noisy and reruns cost quota.
