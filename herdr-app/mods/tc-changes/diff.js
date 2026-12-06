@@ -305,6 +305,29 @@ export function filterFiles(files, query) {
   });
 }
 
+// The branches a branch diff starts from, best first. One `git for-each-ref --format=
+// DEFAULT_BRANCH_FORMAT ...DEFAULT_BRANCH_REFS` lists those that exist; it skips an
+// origin/HEAD left naming a branch that a rename and a prune since removed.
+export const DEFAULT_BRANCH_REFS = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+export const DEFAULT_BRANCH_FORMAT = "%(objectname) %(objecttype) %(refname) %(symref)";
+
+// The default branch from that listing, as { name, sha }, or null. origin/HEAD goes by the
+// branch it names, and counts only when it names one: a plain ref there is a commit that fetch
+// never moves. A pattern also matches refs under it, like refs/heads/main/wip, so names must
+// match whole.
+export function defaultBranch(listing) {
+  const found = new Map();
+  for (const line of listing.split("\n")) {
+    const [sha, type, ref, target] = line.trim().split(" ");
+    if (type === "commit" && (target || ref !== "refs/remotes/origin/HEAD")) found.set(ref, { sha, target });
+  }
+  for (const ref of DEFAULT_BRANCH_REFS) {
+    const hit = found.get(ref);
+    if (hit) return { name: (hit.target || ref).replace(/^refs\/(remotes|heads)\//, ""), sha: hit.sha };
+  }
+  return null;
+}
+
 // `git diff --name-status -z`: "M\0path\0", and for a rename or copy "R087\0old\0new\0".
 export function parseNameStatus(stdout) {
   const parts = stdout.split("\0"), entries = [];

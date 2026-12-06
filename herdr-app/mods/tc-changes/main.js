@@ -143,7 +143,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
@@ -242,31 +242,32 @@ const FILES_HANDOFF = "tc-files.open";
 // What tc-files' "Back to changes" leaves: the session and file to show again.
 const BACK_HANDOFF = "tc-changes.back";
 
-// Where the diff starts: where HEAD left the default branch, or HEAD itself.
-async function branchBase(git) {
-  const head = (await git(["rev-parse", "HEAD"])).stdout.trim();
-  const exists = async (ref) => (await git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).code === 0;
-  let ref = null;
-  // origin/HEAD can name a branch that a rename and a prune since removed.
-  const origin = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
-  if (origin.code === 0 && origin.stdout.trim() && await exists(origin.stdout.trim())) ref = origin.stdout.trim();
-  for (const name of ref ? [] : ["origin/main", "origin/master", "main", "master"]) {
-    if (await exists(name)) { ref = name; break; }
-  }
-  if (!ref) return { sha: head, ahead: 0 };
-  const merged = await git(["merge-base", "HEAD", ref]);
+// Where the diff starts: where HEAD (the commit `head`) left the default branch, or HEAD itself.
+// `memo` holds the last answer, reused while HEAD and that branch's commit stay put, so a
+// reload that only saw files change runs one git call here instead of three.
+async function branchBase(git, head, memo) {
+  const listed = await git(["for-each-ref", `--format=${DEFAULT_BRANCH_FORMAT}`, ...DEFAULT_BRANCH_REFS]);
+  const branch = listed.code === 0 ? defaultBranch(listed.stdout) : null;
+  if (!branch) return { sha: head, ahead: 0 };
+  const key = `${head} ${branch.name} ${branch.sha}`;
+  if (memo.key === key) return memo.base;
+  const merged = await git(["merge-base", head, branch.sha]);
   const sha = merged.code === 0 ? merged.stdout.trim() : head;
-  if (sha === head) return { sha, ahead: 0 };
-  const count = await git(["rev-list", "--count", `${sha}..HEAD`]);
-  return { sha, ref, ahead: Number(count.stdout.trim()) || 0 };
+  let base = { sha, ahead: 0 };
+  if (sha !== head) {
+    const count = await git(["rev-list", "--count", `${sha}..${head}`]);
+    base = { sha, ref: branch.name, ahead: Number(count.stdout.trim()) || 0 };
+  }
+  if (merged.code === 0) Object.assign(memo, { key, base });
+  return base;
 }
 
 // Git's empty tree, for the last-commit view of a repo's first commit (SHA-1 repos).
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 // What the diff runs against, by the Compare option.
-async function compareBase(git, compare) {
-  if (compare === "branch") return branchBase(git);
+async function compareBase(git, compare, head, memo) {
+  if (compare === "branch") return branchBase(git, head, memo);
   if (compare === "uncommitted") return { sha: "HEAD" };
   const parent = await git(["rev-parse", "--verify", "--quiet", "HEAD~1^{commit}"]);
   return { sha: parent.code === 0 ? "HEAD~1" : EMPTY_TREE };
@@ -938,12 +939,18 @@ export default class Changes extends View {
     context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
     const options = this.options;
+    // A folder's checkout is looked up once per visit, so a repo made inside the folder shows on
+    // the next visit. A failed reload on the kept root looks it up again at once, so a repo that
+    // went away reads "Not a git repository", not git's own error.
+    const keptTop = context.top;
+    let lookAgain = false;
     cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+        const top = keptTop ?? await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (!this.current(context)) return;
-        if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        if (top.code !== 0) { this.root = null; this.base = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        context.top = top;
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
@@ -962,8 +969,8 @@ export default class Changes extends View {
           const xy = entry.slice(0, 2);
           return xy.includes("U") || xy === "AA" || xy === "DD";
         }).map(entry => entry.slice(3)));
-        const hasHead = (await git(["rev-parse", "--verify", "HEAD"])).code === 0;
-        const base = hasHead ? await compareBase(git, options.compare) : null;
+        const head = await git(["rev-parse", "--verify", "HEAD"]), hasHead = head.code === 0;
+        const base = hasHead ? await compareBase(git, options.compare, head.stdout.trim(), context.branchBase ??= {}) : null;
         const flags = diffFlags(options);
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
         const tracked = [];
@@ -1018,9 +1025,14 @@ export default class Changes extends View {
           try { await this.load(this.open, context); }
           catch { if (this.current(context)) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
         }
-      } catch (e) { if (this.current(context)) this.error = String(e); }
+      } catch (e) {
+        context.top = null;
+        if (keptTop && this.current(context)) lookAgain = true;
+        else if (this.current(context)) this.error = String(e);
+      }
       finally {
         if (this.context === context) this.loading = false;
+        if (lookAgain) this.refresh(cx, true);
         // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
         if (this.options !== options && this.current(context)) this.refresh(cx, true);
         cx.notify();

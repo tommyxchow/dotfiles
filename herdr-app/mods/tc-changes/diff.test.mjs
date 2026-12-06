@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -221,6 +221,34 @@ test("an untracked file with no hash yet is never shown as viewed", () => {
 // Output copied from git 2.x on a repo with a moved-and-edited file and a modified one.
 const NAME_STATUS = "R083\0keep.txt\0moved.txt\0M\0ws.txt\0";
 const NUMSTAT = ["1\t1\t", "keep.txt", "moved.txt", "1\t1\tws.txt", "-\t-\tlogo.png", ""].join("\0");
+
+test("the default branch is the one origin/HEAD names, ahead of main", () => {
+  const listing = [
+    "1111111111111111111111111111111111111111 commit refs/heads/main ",
+    "2222222222222222222222222222222222222222 commit refs/remotes/origin/HEAD refs/remotes/origin/develop",
+  ].join("\n");
+  assert.deepEqual(defaultBranch(listing), { name: "origin/develop", sha: "2222222222222222222222222222222222222222" });
+});
+
+test("with no origin/HEAD the default branch is origin/main, origin/master, main, then master", () => {
+  const listing = [
+    "1111111111111111111111111111111111111111 commit refs/heads/main ",
+    "3333333333333333333333333333333333333333 commit refs/remotes/origin/master ",
+  ].join("\n");
+  assert.deepEqual(defaultBranch(listing), { name: "origin/master", sha: "3333333333333333333333333333333333333333" });
+});
+
+test("an origin/HEAD that names no branch is passed over for origin/main", () => {
+  const listing = [
+    "5555555555555555555555555555555555555555 commit refs/remotes/origin/HEAD ",
+    "6666666666666666666666666666666666666666 commit refs/remotes/origin/main ",
+  ].join("\n");
+  assert.deepEqual(defaultBranch(listing), { name: "origin/main", sha: "6666666666666666666666666666666666666666" });
+});
+
+test("a branch named under main/ is not the default branch", () => {
+  assert.equal(defaultBranch("4444444444444444444444444444444444444444 commit refs/heads/main/wip \n"), null);
+});
 
 test("name-status entries carry a rename's old path", () => {
   assert.deepEqual(parseNameStatus(NAME_STATUS), [
