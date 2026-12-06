@@ -1243,3 +1243,14 @@ test("with the side panel and a Changes tab on one file, a comment moves once wh
 
   assert.deepEqual(side.pending().map(c => `${c.lines} ${c.marks}`), ["13  13"], "line 10 is line 13 now, and the tab doesn't move it again to 16");
 });
+
+test("a file git rm --cached left on disk says so on its status letter, and still opens in Files", async () => {
+  const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
+  panel.open = "notes.txt";
+
+  const root = panel.render(cx);
+
+  assert.equal(find(root, "file-status-notes.txt").tip, "Removed from git, still on disk");
+  assert.equal(find(root, "file-status-gone.txt"), null, "a plain deletion's letter has no tooltip");
+  assert.equal(find(root, "open-files").tip, "Open in Files");
+});
