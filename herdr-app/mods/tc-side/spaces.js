@@ -16,12 +16,14 @@
 // badge and the line counts; git's and the badge's last answers kept in storage, so a
 // new copy of the list draws its rows as they were instead of flat and bare for a
 // moment; the tail (repo and branch, and the marks) is 11px, not Herdr's 11.5, so it
-// sits on the name's baseline. The scroll-edge fades are in main.js.
+// sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js).
+// The scroll-edge fades are in main.js.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { figures } from "./shared/figures.js";
 
 // Bursts (an agent settling as a commit lands) make one badge run, since each asks GitHub.
 const BADGE_THROTTLE_MS = 10000;
@@ -604,13 +606,13 @@ export class SpaceList {
       .text_size(11)
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
-        .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(`\u2191${g.ahead}`)))
+        .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(figures(`\u2191${g.ahead}`, 11))))
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
-        .tooltip(`${commits(g.behind)} behind upstream: pull to catch up`).child(`\u2193${g.behind}`)))
+        .tooltip(`${commits(g.behind)} behind upstream: pull to catch up`).child(figures(`\u2193${g.behind}`, 11))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).tooltip(badgeTip(b.pr)).child(b.pr)))
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).tooltip(`Not committed yet: ${changed} lines`)
-        .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(b.added)))
-        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(b.removed)))));
+        .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(figures(b.added, 11))))
+        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, 11))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 

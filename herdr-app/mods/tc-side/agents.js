@@ -20,6 +20,8 @@
 //   1px high); a step brighter on the focused row.
 // - The age and the pin share one right-aligned slot of fixed width, so the name
 //   doesn't re-truncate on hover or when "9m" turns "10m" (Herdr's swap changes width).
+//   The age, context percent, line counts, section counts and the helper fold's count
+//   draw tabular digits (shared/figures.js), so a ticking number's digits hold still.
 // - The compact "!" chip takes the other marks' 14px and a forced-open helper fold keeps
 //   the button's box, so ages and fold chevrons line up down the list (Herdr's shift
 //   2 and 5px on those rows).
@@ -47,6 +49,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, exec } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
+import { figures } from "./shared/figures.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -178,7 +181,7 @@ function contextMeter(t, k) {
   return h_flex().id(`ctx-${k.address}`).flex_none().gap(4).items_center().text_color(color)
     .tooltip(`Context ${pct}% full, ${used} of ${size} tokens`)
     .child(div().w(CTX_BAR_PX).h(4).rounded(2).bg(t.input).child(div().w(fill).h_full().rounded(2).bg(color)))
-    .child(div().w(CTX_PCT_PX).flex_none().text_right().child(`${pct}%`));
+    .child(h_flex().w(CTX_PCT_PX).flex_none().justify_end().child(figures(`${pct}%`, 11)));
 }
 
 // Folders of live paneless workers on this computer: the only rows that show git,
@@ -416,7 +419,7 @@ export class AgentList {
   second(t, k, status, { indent, room, where = null, focused = false }) {
     const g = (k?.parent && this.git[k.cwd]) || {};
     const id = k?.address ?? "none";
-    const counts = [g.added && div().flex_none().text_color(t.ansi2).child(g.added), g.removed && div().flex_none().text_color(t.ansi1).child(g.removed)].filter(Boolean);
+    const counts = [g.added && div().flex_none().text_color(t.ansi2).child(figures(g.added, 11)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, 11))].filter(Boolean);
     const changed = [g.added && `${g.added.slice(1)} added`, g.removed && `${g.removed.slice(1)} removed`].filter(Boolean).join(", ");
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     const git = [g.branch && div().min_w(0).truncate().child(g.branch),
@@ -485,7 +488,7 @@ export class AgentList {
             .hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
-          .when(folded, btn => btn.child(String(members.length)))))
+          .when(folded, btn => btn.child(figures(members.length, 11)))))
         // One slot for the age and, on hover, the pin, so neither moves the name.
         .child(h_flex().id(`age-${a.address}`).w(AGE_SLOT_PX).flex_none().justify_end().items_center()
           .when(hovered, el => el.child(
@@ -497,7 +500,7 @@ export class AgentList {
                 this.togglePin(a, cx);
               })
               .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-          .when(!hovered, el => el.text_size(11).text_color(t.dim).tooltip(ageTip(a.status, since)).child(age(since))))
+          .when(!hovered, el => el.text_size(11).text_color(t.dim).tooltip(ageTip(a.status, since)).child(figures(age(since), 11))))
         .child(mark(t, a.status, byPriority && !a.pinned)))
       .child(second);
   }
@@ -600,7 +603,7 @@ export class AgentList {
         : members.length;
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
-        .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(count))))
+        .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(figures(count, 11))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click(toggle)
         .child(div().flex_1())

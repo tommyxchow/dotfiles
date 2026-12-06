@@ -33,7 +33,8 @@
 // - tc-changes' "Open in Files" hands over its session and file through shared state,
 //   and the preview's back button then reads "Back to changes" and hands them back.
 // - Go to file's "No files match" sits inside the box in red, as search's "No results"
-//   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still.
+//   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still;
+//   the search and match notes and the hit counts draw tabular digits (shared/figures.js).
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; elsewhere, as a tab, a filled background without
 //   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty
@@ -64,6 +65,7 @@ import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_vi
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
+import { figures } from "./shared/figures.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -671,7 +673,7 @@ export default class Files extends View {
         .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
         .child(div().flex_none().max_w(220).truncate().font_medium().child(name))
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(folder))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(thousands(row.group.hits.length)));
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(thousands(row.group.hits.length), 11)));
     }
     let text = row.hit.text.replace(/	/g, "  ").trimStart();
     // A match far along a line would sit past the panel's edge: start a little before it.
@@ -707,7 +709,7 @@ export default class Files extends View {
       .child(h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12.5).text_color(t.foreground)))
-        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(note))));
+        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(figures(note, 11)))));
   }
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.

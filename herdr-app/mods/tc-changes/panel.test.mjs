@@ -249,8 +249,8 @@ test("the place keeps the width of its longest value, thousands separators and a
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" is 11 characters at 11px, about 0.55em each: 67px.
-  assert.equal(style(place, "min_w"), 67);
+  // "1,200/1,200" at 11px: eight tabular digits at 6.6px and three other characters at 0.55em: 71px.
+  assert.equal(style(place, "min_w"), 71);
 });
 
 test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
@@ -264,14 +264,14 @@ test("at the side panel's narrowest Viewed keeps its box and the n/N count goes,
   assert.equal(text(find(header, "file-path")), "huge.txt");
 });
 
-test("at the side panel's usual width the file header keeps Viewed's word and the count, even past 100 files", async () => {
+test("at the side panel's usual width the file header keeps Viewed's word and the count, through 999 files", async () => {
   const panel = await panelShowing("src/huge.txt", 368);
-  panel.files = Array.from({ length: 128 }, (_, i) => ({ path: i === 2 ? "src/huge.txt" : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+  panel.files = Array.from({ length: 999 }, (_, i) => ({ path: i === 2 ? "src/huge.txt" : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
 
   const header = panel.fileHeader(panel.files, theme());
 
   assert.equal(text(find(header, "file-viewed")), "Viewed");
-  assert.equal(text(kids(find(header, "file-steps"))[1]), "3/128");
+  assert.equal(text(kids(find(header, "file-steps"))[1]), "3/999");
 });
 
 const longName = "an-extremely-long-component-file-name-that-keeps-going-and-going.tsx";
@@ -495,7 +495,8 @@ test("a filter that matches nothing says so in red inside the box, not under it"
 
   assert.equal(text(note), "No files match");
   assert.equal(style(note, "text_color"), theme().ansi1);
-  const elsewhere = findAll(root, (node) => text(node) === "No files match" && node !== note && !find(node, "file-filter"));
+  const inNote = (node) => findAll(note, (n) => n === node).length > 0;
+  const elsewhere = findAll(root, (node) => text(node) === "No files match" && !inNote(node) && !find(node, "file-filter"));
   assert.equal(elsewhere.length, 0, "no second line under the box");
 });
 
@@ -530,10 +531,13 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
 
-  // "+1,204" is 6 characters and "−30" 3, at 11px and 0.62em a digit: 41px and 21px.
+  // At 11px a tabular digit is 6.6px and a sign or comma 0.62em: "+1,204" 41px and "−30" 21px.
   assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[41, 21], [41, 21], [41, 21]]);
   assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
-  assert.equal(style(counts[0][0], "text_right"), true, "right-aligned, so the last digits line up");
+  assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
+  // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
+  const digitWidths = (node) => findAll(node, (n) => /^\d$/.test(text(n)) && style(n, "w") !== undefined).map((n) => style(n, "w"));
+  assert.deepEqual(digitWidths(counts[1][0]), [6.6, 6.6, 6.6, 6.6], "each digit of +1,204 in a 6.6px box");
 });
 
 test("the comment count shows only on the chip of the session a send would reach", async () => {

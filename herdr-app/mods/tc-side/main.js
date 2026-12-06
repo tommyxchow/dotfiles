@@ -8,7 +8,8 @@
 // sections under it count, shown helpers included, so the two numbers agree (Herdr's
 // counts top-level agents only, while our sections count helper rows); both lists end
 // 6px above the divider below them, so a short list's last row doesn't sit on it; the
-// headings are 11px, not Herdr's 11.5, like the lists' small text. The
+// headings are 11px, not Herdr's 11.5, like the lists' small text, and their counts draw
+// tabular digits (shared/figures.js). The
 // lists' own changes are listed in spaces.js and agents.js.
 
 import { View, div, image } from "gpui-kit";
@@ -19,6 +20,7 @@ import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
+import { figures } from "./shared/figures.js";
 
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
@@ -81,8 +83,8 @@ export default class SheetSide extends View {
     const total = shownAgentCount(list, terminals());
     const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
     return h_flex().gap(6).items_center().child("Agents")
-      .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(total))))
-      .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
+      .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, 11))))
+      .when(needs > 0, el => el.child(div().text_color(t.blocked).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, 11))));
   }
 
   heading(t, title) {
