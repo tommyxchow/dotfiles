@@ -540,6 +540,8 @@ function commentsFollow(source, { reloads, opened = false }) {
   if (opened) result = followMarks(result.marks, quote, viewOf(diffs[reloads]));
   else for (let k = 1; k <= reloads; k++) result = followMarks(result.marks, quote, viewOf(diffs[k]), viewOf(diffs[k - 1]), true);
   const version = versions[reloads], diff = diffs[reloads];
+  // A file back as it was has no diff to draw, so no row to land on.
+  if (!diff.hunks.length) return;
   const shown = allOpen(drawn(diff), splitLines(diff.newText)), byMark = new Map(numbered(shown).map((row) => [mark(row), row]));
   const unchanged = (k) => shown.some((row) => row.kind === " " && row.old === k);
   rows.forEach((row, i) => {
@@ -555,12 +557,23 @@ function commentsFollow(source, { reloads, opened = false }) {
       } else if (at >= 0 && version.filter((line) => readAs(line.text) === readAs(row.raw)).length === 1) assert.equal(landed?.number, at + 1, `${was} landed on ${result.marks[i]}`);
       return;
     }
-    if (at >= 0) {
-      if (version.filter((line) => readAs(line.text) === readAs(row.raw)).length === 1) assert.ok(landed?.kind === "+" && landed.number === at + 1, `${was} (now line ${at + 1}) landed on ${result.marks[i]}`);
-      else if (!opened) assert.ok(landed && landed.kind !== "-" && readsAs(landed.raw, quote[i]), `${was} landed on ${result.marks[i]}, which reads differently`);
-    } else if (!opened && version.length) {
-      assert.ok(landed, `${was} was rewritten and landed on ${result.marks[i]}, which isn't a line of the diff`);
-    }
+    const unique = (text) => version.filter((line) => readAs(line.text) === readAs(text)).length === 1;
+    if (at >= 0 && unique(row.raw)) assert.ok(landed?.kind === "+" && landed.number === at + 1, `${was} (now line ${at + 1}) landed on ${result.marks[i]}`);
+    if (opened) return;
+    if (version.length) assert.ok(landed, `${was} landed on ${result.marks[i]}, which isn't a line of the diff`);
+    if (reloads !== 1) return;
+    // The unchanged lines around it in the first version that are still unchanged now, as new
+    // line numbers now: the added line sat between them, wherever they moved.
+    const kept = (line) => line?.id[0] === "o" && unchanged(Number(line.id.slice(1)) + 1) && shown.some((r) => r.kind === " " && r.old === Number(line.id.slice(1)) + 1 && r.number);
+    const nowAt = (line) => version.findIndex((v) => v.id === line.id) + 1;
+    let above = 0, below = version.length + 1;
+    for (let k = row.number - 2; k >= 0; k--) if (kept(versions[0][k])) { above = nowAt(versions[0][k]); break; }
+    for (let k = row.number; k < versions[0].length; k++) if (kept(versions[0][k])) { below = nowAt(versions[0][k]); break; }
+    const between = (n) => n > above && n < below;
+    // Still between them: found, on a line that reads the same.
+    if (at >= 0 && between(at + 1)) assert.ok(result.lines[i] && readsAs(landed?.raw, quote[i]), `${was} is still line ${at + 1}, between lines ${above} and ${below}, but landed on ${result.marks[i]}`);
+    // Never on a far line that only reads the same: only between them, or a moved added line no other line reads like.
+    if (result.lines[i]) assert.ok(between(landed.number) || (landed.kind === "+" && unique(landed.raw)), `${was} was found on ${result.marks[i]}, outside lines ${above} to ${below}`);
   });
   // A bar shows only where a comment's line reads as its quote, so a found line must.
   result.lines?.forEach((line, i) => assert.ok(!line || readsAs(line.text, quote[i]), `a found line reads as its quote: ${line?.mark}`));

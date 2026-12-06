@@ -577,3 +577,28 @@ test("an added line that repeats another's text lands on itself when the agent e
   const after = lineView(diffRows(["@@ -1,3 +1,7 @@", "+zero", " one", "+}", " two", "+}", " three", "+four"]), ["zero", "one", "}", "two", "}", "three", "four"]);
   assert.deepEqual(followMarks(["+4"], ["+ }"], after, before, true).marks, ["+5"]);
 });
+
+test("a comment on an added brace the agent deleted stays where it was, not on another brace", () => {
+  const before = lineView(diffRows(["@@ -1,8 +1,9 @@", " }", "-a", "+A", " b", " c", " d", " e", " f", "+}", " g"]), ["}", "A", "b", "c", "d", "e", "f", "}", "g"]);
+  const after = lineView(diffRows(["@@ -1,5 +1,5 @@", " }", "-a", "+A", " b", " c", " d"]), ["}", "A", "b", "c", "d", "e", "f", "g"]);
+  const { marks, found } = followMarks(["+8"], ["+ }"], after, before, true);
+  assert.deepEqual(marks, [" 8"], "next to where it was, not on the brace at line 1");
+  assert.equal(found, false, "so its label stays as made");
+});
+
+test("a two-line comment whose lines both land on one line keeps its label", () => {
+  const before = lineView(diffRows(["@@ -1,2 +1,4 @@", " a", "+}", "+}", " b"]), ["a", "}", "}", "b"]);
+  const after = lineView(diffRows(["@@ -1,2 +1,4 @@", "+}", " a", "+}", " b"]), ["}", "a", "}", "b"]);
+  const { marks, found } = followMarks(["+2", "+3"], ["+ }", "+ }"], after, before, true);
+  assert.deepEqual(marks, ["+3", "+3"]);
+  assert.equal(found, false);
+});
+
+test("an unchanged line between hunks moves by its old number, but isn't counted found when the panel didn't read its text", () => {
+  const before = lineView(diffRows(["@@ -1,3 +1,3 @@", " a", "-b", "+B", " c"]), ["a", "B", "c", "d", "e", "f", "g", "h", "i", "j"]);
+  // A diff cut off at the row cap reads no file lines.
+  const after = lineView(diffRows(["@@ -1,3 +1,4 @@", " a", "+new", "-b", "+B", " c", "@@ -9 +10 @@", "-i", "+I"]), null);
+  const { marks, found } = followMarks([" 6"], ["  f"], after, before, true);
+  assert.deepEqual(marks, [" 7"]);
+  assert.equal(found, false);
+});

@@ -1208,3 +1208,38 @@ test("a renamed open file stays open under its new name, with its open gap, and 
   assert.deepEqual(panel.diffScroll.scrolledTo, [at("changed 20")]);
   assert.equal(panel.pending()[0].path, "src/a.js", "Send still names the path you commented on");
 });
+
+test("with the side panel and a Changes tab on one file, a comment moves once when the agent adds lines above", async () => {
+  // Line 13 reads like the commented line 10: a second move would land there.
+  const base = Array.from({ length: 20 }, (_, k) => k === 9 || k === 12 ? "}" : `line ${k + 1}`);
+  const changed = base.with(11, "changed 12");
+  const hunk = (at) => [`@@ -9,7 +${at},7 @@`, " line 9", " }", " line 11", "-line 12", "+changed 12", " }", " line 14", " line 15"];
+  let file = changed, diff = hunk(9);
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => file.join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const open = async () => {
+    const panel = new Panel();
+    panel.init({ bare: true }, cx);
+    Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+    panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+    await panel.load("src/a.js", panel.context);
+    return panel;
+  };
+  const side = await open();
+  const at = side.rows.findIndex(row => row.text === "}");
+  side.sel = { path: "src/a.js", a: at, b: at };
+  side.draft = "why a brace here?";
+  side.addComment(cx);
+  const tab = await open();
+
+  file = ["x", "y", "z", ...changed];
+  diff = ["@@ -1,3 +1,6 @@", "+x", "+y", "+z", " line 1", " line 2", " line 3", ...hunk(12)];
+  await side.load("src/a.js", side.context);
+  await tab.load("src/a.js", tab.context);
+
+  assert.deepEqual(side.pending().map(c => `${c.lines} ${c.marks}`), ["13  13"], "line 10 is line 13 now, and the tab doesn't move it again to 16");
+});

@@ -342,6 +342,9 @@ export default class Changes extends View {
     }
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
+    // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
+    // were moved by another panel on the same list, against a diff this panel never drew.
+    this.placedMarks = new Map();
     this.comment = InputState.new({ placeholder: "Comment on these lines, Enter to add" });
     this.comment.on("change", (_e, cx) => {
       const hadDraft = Boolean(this.draft.trim());
@@ -594,7 +597,9 @@ export default class Changes extends View {
     const rows = this.selectedRows(), text = this.draft.trim();
     if (!rows.length || !text || !this.root) return;
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    this.setPending([...this.pending(), { id, path: this.sel.path, side: this.sel.side, lines: lineLabel(rows, this.sel.side), quote: quoteRows(rows), marks: rows.map(mark), text }]);
+    const marks = rows.map(mark);
+    this.placedMarks.set(id, marks.join(","));
+    this.setPending([...this.pending(), { id, path: this.sel.path, side: this.sel.side, lines: lineLabel(rows, this.sel.side), quote: quoteRows(rows), marks, text }]);
     this.clearSelection(cx);
   }
 
@@ -1248,7 +1253,10 @@ export default class Changes extends View {
     let moved = false;
     const next = list.map(c => {
       if (this.commentFile(c) !== path) return c;
-      const { marks, lines, found } = followMarks(c.marks, c.quote, after, beforeView, before?.base === this.diffBase);
+      // Followed from this panel's last view only when that's where its marks were placed.
+      const placedHere = this.placedMarks.get(c.id) === c.marks.join(",");
+      const { marks, lines, found } = followMarks(c.marks, c.quote, after, placedHere ? beforeView : null, before?.base === this.diffBase);
+      this.placedMarks.set(c.id, marks.join(","));
       const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
       if (label === c.lines && marks.every((m, i) => m === c.marks[i])) return c;
       moved = true;
