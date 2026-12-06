@@ -148,6 +148,22 @@ for hook in "$DOTFILES"/.claude/hooks/*.sh; do
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
 
+# This repo's own pre-commit hook, which stops a commit that grows the global
+# file past its budget. It goes in whatever hooks folder git uses for this
+# checkout, which its worktrees share, but only when that folder is inside this
+# repo's .git: a machine-wide core.hooksPath, like a work machine's secret
+# scanner, would otherwise lose its own hook for every repo.
+link_repo_hook() {
+  local hook common
+  hook="$(git -C "$DOTFILES" rev-parse --path-format=absolute --git-path hooks/pre-commit)"
+  common="$(git -C "$DOTFILES" rev-parse --path-format=absolute --git-common-dir)"
+  case "$hook" in
+    "$common"/*) link "git/hooks/pre-commit" "$hook" ;;
+    *) printf "  WARN  git uses a hooks folder outside this repo (%s), so the global file's budget hook isn't linked; call git/hooks/pre-commit from that folder's pre-commit\n" "$(dirname "$hook")" ;;
+  esac
+}
+link_repo_hook
+
 # The Herdr desktop app's sidebar mods. Copied, not linked, because the app
 # reloads a mod only when a file in its own folder changes; badge.mjs is
 # linked, since node reads it fresh each run.
@@ -519,6 +535,23 @@ check_model_pins() {
   fi
 }
 check_model_pins
+
+# CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS strips beta request fields for
+# gateways that reject them, and that keeps MCP tool search off, so every MCP
+# tool schema loads into each session up front; ENABLE_TOOL_SEARCH can't turn
+# it back on (code.claude.com/docs/en/mcp, "Configure tool search"). It cost a
+# work machine about 125K tokens a session. Like the pins above, only this
+# shell's exports and the repo's settings file are visible here.
+check_tool_search() {
+  local settings="$DOTFILES/.claude/settings.json"
+  local var=CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS
+  if [ -n "${!var}" ] || grep -q "\"$var\"" "$settings" 2>/dev/null; then
+    printf "  WARN  %s is set, which keeps MCP tool search off and loads every MCP tool schema up front; unset it unless a gateway rejects beta fields\n" "$var"
+  else
+    printf "  OK    MCP tool search is not turned off\n"
+  fi
+}
+check_tool_search
 
 printf "\n"
 printf "Done.\n"

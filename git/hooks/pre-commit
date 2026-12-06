@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Fails a commit in this repo that grows .claude/CLAUDE.md past its byte
+# budget. The installer only warns, and a warning can be missed between runs,
+# which is how earlier slims under that pressure dropped live rules. The budget
+# is GLOBAL_FILE_BUDGET in install.sh, read from the staged copy so a commit
+# that raises it on purpose passes. A commit that shrinks a file still over the
+# budget passes too, so trimming can land a step at a time. The installer links
+# this file into the repo's hooks folder; its test is pre-commit.test.sh.
+file=.claude/CLAUDE.md
+
+git diff --cached --quiet -- "$file" install.sh && exit 0
+
+budget="$(git show :install.sh 2>/dev/null | sed -n 's/^GLOBAL_FILE_BUDGET=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+[ -n "$budget" ] || exit 0
+
+staged="$(git show ":$file" 2>/dev/null | wc -c | tr -d ' ')"
+before="$(git show "HEAD:$file" 2>/dev/null | wc -c | tr -d ' ')"
+[ -n "$before" ] || before=0
+
+if [ "$staged" -gt "$budget" ] && [ "$staged" -gt "$before" ]; then
+  printf '%s would be %s bytes, over its %s-byte budget (it was %s).\n' "$file" "$staged" "$budget" "$before" >&2
+  printf 'Move a procedure into a reference or skill behind a pointer, cut a duplicate, or raise GLOBAL_FILE_BUDGET in install.sh on purpose.\n' >&2
+  exit 1
+fi
+exit 0
