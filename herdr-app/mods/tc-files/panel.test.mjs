@@ -200,6 +200,28 @@ test("a file opened from Changes' file header goes back to Changes, on the same 
   assert.deepEqual(host.ran.at(-1), ["layout.select", { stack: "panel-body", child: "changes" }]);
 });
 
+test("Back from a file the Changes tab opened, after that tab closed, goes to the side panel's Changes instead", async () => {
+  const panel = await panelOnRepo({ panes: [] });
+  host.state.shared["tc-files.open"] = { pinned: null, location: { cwd: "C:/repos/api", on: null }, root: "C:/repos/api", path: "src/a.js", line: 4, from: "changes", tab: { pane: "p-gone", panel: { hidden: true, active: "changes" } }, revealed: false, at: Date.now() };
+  panel.takeHandoff(cx);
+
+  panel.goBack(cx);
+
+  assert.equal(host.state.shared["tc-changes.back"].path, "src/a.js");
+  assert.deepEqual(host.ran.at(-1), ["layout.select", { stack: "panel-body", child: "changes" }]);
+});
+
+test("Back to the Changes tab puts a side panel that showed something back on that view", async () => {
+  const panel = await panelOnRepo({ panes: [{ pane: "p-tab", tab: "tb1", mod: "tc-changes" }] });
+  host.state.shared["tc-files.open"] = { pinned: null, location: { cwd: "C:/repos/api", on: null }, root: "C:/repos/api", path: "src/a.js", line: 4, from: "changes", tab: { pane: "p-tab", panel: { hidden: false, active: "files" } }, revealed: false, at: Date.now() };
+  panel.takeHandoff(cx);
+  host.ran = [];
+
+  panel.goBack(cx);
+
+  assert.deepEqual(host.ran, [["layout.select", { stack: "panel-body", child: "files" }], ["pane.focus", { pane: "p-tab" }]]);
+});
+
 test("at the panel's narrowest a long file name cuts inside its own cell, leaving the VS Code button whole", async () => {
   const panel = await panelOnRepo();
   panel.show({ path: "src/components/a-very-long-folder-name-for-truncation/an-extremely-long-component-file-name-that-keeps-going-and-going.tsx" }, cx);

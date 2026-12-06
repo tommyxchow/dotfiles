@@ -140,7 +140,8 @@
 //   The split and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state); its
-//   "Back to changes" hands the session and file back the same way.
+//   "Back to changes" hands the session and file back the same way. From a Changes
+//   tab, Back focuses the tab again and puts the side panel back as it was.
 // - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
 //   that are off.
 // - At the side panel's narrowest the readouts give way to the controls: the header's
@@ -158,7 +159,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
+import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
@@ -859,9 +860,21 @@ export default class Changes extends View {
     const [first] = this.visibleRows();
     const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
     const { cwd, on } = this.location();
-    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, from: "changes", revealed: this.revealed.has(file.path), at: Date.now() });
+    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, from: "changes", tab: this.tabReturn(), revealed: this.revealed.has(file.path), at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "files" });
     run("layout.show", { id: "panel" });
+  }
+
+  // From a Changes tab, where Files' Back returns: this tab's pane, and the side panel as it
+  // was before Files opened in it. The side panel's own copy returns to itself, so null.
+  tabReturn() {
+    if (props()?.bare === true) return null;
+    const tab = this.reviewTab();
+    const pane = tab && panes().find(p => p.tab === tab.id && p.mod === "tc-changes");
+    if (!pane) return null;
+    const node = (n, id) => n?.id === id ? n : (n?.children ?? []).map(c => node(c, id)).find(Boolean) ?? null;
+    const root = layout();
+    return { pane: pane.pane, panel: { hidden: Boolean(node(root, "panel")?.hidden), active: node(root, "panel-body")?.active ?? "changes" } };
   }
 
   // tc-files' "Back to changes": show its session and file again. Only the copy in the side

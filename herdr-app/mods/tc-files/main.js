@@ -257,7 +257,7 @@ export default class Files extends View {
     this.pinned = handoff.pinned ?? null;
     if (handoff.location) this.lastFocus = handoff.location;
     // A file from tc-changes' file header remembers where it came from, so Back returns there.
-    const back = handoff.from === "changes" ? { pinned: handoff.pinned ?? null, location: handoff.location ?? null, path: handoff.path, revealed: Boolean(handoff.revealed) } : null;
+    const back = handoff.from === "changes" ? { pinned: handoff.pinned ?? null, location: handoff.location ?? null, path: handoff.path, revealed: Boolean(handoff.revealed), tab: handoff.tab ?? null } : null;
     const want = { abs: under(handoff.root, handoff.path), path: handoff.path, line: handoff.line ?? null, back }, key = this.key();
     // Back from a handed-over file goes to the tree, not to an old search or Go to file matches.
     this.view = "files";
@@ -591,11 +591,21 @@ export default class Files extends View {
   }
 
   // Closes the preview. One opened from tc-changes goes back there, to the same session and file.
+  // From a Changes tab, that is the tab: the side panel goes back as it was and the tab takes
+  // focus, while the tab still shows the file. With the tab gone, the side panel's Changes takes it.
   goBack(cx) {
     const back = this.file?.back;
     this.show(null, cx);
     if (!back) return;
-    setShared(BACK_HANDOFF, { ...back, at: Date.now() });
+    if (back.tab && panes().some(p => p.pane === back.tab.pane)) {
+      // The view it showed goes back on top even when the panel was hidden, so it opens to it.
+      run("layout.select", { stack: "panel-body", child: back.tab.panel.active });
+      if (back.tab.panel.hidden) run("layout.hide", { id: "panel" });
+      run("pane.focus", { pane: back.tab.pane });
+      return;
+    }
+    const { tab: _tab, ...toSide } = back;
+    setShared(BACK_HANDOFF, { ...toSide, at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "changes" });
   }
 

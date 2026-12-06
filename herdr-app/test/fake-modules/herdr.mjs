@@ -52,7 +52,8 @@ export const spaces = () => host.state.spaces;
 export const panes = () => host.state.panes;
 export const machines = () => host.state.machines;
 export const focused = () => host.state.focused;
-export const layout = () => ({ id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] });
+// A test can give the whole tree as `layout`; otherwise only the sidebar, at sidebarWidth.
+export const layout = () => host.state.layout ?? ({ id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] });
 export const layoutOptions = () => host.state.layoutOptions;
 export const layouts = () => [];
 export const shared = (key) => host.state.shared[key];

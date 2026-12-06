@@ -1317,6 +1317,36 @@ test("a file git rm --cached left on disk says so on its status letter, and stil
   assert.equal(find(root, "open-files").tip, "Open in Files");
 });
 
+test("Back from a file the Changes tab opened in Files returns to the tab and leaves the side panel as it was", async () => {
+  // The side panel was hidden before the click; Files showed in it only for the file.
+  const sidePanel = { id: "panel", hidden: true, children: [{ id: "panel-body", active: "changes", children: [] }] };
+  host.reset({
+    props: {},
+    layout: { id: "root", children: [{ id: "sidebar", size: { px: 268 } }, sidePanel] },
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "tb1", active: true }] }],
+    panes: [{ pane: "p-tab", tab: "tb1", mod: "tc-changes" }],
+  });
+  const { default: Changes } = await loadMod("tc-changes/main.js");
+  const tab = new Changes();
+  tab.init({}, cx);
+  Object.assign(tab, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, loading: false, files: [{ path: "src/a.js", status: "M", add: 1, del: 0 }], open: "src/a.js", context: { key: tab.key() } });
+  tab.openInFiles();
+  host.state.props = { bare: true };
+  const { default: Files } = await loadMod("tc-files/main.js");
+  const files = new Files();
+  files.init({ bare: true }, cx);
+  Object.assign(files, { root: "C:/repos/api", on: null, isRepo: true, loading: false });
+  files.context = { key: files.key() };
+
+  files.takeHandoff(cx);
+  host.ran = [];
+  files.goBack(cx);
+
+  // Changes goes back on top before the panel hides, so the next time it opens it shows what it did.
+  assert.deepEqual(host.ran, [["layout.select", { stack: "panel-body", child: "changes" }], ["layout.hide", { id: "panel" }], ["pane.focus", { pane: "p-tab" }]]);
+  assert.equal(host.state.shared["tc-changes.back"], undefined, "the side panel's Changes keeps what it showed");
+});
+
 test("a file row cuts its folder and name in the middle, so siblings that differ at the end read apart", async () => {
   const panel = await panelShowing("src/components/very-long-component-name-for-the-check.test.tsx", 368);
   const row = panel.fileRow(panel.files[2], theme(), { add: 20, del: 0 });
