@@ -274,6 +274,45 @@ test("at the side panel's usual width the file header keeps Viewed's word and th
   assert.equal(text(kids(find(header, "file-steps"))[1]), "3/128");
 });
 
+const longName = "an-extremely-long-component-file-name-that-keeps-going-and-going.tsx";
+const longFolder = "src/components/a-very-long-folder-name-for-truncation/";
+
+test("in a 4K-wide tab a long name and its folder both show whole, not cut at 220px", async () => {
+  const panel = await panelShowing(longFolder + longName, 3560);
+
+  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
+
+  assert.equal(text(folder), longFolder);
+  assert.ok(style(name, "max_w") >= 468, "room for all 68 characters");
+});
+
+test("with a short folder in a 1,000px tab the name gets what the folder leaves, past 220px", async () => {
+  const panel = await panelShowing(`src/${longName}`, 1000);
+
+  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
+
+  assert.equal(text(folder), "src/");
+  assert.ok(style(name, "max_w") > 220);
+});
+
+test("where a long folder and a long name share short room, the name still stops at 220px", async () => {
+  const panel = await panelShowing(longFolder + longName, 697);
+
+  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
+
+  assert.equal(text(folder), longFolder, "the folder keeps the rest, cut");
+  assert.equal(style(name, "max_w"), 220);
+});
+
+test("a long name with no folder beside it takes the whole row", async () => {
+  const panel = await panelShowing(longName, 700);
+
+  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
+
+  assert.equal(kids(pathCell).length, 1, "a file at the top of the checkout has no folder");
+  assert.equal(style(kids(pathCell)[0], "max_w"), undefined);
+});
+
 test("in the side panel a name too long for the header drops its folder, instead of drawing over the buttons", async () => {
   const panel = await panelShowing("src/components/pnpm-lock.yaml", 368);
 

@@ -169,7 +169,8 @@ const NAME_FLOOR = 56;
 // The least room the file header gives a folder too long to fit whole before dropping it,
 // about six characters: any less shows a cut glyph that reads as part of the name.
 const FOLDER_MIN = 40;
-// The widest the file header draws a name, so a long one leaves its folder some room.
+// The widest the file header draws a name when room is short, so a long one leaves its
+// folder some room.
 const NAME_MAX = 220;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -1406,10 +1407,14 @@ export default class Changes extends View {
     if (!viewedLabel) besides -= VIEWED_WIDTH - 24;
     const showCount = counted && !short();
     if (counted && !showCount) besides -= textPx(counter, 11) + 2;
-    const nameWidth = Math.min(NAME_MAX, Math.ceil(displayColumns(name) * 12.5 * 0.55));
-    const prefix = this.pathPrefix(file);
+    const fullName = Math.ceil(displayColumns(name) * 12.5 * 0.55), nameWidth = Math.min(NAME_MAX, fullName);
+    const prefix = this.pathPrefix(file), prefixWidth = Math.ceil(displayColumns(prefix) * 12.5 * 0.55);
     // Beside the file list's column, the header spans only the diff's side.
-    const folder = !this.width || this.diffWidth() - besides - nameWidth >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 12.5 * 0.55)) ? prefix : "";
+    const room = this.diffWidth() - besides;
+    const folder = !this.width || room - nameWidth >= Math.min(FOLDER_MIN, prefixWidth) ? prefix : "";
+    // The cap only shares out room with a folder: the name gets what the whole folder leaves, never
+    // under NAME_MAX, so a wide tab shows both whole. Alone, the name takes the row.
+    const nameMax = !this.width ? NAME_MAX : folder ? Math.max(NAME_MAX, room - prefixWidth) : null;
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(this.iconButton("file-prev", svg("mods/workspace-chrome/chevron-left.svg").size(14), at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
@@ -1417,7 +1422,7 @@ export default class Changes extends View {
         .child(this.iconButton("file-next", svg("mods/workspace-chrome/chevron-right.svg").size(14), at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
-        .child(div().min_w(0).max_w(NAME_MAX).truncate().font_medium().child(name)))
+        .child(div().min_w(0).when(nameMax !== null, (e) => e.max_w(nameMax)).truncate().font_medium().child(name)))
       .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
