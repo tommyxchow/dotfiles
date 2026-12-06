@@ -1108,3 +1108,37 @@ test("lines you opened above a change stay shown when the agent changes a line a
   const shown = panel.rows.filter(row => row.kind === " ").map(row => row.number);
   assert.deepEqual(shown.filter(n => n < 17), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "every unchanged line you opened, on both sides of the new change");
 });
+
+test("a comment's bar and click follow its lines when the agent adds lines above them", async () => {
+  // Line 19 reads like the commented line 21, so finding it by text alone would pick line 19.
+  const base = Array.from({ length: 30 }, (_, k) => k === 18 || k === 20 ? "}" : `line ${k + 1}`);
+  const changed = base.with(19, "changed 20");
+  const hunk = (at) => [`@@ -17,7 +${at},7 @@`, " line 17", " line 18", " }", "-line 20", "+changed 20", " }", " line 22", " line 23"];
+  let file = changed, diff = hunk(17);
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => file.join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  const at = (text) => panel.rows.findIndex(row => row.text === text);
+  panel.sel = { path: "src/a.js", a: at("changed 20"), b: at("changed 20") + 1 };
+  panel.draft = "why a brace here?";
+  panel.addComment(cx);
+
+  file = ["// header", "import x;", ...changed];
+  diff = ["@@ -1,3 +1,5 @@", "+// header", "+import x;", " line 1", " line 2", " line 3", ...hunk(19)];
+  await panel.load("src/a.js", panel.context);
+
+  const marked = panel.commentedMarks(panel.pending());
+  const barred = panel.rows.filter(row => row.number !== undefined && marked.has(row.kind + row.number)).map(row => `${row.number} ${row.text}`);
+  assert.deepEqual(barred, ["22 changed 20", "23 }"], "the bar is on the lines commented, two lines further down");
+  panel.diffScroll.scrolledTo = [];
+  panel.openComment(panel.pending()[0], cx);
+  assert.deepEqual(panel.diffScroll.scrolledTo, [at("changed 20")], "a click scrolls to the comment's first line");
+});

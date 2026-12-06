@@ -44,7 +44,8 @@
 //   while the panel has the keyboard; a comment box adds a note on those lines,
 //   and Escape clears the selection; commented lines get an accent bar; pending
 //   comments are listed per repo folder, kept in localStorage, open their line
-//   when clicked, and go as one `hc send` message to the shown session's agent
+//   when clicked, follow their lines when the agent edits around them (the bar shows only
+//   where a line still reads as quoted), and go as one `hc send` message to the shown session's agent
 //   (the pinned one, or the focused pane's agent when following focus). In the shown
 //   folder only that session's chip carries the count; Send's tooltip has its full
 //   name, and each comment's remove button is a 24px target. The list starts folded to its
@@ -152,7 +153,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -603,7 +604,8 @@ export default class Changes extends View {
 
   openComment(c, cx) {
     this.revealed.add(c.path);
-    this.jump = c.marks[0];
+    // The comment, not its first mark: a reload before the jump can move its marks.
+    this.jump = c.id;
     if (this.open === c.path) this.jumpToMark();
     else this.pick(c.path, cx);
     cx.notify();
@@ -611,13 +613,14 @@ export default class Changes extends View {
 
   jumpToMark() {
     if (!this.jump) return;
-    let index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
+    const target = this.pending().find(c => c.id === this.jump)?.marks[0];
+    let index = target ? this.rows.findIndex(row => row.number !== undefined && mark(row) === target) : -1;
     // A comment on a shown line whose gap is closed: open that gap first.
-    const line = this.jump.startsWith(" ") ? Number(this.jump.slice(1)) : NaN;
+    const line = target?.startsWith(" ") ? Number(target.slice(1)) : NaN;
     const gap = index < 0 ? this.rows.find(row => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count)?.gap : null;
     if (gap) {
       this.toggleGap(gap);
-      index = this.rows.findIndex(row => row.number !== undefined && mark(row) === this.jump);
+      index = this.rows.findIndex(row => row.number !== undefined && mark(row) === target);
     }
     if (index >= 0) this.scrollToRow(index, "center");
     this.jump = null;
@@ -1147,7 +1150,7 @@ export default class Changes extends View {
       if (this.current(context) && this.open === path) { this.hidden = reason; this.truncated = false; this.setLines([]); }
       return;
     }
-    let lines, fileLines = null, answer = null;
+    let lines, fileLines = null, textLines = null, answer = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
@@ -1161,7 +1164,9 @@ export default class Changes extends View {
         }
         answer = { path, options, output: text };
         if (this.showsAnswer(answer)) return;
-        lines = [`@@ -0,0 +1,${file.add} @@`, ...splitLines(text).slice(0, LIMITS.maxRows).map(l => `+${l}`)];
+        // Not fileLines, which would add an end gap: only the comment re-find reads these.
+        textLines = splitLines(text);
+        lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
       const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
@@ -1182,13 +1187,51 @@ export default class Changes extends View {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
       const anchor = this.topLine();
+      // The view this file's comments were last placed in, when this file's diff is on screen.
+      const { diffLines, viewLines } = this;
+      const before = this.drawnFrom?.path === path ? { view: () => lineView(diffLines, viewLines), base: this.diffBase } : null;
       // The old file this diff starts from, which old-side line numbers count in.
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
       this.drawnFrom = answer;
+      this.viewLines = textLines ?? fileLines;
+      this.followComments(path, before);
       this.keepTopLine(anchor);
       this.jumpToMark();
     }
+  }
+
+  // The marks of the open file's comments that draw a bar: only where the row still reads as the
+  // line quoted, so a comment whose line was rewritten never marks another line in its place.
+  commentedMarks(comments) {
+    const marked = new Set(), mine = comments.filter(c => c.path === this.open);
+    if (!mine.length) return marked;
+    if (this.rowsByMark?.rows !== this.rows) this.rowsByMark = { rows: this.rows, map: new Map(this.rows.filter(row => row.number !== undefined).map(row => [mark(row), row])) };
+    for (const c of mine) {
+      c.marks.forEach((m, i) => {
+        const row = this.rowsByMark.map.get(m);
+        if (row && readsAs(row.raw ?? row.text, c.quote[i])) marked.add(m);
+      });
+    }
+    return marked;
+  }
+
+  // Moves the marks of each pending comment on this file onto the same lines in the diff just
+  // drawn (followMarks), so its bar and its click follow lines the agent added or removed
+  // above. Stored only when a mark moved; nothing sent to the agent changes.
+  followComments(path, before) {
+    const list = this.pending();
+    if (!list.some(c => c.path === path)) return;
+    const after = lineView(this.diffLines, this.viewLines), beforeView = before?.view();
+    let moved = false;
+    const next = list.map(c => {
+      if (c.path !== path) return c;
+      const { marks } = followMarks(c.marks, c.quote, after, beforeView, before?.base === this.diffBase);
+      if (marks.every((m, i) => m === c.marks[i])) return c;
+      moved = true;
+      return { ...c, marks };
+    });
+    if (moved) this.setPending(next);
   }
 
   // Every 10-second poll and every folder event reloads the open file. When git's answer, the
@@ -1640,7 +1683,7 @@ export default class Changes extends View {
     const reviewTab = this.reviewTab();
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
-    const marked = new Set(comments.filter(c => c.path === this.open).flatMap(c => c.marks));
+    const marked = this.commentedMarks(comments);
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     const canAdd = Boolean(selRows.length && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending);

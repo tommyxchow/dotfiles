@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -562,4 +562,18 @@ test("a file git rm --cached took out of the index but left on disk is listed on
     ["config.json", "D", false, true],
     ["notes.md", "A", true, false],
   ]);
+});
+
+test("a comment on a new file's last closing brace stays on it when the agent adds lines above", () => {
+  const draft = ["if a {", "}", "if b {", "}"], grown = ["package main", "", ...draft];
+  const untracked = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)]), lines);
+  const { marks, found } = followMarks(["+4"], ["+ }"], untracked(grown), untracked(draft), true);
+  assert.deepEqual(marks, ["+6"]);
+  assert.equal(found, true);
+});
+
+test("an added line that repeats another's text lands on itself when the agent edits above and below it", () => {
+  const before = lineView(diffRows(["@@ -1,3 +1,5 @@", " one", "+}", " two", "+}", " three"]), ["one", "}", "two", "}", "three"]);
+  const after = lineView(diffRows(["@@ -1,3 +1,7 @@", "+zero", " one", "+}", " two", "+}", " three", "+four"]), ["zero", "one", "}", "two", "}", "three", "four"]);
+  assert.deepEqual(followMarks(["+4"], ["+ }"], after, before, true).marks, ["+5"]);
 });

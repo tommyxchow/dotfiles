@@ -146,8 +146,140 @@ export function closeRange(ranges, [first, last]) {
     : [...(a < first ? [[a, first - 1]] : []), ...(b > last ? [[last + 1, b]] : [])]);
 }
 
-// A row's identity across reloads: a removed line has its old number, others their new one.
+// A row's place in one diff: a removed line has its old number, others their new one. An edit
+// above it moves the place; followMarks moves a comment's marks along with the lines.
 export const mark = (row) => `${row.kind}${row.number}`;
+
+// Every line of one file's diff by its number on either side: the diff's own rows, and between
+// hunks the working tree's lines (`fileLines`, null when the panel didn't read them). A line is
+// { kind, number, old, mark, text }: `old` its old-side number (none for an added line), `text`
+// the file's own text, cut as a diff line is, or undefined between hunks with no fileLines.
+// `length` is the new side's line count when fileLines says it.
+export function lineView(rows, fileLines) {
+  const hunks = [];
+  for (const row of rows) {
+    if (row.kind === "@") {
+      const range = hunkRange(row.text);
+      if (range) hunks.push({ ...range, byNew: new Map(), byOld: new Map() });
+    } else if (row.number !== undefined && hunks.length) {
+      const hunk = hunks[hunks.length - 1];
+      if (row.kind !== "-") hunk.byNew.set(row.number, row);
+      if (row.kind !== "+") hunk.byOld.set(oldNumber(row), row);
+    }
+  }
+  const length = fileLines?.length, lastHunk = hunks[hunks.length - 1];
+  // Below a hunk an old line sits this far from its new number; above the first, none.
+  const shift = (hunk) => hunk ? hunk.old.last - hunk.new.last : 0;
+  const lastNew = Math.max(length ?? 0, lastHunk?.new.last ?? 0);
+  const lastOld = Math.max(length === undefined ? 0 : length + shift(lastHunk), lastHunk?.old.last ?? 0);
+  // The last hunk starting at or before line n on a side: n is inside it or in the gap below it.
+  const hunkBefore = (side, n) => {
+    let lo = 0, hi = hunks.length - 1, found = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (hunks[mid][side].first <= n) { found = hunks[mid]; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  };
+  const fromRow = (row) => ({ kind: row.kind, number: row.number, old: row.kind === "+" ? undefined : oldNumber(row), mark: mark(row), text: row.raw ?? row.text });
+  const between = (number, old) => {
+    const line = fileLines?.[number - 1];
+    return { kind: " ", number, old, mark: ` ${number}`, text: line === undefined ? undefined : capLine(` ${line}`).slice(1) };
+  };
+  const atNew = (n) => {
+    if (!(n >= 1 && n <= lastNew)) return null;
+    const hunk = hunkBefore("new", n);
+    if (hunk && n <= hunk.new.last) { const row = hunk.byNew.get(n); return row ? fromRow(row) : null; }
+    return between(n, n + shift(hunk));
+  };
+  const atOld = (o) => {
+    if (!(o >= 1 && o <= lastOld)) return null;
+    const hunk = hunkBefore("old", o);
+    if (hunk && o <= hunk.old.last) { const row = hunk.byOld.get(o); return row ? fromRow(row) : null; }
+    return between(o - shift(hunk), o);
+  };
+  const at = (m) => m[0] === "-" ? atOld(Number(m.slice(1))) : atNew(Number(m.slice(1)));
+  return { atNew, atOld, at, length, lastNew, lastOld };
+}
+
+const drawnText = (text) => untab(text) || " ";
+
+// Whether a line's own text reads as one of a comment's quoted lines ("+ text", as quoteRows
+// writes them). Both are compared as drawn, so a quote saved from the drawn row still matches.
+export const readsAs = (text, quoted) => text !== undefined && quoted !== undefined && drawnText(text) === drawnText(quoted.slice(2));
+
+// The new-side lines two views of one file share at the start and the end, when both know the
+// file's length: an added line inside either run is the same line in both.
+function commonEnds(before, after) {
+  if (before.length === undefined || after.length === undefined) return null;
+  const same = (a, b) => a?.text !== undefined && a.text === b?.text;
+  const most = Math.min(before.length, after.length);
+  let prefix = 0, suffix = 0;
+  while (prefix < most && same(before.atNew(prefix + 1), after.atNew(prefix + 1))) prefix++;
+  while (suffix < most - prefix && same(before.atNew(before.length - suffix), after.atNew(after.length - suffix))) suffix++;
+  return { prefix, suffix };
+}
+
+// The line on one side nearest `center` that reads as `quoted` and passes `accept`, or null.
+function nearestReading(view, side, center, quoted, accept = () => true) {
+  const last = side === "old" ? view.lastOld : view.lastNew, lineAt = side === "old" ? view.atOld : view.atNew;
+  const reach = Math.max(center - 1, last - center);
+  for (let d = 0; d <= reach; d++) {
+    for (const n of d ? [center - d, center + d] : [center]) {
+      if (n < 1 || n > last) continue;
+      const line = lineAt(n);
+      if (line && accept(line) && readsAs(line.text, quoted)) return line;
+    }
+  }
+  return null;
+}
+
+// A pending comment's marks moved onto the same lines in a reloaded diff. `quote` is the
+// comment's quoted lines, `after` the reloaded diff's lineView, and `before` the view the marks
+// were last placed in, null when there is none (a file opened after it changed). `sameBase` says
+// both diffs start from the same old file, so old-side numbers name the same lines in both.
+// Returns { marks, lines, found }: `lines` the line each mark found (null for one it lost), and
+// `found` whether every line was found.
+// - A mark that reads as its quote in `before` follows its line. A removed or unchanged line has
+//   an old number, which an edit to the working tree never moves: it lands on that old line,
+//   removed or not. An added line is the same line where the file's start and end didn't change;
+//   otherwise it's found by its text, nearest below the unchanged line above it.
+// - Any other mark (no before, another old file, or a mark another panel already moved) stays if
+//   its line still reads the same, or goes to the nearest line on its side that does.
+// A line no longer anywhere keeps its place: an added one at the line now where it was, if any.
+export function followMarks(marks, quote, after, before = null, sameBase = false) {
+  let ends;
+  const found = (line) => ({ line, found: Boolean(line) });
+  const placed = marks.map((m, i) => {
+    const quoted = quote[i];
+    const was = before && sameBase ? before.at(m) : null;
+    if (was && was.mark === m && readsAs(was.text, quoted)) {
+      if (was.old !== undefined) return found(after.atOld(was.old));
+      const n = was.number;
+      ends ??= commonEnds(before, after) ?? { prefix: 0, suffix: 0 };
+      if (n <= ends.prefix) return found(after.atNew(n));
+      if (n > before.length - ends.suffix) return found(after.atNew(n + after.length - before.length));
+      let expected = n;
+      for (let k = n - 1; k >= 1; k--) {
+        const old = before.atNew(k)?.old;
+        const now = old === undefined ? null : after.atOld(old);
+        if (now && now.kind !== "-") { expected = now.number + n - k; break; }
+      }
+      const near = nearestReading(after, "new", expected, quoted, (line) => line.kind === "+") ?? nearestReading(after, "new", expected, quoted);
+      return near ? found(near) : { line: after.atNew(Math.min(Math.max(expected, 1), after.lastNew)), found: false };
+    }
+    const side = m[0] === "-" ? "old" : "new", n = Number(m.slice(1));
+    const here = side === "old" ? after.atOld(n) : after.atNew(n);
+    if (here && readsAs(here.text, quoted)) return found(here);
+    const near = nearestReading(after, side, n, quoted);
+    return near ? found(near) : { line: null, found: false };
+  });
+  return {
+    marks: placed.map((p, i) => p.line?.mark ?? marks[i]),
+    lines: placed.map((p) => p.found ? p.line : null),
+    found: placed.every((p) => p.found),
+  };
+}
 
 // The part of each line that differs from its partner, as [start, end) in its text.
 // A run of removed lines followed by added lines pairs them in order; a pair that

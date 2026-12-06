@@ -15,7 +15,7 @@ import {
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
   parseNameStatus, parseNumstat, rowAt, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
-  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange,
+  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
 } from "./diff.js";
 
 // Random cases per rule. Rules that build a whole diff per case, or drive the panel, run a fraction.
@@ -444,7 +444,10 @@ test("an open gap stays on its own hunk when the same change is made to a copy o
   holds(t, CASES / 4, copiedBlock, openGapsSurvive);
 });
 
-test("a comment's mark finds the line it quoted after a reload that edits above it", { todo: "marks are line numbers, so an edit above moves every new-side mark onto another line" }, (t) => {
+// The view the panel re-finds comments in, for one diff.
+const viewOf = (diff) => lineView(drawn(diff), splitLines(diff.newText));
+
+test("a comment's mark finds the line it quoted after a reload that edits above it", (t) => {
   holds(t, CASES, diffSource, (source) => {
     const [before, after] = reload(source);
     const rowsBefore = drawn(before), fileBefore = splitLines(before.newText);
@@ -454,11 +457,125 @@ test("a comment's mark finds the line it quoted after a reload that edits above 
     const commented = candidates[source.pick % candidates.length];
     // Only a line that is still unchanged context after the reload has one right answer.
     const reloaded = allOpen(drawn(after), splitLines(after.newText));
-    const stillThere = reloaded.find(row => row.kind === " " && row.old === commented.old);
-    const found = reloaded.find(row => row.number !== undefined && mark(row) === mark(commented));
-    if (!stillThere || !found) return;
-    assert.equal(found.old, commented.old, `the comment on old line ${commented.old} (${mark(commented)}) now finds old line ${found.old}`);
+    if (!reloaded.some(row => row.kind === " " && row.old === commented.old)) return;
+    const { marks } = followMarks([mark(commented)], quoteRows([commented]), viewOf(after), viewOf(before), true);
+    const found = reloaded.find(row => row.number !== undefined && mark(row) === marks[0]);
+    assert.equal(found?.old, commented.old, `the comment on old line ${commented.old} (${mark(commented)}) now finds ${marks[0]}, old line ${found?.old}`);
   });
+});
+
+// An agent editing the working tree, in the new file's own line numbers: insert, delete or
+// replace lines, or move a run of them. Three batches of edits, each a reload.
+function agentSource(r) {
+  const words = VOCABULARY.slice(0, r.pick([2, 3, 6, VOCABULARY.length]));
+  const edit = () => ({ at: r.int(32), del: r.int(4), add: Array.from({ length: r.pick([0, 0, 1, 2, 3]) }, () => textLine(r, words)), move: r.chance(0.2), to: r.int(32) });
+  return {
+    base: Array.from({ length: r.int(31) }, () => textLine(r, words)),
+    edits: Array.from({ length: 3 }, () => Array.from({ length: r.int(4) }, edit)),
+    open: Array.from({ length: 8 }, () => r.chance(0.5)), pick: r.int(1000), span: r.pick([1, 1, 1, 2, 3]),
+  };
+}
+
+// The working tree after each batch, as lines { id, text }. The id says which line is which
+// whatever its text: `o<k>` is the base file's line k, `n<k>` a line the agent wrote.
+function agentVersions(source) {
+  let file = source.base.map((text, k) => ({ id: `o${k}`, text })), written = 0;
+  // Always three versions, even after the shrinker drops a batch.
+  return [0, 1, 2].map((b) => {
+    for (const e of source.edits[b] ?? []) {
+      const at = Math.min(e.at, file.length), del = Math.min(e.del, file.length - at), cut = file.slice(at, at + del);
+      file = [...file.slice(0, at), ...e.add.map((text) => ({ id: `n${written++}`, text })), ...file.slice(at + del)];
+      if (e.move && cut.length) file.splice(Math.min(e.to, file.length), 0, ...cut);
+    }
+    return file;
+  });
+}
+
+// Indices of the longest run of values that goes up, skipping negative ones.
+function longestRise(values) {
+  const best = values.map(() => ({ length: 0, prev: -1 }));
+  let end = -1;
+  values.forEach((v, i) => {
+    if (v < 0) return;
+    best[i] = { length: 1, prev: -1 };
+    for (let j = 0; j < i; j++) if (values[j] >= 0 && values[j] < v && best[j].length + 1 > best[i].length) best[i] = { length: best[j].length + 1, prev: j };
+    if (end < 0 || best[i].length > best[end].length) end = i;
+  });
+  const kept = new Set();
+  for (let i = end; i >= 0; i = best[i].prev) kept.add(i);
+  return kept;
+}
+
+// The base file's diff to one version, with git's 3 lines of context: the longest run of base
+// lines still in order is unchanged, and every other line removed or added.
+function agentDiff(source, version) {
+  const baseLine = version.map((line) => line.id[0] === "o" ? Number(line.id.slice(1)) : -1), kept = longestRise(baseLine);
+  const edits = [];
+  let at = 0, add = [];
+  version.forEach((line, i) => {
+    if (!kept.has(i)) { add.push(line.text); return; }
+    if (baseLine[i] > at || add.length) edits.push({ at, del: baseLine[i] - at, add });
+    at = baseLine[i] + 1; add = [];
+  });
+  if (source.base.length > at || add.length) edits.push({ at, del: source.base.length - at, add });
+  const diff = build({ old: source.base, edits, context: 3, oldEol: true, newEol: true, crlf: false, heading: true, touch: false });
+  assert.deepEqual(diff.neu, version.map((line) => line.text), "the diff's new side is the version");
+  return diff;
+}
+
+// A line's text as the panel compares it: cut as a diff line, then drawn.
+const readAs = (text) => untab(capLine(` ${text}`).slice(1)) || " ";
+
+// Comments a reviewer made on the first version's diff, re-found as the panel does in the
+// last version: `reloads` is each view it reloaded through, or none for a file opened after the
+// edits. Each comment's lines are judged by id in the last version.
+function commentsFollow(source, { reloads, opened = false }) {
+  const versions = agentVersions(source), diffs = versions.map((v) => agentDiff(source, v));
+  const rowsBefore = drawn(diffs[0]), fileBefore = splitLines(diffs[0].newText);
+  const candidates = numbered(withGaps(rowsBefore, fileBefore, someOpen(rowsBefore, fileBefore, source.open)));
+  if (!candidates.length) return;
+  const start = source.pick % candidates.length, rows = candidates.slice(start, start + source.span);
+  const quote = quoteRows(rows);
+  let result = { marks: rows.map(mark) };
+  if (opened) result = followMarks(result.marks, quote, viewOf(diffs[reloads]));
+  else for (let k = 1; k <= reloads; k++) result = followMarks(result.marks, quote, viewOf(diffs[k]), viewOf(diffs[k - 1]), true);
+  const version = versions[reloads], diff = diffs[reloads];
+  const shown = allOpen(drawn(diff), splitLines(diff.newText)), byMark = new Map(numbered(shown).map((row) => [mark(row), row]));
+  const unchanged = (k) => shown.some((row) => row.kind === " " && row.old === k);
+  rows.forEach((row, i) => {
+    const landed = byMark.get(result.marks[i]), was = `the comment on ${mark(row)} "${row.text.slice(0, 20)}"`;
+    const id = row.kind === "-" ? `o${row.number - 1}` : versions[0][row.number - 1].id, at = version.findIndex((line) => line.id === id);
+    if (row.kind !== "+") {
+      const k = Number(id.slice(1)) + 1;
+      // An old line keeps its number on the old side, which no edit to the working tree moves.
+      // Opened with no earlier view, an unchanged line is found by its new-side text instead.
+      if (row.kind === "-" || !opened) {
+        if (unchanged(k)) assert.ok(landed?.kind === " " && landed.old === k, `${was} (old line ${k}, unchanged) landed on ${result.marks[i]}`);
+        else assert.ok(landed?.kind === "-" && landed.number === k, `${was} (old line ${k}, now removed) landed on ${result.marks[i]}`);
+      } else if (at >= 0 && version.filter((line) => readAs(line.text) === readAs(row.raw)).length === 1) assert.equal(landed?.number, at + 1, `${was} landed on ${result.marks[i]}`);
+      return;
+    }
+    if (at >= 0) {
+      if (version.filter((line) => readAs(line.text) === readAs(row.raw)).length === 1) assert.ok(landed?.kind === "+" && landed.number === at + 1, `${was} (now line ${at + 1}) landed on ${result.marks[i]}`);
+      else if (!opened) assert.ok(landed && landed.kind !== "-" && readsAs(landed.raw, quote[i]), `${was} landed on ${result.marks[i]}, which reads differently`);
+    } else if (!opened && version.length) {
+      assert.ok(landed, `${was} was rewritten and landed on ${result.marks[i]}, which isn't a line of the diff`);
+    }
+  });
+  // A bar shows only where a comment's line reads as its quote, so a found line must.
+  result.lines?.forEach((line, i) => assert.ok(!line || readsAs(line.text, quote[i]), `a found line reads as its quote: ${line?.mark}`));
+}
+
+test("a comment follows its lines across a reload while the agent adds, removes, replaces and moves lines around them", (t) => {
+  holds(t, CASES, agentSource, (source) => commentsFollow(source, { reloads: 1 }));
+});
+
+test("a comment follows its lines across two reloads in a row", (t) => {
+  holds(t, CASES / 2, agentSource, (source) => commentsFollow(source, { reloads: 2 }));
+});
+
+test("a comment on a file opened after the agent edited it finds each line whose text is unique", (t) => {
+  holds(t, CASES / 2, agentSource, (source) => commentsFollow(source, { reloads: 2, opened: true }));
 });
 
 test("the end of a 140,000-line file opens in full, each line once, with hunks that meet", (t) => {
