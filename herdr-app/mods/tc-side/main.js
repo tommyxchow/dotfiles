@@ -9,10 +9,14 @@
 // counts top-level agents only, while our sections count helper rows); both lists end
 // 6px above the divider below them, so a short list's last row doesn't sit on it; the
 // headings are 11px, not Herdr's 11.5, like the lists' small text, and their counts draw
-// tabular digits (shared/figures.js). The
-// lists' own changes are listed in spaces.js and agents.js.
+// tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a 13px
+// glyph, like the rows' chevrons, centered on the column of the rows' marks and chevrons
+// (Herdr's 15px glyph sits 7px left of it), and the sort button's Priority glyph is Lucide's
+// (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the line shown
+// with no agents sits in a status header's slot, its first line centered where the header's
+// text is. The lists' own changes are listed in spaces.js and agents.js.
 
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, keys, layout, openOverlay, props, run, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace, shownAgentCount } from "./agents.js";
@@ -43,10 +47,19 @@ export default class SheetSide extends View {
     }
   }
 
-  button(t, id, glyph, label, action) {
+  // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
+  button(t, id, glyph, label, action, size = 15) {
     return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
       .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(icon(glyph, 15));
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
+      .child(glyph.endsWith(".svg") ? svg(glyph).size(size).flex_none() : icon(glyph, size));
+  }
+
+  // A list heading's button: its glyph the size of the rows' chevrons and pin, centered on the
+  // column their marks and chevrons share 23px in from the sidebar's edge. mr(-6) lets the 26px
+  // box reach past the heading's padding to get there; the rail centers it instead.
+  headingButton(t, narrow, id, glyph, label, action) {
+    return this.button(t, id, glyph, label, action, 13).when(!narrow, el => el.mr(-6));
   }
 
   search(t, mac, width) {
@@ -141,7 +154,7 @@ export default class SheetSide extends View {
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
+        .child(this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("sheet-spaces").size_full().px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
@@ -160,12 +173,14 @@ export default class SheetSide extends View {
   agentList(t, narrow, width, cx) {
     this.agents.width = width;
     const grouped = groupedBySpace();
-    const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
+    const sort = this.headingButton(t, narrow, "sheet-agent-sort", grouped ? "layers" : "mods/tc-side/arrow-down-wide-narrow.svg",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
     return v_flex().size_full().min_h(0).pb(LIST_END).text_size(13)
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(LIST_END).child(sort)))
-      .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
+      // In the slot of the status header it stands in for: 4px above and below an 18px line make
+      // its 26px, so the first line centers where that header's text would, wrapped or not.
+      .when(!narrow && agents().length === 0, el => el.child(div().mt(4).py(4).px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
       .child(div().relative().flex_1().min_h(0)

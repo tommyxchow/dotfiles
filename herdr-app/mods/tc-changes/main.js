@@ -109,7 +109,9 @@
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; as a tab of its own, a filled background without
 //   the old card's border. Text: rows 13, controls 12.5, notes and counts 11, the file count
-//   chip 10.5, and 12 for empty and loading lines and notices, each 14px under its bar. 11,
+//   chip 10.5, and 12 for empty, loading and error lines, each in the slot of the first row
+//   of the list it stands in for, so it starts and centers where that row would
+//   (shared/notice.js); Herdr's own panels pad theirs 8px. The 11 is
 //   as Herdr's own Files and Changes panels write it, not its sidebar's 11.5: a half size
 //   centered beside 12.5 or 13px text in an even-height row draws its baseline 1px high.
 //   Radius 7 on every row, control and box, the sheet's. Where it differs: the session and
@@ -158,6 +160,7 @@ import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, se
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { notice } from "./shared/notice.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -1631,9 +1634,9 @@ export default class Changes extends View {
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
     const text = HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
-    return v_flex().flex_1().min_h(0).p(14).gap(10).items_start().text_size(12)
-      .child(div().text_color(t.muted).child(text))
-      .child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(7).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(12.5).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff"));
+    return v_flex().flex_1().min_h(0).items_start()
+      .child(notice(text, t.muted))
+      .child(div().px(14).child(div().id("show-diff").h(28).px(12).flex().items_center().rounded(7).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(12.5).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff")));
   }
 
   // The plan's file name, a "guessed" note when no label named it, and its checklist count over a thin bar.
@@ -1642,7 +1645,8 @@ export default class Changes extends View {
     const { done = 0, dropped = 0, total = 0 } = plan.progress ?? {}, counted = total - dropped;
     const finished = counted > 0 && done === counted;
     return v_flex().flex_none()
-      .child(h_flex().h(34).px(14).gap(8).items_center().text_size(12.5)
+      // With its 1 or 2px bar, 35px in all, like the file header and find bar.
+      .child(h_flex().h(text ? 33 : 34).px(14).gap(8).items_center().text_size(12.5)
         .child(div().id("plan-path").flex_1().min_w(0).truncate().font_medium().tooltip(plan.path).child(name))
         .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(11).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
         .when(Boolean(text), (e) => e.child(div().flex_none().text_size(11).text_color(finished ? t.ansi2 : t.muted).child(figures(text, 11)))))
@@ -1655,27 +1659,28 @@ export default class Changes extends View {
   planEmpty(plan, t) {
     const target = plan?.target;
     if (!target) {
-      return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12)
-        .child(div().text_color(t.muted).child("No plan names this folder"))
-        .child(div().text_size(11).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
+      return v_flex().flex_1().min_h(0)
+        .child(notice("No plan names this folder", t.muted))
+        .child(div().px(14).text_size(11).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
     }
-    return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12)
-      .child(div().text_color(t.muted).child("No plan for this session"))
+    return v_flex().flex_1().min_h(0)
+      .child(notice("No plan for this session", t.muted))
+      .child(v_flex().px(14).gap(6)
       .child(div().text_size(11).text_color(t.dim).child("It shows here once the session labels its plan file:"))
       .child(div().px(8).py(5).rounded(7).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
-      .child(div().text_size(11).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here."));
+      .child(div().text_size(11).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here.")));
   }
 
   planView(t) {
     const plan = this.plan;
     if (!plan || (plan.loading && plan.text === null && !plan.error)) {
-      return div().flex_1().min_h(0).p(14).text_size(12).text_color(t.dim).child("Looking for this session's plan…");
+      return v_flex().flex_1().min_h(0).child(notice("Looking for this session's plan…", t.dim));
     }
     if (!plan.path) return this.planEmpty(plan, t);
     if (plan.error) {
       return v_flex().flex_1().min_h(0)
         .child(this.planBar(plan, t))
-        .child(div().p(14).text_size(12).text_color(t.ansi1).child(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`));
+        .child(notice(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`, t.ansi1));
     }
     // The padding sits inside the scroll, so the text scrolls flush to the bar and the panel's edge.
     return v_flex().flex_1().min_h(0)
@@ -1803,7 +1808,13 @@ export default class Changes extends View {
           .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
           .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11).text_color(shown.length ? t.dim : t.ansi1)
             .child(figures(shown.length ? plural(shown.length, "match", "matches") : "No files match", 11))))),
-      div().relative().when(columned, (e) => e.flex_1().min_h(0)).when(!columned, (e) => e.h(layout.listHeight).flex_none().border_b(1).border_color(t.border))
+      // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row
+      // scrolls a pixel and shows its fade. A state line holds the same height, growing only
+      // when a long error wraps. Once git says there are no files nothing sits under the box,
+      // so no line; while a folder loads the line stays, so it doesn't blink on a switch.
+      div().relative().when(columned, (e) => e.flex_1().min_h(0))
+        .when(!columned, (e) => e.flex_none().when(shown.length > 0, (e) => e.h(layout.listHeight + 1)).when(!shown.length, (e) => e.min_h(layout.listHeight + 1))
+          .when(this.files.length > 0 || this.loading, (e) => e.border_b(1).border_color(t.border)))
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
           .child(div().absolute().inset_0()
@@ -1814,17 +1825,18 @@ export default class Changes extends View {
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length, (e) => e.child(div().p(14).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))),
+        .when(!shown.length && !this.filter.trim(), (e) => e.child(notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText(branchDiff) : "No folder"), this.error ? t.ansi1 : t.dim))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
-      this.limited && div().px(14).py(5).text_size(11).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
+      this.limited && div().px(14).py(6).text_size(11).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);
     const diffSide = [
       this.open && this.fileHeader(shown, t),
       settling && layout.header && !this.open && div().h(35).flex_none().border_b(1).border_color(t.border),
       this.open && this.findOpen && this.findBar(t),
       this.hidden && this.open && this.hiddenNotice(t),
-      !(this.hidden && this.open) && div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
-        .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
+      // The code font goes on the scroll box, so the hint drawn over it keeps the panel's.
+      !(this.hidden && this.open) && div().flex_1().min_h(0).relative()
+        .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
           .child(div().id("changes-diff-frame").w_full().min_w(this.split ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
             .on_scroll_wheel((e, cx) => this.wheelSideways(e, cx))
@@ -1837,10 +1849,10 @@ export default class Changes extends View {
                 : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))),
-      this.truncated && div().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim)))),
+      this.truncated && div().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
       this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
-      selRows.length > 0 && !this.dragging && v_flex().flex_none().px(6).py(10).gap(6).border_t(1).border_color(t.border)
+      selRows.length > 0 && !this.dragging && v_flex().flex_none().p(6).gap(6).border_t(1).border_color(t.border)
         .child(h_flex().gap(4).items_center().text_size(11)
           .child(div().flex_1().min_w(0).pl(8).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
           .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))

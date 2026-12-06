@@ -37,8 +37,9 @@
 //   the search and match notes and the hit counts draw tabular digits (shared/figures.js).
 // - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
 //   its 32px header and no line under it; elsewhere, as a tab, a filled background without
-//   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty
-//   and loading lines, each 14px under its bar. 11, as Herdr's own Files and Changes panels
+//   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty,
+//   loading and error lines, each in the slot of the first row of the list it stands in for
+//   (shared/notice.js). 11, as Herdr's own Files and Changes panels
 //   write it, not its sidebar's 11.5: a half size beside 12.5 or 13px text in an even-height
 //   row draws its baseline 1px high. Radius 7 on every row and control, the sheet's. Where it
 //   differs: the header and strip chips are the tab bar's Files and Changes toggles at 24px,
@@ -66,6 +67,7 @@ import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolde
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 import { figures } from "./shared/figures.js";
+import { notice } from "./shared/notice.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -680,7 +682,7 @@ export default class Files extends View {
     const first = matchRanges(text, this.results.query)[0]?.[0] ?? 0;
     if (first > 40) text = "…" + text.slice(first - 16);
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
-    return h_flex().h(ROW).flex_none().pl(8).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
+    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
       // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
       // and at least the file icon's width, so the text starts under the file name.
@@ -721,10 +723,6 @@ export default class Files extends View {
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
-  notice(text, color, t) {
-    return div().flex_none().px(14).py(12).text_size(12).text_color(color ?? t.dim).child(text);
-  }
-
   fileHeader(t) {
     const file = this.file, folder = folderOf(file.path), name = file.path.slice(folder.length), remote = Boolean(this.on);
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
@@ -751,7 +749,7 @@ export default class Files extends View {
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
         ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
-        : div().p(14).text_size(12).text_color(this.fileError ? t.muted : t.dim).child(this.fileError || "Loading file…"));
+        : notice(this.fileError || "Loading file…", this.fileError ? t.muted : t.dim));
   }
 
   filesView(t) {
@@ -769,15 +767,15 @@ export default class Files extends View {
         .when(!none, (e) => e.child(matches.length
           ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
-          : this.notice(waiting ? "Loading files…" : "Couldn't list this checkout's files", waiting ? null : t.ansi1, t)));
+          : notice(waiting ? "Loading files…" : "Couldn't list this checkout's files", waiting ? t.dim : t.ansi1)));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
         ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
-        : this.notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : null, t))
-      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
+        : notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : t.dim))
+      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
 
   searchView(t) {
@@ -785,11 +783,11 @@ export default class Files extends View {
     const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
     return v_flex().flex_1().min_h(0)
       .child(this.box("search-text", this.searchInput, this.searchFocused, note, r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, t))
-      .child(r?.error ? this.notice(r.error, t.ansi1, t)
+      .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
-        : this.notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", null, t))
-      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
+        : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
+      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 
   render(cx) {

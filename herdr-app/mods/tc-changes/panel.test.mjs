@@ -660,12 +660,13 @@ const fileList = (root) => findAll(root, (node) => node.kind === "v_virtual_list
 
 test("while a file is open the file list is five rows tall and scrolls to keep that file in view", async () => {
   const panel = await panelOnRepo(manyFiles);
-  assert.equal(style(fileListBox(panel.render(cx)), "h"), 280, "with no file open the list keeps its full height");
+  // The box's 1px bottom line is inside its height, on top of the rows' room.
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 280 + 1, "with no file open the list keeps its full height");
 
   panel.pick("src/file-9.js", cx);
 
-  // Five 28px rows and the list's 6px padding at each end.
-  assert.equal(style(fileListBox(panel.render(cx)), "h"), 5 * 28 + 12);
+  // Five 28px rows, the list's 6px padding at each end, and the bottom line.
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 5 * 28 + 12 + 1);
   assert.deepEqual(panel.fileScroll.scrolledTo, [9]);
 });
 
@@ -697,7 +698,52 @@ test("just under 900px the panel stays one stack, with the side panel's five row
   const root = panel.render(cx);
 
   assert.equal(listColumn(root), undefined, "no column");
-  assert.equal(style(fileListBox(root), "h"), 5 * 28 + 12);
+  assert.equal(style(fileListBox(root), "h"), 5 * 28 + 12 + 1);
+});
+
+test("a one-file list's box holds its row and padding inside its bottom line, so it doesn't scroll", async () => {
+  const panel = await panelOnRepo([{ path: "app.js", status: "M", add: 1, del: 1 }]);
+
+  const box = fileListBox(panel.render(cx));
+
+  assert.equal(style(box, "h"), 28 + 12 + 1, "one 28px row, 6px above and below it, and the 1px line");
+  assert.equal(style(box, "border_b"), 1);
+});
+
+// The element that draws a state line's text, like "Not a git repository".
+const stateLine = (root, words) => findAll(root, (node) => style(node, "min_h") === 28 && text(node) === words)[0];
+
+test("with no files, the empty line sits where a file row would and no line runs under it", async () => {
+  const panel = await panelOnRepo([]);
+
+  const root = panel.render(cx);
+  const line = stateLine(root, "No uncommitted changes");
+  const box = findAll(root, (node) => style(node, "min_h") === 28 + 12 + 1)[0];
+
+  assert.ok(line, "the empty line is drawn in a 28px row's slot");
+  assert.equal(style(line, "px"), 8, "with a row's 8px inset");
+  assert.ok(box && kids(box).length === 1, "in the list's box, which keeps a one-row list's height");
+  assert.equal(style(box, "border_b"), undefined, "nothing sits under it, so no line closes it off");
+});
+
+test("a git error reads in the error color, as Files' and the plan's do, not the empty line's gray", async () => {
+  const panel = await panelOnRepo([]);
+  panel.error = "fatal: unable to read index file";
+
+  const line = stateLine(panel.render(cx), "fatal: unable to read index file");
+
+  assert.equal(style(line, "text_color"), theme().ansi1);
+});
+
+test("while a folder loads, the list keeps its bottom line, so the line doesn't blink on a switch", async () => {
+  const panel = await panelOnRepo([]);
+  panel.loading = true;
+
+  const root = panel.render(cx);
+  const box = findAll(root, (node) => style(node, "min_h") === 28 + 12 + 1)[0];
+
+  assert.ok(stateLine(root, "Loading changes…"), "the loading line is drawn in a row's slot");
+  assert.equal(style(box, "border_b"), 1);
 });
 
 test("beside the column, side by side waits until the diff itself is 900px wide, so the new side stays in view", async () => {

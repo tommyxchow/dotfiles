@@ -403,3 +403,20 @@ test("an OpenCode row's title drops OpenCode's OC prefix, which its icon already
   assert.match(text(rows.find((r) => r.elementId === "agent-t1")), /^Fix the nav flicker/);
   assert.match(text(rows.find((r) => r.elementId === "agent-t2")), /^OC \| Not OpenCode/);
 });
+
+test("the Agents heading's sort button draws its glyph at the rows' chevron size, on their column", async () => {
+  reset({ props: { part: "agents" }, agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }], spaces: space(["tab-t1"]) });
+  const { default: SheetSide } = await loadMod("tc-side/main.js");
+  const side = new SheetSide();
+  const cx = { timer: { every() {} }, spawn() {}, notify() {} };
+  side.init({ part: "agents" }, cx);
+
+  const sort = find(side.render(cx), "sheet-agent-sort");
+  const glyph = kids(sort)[0];
+
+  assert.equal(glyph.arg, "mods/tc-side/arrow-down-wide-narrow.svg", "Priority reads as a sort, not a clock");
+  assert.equal(style(glyph, "size"), 13, "the section headers' chevrons are 13px");
+  // The heading's content ends 16px in; 6px more puts the 26px box's middle 23px in, where
+  // the rows' marks and the headers' chevrons are centered.
+  assert.equal(style(sort, "mr"), -6);
+});
