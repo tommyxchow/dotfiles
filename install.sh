@@ -272,6 +272,10 @@ copy_herdr_app_mods() {
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
   done
+  # Under set -e an unguarded node failure would end the whole install here.
+  if command -v node >/dev/null 2>&1 && ! node "$DOTFILES/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$DOTFILES"/herdr-app/themes/*.json; then
+    printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
+  fi
   write_herdr_app_layout "$app_version" "$held"
 }
 # The tc layout is the app's own main layout with our mods in its places, built

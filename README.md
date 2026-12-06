@@ -51,6 +51,7 @@ dotfiles checkout.
 | `herdr-app/shared/*` | copied into the `shared/` folder of each mod that imports it, since a mod can't import a file outside its own folder: the session strip, title rules and scroll-edge fade the mods share |
 | `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places |
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
+| `herdr-app/check-themes.mjs` | run by the installer after the theme copy: warns when a theme is missing a panel color the installed Herdr lists in `herdr.d.ts`, or sets one it no longer lists |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Ghostty is macOS/Linux only, so the installer skips it on Windows.
@@ -253,5 +254,5 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
 ## Credits
 
 - [emilkowalski/skills](https://github.com/emilkowalski/skills) - © Emil Kowalski, MIT. Installed as `emil@emilkowalski`; not modified in this repo.
-- [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette and started from the Ghostty versions in iTerm2-Color-Schemes. They differ from stock Flexoki: the light background and grays are near-neutral instead of cream, each bright color is the next shade away from the background (300 on dark, 700 on light), bright black is a readable gray, and bright white on light is the text color.
+- [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette and started from the Ghostty versions in iTerm2-Color-Schemes. They differ from stock Flexoki: the light background and grays are near-neutral instead of cream, each bright color is the next shade away from the background (300 on dark, 700 on light), bright black is a readable gray, and bright white on light is the text color. Their panel colors use the same rules: Flexoki's base tones (the light ones de-tinted the same way), secondary text stronger than Flexoki's faint tone so it stays readable, and the accent and status colors at the bright shade wherever the normal one read faint.
 - [mattpocock/skills](https://github.com/mattpocock/skills) - © 2026 Matt Pocock, MIT. Nothing here is a copy of his files. `grill-me` is written from scratch and keeps his design-tree and frontier framing. `tdd` is also from scratch, with its seam idea and its anti-patterns adapted from that repo's `tdd`, plus the red-before-green gates from [obra/superpowers](https://github.com/obra/superpowers) and the find-the-repo's-test-command rule from [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills).
