@@ -426,7 +426,6 @@ test("the comment count shows only on the chip of the session a send would reach
   assert.equal(text(find(root, "session-t1")), "fix-nav1");
   assert.equal(text(find(root, "session-t2")), "docs-pass", "the other session in the folder wouldn't get the comments");
   assert.equal(find(root, "comments-send").tip, "Send to fix-nav");
-  assert.equal(style(find(root, "comment-remove-c1"), "size"), 24);
 });
 
 test("Back to changes from Files opens that session and file in the side panel's Changes", async () => {
@@ -475,4 +474,144 @@ test("with no agent to receive the send, each session in the folder shows the co
   assert.equal(panel.target(), null, "following focus with no agent focused");
   assert.equal(text(find(root, "session-t1")), "fix-nav1");
   assert.equal(text(find(root, "session-t2")), "docs-pass1");
+});
+
+// The box around the file list: the element whose child holds the "changes-list" virtual list.
+const fileListBox = (root) => findAll(root, (node) => kids(node).some((inner) => kids(inner).some((list) => list.kind === "v_virtual_list" && list.arg.id === "changes-list")))[0];
+const fileList = (root) => findAll(root, (node) => node.kind === "v_virtual_list" && node.arg.id === "changes-list")[0];
+
+test("while a file is open the file list is five rows tall and scrolls to keep that file in view", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 280, "with no file open the list keeps its full height");
+
+  panel.pick("src/file-9.js", cx);
+
+  // Five 28px rows and the list's 6px padding at each end.
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 5 * 28 + 12);
+  assert.deepEqual(panel.fileScroll.scrolledTo, [9]);
+});
+
+test("clicking the open file's row again leaves its diff open", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.pick("src/file-3.js", cx);
+
+  fileList(panel.render(cx)).handlers.on_item_click("src/file-3.js", cx);
+
+  assert.equal(panel.open, "src/file-3.js");
+});
+
+test("ticking Viewed opens the next file you haven't viewed, skipping ones you have", async () => {
+  const panel = await panelOnRepo([
+    { path: "src/a.js", status: "M", add: 1, del: 0 },
+    { path: "src/b.js", status: "M", add: 2, del: 0, viewed: true },
+    { path: "src/c.js", status: "M", add: 3, del: 0 },
+  ]);
+  panel.pick("src/a.js", cx);
+
+  panel.toggleViewed(cx);
+
+  assert.equal(panel.files[0].viewed, true);
+  assert.equal(panel.open, "src/c.js");
+});
+
+test("ticking Viewed on the last unviewed file stays on it", async () => {
+  const panel = await panelOnRepo([
+    { path: "src/a.js", status: "M", add: 1, del: 0, viewed: true },
+    { path: "src/b.js", status: "M", add: 2, del: 0 },
+  ]);
+  panel.pick("src/b.js", cx);
+
+  panel.toggleViewed(cx);
+
+  assert.equal(panel.files[1].viewed, true);
+  assert.equal(panel.open, "src/b.js");
+});
+
+test("unticking Viewed stays on that file", async () => {
+  const panel = await panelOnRepo([
+    { path: "src/a.js", status: "M", add: 1, del: 0, viewed: true },
+    { path: "src/b.js", status: "M", add: 2, del: 0 },
+  ]);
+  panel.pick("src/a.js", cx);
+
+  panel.toggleViewed(cx);
+
+  assert.equal(panel.files[0].viewed, false);
+  assert.equal(panel.open, "src/a.js");
+});
+
+test("pending comments fold to one row with Send, and open on a click", async () => {
+  const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
+    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" }],
+    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([
+      { id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" },
+      { id: "c2", path: "src/a.js", lines: "4", quote: [], marks: [], text: "rename this" },
+    ]) },
+  });
+  panel.pinned = "t1";
+  panel.context = { key: panel.key() };
+
+  const folded = panel.render(cx);
+  assert.equal(text(find(folded, "comments-toggle")), "2 commentsSend to fix-nav");
+  assert.equal(find(folded, "comment-c1"), null, "the comments themselves stay folded away");
+
+  find(folded, "comments-toggle").handlers.on_click(null, cx);
+
+  const open = panel.render(cx);
+  assert.equal(text(find(open, "comment-c2")), "a.js:4rename this×");
+  assert.equal(style(find(open, "comment-remove-c1"), "size"), 24, "WCAG's least target size, beside a row whose click jumps the diff");
+});
+
+test("the change arrows draw a different icon from the find arrows one row below", async () => {
+  const panel = await panelShowing("src/notes.md", 368);
+  panel.changes = [3];
+  const icon = (node) => kids(node)[0].arg;
+
+  const header = panel.fileHeader(panel.files, theme()), find_ = panel.findBar(theme());
+
+  assert.notEqual(icon(find(header, "change-prev")), icon(find(find_, "find-prev")));
+  assert.notEqual(icon(find(header, "change-next")), icon(find(find_, "find-next")));
+});
+
+// A cx whose spawn runs its task, so a test can wait for the async work a click starts.
+function runningCx() {
+  const tasks = [];
+  const live = { ...cx, spawn: (task) => { tasks.push(task(live)); }, settle: () => Promise.all(tasks) };
+  return live;
+}
+
+test("ticking Viewed on an untracked file moves on once its blob hash comes back", async () => {
+  const panel = await panelOnRepo([
+    { path: "notes/new.md", status: "U", add: 3, del: 0, fresh: true },
+    { path: "src/b.js", status: "M", add: 2, del: 0 },
+  ], { exec: async (_command, args) => args.includes("hash-object") ? { code: 0, stdout: "9f2c1e\n", stderr: "" } : { code: 1, stdout: "", stderr: "" } });
+  panel.pick("notes/new.md", cx);
+  const live = runningCx();
+
+  panel.toggleViewed(live);
+  await live.settle();
+
+  assert.equal(panel.files[0].viewed, true);
+  assert.equal(panel.files[0].sig, "blob:9f2c1e");
+  assert.equal(panel.open, "src/b.js");
+});
+
+test("a file picked while an untracked file's hash is out stays open when the hash comes back", async () => {
+  let answer;
+  const panel = await panelOnRepo([
+    { path: "notes/new.md", status: "U", add: 3, del: 0, fresh: true },
+    { path: "src/b.js", status: "M", add: 2, del: 0 },
+    { path: "src/c.js", status: "M", add: 1, del: 0 },
+  ], { exec: (_command, args) => args.includes("hash-object") ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve({ code: 1, stdout: "", stderr: "" }) });
+  panel.pick("notes/new.md", cx);
+  const live = runningCx();
+
+  panel.toggleViewed(live);
+  panel.pick("src/c.js", cx);
+  answer({ code: 0, stdout: "9f2c1e\n", stderr: "" });
+  await live.settle();
+
+  assert.equal(panel.files[0].viewed, true, "the untracked file is still marked viewed");
+  assert.equal(panel.open, "src/c.js");
 });

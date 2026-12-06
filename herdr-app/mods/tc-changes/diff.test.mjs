@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { diffRows, mark, changedRange, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -467,4 +467,19 @@ test("a file's lines drop the last newline and every line's \r, and keep a blank
   assert.deepEqual(splitLines("one\ntwo"), ["one", "two"]);
   assert.deepEqual(splitLines("one\n\n"), ["one", ""]);
   assert.deepEqual(splitLines(""), []);
+});
+
+test("after ticking Viewed, the next file is the first unviewed one after it, wrapping to the top", () => {
+  const files = [{ path: "a", viewed: false }, { path: "b", viewed: true }, { path: "c", viewed: true }, { path: "d", viewed: false }, { path: "e", viewed: true }];
+
+  assert.equal(nextUnviewed(files, 1), 3, "skips c, already viewed");
+  assert.equal(nextUnviewed(files, 3), 0, "past the last unviewed file it wraps to the top");
+});
+
+test("with every file viewed there is no next file", () => {
+  assert.equal(nextUnviewed([{ path: "a", viewed: true }, { path: "b", viewed: true }], 0), -1);
+});
+
+test("when the filter hides the open file, the next file is the first unviewed one it shows, the last included", () => {
+  assert.equal(nextUnviewed([{ path: "a", viewed: true }, { path: "b", viewed: false }], -1), 1);
 });

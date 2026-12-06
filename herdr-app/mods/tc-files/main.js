@@ -40,7 +40,8 @@
 //   bar's Files and Changes toggles at 24px, not 28, and icon buttons are 24px with 14px
 //   icons, not the sidebar's 26 and 15, so both fit the 32-34px bars; a pressed control
 //   takes the selected color, a press response that moves nothing; a file's change mark
-//   sits in a fixed 14px slot, so names don't shift when one comes or goes.
+//   sits in a fixed 14px slot, so names don't shift when one comes or goes. The header is
+//   padded 6px, not Herdr's 14, so its chips and eye button share the rows' edges below.
 // - Holding still: while a folder loads, the Go to file box keeps whether the last folder
 //   had one (and assumes a checkout before any is known), so the tree doesn't jump down
 //   when git answers.
@@ -897,9 +898,10 @@ export default class Files extends View {
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
-      // Herdr's bare panel header: 32px, no line under it, the folder in the controls' size.
-      .child(h_flex().h(32).flex_none().px(14).gap(8).items_center().text_size(12.5)
-        .child(h_flex().flex_none().gap(2).ml(-8)
+      // Herdr's bare panel header: 32px, no line under it, the folder in the controls' size; padded
+      // 6px like the rows under it so its chips and its eye button line up with theirs.
+      .child(h_flex().h(32).flex_none().px(6).gap(8).items_center().text_size(12.5)
+        .child(h_flex().flex_none().gap(2)
           .child(this.chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
           .child(this.chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
         .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))

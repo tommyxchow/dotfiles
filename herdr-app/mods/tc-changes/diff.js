@@ -496,6 +496,16 @@ export function stepChange(starts, anchor, by) {
   return starts[starts.length - 1];
 }
 
+// The first file after `at` not yet viewed, wrapping to the top; -1 once every other file is
+// viewed. An `at` of -1, a file the filter hides, searches the whole list from the top.
+export function nextUnviewed(files, at) {
+  for (let k = 1; k <= files.length; k++) {
+    const index = (at + k) % files.length;
+    if (index !== at && !files[index].viewed) return index;
+  }
+  return -1;
+}
+
 // What a viewed mark remembers about a tracked file: a new count means a new diff to read.
 export const viewedSig = (file) => `${file.status}:${file.add}:${file.del}`;
 
