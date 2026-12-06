@@ -865,3 +865,206 @@ test("a file picked while an untracked file's hash is out stays open when the ha
   assert.equal(panel.files[0].viewed, true, "the untracked file is still marked viewed");
   assert.equal(panel.open, "src/c.js");
 });
+
+// A Changes tab in the left half of a 4K screen: 1,640px wide, so a 1,360px diff beside the
+// file column, side by side, with one line far longer than half of that.
+const wideLine = `const message = "${"a much longer replacement line that runs well past the edge ".repeat(3)}";`;
+async function splitPanel(lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"]) {
+  const file = { path: "src/a.js", status: "M", add: 1, del: 1 };
+  const panel = await panelOnRepo([file]);
+  panel.open = file.path;
+  panel.setLines(lines);
+  panel.width = 1640;
+  panel.frameWidth = 1360;
+  panel.render(cx);
+  return panel;
+}
+const frame = (panel) => find(panel.render(cx), "changes-diff-frame");
+const wheel = (panel, delta, modifiers = {}) => {
+  let stopped = false;
+  frame(panel).handlers.on_scroll_wheel({ delta, modifiers, touch_phase: "moved" }, { ...cx, notify() {}, stop_propagation() { stopped = true; } });
+  return stopped;
+};
+// A side-by-side row's code boxes, left then right: the clipping box past each half's numbers.
+const codeBoxes = (panel, k) => kids(panel.splitRow(panel.cells[k], k, theme(), 14, new Set()))
+  .filter((half) => kids(half).length).map((half) => kids(half).at(-1));
+const changedCell = (panel) => panel.cells.findIndex((cell) => cell.left != null && cell.right != null && panel.rows[cell.right].kind === "+");
+
+test("side by side keeps two halves the diff's own width, so a long line can't push the new side off-screen", async () => {
+  const panel = await splitPanel();
+
+  assert.equal(panel.split, true);
+  assert.equal(style(frame(panel), "min_w"), 300, "the frame is no wider than the view");
+  for (const box of codeBoxes(panel, changedCell(panel))) assert.equal(style(box, "overflow_hidden"), true, "each half cuts its own code");
+});
+
+test("a sideways scroll moves both halves' code together, and their line numbers stay put", async () => {
+  const panel = await splitPanel();
+
+  assert.equal(wheel(panel, { x: -120, y: 0 }), true);
+
+  assert.equal(panel.diffX, 120);
+  const [left, right] = codeBoxes(panel, changedCell(panel));
+  assert.equal(style(kids(left)[0], "ml"), -120);
+  assert.equal(style(kids(right)[0], "ml"), -120);
+  const half = kids(panel.splitRow(panel.cells[changedCell(panel)], 0, theme(), 14, new Set()))[2];
+  assert.ok(numberCells(half).every((cell) => style(cell, "ml") === undefined));
+});
+
+test("a sideways scroll stops at the start and where the longest line ends", async () => {
+  const panel = await splitPanel();
+
+  wheel(panel, { x: 400, y: 0 });
+  assert.equal(panel.diffX, 0);
+
+  wheel(panel, { x: -100000, y: 0 });
+  assert.ok(panel.diffX > 0);
+  assert.equal(panel.diffX, panel.maxDiffX());
+  const end = panel.diffX;
+  wheel(panel, { x: -50, y: 0 });
+  assert.equal(panel.diffX, end);
+});
+
+test("shift with a plain wheel scrolls the halves sideways, and a plain wheel still scrolls the diff down", async () => {
+  const panel = await splitPanel();
+
+  assert.equal(wheel(panel, { x: 0, y: -60 }), false, "the list below gets a plain wheel");
+  assert.equal(panel.diffX, 0);
+
+  assert.equal(wheel(panel, { x: 0, y: -60 }, { shift: true }), true);
+  assert.equal(panel.diffX, 60);
+});
+
+test("a thumb under the diff shows how far it has scrolled sideways, and dragging it scrolls", async () => {
+  const panel = await splitPanel();
+  const thumb = () => find(panel.render(cx), "changes-diff-thumb");
+  assert.ok(thumb(), "shown at rest, since the cut alone can read as the line's end");
+  assert.equal(style(thumb(), "left"), 0);
+
+  thumb().handlers.on_mouse_down({ position: { x: 700, y: 900 }, modifiers: {} }, cx);
+  frame(panel).handlers.on_window_mouse_move({ position: { x: 760, y: 900 }, pressed_button: "left", modifiers: {} }, cx);
+  assert.ok(panel.diffX > 60, "the content moves farther than the thumb");
+  assert.ok(style(thumb(), "left") > 0);
+
+  frame(panel).handlers.on_window_mouse_move({ position: { x: 5000, y: 900 }, pressed_button: "left", modifiers: {} }, cx);
+  assert.equal(panel.diffX, panel.maxDiffX());
+  frame(panel).handlers.on_window_mouse_up({ position: { x: 5000, y: 900 }, modifiers: {} }, cx);
+  assert.equal(panel.thumbDrag, null);
+});
+
+test("the thumb sits under the last row of a short diff, and at the panel's foot under a tall one", async () => {
+  const panel = await splitPanel();
+  const track = () => find(panel.render(cx), "changes-diff-track");
+  panel.diffScroll = { ...panel.diffScroll, viewport_size: () => ({ width: 1360, height: 800 }), offset: () => ({ x: 0, y: 0 }) };
+
+  assert.equal(style(track(), "top"), panel.cells.length * 18);
+  assert.equal(style(track(), "bottom"), undefined);
+
+  panel.diffScroll = { ...panel.diffScroll, viewport_size: () => ({ width: 1360, height: 60 }) };
+  assert.equal(style(track(), "bottom"), 0);
+  assert.equal(style(track(), "top"), undefined);
+});
+
+test("with every line fitting its half there's no thumb and nothing to scroll", async () => {
+  const panel = await splitPanel(["@@ -1,2 +1,2 @@", " const a = 1;", "-const b = 2;", "+const b = 3;"]);
+
+  assert.equal(find(panel.render(cx), "changes-diff-thumb"), null);
+  assert.equal(wheel(panel, { x: -120, y: 0 }), false);
+  assert.equal(panel.diffX, 0);
+});
+
+test("another file starts scrolled to its left edge", async () => {
+  const panel = await splitPanel();
+  wheel(panel, { x: -120, y: 0 });
+
+  panel.open = "src/b.js";
+  panel.render(cx);
+
+  assert.equal(panel.diffX, 0);
+});
+
+test("one column keeps its own sideways scroll as wide as the longest line", async () => {
+  const panel = await splitPanel();
+  panel.toggleSplit();
+  panel.render(cx);
+
+  assert.equal(panel.split, false);
+  assert.ok(style(frame(panel), "min_w") > 1360);
+  assert.equal(find(panel.render(cx), "changes-diff-thumb"), null);
+  assert.equal(wheel(panel, { x: -120, y: 0 }), false, "the native scroll area takes it");
+});
+
+test("in a half scrolled sideways, a press still picks its side by where it lands in the frame", async () => {
+  const panel = await splitPanel();
+  wheel(panel, { x: -300, y: 0 });
+  const k = changedCell(panel);
+  panel.rowUnder = () => k;
+
+  panel.pressRow({ local_position: { x: 1000, y: 0 }, modifiers: {} }, cx);
+
+  assert.equal(panel.sel.side, "after");
+});
+
+test("stepping to a find match past a half's edge scrolls the halves to it, and back to one at the start", async () => {
+  const panel = await splitPanel();
+  const cw = 14 * 0.64;
+  panel.setQuery("edge");
+  const last = panel.matches.length - 1;
+
+  panel.stepFind(last - panel.findAt);
+  panel.render(cx);
+  const { from, to } = panel.matches[last];
+  assert.ok(from * cw >= panel.diffX && to * cw <= panel.diffX + panel.codeWidth(), "the last \"edge\" is inside the half");
+
+  panel.setQuery("const");
+  panel.stepFind(0);
+  panel.render(cx);
+  assert.equal(panel.diffX, 0);
+});
+
+test("stepping to a change scrolls the halves to where the line changed", async () => {
+  const tail = "word ".repeat(30);
+  const panel = await splitPanel(["@@ -1,2 +1,2 @@", " const a = 1;", `-const s = "${tail}old";`, `+const s = "${tail}new";`]);
+
+  panel.stepChange(1);
+  panel.render(cx);
+
+  assert.ok(panel.diffX > 0, "the changed word sits past the half's edge");
+  assert.ok(163 * 14 * 0.64 <= panel.diffX + panel.codeWidth());
+});
+
+test("a reload while find is open leaves the halves scrolled where they were", async () => {
+  const lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"];
+  const panel = await splitPanel(lines);
+  panel.setQuery("const");
+  wheel(panel, { x: -300, y: 0 });
+
+  panel.setLines([...lines, "+const d = 4;"]);
+  panel.render(cx);
+
+  assert.equal(panel.diffX, 300);
+});
+
+test("a long hunk header alone gives the halves nothing to scroll, since headers aren't shifted", async () => {
+  const panel = await splitPanel([`@@ -1,2 +1,2 @@ export async function ${"handleTheIncomingRequestForTheUser".repeat(3)}(input) {`, " const a = 1;", "-const b = 2;", "+const b = 3;"]);
+
+  assert.equal(panel.maxDiffX(), 0);
+  assert.equal(find(panel.render(cx), "changes-diff-thumb"), null);
+});
+
+test("at 200% zoom a sideways scroll and the thumb move by written pixels, not window pixels", async () => {
+  const panel = await splitPanel();
+  host.state.settings = { ...host.state.settings, zoom: 2 };
+  panel.frameWidth = 2720;
+  panel.render(cx);
+  const end = panel.maxDiffX();
+
+  wheel(panel, { x: -120, y: 0 });
+  assert.equal(panel.diffX, 60);
+
+  panel.diffX = 0;
+  const { track, thumb } = panel.thumbBox();
+  find(panel.render(cx), "changes-diff-thumb").handlers.on_mouse_down({ position: { x: 700, y: 900 }, modifiers: {} }, cx);
+  frame(panel).handlers.on_window_mouse_move({ position: { x: 800, y: 900 }, pressed_button: "left", modifiers: {} }, cx);
+  assert.equal(panel.diffX, Math.round(50 * end / (track - thumb)));
+});

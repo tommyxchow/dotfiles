@@ -68,7 +68,10 @@
 //   file list beside it) it shows the old lines on the left and the new on the right, paired
 //   like the changed-word marks, with a toggle that overrides the width until reload; a
 //   selection and its comment stay on one side, and a before-side comment is labelled in
-//   the old numbering.
+//   the old numbering. Each half is half the diff's width and cuts its long lines; a
+//   sideways swipe, shift with the wheel, or the thumb under the diff scrolls both halves'
+//   code together while the line numbers stay, and find and the change arrows scroll to
+//   what they land on.
 // - Open in tab: a header button opens the same panel as a tab of its own, on
 //   the shown session and file (handed over through shared state, since a copy
 //   with props would get its own localStorage); in a tab holding only this
@@ -311,14 +314,14 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
+    this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     this.filter = ""; this.revealed = new Set(); this.openGaps = new Set(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
     this.width = props()?.bare === true ? 0 : shared(TAB_WIDTH) ?? 0;
-    this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
+    this.frameWidth = 0; this.splitOverride = null; this.split = false; this.diffX = 0; this.diffXPath = null; this.thumbDrag = null; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
     const handoff = shared(HANDOFF);
     if (handoff && Date.now() - handoff.at < 10000) {
@@ -486,6 +489,12 @@ export default class Changes extends View {
   }
 
   dragRow(event, cx) {
+    if (this.thumbDrag) {
+      if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
+      const { track, thumb } = this.thumbBox(), zoom = settings().zoom ?? 1;
+      this.scrollSideways(this.thumbDrag.from + (event.position.x - this.thumbDrag.x) / zoom * this.maxDiffX() / Math.max(1, track - thumb), cx);
+      return;
+    }
     if (!this.dragging) return;
     // A release outside the window sends no mouse-up: the next move without the button ends the drag.
     if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
@@ -499,12 +508,63 @@ export default class Changes extends View {
   }
 
   releaseRow(cx) {
+    if (this.thumbDrag) { this.thumbDrag = null; cx.notify(); return; }
     if (!this.dragging) return;
     this.dragging = false;
     if (this.selectedRows().length) this.comment.focus();
     else this.sel = null;
     cx.notify();
   }
+
+  // Side by side, each half is the diff's own width and cuts its code, and both halves scroll
+  // sideways by this one shared amount, so a long line can't push the new side off-screen and
+  // the two sides stay level. The panel keeps the amount itself: a native scroll area can't be
+  // set from here, and shifting rows after it moved would leave the numbers a frame behind.
+  codeWidth() {
+    return (this.frameWidth / (settings().zoom ?? 1) - 1) / 2 - this.codeInset(1, settings().font_size);
+  }
+
+  maxDiffX() {
+    if (!this.frameWidth) return 0;
+    return Math.max(0, Math.ceil(this.longestCode * charWidth(settings().font_size)) + 10 - Math.floor(this.codeWidth()));
+  }
+
+  scrollSideways(x, cx) {
+    const next = Math.min(this.maxDiffX(), Math.max(0, Math.round(x)));
+    if (next === this.diffX) return;
+    this.diffX = next;
+    cx.notify();
+  }
+
+  // A trackpad's sideways swipe, or shift with a wheel as in most editors. A plain wheel goes on
+  // to the list, which scrolls down.
+  wheelSideways(event, cx) {
+    if (!this.split || !this.maxDiffX()) return;
+    const delta = event.delta.x || (event.modifiers.shift ? event.delta.y : 0);
+    if (!delta) return;
+    this.scrollSideways(this.diffX - delta / (settings().zoom ?? 1), cx);
+    cx.stop_propagation();
+  }
+
+  // The sideways thumb's track, its width and its place along it, in written px.
+  thumbBox() {
+    const track = this.frameWidth / (settings().zoom ?? 1) - 12, view = Math.max(1, this.codeWidth()), max = this.maxDiffX();
+    const thumb = Math.min(track, Math.max(24, Math.round(track * view / (view + max))));
+    return { track, thumb, left: max ? Math.round((track - thumb) * this.diffX / max) : 0 };
+  }
+
+  // Shown whenever a line runs past its half, since the cut alone can read as the line's end.
+  // It sits under the last row of a diff shorter than the panel, near the lines it scrolls, and
+  // at the panel's foot otherwise. The bar is 6px, inside a 14px strip a pointer can catch.
+  sideScrollbar(t, size) {
+    const { thumb, left } = this.thumbBox();
+    const below = this.listCount() * rowHeight(size), short = below + 14 <= this.diffScroll.viewport_size().height;
+    return div().id("changes-diff-track").absolute().left(6).right(6).h(14).when(short, (e) => e.top(below)).when(!short, (e) => e.bottom(0))
+      .child(div().id("changes-diff-thumb").absolute().top(0).left(left).w(thumb).h(14).flex().items_center().cursor_pointer()
+        .on_mouse_down("left", (event, cx) => { this.thumbDrag = { x: event.position.x, from: this.diffX }; cx.stop_propagation(); cx.notify(); })
+        .child(div().w_full().h(6).rounded(3).bg(this.thumbDrag ? t.muted : t.dim)));
+  }
+
 
   copySelection(cx) {
     const rows = this.selectedRows();
@@ -619,6 +679,9 @@ export default class Changes extends View {
     const anchor = this.changeAt >= first && this.changeAt <= last ? this.changeAt : first;
     this.changeAt = stepChange(this.changes, anchor, by);
     this.scrollToRow(this.changeAt, "center");
+    // A changed word past the half's edge, or the line's start when the whole line changed.
+    const [from, to] = this.rows[this.changeAt] ? changeOf(this.rows[this.changeAt]) ?? [0, 0] : [0, 0];
+    this.revealSpan(this.changeAt, from, to);
   }
 
   openFind(text) {
@@ -639,12 +702,25 @@ export default class Changes extends View {
   }
 
   // Starts at the first match from the top row shown, like an editor's find, and
-  // scrolls to it only when it's off screen, so a reload doesn't jump the view.
-  findFrom([top, bottom]) {
+  // scrolls to it only when it's off screen, so a reload doesn't jump the view. A reload
+  // leaves the sideways scroll alone too: only a new query reveals the match across.
+  findFrom([top, bottom], reveal = true) {
     if (!this.matches.length) return;
     this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= top));
-    const row = this.matches[this.findAt].row;
-    if (row < top || row > bottom) this.scrollToRow(row, "center");
+    const match = this.matches[this.findAt];
+    if (match.row < top || match.row > bottom) this.scrollToRow(match.row, "center");
+    if (reveal) this.revealSpan(match.row, match.from, match.to);
+  }
+
+  // Side by side, scrolls both halves sideways just enough to show these characters of a row,
+  // with some of the line around them; render clamps it to the longest line.
+  revealSpan(index, from, to) {
+    const row = this.rows[index];
+    if (!this.split || !row) return;
+    const cw = charWidth(settings().font_size), view = this.codeWidth(), margin = 40;
+    const start = displayColumns(row.text.slice(0, from)) * cw, end = displayColumns(row.text.slice(0, to)) * cw;
+    if (start < this.diffX) this.diffX = Math.max(0, Math.floor(start - margin));
+    else if (end > this.diffX + view) this.diffX = Math.ceil(Math.min(start - margin, end - view + margin));
   }
 
   findMatchesNow() {
@@ -661,7 +737,9 @@ export default class Changes extends View {
     const count = this.matches.length;
     if (!count) return;
     this.findAt = (this.findAt + by + count) % count;
-    this.scrollToRow(this.matches[this.findAt].row, "center");
+    const match = this.matches[this.findAt];
+    this.scrollToRow(match.row, "center");
+    this.revealSpan(match.row, match.from, match.to);
   }
 
   viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
@@ -1136,7 +1214,7 @@ export default class Changes extends View {
     if (this.query) {
       this.findMatchesNow();
       // A newly opened file starts at its top; scroll_to_item(0) from pick() hasn't run yet.
-      if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined));
+      if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined), false);
     }
     const family = this.family;
     // Tokens once per build; the frame only draws the visible rows' pieces.
@@ -1149,8 +1227,14 @@ export default class Changes extends View {
       }
     }
     // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
-    this.longest = 0;
-    for (const row of this.rows) this.longest = Math.max(this.longest, displayColumns(row.text));
+    // Side by side shifts only code, not hunk headers or notes, so its sideways range counts
+    // numbered lines alone.
+    this.longest = 0; this.longestCode = 0;
+    for (const row of this.rows) {
+      const columns = displayColumns(row.text);
+      this.longest = Math.max(this.longest, columns);
+      if (row.number !== undefined) this.longestCode = Math.max(this.longestCode, columns);
+    }
     // As wide as this file's longest line number, so short files don't push the numbers
     // right (Herdr's own sizes for four digits whatever the file).
     this.gutterChars = lineNumberDigits(this.rows);
@@ -1266,7 +1350,7 @@ export default class Changes extends View {
 
   // One diff line: comment bar, its line numbers (one column side by side, where the before
   // side shows the old one; old and new in one column) and code.
-  lineCell(row, index, t, size, marked, selected, numbers) {
+  lineCell(row, index, t, size, marked, selected, numbers, shift = null) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
     return h_flex().h(rowHeight(size)).flex_none().gap(7).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
       .when(selected, (e) => e.bg(t.selected))
@@ -1274,7 +1358,7 @@ export default class Changes extends View {
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
       .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
-      .child(this.rowText(row, index, t));
+      .child(shift === null ? this.rowText(row, index, t) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t).ml(-shift)));
   }
 
   diffRow(row, index, t, size, marked) {
@@ -1291,7 +1375,7 @@ export default class Changes extends View {
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
       const row = this.rows[index];
-      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number]).flex_1().min_w(0);
+      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number], this.diffX).flex_1().min_w(0);
     };
     return h_flex().w_full().h(height).flex_none()
       .child(half(cell.left, "before"))
@@ -1529,6 +1613,8 @@ export default class Changes extends View {
       this.split = split; this.sel = null; this.dragging = false;
       if (this.rows.length) this.scrollToRow(top, "top");
     }
+    if (!split || this.diffXPath !== this.open) { this.diffX = 0; this.diffXPath = this.open; }
+    else this.diffX = Math.min(this.diffX, this.maxDiffX());
     const planning = this.view === "plan";
     if (planning) this.loadPlan(cx);
     const reviewTab = this.reviewTab();
@@ -1645,8 +1731,9 @@ export default class Changes extends View {
       this.hidden && this.open && this.hiddenNotice(t),
       !(this.hidden && this.open) && div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
-          .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.codeInset(this.split ? 1 : this.numberColumns.length, size) + 20))).h_full()
+          .child(div().id("changes-diff-frame").w_full().min_w(this.split ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
+            .on_scroll_wheel((e, cx) => this.wheelSideways(e, cx))
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
             .on_window_mouse_up("left", (_e, cx) => this.releaseRow(cx))
@@ -1655,6 +1742,7 @@ export default class Changes extends View {
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
                 : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
+        .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11).text_color(t.dim).child("Select a file to view its changes"))),
       this.truncated && div().px(14).py(5).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
       this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
