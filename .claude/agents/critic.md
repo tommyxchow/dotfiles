@@ -4,4 +4,5 @@ description: The fresh-context look at a finished screen, started once per task 
 model: inherit
 effort: high
 disallowedTools: Edit, Write, NotebookEdit
+omitClaudeMd: true
 ---

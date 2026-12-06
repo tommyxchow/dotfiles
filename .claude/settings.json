@@ -107,7 +107,8 @@
   "showClearContextOnPlanAccept": true,
   "tui": "fullscreen",
   "claudeMdExcludes": [
-    "**/dotfiles/.claude/CLAUDE.md"
+    "**/dotfiles/.claude/CLAUDE.md",
+    "**/worktrees/dotfiles/*/.claude/CLAUDE.md"
   ],
   "theme": "auto",
   "remoteControlAtStartup": true,

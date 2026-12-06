@@ -4,4 +4,5 @@ description: A read-only helper for work that only gathers, the global lookup li
 model: haiku
 effort: high
 disallowedTools: Edit, Write, NotebookEdit
+omitClaudeMd: true
 ---

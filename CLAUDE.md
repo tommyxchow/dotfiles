@@ -101,10 +101,13 @@ never patches, and nothing that names work gets committed here.
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file
   loading twice.** A session started outside this checkout already has the
   global file through the home link, and the first file it reads in here
-  loaded the repo's `.claude/CLAUDE.md` as a second copy, about 12,000 tokens
-  (checked 2026-11-14: one copy with the key, two without). The pattern
-  matches by folder name, so it holds on any machine whose checkout is named
-  `dotfiles`. A session started in this checkout loads one copy either way.
+  loaded the repo's `.claude/CLAUDE.md` as a second copy, about 16,000 tokens
+  (checked 2026-12-06 with a `claude -p` startup in a worktree: 77,967 tokens
+  with two copies, 61,610 with one). Patterns match the absolute path by
+  folder name: the first holds on any machine whose checkout is named
+  `dotfiles`, the second for worktrees under `.../worktrees/dotfiles/<slug>/`,
+  which is where Herdr puts them and every `hq` worker starts. A session
+  started in this checkout loads one copy either way.
 
 - **Slash commands write into the repo through that link.** `/model`, `/effort`,
   and anything else Claude Code saves as a default lands in
@@ -204,7 +207,12 @@ never patches, and nothing that names work gets committed here.
   screen (2026-12-05): the session's model at `high` effort, read-only, no
   body. Its instructions live in `.claude/references/ui.md` under "Before a
   screen is done", which every screen task already reads, so a plain session
-  and OpenCode 2 get the same pass in words. It is not a skill, since it only
+  and OpenCode 2 get the same pass in words. Both `lookup` and `critic` set
+  `omitClaudeMd: true` (2026-12-06), which saves about 27,000 tokens a run in
+  this repo: each takes everything from its prompt, and that `ui.md` section
+  tells the caller to hand the critic the repo's instruction file when it
+  holds the design language. The reviewer keeps the instruction files, since
+  it checks the change against them. It is not a skill, since it only
   ever runs from that section, and it is not part of `uat`, which I can skip.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
