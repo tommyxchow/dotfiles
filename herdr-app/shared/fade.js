@@ -28,8 +28,10 @@ export function fadeEdges(scroll, axis = "y") {
   const at = across ? scroll.offset().x : scroll.offset().y;
   const shown = across ? scroll.viewport_size().width : scroll.viewport_size().height;
   const whole = across ? scroll.content_size().width : scroll.content_size().height;
+  // A pixel of give at both ends, so a list nudged 1px (or a fraction from zoom) draws no fade.
+  const atStart = at <= 1;
   const atEnd = at + shown >= whole - 1;
-  return [at > 0 && (across ? "left" : "top"), !atEnd && (across ? "right" : "bottom")].filter(Boolean).join(" ");
+  return [!atStart && (across ? "left" : "top"), !atEnd && (across ? "right" : "bottom")].filter(Boolean).join(" ");
 }
 
 // The fades for the edges `fadeEdges` named when the list was drawn, into `color`: the

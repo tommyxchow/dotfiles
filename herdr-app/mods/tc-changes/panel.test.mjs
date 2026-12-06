@@ -136,6 +136,22 @@ test("a file list with more above and below fades both edges into the panel's ba
   assert.equal(panel.fadesMoved(), true, "scrolled to the end, the bottom fade has to go");
 });
 
+test("a file list scrolled 1px shows no top fade, the same give the bottom edge has", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.files = Array.from({ length: 40 }, (_, i) => ({ path: `file-${i}.txt`, status: "M", add: 1, del: 0 }));
+  Object.assign(panel.fileScroll, { y: 1, viewport: 300, content: 1400 });
+
+  const nudged = fadesIn(panel.render(cx));
+  Object.assign(panel.fileScroll, { y: 2 });
+  const scrolled = fadesIn(panel.render(cx));
+
+  assert.deepEqual(nudged, [{ angle: 0, color: theme().background }]);
+  assert.deepEqual(scrolled, [{ angle: 180, color: theme().background }, { angle: 0, color: theme().background }]);
+});
+
 test("the Plan view fades its bottom edge while more of the plan sits below", async () => {
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");
