@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
@@ -201,6 +201,27 @@ test("an idle agent draws no mark, in a slot as wide as a done agent's dot", asy
 
   assert.equal(findAll(slot(rows[1]), (n) => style(n, "size") === 7).length, 0);
   assert.equal(findAll(slot(rows[2]), (n) => style(n, "size") === 7).length, 1);
+});
+
+test("a needs-you row's mark and its forced-open helper fold are as wide as other rows', so ages and fold chevrons line up", async () => {
+  reset({
+    agents: [agent("t1", "blocked"), agent("t3", "working")],
+    terminals: [
+      { address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "blocked" },
+      { address: "t3", state: "live" }, { address: "t4", state: "live", parent: "t3", status: "working" },
+    ],
+    spaces: space(["tab-t1", "tab-t3"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  const needsYou = rows.find((r) => r.elementId === "agent-t1");
+  const working = rows.find((r) => r.elementId === "agent-t3");
+  const markOf = (row) => kids(kids(row)[0]).at(-1);
+
+  assert.equal(text(markOf(needsYou)), "!");
+  assert.equal(style(markOf(needsYou), "w"), style(markOf(working), "w"));
+  assert.equal(style(find(needsYou, "helper-fold-t1"), "px"), style(find(working, "helper-fold-t3"), "px"));
 });
 
 test("a row leads with the agent's own name, then its own title, before the program", async () => {

@@ -16,6 +16,9 @@
 //   Herdr's note size (11.5), a step brighter on the focused row.
 // - The age and the pin share one right-aligned slot of fixed width, so the name
 //   doesn't re-truncate on hover or when "9m" turns "10m" (Herdr's swap changes width).
+// - The compact "!" chip takes the other marks' 14px and a forced-open helper fold keeps
+//   the button's box, so ages and fold chevrons line up down the list (Herdr's shift
+//   2 and 5px on those rows).
 // - A row leads with the agent's own name (its terminal name or `tc.agent` label),
 //   else its own title, else a named tab, rather than the space (Herdr's priority
 //   view leads with the space); two rows in one space that would read the same get
@@ -198,7 +201,8 @@ function appIcon(program, size, t) {
 }
 
 function mark(t, status, compact = false) {
-  if (status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
+  // The compact chip takes the slot's 14px, so the age beside it ends where every other row's does.
+  if (status === "blocked") return h_flex().h(18).when(compact, el => el.w(14)).when(!compact, el => el.px(6)).flex_none().items_center().justify_center().rounded(5)
     .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
   if (status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
@@ -469,7 +473,9 @@ export class AgentList {
         .when(Boolean(machine), el => el.child(div().text_size(10.5).text_color(t.dim).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
           .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
-          .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
+          // A forced-open fold keeps the button's box, so its chevron lines up with the others.
+          .h(18).px(3).rounded(4)
+          .when(!forced, btn => btn.cursor_pointer()
             .hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
