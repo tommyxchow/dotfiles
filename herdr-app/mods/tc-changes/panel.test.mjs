@@ -1172,3 +1172,39 @@ test("a comment's line label follows its lines, and one whose line the agent rew
 
   assert.deepEqual(panel.pending().map(c => `${c.lines} ${c.text}`), ["22-23 why?", "10 rename"]);
 });
+
+test("a renamed open file stays open under its new name, with its open gap, and its comments still mark and jump", async () => {
+  const changed = Array.from({ length: 30 }, (_, k) => k === 19 ? "changed 20" : `line ${k + 1}`);
+  const hunk = ["@@ -17,7 +17,7 @@", " line 17", " line 18", " line 19", "-line 20", "+changed 20", " line 21", " line 22", " line 23"];
+  let header = ["diff --git a/src/a.js b/src/a.js", "--- a/src/a.js", "+++ b/src/a.js"];
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: [...header, ...hunk, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => changed.join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  panel.toggleGap(panel.rows.find(row => row.gap?.first === 1).gap);
+  const at = (text) => panel.rows.findIndex(row => row.text === text);
+  panel.sel = { path: "src/a.js", a: at("changed 20"), b: at("changed 20") };
+  panel.draft = "why?";
+  panel.addComment(cx);
+
+  header = ["diff --git a/src/a.js b/src/b.js", "similarity index 96%", "rename from src/a.js", "rename to src/b.js", "--- a/src/a.js", "+++ b/src/b.js"];
+  panel.files = [{ path: "src/b.js", oldPath: "src/a.js", status: "R", add: 1, del: 1, fresh: false }];
+  panel.followOpenFile(panel.files);
+  await panel.load(panel.open, panel.context);
+
+  assert.equal(panel.open, "src/b.js");
+  assert.deepEqual(panel.rows.filter(row => row.kind === " " && row.number < 17).map(row => row.number), Array.from({ length: 16 }, (_, k) => k + 1), "the lines you opened above the change still show");
+  assert.deepEqual([...panel.commentedMarks(panel.pending())], ["+20"], "the comment made on src/a.js marks its line in src/b.js");
+  panel.diffScroll.scrolledTo = [];
+  panel.openComment(panel.pending()[0], cx);
+  assert.equal(panel.open, "src/b.js", "clicking the comment stays on the renamed file");
+  assert.deepEqual(panel.diffScroll.scrolledTo, [at("changed 20")]);
+  assert.equal(panel.pending()[0].path, "src/a.js", "Send still names the path you commented on");
+});

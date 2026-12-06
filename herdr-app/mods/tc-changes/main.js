@@ -64,7 +64,8 @@
 //   find command opens a find box with a match count and previous/next (Enter,
 //   Shift+Enter); matches are tinted, the current one stronger; Escape closes it.
 // - Renames: the file list and the diffs keep git's rename detection (no
-//   --no-renames), so a moved file shows as "old → new" with its real changes.
+//   --no-renames), so a moved file shows as "old → new" with its real changes. A file
+//   renamed while open stays open under its new name, and its comments mark and open it.
 // - Side by side: once the diff itself is past 900px wide (1,180px for a panel with the
 //   file list beside it) it shows the old lines on the left and the new on the right, paired
 //   like the changed-word marks, with a toggle that overrides the width until reload; a
@@ -603,11 +604,12 @@ export default class Changes extends View {
   }
 
   openComment(c, cx) {
-    this.revealed.add(c.path);
+    const path = this.commentFile(c);
+    this.revealed.add(path);
     // The comment, not its first mark: a reload before the jump can move its marks.
     this.jump = c.id;
-    if (this.open === c.path) this.jumpToMark();
-    else this.pick(c.path, cx);
+    if (this.open === path) this.jumpToMark();
+    else this.pick(path, cx);
     cx.notify();
   }
 
@@ -1116,7 +1118,7 @@ export default class Changes extends View {
           }
           this.wantOpen = null;
         }
-        if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.hidden = null; this.setLines([]); }
+        this.followOpenFile(files);
         // The first file's diff shows until you pick another.
         if (!this.open && files.length) this.open = files[0].path;
         // Only when this load opened another file, so a background reload leaves a scrolled list alone.
@@ -1138,6 +1140,25 @@ export default class Changes extends View {
         cx.notify();
       }
     });
+  }
+
+  // After a reload lists `files`: the open file stays open while listed, and when it was renamed
+  // it stays open under its new name, with the gaps you opened, which count lines in the same
+  // old file. Otherwise nothing is open.
+  followOpenFile(files) {
+    if (!this.open || files.some(f => f.path === this.open)) return;
+    const renamed = files.find(f => f.oldPath === this.open);
+    if (!renamed) { this.open = null; this.hidden = null; this.setLines([]); return; }
+    if (this.gaps.path === this.open) this.gaps.path = renamed.path;
+    if (this.revealed.has(this.open)) this.revealed.add(renamed.path);
+    this.open = renamed.path;
+  }
+
+  // The listed file a comment is on: its own path, or once that's gone from the list, the file
+  // it was renamed to. The comment itself, and what Send says, keep the path you commented on.
+  commentFile(c) {
+    if (this.files.some(f => f.path === c.path)) return c.path;
+    return this.files.find(f => f.oldPath === c.path)?.path ?? c.path;
   }
 
   async load(path, context) {
@@ -1187,9 +1208,9 @@ export default class Changes extends View {
       this.hidden = null;
       this.truncated = lines.length > LIMITS.maxRows;
       const anchor = this.topLine();
-      // The view this file's comments were last placed in, when this file's diff is on screen.
+      // The view this file's comments were last placed in, when its diff, or its diff before a rename, is on screen.
       const { diffLines, viewLines } = this;
-      const before = this.drawnFrom?.path === path ? { view: () => lineView(diffLines, viewLines), base: this.diffBase } : null;
+      const before = this.drawnFrom && (this.drawnFrom.path === path || this.drawnFrom.path === file.oldPath) ? { view: () => lineView(diffLines, viewLines), base: this.diffBase } : null;
       // The old file this diff starts from, which old-side line numbers count in.
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
@@ -1204,7 +1225,7 @@ export default class Changes extends View {
   // The marks of the open file's comments that draw a bar: only where the row still reads as the
   // line quoted, so a comment whose line was rewritten never marks another line in its place.
   commentedMarks(comments) {
-    const marked = new Set(), mine = comments.filter(c => c.path === this.open);
+    const marked = new Set(), mine = comments.filter(c => this.commentFile(c) === this.open);
     if (!mine.length) return marked;
     if (this.rowsByMark?.rows !== this.rows) this.rowsByMark = { rows: this.rows, map: new Map(this.rows.filter(row => row.number !== undefined).map(row => [mark(row), row])) };
     for (const c of mine) {
@@ -1222,11 +1243,11 @@ export default class Changes extends View {
   // with a line the agent rewrote keeps the label you commented on. Stored only when it changed.
   followComments(path, before) {
     const list = this.pending();
-    if (!list.some(c => c.path === path)) return;
+    if (!list.some(c => this.commentFile(c) === path)) return;
     const after = lineView(this.diffLines, this.viewLines), beforeView = before?.view();
     let moved = false;
     const next = list.map(c => {
-      if (c.path !== path) return c;
+      if (this.commentFile(c) !== path) return c;
       const { marks, lines, found } = followMarks(c.marks, c.quote, after, beforeView, before?.base === this.diffBase);
       const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
       if (label === c.lines && marks.every((m, i) => m === c.marks[i])) return c;
