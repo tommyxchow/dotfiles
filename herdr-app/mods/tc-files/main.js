@@ -185,7 +185,7 @@ export default class Files extends View {
     this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
     this.takeHandoff();
     this.refresh(cx);
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); if (this.strip.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");

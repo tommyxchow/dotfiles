@@ -93,7 +93,10 @@ test("picking a session scrolls its chip into view", async () => {
 
   panel.pin("t2", cx);
   const scroll = style(strip(), "track_scroll");
-  assert.equal(kids(strip())[scroll.scrolledTo.at(-1)].elementId, "session-t2");
+  const revealed = kids(strip())[scroll.scrolledTo.at(-1)];
+  assert.ok(find(revealed, "session-t2"));
+  // A fade's width of room each side, so neither end's fade covers it, that takes no space.
+  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [16, -16]);
 
   // The first and last chips bring the row's end margin with them.
   panel.pin("t3", cx);
@@ -118,10 +121,32 @@ test("a picked chip is revealed again when the row narrows or a chip before it g
   const scroll = style(strip, "track_scroll");
 
   strip.handlers.on_size_change({ width: 200, height: 36 }, cx);
-  assert.equal(kids(strip)[scroll.scrolledTo.at(-1)].elementId, "session-t2", "the row narrowed");
+  assert.ok(find(kids(strip)[scroll.scrolledTo.at(-1)], "session-t2"), "the row narrowed");
 
   find(strip, "session-t1").handlers.on_size_change({ width: 120, height: 24 }, cx);
-  assert.equal(kids(strip)[scroll.scrolledTo.at(-1)].elementId, "session-t2", "t1 grew with a new title");
+  assert.ok(find(kids(strip)[scroll.scrolledTo.at(-1)], "session-t2"), "t1 grew with a new title");
+});
+
+test("a session row scrolled partway fades both ends into the panel's background", async () => {
+  const sessions = ["t1", "t2", "t3", "t4", "t5"].map((address, i) => ({ address, title: `✳ Worker number ${i + 1} on a long task`, started: i }));
+  host.reset({ props: { bare: true }, ...agentsIn(...sessions) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel.strip.scroll, { x: 90, width: 368, contentWidth: 700 });
+
+  assert.equal(panel.strip.fadesMoved(), true, "the timer sees fades the last frame didn't draw");
+  // Each fade is the box holding the gradient: where it sits, and how it shades.
+  const fades = findAll(panel.render(cx), (node) => kids(node)[0]?.kind === "paint_path")
+    .map((box) => ({ side: style(box, "left") === 0 ? "left" : style(box, "right") === 0 ? "right" : "?", width: style(box, "w"), top: style(box, "top"), bottom: style(box, "bottom"), angle: kids(box)[0].arg.angle, color: kids(box)[0].arg.stops[0].color }));
+
+  assert.deepEqual(fades, [
+    { side: "left", width: 16, top: 0, bottom: 0, angle: 90, color: theme().background },
+    { side: "right", width: 16, top: 0, bottom: 0, angle: 270, color: theme().background },
+  ]);
+  assert.equal(panel.strip.fadesMoved(), false, "and stops redrawing once they're drawn");
+  Object.assign(panel.strip.scroll, { x: 332 });
+  assert.equal(panel.strip.fadesMoved(), true, "scrolled to the end, the right fade has to go");
 });
 
 // A panel showing C:/repos/api's tree, as a finished refresh leaves it.

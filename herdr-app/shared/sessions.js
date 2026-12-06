@@ -5,8 +5,9 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, Scrollbar, ScrollHandle } from "gpui-base";
-import { terminals, exec } from "herdr";
+import { terminals, exec, window } from "herdr";
 import { ownTitle } from "./titles.js";
+import { FADE_PX, fadeEdges, fades } from "./fade.js";
 
 export const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
 export const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
@@ -100,11 +101,19 @@ export function chip(id, label, selected, status, t, onClick, { count = 0, tip }
 // The strip: "Follow focus", then a chip per session, on one row that scrolls sideways, so
 // it is one row high however many sessions run. The scrollbar lets a pointer reach chips
 // past the edge, and picking a session scrolls its chip into view, as Herdr's tab bar does
-// for the active tab. A panel makes one in init(), since the scroll handle must be made there.
+// for the active tab. A clipped end fades into the panel while more chips sit past it. A panel
+// makes one in init(), since the scroll handle must be made there, and redraws when
+// `fadesMoved()` says so.
 export class SessionStrip {
   constructor() {
     this.scroll = ScrollHandle.new();
     this.revealed = undefined;
+    this.fadesDrawn = "";
+  }
+
+  // Whether an end's fade has come or gone since the last frame, as after a reveal scrolled.
+  fadesMoved() {
+    return Boolean(window()?.visible) && fadeEdges(this.scroll, "x") !== this.fadesDrawn;
   }
 
   // `onPin` gets the session's address, or null for Follow focus; `countOf` gives a session's
@@ -125,12 +134,21 @@ export class SessionStrip {
     // With the 3px gap, an edge puts 6px between the row's end and its outer chip.
     const edge = () => div().w(3).h(24).flex_none();
     return div().relative().flex_none().border_b(1).border_color(t.border)
+      // Redraw only when an end's fade comes or goes, not on every wheel step.
+      .on_scroll_wheel((_e, cx) => { if (this.fadesMoved()) cx.notify(); })
       .child(h_flex().id("session-strip").w_full().gap(3).py(6).overflow_x_scroll().track_scroll(this.scroll).on_size_change(reveal)
         .child(edge())
         .child(chip("session-follow", "Follow focus", !pinned, null, t, (cx) => onPin(null, cx)))
-        .children(sessions.map((s, i) => chip(`session-${s.address}`, s.label, pinned === s.address, s.status, t, (cx) => onPin(s.address, cx), { count: countOf(s), tip: s.label })
-          .when(i < at, (e) => e.on_size_change(reveal))))
+        .children(sessions.map((s, i) => {
+          const one = chip(`session-${s.address}`, s.label, pinned === s.address, s.status, t, (cx) => onPin(s.address, cx), { count: countOf(s), tip: s.label })
+            .when(i < at, (e) => e.on_size_change(reveal));
+          // The picked chip, unless it's last, is revealed with a fade's width of room each side,
+          // so no end's fade covers it. The negative margin cancels the padding, so the room
+          // takes no space in the row and picking moves nothing.
+          return i === at && i < sessions.length - 1 ? div().flex_none().px(FADE_PX).mx(-FADE_PX).child(one) : one;
+        }))
         .child(edge()))
+      .children(fades(t.background, this.fadesDrawn = fadeEdges(this.scroll, "x")))
       // In the 6px under the chips, so the bar never takes a click meant for one.
       .child(Scrollbar.horizontal("session-strip").viewport_from_layout().absolute().left(0).right(0).bottom(0).h(6));
   }

@@ -4,13 +4,14 @@ import { element } from "./gpui-kit.mjs";
 export const h_flex = () => element("h_flex");
 export const v_flex = () => element("v_flex");
 
-// A list that fits in its viewport unless a test says otherwise.
+// A list that fits in its viewport unless a test says otherwise; `x`, `width` and
+// `contentWidth` are the same for one that scrolls sideways.
 export class ScrollHandle {
   static new() { return new ScrollHandle(); }
-  constructor() { this.y = 0; this.viewport = 400; this.content = 0; this.scrolledTo = []; }
-  offset() { return { x: 0, y: this.y }; }
-  viewport_size() { return { width: 268, height: this.viewport }; }
-  content_size() { return { width: 268, height: this.content }; }
+  constructor() { this.y = 0; this.viewport = 400; this.content = 0; this.x = 0; this.width = 268; this.contentWidth = 268; this.scrolledTo = []; }
+  offset() { return { x: this.x, y: this.y }; }
+  viewport_size() { return { width: this.width, height: this.viewport }; }
+  content_size() { return { width: this.contentWidth, height: this.content }; }
   scroll_to_item(i) { this.scrolledTo.push(i); }
 }
 export class VirtualListScrollHandle extends ScrollHandle {}
