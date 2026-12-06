@@ -1354,6 +1354,100 @@ test("comments left before they were shared show in both copies, wherever they w
   assert.deepEqual(tab.pending().map(c => c.text), ["why?"]);
 });
 
+test("an untracked file's lines count in the header's totals before it's opened, as the sidebar counts them", async () => {
+  // The report's checkout: +65 tracked, and an untracked file of 121 lines the header left at +0.
+  const notes = Array.from({ length: 121 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
+  const reads = [];
+  const panel = await panelOnRepo([], {
+    readTextFile: async (path) => { reads.push(path); return { "C:/repos/api/notes.md": notes, "C:/repos/api/logo.png": "PNG\0\0", "C:/repos/api/dump.sql": null }[path]; },
+  });
+  const files = [
+    { path: "a.js", status: "M", add: 65, del: 104, fresh: false },
+    { path: "dump.sql", status: "A", add: 0, del: 0, fresh: true },
+    { path: "logo.png", status: "A", add: 0, del: 0, fresh: true },
+    { path: "notes.md", status: "A", add: 0, del: 0, fresh: true },
+  ];
+
+  await panel.countUntracked(files, panel.context, "C:/repos/api");
+  panel.files = files;
+  panel.open = "a.js";
+
+  assert.equal(text(find(panel.render(cx), "changes-totals")), "+186−104");
+  assert.deepEqual(files.map(f => f.add), [65, 0, 0, 121], "a binary file and one too big to read count nothing");
+  assert.deepEqual(reads.sort(), ["C:/repos/api/dump.sql", "C:/repos/api/logo.png", "C:/repos/api/notes.md"], "the tracked file isn't read");
+});
+
+test("a refresh counts an untracked file again only after the folder watch says it changed", async () => {
+  let lines = 3;
+  const reads = [];
+  const panel = await panelOnRepo([], { readTextFile: async (path) => { reads.push(path); return "x\n".repeat(lines); } });
+  const listed = () => [{ path: "new.js", status: "A", add: 0, del: 0, fresh: true }];
+
+  await panel.countUntracked(listed(), panel.context, "C:/repos/api");
+  lines = 5;
+  const quiet = listed();
+  await panel.countUntracked(quiet, panel.context, "C:/repos/api");
+  panel.noteChanged(panel.context, "C:/repos/api", ["C:\\repos\\api\\new.js"]);
+  const touched = listed();
+  await panel.countUntracked(touched, panel.context, "C:/repos/api");
+
+  assert.equal(quiet[0].add, 3, "nothing reported it changed, so the count from the last read stands");
+  assert.equal(touched[0].add, 5);
+  assert.equal(reads.length, 2);
+});
+
+test("a watch batch naming only the checkout's root, Herdr's sign that everything may have changed, recounts every untracked file", async () => {
+  let lines = 3;
+  const panel = await panelOnRepo([], { readTextFile: async () => "x\n".repeat(lines) });
+  const listed = () => [{ path: "new.js", status: "A", add: 0, del: 0, fresh: true }];
+
+  await panel.countUntracked(listed(), panel.context, "C:/repos/api");
+  lines = 5;
+  panel.noteChanged(panel.context, "C:/repos/api", ["C:\\repos\\api"]);
+  const after = listed();
+  await panel.countUntracked(after, panel.context, "C:/repos/api");
+
+  assert.equal(after[0].add, 5);
+});
+
+test("an untracked file past the first 200 keeps the count its opening found on the next refresh", async () => {
+  const reads = [];
+  const panel = await panelOnRepo([], { readTextFile: async (path) => { reads.push(path); return "x\n"; } });
+  const listed = () => Array.from({ length: 201 }, (_, i) => ({ path: `new-${String(i).padStart(3, "0")}.js`, status: "A", add: 0, del: 0, fresh: true }));
+  panel.context.untracked = new Map([["new-200.js", 40]]);
+
+  const files = listed();
+  await panel.countUntracked(files, panel.context, "C:/repos/api");
+
+  assert.equal(files[200].add, 40);
+  assert.equal(reads.length, 200, "the cap still bounds the reads");
+});
+
+test("a folder's list shows before its untracked files are read, and their counts arrive after", async () => {
+  const notes = "x\n".repeat(121);
+  let answer;
+  const panel = await panelOnRepo([], { readTextFile: () => new Promise((resolve) => { answer = () => resolve(notes); }) });
+  const live = runningCx();
+  let notified = 0;
+  live.notify = () => { notified++; };
+  const files = [
+    { path: "a.js", status: "M", add: 65, del: 104, fresh: false },
+    { path: "known.md", status: "A", add: 0, del: 0, fresh: true },
+    { path: "notes.md", status: "A", add: 0, del: 0, fresh: true },
+  ];
+  panel.context.untracked = new Map([["known.md", 7]]);
+
+  panel.files = files;
+  panel.showUntracked(files, panel.context, "C:/repos/api", live);
+  const before = files.map(f => f.add);
+  answer();
+  await live.settle();
+
+  assert.deepEqual(before, [65, 7, 0], "a count read earlier in the visit shows at once; the unread one waits");
+  assert.deepEqual(files.map(f => f.add), [65, 7, 121]);
+  assert.equal(notified, 1, "it redraws once the reads are back");
+});
+
 test("a file git rm --cached left on disk says so on its status letter, and still opens in Files", async () => {
   const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
   panel.open = "notes.txt";

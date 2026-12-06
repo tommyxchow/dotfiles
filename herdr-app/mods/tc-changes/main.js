@@ -145,6 +145,9 @@
 //   tab, Back focuses the tab again and puts the side panel back as it was.
 // - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
 //   that are off.
+// - An untracked file's lines count in the header's totals before it's opened, so they
+//   match the sidebar's: up to 200 such files a refresh, each read once a visit and again
+//   only when the folder watch reports it changed.
 // - At the side panel's narrowest the readouts give way to the controls: the header's
 //   totals before the open-in-a-tab button, and the file header's n/N count before the
 //   name. Below a 480px diff the file header's Viewed is its box alone, with the word as
@@ -256,6 +259,9 @@ const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.a
 // How the reload anchor compares rows: a hunk header by kind alone, since its numbers shift.
 const rowKey = (row) => row.kind === "@" ? "@" : row.kind + row.text;
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
+// How many untracked files a refresh counts the lines of; past these, a file's count arrives
+// when it's opened. Each read stops at readTextFile's 1 MiB, about the sidebar's own bound.
+const UNTRACKED_COUNTED = 200;
 
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
 const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
@@ -1037,6 +1043,7 @@ export default class Changes extends View {
         while (this.context === context && context.watch === watch) {
           watch.pending = watchFolder(root);
           const paths = await watch.pending;
+          this.noteChanged(context, root, paths);
           if (paths.length && context.watch === watch && this.current(context)) {
             context.dirtyAt = Date.now() + 1;
             this.refreshIfDue(cx);
@@ -1045,6 +1052,60 @@ export default class Changes extends View {
       } catch {
         if (context.watch === watch) context.watch = null;
       }
+    });
+  }
+
+  // Untracked files the folder watch saw change, by their path under `root`, so the next
+  // refresh counts their lines again. The watch's paths are absolute, with either slash; a
+  // batch naming the root itself means anything may have changed, so every count goes.
+  noteChanged(context, root, paths) {
+    const base = root.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase(), prefix = base + "/";
+    context.touched ??= new Set();
+    for (const raw of paths) {
+      const path = raw.replace(/\\/g, "/").replace(/\/$/, "");
+      if (path.toLowerCase() === base) context.touchedAll = true;
+      else if (path.toLowerCase().startsWith(prefix)) context.touched.add(path.slice(prefix.length));
+    }
+  }
+
+  // The untracked counts already read this visit, put on `files` now; returns the files still
+  // to read, at most UNTRACKED_COUNTED. A count from opening a file past that cap is kept too.
+  applyUntracked(files, context) {
+    const counts = context.untracked ??= new Map();
+    if (context.touchedAll) counts.clear();
+    for (const path of context.touched ?? []) counts.delete(path);
+    context.touched = new Set();
+    context.touchedAll = false;
+    const fresh = files.filter(f => f.fresh);
+    for (const f of fresh) if (counts.has(f.path)) f.add = counts.get(f.path);
+    return fresh.filter(f => !counts.has(f.path)).slice(0, UNTRACKED_COUNTED);
+  }
+
+  // Each untracked file's line count, so the header's totals match the sidebar's before the
+  // file is opened. A count is kept for the visit and read again only once the watch reports
+  // the file changed (with no watch, as on another machine, opening it updates it). A file
+  // too big to read or binary counts 0, as the sidebar leaves one over 1 MB out.
+  // Returns how many files it read.
+  async countUntracked(files, context, root) {
+    const counts = context.untracked ??= new Map();
+    const unread = this.applyUntracked(files, context);
+    // A few at a time: each is a read off the UI thread, and a new checkout can have hundreds.
+    for (let i = 0; i < unread.length; i += 8) {
+      await Promise.all(unread.slice(i, i + 8).map(async f => {
+        const text = await readTextFile(under(root, f.path), { on: context.on }).catch(() => null);
+        counts.set(f.path, text === null || text.includes("\0") ? 0 : countLines(text));
+        f.add = counts.get(f.path);
+      }));
+    }
+    return unread.length;
+  }
+
+  // A refresh lists its files first and counts their untracked lines after, so a checkout with
+  // hundreds of new files (or reads that go to another machine) doesn't hold the list back.
+  showUntracked(files, context, root, cx) {
+    cx.spawn(async cx => {
+      const read = await this.countUntracked(files, context, root);
+      if (read && this.current(context) && this.files === files) cx.notify();
     });
   }
 
@@ -1130,6 +1191,7 @@ export default class Changes extends View {
         }
         const all = changedFiles(tracked, entries);
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
+        this.applyUntracked(files, context);
         // Untracked files are hashed only when they carry a viewed mark to check.
         const stored = this.viewedStore(root, on), hashes = {};
         const marked = files.filter(f => f.fresh && stored[f.path] !== undefined).map(f => f.path);
@@ -1145,6 +1207,7 @@ export default class Changes extends View {
         // cap, or one that -w left out for having only whitespace changes, isn't gone.
         if (all.length <= LIMITS.maxFiles && !options.hideWhitespace) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
         if (this.wantOpen) {
@@ -1214,6 +1277,7 @@ export default class Changes extends View {
       else if (text.includes("\0")) lines = ["Binary file · no text diff"];
       else {
         file.add = countLines(text);
+        context.untracked?.set(path, file.add);
         // An untracked file's size is only known once read.
         if (!shown && hiddenReason(file)) {
           if (this.current(context) && this.open === path) { this.hidden = hiddenReason(file); this.setLines([]); }
