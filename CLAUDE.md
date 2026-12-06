@@ -200,7 +200,12 @@ never patches, and nothing that names work gets committed here.
   prompt. OpenCode 2 reads no such file, so the skill keeps the same asks in
   words. `.claude/agents/lookup.md` sits beside it for the global lookup list:
   read-only, no body, `model: haiku` at `high` effort, the level `hq` runs the
-  cheapest model at.
+  cheapest model at. `.claude/agents/critic.md` is the cold look at a finished
+  screen (2026-12-05): the session's model at `high` effort, read-only, no
+  body. Its instructions live in `.claude/references/ui.md` under "Before a
+  screen is done", which every screen task already reads, so a plain session
+  and OpenCode 2 get the same pass in words. It is not a skill, since it only
+  ever runs from that section, and it is not part of `uat`, which I can skip.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
   required). Claude Code-only `context` / `agent` / `background` are fine where
