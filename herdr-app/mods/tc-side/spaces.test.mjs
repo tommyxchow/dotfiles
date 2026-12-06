@@ -123,3 +123,59 @@ test("a long name is capped only when something follows it", async () => {
   assert.equal(style(find(withTail, "name-s1"), "max_w"), 150);
   assert.equal(style(find(alone, "name-s2"), "max_w"), undefined);
 });
+
+// Right-clicks the first space row at `position`, with the pointer having crossed the
+// Spaces part, as GPUI reports both boxes in window px; returns the popup Herdr was asked for.
+async function rightClickRow({ part, row, position, narrow = false, gitAnswered = true }) {
+  host.reset({ spaces: [{ id: "s1", name: "web-dashboard", folder: FOLDER, active: true, tabs: [] }], exec: checkout() });
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  const { cx, settle } = context();
+  const list = new SpaceList(cx, false);
+  if (gitAnswered) list.refreshGit([JSON.stringify([null, FOLDER])], cx);
+  await settle();
+  list.width = part.width;
+  list.area = part;
+  const cell = list.rows(theme(), narrow, host.state.spaces).map((r) => find(r, "space-s1")).find(Boolean);
+  cell.handlers.on_mouse_down({ position, bounds: row });
+  return host.ran.findLast(([command]) => command === "openOverlay")[1];
+}
+
+test("a space's menu opens 4px under its row, shifted left as far as it takes to stay inside the sidebar", async () => {
+  // The 268px sidebar as the test window measured it: the row is x 8 to 260, y 77 to 107.
+  const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 77, width: 252, height: 30 }, position: { x: 230, y: 91 } });
+
+  assert.deepEqual(menu.at, { x: 44, y: 111 }, "a 216px menu ending at 260, the rows' right edge, with the row's name still showing");
+});
+
+test("in a wide sidebar, a space's menu starts under the pointer", async () => {
+  const menu = await rightClickRow({ part: { x: 0, y: 40, width: 480, height: 640 }, row: { x: 8, y: 77, width: 464, height: 30 }, position: { x: 60, y: 91 } });
+
+  assert.deepEqual(menu.at, { x: 60, y: 111 });
+});
+
+test("a space's menu from a row near the bottom of the Spaces part opens above the row, not over the Agents part", async () => {
+  // The part ends at 680. A checkout's menu has five rows, 176px as the test window measured
+  // it, which under a row ending at 640 would run past that.
+  const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
+
+  assert.deepEqual(menu.at, { x: 44, y: 430 }, "its bottom 4px above the row's top");
+});
+
+test("before git has answered for a space, its menu flips by the tallest the menu can be, so it never covers the row", async () => {
+  // Herdr's menu asks git itself and may show six rows (207px) while this list knows nothing yet.
+  const menu = await rightClickRow({ gitAnswered: false, part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
+
+  assert.deepEqual(menu.at, { x: 44, y: 399 });
+});
+
+test("on the rail, too narrow for it, a space's menu opens beside the rail, level with the cell", async () => {
+  const menu = await rightClickRow({ narrow: true, part: { x: 0, y: 40, width: 44, height: 640 }, row: { x: 6, y: 75, width: 32, height: 26 }, position: { x: 22, y: 88 } });
+
+  assert.deepEqual(menu.at, { x: 48, y: 75 }, "4px past the rail's edge, not over its cells");
+});
+
+test("a space's menu opened before Herdr reports the row's box opens where Herdr puts it, at the pointer", async () => {
+  const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: undefined, position: { x: 230, y: 91 } });
+
+  assert.equal("at" in menu, false);
+});

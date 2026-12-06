@@ -50,9 +50,13 @@ export function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// `name` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
 export function icon(name, size) {
-  return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
+  return svg(name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`).size(size).flex_none();
 }
+
+// The sort button shows the current order's glyph, and its menu lists both with the same glyphs.
+export const SORT_GLYPHS = { priority: "mods/tc-side/arrow-down-wide-narrow.svg", grouped: "layers" };
 
 export class SidebarMenu {
   constructor(options, cx) {
@@ -61,6 +65,10 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (options.menu === "sort") {
+      this.at = shared("agents.sort") === "grouped" ? 1 : 0;
+      return;
+    }
     if (options.menu !== "space") {
       this.scroll = ScrollHandle.new();
       cx.spawn(async cx => {
@@ -130,6 +138,18 @@ export class SidebarMenu {
     ];
   }
 
+  sortItems() {
+    const grouped = shared("agents.sort") === "grouped";
+    const choose = id => () => {
+      setShared("agents.sort", id);
+      closeOverlay(props().overlay);
+    };
+    return [
+      { label: "Priority", icon: SORT_GLYPHS.priority, checked: !grouped, action: choose("priority") },
+      { label: "Grouped by space", icon: SORT_GLYPHS.grouped, checked: grouped, action: choose("grouped") },
+    ];
+  }
+
   chooseColor(token) {
     const id = this.options.space;
     if (spaces().some(s => s.id === id)) setShared("space.colors", { ...(shared("space.colors") ?? {}), [id]: token });
@@ -137,7 +157,8 @@ export class SidebarMenu {
   }
 
   render(t) {
-    const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
+    const kind = this.options.menu;
+    const menu = kind === "space" ? this.spaceItems() : kind === "sort" ? this.sortItems() : this.machines();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
@@ -160,6 +181,8 @@ export class SidebarMenu {
         cx.stop_propagation();
         cx.notify();
       })
+      // Herdr's sort menu names itself; the other menus are named by what was clicked.
+      .when(kind === "sort", el => el.child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child("Sort agents")))
       .children(menu.flatMap((item, i) => {
         const color = item.label === "Color";
         const row = h_flex().id(`menu-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()

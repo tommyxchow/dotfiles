@@ -12,15 +12,20 @@
 // tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a 13px
 // glyph, like the rows' chevrons, centered on the column of the rows' marks and chevrons
 // (Herdr's 15px glyph sits 7px left of it), and the sort button's Priority glyph is Lucide's
-// (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the line shown
-// with no agents sits in a status header's slot, its first line centered where the header's
-// text is. The lists' own changes are listed in spaces.js and agents.js.
+// (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
+// this mod's own (menus.js), with the button's glyphs and the arrow keys, and opens 4px
+// under its button with their right edges lined up, inside the sidebar where it fits and
+// beside it where it doesn't (Herdr's agents mod draws it at the pointer, across the
+// terminals); the line shown with no agents sits in a status header's slot, its first line
+// centered where the header's text is. The lists' own changes are listed in spaces.js and
+// agents.js.
 
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, terminals, theme, updates, window } from "herdr";
+import { agents, checking, keys, layout, openOverlay, props, run, settings, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace, shownAgentCount } from "./agents.js";
-import { SidebarMenu, formatShortcut, icon } from "./menus.js";
+import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
+import { popupSpot } from "./popup-spot.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
@@ -52,7 +57,7 @@ export default class SheetSide extends View {
     return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
       .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
-      .child(glyph.endsWith(".svg") ? svg(glyph).size(size).flex_none() : icon(glyph, size));
+      .child(icon(glyph, size));
   }
 
   // A list heading's button: its glyph the size of the rows' chevrons and pin, centered on the
@@ -147,7 +152,9 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().size_full().min_h(0).pb(LIST_END).text_size(13)
+    return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(13)
+      // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
+      .on_mouse_move(e => { this.spaces.area = e.bounds; })
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
@@ -170,13 +177,27 @@ export default class SheetSide extends View {
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))));
   }
 
+  // Opens under the sort button, right edges lined up, inside the Agents part of the sidebar
+  // (less the rows' 8px inset) where it fits and beside the sidebar where it doesn't; Herdr
+  // would open it at the pointer, across the terminals. Activated with no press, it falls
+  // back to Herdr's pointer spot.
+  openSortMenu() {
+    const zoom = settings().zoom ?? 1;
+    const width = 200;
+    const at = this.sortButton && this.agentsArea
+      && popupSpot(this.sortButton, this.agentsArea, { width: width * zoom }, { align: "end", gap: 4 * zoom, inset: 8 * zoom });
+    openOverlay({ mod: "tc-side", kind: "popup", width, height: 140, ...(at && { at }), props: { menu: "sort" } });
+  }
+
   agentList(t, narrow, width, cx) {
     this.agents.width = width;
     const grouped = groupedBySpace();
-    const sort = this.headingButton(t, narrow, "sheet-agent-sort", grouped ? "layers" : "mods/tc-side/arrow-down-wide-narrow.svg",
-      `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
-      () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
-    return v_flex().size_full().min_h(0).pb(LIST_END).text_size(13)
+    const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
+      `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, () => this.openSortMenu())
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.sortButton = e.bounds; });
+    return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(13)
+      // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
+      .on_mouse_move(e => { this.agentsArea = e.bounds; })
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(LIST_END).child(sort)))
       // In the slot of the status header it stands in for: 4px above and below an 18px line make
       // its 26px, so the first line centers where that header's text would, wrapped or not.

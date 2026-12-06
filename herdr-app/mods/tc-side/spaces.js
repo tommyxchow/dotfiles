@@ -17,14 +17,24 @@
 // new copy of the list draws its rows as they were instead of flat and bare for a
 // moment; the tail (repo and branch, and the marks) is 11px, not Herdr's 11.5, so it
 // sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js);
-// the repo and branch cut in the middle, so branches with a long shared prefix keep their ends.
+// the repo and branch cut in the middle, so branches with a long shared prefix keep their ends;
+// a space's menu opens 4px under its row from the pointer's x and stays inside the Spaces
+// part, flipping above the row near its bottom and opening beside the rail, not at the
+// pointer, where it lay across the terminals.
 // The scroll-edge fades are in main.js.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { figures } from "./shared/figures.js";
+import { popupSpot } from "./popup-spot.js";
+
+// The space menu's height in Herdr's sheet-side, so a flipped menu ends 4px above its row:
+// 31px rows, the line above Close (9px), 5px of padding and a 1px border on each side. Its
+// worktree rows follow git as this list's do: none outside a repo, New and Open in one,
+// Remove as well in a linked worktree; before git has answered (`undefined`), the tallest.
+const menuHeight = (g) => 21 + 31 * (g === null ? 3 : g === undefined || g.linked ? 6 : 5);
 
 // Bursts (an agent settling as a commit lands) make one badge run, since each asks GitHub.
 const BADGE_THROTTLE_MS = 10000;
@@ -430,8 +440,18 @@ export class SpaceList {
     });
   }
 
-  menu(w) {
-    openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+  // Under the row it was opened on, from the pointer's x, kept inside the Spaces part (less
+  // the rows' 8px inset): at the pointer itself, Herdr's spot, it lay across the terminals
+  // and hid the name of the space it acts on. Above the row when it would run into the
+  // Agents part below; beside the rail, which is too narrow for it. `area` is the part's
+  // box, which main.js keeps.
+  menu(w, press, g) {
+    const width = 216;
+    const zoom = settings().zoom ?? 1;
+    const row = press?.bounds;
+    const at = row && this.area && popupSpot({ x: press.position.x, y: row.y, width: 0, height: row.height }, this.area,
+      { width: width * zoom, height: menuHeight(g) * zoom }, { gap: 4 * zoom, inset: 8 * zoom });
+    openOverlay({ mod: "sheet-side", kind: "popup", width, height: 260, ...(at && { at }), props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -447,7 +467,8 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
         this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null, b: this.badge[key] ?? null };
+      // `known`: git has answered for this place, so a null `g` means it isn't a repo.
+      return { w, i, g: this.git[key] ?? null, known: key in this.git, b: this.badge[key] ?? null };
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
@@ -618,7 +639,7 @@ export class SpaceList {
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
-  row({ w, i, g, b, tree }, t, fill, fromIndex, sp) {
+  row({ w, i, g, known, b, tree }, t, fill, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
@@ -663,7 +684,7 @@ export class SpaceList {
         } else if (from === w.id) run("space.select", { id: w.id });
         cx.notify();
       })
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .child(
         h_flex()
           .gap(9)
@@ -678,7 +699,7 @@ export class SpaceList {
       );
   }
 
-  compact({ w }, t, fill) {
+  compact({ w, g, known }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0];
     return railCell(h_flex()
       .id(`space-${w.id}`)
@@ -691,7 +712,7 @@ export class SpaceList {
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)

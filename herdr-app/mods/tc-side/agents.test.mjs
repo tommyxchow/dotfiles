@@ -422,3 +422,48 @@ test("the Agents heading's sort button draws its glyph at the rows' chevron size
   // the rows' marks and the headers' chevrons are centered.
   assert.equal(style(sort, "mr"), -6);
 });
+
+// Presses the sort button with the pointer having crossed the Agents part, as GPUI reports
+// both boxes in window px, and returns the popup Herdr was asked to open.
+function openSortMenu({ part, button, zoom = 1 }) {
+  reset({ props: { part: "agents" }, settings: { zoom }, agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }], spaces: space(["tab-t1"]) });
+  return loadMod("tc-side/main.js").then(({ default: SheetSide }) => {
+    const side = new SheetSide();
+    const cx = { timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+    side.init({ part: "agents" }, cx);
+    const tree = side.render(cx);
+    if (part) find(tree, "sheet-agents-part").handlers.on_mouse_move({ bounds: part });
+    const sort = find(tree, "sheet-agent-sort");
+    sort.handlers.on_mouse_down({ bounds: button }, cx);
+    sort.handlers.on_click({}, cx);
+    return host.ran.findLast(([command]) => command === "openOverlay")[1];
+  });
+}
+
+test("the sort menu opens 4px under its button with their right edges lined up, inside the sidebar", async () => {
+  // The 268px sidebar as the test window measured it: the button's box is x 232 to 258.
+  const menu = await openSortMenu({ part: { x: 0, y: 726, width: 268, height: 680 }, button: { x: 232, y: 735, width: 26, height: 26 } });
+
+  assert.equal(menu.mod, "tc-side");
+  assert.deepEqual(menu.props, { menu: "sort" });
+  assert.deepEqual(menu.at, { x: 58, y: 765 }, "a 200px menu ending at 258, the button's right edge");
+});
+
+test("in a sidebar too narrow for it, the sort menu opens beside the sidebar, level with the button", async () => {
+  const menu = await openSortMenu({ part: { x: 0, y: 726, width: 160, height: 680 }, button: { x: 124, y: 735, width: 26, height: 26 } });
+
+  assert.deepEqual(menu.at, { x: 164, y: 735 }, "4px past the sidebar's edge, not over its rows");
+});
+
+test("zoomed in, the sort menu still ends at the button's right edge, since Herdr scales its width", async () => {
+  // At 125% the 268px sidebar is 335 window px and the button 32.5px, ending at 322.5.
+  const menu = await openSortMenu({ zoom: 1.25, part: { x: 0, y: 900, width: 335, height: 800 }, button: { x: 290, y: 910, width: 32.5, height: 32.5 } });
+
+  assert.deepEqual(menu.at, { x: 72.5, y: 947.5 }, "250 window px wide, 5px under the button");
+});
+
+test("a sort menu opened before Herdr reports the button's box opens where Herdr puts it, at the pointer", async () => {
+  const menu = await openSortMenu({ part: undefined, button: undefined });
+
+  assert.equal("at" in menu, false);
+});
