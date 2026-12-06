@@ -12,12 +12,14 @@
 // keep their width (one block holding both would never shrink below a long branch
 // and would squeeze the name out, and the floor would push the badge out of a
 // narrow row); a narrow row dropping the line counts at 230px and then ahead/behind
-// at 195px, never the badge; hover tooltips in plain words for ahead/behind, the
+// at 195px, never the badge, and past those widths ahead/behind and then the counts
+// giving way when the name would get under a 40px floor, which the name also holds; hover
+// tooltips in plain words for ahead/behind, the
 // badge and the line counts; git's and the badge's last answers kept in storage, so a
 // new copy of the list draws its rows as they were instead of flat and bare for a
 // moment; the tail (repo and branch, and the marks) is 11px, not Herdr's 11.5, so it
 // sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js);
-// the repo and branch cut in the middle, so branches with a long shared prefix keep their ends;
+// the repo and branch cut at the start, so branches with a long shared prefix like tommyxchow/ keep their ends;
 // a space's menu opens 4px under its row from the pointer's x and stays inside the Spaces
 // part, flipping above the row near its bottom and opening beside the rail, not at the
 // pointer, where it lay across the terminals.
@@ -27,7 +29,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height in Herdr's sheet-side, so a flipped menu ends 4px above its row:
@@ -42,6 +44,10 @@ const BADGE_THROTTLE_MS = 10000;
 // name keeps room; the badge always stays.
 const LINES_MIN_PX = 230;
 const AHEAD_BEHIND_MIN_PX = 195;
+// The least a name gets beside its marks (or its own width, if less): below it a name reads as nothing.
+const NAME_FLOOR_PX = 40;
+// The UI font's average advance, about 0.55em: close enough to decide what fits.
+const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 const commits = (n) => (n === 1 ? "1 commit" : `${n} commits`);
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -599,7 +605,8 @@ export class SpaceList {
   // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
-  gitTail(id, g, tree, name, t, b) {
+  // `lead`: what sits before the name, its icon and the gap after it; `shown`: the name as drawn.
+  gitTail(id, g, tree, name, t, b, lead, shown) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -610,16 +617,36 @@ export class SpaceList {
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
-    const aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
-    const lines = this.width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
+    const place = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
+    // line counts, whenever the name would get less than its floor. The badge never goes.
+    // 32: the list's and the row's 8px on each side; 14: the name's 9px gap and the repo
+    // and branch's 5px before the marks (9 alone with no repo or branch).
+    const room = this.width - 32 - lead - (place ? 14 : 9) - Math.min(NAME_FLOOR_PX, textPx(shown, 13));
+    const parts = {
+      aheadBehind: [g.ahead > 0 && figuresPx(`↑${g.ahead}`, 11), g.behind > 0 && figuresPx(`↓${g.behind}`, 11)].filter(Boolean),
+      badge: b?.pr ? [textPx(b.pr, 11)] : [],
+      lines: b?.added || b?.removed ? [[b.added && figuresPx(b.added, 11), b.removed && figuresPx(b.removed, 11)].filter(Boolean).reduce((sum, px) => sum + px + 5, -5)] : [],
+    };
+    const marksPx = (kept) => { const all = kept.flatMap((part) => parts[part]); return all.reduce((sum, px) => sum + px, 0) + 5 * Math.max(0, all.length - 1); };
+    let aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
+    let lines = this.width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
+    const kept = () => ["badge", aheadBehind && "aheadBehind", lines && "lines"].filter(Boolean);
+    if (marksPx(kept()) > room) aheadBehind = false;
+    if (marksPx(kept()) > room) lines = false;
+    // What the name (up to its 150px cap) and the marks leave the repo and branch: under 40px
+    // (or their own width) they would read as a stub like "…ma", so they drop, as a squeezed
+    // folder does in the panels.
+    const nameNeeds = Math.min(150, textPx(shown, 13)) - Math.min(NAME_FLOOR_PX, textPx(shown, 13));
+    const placeRoom = room - nameNeeds - marksPx(kept());
+    const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, 11)) ? place : "";
     const changed = [b?.added && `${b.added.slice(1)} added`, b?.removed && `${b.removed.slice(1)} removed`].filter(Boolean).join(", ");
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-4): the row's
     // 9px gap, less 4, leaves the marks' own 5px after the branch.
-    // Cut in the middle, so a branch that shares a long prefix with its siblings keeps its end.
-    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_middle().text_right().text_size(11).text_color(t.dim)
+    // Cut at the start: branches share a long prefix like tommyxchow/ and differ at the end.
+    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_size(11).text_color(t.dim)
       .tooltip(where).when(hasMarks, (el) => el.mr(-4)).child(where);
     const marks = h_flex()
       .flex_none()
@@ -643,7 +670,11 @@ export class SpaceList {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
-    const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b) : [];
+    const shown = emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
+    // The icon before the name and the row's 9px gap after it: a worktree's indent and branch
+    // glyph, the letter mark, or the 15px dot or emoji.
+    const lead = (tree ? 22 + 13 : letters ? 18 : 15) + 9;
+    const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown) : [];
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -693,8 +724,10 @@ export class SpaceList {
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          // Capped only beside a tail, so the tail keeps room; alone, the name takes the row.
-          .child(div().id(`name-${w.id}`).min_w(0).when(tail.length > 0, (el) => el.max_w(150)).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          // Capped only beside a tail, so the tail keeps room; alone, the name takes the row. Beside
+          // one it also keeps a floor, which gitTail leaves room for by dropping marks.
+          .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, 13)) : 0)
+            .when(tail.length > 0, (el) => el.max_w(150)).truncate().text_color(on ? t.foreground : t.muted).child(shown))
           .children(tail),
       );
   }

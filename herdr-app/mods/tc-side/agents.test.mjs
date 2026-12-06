@@ -63,7 +63,7 @@ test("a paneless worker's row shows its PR badge, branch and uncommitted lines f
   assert.equal(find(worker, "badge-t2").tip, "Pull request #12: approved, CI passed");
   assert.match(text(find(worker, "second-t2")), /search-endpoint/);
   const branch = findAll(find(worker, "second-t2"), (n) => text(n) === "search-endpoint" && style(n, "truncate"))[0];
-  assert.equal(style(branch, "text_ellipsis_middle"), true, "branches sharing a long prefix keep their ends");
+  assert.equal(style(branch, "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
   assert.equal(text(find(worker, "lines-t2")), "+12−2");
   assert.equal(find(worker, "lines-t2").tip, "Not committed yet: 12 added, 2 removed lines");
 });
@@ -261,21 +261,40 @@ test("a sub-agent with a pane keeps its own row instead of repeating under its p
   assert.deepEqual(ids, ["agent-section-status-blocked", "agent-t1", "helper-t1-t3", "helper-t1-t2", "agent-section-status-working", "agent-t4"]);
 });
 
-test("a status section counts the helper rows it shows, and a folded parent's helpers drop out of the count", async () => {
-  const state = {
-    agents: [agent("t1", "working")],
-    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working" }],
+test("a status section counts only the agents in its state, so helpers in another state don't add to it", async () => {
+  // The report's case: an agent that needs you with three helpers (working, idle, needs you)
+  // reads "Needs you 2", one for each Needs you mark.
+  reset({
+    agents: [agent("t1", "blocked")],
+    terminals: [
+      { address: "t1", state: "live" },
+      { address: "t2", state: "live", parent: "t1", status: "working", name: "busy" },
+      { address: "t3", state: "live", parent: "t1", status: "idle", name: "quiet" },
+      { address: "t4", state: "live", parent: "t1", status: "blocked", name: "stuck" },
+    ],
     spaces: space(["tab-t1"]),
-  };
-  reset(state);
+  });
   const { AgentList } = await loadMod("tc-side/agents.js");
-  const open = new AgentList(context().cx, false).rows(theme(), false);
-  reset({ ...state, localStorage: { "helpers.folded": JSON.stringify({ t1: true }) } });
-  const folded = new AgentList(context().cx, false).rows(theme(), false);
 
-  assert.equal(text(open[0]), "Working2");
-  assert.equal(text(folded[0]), "Working1");
-  assert.equal(folded.length, 2);
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.equal(text(rows[0]), "Needs you2");
+  assert.equal(rows.length, 5);
+});
+
+test("a folded parent's helpers still count in their state's section, so an idle parent of working helpers doesn't read Working 0", async () => {
+  reset({
+    agents: [agent("t1", "idle")],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working" }, { address: "t3", state: "live", parent: "t1", status: "working" }],
+    spaces: space(["tab-t1"]),
+    localStorage: { "helpers.folded": JSON.stringify({ t1: true }) },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.equal(text(rows[0]), "Working2");
+  assert.equal(rows.length, 2);
 });
 
 test("helpers start folded under the layout's Helpers option, except one that needs you", async () => {
@@ -312,23 +331,8 @@ test("a new copy of the list draws a worker's badge from what the badge script s
   assert.deepEqual(asked, [WORKER]);
 });
 
-test("the Agents heading counts helpers too, so it agrees with the section under it", async () => {
-  // hq with one helper: the section reads "Working 2", so the heading must too.
-  reset({
-    props: { part: "agents" },
-    agents: [agent("t1", "working")],
-    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working", name: "herdr-redesign" }],
-    spaces: space(["tab-t1"]),
-  });
-  const { default: SheetSide } = await loadMod("tc-side/main.js");
-  const side = new SheetSide();
-
-  const title = side.agentsTitle(theme());
-
-  assert.equal(text(title), "Agents2");
-});
-
-test("with a parent's helpers folded, the Agents heading leaves them out as the section does", async () => {
+test("the Agents heading counts helpers too, folded or not, so it never reads fewer than a section under it", async () => {
+  // hq with one folded helper: the section reads "Working 2", so the heading must too.
   reset({
     props: { part: "agents" },
     agents: [agent("t1", "working")],
@@ -341,7 +345,49 @@ test("with a parent's helpers folded, the Agents heading leaves them out as the 
 
   const title = side.agentsTitle(theme());
 
-  assert.equal(text(title), "Agents1");
+  assert.equal(text(title), "Agents2");
+});
+
+test("grouped by space, the heading counts the same agents as by priority, and every Needs you mark in its needs-you count", async () => {
+  const state = (sort) => ({
+    props: { part: "agents" },
+    agents: [agent("t1", "blocked"), agent("t5", "idle")],
+    terminals: [
+      { address: "t1", state: "live" },
+      { address: "t2", state: "live", parent: "t1", status: "working" },
+      { address: "t3", state: "live", parent: "t1", status: "idle" },
+      { address: "t4", state: "live", parent: "t1", status: "blocked" },
+      { address: "t5", state: "live" },
+    ],
+    spaces: space(["tab-t1", "tab-t5"]),
+    shared: { "agents.sort": sort },
+  });
+  reset(state("priority"));
+  const { default: SheetSide } = await loadMod("tc-side/main.js");
+  const byPriority = text(new SheetSide().agentsTitle(theme()));
+  reset(state("grouped"));
+  const grouped = text(new SheetSide().agentsTitle(theme()));
+
+  assert.equal(byPriority, "Agents5");
+  assert.equal(grouped, "Agents52 need you");
+});
+
+test("grouped by space, a folded space counts its helpers as the heading does", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "idle" }],
+    spaces: space(["tab-t1"]),
+    shared: { "agents.sort": "grouped" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const { cx } = context();
+  const list = new AgentList(cx, false);
+
+  list.rows(theme(), false)[0].handlers.on_click(null, cx);
+  const rows = list.rows(theme(), false);
+
+  assert.equal(rows.length, 1);
+  assert.match(text(rows[0]), /^api2/);
 });
 
 test("in the priority view Working folds by default into its header and one line naming its agents", async () => {
@@ -358,6 +404,24 @@ test("in the priority view Working folds by default into its header and one line
   assert.match(text(rows[3]), /^(nav-flicker, search|search, nav-flicker)$/);
   // The names start where a row's name does: its padding, icon, and gap.
   assert.equal(style(rows[3], "pl"), 30);
+});
+
+test("the folded Working line's tooltip names every working agent, helpers included", async () => {
+  host.reset({
+    agents: [agent("t1", "working")],
+    terminals: [
+      { address: "t1", state: "live", name: "hq" },
+      { address: "t2", state: "live", parent: "t1", status: "working", name: "leftover-bugs" },
+      { address: "t3", state: "live", parent: "t1", status: "working", name: "review-7188" },
+    ],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const line = new AgentList(context().cx, false).rows(theme(), false)[1];
+
+  assert.equal(text(line), "hq");
+  assert.equal(line.tip, "Show the working agents: hq, leftover-bugs, review-7188");
 });
 
 test("a click on the folded Working line opens it, and the choice is kept for the next copy of the list", async () => {
@@ -406,6 +470,21 @@ test("an OpenCode row's title drops OpenCode's OC prefix, which its icon already
   assert.match(text(rows.find((r) => r.elementId === "agent-t2")), /^OC \| Not OpenCode/);
 });
 
+test("an OpenCode title that is only its prefix, or a path after it, doesn't name the row", async () => {
+  const opencode = { name: "OpenCode", key: "opencode", agent: true };
+  const titleOf = async (title) => {
+    reset({ agents: [agent("t1", "working", { program: opencode, title })], terminals: [{ address: "t1", state: "live" }], spaces: space(["tab-t1"]) });
+    const { AgentList } = await loadMod("tc-side/agents.js");
+    return text(new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "agent-t1"));
+  };
+
+  const bare = await titleOf("OC | ");
+  const path = await titleOf("OC | ~/Developer/dotfiles");
+
+  assert.match(bare, /^OpenCode/);
+  assert.match(path, /^OpenCode/);
+});
+
 test("the Agents heading's sort button draws its glyph at the rows' chevron size, on their column", async () => {
   reset({ props: { part: "agents" }, agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }], spaces: space(["tab-t1"]) });
   const { default: SheetSide } = await loadMod("tc-side/main.js");
@@ -421,6 +500,24 @@ test("the Agents heading's sort button draws its glyph at the rows' chevron size
   // The heading's content ends 16px in; 6px more puts the 26px box's middle 23px in, where
   // the rows' marks and the headers' chevrons are centered.
   assert.equal(style(sort, "mr"), -6);
+});
+
+test("with no agents, the sort button dims, since there is nothing to sort", async () => {
+  const render = async (list) => {
+    reset({ props: { part: "agents" }, agents: list, terminals: list.map((a) => ({ address: a.address, state: "live" })), spaces: space(list.map((a) => a.tab)) });
+    const { default: SheetSide } = await loadMod("tc-side/main.js");
+    const side = new SheetSide();
+    const cx = { timer: { every() {} }, spawn() {}, notify() {} };
+    side.init({ part: "agents" }, cx);
+    return find(side.render(cx), "sheet-agent-sort");
+  };
+
+  const none = await render([]);
+  const one = await render([agent("t1", "working")]);
+
+  assert.equal(style(none, "opacity"), 0.4);
+  assert.equal(style(one, "opacity"), undefined);
+  assert.ok(none.handlers.on_click, "a dimmed button still opens the menu");
 });
 
 // Presses the sort button with the pointer having crossed the Agents part, as GPUI reports

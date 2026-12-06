@@ -4,9 +4,10 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// second line and its workers' git; the Agents heading counts the rows the status
-// sections under it count, shown helpers included, so the two numbers agree (Herdr's
-// counts top-level agents only, while our sections count helper rows); both lists end
+// second line and its workers' git; the Agents heading counts every agent, helpers
+// included, folded or not, the same in both views, and grouped by space its "need you"
+// counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
+// sort button dims with no agents to sort; both lists end
 // 6px above the divider below them, so a short list's last row doesn't sit on it; the
 // headings are 11px, not Herdr's 11.5, like the lists' small text, and their counts draw
 // tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a 13px
@@ -23,7 +24,7 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, keys, layout, openOverlay, props, run, settings, spaces, terminals, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace, shownAgentCount } from "./agents.js";
+import { AgentList, agentCount, groupedBySpace, needsYouCount } from "./agents.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { popupSpot } from "./popup-spot.js";
 import { SpaceList } from "./spaces.js";
@@ -95,11 +96,12 @@ export default class SheetSide extends View {
   }
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
-  // "Needs you" group says how many need you, so the heading does.
+  // "Needs you" group says how many need you, so the heading does, one per Needs you mark.
   agentsTitle(t) {
     const list = agents();
-    const total = shownAgentCount(list, terminals());
-    const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
+    const all = terminals();
+    const total = agentCount(list, all);
+    const needs = groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child("Agents")
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, 11))))
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, 11))));
@@ -194,7 +196,9 @@ export default class SheetSide extends View {
     const grouped = groupedBySpace();
     const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, () => this.openSortMenu())
-      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.sortButton = e.bounds; });
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.sortButton = e.bounds; })
+      // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
+      .when(agents().length === 0, el => el.opacity(0.4));
     return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(13)
       // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
       .on_mouse_move(e => { this.agentsArea = e.bounds; })

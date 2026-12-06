@@ -42,10 +42,11 @@ async function spaceRow({ width = 268, badge } = {}) {
 }
 
 test("a space row shows its branch, ahead and behind, PR badge and uncommitted lines, each explained on hover", async () => {
-  const row = await spaceRow();
+  // Wide enough for all of them; narrower, the branch and then the marks give way (tests below).
+  const row = await spaceRow({ width: 400 });
 
   assert.equal(text(find(row, "where-s1")), "search-endpoint");
-  assert.equal(style(find(row, "where-s1"), "text_ellipsis_middle"), true, "branches sharing a long prefix keep their ends");
+  assert.equal(style(find(row, "where-s1"), "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
   assert.equal(find(row, "ahead-s1").tip, "2 commits ahead of upstream: push to share");
   assert.equal(find(row, "behind-s1").tip, "1 commit behind upstream: pull to catch up");
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");
@@ -64,14 +65,60 @@ test("the row keeps Herdr's 30px height whether or not the badge has answered", 
 });
 
 test("a narrow sidebar drops the line counts, then ahead and behind, but never the badge", async () => {
-  const at200 = await spaceRow({ width: 200 });
-  const at190 = await spaceRow({ width: 190 });
+  // A short badge, so the name keeps its floor and only the widths decide.
+  const badge = { pr: "#12 ✓", added: "+12", removed: "−2" };
+  const at200 = await spaceRow({ width: 200, badge });
+  const at190 = await spaceRow({ width: 190, badge });
 
   assert.equal(find(at200, "lines-s1"), null);
   assert.ok(find(at200, "ahead-s1"));
   assert.ok(find(at200, "badge-s1"));
   assert.equal(find(at190, "ahead-s1"), null);
   assert.ok(find(at190, "badge-s1"));
+});
+
+test("with ahead, behind, an approved PR and 4-digit line counts, the row drops ahead and behind so its name keeps a floor", async () => {
+  // The report's row at 268px: everything kept left the name about 8px, so it showed nothing.
+  const worst = { pr: "#12 approved ✓", added: "+1234", removed: "−567" };
+  const narrow = await spaceRow({ width: 268, badge: worst });
+  const wide = await spaceRow({ width: 340, badge: worst });
+
+  assert.equal(find(narrow, "ahead-s1"), null);
+  assert.equal(find(narrow, "behind-s1"), null);
+  assert.ok(find(narrow, "badge-s1"), "the badge says more, so it stays");
+  assert.equal(text(find(narrow, "lines-s1")), "+1234−567");
+  assert.ok(style(find(narrow, "name-s1"), "min_w") > 0, "the name never squeezes to nothing");
+  assert.ok(find(wide, "ahead-s1"), "with room for the name, ahead and behind stay");
+});
+
+test("a branch squeezed under 40px beside the marks drops, rather than showing a stub like \"…ma\"", async () => {
+  const worst = { pr: "#12 approved ✓", added: "+1234", removed: "−567" };
+  const narrow = await spaceRow({ width: 268, badge: worst });
+  const wide = await spaceRow({ width: 400, badge: worst });
+
+  assert.equal(find(narrow, "where-s1"), null);
+  assert.ok(find(narrow, "badge-s1"));
+  assert.equal(text(find(wide, "where-s1")), "search-endpoint");
+});
+
+test("a long name's floor is 40px, and when even the counts leave less, they go too, but never the badge", async () => {
+  const worst = { pr: "#1234 changes requested ✗", added: "+12345", removed: "−6789" };
+  host.reset({
+    spaces: [{ id: "s1", name: "a-forty-character-space-name-for-testing", folder: FOLDER, active: true, tabs: [] }],
+    exec: checkout({ badge: worst }),
+  });
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  const { cx, settle } = context();
+  const list = new SpaceList(cx, false);
+  list.refreshGit([JSON.stringify([null, FOLDER])], cx);
+  await settle();
+  list.width = 268;
+
+  const row = list.rows(theme(), false, host.state.spaces).find((r) => r.elementId === "space-s1");
+
+  assert.equal(style(find(row, "name-s1"), "min_w"), 40);
+  assert.equal(find(row, "lines-s1"), null);
+  assert.ok(find(row, "badge-s1"));
 });
 
 test("a failed default-branch CI badge reads red and says so in words", async () => {

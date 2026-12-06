@@ -30,19 +30,21 @@
 //   view leads with the space); two rows in one space that would read the same get
 //   their tab number.
 // - A sub-agent with a row of its own isn't repeated under its parent; the rest are
-//   sorted needs you, working, idle, and a status section counts the sub-agent rows
-//   it shows.
+//   sorted needs you, working, idle. A status section counts the agents in its state,
+//   helpers included whether or not they're folded (Herdr counts top-level agents), so
+//   "Needs you 2" means two Needs you marks; Pinned and a space count all of theirs.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71).
 // - In the priority view, Working folds like Idle, by default, into its header (the
 //   working mark and a chevron) plus one line naming its agents, lined up with the
 //   row names, so busy agents cost two lines instead of a row each. Its choice is
-//   kept in storage as working.open.
+//   kept in storage as working.open, and the line's tooltip names everyone in it,
+//   helpers included.
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - Tooltips in plain words for the context, the age, the badge, the line counts,
 //   and a status sentence likely cut short.
 // - Workers' git answers are kept in storage, so a new copy of the list draws the
 //   badge on its first frame and looks again at once.
-// - A worker's branch cuts in the middle, keeping the end that differs.
+// - A worker's branch cuts at the start, keeping the end that differs.
 // The scroll-edge fades are in main.js.
 
 import { div, image, svg } from "gpui-kit";
@@ -201,6 +203,8 @@ function remembered() {
 }
 const recent = answers => Object.fromEntries(Object.entries(answers).slice(-100));
 
+const helperName = k => k.name || k.template || k.program?.name || k.address;
+
 function appIcon(program, size, t) {
   if (!program?.icon) return null;
   return program.tint
@@ -234,14 +238,20 @@ function helpersFolded(address, kids, choices) {
   return { forced, folded: (choices[address] ?? layoutOptions().helpers === "folded") && !forced };
 }
 
-// The Agents heading's count: the rows the status sections count, so the two agree. By
-// priority that is each agent plus its helpers unless they're folded; grouped by space,
-// where the sections count agents only, it is the agents alone.
-export function shownAgentCount(list, all) {
-  if (groupedBySpace()) return list.length;
-  const choices = helperChoices();
+// The Agents heading's count: every agent, helpers included whether or not they're folded,
+// the same in both views. A folded parent's fold chip still counts its helpers, and a status
+// section counts them, so the heading never reads fewer than a section under it.
+export function agentCount(list, all) {
   let count = list.length;
-  for (const [address, kids] of helperTrees(list, all)) if (!helpersFolded(address, kids, choices).folded) count += kids.length;
+  for (const kids of helperTrees(list, all).values()) count += kids.length;
+  return count;
+}
+
+// How many agents need you, helpers included: one for each Needs you mark. A helper that
+// needs you is never folded away, so each of these shows its mark.
+export function needsYouCount(list, all) {
+  let count = list.filter(a => a.status === "blocked").length;
+  for (const kids of helperTrees(list, all).values()) count += kids.filter(k => k.status === "blocked").length;
   return count;
 }
 
@@ -423,8 +433,8 @@ export class AgentList {
     const counts = [g.added && div().flex_none().text_color(t.ansi2).child(figures(g.added, 11)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, 11))].filter(Boolean);
     const changed = [g.added && `${g.added.slice(1)} added`, g.removed && `${g.removed.slice(1)} removed`].filter(Boolean).join(", ");
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
-    // A branch cuts in the middle: they often share a long prefix and differ at the end.
-    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_middle().child(g.branch),
+    // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
+    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch),
       counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).tooltip(`Not committed yet: ${changed} lines`).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const doing = status === "working" || status === "blocked" ? activity(k) : null;
@@ -525,7 +535,7 @@ export class AgentList {
       .child(v_flex().flex_1().min_w(0).gap(0).justify_center()
         .child(h_flex().h(20).items_center()
           .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-          .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
+          .child(div().flex_1().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(helperName(k)))
           .child(mark(t, status, byPriority)))
         .child(this.second(t, k, status, { indent: pic ? 22 : 0, room, focused: on })));
   }
@@ -599,10 +609,10 @@ export class AgentList {
         cx.notify();
       };
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
-      // A status section counts the helper rows it shows too; a folded parent's are hidden.
-      const count = byPriority
-        ? members.reduce((n, { agent: a }) => n + 1 + (foldedOf(a).folded ? 0 : helpers.get(a.address).length), 0)
-        : members.length;
+      // A status section counts the agents in its state, helpers included, folded or not, so
+      // "Needs you 2" means two Needs you marks; Pinned and a space count every agent in them.
+      const inState = a => (a.status === state ? 1 : 0) + helpers.get(a.address).filter(k => k.status === state).length;
+      const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).length), 0);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(figures(count, 11))))
@@ -613,10 +623,13 @@ export class AgentList {
         .when(!open || idle || working, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
       if (working && !open) {
         // 30: a row's padding (8), icon (15) and gap (7), so the names start where theirs do.
-        const names = members.map(({ agent: a }) => titles.get(a.address).detail || a.program?.name || a.tab_name).join(", ");
+        const nameOf = a => titles.get(a.address).detail || a.program?.name || a.tab_name;
+        const names = members.map(({ agent: a }) => nameOf(a)).join(", ");
+        // The line is cut short and leaves helpers out, so its tooltip names everyone in the section.
+        const everyone = members.flatMap(({ agent: a }) => [nameOf(a), ...helpers.get(a.address).map(({ terminal: k }) => helperName(k))]);
         return [header, h_flex().id("agent-section-working-names").h(20).pl(30).pr(8).flex_none().items_center()
           .text_size(11).text_color(t.muted).rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
-          .tooltip("Show the working agents").on_click(toggle)
+          .tooltip(`Show the working agents: ${everyone.join(", ")}`).on_click(toggle)
           .child(div().min_w(0).truncate().child(names))];
       }
       return [header, ...(open ? members.flatMap(({ agent: a }) => {
