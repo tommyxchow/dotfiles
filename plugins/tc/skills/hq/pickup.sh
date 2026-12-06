@@ -79,18 +79,29 @@ root=$(printf '%s' "$me" | jq -r '.foreground.pid // empty')
 waits=$( [ -n "$root" ] && bash "$here/hq-waits.sh" "$root" 2>/dev/null)
 echo "${waits:-unknown} hc wait --children under you"
 
-echo "== Your open PRs"
+echo "== Your open PRs in repos a worker line names"
 # Without it a failed gh would hide behind tr and read as no open PRs.
 set -o pipefail
 prs=$(gh search prs --author=@me --state=open --json url,title --limit 20 \
   --jq '.[] | "\(.url) \(.title)"' 2>/dev/null | tr -d '\r') || prs="lookup failed"
-if [ -z "$prs" ] || [ "$prs" = "lookup failed" ]; then
-  echo "${prs:-none}"
+if [ "$prs" = "lookup failed" ]; then
+  echo "$prs"
 else
-  printf '%s\n' "$prs" | while IFS= read -r line; do
+  # Whole links only, so .../pull/1 doesn't read as carried by .../pull/12.
+  board_prs=$([ -f "$board" ] && grep -oE 'https://[^[:space:])]+/pull/[0-9]+' "$board")
+  # Lowercased because Git Bash's grep 3.0 aborts on -i.
+  worker_lines=$([ -f "$board" ] && awk '/^## / { on = ($0 == "## Workers") } on' "$board" |
+    tr -d '\r' | tr '[:upper:]' '[:lower:]')
+  # A PR in a repo no worker line names isn't HQ's to raise, so it is left out.
+  shown=$(printf '%s\n' "$prs" | while IFS= read -r line; do
+    [ -n "$line" ] || continue
     url=${line%% *}
-    if [ -f "$board" ] && grep -qF "$url" "$board"; then echo "$line"; else echo "$line (no board line)"; fi
-  done
+    repo=$(printf '%s' "$url" | cut -d/ -f5 | tr '[:upper:]' '[:lower:]')
+    if printf '%s\n' "$board_prs" | grep -qxF "$url"; then echo "$line"
+    elif printf '%s\n' "$worker_lines" | grep -qF -e ": $repo," -e "/$repo,"; then echo "$line (no board line)"
+    fi
+  done)
+  echo "${shown:-none}"
 fi
 
 echo "== Machine"

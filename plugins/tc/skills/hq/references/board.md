@@ -19,6 +19,6 @@ The board holds state, not rules, so drop any section that repeats an instructio
 
 For a task with a plan, point its line at the plan's Decisions table rather than copying the decisions. Copy the plan's steps for after the merge onto the line, though, since you run those after the worker is gone.
 
-Whenever you rewrite the whole board, list my open PRs with `gh search prs --author=@me --state=open --json url,title`, and put each one no line carries under Needs you, so a rewrite can't drop one.
+Whenever you rewrite the whole board, list my open PRs with `gh search prs --author=@me --state=open --json url,title`, and put each one in a repo a worker line named before the rewrite that no line carries under Needs you, so a rewrite can't drop one a worker opened. An open PR of mine in any other repo isn't yours to raise unless I bring it up.
 
 Make each board edit in the same turn as the action it records, never in a turn of its own, since every turn re-reads your whole context.
