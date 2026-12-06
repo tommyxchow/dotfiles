@@ -1,7 +1,11 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -534,4 +538,28 @@ test("copying a tab-indented Go line gives its tab back, and find reads the file
   const [tab] = findMatches(rows, "\tfmt");
   assert.deepEqual([tab.from, tab.to], [0, 4]);
   assert.deepEqual([drawnOffset(rows[2], tab.from), drawnOffset(rows[2], tab.to)], [0, 7], "drawn, the hit covers the tab's four spaces and fmt");
+});
+
+test("a file git rm --cached took out of the index but left on disk is listed once, as a deletion still on disk", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "tc-changes-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], { cwd: repo, encoding: "utf8" }).stdout;
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(repo, "config.json"), "{}\n");
+  writeFileSync(join(repo, "app.js"), "let a = 1;\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "one");
+  git("rm", "-q", "--cached", "config.json");
+  writeFileSync(join(repo, "app.js"), "let a = 2;\n");
+  writeFileSync(join(repo, "notes.md"), "new\n");
+
+  const tracked = parseNameStatus(git("diff", "HEAD", "--name-status", "-z"));
+  const status = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all").split("\0").filter(Boolean);
+  const files = changedFiles(tracked, status);
+
+  assert.deepEqual(files.map(f => [f.path, f.status, Boolean(f.fresh), Boolean(f.onDisk)]), [
+    ["app.js", "M", false, false],
+    ["config.json", "D", false, true],
+    ["notes.md", "A", true, false],
+  ]);
 });

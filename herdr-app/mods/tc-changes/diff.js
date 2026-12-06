@@ -384,6 +384,25 @@ export function parseNameStatus(stdout) {
   return entries;
 }
 
+// The file list: the tracked diff's entries (parseNameStatus) and the untracked files from
+// `git status --porcelain=v1 -z --no-renames` (its entries, split on NUL), sorted by path. After
+// `git rm --cached`, a file is both a deletion and untracked: it's listed once, as the deletion a
+// commit would make, with `onDisk` since the file is still there.
+export function changedFiles(tracked, statusEntries) {
+  const conflicts = new Set(statusEntries.filter(entry => {
+    const xy = entry.slice(0, 2);
+    return xy.includes("U") || xy === "AA" || xy === "DD";
+  }).map(entry => entry.slice(3)));
+  const untracked = new Set(statusEntries.filter(entry => entry.startsWith("??")).map(entry => entry.slice(3)));
+  const files = tracked.map(({ letter, path, oldPath }) => {
+    const status = conflicts.has(path) ? "U" : "DARC".includes(letter) ? letter : "M";
+    return { path, oldPath, status, fresh: false, ...(status === "D" && untracked.has(path) ? { onDisk: true } : {}) };
+  });
+  const listed = new Set(files.map(f => f.path));
+  for (const path of untracked) if (!listed.has(path)) files.push({ path, status: "A", fresh: true });
+  return files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+}
+
 // `git diff --numstat -z`: "add\tdel\tpath\0", and for a rename "add\tdel\t\0old\0new\0",
 // keyed by the new path; "-" counts mean a binary file. Adds into `stats`, so
 // the staged and unstaged halves of a repo with no commit yet sum per file.

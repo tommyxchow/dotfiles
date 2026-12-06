@@ -152,7 +152,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -837,7 +837,7 @@ export default class Changes extends View {
   // screen that the working tree has (a removed line's number is the old file's).
   openInFiles() {
     const file = this.files.find(f => f.path === this.open);
-    if (!file || file.status === "D" || !this.root) return;
+    if (!file || (file.status === "D" && !file.onDisk) || !this.root) return;
     const [first] = this.visibleRows();
     const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
     const { cwd, on } = this.location();
@@ -1069,10 +1069,6 @@ export default class Changes extends View {
         if (status.code !== 0) throw new Error(status.stderr);
         if (request.urgent && request.after > started) context.catchUp = true;
         const entries = status.stdout.split("\0").filter(Boolean);
-        const conflicts = new Set(entries.filter(entry => {
-          const xy = entry.slice(0, 2);
-          return xy.includes("U") || xy === "AA" || xy === "DD";
-        }).map(entry => entry.slice(3)));
         const head = await git(["rev-parse", "--verify", "HEAD"]), hasHead = head.code === 0;
         const base = hasHead ? await compareBase(git, options.compare, head.stdout.trim(), context.branchBase ??= {}) : null;
         const flags = diffFlags(options);
@@ -1091,10 +1087,7 @@ export default class Changes extends View {
           if (result.code !== 0) throw new Error(result.stderr);
           parseNumstat(result.stdout, stats);
         }
-        const all = [
-          ...tracked.map(({ letter, path, oldPath }) => ({ path, oldPath, status: conflicts.has(path) ? "U" : "DARC".includes(letter) ? letter : "M", fresh: false })),
-          ...entries.filter(entry => entry.startsWith("??")).map(entry => ({ path: entry.slice(3), status: "A", fresh: true })),
-        ].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+        const all = changedFiles(tracked, entries);
         const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
         // Untracked files are hashed only when they carry a viewed mark to check.
         const stored = this.viewedStore(root, on), hashes = {};
@@ -1447,7 +1440,8 @@ export default class Changes extends View {
     // whole folder leaves, never under 260, and alone it takes the row.
     const nameMax = !this.width ? 260 : folder ? Math.max(260, room - prefixWidth) : null;
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
-      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
+      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked)
+        .when(Boolean(f.onDisk), (e) => e.id(`file-status-${f.path}`).tooltip("Removed from git, still on disk")).child(f.status))
       .child(h_flex().flex_1().min_w(0)
         .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         // Alone, the name can shrink to an ellipsis instead of running under the counts.
@@ -1509,7 +1503,7 @@ export default class Changes extends View {
   fileHeader(shown, t) {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
-    const name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
+    const gone = file.status === "D" && !file.onDisk, name = file.path.split("/").pop(), hasChanges = !this.hidden && this.changes?.length > 0;
     // "n/N" keeps the width of its longest value, so the arrow and path beside it don't shift as it ticks.
     const counter = `${thousands(shown.length)}/${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
     // The path's room: the row less its padding, the two arrows and four icon buttons, the count
@@ -1540,7 +1534,7 @@ export default class Changes extends View {
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().when(Boolean(file.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         .child(div().min_w(0).when(nameMax !== null, (e) => e.max_w(nameMax)).truncate().font_medium().child(name)))
-      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), file.status !== "D", t, () => this.openInFiles(), file.status === "D" ? "This file was deleted" : "Open in Files"))
+      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), !gone, t, () => this.openInFiles(), gone ? "This file was deleted" : "Open in Files"))
       .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
       .child(this.iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(this.iconButton("change-next", svg("mods/tc-changes/chevrons-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
