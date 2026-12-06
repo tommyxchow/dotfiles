@@ -30,6 +30,13 @@
 // - While a file is open the file list shrinks to five rows and scrolls to keep that file
 //   in view, so the diff gets the height; a click on the open file's row does nothing,
 //   where Herdr's closes the diff.
+// - Wide, past 900px (a Changes tab, or the side panel dragged to its widest): the Filter
+//   box and file list sit in a 280px column beside the diff, which gets the full height,
+//   and the list fills the column while still scrolling to the open file. The compare row
+//   spans both, so its diff switches sit over the diff. The Filter box sits in a 34px band
+//   level with the file header, so the line under both runs straight across and their text
+//   shares a baseline. A new tab starts from the last tab's width, so it draws no frame of
+//   the one-column stack first.
 // - Reloads: a reload whose git answer, base and options are unchanged skips recoloring
 //   the open file, and rereading it unless it is untracked.
 // - Comments: press and drag across diff lines to select them, Shift-click to
@@ -57,10 +64,11 @@
 //   Shift+Enter); matches are tinted, the current one stronger; Escape closes it.
 // - Renames: the file list and the diffs keep git's rename detection (no
 //   --no-renames), so a moved file shows as "old → new" with its real changes.
-// - Side by side: past 900px wide the diff shows the old lines on the left and
-//   the new on the right, paired like the changed-word marks, with a toggle
-//   that overrides the width until reload; a selection and its comment stay on
-//   one side, and a before-side comment is labelled in the old numbering.
+// - Side by side: once the diff itself is past 900px wide (1,180px for a panel with the
+//   file list beside it) it shows the old lines on the left and the new on the right, paired
+//   like the changed-word marks, with a toggle that overrides the width until reload; a
+//   selection and its comment stay on one side, and a before-side comment is labelled in
+//   the old numbering.
 // - Open in tab: a header button opens the same panel as a tab of its own, on
 //   the shown session and file (handed over through shared state, since a copy
 //   with props would get its own localStorage); in a tab holding only this
@@ -98,9 +106,10 @@
 //   own panels write them. Radius 7 on every row, control and box, the sheet's. Where it
 //   differs: the session and view chips are the tab bar's Files and Changes toggles at
 //   24px, not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15,
-//   so both fit the 32-34px bars; the header is padded 6px, not Herdr's 14, so its chips and
-//   buttons share the edges of the rows below; a pressed control takes the selected color, a press
-//   response that moves nothing; the strips under the header keep their separator lines.
+//   so both fit the 32-34px bars; the header, the file header and the find bar are padded
+//   6px, not Herdr's 14, so their chips, buttons and boxes share the edges of the rows below;
+//   a pressed control takes the selected color, a press response that moves nothing; the
+//   strips under the header keep their separator lines.
 //   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
 //   comment bar and a 7px gap; two number columns sit 10px apart.
 // - debug-delay=<ms> (a command, below) is a test tool: it holds each file list, diff and
@@ -208,8 +217,15 @@ const countLines = (text) => text ? text.split("\n").length - Number(text.endsWi
 
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
 const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
-// Past this panel width (written px) the diff shows before and after side by side.
-const SPLIT_AT = 900;
+// Past this panel width (written px) the filter box and file list move into a column this wide
+// beside the diff, and past the same width of the diff itself it shows before and after side by
+// side, so each side keeps at least half of that.
+const WIDE_AT = 900, COLUMN_WIDTH = 280;
+// A Changes tab's last width, which a new tab starts from, so it draws its layout from the
+// first frame instead of one frame of the one-column stack before its size is known.
+const TAB_WIDTH = "tc-changes.tabWidth";
+// Which layout a width picks: the stack, the column, or the column with side by side.
+const layoutAt = (width) => Number(width >= WIDE_AT) + Number(width - COLUMN_WIDTH >= WIDE_AT);
 // What "Open in tab" hands the new tab's copy: it reads this once when it starts.
 const HANDOFF = "tc-changes.handoff";
 // What "Open in Files" leaves for tc-files, which reads it once.
@@ -280,7 +296,8 @@ export default class Changes extends View {
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
-    this.width = 0; this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
+    this.width = props()?.bare === true ? 0 : shared(TAB_WIDTH) ?? 0;
+    this.frameWidth = 0; this.splitOverride = null; this.split = false; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
     const handoff = shared(HANDOFF);
     if (handoff && Date.now() - handoff.at < 10000) {
@@ -669,10 +686,17 @@ export default class Changes extends View {
     });
   }
 
+  // Whether the filter box and file list sit in a column beside the diff, which a Changes tab
+  // is wide enough for; the side panel keeps one stack.
+  columned() { return this.width >= WIDE_AT; }
+
+  // The diff's width: the panel's, less the file list's column beside it.
+  diffWidth() { return this.columned() ? this.width - COLUMN_WIDTH : this.width; }
+
   // Flips the view from what the width picked; once the width would pick the same, it follows the width again.
   toggleSplit() {
     const next = !this.split;
-    this.splitOverride = next === (this.width >= SPLIT_AT) ? null : next;
+    this.splitOverride = next === (this.diffWidth() >= WIDE_AT) ? null : next;
   }
 
   // The tab on screen when it holds only copies of this panel, so closing it ends no terminal.
@@ -1250,12 +1274,14 @@ export default class Changes extends View {
     return (f.oldPath ? `${f.oldPath} → ` : "") + (parts.length ? parts.join("/") + "/" : "");
   }
 
-  // The room a file row leaves its folder: the panel less the list's and row's padding, the
-  // status letter, the counts and the gaps between them, and the name (capped at 260).
+  // The room a file row leaves its folder: the list's width (the panel's, or its column's) less
+  // the list's and row's padding, the status letter, the counts and the gaps between them, and
+  // the name (capped at 260).
   folderRoom(f, name) {
     const counts = [f.add > 0 && `+${thousands(f.add)}`, f.del > 0 && `−${thousands(f.del)}`].filter(Boolean);
     const besides = 12 + 16 + 14 + 8 + counts.reduce((n, c) => n + 8 + textPx(c, 11.5), 0);
-    return this.width - besides - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55));
+    const listWidth = this.columned() ? COLUMN_WIDTH : this.width;
+    return listWidth - besides - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55));
   }
 
   fileRow(f, t) {
@@ -1329,11 +1355,12 @@ export default class Changes extends View {
     // and its 2px gaps, Viewed and the six gaps between the row's parts. The folder goes before the
     // name would cut, rather than squeezing down to a stray glyph beside it; the name itself shrinks
     // only once it's alone. A short folder like "src/" shows whenever it fits whole.
-    const besides = 16 + 6 * 24 + (counted ? textPx(counter, 11.5) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
+    const besides = 12 + 6 * 24 + (counted ? textPx(counter, 11.5) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
     const nameWidth = Math.min(NAME_MAX, Math.ceil(displayColumns(name) * 12.5 * 0.55));
     const prefix = this.pathPrefix(file);
-    const folder = !this.width || this.width - besides - nameWidth >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 12.5 * 0.55)) ? prefix : "";
-    return h_flex().h(34).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
+    // Beside the file list's column, the header spans only the diff's side.
+    const folder = !this.width || this.diffWidth() - besides - nameWidth >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 12.5 * 0.55)) ? prefix : "";
+    return h_flex().h(34).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(this.iconButton("file-prev", "‹", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(div().flex_none().min_w(textPx(counter, 11.5)).text_center().text_size(11.5).text_color(t.dim).child(`${thousands(at + 1)}/${thousands(shown.length)}`)))
@@ -1350,7 +1377,7 @@ export default class Changes extends View {
 
   findBar(t) {
     const count = this.matches.length, limited = count >= 10000;
-    return h_flex().h(36).flex_none().px(8).gap(6).items_center().border_b(1).border_color(t.border)
+    return h_flex().h(36).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border)
       .child(div().id("find-text").flex_1().min_w(0).h(28).px(10).flex().items_center().rounded(7).border_1().border_color(this.finding ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.findInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
       // The count's slot fits "No results" and a four-digit "n of N", so the box doesn't move as it ticks.
@@ -1434,7 +1461,7 @@ export default class Changes extends View {
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
-    const split = this.splitOverride ?? this.width >= SPLIT_AT;
+    const split = this.splitOverride ?? this.diffWidth() >= WIDE_AT;
     if (split !== this.split) {
       const [top] = this.visibleRows();
       this.split = split; this.sel = null; this.dragging = false;
@@ -1480,7 +1507,11 @@ export default class Changes extends View {
     const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
-        if (width !== this.width) { this.width = width; cx.notify(); }
+        if (width === this.width) return;
+        this.width = width;
+        // Shared state is saved to disk, so a window drag writes it only when the layout changes.
+        if (!bare && layoutAt(width) !== layoutAt(shared(TAB_WIDTH) ?? 0)) setShared(TAB_WIDTH, width);
+        cx.notify();
       })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
@@ -1509,15 +1540,19 @@ export default class Changes extends View {
           : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(13), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
     if (planning) return panel.child(this.planView(t));
-    return panel
-      .when(layout.options, (e) => e.child(this.optionsRow(t, empty)))
+    // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
+    // full height; in the side panel they stack above it and the list shrinks while a file is open.
+    const columned = this.columned();
+    const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right.
-      .when(layout.filter, (e) => e.child(div().flex_none().px(6).pt(6)
+      // In the column it sits in a 34px band level with the file header, so the line under both runs
+      // straight across; 2px above the box, not 3, puts its text on the file name's baseline beside it.
+      layout.filter && div().flex_none().px(6).when(!columned, (e) => e.pt(6)).when(columned, (e) => e.h(34).pt(2).border_b(1).border_color(t.border))
         .child(h_flex().id("file-filter").h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
           .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11.5).text_color(shown.length ? t.dim : t.ansi1)
-            .child(shown.length ? plural(shown.length, "match", "matches") : "No files match"))))))
-      .child(div().h(layout.listHeight).flex_none().relative().border_b(1).border_color(t.border)
+            .child(shown.length ? plural(shown.length, "match", "matches") : "No files match")))),
+      div().relative().when(columned, (e) => e.flex_1().min_h(0)).when(!columned, (e) => e.h(layout.listHeight).flex_none().border_b(1).border_color(t.border))
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
           .child(div().absolute().inset_0()
@@ -1528,13 +1563,16 @@ export default class Changes extends View {
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))))
-      .when(this.limited, el => el.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`)))
-      .when(Boolean(this.open), (e) => e.child(this.fileHeader(shown, t)))
-      .when(settling && layout.header && !this.open, (e) => e.child(div().h(34).flex_none().border_b(1).border_color(t.border)))
-      .when(Boolean(this.open) && Boolean(this.findOpen), (e) => e.child(this.findBar(t)))
-      .when(Boolean(this.hidden) && Boolean(this.open), (e) => e.child(this.hiddenNotice(t)))
-      .when(!(this.hidden && this.open), (e) => e.child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
+        .when(!shown.length, (e) => e.child(div().p(14).text_color(t.dim).child(this.error || (this.loading ? "Loading changes…" : this.filter.trim() ? "" : this.root ? this.emptyText(branchDiff) : "No folder")))),
+      // At the column's foot it gets the line the list's own bottom border draws in the stack.
+      this.limited && div().px(14).py(5).text_size(11.5).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
+    ].filter(Boolean);
+    const diffSide = [
+      this.open && this.fileHeader(shown, t),
+      settling && layout.header && !this.open && div().h(34).flex_none().border_b(1).border_color(t.border),
+      this.open && this.findOpen && this.findBar(t),
+      this.hidden && this.open && this.hiddenNotice(t),
+      !(this.hidden && this.open) && div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar()
           .child(div().id("changes-diff-frame").w_full().min_w(Math.max(300, (this.split ? 2 : 1) * (this.longest * charWidth(size) + this.codeInset(this.split ? 1 : this.numberColumns.length, size) + 20))).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
@@ -1546,18 +1584,18 @@ export default class Changes extends View {
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
                 : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11.5).text_color(t.dim).child("Select a file to view its changes")))))
-      .when(this.truncated, (e) => e.child(div().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`)))
-      .when(Boolean(this.note), (e) => e.child(div().px(14).py(6).text_size(11.5).text_color(t.ansi1).child(this.note)))
-      .when(selRows.length > 0 && !this.dragging, (e) => e.child(v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_size(11.5).text_color(t.dim).child("Select a file to view its changes"))),
+      this.truncated && div().px(14).py(5).text_size(11.5).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
+      this.note && div().px(14).py(6).text_size(11.5).text_color(t.ansi1).child(this.note),
+      selRows.length > 0 && !this.dragging && v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
         .child(h_flex().gap(4).items_center().text_size(11.5)
           .child(div().flex_1().min_w(0).truncate().text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
           .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
           .child(div().id("comment-cancel").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
         .child(h_flex().gap(8)
           .child(div().id("comment-text").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.comment).h_full().text_size(12.5).text_color(t.foreground)))
-          .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(7).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12.5).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")))))
-      .when(comments.length > 0 || Boolean(this.sent || this.sendError), (e) => e.child(v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
+          .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(7).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12.5).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add"))),
+      (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(comments.length > 0, (e) => e
           .child(h_flex().id("comments-toggle").h(32).px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
             .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
@@ -1578,6 +1616,13 @@ export default class Changes extends View {
             .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child("×"))))))
           .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError)))));
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11.5).text_color(t.ansi1).child(this.sendError))),
+    ].filter(Boolean);
+    const body = panel.when(layout.options, (e) => e.child(this.optionsRow(t, empty)));
+    if (!columned) return body.children(listSide).children(diffSide);
+    // h_flex centers its children, so each side takes the full height itself.
+    return body.child(h_flex().flex_1().min_h(0)
+      .child(v_flex().w(COLUMN_WIDTH).h_full().flex_none().border_r(1).border_color(t.border).children(listSide))
+      .child(v_flex().flex_1().min_w(0).h_full().children(diffSide)));
   }
 }

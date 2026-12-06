@@ -491,6 +491,93 @@ test("while a file is open the file list is five rows tall and scrolls to keep t
   assert.deepEqual(panel.fileScroll.scrolledTo, [9]);
 });
 
+// The left column a wide panel puts the file list in: the element 280px wide.
+const listColumn = (root) => findAll(root, (node) => style(node, "w") === 280)[0];
+
+test("past 900px the filter box and file list sit in a 280px column, and the diff takes the full height beside it", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 1000;
+  panel.pick("src/file-9.js", cx);
+
+  const root = panel.render(cx);
+  const column = listColumn(root);
+
+  assert.ok(column, "a 280px column is drawn");
+  assert.ok(find(column, "file-filter"), "the Filter box is in it");
+  assert.ok(fileList(column), "and the file list");
+  assert.equal(find(column, "file-viewed"), null, "the file header sits beside it, over the diff");
+  assert.equal(style(fileListBox(root), "h"), undefined, "the list fills the column instead of stopping at five rows");
+  assert.equal(style(fileListBox(root), "flex_1"), true);
+  assert.deepEqual(panel.fileScroll.scrolledTo, [9], "it still scrolls to keep the open file in view");
+});
+
+test("just under 900px the panel stays one stack, with the side panel's five rows while a file is open", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 899;
+  panel.pick("src/file-9.js", cx);
+
+  const root = panel.render(cx);
+
+  assert.equal(listColumn(root), undefined, "no column");
+  assert.equal(style(fileListBox(root), "h"), 5 * 28 + 12);
+});
+
+test("beside the column, side by side waits until the diff itself is 900px wide, so the new side stays in view", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 1000;
+  panel.render(cx);
+  assert.equal(panel.split, false, "a 720px diff stays one column");
+
+  panel.width = 1180;
+  panel.render(cx);
+  assert.equal(panel.split, true, "a 900px diff shows before and after");
+});
+
+test("beside the column the side-by-side toggle flips what the diff's own width picked, and flipping back follows the width again", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 1000;
+
+  panel.toggleSplit();
+  panel.render(cx);
+  assert.equal(panel.split, true, "turned on, though the 720px diff alone would stay one column");
+
+  panel.toggleSplit();
+  assert.equal(panel.splitOverride, null, "back to following the width");
+});
+
+test("a Changes tab saves its width only when it crosses into another layout, not on every resize", async () => {
+  const panel = await panelOnRepo(manyFiles, { props: {} });
+  const resize = (width) => find(panel.render(cx), "changes").handlers.on_size_change({ width }, cx);
+
+  resize(1000);
+  assert.equal(host.state.shared["tc-changes.tabWidth"], 1000, "the first width is saved");
+  resize(1050);
+  assert.equal(host.state.shared["tc-changes.tabWidth"], 1000, "a resize inside the same layout writes nothing");
+  resize(1200);
+  assert.equal(host.state.shared["tc-changes.tabWidth"], 1200, "past 1,180 side by side turns on, so it's saved");
+});
+
+test("in the column a long file name drops its folder, measured against the column rather than the tab", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 1400;
+
+  const row = panel.fileRow({ path: "src/components/an-extremely-long-component-file-name-that-keeps-going.tsx", status: "M", add: 1, del: 1 }, theme());
+
+  assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
+});
+
+test("a new Changes tab draws its column from the first frame when the last tab was wide", async () => {
+  const panel = await panelOnRepo(manyFiles, { props: {}, shared: { "tc-changes.tabWidth": 1100 } });
+
+  assert.ok(listColumn(panel.render(cx)), "no frame of the one-column stack before its width is known");
+});
+
+test("the side panel doesn't take a Changes tab's width as its own", async () => {
+  const panel = await panelOnRepo(manyFiles, { shared: { "tc-changes.tabWidth": 1100 } });
+
+  assert.equal(listColumn(panel.render(cx)), undefined);
+});
+
 test("clicking the open file's row again leaves its diff open", async () => {
   const panel = await panelOnRepo(manyFiles);
   panel.pick("src/file-3.js", cx);
