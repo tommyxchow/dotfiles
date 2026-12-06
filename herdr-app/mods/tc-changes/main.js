@@ -140,8 +140,9 @@
 // - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
 //   that are off.
 // - At the side panel's narrowest the readouts give way to the controls: the header's
-//   totals before the open-in-a-tab button, and the file header's word "Viewed" (its box
-//   stays) and n/N count before the name.
+//   totals before the open-in-a-tab button, and the file header's n/N count before the
+//   name. Below a 480px diff the file header's Viewed is its box alone, with the word as
+//   its tooltip, so the name gets the room.
 // - Scroll-edge fades: the file list's and the Plan view's clipped edges fade into the
 //   background, as tc-side's lists do (shared/fade.js, the same helper). The diff stays
 //   unfaded so code at its edges stays readable.
@@ -168,9 +169,12 @@ const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 const countPx = (text) => figuresPx(text, 11, 0.62);
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", 11);
-// The least room the file header keeps for a name, about "main.tsx": below it, Viewed's word
-// and then the n/N count give way at the side panel's narrowest. Low enough that the usual
-// 368px panel keeps both through "999/999".
+// Below this much diff the file header's Viewed is its box alone, with the word as its
+// tooltip: in the side panel's usual 368px the word took room a file name needs more.
+const VIEWED_WORD_AT = 480;
+// The least room the file header keeps for a name, about "main.tsx": below it the n/N count
+// gives way at the side panel's narrowest. Low enough that the usual 368px panel keeps the
+// count through "999/999".
 const NAME_FLOOR = 56;
 // The least room the file header gives a folder too long to fit whole before dropping it,
 // about six characters: any less shows a cut glyph that reads as part of the name.
@@ -1491,10 +1495,10 @@ export default class Changes extends View {
     // name would cut, rather than squeezing down to a stray glyph beside it; the name itself shrinks
     // only once it's alone. A short folder like "src/" shows whenever it fits whole.
     let besides = 12 + 6 * 24 + (counted ? figuresPx(counter, 11) + 4 : 2) + VIEWED_WIDTH + 6 * 6;
-    // Short of NAME_FLOOR, the readouts give way before the name does: Viewed keeps its box and
-    // loses its word, then the count goes.
+    // Short of NAME_FLOOR, the count gives way before the name does. Viewed has already lost its
+    // word below VIEWED_WORD_AT; short() there only guards a count too wide for a wide diff.
     const short = () => Boolean(this.width) && this.diffWidth() - besides < NAME_FLOOR;
-    const viewedLabel = !short();
+    const viewedLabel = (!this.width || this.diffWidth() >= VIEWED_WORD_AT) && !short();
     if (!viewedLabel) besides -= VIEWED_WIDTH - 24;
     const showCount = counted && !short();
     if (counted && !showCount) besides -= figuresPx(counter, 11) + 2;

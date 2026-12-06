@@ -230,13 +230,14 @@ test("with one file there is no place to show, only the two buttons", async () =
 });
 
 test("a short folder shows whole beside the name once it fits, even in less room than a long one needs", async () => {
-  const panel = await panelShowing("src/file-19.js", 410);
+  const panel = await panelShowing("src/file-19.js", 360);
 
   assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "src/file-19.js");
 });
 
 test("a short folder of wide glyphs is measured as wide, so it drops rather than showing a cut glyph", async () => {
-  const panel = await panelShowing("文档/file-19.js", 400);
+  // 355px leaves the room 400px did while Viewed spelled out its word.
+  const panel = await panelShowing("文档/file-19.js", 355);
 
   assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "file-19.js");
 });
@@ -264,14 +265,29 @@ test("at the side panel's narrowest Viewed keeps its box and the n/N count goes,
   assert.equal(text(find(header, "file-path")), "huge.txt");
 });
 
-test("at the side panel's usual width the file header keeps Viewed's word and the count, through 999 files", async () => {
+test("at the side panel's usual width Viewed keeps only its box, so the name gets the room, and the count stays through 999 files", async () => {
   const panel = await panelShowing("src/huge.txt", 368);
   panel.files = Array.from({ length: 999 }, (_, i) => ({ path: i === 2 ? "src/huge.txt" : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
 
   const header = panel.fileHeader(panel.files, theme());
+  const viewed = find(header, "file-viewed");
 
-  assert.equal(text(find(header, "file-viewed")), "Viewed");
+  assert.equal(text(viewed), "");
+  assert.equal(viewed.tip, "Mark as viewed", "hovering the box says what it does");
   assert.equal(text(kids(find(header, "file-steps"))[1]), "3/999");
+});
+
+test("from a 480px diff the file header spells out Viewed beside its box", async () => {
+  const panel = await panelShowing("src/huge.txt", 480);
+
+  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "Viewed");
+});
+
+test("a ticked box with no word says Viewed when hovered", async () => {
+  const panel = await panelShowing("src/huge.txt", 368);
+  panel.files[panel.files.findIndex((f) => f.path === "src/huge.txt")].viewed = true;
+
+  assert.equal(find(panel.fileHeader(panel.files, theme()), "file-viewed").tip, "Viewed");
 });
 
 const longName = "an-extremely-long-component-file-name-that-keeps-going-and-going.tsx";
