@@ -15,7 +15,7 @@ import {
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
   parseNameStatus, parseNumstat, rowAt, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
-  stepChange, nextUnviewed, viewedSig, applyViewed,
+  stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset,
 } from "./diff.js";
 
 // Random cases per rule. Rules that build a whole diff per case, or drive the panel, run a fraction.
@@ -632,7 +632,7 @@ test("pieces put back together are the line, cut exactly at the word mark and th
 
 // --- Find --------------------------------------------------------------------------------
 
-const QUERY_CHARS = ["a", "A", "x", "1", " ", ".", "*", "(", "[", "\\", "^", "$", "|", "?", "+", "{", "-", "/", "é", "É", "İ", "i", "行", "😀", "\ud83d"];
+const QUERY_CHARS = ["a", "A", "x", "1", " ", "\t", ".", "*", "(", "[", "\\", "^", "$", "|", "?", "+", "{", "-", "/", "é", "É", "İ", "i", "行", "😀", "\ud83d"];
 
 test("find returns real, non-overlapping hits in numbered rows, in reading order, up to its limit", (t) => {
   holds(t, CASES, (r) => ({ ...diffSource(r, 12), query: Array.from({ length: 1 + r.int(3) }, () => r.pick(QUERY_CHARS)).join(""), limit: r.chance(0.3) ? 1 + r.int(5) : 10000 }), (source) => {
@@ -641,7 +641,12 @@ test("find returns real, non-overlapping hits in numbered rows, in reading order
     assert.ok(matches.length <= source.limit, "limit");
     matches.forEach((m, k) => {
       assert.ok(rows[m.row].number !== undefined, "a numbered row");
-      assert.ok(0 <= m.from && m.from < m.to && m.to <= rows[m.row].text.length, "inside its text");
+      const row = rows[m.row];
+      assert.ok(0 <= m.from && m.from < m.to && m.to <= row.raw.length, "inside the file's text");
+      // Drawn, the hit covers the same characters, each tab as the spaces that pad it.
+      const hit = row.raw.slice(m.from, m.to);
+      const asDrawn = new RegExp(`^${hit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\t/g, " {1,4}")}$`, "u");
+      assert.match(row.text.slice(drawnOffset(row, m.from), drawnOffset(row, m.to)), asDrawn, "the drawn highlight covers the hit");
       const prev = matches[k - 1];
       if (prev) assert.ok(prev.row < m.row || (prev.row === m.row && prev.to <= m.from), "reading order, no overlap");
     });
@@ -652,7 +657,7 @@ test("find returns real, non-overlapping hits in numbered rows, in reading order
       const q = source.query.toLowerCase(), expected = [];
       rows.forEach((row, i) => {
         if (row.number === undefined) return;
-        const text = row.text.toLowerCase();
+        const text = row.raw.toLowerCase();
         for (let from = text.indexOf(q); from >= 0; from = text.indexOf(q, from + q.length)) expected.push({ row: i, from, to: from + q.length });
       });
       assert.deepEqual(all, expected);
@@ -660,7 +665,7 @@ test("find returns real, non-overlapping hits in numbered rows, in reading order
   });
 });
 
-test("find and copy see the file's own text", { todo: "rows hold drawn text: a tab is spaces and an empty line a space, so a copy or quote differs from the file and a find for one space hits every empty line" }, (t) => {
+test("find and copy see the file's own text", (t) => {
   holds(t, CASES / 4, (r) => diffSource(r, 12), (source) => {
     const diff = build(source), rows = drawn(diff);
     const changedLines = diff.lines.filter(line => line[0] === "+" || line[0] === "-" || line[0] === " ");

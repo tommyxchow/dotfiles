@@ -35,7 +35,8 @@ export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]
 });
 
 // Numbers each diff line once and pairs changed lines for their word marks,
-// so a frame only draws the rows on screen.
+// so a frame only draws the rows on screen. A numbered row's `text` is what it draws, its tabs
+// padded and an empty line a space; `raw` is the file's own text, which copy, quotes and find use.
 export function diffRows(lines) {
   let old = 0, next = 0;
   const rows = lines.map((line) => {
@@ -43,9 +44,10 @@ export function diffRows(lines) {
     if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
     // With diff.suppressBlankEmpty, git prints an empty context line as nothing at all.
     const kind = line === "" ? " " : line[0];
-    if (kind === "-") return { kind, number: old++, text: untab(line.slice(1)) || " " };
-    if (kind === "+") return { kind, number: next++, text: untab(line.slice(1)) || " " };
-    if (kind === " ") return { kind, number: next++, old: old++, text: untab(line.slice(1)) || " " };
+    const raw = line.slice(1);
+    if (kind === "-") return { kind, number: old++, text: untab(raw) || " ", raw };
+    if (kind === "+") return { kind, number: next++, text: untab(raw) || " ", raw };
+    if (kind === " ") return { kind, number: next++, old: old++, text: untab(raw) || " ", raw };
     return { kind: "", text: line };
   });
   pairChangedLines(rows);
@@ -103,7 +105,10 @@ export function withGaps(rows, fileLines, open = new Set()) {
     const gap = count ? { key, count, open: open.has(key), first: firstNew } : undefined;
     const firstOld = lastOld + 1;
     // Cut as a diff line is, prefix counted, so a long line reads the same opened from a gap.
-    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => ({ kind: " ", number: firstNew + k, old: firstOld + k, text: untab(capLine(` ${line}`).slice(1)) || " ", shown: true })) : [] };
+    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => {
+      const raw = capLine(` ${line}`).slice(1);
+      return { kind: " ", number: firstNew + k, old: firstOld + k, text: untab(raw) || " ", raw, shown: true };
+    }) : [] };
   };
   rows.forEach((row, i) => {
     const range = row.kind === "@" ? hunkRange(row.text) : null;
@@ -287,8 +292,9 @@ export function segments(tokens, change, marks = []) {
   return out;
 }
 
-// Every occurrence of `query` in the numbered rows, case ignored, as
-// { row, from, to } in reading order, stopping at `limit`. A case-insensitive
+// Every occurrence of `query` in the numbered rows' own text, case ignored, as
+// { row, from, to } in reading order, stopping at `limit`. The offsets are in that text, so a
+// tab is one character; drawnOffset says where one falls in the row as drawn. A case-insensitive
 // pattern keeps offsets in the original text, where lowercasing would not
 // ("İ" lowercases to two characters).
 export function findMatches(rows, query, limit = 10000) {
@@ -297,12 +303,18 @@ export function findMatches(rows, query, limit = 10000) {
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
   for (let row = 0; row < rows.length && matches.length < limit; row++) {
     if (rows[row].number === undefined) continue;
-    for (const hit of rows[row].text.matchAll(pattern)) {
+    for (const hit of (rows[row].raw ?? rows[row].text).matchAll(pattern)) {
       matches.push({ row, from: hit.index, to: hit.index + hit[0].length });
       if (matches.length >= limit) break;
     }
   }
   return matches;
+}
+
+// Where offset `at` of a row's own text falls in its drawn text: past each tab's padding.
+export function drawnOffset(row, at) {
+  const raw = row.raw ?? row.text;
+  return raw === row.text ? at : untab(raw.slice(0, at)).length;
 }
 
 // Files a person almost never reads line by line.
@@ -483,7 +495,7 @@ export function numberColumns(rows) {
 export const gutterWidth = (digits, size) => Math.ceil(digits * charWidth(size)) + 2;
 
 // The selected rows as diff text, for the clipboard and for a comment's quote.
-export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.text}`);
+export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.raw ?? r.text}`);
 
 const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
 const QUOTE_LINES = 12;

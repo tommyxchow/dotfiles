@@ -152,7 +152,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, capLine, splitLines, thousands } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -713,7 +713,7 @@ export default class Changes extends View {
     this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= top));
     const match = this.matches[this.findAt];
     if (match.row < top || match.row > bottom) this.scrollToRow(match.row, "center");
-    if (reveal) this.revealSpan(match.row, match.from, match.to);
+    if (reveal) this.revealMatch(match);
   }
 
   // Side by side, scrolls both halves sideways just enough to show these characters of a row,
@@ -743,7 +743,13 @@ export default class Changes extends View {
     this.findAt = (this.findAt + by + count) % count;
     const match = this.matches[this.findAt];
     this.scrollToRow(match.row, "center");
-    this.revealSpan(match.row, match.from, match.to);
+    this.revealMatch(match);
+  }
+
+  // A match's offsets are in the file's own text, where a tab is one character.
+  revealMatch(match) {
+    const row = this.rows[match.row];
+    if (row) this.revealSpan(match.row, drawnOffset(row, match.from), drawnOffset(row, match.to));
   }
 
   viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
@@ -1323,7 +1329,7 @@ export default class Changes extends View {
 
   rowText(row, index, t) {
     const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }];
-    const marks = this.matchesByRow.get(index)?.map(m => ({ ...m, current: m.index === this.findAt })) ?? [];
+    const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
     const change = changeOf(row);
     if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
     const strong = row.kind === "+" ? t.ansi2 + "40" : t.ansi1 + "40";

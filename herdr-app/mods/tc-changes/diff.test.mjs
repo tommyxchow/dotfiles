@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/diff.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, findMatches, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -523,4 +523,15 @@ test("with every file viewed there is no next file", () => {
 
 test("when the filter hides the open file, the next file is the first unviewed one it shows, the last included", () => {
   assert.equal(nextUnviewed([{ path: "a", viewed: true }, { path: "b", viewed: false }], -1), 1);
+});
+
+test("copying a tab-indented Go line gives its tab back, and find reads the file's text, not the drawn spaces", () => {
+  const rows = diffRows(["@@ -1,3 +1,4 @@", " func main() {", "+\tfmt.Println(\"hi\")", "+", " }"]);
+
+  assert.deepEqual(quoteRows(rows.slice(1)), ["  func main() {", "+ \tfmt.Println(\"hi\")", "+ ", "  }"]);
+  assert.deepEqual(findMatches(rows, " ").map(m => m.row), [1, 1], "one space hits the two in `func main() {`, not the empty line");
+  assert.deepEqual(findMatches(rows, "    "), [], "four spaces don't match the tab they're drawn as");
+  const [tab] = findMatches(rows, "\tfmt");
+  assert.deepEqual([tab.from, tab.to], [0, 4]);
+  assert.deepEqual([drawnOffset(rows[2], tab.from), drawnOffset(rows[2], tab.to)], [0, 7], "drawn, the hit covers the tab's four spaces and fmt");
 });
