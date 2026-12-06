@@ -8,6 +8,7 @@ Read this before building or changing a screen, as the global instructions say. 
 - Put each readout beside the control that changes it and each action beside what it acts on, keep a control in the same place in every view, and give the most room to what is read most.
 - Edges and baselines line up to the pixel, horizontally and vertically, including a corner button's inset against the content beside it. Check it by measuring a screenshot, not by eye.
 - A control holds its place when content changes: a count that ticks, a label that swaps, or a row that loads gets a fixed slot, so nothing beside it moves.
+- A number that changes in place, like a count, a timer, a price, a percentage, or a column of figures, is set in tabular figures so its digits keep their width as it ticks: `font-variant-numeric: tabular-nums` in CSS (`tabular-nums` in Tailwind), `FontFeature.tabularFigures()` in Flutter. It only works when the font has tabular figures, so check that it does.
 - An empty view hides counts of nothing and dims controls with nothing to act on, keeps the ones that lead out of it, and gives its one useful line the room.
 - Nested rounded corners are concentric: a padded child's radius is the parent's radius minus the padding between them, computed (`calc(var(--radius) - 4px)`) or stepped down a size token, never the parent's radius reused.
 - Keep the layout strategy a screen already has (flex or grid, Column or Stack) unless changing it is the task or it is actually broken, because the sizes around it depend on it.
