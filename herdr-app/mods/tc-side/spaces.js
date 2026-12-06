@@ -15,7 +15,8 @@
 // at 195px, never the badge; hover tooltips in plain words for ahead/behind, the
 // badge and the line counts; git's and the badge's last answers kept in storage, so a
 // new copy of the list draws its rows as they were instead of flat and bare for a
-// moment. The scroll-edge fades are in main.js.
+// moment; the tail (repo and branch, and the marks) is 11px, not Herdr's 11.5, so it
+// sits on the name's baseline. The scroll-edge fades are in main.js.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -593,14 +594,14 @@ export class SpaceList {
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-4): the row's
     // 9px gap, less 4, leaves the marks' own 5px after the branch.
-    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_right().text_size(11.5).text_color(t.dim)
+    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_right().text_size(11).text_color(t.dim)
       .tooltip(where).when(hasMarks, (el) => el.mr(-4)).child(where);
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())
       .gap(5)
       .items_center()
-      .text_size(11.5)
+      .text_size(11)
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
         .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(`\u2191${g.ahead}`)))

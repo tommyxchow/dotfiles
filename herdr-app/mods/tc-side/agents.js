@@ -3,6 +3,9 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). The first line of a row is
 // Herdr's (icon, name, helper fold, age or pin on hover, mark); tc's changes:
+// - The age, the helper fold's count and the status section headers are 11px, not
+//   Herdr's 11.5, which draws 1px above the 13px name; a row has 1px of bottom
+//   padding, so its lines start on a whole pixel and the age lands on the name's baseline.
 // - Every row is two lines of fixed height (48px, a helper's 44px, Herdr's 4px step
 //   between them), so a row never changes height and nothing below it moves when an
 //   agent starts, stops or its data lands late. The second line starts under the
@@ -13,7 +16,8 @@
 //   branch and uncommitted lines, since it has no space row of its own), and failing
 //   all of those, the model and effort, like "Fable · medium". Its right end is the
 //   agent's context as a fill bar and percent, orange past the soft ceiling. It is
-//   Herdr's note size (11.5), a step brighter on the focused row.
+//   11px, the panels' note size, which shares the 13px name's baseline (Herdr's 11.5 sits
+//   1px high); a step brighter on the focused row.
 // - The age and the pin share one right-aligned slot of fixed width, so the name
 //   doesn't re-truncate on hover or when "9m" turns "10m" (Herdr's swap changes width).
 // - The compact "!" chip takes the other marks' 14px and a forced-open helper fold keeps
@@ -75,7 +79,7 @@ export function helperTrees(list, all) {
 // Fixed heights: a row's two lines, and a helper's, Herdr's 4px shorter.
 const ROW_PX = 48;
 const HELPER_PX = 44;
-// The right-aligned slot the age and the pin share: wide enough for "59m" at 11.5px.
+// The right-aligned slot the age and the pin share: wide enough for "59m" at 11px.
 const AGE_SLOT_PX = 26;
 // The context's fill bar, and the slot its percent sits in, wide enough for "100%".
 const CTX_BAR_PX = 18;
@@ -425,14 +429,14 @@ export class AgentList {
     // The badge leads the line and keeps its width, so only the sentence truncates.
     const badge = pr ? div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, pr)).tooltip(badgeTip(pr)).child(pr) : null;
     const ctx = contextMeter(t, k);
-    const left = room - indent - (pr ? textPx(pr, 11.5) + 5 : 0) - (ctx ? CTX_BAR_PX + 4 + CTX_PCT_PX + 8 : 0);
+    const left = room - indent - (pr ? textPx(pr, 11) + 5 : 0) - (ctx ? CTX_BAR_PX + 4 + CTX_PCT_PX + 8 : 0);
     const sentence = doing
       ? [div().id(`doing-${id}`).min_w(0).truncate().text_color(status === "blocked" ? t.blocked : t.muted)
-        .when(textPx(doing, 11.5) > left, el => el.tooltip(doing)).child(doing)]
+        .when(textPx(doing, 11) > left, el => el.tooltip(doing)).child(doing)]
       : model
         ? [div().min_w(0).truncate().child(model)]
         : place;
-    return h_flex().id(`second-${id}`).h(16).pl(indent).gap(8).items_center().text_size(11.5).text_color(focused ? t.muted : t.dim)
+    return h_flex().id(`second-${id}`).h(16).pl(indent).gap(8).items_center().text_size(11).text_color(focused ? t.muted : t.dim)
       .child(h_flex().flex_1().min_w(0).gap(5).items_center().children([badge, ...sentence].filter(Boolean)))
       .when(Boolean(ctx), el => el.child(ctx));
   }
@@ -456,7 +460,9 @@ export class AgentList {
     const hovered = this.hovered === a.address;
     // 32: the row's padding and the list's, 8 on each side.
     const second = this.second(t, k, a.status, { indent: pic ? 22 : 0, room: this.width - 32, where, focused: a.focused });
-    return v_flex().id(`agent-${a.address}`).h(ROW_PX).px(8).gap(1).rounded(7).flex_none().justify_center()
+    // pb(1): the lines' 37px would start half a pixel down in 48, where the 11px age
+    // rounds a pixel above the 13px name; a whole-pixel start puts both on one baseline.
+    return v_flex().id(`agent-${a.address}`).h(ROW_PX).px(8).pb(1).gap(1).rounded(7).flex_none().justify_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
@@ -472,7 +478,7 @@ export class AgentList {
         .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(Boolean(machine), el => el.child(div().text_size(10.5).text_color(t.dim).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
-          .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
+          .text_size(11).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
           // A forced-open fold keeps the button's box, so its chevron lines up with the others.
           .h(18).px(3).rounded(4)
           .when(!forced, btn => btn.cursor_pointer()
@@ -491,7 +497,7 @@ export class AgentList {
                 this.togglePin(a, cx);
               })
               .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-          .when(!hovered, el => el.text_size(11.5).text_color(t.dim).tooltip(ageTip(a.status, since)).child(age(since))))
+          .when(!hovered, el => el.text_size(11).text_color(t.dim).tooltip(ageTip(a.status, since)).child(age(since))))
         .child(mark(t, a.status, byPriority && !a.pinned)))
       .child(second);
   }
@@ -592,7 +598,7 @@ export class AgentList {
       const count = byPriority
         ? members.reduce((n, { agent: a }) => n + 1 + (foldedOf(a).folded ? 0 : helpers.get(a.address).length), 0)
         : members.length;
-      const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
+      const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(count))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
@@ -604,7 +610,7 @@ export class AgentList {
         // 30: a row's padding (8), icon (15) and gap (7), so the names start where theirs do.
         const names = members.map(({ agent: a }) => titles.get(a.address).detail || a.program?.name || a.tab_name).join(", ");
         return [header, h_flex().id("agent-section-working-names").h(20).pl(30).pr(8).flex_none().items_center()
-          .text_size(11.5).text_color(t.muted).rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
+          .text_size(11).text_color(t.muted).rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
           .tooltip("Show the working agents").on_click(toggle)
           .child(div().min_w(0).truncate().child(names))];
       }

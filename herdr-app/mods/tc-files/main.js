@@ -38,7 +38,7 @@
 //   its 32px header and no line under it; elsewhere, as a tab, a filled background without
 //   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty
 //   and loading lines, each 14px under its bar. 11, as Herdr's own Files and Changes panels
-//   write it, not the sidebar's 11.5: a half size beside 12.5 or 13px text in an even-height
+//   write it, not its sidebar's 11.5: a half size beside 12.5 or 13px text in an even-height
 //   row draws its baseline 1px high. Radius 7 on every row and control, the sheet's. Where it
 //   differs: the header and strip chips are the tab bar's Files and Changes toggles at 24px,
 //   not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15, so both

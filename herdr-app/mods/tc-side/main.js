@@ -7,7 +7,8 @@
 // second line and its workers' git; the Agents heading counts the rows the status
 // sections under it count, shown helpers included, so the two numbers agree (Herdr's
 // counts top-level agents only, while our sections count helper rows); both lists end
-// 6px above the divider below them, so a short list's last row doesn't sit on it. The
+// 6px above the divider below them, so a short list's last row doesn't sit on it; the
+// headings are 11px, not Herdr's 11.5, like the lists' small text. The
 // lists' own changes are listed in spaces.js and agents.js.
 
 import { View, div, image } from "gpui-kit";
@@ -86,7 +87,7 @@ export default class SheetSide extends View {
 
   heading(t, title) {
     return h_flex().h(30).flex_none().px(8).items_center().justify_between()
-      .text_size(11.5).font_medium().text_color(t.dim).child(title);
+      .text_size(11).font_medium().text_color(t.dim).child(title);
   }
 
   footer(t, narrow) {
