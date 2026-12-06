@@ -37,7 +37,7 @@ Ask once in these cases:
 
 1. No mode was given **and** a real major, or a must-upgrade that needs a major, is available. Offer to stay on Optimal, to include that major, or to do Minimal only.
 2. **full** would break an `AGENTS.md` hold. Give the options and a recommendation, and don't silently undo the pin.
-3. A **high/critical** GHSA can only be fixed by breaking a hold or adding an override. Show the [advisory](https://github.com/advisories) and wait.
+3. A **high/critical** GHSA can only be fixed by breaking a hold or adding an override. Show the [advisory](https://github.com/advisories), say whether its vulnerable path is reachable in this app (the affected function, server or client side, the version range), and wait.
 
 A mode or custom instruction passed in the arguments is the answer, so don't prompt on top of it.
 
