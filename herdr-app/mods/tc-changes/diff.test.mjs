@@ -645,3 +645,13 @@ test("a comment on an unchanged line the agent deleted, matched by text alone, d
   assert.notDeepEqual(marks, [" 199"]);
   assert.equal(found, false);
 });
+
+test("in a new file, a comment on a brace follows it when the agent adds lines above, one inside its function, and edits the end", () => {
+  const newFile = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)]), lines);
+  const draft = [];
+  for (let f = 0; f < 5; f++) draft.push(`func f${f}() {`, `  work${f}()`, "}");
+  const grown = [...Array.from({ length: 5 }, (_, i) => `added ${i}`), ...draft.slice(0, 5), "  more1()", ...draft.slice(5, -1), "} // end"];
+  const { marks, found } = followMarks(["+6"], ["+ }"], newFile(grown), newFile(draft), true);
+  assert.deepEqual(marks, ["+12"], "f1's brace, not f0's at 8");
+  assert.equal(found, true);
+});

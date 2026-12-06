@@ -311,11 +311,16 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
       if (was.old !== undefined) return found(after.atOld(was.old));
       const n = was.number;
       // It sat between the lines around it, wherever they are now. Lines placed by their text
-      // may be ones the agent moved, so they count only as a pair still as far apart as they
-      // were; otherwise, or when they find nothing, it goes by unchanged lines only.
+      // may be ones the agent moved, so they count only as a pair, still in order, with exactly
+      // one line between them that reads the same; otherwise it goes by unchanged lines only.
       const textAbove = anchor(n, -1, true), textBelow = anchor(n, 1, true);
+      const onlyOneBetween = (lo, hi) => {
+        let count = 0;
+        for (let k = lo + 1; k < hi && count < 2; k++) if (readsAs(after.atNew(k)?.text, quoted)) count++;
+        return count === 1;
+      };
       const pairHolds = textAbove && textBelow && (textAbove.byText || textBelow.byText)
-        && textBelow.now.number - textAbove.now.number === textBelow.k - textAbove.k;
+        && textAbove.now.number < textBelow.now.number && onlyOneBetween(textAbove.now.number, textBelow.now.number);
       let place = pairHolds ? within(n, quoted, textAbove, textBelow) : null;
       if (!place?.near) place = within(n, quoted, anchor(n, -1, false), anchor(n, 1, false));
       const { above, below, expected, lo, hi } = place;
@@ -324,7 +329,8 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
       ends ??= commonEnds(before, after) ?? { prefix: 0, suffix: 0 };
       const kept = n <= ends.prefix ? after.atNew(n) : n > before.length - ends.suffix ? after.atNew(n + after.length - before.length) : null;
       if (between(kept)) return found(kept);
-      if (place.near) return place.sure ? found(place.near) : { line: place.near, found: false };
+      // With nothing to place it by, a line nearby that reads the same is only a guess.
+      if (place.near && place.sure) return found(place.near);
       const near = movedAdded(after.onlyReading("new", quoted));
       if (near) return found(near);
       const first = Math.max(lo, 1), last = Math.min(hi, after.lastNew);
