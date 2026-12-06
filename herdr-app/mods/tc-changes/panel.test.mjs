@@ -510,6 +510,39 @@ test("in the side panel a long file name drops its folder from the list row, ins
   assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
 });
 
+// The 1,512px MacBook window with the side panel open leaves the Changes tab about 866px, one stack.
+test("in a wide list a long name gets the room its folder leaves, not an empty gap before the counts", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 866;
+
+  const file = { path: longFolder + longName, status: "M", add: 1, del: 1 };
+  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
+  const [folder, name] = kids(path);
+
+  assert.equal(text(folder), longFolder);
+  assert.ok(style(name, "max_w") > 260);
+});
+
+test("where a long folder and a long name share a row's short room, the name still stops at 260px", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 500;
+
+  const file = { path: longFolder + longName, status: "M", add: 1, del: 1 };
+  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
+
+  assert.equal(style(kids(path)[1], "max_w"), 260);
+});
+
+test("a long name alone in its row takes the row up to the counts", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 866;
+
+  const file = { path: longName, status: "A", add: 3, del: 0 };
+  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
+
+  assert.equal(style(kids(path)[0], "max_w"), undefined);
+});
+
 test("a short folder still shows whole beside its name in the list", async () => {
   const panel = await panelOnRepo([]);
   panel.width = 368;

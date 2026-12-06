@@ -1320,26 +1320,28 @@ export default class Changes extends View {
     return { add, del };
   }
 
-  // The room a file row leaves its folder: the list's width (the panel's, or its column's) less
-  // the list's and row's padding, the status letter, the count columns and the gaps between
-  // them, and the name (capped at 260).
-  folderRoom(name, slots) {
+  // The room a file row has for its path: the list's width (the panel's, or its column's) less
+  // the list's and row's padding, the status letter, the count columns and the gaps between them.
+  pathRoom(slots) {
     const besides = 12 + 16 + 14 + 8 + (slots.add && 8 + slots.add) + (slots.del && 8 + slots.del);
-    const listWidth = this.columned() ? COLUMN_WIDTH : this.width;
-    return listWidth - besides - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55));
+    return (this.columned() ? COLUMN_WIDTH : this.width) - besides;
   }
 
   fileRow(f, t, slots) {
     const name = f.path.split("/").pop(), prefix = this.pathPrefix(f);
     // Like the file header, a folder too long to fit whole drops once less than FOLDER_MIN is
     // left for it, rather than squeezing to a stray "s…" that reads as part of the name.
-    const folder = !this.width || this.folderRoom(name, slots) >= Math.min(FOLDER_MIN, Math.ceil(displayColumns(prefix) * 13 * 0.55)) ? prefix : "";
+    const room = this.pathRoom(slots), prefixWidth = Math.ceil(displayColumns(prefix) * 13 * 0.55);
+    const folder = !this.width || room - Math.min(260, Math.ceil(displayColumns(name) * 13 * 0.55)) >= Math.min(FOLDER_MIN, prefixWidth) ? prefix : "";
+    // As in the file header, the cap only shares out room with a folder: the name gets what the
+    // whole folder leaves, never under 260, and alone it takes the row.
+    const nameMax = !this.width ? 260 : folder ? Math.max(260, room - prefixWidth) : null;
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
       .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked).child(f.status))
       .child(h_flex().flex_1().min_w(0)
         .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().when(Boolean(f.oldPath), (e) => e.text_ellipsis_start()).child(folder)))
         // Alone, the name can shrink to an ellipsis instead of running under the counts.
-        .child(div().max_w(260).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().child(name)))
+        .child(div().when(nameMax !== null, (e) => e.max_w(nameMax)).min_w(0).when(Boolean(folder), (e) => e.flex_none()).truncate().child(name)))
       .when(slots.add > 0, (e) => e.child(h_flex().flex_none().min_w(slots.add).justify_end().text_size(11).text_color(t.ansi2).when(f.add > 0, (e) => e.child(figures(`+${thousands(f.add)}`, 11)))))
       .when(slots.del > 0, (e) => e.child(h_flex().flex_none().min_w(slots.del).justify_end().text_size(11).text_color(t.ansi1).when(f.del > 0, (e) => e.child(figures(`−${thousands(f.del)}`, 11)))));
   }
