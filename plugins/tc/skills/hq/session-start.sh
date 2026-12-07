@@ -88,7 +88,7 @@ waits=""
 if [ -n "$waits" ] && [ "$waits" -gt 1 ]; then
   echo "$waits background hc wait --children are running for HQ. Stop all but one, since each would wake you for the same news."
 elif [ "$waits" = 0 ] && [ "${live:-0}" -gt 0 ] 2>/dev/null; then
-  echo "No background hc wait --children is running for HQ, so $live agent(s) could finish unnoticed. Start one with the Bash tool's run_in_background: hc wait --children any --timeout 7200"
+  echo "No background hc wait --children is running for HQ, so $live agent(s) could finish unnoticed. Start one with the Bash tool's run_in_background: bash $here/hq-wait.sh"
 fi
 
 board="$state/board.md"

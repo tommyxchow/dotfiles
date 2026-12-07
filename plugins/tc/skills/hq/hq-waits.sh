@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Usage: hq-waits.sh <pid>
-# Prints how many `hc wait ... --children` processes are running under <pid>,
-# HQ's foreground process, by walking each one's parents, at most 30 of them.
-# A wait the Bash tool runs in the background keeps that chain whole; one a
-# bare `&` started loses it when its shell exits. Prints nothing and exits 1
+# Prints how many `hc wait ... --children` processes are running for HQ:
+# under <pid>, HQ's foreground process, or under an hq-wait.sh whose last
+# argument is <pid>, by walking each one's parents, at most 30 of them. A wait
+# the Bash tool runs in the background keeps that chain whole; one a bare `&`
+# started loses it when its shell exits. On Windows hq-wait.sh loses it too,
+# since the shell that starts a script hands over to it and exits, which is
+# why the wrapper carries HQ's pid. Prints nothing and exits 1
 # when the process list can't be read, so a caller can stay quiet rather than
 # warn about waits it couldn't see.
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,6 +24,8 @@ printf '%s\n' "$table" | awk -v root="$1" '
     parent[$1] = $2
     if (command ~ /^"?([^" ]*[\/\\])?hc(\.exe)?"?[ \t]+wait([ \t]|$)/ && command ~ /[ \t]--children([ \t=]|$)/)
       waits[$1] = 1
+    else if (command ~ /hq-wait\.sh/ && $NF == root)
+      wrapper[$1] = 1
   }
   END {
     count = 0
@@ -28,7 +33,7 @@ printf '%s\n' "$table" | awk -v root="$1" '
       at = pid
       for (step = 0; step < 30 && (at in parent); step++) {
         at = parent[at]
-        if (at == root) { count++; break }
+        if (at == root || (at in wrapper)) { count++; break }
       }
     }
     print count

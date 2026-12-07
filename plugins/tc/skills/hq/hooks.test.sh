@@ -49,6 +49,11 @@ wait_here='203 202 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait --c
 wait_unix='204 202 /usr/local/bin/hc wait --children any --timeout 7200'
 single_wait='205 202 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait t9 --timeout 7200'
 wait_elsewhere='302 301 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait --children any --timeout 7200'
+# hq-wait.sh as the Bash tool runs it on Windows, carrying HQ's pid: the shell
+# that started it handed over and exited, so its parent (400) is gone.
+hq_wait='401 400 "C:\Program Files\Git\usr\bin\bash.exe" /c/Users/me/.claude/skills/hq/hq-wait.sh 100'
+hq_wait_fork='402 401 "C:\Program Files\Git\usr\bin\bash.exe" /c/Users/me/.claude/skills/hq/hq-wait.sh 100'
+wait_in_hq_wait='403 402 C:\Users\me\AppData\Local\Programs\herdr-core\hc.exe wait --children any --timeout 7200'
 
 # guard <stop_hook_active> <what the case shows> <expected output: "quiet" or a pattern>
 guard() {
@@ -70,6 +75,12 @@ procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 guard false "a wait under HQ keeps it quiet" quiet
 procs "$claude_exe" "$wrapper" "$inner" "$wait_unix"
 guard false "a wait whose hc runs from a Unix path counts" quiet
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
+guard false "the wait inside hq-wait.sh counts after its starting shell is gone" quiet
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
+[ "$(bash "$hq/hq-waits.sh" 100)" = 2 ] || { echo "FAIL  a bare wait beside hq-wait.sh's should count as two, got $(bash "$hq/hq-waits.sh" 100)"; failed=1; }
+procs "$claude_exe" "${hq_wait% 100} 999" "${hq_wait_fork% 100} 999" "$wait_in_hq_wait"
+guard false "an hq-wait.sh left by another HQ isn't this HQ's wait" 'No background hc wait'
 
 procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
 guard false "only another terminal's wait and a single-worker wait" '"additionalContext": *"No background hc wait --children is running for HQ, so 2 agent\(s\)'
