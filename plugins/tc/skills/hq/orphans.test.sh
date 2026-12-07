@@ -243,7 +243,9 @@ case "$real_uname" in
         row=$(bash "$here/process-table.sh" --full | awk -F'\t' '$4 == "node.exe" && $6 ~ /orphans-test-marker/')
         [ -n "$row" ] && break
       done
-      want=$(cygpath -m "$tmp/real")
+      # -l expands a short 8.3 temp folder, like a CI runner's RUNNER~1,
+      # to the long form Windows reports as the working folder.
+      want=$(cygpath -m -l "$tmp/real")
       [ "$(printf '%s\n' "$row" | cut -f5 | tr 'A-Z' 'a-z')" = "$(printf '%s' "$want" | tr 'A-Z' 'a-z')" ] ||
         fail "the Windows table reads a process's working folder, wanted $want, got: $row"
       [ "$(printf '%s\n' "$row" | cut -f4)" = node.exe ] || fail "the Windows table names the program, got: $row"
