@@ -45,7 +45,9 @@ def tokens:
    | {k: .name, v: .string}];
 
 # Simple commands with the operator that ended each, and the loop keywords.
-def items:
+# items(true) also marks where each subshell opens and closes, as
+# {paren: "("} and {paren: ")"}, so a `cd` inside one can be scoped to it.
+def items($parens):
   reduce (tokens[]) as $t ({out: [], cmd: [], skip: false};
     if $t.k == "comment" then .
     elif $t.k == "redir" then .skip = true
@@ -54,11 +56,14 @@ def items:
       | if (.cmd | length) > 0 then .out += [{cmd: .cmd, end: $t.v}] | .cmd = []
         elif $t.v == "&" then .out += [{bg: true}]
         else . end
+      | if $parens and ($t.v == "(" or $t.v == ")") then .out += [{paren: $t.v}] else . end
     elif .skip then .skip = false
     elif $t.k == "arith" and (.cmd | length) == 0 and (.out[-1].kw == "for") then .out += [{forarith: $t.v}]
     elif (.cmd | length) == 0 and ($t.v | IN("for", "while", "until", "do", "done", "if", "then", "else", "elif", "fi", "{", "}", "!", "time", "esac", "select")) then .out += [{kw: $t.v}]
     else .cmd += [$t.v] end)
   | if (.cmd | length) > 0 then .out + [{cmd: .cmd, end: ""}] else .out end;
+
+def items: items(false);
 
 # A command's words past any VAR=value and wrappers like env or nohup, with
 # the smallest `timeout` around it as {cap} in seconds.
