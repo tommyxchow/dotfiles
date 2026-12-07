@@ -79,6 +79,18 @@ procs "$claude_exe" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
 guard false "the wait inside hq-wait.sh counts after its starting shell is gone" quiet
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
 [ "$(bash "$hq/hq-waits.sh" 100)" = 2 ] || { echo "FAIL  a bare wait beside hq-wait.sh's should count as two, got $(bash "$hq/hq-waits.sh" 100)"; failed=1; }
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
+[ "$(bash "$hq/hq-waits.sh" 100)" = 1 ] || { echo "FAIL  hq-wait.sh with its subshell and its wait should count as one, got $(bash "$hq/hq-waits.sh" 100)"; failed=1; }
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork"
+guard false "hq-wait.sh between two of its short waits, or pausing, still counts" quiet
+# hq-wait.sh that couldn't learn HQ's pid, as the Bash tool runs it on macOS.
+bash_tool='501 100 /bin/zsh -c "eval '"'"'bash ~/.claude/skills/hq/hq-wait.sh'"'"' < /dev/null && pwd -P >| /tmp/cwd"'
+unowned='502 501 bash /Users/me/.claude/skills/hq/hq-wait.sh'
+unowned_fork='503 502 bash /Users/me/.claude/skills/hq/hq-wait.sh'
+procs "$claude_exe" "$bash_tool" "$unowned" "$unowned_fork"
+[ "$(bash "$hq/hq-waits.sh" 100)" = 1 ] || { echo "FAIL  hq-wait.sh with no pid under HQ should count as one, got $(bash "$hq/hq-waits.sh" 100)"; failed=1; }
+procs "$claude_exe" "${unowned/ 501 / 999 }" "$unowned_fork"
+[ "$(bash "$hq/hq-waits.sh" 100)" = 0 ] || { echo "FAIL  hq-wait.sh with no pid outside HQ shouldn't count, got $(bash "$hq/hq-waits.sh" 100)"; failed=1; }
 procs "$claude_exe" "${hq_wait% 100} 999" "${hq_wait_fork% 100} 999" "$wait_in_hq_wait"
 guard false "an hq-wait.sh left by another HQ isn't this HQ's wait" 'No background hc wait'
 

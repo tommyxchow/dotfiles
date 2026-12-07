@@ -2,7 +2,9 @@
 # Tests for hq-wait.sh. Run: bash plugins/tc/skills/hq/hq-wait.test.sh
 # The wrapper runs from a temp copy of this folder, where watch.mjs is a
 # stand-in that prints $STUB/flags when it exists, and a fake hc waits for
-# $STUB/news to appear, prints it, and exits with $STUB/code.
+# $STUB/news to appear, prints it, and exits with $STUB/code. Every wait for
+# something to happen has a deadline of its own, well past what an idle
+# machine needs, so the suite holds up while other suites run.
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -38,19 +40,47 @@ if [ "$1" = get ]; then
 fi
 echo "$$" >"$STUB/hc.pid"
 echo "$*" >"$STUB/hc.args"
-for _ in $(seq 1 300); do
+echo "$*" >>"$STUB/starts"
+timeout=180
+while [ $# -gt 0 ]; do [ "$1" = --timeout ] && timeout=$2; shift; done
+# A newer hc: nothing working and nothing unseen returns at once, empty.
+if [ -f "$STUB/idle" ]; then
+  echo '{"children":[],"ended":true,"reason":"children","terminal":"t4r","turn":0}'
+  exit 0
+fi
+while [ "$SECONDS" -lt "$timeout" ]; do
   if [ -f "$STUB/news" ]; then
     cat "$STUB/news"
     exit "$(cat "$STUB/code" 2>/dev/null || echo 0)"
   fi
   sleep 0.1
 done
-echo "reason: timeout"
+echo '{"children":[{"status":"done","terminal":"t7g","turn":1}],"ended":false,"reason":"timeout","terminal":"t4r","turn":0}'
 EOF
 chmod +x "$stub/bin/hc"
-export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HC_TERMINAL_ID=t4r
+export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
+handoff="$HOME/.local/state/hq/wait-children"
+mkdir -p "${handoff%/*}"
 
-reset() { rm -f "$stub"/news "$stub"/code "$stub"/flags "$stub"/hc.pid "$stub"/hc.args "$stub"/fg "$stub"/slow "$stub"/watching "$stub"/ls "$stub"/ls-fails; }
+reset() {
+  rm -f "$stub"/news "$stub"/code "$stub"/flags "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/slow "$stub"/watching "$stub"/ls "$stub"/ls-fails "$stub"/idle "$handoff"
+  unset HQ_WAIT_INNER HQ_WAIT_TOTAL
+}
+# within <seconds> <command...>: true once the command succeeds, false when
+# the seconds run out first.
+within() {
+  local end=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 0.1
+  done
+}
+alive() { kill -0 "$1" 2>/dev/null; }
+gone() { ! kill -0 "$1" 2>/dev/null; }
+started() { [ -f "$stub/hc.pid" ]; }
+starts() { cat "$stub/starts" 2>/dev/null | wc -l | tr -d ' '; }
+started_at_least() { [ "$(starts)" -ge "$1" ]; }
 check() { # <what the case shows> <expected exit> <expected output pattern> <exit> <output>
   [ "$4" = "$2" ] || { echo "FAIL  $1: exited $4, wanted $2"; failed=1; }
   printf '%s\n' "$5" | grep -qE "$3" || { echo "FAIL  $1: wanted output matching $3, got: $5"; failed=1; }
@@ -60,8 +90,8 @@ reset
 (sleep 1; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a worker's news returns the wait's own output" 0 "^t3 nav-flicker$" "$code" "$out"
-grep -q -- "wait --children any --timeout 7200" "$stub/hc.args" ||
-  { echo "FAIL  it should run the one children wait, ran: hc $(cat "$stub/hc.args")"; failed=1; }
+grep -q -- "wait --children any --timeout 300" "$stub/hc.args" ||
+  { echo "FAIL  it should run one short children wait at a time, ran: hc $(cat "$stub/hc.args")"; failed=1; }
 printf '%s\n' "$out" | grep -q watcher && { echo "FAIL  news alone shouldn't mention the watcher: $out"; failed=1; }
 
 reset
@@ -70,14 +100,13 @@ start=$(date +%s)
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a flag from the watcher ends the wait" 0 "^reason: watcher$" "$code" "$out"
 check "the flag is printed under it" 0 "^changes-wide 3:40pm: past its budget" "$code" "$out"
-[ $(($(date +%s) - start)) -lt 10 ] || { echo "FAIL  the watcher's flag took $(($(date +%s) - start))s to end the wait"; failed=1; }
-sleep 0.5
-kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null && { echo "FAIL  the stopped wait is still running"; failed=1; }
+[ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the watcher's flag took $(($(date +%s) - start))s to end the wait"; failed=1; }
+within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  the stopped wait is still running"; failed=1; }
 
 reset
 touch "$stub/slow"
 echo "nav-flicker 3:40pm: ran the same command with the same result 3 times: pnpm test" >"$stub/flags"
-(for _ in $(seq 1 100); do [ -f "$stub/watching" ] && break; sleep 0.05; done; echo "t3 nav-flicker" >"$stub/news") &
+(within 30 test -f "$stub/watching"; echo "t3 nav-flicker" >"$stub/news") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "news that arrives while the watcher runs is printed" 0 "^t3 nav-flicker$" "$code" "$out"
 check "and so is the flag that run finds, since it is marked shown" 0 "^nav-flicker 3:40pm: ran the same command" "$code" "$out"
@@ -96,32 +125,31 @@ children() {
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
-(sleep 1.5; children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls") &
+(within 30 started; children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls") &
 start=$(date +%s)
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that ends a turn while the wait stays silent ends it" 0 "^reason: moved$" "$code" "$out"
 check "the child is named with its turn and status" 0 "^t7g stuck-watch: turn 1 to 2, done$" "$code" "$out"
 printf '%s
 ' "$out" | grep -q dotfiles-edits && { echo "FAIL  a child that didn't move shouldn't be listed: $out"; failed=1; }
-[ $(($(date +%s) - start)) -lt 10 ] || { echo "FAIL  the moved child took $(($(date +%s) - start))s to end the wait"; failed=1; }
-sleep 0.5
-kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null && { echo "FAIL  the silent wait is still running"; failed=1; }
+[ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the moved child took $(($(date +%s) - start))s to end the wait"; failed=1; }
+within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  the silent wait is still running"; failed=1; }
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
-(sleep 1.5; children t7g stuck-watch 1 blocked >"$stub/ls") &
+(within 30 started; children t7g stuck-watch 1 blocked >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that blocks mid-turn ends it" 0 "^t7g stuck-watch: blocked$" "$code" "$out"
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
-(sleep 1.5; children t7g stuck-watch 1 working >"$stub/ls") &
+(within 30 started; children t7g stuck-watch 1 working >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that exits ends it" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
-(sleep 1.5; children t7g stuck-watch 1 working t8a sidebar-tidy 1 done >"$stub/ls") &
+(within 30 started; children t7g stuck-watch 1 working t8a sidebar-tidy 1 done >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child started after the wait that already finished a turn ends it" 0 "^t8a sidebar-tidy: turn 0 to 1, done$" "$code" "$out"
 
@@ -129,7 +157,7 @@ reset
 children t7g stuck-watch 1 working >"$stub/ls"
 bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 OTHER_TURN=2 children t7g stuck-watch 1 working t8b panel-fades 0 working >"$stub/ls"
 sleep 1.5
 touch "$stub/ls-fails"
@@ -145,7 +173,7 @@ children t7g stuck-watch 3 done >"$stub/ls"
 touch "$stub/ls-fails"
 bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 rm -f "$stub/ls-fails"
 sleep 3.5
 kill -0 "$wrapper" 2>/dev/null || { echo "FAIL  children hc couldn't list at the start read as new: $(cat "$stub/quiet.out")"; failed=1; }
@@ -155,17 +183,16 @@ wait "$wrapper" 2>/dev/null
 reset
 bash "$hq/hq-wait.sh" >/dev/null &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 echo 200 >"$stub/fg"
-for _ in $(seq 1 50); do kill -0 "$wrapper" 2>/dev/null || break; sleep 0.1; done
-kill -0 "$wrapper" 2>/dev/null && { echo "FAIL  the wrapper outlived the HQ that started it"; failed=1; kill "$wrapper"; }
-kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null && { echo "FAIL  the wait outlived the HQ that started it"; failed=1; }
+within 30 gone "$wrapper" || { echo "FAIL  the wrapper outlived the HQ that started it"; failed=1; kill "$wrapper"; }
+within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  the wait outlived the HQ that started it"; failed=1; }
 
 reset
 echo '""' >"$stub/fg" # hc can't name HQ's process at the start
 bash "$hq/hq-wait.sh" >/dev/null &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 echo 100 >"$stub/fg"
 sleep 2.5
 kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null || { echo "FAIL  a wrapper that never learned HQ's pid stopped its own wait"; failed=1; }
@@ -181,20 +208,156 @@ check "a failed wait passes on its exit code" 1 "core not running" "$code" "$out
 reset
 bash "$hq/hq-wait.sh" >/dev/null &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 kill "$wrapper"
 wait "$wrapper" 2>/dev/null
-sleep 0.5
-kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null && { echo "FAIL  stopping the wrapper left its wait running"; failed=1; }
+within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  stopping the wrapper left its wait running"; failed=1; }
 
 reset
 bash "$hq/hq-wait.sh" >/dev/null &
 wrapper=$!
-for _ in $(seq 1 50); do [ -f "$stub/hc.pid" ] && break; sleep 0.1; done
+within 30 started
 kill -9 "$wrapper"
 wait "$wrapper" 2>/dev/null
+within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  killing the wrapper outright left its wait running"; failed=1; }
+
+reset
+export HQ_WAIT_INNER=1
+(within 30 started_at_least 3
+  echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "short waits that time out start again and stay quiet until news" 0 '"reason":"children"' "$code" "$out"
+printf '%s\n' "$out" | grep -q timeout && { echo "FAIL  an inner timeout reached HQ: $out"; failed=1; }
+
+reset
+export HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=3
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the two-hour deadline returns the wait's own timeout" 0 '^\{.*"reason":"timeout"' "$code" "$out"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] || { echo "FAIL  the deadline should print only the timeout: $out"; failed=1; }
+
+reset
+echo '{"children":[],"ended":true,"reason":"message"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a message typed to HQ ends it" 0 '"reason":"message"' "$code" "$out"
+
+# A newer hc returns at once, empty, while no child works and nothing is
+# unseen, which is how HQ's workers sit between tasks.
+reset
+touch "$stub/idle"
+bash "$hq/hq-wait.sh" >"$stub/idle.out" &
+wrapper=$!
+within 30 started
+sleep 3
+alive "$wrapper" || { echo "FAIL  an empty return reached HQ: $(cat "$stub/idle.out")"; failed=1; }
+[ "$(starts)" -le 6 ] || { echo "FAIL  an empty return started $(starts) waits in about 3s, wanted one per check"; failed=1; }
+rm -f "$stub/idle"
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+within 30 gone "$wrapper" || { echo "FAIL  news after a quiet spell didn't end the wait"; failed=1; kill "$wrapper"; }
+wait "$wrapper" 2>/dev/null
+grep -q '"terminal":"t3"' "$stub/idle.out" || { echo "FAIL  news after a quiet spell wasn't printed: $(cat "$stub/idle.out")"; failed=1; }
+
+reset
+touch "$stub/idle"
+children t7g stuck-watch 1 done >"$stub/ls"
+(within 30 started; children t7g stuck-watch 2 done >"$stub/ls") &
+start=$(date +%s)
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child that moves during a quiet spell ends it" 0 "^t7g stuck-watch: turn 1 to 2, done$" "$code" "$out"
+printf '%s\n' "$out" | grep -q '"reason"' && { echo "FAIL  the empty return was printed with the moved child: $out"; failed=1; }
+
+reset
+touch "$stub/idle"
+export HQ_WAIT_TOTAL=2
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the deadline during a quiet spell returns as a timeout" 0 '^\{.*"reason":"timeout"' "$code" "$out"
+
+reset
+touch "$stub/idle"
+bash "$hq/hq-wait.sh" >/dev/null &
+wrapper=$!
+within 30 started
+sleep 0.5
+kill "$wrapper"
+within 30 gone "$wrapper" || { echo "FAIL  stopping the wrapper in a quiet spell didn't end it"; failed=1; }
+
+# Each run hands its list of children to the next, so a child that moves
+# while no wait runs, or while a ghost takes its news, is still reported.
+# quiet_for <seconds> <what the case shows>: the wrapper is still waiting.
+quiet_for() {
+  bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
+  wrapper=$!
+  within 30 started
+  sleep "$1"
+  alive "$wrapper" || { echo "FAIL  $2: $(cat "$stub/quiet.out")"; failed=1; }
+  kill "$wrapper" 2>/dev/null
+  wait "$wrapper" 2>/dev/null
+}
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7n","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+bash "$hq/hq-wait.sh" >/dev/null
+rm -f "$stub/news" "$stub/starts"
+children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls"
+start=$(date +%s)
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child that moved between two runs is reported by the next one" 0 "^t7g stuck-watch: turn 1 to 2, done$" "$code" "$out"
+check "under reason: moved" 0 "^reason: moved$" "$code" "$out"
+[ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the move between runs took $(($(date +%s) - start))s"; failed=1; }
+grep -q -- "--timeout 2$" "$stub/hc.args" || { echo "FAIL  a move between runs should first ask hc briefly for its news, ran: hc $(cat "$stub/hc.args")"; failed=1; }
+quiet_for 2 "a child the last run reported moved came back as news"
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
+bash "$hq/hq-wait.sh" >/dev/null
+children t7g stuck-watch 2 done t7n dotfiles-edits 1 done >"$stub/ls"
+echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "news hc still holds for a move between runs comes back as the news" 0 '"terminal":"t7g"' "$code" "$out"
+printf '%s\n' "$out" | grep -q "stuck-watch: turn" && { echo "FAIL  a move between runs with its news still held was also listed as moved: $out"; failed=1; }
+
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+bash "$hq/hq-wait.sh" >/dev/null &
+wrapper=$!
+within 30 started
+kill "$wrapper"
+wait "$wrapper" 2>/dev/null
+children t7g stuck-watch 2 done >"$stub/ls"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child that moved after HQ stopped a run is reported by the next" 0 "^t7g stuck-watch: turn 1 to 2, done$" "$code" "$out"
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 3 done >"$stub/ls"
+echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"
+bash "$hq/hq-wait.sh" >/dev/null
+rm -f "$stub/news"
+children t7g stuck-watch 1 working >"$stub/ls"
+quiet_for 2 "a worker HQ ended between runs came back as exited"
+
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+printf 't9z 555 %s\nt7g stuck-watch 0 working\n' "$(date +%s)" >"$handoff"
+quiet_for 2 "another HQ's list read as moves"
+printf 't4r 100 %s\nt7g stuck-watch 0 working\n' "$(($(date +%s) - 9000))" >"$handoff"
+quiet_for 2 "a list older than two hours read as moves"
+printf 't4r 999 %s\nt7g stuck-watch 0 working\n' "$(date +%s)" >"$handoff"
+quiet_for 2 "a list from an earlier HQ process in this terminal read as moves"
+rm -f "$handoff"
+children t7g stuck-watch 5 done t8a sidebar-tidy 2 done >"$stub/ls"
+quiet_for 2 "the first run of an HQ read its workers as moves"
+
+reset
+children >"$stub/ls"
+bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
+wrapper=$!
+within 30 started
+children t8a fresh 0 working >"$stub/ls"
 sleep 2.5
-kill -0 "$(cat "$stub/hc.pid")" 2>/dev/null && { echo "FAIL  killing the wrapper outright left its wait running"; failed=1; }
+alive "$wrapper" || { echo "FAIL  a worker started under a wait that began with none read as moved: $(cat "$stub/quiet.out")"; failed=1; }
+kill "$wrapper" 2>/dev/null
+wait "$wrapper" 2>/dev/null
 
 [ "$failed" = 0 ] && echo "hq-wait.sh: all passed"
 exit "$failed"
