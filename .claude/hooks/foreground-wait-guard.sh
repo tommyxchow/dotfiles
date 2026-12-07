@@ -22,10 +22,10 @@
 # Every doubt exits 0, so a machine without jq runs everything. It must stay
 # portable to Git Bash on Windows and bash 3.2 on macOS.
 
-# Bash reads stdin itself and a case filters it, so a command without these
-# words starts no other process, which on Windows costs tens of
-# milliseconds each. (`read -d ''` would read a pipe one byte at a time.)
-input=$(</dev/stdin)
+# cat, not $(</dev/stdin): when Claude Code, a Windows program, pipes the
+# input, Git Bash has no /dev/stdin and the guard would read nothing. A case
+# filters it, so a command without these words starts no other process.
+input=$(cat)
 case "$input" in
   *"run watch"*) ;;
   *--watch*) case "$input" in *checks*) ;; *) exit 0 ;; esac ;;

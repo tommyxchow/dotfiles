@@ -13,7 +13,9 @@
 # way. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 # MERGE_GUARD_TIMEOUT overrides the 10 seconds, for the tests.
 
-input=$(</dev/stdin)
+# cat, not $(</dev/stdin), which Git Bash can't open when a Windows program
+# like Claude Code pipes the input.
+input=$(cat)
 case "$input" in
   *"pr merge"*) ;;
   *) exit 0 ;;

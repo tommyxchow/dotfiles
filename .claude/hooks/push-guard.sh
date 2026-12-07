@@ -20,9 +20,10 @@
 # fails, or for a push inside $(...), which the parser reads as one word. It
 # must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 
-# Bash reads stdin itself and a case filters it, so a command that isn't a
-# push starts no other process.
-input=$(</dev/stdin)
+# cat, not $(</dev/stdin), which Git Bash can't open when a Windows program
+# like Claude Code pipes the input. A case filters it, so a command that
+# isn't a push starts no other process.
+input=$(cat)
 case "$input" in
   *git*push*) ;;
   *) exit 0 ;;
