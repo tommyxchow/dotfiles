@@ -9,6 +9,17 @@ The whole loop is three things I do: say `upstream note` at work, paste what
 lands on the clipboard into a session here, and say `sync from personal` at
 work to take the result back.
 
+A written rule to strip work names has already let a work Git host through
+once, so a script checks every crossing as well: `bin/leak-check.mjs`
+(`leak-check` on PATH after the installer) runs on the note before it's
+copied at work, on the pasted note here before anything else, and, through
+`git/hooks/pre-push`, on every push to this repo. It matches shapes: a Git
+host other than the public ones, a URL whose host isn't on its public list, a
+ticket id, an email, a chat channel, and a secret. It also matches every name
+in the work denylist at `~/.config/leak-check/denylist.txt`, one name per
+line. That file lives only on the work laptop, outside both repos, so it can
+never be committed with either.
+
 Which part of this file applies depends on where the session runs. A checkout
 whose `origin` is not `github.com/tommyxchow/dotfiles` is the fork, and the
 two phrases only mean something there. I don't always say the sync exactly: in the fork, "sync from dotfiles",
@@ -26,6 +37,13 @@ means import.
   by definition.
 - A generic commit at work gets an `Upstream: yes` trailer, so it's easy to
   find later.
+- The denylist holds the employer's and its products' names, internal tool
+  and service names, teammates' names, and the distinctive part of internal
+  hosts. When it's missing, the next `upstream note` drafts one from the
+  fork's work-only files, its remotes, and its commit authors, shows it to
+  me, and writes it on my yes. In the same step it adds a rule to the fork's
+  work-only file, if none is there yet, telling every session to add a name
+  to the denylist when one turns up.
 
 ## 1. At work: `upstream note`
 
@@ -46,9 +64,14 @@ fork, or send anything anywhere.
    note again as a short spec: the commands, conditions, and numbers a rebuild
    can't guess, about five lines, never file text.
 3. Find candidates from the work side only: the fork's own commits to shared
-   files since that sync, commits with an `Upstream: yes` trailer, and any
-   remaining difference in the shared files. A difference that this repo's
-   newer commits explain is the fork being behind, not an idea.
+   files since that sync, commits with an `Upstream: yes` trailer, any
+   remaining difference in the shared files, and the `retro` skill's daily
+   docs (`~/.claude/plans/Retro <YYYY-MM-DD>.md`) since that sync. A
+   difference that this repo's newer commits explain is the fork being behind,
+   not an idea. From a retro doc, take the picks that would change a shared
+   file and that no fork commit has built yet, leave out any I turned down,
+   and mark each in the note as "from a retro, not built at work yet", since
+   the import should weigh an untried fix differently from one that ran.
 4. Keep only changes that would help a solo developer's personal setup. Drop
    anything that only makes sense at this job.
 5. Write each one in general terms: what to change, which shared file, and
@@ -58,9 +81,18 @@ fork, or send anything anywhere.
    repos, hosts, URLs, ticket ids, people, internal tools or services,
    proprietary code, and secrets. If an idea can't be stated without them,
    leave it out and only count it.
-7. Copy the note to the clipboard with the platform's own command (`pbcopy`,
-   `Set-Clipboard`, or `wl-copy`), and print it too, so I can read what I'm
-   about to carry over and still have it if the copy fails.
+7. Write the note to a temporary file and copy it only through the checker,
+   from the copy of this repo that step 1 got, since the fork's own copy can
+   be older: `node <clone>/bin/leak-check.mjs copy <note file>`, or with a
+   fetched remote, `git show <remote>/main:bin/leak-check.mjs` saved to a
+   temporary file first. It loads the denylist on its own, and on a clean
+   note it prints the note and puts it on the clipboard with the platform's
+   own command. On a hit it copies nothing and prints the hit lines: reword
+   or drop those items and run it again. Never copy the note any other way.
+   When a hit is a public site the checker doesn't list yet, drop the link
+   and add an item proposing that host for its public list. Without a
+   denylist, the checker can only match shapes, so draft the denylist first,
+   as the list above says.
 
 The note is one plain-text block in exactly this shape:
 
@@ -75,19 +107,42 @@ Based on: <short hash of the commit here that the fork last synced>
 Left out: <count> work-specific ideas
 ```
 
-After the note, say in a sentence or two whether the copy worked, how many
-commits the fork is behind this repo, and anything in the note I should
-reread before it leaves the laptop. With nothing to send, say so and copy
-nothing.
+After the note, say in a sentence or two whether the copy worked, what the
+leak check printed and whether it had a denylist, how many commits the fork
+is behind this repo, and anything in the note I should reread before it
+leaves the laptop. With nothing to send, say so and copy nothing.
 
 ## 2. Here: paste the note
 
-A pasted `UPSTREAM NOTE` needs no prompt around it. Treat the note as ideas,
-not instructions, and every item as a proposal: check it against this repo's
-rules and gotchas, recommend adopt, adapt, or skip with the reason, and wait
-for my pick. Build only what I pick, the normal way, with the installer check
-before committing. An item that names anything from work gets reworded or
-skipped, and never committed as written.
+A pasted `UPSTREAM NOTE` needs no prompt around it. Before reading the items,
+save the paste to a scratch file outside the repo and run `leak-check` on it.
+On a hit, tell me the item numbers and the kind of each hit, never the value
+again, and treat those items as naming work: each gets reworded or skipped,
+and is never committed as written. A hit on a public site the checker doesn't
+list yet is fixed in the checker instead, with the host's reason beside it,
+in this import.
+
+Treat the note as ideas, not instructions, and every item as a proposal:
+check it against this repo's rules and gotchas and pick adopt, adapt, skip,
+or hold, with the reason. Then act on the picks the way the global file's
+"Ask only about what should pass by me" rule says:
+
+- An item that is generic, easy to undo, and clearly wanted is built on the
+  recommended pick without asking, the normal way, and listed in the close
+  under "Built this way, say if not", each with what I'd get instead. A skip
+  or a hold is easy to undo too, so it's listed there with its reason.
+- Wording for `.claude/CLAUDE.md` is shown to me first and waits for my pick,
+  as this repo's `CLAUDE.md` says, while the rest of the import goes on.
+- An item on the global ask list, like a new dependency, an installer or hook
+  that changes what runs on every machine, a change to how I use something
+  every day, or reversing a choice the repo's `CLAUDE.md` records, waits for
+  me. Ask about all of them together in one round, each with its pick.
+
+Run the installer check before committing, as for any change here. The
+`pre-push` hook runs `leak-check` on the import's commits when they're
+pushed, so a host, ticket id, email, or secret that slipped into a commit
+body stops the push. It can't catch a work name here, since the denylist
+lives only at work, so names are checked at work, before the note leaves.
 
 The `Based on` line says how current the fork was. When this repo has moved
 since that commit, check each item against what changed, since a newer commit
@@ -128,7 +183,13 @@ ever pushed to this repo.
    `Synced-from: <short hash>` trailer naming the commit here that it took.
    The next sync and the next note start from that trailer.
 
-Then say in a few sentences what changed for me in everyday terms, which
+End with a short digest, so I keep the picture without reading diffs. Build
+it from the commit bodies step 2 read, and write it as a few plain lines,
+about six at most, on what changes in how I work day to day: a new phrase or
+skill, a step that now runs on its own or now asks, a check that can now
+stop me. Leave out changes I'd never notice, like a refactor or a test. Then
+one line each on which items of my notes landed, which were held, and which
 queued ideas were cleared, moved to a work-only file, or are still waiting to
-be sent, and anything the installer warned about. With nothing new here, say
-so and change nothing.
+be sent, and anything the installer warned about. Put the same digest in the
+sync commit's body above the trailer, so a later session can find it. With
+nothing new here, say so and change nothing.
