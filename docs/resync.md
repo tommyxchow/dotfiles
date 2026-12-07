@@ -345,10 +345,10 @@ The session strip, title rules and scroll-edge fade moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
 Herdr's update: port it into the repo copy, bump the version, and rerun the
-installer. `herdr-app check` on each installed folder (a repo folder lacks its
-`shared/` copy) and `herdr-app status` with no
-errors confirm they load. Switching to `main` shows Herdr's own lists and
-panels again.
+installer, which runs `herdr-app check` on each installed folder and turns a
+failure or any warning it prints into a `WARN`; `herdr-app status` with no
+errors confirms they load in the window. Switching to `main` shows Herdr's own
+lists and panels again.
 
 ## Skill sources
 

@@ -209,6 +209,19 @@ herdr_shared_imports() {
   done
   printf '%s\n' $wanted
 }
+# Herdr's own check on the installed mod $1: a load or render error, or any
+# warning it prints, like a timer it reports as stranded, is a WARN here.
+check_herdr_mod() {
+  local out line
+  if ! out="$(herdr-app check "$HERDR_APP_DIR/mods/$1" 2>&1)"; then
+    printf "  WARN  herdr-app check failed on %s:\n" "$1"
+    printf '%s\n' "$out" | tr -d '\r' | grep -v '^$' | sed 's/^/          /'
+    return
+  fi
+  printf '%s\n' "$out" | tr -d '\r' | grep 'WARN' | while IFS= read -r line; do
+    printf "  WARN  herdr-app check on %s: %s\n" "$1" "${line#WARN  }"
+  done
+}
 # True when version $1 sorts before $2. An unknown version is never older.
 version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
@@ -280,6 +293,7 @@ copy_herdr_app_mods() {
       printf "  PRUNE %s (moved to shared/)\n" "$HERDR_APP_DIR/mods/$name/fade.js"
     fi
     link_herdr_badge "$name"
+    check_herdr_mod "$name"
   done
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"

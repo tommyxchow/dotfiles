@@ -65,10 +65,12 @@
 //   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
 //   row whole, without its marks; one that fits keeps them, and should it still run over,
 //   its longest plain run gives way, never a one-letter mark (which left no ellipsis).
+// - `herdr-app check` renders the first load only: its 500ms timer and command loop start
+//   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run } from "herdr";
+import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -200,6 +202,9 @@ export default class Files extends View {
     this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
     this.takeHandoff();
     this.refresh(cx);
+    // herdr-app check tears the view down after its first render and reports a timer or
+    // command loop still waiting as stranded, so a check renders the first load only.
+    if (checking()) return;
     cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); if (this.strip.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
