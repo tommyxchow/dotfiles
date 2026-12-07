@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# A Claude Code PreToolUse hook for Bash. It blocks a foreground command that
+# would sit waiting for more than 60 seconds, which the global rule "wait on a
+# signal, never on a sleep" asks for and agents still do:
+#
+# - `gh run watch` or `gh pr checks --watch` without `timeout N` (N <= 60)
+#   around it, and
+# - a `for`, `while`, or `until` loop with `sleep` whose longest run is past
+#   60 seconds.
+#
+# A loop's longest run is its passes times the sleeps in one pass, nested loops
+# included. A `for` over `seq`, `{a..b}`, `{a,b}`, a word list, or a simple
+# `((i=0; i<N; i++))` has a count; a `for` over anything else and `while read`
+# count as one pass; any other `while` or `until` has no bound. A `timeout N`
+# around the loop, which takes `timeout N bash -c '...'`, caps it.
+#
+# Only code counts: quoted arguments and heredoc bodies are data, except a
+# `bash -c` script or a heredoc that a shell reads. A command run with the
+# Bash tool's run_in_background, or ended with `&`, is let through.
+#
+# Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run.
+# Every doubt exits 0, so a machine without jq runs everything. It must stay
+# portable to Git Bash on Windows and bash 3.2 on macOS.
+
+# Bash reads stdin itself and a case filters it, so a command without these
+# words starts no other process, which on Windows costs tens of
+# milliseconds each. (`read -d ''` would read a pipe one byte at a time.)
+input=$(</dev/stdin)
+case "$input" in
+  *"run watch"*) ;;
+  *--watch*) case "$input" in *checks*) ;; *) exit 0 ;; esac ;;
+  *sleep*) case "$input" in *while* | *until* | *for*) ;; *) exit 0 ;; esac ;;
+  *) exit 0 ;;
+esac
+command -v jq >/dev/null 2>&1 || exit 0
+
+# The program sits beside this script in foreground-wait-guard.jq, with the
+# parsing it shares in shell-words.jq. A file, since handing jq a program this
+# long as an argument costs about 300ms in Git Bash.
+case "${BASH_SOURCE[0]}" in
+  */*) dir="${BASH_SOURCE[0]%/*}" ;;
+  *) dir=. ;;
+esac
+[ -f "$dir/foreground-wait-guard.jq" ] || exit 0
+reason=$(jq -r -L "$dir" -f "$dir/foreground-wait-guard.jq" <<<"$input" 2>/dev/null)
+reason=${reason%$'\r'}
+[ -n "$reason" ] || exit 0
+
+echo "Blocked: this command waits in the foreground on $reason. Rerun the same command with the Bash tool's run_in_background set to true; you'll be notified when it exits, so don't poll or sleep while it runs. To keep it in the foreground, cap the wait at 60 seconds or less, like \`timeout 60 gh run watch <id>\` or \`timeout 60 bash -c '<the loop>'\`." >&2
+exit 2

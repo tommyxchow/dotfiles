@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# A Claude Code PreToolUse hook for Bash. Before each `gh pr merge` it reads
+# the PR's body and, when the body names a step someone has to do around the
+# merge, like a migration, a release step, a data load, or the Risk and
+# rollback section `pr` writes for a risky change, it asks for permission and
+# says what it found. merge-guard.jq lists what counts.
+#
+# It only ever asks: it never denies, and the decision stays with the person.
+# When it can't check, because gh fails, takes more than 10 seconds, or the PR
+# is a variable, it asks too and says why. It never prints the body.
+#
+# The ask goes to stdout as Claude Code's permission decision; exit 0 either
+# way. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# MERGE_GUARD_TIMEOUT overrides the 10 seconds, for the tests.
+
+input=$(</dev/stdin)
+case "$input" in
+  *"pr merge"*) ;;
+  *) exit 0 ;;
+esac
+
+ask() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -n --arg reason "merge-guard: $1" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $reason}}'
+  else
+    local reason="${1//\\/\\\\}"
+    reason="${reason//\"/\\\"}"
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"merge-guard: %s"}}\n' "$reason"
+  fi
+  exit 0
+}
+
+command -v jq >/dev/null 2>&1 ||
+  ask "jq isn't installed, so this can't check the PR for a migration or release step before merging."
+
+case "${BASH_SOURCE[0]}" in
+  */*) here="${BASH_SOURCE[0]%/*}" ;;
+  *) here=. ;;
+esac
+[ -f "$here/merge-guard.jq" ] || exit 0
+parsed=$(jq -r -R -s -L "$here" --arg mode parse -f "$here/merge-guard.jq" <<<"$input" 2>/dev/null) ||
+  ask "couldn't read this command, so it can't check the PR for a migration or release step before merging."
+
+dir=
+target=
+merges=()
+line_number=0
+while IFS= read -r line; do
+  line="${line%$'\r'}"
+  line_number=$((line_number + 1))
+  case "$line_number" in
+    1) dir="${line//\\//}" ;;
+    2) target="${line//\\//}" ;;
+    *) merges+=("$line") ;;
+  esac
+done <<<"$parsed"
+[ "${#merges[@]}" -gt 0 ] || exit 0
+
+case "$target" in
+  '') ;;
+  '~'*) target="$HOME${target#'~'}" ;;
+  /* | [A-Za-z]:*) ;;
+  *) target="$dir/$target" ;;
+esac
+if [ -n "$target" ] && [ -d "$target" ]; then
+  dir="$target"
+fi
+
+limit="${MERGE_GUARD_TIMEOUT:-10}"
+tmp="${TMPDIR:-/tmp}/merge-guard.$$"
+trap 'rm -f "$tmp.body" "$tmp.err" "$tmp.timeout"' EXIT
+reasons=()
+
+for merge in "${merges[@]}"; do
+  pr="${merge%%$'\t'*}"
+  repo="${merge#*$'\t'}"
+  if [ -z "$pr" ]; then name="the current branch's PR"; else name="PR $pr"; fi
+  if [ "$pr" = "?" ]; then
+    reasons+=("couldn't tell which PR \`gh pr merge\` names, since it's a variable, so it couldn't check the body for a migration or release step")
+    continue
+  fi
+  if ! command -v gh >/dev/null 2>&1; then
+    reasons+=("gh isn't installed, so it couldn't read $name's body to check for a migration or release step")
+    continue
+  fi
+
+  args=(pr view)
+  [ -n "$pr" ] && args+=("$pr")
+  [ -n "$repo" ] && args+=(--repo "$repo")
+  args+=(--json body --jq .body)
+
+  # gh runs in the background so a watcher can stop it at the limit. The
+  # watcher's output goes nowhere, so a leftover sleep can't hold the hook open.
+  rm -f "$tmp.timeout"
+  (cd "$dir" 2>/dev/null; exec gh "${args[@]}") >"$tmp.body" 2>"$tmp.err" &
+  gh_pid=$!
+  (sleep "$limit"; : >"$tmp.timeout"; kill "$gh_pid") >/dev/null 2>&1 &
+  watcher=$!
+  wait "$gh_pid"
+  status=$?
+  kill "$watcher" 2>/dev/null
+
+  if [ -f "$tmp.timeout" ]; then
+    reasons+=("gh took more than $limit seconds to read $name, so it couldn't check the body for a migration or release step")
+    continue
+  fi
+  if [ "$status" != 0 ]; then
+    error=
+    IFS= read -r error <"$tmp.err"
+    error="${error%$'\r'}"
+    reasons+=("gh couldn't read $name (${error:0:150}), so it couldn't check the body for a migration or release step")
+    continue
+  fi
+
+  found=$(jq -r -R -s -L "$here" --arg mode scan -f "$here/merge-guard.jq" <"$tmp.body" 2>/dev/null)
+  if [ -n "$found" ]; then
+    list=
+    while IFS= read -r hit; do
+      hit="${hit%$'\r'}"
+      list="${list:+$list, }\"$hit\""
+    done <<<"$found"
+    reasons+=("$name's body has $list. Check that step is done or planned before merging")
+  fi
+done
+
+[ "${#reasons[@]}" -gt 0 ] || exit 0
+joined=
+for reason in "${reasons[@]}"; do
+  joined="${joined:+$joined; }$reason"
+done
+ask "$joined."

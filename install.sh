@@ -138,10 +138,10 @@ for agent in "$DOTFILES"/.claude/agents/*.md; do
   link ".claude/agents/$name" "$HOME/.claude/agents/$name"
 done
 
-# Claude Code hook scripts that .claude/settings.json runs. Linked one file at
-# a time, so hooks made on this machine can sit in the same folder, and tests
-# stay in the repo.
-for hook in "$DOTFILES"/.claude/hooks/*.sh; do
+# Claude Code hook scripts that .claude/settings.json runs, and the jq programs
+# they read from beside them. Linked one file at a time, so hooks made on this
+# machine can sit in the same folder, and tests stay in the repo.
+for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   [ -f "$hook" ] || continue
   name="$(basename "$hook")"
   case "$name" in *.test.sh) continue ;; esac

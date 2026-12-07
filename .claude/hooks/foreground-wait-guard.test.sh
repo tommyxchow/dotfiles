@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Tests for foreground-wait-guard.sh. Run: bash .claude/hooks/foreground-wait-guard.test.sh
+# Each case feeds the guard the JSON Claude Code sends a PreToolUse hook and
+# checks its exit code: 2 blocks the command, 0 lets it run.
+guard="$(cd "$(dirname "$0")" && pwd)/foreground-wait-guard.sh"
+failed=0
+
+# `bash .claude/hooks/foreground-wait-guard.test.sh replay` runs the guard's
+# program over every distinct foreground Bash command in this machine's Claude
+# Code transcripts and prints each one it would block. Read every one: a block
+# that isn't a real wait sends a session into a retry loop.
+if [ "$1" = replay ]; then
+  hooks="$(dirname "$guard")"
+  commands="$(mktemp)"
+  trap 'rm -f "$commands"' EXIT
+  find "$HOME/.claude/projects" -name '*.jsonl' -exec grep -h '"name":"Bash"' {} + |
+    jq -c 'select(.message.content | type == "array") | .message.content[]
+      | select(.type == "tool_use" and .name == "Bash" and .input.run_in_background != true)
+      | .input.command | strings' 2>/dev/null |
+    jq -s 'unique' >"$commands"
+  jq -c -L "$hooks" --arg mode replay -f "$hooks/foreground-wait-guard.jq" "$commands" | tee "$commands.blocked"
+  echo "$(wc -l <"$commands.blocked" | tr -d ' ') of $(jq length "$commands") distinct foreground commands would be blocked"
+  rm -f "$commands.blocked"
+  exit 0
+fi
+
+# expect <exit code> <command> <what the case shows> [run_in_background]
+expect() {
+  local want="$1" command="$2" name="$3" background="${4:-false}" got
+  jq -n --arg command "$command" --argjson background "$background" \
+    '{tool_name: "Bash", cwd: ".", tool_input: ({command: $command} + if $background then {run_in_background: true} else {} end)}' |
+    bash "$guard" 2>/dev/null
+  got=$?
+  if [ "$got" != "$want" ]; then
+    echo "FAIL  $name: \`$command\` exited $got, expected $want"
+    failed=1
+  fi
+}
+
+# Waits on gh.
+expect 2 'gh run watch 123 --exit-status'                  "gh run watch is blocked"
+expect 2 'gh pr checks 7 --watch --fail-fast'               "gh pr checks --watch is blocked"
+expect 2 'git push && gh pr checks --watch'                 "a watch after another command is blocked"
+expect 2 'timeout 120 gh run watch 123'                     "a timeout past 60 seconds doesn't cap it enough"
+expect 0 'timeout 60 gh run watch 123'                      "a 60-second timeout caps a watch"
+expect 0 'timeout --signal=KILL 45s gh pr checks --watch'   "timeout options and a unit are read"
+expect 0 'gh run watch --help'                              "help for gh run watch runs"
+expect 0 'gh pr checks 7'                                   "gh pr checks without --watch runs"
+expect 0 'gh run view 123 --log-failed'                     "other gh run commands run"
+expect 0 'gh run watch 123 --exit-status' "a watch run in the background runs" true
+expect 0 'gh run watch 123 &'                               "a watch ended with & runs"
+
+# Loops with no bound.
+expect 2 'while true; do sleep 5; done'                     "an endless loop with sleep is blocked"
+expect 2 'until grep -q "real exit" "$f" 2>/dev/null; do sleep 3; done; cat "$f"' "until with sleep has no bound"
+expect 2 'while ! curl -sf localhost:3000; do sleep 1; done' "while with a negated condition has no bound"
+expect 2 'while sleep 10; do gh run list; done'             "a sleep in the condition counts"
+expect 2 'while true; do sleep "$delay"; done'              "a sleep of unknown length in an endless loop is blocked"
+expect 2 'while true; do
+  if [ -f done ]; then break; fi
+  sleep 2
+done'                                                       "a loop across lines is read"
+expect 0 'cat list | while read -r l; do sleep 5; done'     "while read counts as one pass"
+expect 0 'while IFS= read -r line; do sleep 2; done < file' "while read with IFS counts as one pass"
+expect 0 'while true; do echo hi; break; done'              "a loop without sleep runs"
+expect 0 'while true; do sleep 5; done &'                   "a loop ended with & runs"
+
+# Counted loops: passes times the sleeps in one pass.
+expect 2 'for i in {1..30}; do sleep 5; done'               "a brace range of 30 with 5-second sleeps is 150 seconds"
+expect 2 'for i in $(seq 1 20); do curl -sf x && break; sleep 5; done' "a seq of 20 with 5-second sleeps is 100 seconds"
+expect 2 'for i in $(seq 5 2 45); do sleep 4; done'         "seq with a step counts 21 passes"
+expect 2 'for i in a b c d e f g; do sleep 10; done'        "a word list of 7 with 10-second sleeps is 70 seconds"
+expect 2 'for ((i = 0; i < 100; i++)); do sleep 1; done'    "an arithmetic for of 100 is counted"
+expect 2 'for i in 1 2 3; do for j in {1..5}; do sleep 5; done; done' "nested loops multiply to 75 seconds"
+expect 2 'for i in 1 2
+do
+  sleep 40
+done'                                                       "a for across lines is read"
+expect 2 'for i in 1 2 3; do sleep 1m; done'                "sleep units count"
+expect 0 'for i in 1 2 3; do sleep 1; done'                 "three 1-second passes run"
+expect 0 'for i in $(seq 1 10); do herdr-app status && break; sleep 1; done' "a seq of 10 with 1-second sleeps runs"
+expect 0 'for i in a b; do for j in {1..20}; do sleep 1; done; done' "nested loops totalling 40 seconds run"
+expect 0 'for i in {a,b,c}; do sleep 20; done'              "a comma brace list of 3 with 20-second sleeps is 60 seconds"
+expect 0 'for f in *.png; do sleep 30; done'                "a for over a glob counts as one pass"
+expect 0 'for f in $(ls); do sleep 30; done'                "a for over other command output counts as one pass"
+expect 0 'for i in {1..100}; do curl -s x; done'            "a loop without sleep runs"
+expect 0 'echo "until it is done"; sleep 5'                 "a sleep outside a loop runs"
+
+# A timeout around a shell caps the loop inside it.
+expect 0 "timeout 50 bash -c 'while true; do sleep 5; done'" "a 50-second timeout caps an endless loop"
+expect 2 "timeout 100 bash -c 'until [ -f x ]; do sleep 3; done'" "a 100-second timeout is past 60"
+expect 2 "bash -c 'while true; do sleep 5; done'"           "a loop in bash -c without a timeout is blocked"
+
+# Text that isn't code.
+expect 0 'git commit -m "while true; do sleep 5; done"'     "a loop in a quoted message is not code"
+expect 0 'git commit -m "$(cat <<'"'"'EOF'"'"'
+fix: stop the gh run watch loop
+
+while true; do sleep 5; done
+gh pr checks --watch
+EOF
+)"'                                                         "a loop in a commit heredoc is not code"
+expect 0 "cat > poll.sh <<'EOF'
+while true; do sleep 5; done
+EOF"                                                        "a heredoc written to a file is not code"
+expect 2 "bash <<'EOF'
+while true; do sleep 5; done
+EOF"                                                        "a heredoc a shell reads is code"
+expect 0 "node -e 'for (let i = 0; i < 99; i++) { await sleep(200) }'" "a node script is not shell"
+expect 0 "python - <<'PY'
+while True:
+    time.sleep(5)
+PY"                                                         "a python heredoc is not shell"
+expect 0 'grep -rn "gh run watch" docs'                     "gh run watch as a search pattern is not a command"
+expect 0 "git commit -m 'docs: say to run \`gh run watch\` in the background'" "backticks in single quotes are text"
+expect 0 "grep -rn '\`gh run watch\`' .claude"              "a backticked search pattern is text"
+expect 0 'git commit -m "docs: say to run \`gh run watch\` in the background"' "escaped backticks in double quotes are text"
+expect 0 'git commit -m "feat: block \`while true; do sleep 5; done\` loops"' "an escaped loop in a message is text"
+expect 0 "echo 'x=\$(gh run watch 1)'"                      "a substitution in single quotes is text"
+expect 2 'out=$(gh run watch 1)'                            "a watch in an assignment is blocked"
+expect 2 'out=$(for i in 1 2 3; do sleep 30; done)'         "a loop in an assignment is blocked"
+expect 2 'echo "run: $(gh run watch 1)"'                    "a substitution in double quotes runs"
+expect 2 "echo \$(for x in 'a' 'b'; do sleep 40; done)"     "quoted words inside a substitution still count"
+expect 2 "echo \$(bash -c 'while true; do sleep 1; done')"  "a bash -c inside a substitution is read"
+expect 2 'out="$(gh run watch "$id" --exit-status)"'       "quotes inside a quoted substitution don't end it"
+expect 2 'x="$(for f in "a" "b"; do sleep 40; done)"'       "a quoted loop inside a quoted substitution counts"
+expect 0 '# while true; do sleep 5; done
+ls'                                                         "a comment is not code"
+
+printf 'not json, but it says while true; do sleep 5; done' | bash "$guard" 2>/dev/null
+if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
+
+blocked_message=$(jq -n '{tool_input: {command: "gh run watch 1"}}' | bash "$guard" 2>&1 >/dev/null)
+case "$blocked_message" in
+  *run_in_background*) ;;
+  *) echo "FAIL  a blocked command says to rerun it in the background, got: $blocked_message"; failed=1 ;;
+esac
+
+[ "$failed" = 0 ] && echo "foreground-wait-guard: all cases pass"
+exit "$failed"

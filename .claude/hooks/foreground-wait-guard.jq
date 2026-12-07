@@ -1,0 +1,138 @@
+# The program foreground-wait-guard.sh runs on the hook's input. It prints the
+# reason to block, or nothing.
+
+include "shell-words";
+
+def seqcount:
+  [splits("\\s+") | select(length > 0)]
+  | until(length == 0 or (.[0] | test("^-") | not); if .[0] | IN("-s", "-f") then .[2:] else .[1:] end)
+  | map(tonumber? // null)
+  | if any(. == null) or length == 0 then 1
+    elif length == 1 then .[0] | floor
+    elif length == 2 then .[1] - .[0] + 1 | floor
+    elif .[1] == 0 then 1
+    else (.[2] - .[0]) / .[1] + 1 | floor end
+  | if . < 0 then 0 else . end;
+
+def wordcount:
+  if test("^(\\$\\(|`)\\s*seq\\s") then capture("seq\\s+(?<a>[^)`]*)") | .a | seqcount
+  elif test("^['\"]") then 1
+  else reduce (match("\\{(-?[0-9]+)\\.\\.(-?[0-9]+)(\\.\\.-?[0-9]+)?\\}|\\{([a-zA-Z])\\.\\.([a-zA-Z])\\}|\\{[^{}$]*,[^{}$]*\\}"; "g")
+      | (.captures | map(.string)) as $c
+      | if $c[0] != null then
+          ([($c[2] // "..1")[2:] | tonumber | fabs, 1] | max) as $step
+          | (($c[1] | tonumber) - ($c[0] | tonumber) | fabs) / $step + 1 | floor
+        elif $c[3] != null then (($c[4] | explode[0]) - ($c[3] | explode[0]) | fabs) + 1
+        else [.string | scan(",")] | length + 1 end) as $size (1; . * $size)
+  end;
+
+def forcount:
+  if length < 2 or .[1] != "in" then 1
+  else [.[2:][] | wordcount] | add // 0 end;
+
+def arithcount:
+  .[2:-2] | [splits(";")] as $p
+  | if ($p | length) != 3 then 1
+    elif ($p[1] | test("^\\s*$")) then infinite
+    else ($p[0] | capture("(?<v>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(?<a>-?[0-9]+)")? // null) as $init
+      | ($p[1] | capture("(?<v>[A-Za-z_][A-Za-z0-9_]*)\\s*(?<op><=|<|>=|>)\\s*(?<b>-?[0-9]+)")? // null) as $cond
+      | ($p[2] | if test("\\+\\+|--") then 1 else (capture("[-+]=\\s*(?<s>[0-9]+)")? // {s: "0"}) | .s | tonumber end) as $step
+      | if $init == null or $cond == null or $step == 0 then 1
+        else ($init.a | tonumber) as $a | ($cond.b | tonumber) as $b
+          | (if $cond.op == "<" or $cond.op == ">" then 0 else 1 end) as $inclusive
+          | ((($b - $a) | fabs) - 1 + $inclusive) / $step + 1 | floor | if . < 0 then 0 else . end
+        end
+    end;
+
+def gh_watch:
+  ((.[1] == "run" and .[2] == "watch")
+   or (.[1] == "pr" and .[2] == "checks" and any(.[]; . == "--watch" or startswith("--watch="))))
+  and all(.[]; . != "--help" and . != "-h");
+
+def none: {v: 0, s: false, worst: 0, gh: false};
+def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), gh: (.gh or $b.gh)};
+
+# The longest a script runs ({v}, with s true when a sleep is in it), its
+# longest loop, and whether it runs an uncapped gh watch, all under a timeout
+# of $cap seconds.
+def analyze($cap):
+  # The command substitutions bash runs in a word. Single-quoted stretches and
+  # escaped characters are text, so they are matched only to be skipped;
+  # inside double quotes, only $(...) and backticks run.
+  def substs:
+    def body: .captures | map(select(.name != null and .string != null)) | first;
+    def in_double_quotes:
+      match("\\\\.|\\$\\((?!\\()(?<s>([^()]|\\(([^()]|\\([^()]*\\))*\\))*)\\)|`(?<b>([^`\\\\]|\\\\.)*)`"; "g")
+      | body | select(. != null) | .string;
+    [.[] | select(test("\\$\\(|`"))
+     | match("'[^']*'|\"(?<dq>([^\"\\\\$`]|\\\\.|\\$\\(([^()]|\\(([^()]|\\([^()]*\\))*\\))*\\)|`([^`\\\\]|\\\\.)*`|\\$)*)\"|\\\\.|\\$\\((?!\\()(?<s>([^()]|\\(([^()]|\\([^()]*\\))*\\))*)\\)|`(?<b>([^`\\\\]|\\\\.)*)`"; "g")
+     | body | select(. != null)
+     | if .name == "dq" then .string | in_double_quotes else .string end]
+    | map(analyze($cap)) | reduce .[] as $r (none; plus($r));
+
+  # Substitutions are read from every word, VAR=value included, so
+  # `out=$(gh run watch 1)` counts.
+  def cmdcost:
+    . as $words | unwrap($cap) as $u | $u.w as $w | $u.cap as $c
+    | ($w | command_name) as $name
+    | (if $name == "sleep" then
+         ($w[1:] | map(select(. != "--") | unquote | duration)) as $ds
+         | if ($ds | length) == 0 then none
+           elif any($ds[]; . == null) then none | .s = true
+           else ([($ds | add), $c] | min) as $v | none | .v = $v | .s = ($v > 0) end
+       elif $name == "gh" and ($w | gh_watch) then
+         none | .v = $c | .s = true | .gh = ($c > 60)
+       elif ($name | shell_name) then
+         ($w | shell_script) as $script
+         | if $script == null then none
+           else $script | analyze($c) | .cost + {worst, gh} end
+       else none end)
+    | plus($words | substs);
+
+  def finish($f):
+    (if $f.s and $f.n > 0 then (if $f.n == infinite then infinite else $f.n * $f.per end) else 0 end) as $v
+    | {v: $v, s: $f.s};
+
+  def commit($r):
+    .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s) | .worst = ([.worst, $r.v] | max);
+
+  strip_heredocs | items as $items
+  | reduce ($items[], {eof: true}) as $it (
+      {stack: [{kind: "top", n: 1, per: 0, s: false}], worst: 0, gh: false, pending: null};
+      (if .pending != null then (if $it.bg then . else commit(.pending) end) | .pending = null else . end)
+      | if $it.kw == "for" then .stack += [{kind: "for", n: null, per: 0, s: false}]
+        elif $it.kw == "while" or $it.kw == "until" then .stack += [{kind: "while", n: null, per: 0, s: false}]
+        elif $it.forarith then .stack[-1].n = ($it.forarith | arithcount)
+        elif $it.kw == "do" then (if .stack[-1].n == null then .stack[-1].n = (if .stack[-1].kind == "for" then 1 else infinite end) else . end)
+        elif $it.kw == "done" then
+          if (.stack | length) > 1 then .stack[-1] as $f | .stack |= .[:-1] | .pending = finish($f) else . end
+        elif $it.cmd then
+          if .stack[-1].kind == "for" and .stack[-1].n == null then .stack[-1].n = ($it.cmd | forcount)
+          else
+            (if .stack[-1].kind == "while" and .stack[-1].n == null then
+               .stack[-1].n = (if ($it.cmd | unwrap(infinite) | .w[0]) == "read" then 1 else infinite end)
+             else . end)
+            | ($it.cmd | cmdcost) as $r
+            | if $it.end == "&" then .
+              else .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s)
+                | .worst = ([.worst, $r.worst] | max) | .gh = (.gh or $r.gh) end
+          end
+        elif $it.eof then
+          until((.stack | length) == 1; .stack[-1] as $f | .stack |= .[:-1] | commit(finish($f | .n //= 1)))
+        else . end)
+  | {cost: {v: ([.stack[0].per, $cap] | min), s: .stack[0].s}, worst: ([.worst, $cap] | min), gh};
+
+def reason:
+  join_lines | analyze(infinite)
+  | if .gh then "an uncapped `gh run watch` or `gh pr checks --watch`"
+    elif .worst > 60 then
+      if .worst == infinite then "a polling loop with `sleep` and no bound"
+      else "a polling loop with `sleep` that can run for \(.worst | floor) seconds" end
+    else empty end;
+
+# `--arg mode replay` takes an array of commands and prints each one it would
+# block, for the test file's replay over real transcripts.
+if $ARGS.named.mode == "replay" then
+  .[] | . as $command | first(reason) | {reason: ., command: $command}
+elif .tool_input.run_in_background == true then empty
+else .tool_input.command // "" | reason end

@@ -41,6 +41,16 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/shell-parse-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/foreground-wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/merge-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 30
           }
         ]
       },
