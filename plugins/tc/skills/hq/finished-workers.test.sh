@@ -3,8 +3,13 @@
 # Fake hc and gh commands answer from files in a temp folder, and each worker
 # gets a real git checkout there, so the hints come from real git state.
 script="$(cd "$(dirname "$0")" && pwd)/finished-workers.sh"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+# The stubs sit on PATH in the shell's own form. Folders use a C:/ path on
+# Windows, so none sits under /tmp, which the orphan sweep's stubbed Mac
+# counts as a temp folder.
+base="$(mktemp -d)"
+trap 'rm -rf "$base"' EXIT
+tmp=$base
+command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
 failed=0
 
 export HOME="$tmp/home" HC_TERMINAL_ID=t1
@@ -13,28 +18,61 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 # git/.gitconfig turns core.fsmonitor on, which would leave a daemon running
 # for every scratch repo this test makes.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
-stub="$tmp/stub"
+stub="$base/stub"
 state="$HOME/.local/state/hq"
 mkdir -p "$stub/bin" "$state/closes"
 
-# hc: ls and get answer from files, kill and rm are logged. A terminal listed
-# in $stub/moved answers get with a later turn, as if it got new work, and one
-# listed in $stub/busy has a background job still working.
+# hc: ls and get answer from files, kill and rm are logged, and so is each
+# get, since get marks a worker's news seen. A terminal listed in $stub/moved
+# shows a later turn from the second ls of a run on, as if it got new work
+# after the listing, and one listed in $stub/busy has a background job still
+# working. A terminal's agent pid is 1000 plus its number.
 cat >"$stub/bin/hc" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ls) cat "$STUB/ls.json" ;;
+  ls)
+    calls=$(cat "$STUB/ls-calls" 2>/dev/null || echo 0)
+    echo $((calls + 1)) >"$STUB/ls-calls"
+    if [ "$calls" -gt 0 ] && [ -s "$STUB/moved" ]; then
+      jq --rawfile moved "$STUB/moved" '.terminals |= map(
+        .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end)' "$STUB/ls.json"
+    else
+      cat "$STUB/ls.json"
+    fi ;;
   get)
-    turn=$(jq -r --arg t "$2" '.terminals[] | select(.address == $t) | .turn' "$STUB/ls.json")
-    grep -qx "$2" "$STUB/moved" 2>/dev/null && turn=$((turn + 1))
+    echo "$2" >>"$STUB/gets"
     busy=false
     grep -qx "$2" "$STUB/busy" 2>/dev/null && busy=true
-    jq --arg t "$2" --argjson turn "$turn" --argjson busy "$busy" '.terminals[] | select(.address == $t)
-      | {address, status: {state: .status}, turn: $turn,
+    jq --arg t "$2" --argjson busy "$busy" '.terminals[] | select(.address == $t)
+      | {address, status: {state: .status}, turn, pid: (1000 + (.address[1:] | tonumber)),
          records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
 esac
 EOF
+# A stubbed Mac process table for the orphan sweep: ps and lsof answer from
+# $stub/table (pid|ppid|etime|comm|folder|args), and kill logs what it stops.
+cat >"$stub/bin/uname" <<'EOF'
+#!/usr/bin/env bash
+echo Darwin
+EOF
+cat >"$stub/bin/ps" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *comm=*) awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
+  *) awk -F'|' '{ printf "%5s %s\n", $1, $6 }' "$STUB/table" ;;
+esac
+EOF
+cat >"$stub/bin/lsof" <<'EOF'
+#!/usr/bin/env bash
+awk -F'|' '{ printf "p%s\nfcwd\nn%s\n", $1, $5 }' "$STUB/table"
+EOF
+cat >"$stub/bin/kill" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = -0 ] && exit 1
+shift
+printf '%s\n' "$@" >>"$STUB/killed"
+EOF
+chmod +x "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof" "$stub/bin/kill"
 # gh: pr view answers from $stub/prs ("<url> <state> <number>"); pr list finds
 # nothing.
 cat >"$stub/bin/gh" <<'EOF'
@@ -151,6 +189,11 @@ server t35 t28 "$tmp/wt/server"
 worktree drove;     worker t38 drove     "$tmp/wt/drove"     claude-code done
 close drove "I drove the sign-in flow at localhost:3001 and stopped the server."
 
+# A close that leaves up a server it started outside hc, from a background
+# shell, which --apply would now stop with it.
+worktree outside;   worker t62 outside   "$tmp/wt/outside"   claude-code done
+close outside "The dev server is up at localhost:3005 for you to try."
+
 # A repo's standing edit worker stays up between one-liners, finished or not.
 worktree dotfiles-edits; worker t61 dotfiles-edits "$tmp/wt/dotfiles-edits" claude-code done
 close dotfiles-edits "Committed the one-line rule edit on main."
@@ -241,6 +284,27 @@ server t31 t1 "$tmp/wt/clean/web"
 server t32 t1 "$tmp/main"
 
 jq -n --argjson t "$terminals" '{terminals: $t}' >"$stub/ls.json"
+
+# Processes started outside hc: the clean worker's dev server, run from a
+# shell under its agent (pid 1010); a server in the shared main checkout;
+# one in the junk worker's worktree, which moves before --apply can end it;
+# the server the outside worker's close leaves up for Tommy; and the drove
+# worker's MCP server, which is no server left up for him.
+TMPDIR="$tmp/temp/"
+mkdir -p "$TMPDIR"
+export TMPDIR
+cat >"$stub/table" <<EOF
+1|0|30-00:00:00|/sbin/launchd|/|/sbin/launchd
+1010|1|03:00:00|/usr/local/bin/claude|$tmp/wt/clean|claude --name clean
+2000|1010|02:00:00|/bin/bash|$tmp/wt/clean|/bin/bash -c node server.js
+2001|2000|02:00:00|/usr/local/bin/node|$tmp/wt/clean|node server.js
+2002|1|1-00:00:00|/usr/local/bin/node|$tmp/main|node server.js --port 3000
+2003|1|1-00:00:00|/usr/local/bin/node|$tmp/wt/junk|node server.js --port 3004
+1062|1|03:00:00|/usr/local/bin/claude|$tmp/wt/outside|claude --name outside
+2010|1062|02:00:00|/usr/local/bin/node|$tmp/wt/outside|node server.js --port 3005
+1038|1|03:00:00|/usr/local/bin/claude|$tmp/wt/drove|claude --name drove
+2020|1038|03:00:00|/usr/local/bin/node|$tmp/wt/drove|node /usr/local/lib/node_modules/@playwright/mcp/cli.js
+EOF
 cat >"$state/board.md" <<'EOF'
 # HQ board
 
@@ -306,7 +370,8 @@ expect keep  bold       "a bold Next header asks"
 expect keep  server     "a close that leaves a server up for Tommy keeps it"
 expect check ci         "background work still running means it isn't finished"
 expect check handed     "another agent at work in its worktree means its servers may be shared"
-expect end   drove      "a local URL with no server left running asks nothing"
+expect end   drove      "a local URL with no server left running asks nothing, its MCP server included"
+expect keep  outside    "a close that leaves up a server started outside hc keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect end   pair-a     "a finished handoff doesn't block its finished successor"
@@ -333,16 +398,30 @@ if printf '%s\n' "$out" | grep -q '^      ended'; then
   failed=1
 fi
 [ -s "$stub/log" ] && { echo "FAIL  without --apply hc kill or rm ran"; failed=1; }
+[ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
+printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
 
 # --apply, with the junk worker given new work between the listing and its end.
 echo t20 >"$stub/moved"
+rm -f "$stub/ls-calls"
 out=$(bash "$script" --apply)
 log=$(cat "$stub/log")
+
+killed=$(tr '\n' ' ' <"$stub/killed" 2>/dev/null)
+[ "$killed" = "2001 2020 " ] ||
+  { echo "FAIL  --apply stops only the ended workers' own leftovers, wanted 2001 2020, got: $killed"; failed=1; }
+printf '%s\n' "$out" | grep -A1 '^      ended clean (t10)' | grep -q "^        stopped node 2001 in $tmp/wt/clean: node server.js$" ||
+  { echo "FAIL  --apply says what it stopped under the worker it ended"; failed=1; }
+# hc get marks a worker's news seen, so it never reaches one whose close is
+# unread or missing.
+for t in t23 t26 t46; do
+  grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
+done
 
 for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t11 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
+for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
   t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done

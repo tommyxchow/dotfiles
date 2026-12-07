@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# Usage: orphans.sh
+#        orphans.sh --end <worktree> <agent pid> [<address>...]
+#        orphans.sh --would-end <worktree> <agent pid> [<address>...]
+#
+# Finds what a worker started outside hc and left behind: dev servers, test
+# runs, and headless browsers whose parents have ended. On its own it only
+# lists them, one line per process tree, across every worktree under
+# ~/.herdr/worktrees and the temp folder, and stops nothing. With --end, which
+# finished-workers.sh --apply runs just before it ends a worker, it stops the
+# ones in that worker's own worktree and prints a line for each. --would-end
+# prints those lines without stopping anything.
+#
+# A process counts when all of these hold:
+#   - it is a dev tool (node, bun, deno, a package manager, esbuild, dart,
+#     python) or a headless browser;
+#   - its working folder is inside a worktree under ~/.herdr/worktrees or the
+#     temp folder, so a main checkout never counts; with --end, only inside
+#     <worktree>;
+#   - walking up its parents through shells, dev tools, and browsers only
+#     reaches one that has ended (launchd on macOS) or, with --end, the
+#     worker's own agent process at <agent pid>, so a process Tommy started
+#     from his own terminal never counts;
+#   - no live hc terminal works in its worktree or temp folder; with --end,
+#     the <address>es being ended with the worker don't count as live;
+#   - the listing also wants it up 10 minutes or more, so a test run whose
+#     parent is just finishing isn't listed.
+# Portable to Git Bash on Windows and bash 3.2 on macOS.
+here="$(cd "$(dirname "$0")" && pwd)"
+set -o pipefail
+
+mode=list area="" agent="" min_age=600 dry=""
+case "$1" in
+  --end | --would-end)
+    [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <worktree> <agent pid> [<address>...]" >&2; exit 2; }
+    [ "$1" = --would-end ] && dry=1
+    # awk would read a backslash in -v as an escape, so hc's C:\ form is
+    # turned around here.
+    mode=end area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 min_age=0
+    shift 3
+    ;;
+  "") ;;
+  *)
+    echo "usage: orphans.sh [--end | --would-end <worktree> <agent pid> [<address>...]]" >&2
+    exit 2
+    ;;
+esac
+ending=" $* "
+
+fold=""
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) fold=1 ;;
+esac
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp" "$tmp.table"' EXIT
+
+# The process table takes most of the time, so it runs while the rest is read.
+bash "$here/process-table.sh" --full >"$tmp.table" 2>/dev/null &
+reader=$!
+terminals=$(hc ls --json 2>/dev/null) || {
+  echo "orphans: hc ls failed, so leftover processes weren't checked"
+  exit 1
+}
+# Folders a live terminal works in. A terminal hc no longer runs is exited,
+# and the ones being ended with the worker don't count.
+live=$(printf '%s' "$terminals" | jq -r --arg ending "$ending" '.terminals[]
+  | .address as $address
+  | select((.state // "live") == "live" and ($ending | contains(" \($address) ") | not))
+  | "live\t\(.cwd)"' | tr -d '\r') || exit 1
+# The worktrees root, home, and temp folders, in the form the process table
+# and hc print them: C:/Users/... on Windows, all in one cygpath call.
+set -- "$HOME/.herdr/worktrees" "$HOME"
+for dir in "$TMPDIR" "$TEMP" "$TMP"; do [ -n "$dir" ] && set -- "$@" "$dir"; done
+if [ -n "$fold" ]; then
+  places=$(cygpath -m "$@")
+else
+  # On Windows /tmp is the user's temp folder, which TEMP already names.
+  set -- "$@" /tmp /private/tmp
+  case "$TMPDIR" in /var/*) set -- "$@" "/private$TMPDIR" ;; esac
+  places=$(printf '%s\n' "$@")
+fi
+places=$(printf '%s\n' "$places" | tr -d '\r' | awk 'NR == 1 { print "root\t" $0; next } NR == 2 { print "home\t" $0; next } { print "temp\t" $0 }')
+
+wait "$reader"
+if [ ! -s "$tmp.table" ]; then
+  echo "orphans: couldn't read the process table, so leftover processes weren't checked"
+  exit 1
+fi
+
+{
+  printf '%s\n' "$live" "$places"
+  cat "$tmp.table"
+} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v fold="$fold" '
+  BEGIN { FS = OFS = "\t" }
+  function norm(path) {
+    gsub(/\\/, "/", path)
+    if (path != "/") sub(/\/+$/, "", path)
+    return fold ? tolower(path) : path
+  }
+  function inside(path, dir) { return dir != "" && (path == dir || index(path, dir "/") == 1) }
+  function shell(p) { return name[p] ~ /^(bash|sh|zsh|dash|fish|cmd|pwsh|powershell|env|nohup|timeout)$/ }
+  function tool(p) { return name[p] ~ /^(node|bun|deno|pnpm|npm|npx|yarn|esbuild|dart|python|python3|py|uv|uvx)$/ }
+  function browser(p) { return name[p] ~ /chrom|msedge|firefox|headless/ }
+  function counts(p) { return tool(p) || (browser(p) && (name[p] ~ /headless/ || args[p] ~ /--headless/)) }
+  # The worktree or temp folder a process works in, or nothing when it is
+  # outside both. A worktree is two levels below the root: <repo>/<slug>.
+  function area_of(p,   at, rest, t) {
+    at = norm(cwd[p])
+    if (at == "") return ""
+    if (mode == "end") return inside(at, area) ? area : ""
+    if (index(at, root "/") == 1) {
+      rest = substr(at, length(root) + 2)
+      return split(rest, seg, "/") >= 2 ? root "/" seg[1] "/" seg[2] : ""
+    }
+    for (t = 1; t <= ntemp; t++) {
+      if (at == temp[t]) return at
+      if (inside(at, temp[t])) {
+        split(substr(at, length(temp[t]) + 2), seg, "/")
+        return temp[t] "/" seg[1]
+      }
+    }
+    return ""
+  }
+  function ended(p) { return p + 0 <= 1 || !(p in name) }
+  # An agent starts its MCP servers itself, like @playwright/mcp or a uvx
+  # mcp-server-*, so finished-workers.sh can tell them from a server left up.
+  # Its own folder is cut out of the command line first, so a dev server in a
+  # worktree like fix-mcp-auth is not taken for one.
+  function mcp(p,   line, here, at) {
+    line = tolower(args[p])
+    gsub(/\\/, "/", line)
+    here = tolower(norm(cwd[p]))
+    while (here != "" && (at = index(line, here)) > 0)
+      line = substr(line, 1, at - 1) substr(line, at + length(here))
+    return line ~ /mcp/
+  }
+  function kind(p) {
+    if (mcp(p)) return "mcp server"
+    if (args[p] ~ /vitest|jest|playwright|mocha|cypress|(^|[ "])--test([ "=]|$)/) return "test run"
+    if (browser(p)) return "headless browser"
+    return name[p]
+  }
+  function took(seconds) {
+    if (seconds >= 86400) return int(seconds / 86400) "d " int(seconds % 86400 / 3600) "h"
+    if (seconds >= 3600) return int(seconds / 3600) "h " int(seconds % 3600 / 60) "m"
+    return int(seconds / 60) "m"
+  }
+  function shown(path,   n) {
+    gsub(/\\/, "/", path)
+    sub(/\/+$/, "", path)
+    n = length(home)
+    if (n && (fold ? tolower(substr(path, 1, n)) : substr(path, 1, n)) == home && (length(path) == n || substr(path, n + 1, 1) == "/"))
+      return "~" substr(path, n + 1)
+    return path
+  }
+  $1 == "live" { live[++nlive] = norm($2); next }
+  $1 == "root" { root = norm($2); next }
+  $1 == "home" { home = norm($2); next }
+  $1 == "temp" { temp[++ntemp] = norm($2); next }
+  {
+    p = $1
+    parent[p] = $2
+    age[p] = $3 + 0
+    name[p] = tolower($4)
+    sub(/\.exe$/, "", name[p])
+    cwd[p] = $5
+    args[p] = $6
+    order[++n] = p
+  }
+  END {
+    if (mode == "end") area = norm(area)
+    for (i = 1; i <= n; i++) {
+      p = order[i]
+      if (!counts(p) || p == agent || age[p] < min_age) continue
+      a = area_of(p)
+      if (a == "") continue
+      busy = 0
+      for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
+      if (busy) continue
+      at = p
+      left = 0
+      for (step = 0; step < 30; step++) {
+        up = parent[at]
+        if (ended(up) || (mode == "end" && up == agent)) { left = 1; break }
+        if (!(shell(up) || tool(up) || browser(up))) break
+        at = up
+      }
+      if (left) orphan[p] = 1
+    }
+    for (i = 1; i <= n; i++) {
+      p = order[i]
+      if (!(p in orphan)) continue
+      # One line per tree: the topmost orphan, with a count of the rest.
+      # --end wants each one with how many orphans sit above it, so children
+      # can go before their parents.
+      head = p
+      depth[p] = 0
+      for (step = 0; step < 30 && (parent[head] in orphan); step++) { head = parent[head]; depth[p]++ }
+      if (mode == "end") print depth[p], p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
+      else if (head != p) under[head]++
+    }
+    if (mode == "end") exit
+    for (i = 1; i <= n; i++) {
+      p = order[i]
+      if (!(p in orphan) || (parent[p] in orphan)) continue
+      extra = under[p] ? ", and " under[p] " more under it" : ""
+      printf "orphan %s %s, up %s, in %s%s: %s\n", kind(p), p, took(age[p]), shown(cwd[p]), extra, substr(args[p], 1, 100)
+    }
+  }' >"$tmp" || { echo "orphans: couldn't sort the process table"; exit 1; }
+
+if [ "$mode" = list ]; then
+  cat "$tmp"
+  exit 0
+fi
+[ -s "$tmp" ] || exit 0
+# Deepest first, so a child is stopped before the parent whose end could take
+# it along and free its pid for another process.
+sort -t "$(printf '\t')" -k1,1nr -s "$tmp" >"$tmp.sorted" && mv -f "$tmp.sorted" "$tmp"
+
+if [ -n "$dry" ]; then
+  while IFS=$'\t' read -r _ pid what at command; do
+    echo "would stop $what $pid in $at: $command"
+  done <"$tmp"
+  exit 0
+fi
+
+# --end: stop each one, then say which are gone. On Windows taskkill takes
+# native pids, which Git Bash's kill doesn't know, and a parent's death
+# doesn't take its children with it, so each pid gets its own taskkill; one
+# that fails counts as stopped once tasklist no longer shows it. Elsewhere
+# TERM goes first, then KILL to whatever is still up after three seconds.
+pids=$(cut -f2 "$tmp")
+failed=" "
+if [ -n "$fold" ]; then
+  for pid in $pids; do
+    taskkill //F //PID "$pid" >/dev/null 2>&1 && continue
+    tasklist //FI "PID eq $pid" //NH //FO CSV 2>/dev/null | grep -q "\"$pid\"" && failed="$failed$pid "
+  done
+else
+  env kill -TERM $pids 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    up=""
+    for pid in $pids; do env kill -0 "$pid" 2>/dev/null && up="$up $pid"; done
+    [ -z "$up" ] && break
+    sleep 0.25
+  done
+  if [ -n "$up" ]; then
+    env kill -KILL $up 2>/dev/null
+    for pid in $up; do env kill -0 "$pid" 2>/dev/null && failed="$failed$pid "; done
+  fi
+fi
+while IFS=$'\t' read -r _ pid what at command; do
+  case "$failed" in
+    *" $pid "*) echo "could not stop $what $pid in $at: $command" ;;
+    *) echo "stopped $what $pid in $at: $command" ;;
+  esac
+done <"$tmp"

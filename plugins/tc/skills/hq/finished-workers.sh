@@ -3,8 +3,10 @@
 # the worker can end. On its own it only reads. With --apply it then ends each
 # worker marked end or pause whose status and turn haven't moved since the
 # listing: it stops the worker's child terminals and any server left in its
-# worktree, ends it with hc kill and hc rm, and moves its close to
-# closes-archive/. It never deletes a worktree or branch, edits the board, or
+# worktree, then what it started outside hc there (orphans.sh --end), ends it
+# with hc kill and hc rm, and moves its close to closes-archive/. Either run
+# ends by listing what workers left running outside hc (orphans.sh), which it
+# never stops. It never deletes a worktree or branch, edits the board, or
 # fetches. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   end    finished, hq has read its close (it sits in closes/seen/), no PR of
@@ -49,6 +51,7 @@ fi
 # Without this, a failed gh lookup would hide behind the jq that reads it.
 set -o pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 state="$HOME/.local/state/hq"
 closes="$state/closes"
 board="$state/board.md"
@@ -66,6 +69,7 @@ workers=$(printf '%s' "$workers" | tr -d '\r' | tr '\\' '/')
 
 if [ -z "$workers" ]; then
   echo "No done or idle workers."
+  bash "$here/orphans.sh"
   exit 0
 fi
 
@@ -116,10 +120,13 @@ close_leaves_running() {
   grep -qiE 'localhost:[0-9]+|127\.0\.0\.1:[0-9]+|(^|[^A-Za-z])port [0-9]+' "$1"
 }
 
-# How many background jobs hc still lists as working for the terminal at $1,
-# like a CI watch a worker left running after its turn ended.
+# How many background jobs hc still lists as working in the hc get answer on
+# stdin, like a CI watch a worker left running after its turn ended. Only hc
+# get carries them, and hc get also marks the worker's news seen, which would
+# take a finish hq's wait hasn't reported yet. So it runs only on a worker
+# whose close is already in closes/seen/, whose news has reached hq.
 background_jobs() {
-  hc get "$1" --json | jq '[(.records // {})[] | select(.state == "working")] | length' | tr -d '\r'
+  jq '[(.records // {})[] | select(.state == "working")] | length' | tr -d '\r'
 }
 
 # Whether the worker's board line, past its name, says its goal is on or a
@@ -239,16 +246,27 @@ unpushed_in() {
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local now extra t archive ended=""
-  now=$(hc get "$address" --json | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
+  local now info pid extra t archive ended="" swept=""
+  # hc ls first, so a worker that moved keeps its news for hq's wait.
+  now=$(hc ls --json | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
+    | "\(.status // "") \(.turn)"' | tr -d '\r') || now=""
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
     return
   fi
-  if [ "$(background_jobs "$address")" != 0 ]; then
+  info=$(hc get "$address" --json) || info=""
+  # Once more from hc get, which can't take news now, since the sweep below
+  # adds a second or so before hc kill.
+  now=$(printf '%s' "$info" | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
+  if [ "$now" != "$status $turn" ]; then
+    echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
+    return
+  fi
+  if [ "$(printf '%s' "$info" | background_jobs)" != 0 ]; then
     echo "      not ended: $name started background work since the listing"
     return
   fi
+  pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
   # Its children, like a dev server it started, and any server still running
   # in its own worktree. A shared checkout's servers may be someone else's.
   extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
@@ -262,9 +280,14 @@ end_worker() {
     hc kill "$t" >/dev/null 2>&1
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
+  # What it started outside hc in its own worktree, like a dev server or a
+  # headless browser from a background shell, while its agent process is
+  # still there to trace them to. orphans.sh says what it stopped.
+  [ -n "$own" ] && swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $extra)
   hc kill "$address" >/dev/null 2>&1
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
+    [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
     return
   fi
   archive="$state/closes-archive/$name-$(date +%Y-%m-%d-%H%M%S).md"
@@ -274,6 +297,7 @@ end_worker() {
   else
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
+  [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
 }
 
 # The list comes in on its own descriptor so no command in the loop can read it.
@@ -289,8 +313,15 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
 
   finished=""
   busy=""
-  if [ "$status" = done ]; then
-    busy=$(background_jobs "$address")
+  unseen=""
+  pid=""
+  if [ "$status" = done ] && { [ -n "$unread" ] || [ ! -f "$close" ]; }; then
+    # Its news hasn't reached hq, so it isn't read through hc get.
+    unseen=1
+  elif [ "$status" = done ]; then
+    info=$(hc get "$address" --json)
+    busy=$(printf '%s' "$info" | background_jobs)
+    pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
     [ "$busy" = 0 ] && finished=1
   elif [ "$agent" = opencode ] && [ -f "$close" ] && ! board_says_waiting; then
     finished=1
@@ -332,12 +363,23 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
       | length' | tr -d '\r')
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
-    servers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
-      [.terminals[] | select(.status == null)
+    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
+      .terminals[] | select(.status == null)
         | (.cwd | gsub("\\\\"; "/")) as $at
         | select(.parent == $w or ($own == "1" and .parent == $me
-            and ($at == $cwd or ($at | startswith($cwd + "/")))))]
-      | length' | tr -d '\r')
+            and ($at == $cwd or ($at | startswith($cwd + "/")))))
+      | .address' | tr -d '\r')
+    servers=$(printf '%s\n' "$server_list" | grep -c .)
+    # And what it started outside hc there, which matters only when its close
+    # leaves a server up for me to try.
+    if [ -n "$own" ] && [ -z "$unread" ] && close_leaves_running "$close"; then
+      [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
+      # Its own MCP servers run under its agent too, but none is a server
+      # left up to try. --apply still stops them.
+      outside=$(bash "$here/orphans.sh" --would-end "$cwd" "${pid:-0}" "$address" $server_list |
+        grep '^would stop ' | grep -vc '^would stop mcp server ')
+      servers=$((servers + outside))
+    fi
     while IFS= read -r path; do
       [ -z "$unpushed" ] || break
       [ -z "$path" ] || unpushed_in "$path" named
@@ -353,6 +395,10 @@ EOF
     hint=keep why="its board line says it is the standing edit worker"
   elif [ -z "$finished" ] && board_says_waiting; then
     hint=keep why="its board line says its goal is on or a message waits for its next run"
+  elif [ -n "$unseen" ] && [ -n "$unread" ]; then
+    hint=keep why="its close is unread: read it, then move it to closes/seen/"
+  elif [ -n "$unseen" ]; then
+    hint=check why="no close file, so its result can't be judged"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
     hint=check why="its turn is over, but ${busy:-some} background job(s) still run"
   elif [ -z "$finished" ] && [ "$agent" = opencode ]; then
@@ -388,3 +434,7 @@ EOF
 done 3<<EOF
 $workers
 EOF
+
+# What workers started outside hc and left running, across every worktree
+# and the temp folder. It only lists; --apply stopped an ended worker's own.
+bash "$here/orphans.sh"
