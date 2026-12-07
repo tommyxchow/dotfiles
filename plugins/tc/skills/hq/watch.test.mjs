@@ -50,8 +50,9 @@ function transcript(name = "worker", start = START) {
       });
       return `toolu_${tools}`;
     },
+    // Keys in the order Claude Code writes them, which watch.mjs's quick filter reads.
     result: (minute, toolId, text, isError = false) =>
-      add({ type: "user", timestamp: at(minute), message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolId, content: text, is_error: isError }] } }),
+      add({ type: "user", timestamp: at(minute), message: { role: "user", content: [{ tool_use_id: toolId, type: "tool_result", content: text, is_error: isError }] } }),
     shell: function (minute, command, output, isError = false) {
       this.result(minute, this.call(minute, 100_000, { name: "Bash", input: { command } }), output, isError);
     },

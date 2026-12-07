@@ -152,7 +152,7 @@ export function sessionLabel(session, id) {
   return `${folder} (${id.slice(0, 6)})`;
 }
 
-function minutes(session) {
+export function minutes(session) {
   const open = session.turnStart === null ? 0 : session.lastTs - session.turnStart;
   return (session.activeMs + open) / 60000;
 }
@@ -317,7 +317,7 @@ function isReview(block) {
 // only when its opening bytes say it might matter. Lines that open with a
 // type other than user, assistant, or system are bookkeeping, like titles and
 // request copies, and only the two that name a session count. Hook output and other attachments never count,
-// and a tool result counts only for a shell command still waiting on it.
+// and a tool result counts only for a shell command or review agent still waiting on it.
 function readLine(line, session, main, emit, askGuard) {
   const type = /^\{"type":"([\w-]+)"/.exec(line)?.[1];
   if (type && type !== "user" && type !== "assistant" && type !== "system") {
@@ -333,7 +333,9 @@ function readLine(line, session, main, emit, askGuard) {
   const head = line.slice(0, 400);
   if (head.includes('"attachment":{')) return;
   const result = /"content":\[\{"tool_use_id":"([^"]+)","type":"tool_result"/.exec(head);
-  if (result && !(main && result[1] in session.pending)) return;
+  // A review agent's result carries the agent id its later resumes go to.
+  const awaited = main && result && (result[1] in session.pending || (session.reviewCalls ?? []).includes(result[1]));
+  if (result && !awaited) return;
   let entry;
   try {
     entry = JSON.parse(line);
