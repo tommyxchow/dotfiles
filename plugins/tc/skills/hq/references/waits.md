@@ -9,6 +9,8 @@ A return with `reason: watcher` lists workers the transcript watcher flagged: pa
 - **Stop it** when it is still circling after a redirect, or spending on something that can wait: interrupt its turn with `hc keys <t> esc`, which needs no yes from me since a message picks it back up, and say so in a line of your next message. Ending it goes through the check in `finishing.md`.
 - **Bring it to me as stuck** when it is flagged again after a redirect, or the way on is a call on the global ask list: a numbered question with what it tried, your read of why it's stuck, and the options with your pick.
 
+A return with `reason: moved` lists children whose turn or status changed while the wait itself stayed silent, which one real wait did for 52 minutes. Treat each as a wait return for that worker, below. The news is likely still unseen, so the next wait may return for it again, which needs no second update. `hc get` on a worker also marks its news seen and `hc ls` doesn't, so check a worker between waits with `hc ls --json`, and use `hc get` once its news has reached you.
+
 A worker blocked on something only I can give, like a sign-in, a secret, access, or a decision, comes to me right away whatever its budget, as Blocked workers in `reaching.md` says.
 
 A child's wait entry with `"reason":"exit"`, plus an `exit_code` or `signal`, is a crash or a quit to report to me, not a finish, and any close file it left is from an earlier turn.
