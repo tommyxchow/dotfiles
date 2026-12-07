@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -225,4 +225,128 @@ test("a space's menu opened before Herdr reports the row's box opens where Herdr
   const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: undefined, position: { x: 230, y: 91 } });
 
   assert.equal("at" in menu, false);
+});
+
+test("Spaces fits its rows under the ceiling a drag set, and a height it didn't give is read as a drag", async () => {
+  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
+
+  // The layout's 1:1 split at 1080 gives Spaces 501px for four rows that need 168.
+  assert.deepEqual(fitSpaces(501, 168, undefined), { px: 168, save: { cap: 501, set: 168 } });
+  // A fifth space joins: it grows to fit, under the 501px ceiling.
+  assert.deepEqual(fitSpaces(168, 198, { cap: 501, set: 168 }), { px: 198, save: { cap: 501, set: 198 } });
+  // Dragged down to 120: that is the ceiling now, so the list scrolls and nothing moves.
+  assert.deepEqual(fitSpaces(120, 198, { cap: 501, set: 198 }), { px: null, save: { cap: 120, set: 120 } });
+  // Dragged past the rows: it stops at them.
+  assert.deepEqual(fitSpaces(400, 198, { cap: 120, set: 120 }), { px: 198, save: { cap: 400, set: 198 } });
+  // Already the right height, within a pixel: left alone.
+  assert.equal(fitSpaces(198.5, 198, { cap: 400, set: 198 }).px, null);
+});
+
+function sidebarPart(part, { view, content, zoom = 1 }) {
+  host.reset({ props: { part }, settings: { zoom }, spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }], shared: { layout: "tc" } });
+  return loadMod("tc-side/main.js").then(({ default: SheetSide }) => {
+    const side = new SheetSide();
+    const cx = { timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+    side.init({ part }, cx);
+    Object.assign(side.scroll, { viewport: view, content });
+    return { side, cx, root: side.render(cx) };
+  });
+}
+
+// Reports each space row's height through its measuring wrapper, then the part's, as GPUI does
+// after layout, in window px; then runs the fit, as the sidebar's timer does.
+function laidOut(side, root, partHeight, rowHeight) {
+  for (const row of findAll(root, (node) => node.elementId?.startsWith("space-fit-"))) row.handlers.on_size_change({ width: 252, height: rowHeight });
+  find(root, "sheet-spaces-part").handlers.on_size_change({ width: 268, height: partHeight });
+  side.fitSpaces();
+}
+const fitState = () => host.state.shared[JSON.stringify(["spaces.fit", "tc"])];
+const sideCx = { timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+
+test("the Spaces part asks the layout for the height its rows need once it knows its own", async () => {
+  // A 501px part with a 465px list viewport around one 30px row: the rows need 501 - 465 + 30.
+  // The handle's content is the viewport's height, as GPUI's is for a short list.
+  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
+  laidOut(side, root, 501, 30);
+
+  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
+  assert.deepEqual(fitState(), { cap: 501, set: 66 });
+});
+
+test("the Spaces part doesn't read its old height as a drag while its resize is on the way", async () => {
+  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
+  laidOut(side, root, 501, 30);
+  const asked = host.ran.length;
+
+  side.fitSpaces();
+  assert.equal(host.ran.length, asked, "no second resize from the stale 501px");
+  assert.equal(fitState().cap, 501, "and the ceiling stays");
+});
+
+test("a drag while a resize is on the way is a drag: it sets the ceiling, and the rows still win", async () => {
+  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
+  laidOut(side, root, 501, 30);
+
+  // Dragged to 300 before the 66px landed: past the rows, so it stops at them again.
+  find(side.render(sideCx), "sheet-spaces-part").handlers.on_size_change({ width: 268, height: 300 });
+  side.scroll.viewport = 264;
+  side.fitSpaces();
+
+  assert.equal(fitState().cap, 300);
+  assert.deepEqual(host.ran.filter(([command]) => command === "layout.resize").length, 2, "asked for the rows' height again");
+});
+
+test("a row added mid-list makes every row report again, so no height lands under the wrong row", async () => {
+  const { side, root } = await sidebarPart("spaces", { view: 465, content: 465 });
+  laidOut(side, root, 501, 30);
+  const first = findAll(root, (node) => node.elementId?.startsWith("space-fit-")).map((node) => node.elementId);
+
+  host.state.spaces.unshift({ id: "s0", name: "web", folder: "C:/repos/web", active: false, tabs: [] });
+  side.spaces.shown.add("s0"); // as it is once git answers, or after 1.5s
+  const again = side.render(sideCx);
+  const second = findAll(again, (node) => node.elementId?.startsWith("space-fit-")).map((node) => node.elementId);
+  assert.equal(second.length, 2);
+  assert.ok(second.every((id) => !first.includes(id)), "new measuring ids, so GPUI reports each row afresh");
+  for (const row of findAll(again, (node) => node.elementId?.startsWith("space-fit-"))) row.handlers.on_size_change({ width: 252, height: 30 });
+  find(again, "sheet-spaces-part").handlers.on_size_change({ width: 268, height: 66 });
+  side.scroll.viewport = 30;
+  side.fitSpaces();
+
+  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 96 }], "66 - 30 + two 30px rows");
+});
+
+test("a resize Herdr won't make, like one row under its least part height, isn't asked for again or read as a drag", async () => {
+  // Herdr keeps the part at its 90px floor; one 30px row wants 90 - 54 + 30 = 66.
+  const { side, root } = await sidebarPart("spaces", { view: 54, content: 54 });
+  laidOut(side, root, 90, 30);
+  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
+  const realNow = Date.now;
+  try {
+    // A second later the part is still 90px, and no size change came.
+    Date.now = () => realNow() + 1500;
+    const asked = host.ran.length;
+    side.fitSpaces();
+    side.fitSpaces();
+
+    assert.equal(host.ran.length, asked, "no second ask for the 66px Herdr refused");
+    assert.deepEqual(fitState(), { cap: 90, set: 90 }, "90px is the fit's own height, not a drag");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("at 150% zoom the Spaces part converts GPUI's window px to the layout's", async () => {
+  const { side, root } = await sidebarPart("spaces", { view: 310, content: 310, zoom: 1.5 });
+  laidOut(side, root, 501, 45);
+
+  // 334 - 310 + 30, in script px.
+  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 54 }]);
+});
+
+test("the sidebar lists fade 32px, so a cut between agent rows still fades text", async () => {
+  const { side, cx } = await sidebarPart("agents", { view: 400, content: 900 });
+  const root = side.render(cx);
+  const fades = findAll(root, (node) => node.kind === "paint_path");
+  assert.equal(fades.length, 1, "more sits below, so the bottom fades");
+  assert.equal(findAll(root, (node) => style(node, "h") === 32 && style(node, "absolute") === true).length, 1);
 });

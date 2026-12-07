@@ -13,6 +13,21 @@ const MARGIN = { id: "sheet-left-margin" };
 export const hideSidebar = () => { run("layout.hide", SIDEBAR); run("layout.show", MARGIN); };
 export const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide", MARGIN); };
 
+// Spaces takes the height its rows need and Agents the rest, so a short Spaces list never
+// leaves empty room while Agents scrolls. A dragged height is the ceiling: drag it smaller
+// and the list scrolls, drag it past the rows and it stops at them. `part` is the Spaces
+// part's height now, `need` the height its rows want, and `saved` what the last fit stored:
+// `set` the height it gave, `cap` the ceiling. A height it didn't give came from a drag, or
+// from the layout's first weighted split, and becomes the new ceiling. Returns the height to
+// give, or null to leave it, with what to store.
+export const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", name]);
+export function fitSpaces(part, need, saved) {
+  const dragged = typeof saved?.set !== "number" || Math.abs(part - saved.set) > 1;
+  const cap = dragged || typeof saved?.cap !== "number" ? part : saved.cap;
+  const target = Math.round(Math.min(need, cap));
+  return { px: Math.abs(target - part) > 1 ? target : null, save: { cap, set: Math.abs(target - part) > 1 ? target : part } };
+}
+
 export function rememberWidth(root, sidebar) {
   if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
   const key = sidebarWidthKey();

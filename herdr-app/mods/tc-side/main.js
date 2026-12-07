@@ -23,18 +23,21 @@
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, settings, spaces, terminals, theme, updates, window } from "herdr";
+import { agents, checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, agentCount, groupedBySpace, needsYouCount } from "./agents.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { popupSpot } from "./popup-spot.js";
 import { SpaceList } from "./spaces.js";
-import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
 const LIST_END = 6;
+// The lists' fades: two thirds of an agent row, so a cut that falls between rows still
+// fades text and shows that more sits past it (16px fell on a row's empty padding).
+const LIST_FADE = 32;
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -42,14 +45,19 @@ export default class SheetSide extends View {
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
-    if (this.part === "spaces") this.spaces = new SpaceList(cx, persist);
+    this.persist = persist;
+    if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowsKey = ""; this.rowsDrawn = 0; this.partHeight = 0; }
     else if (this.part === "agents") this.agents = new AgentList(cx, persist);
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       this.fadesDrawn = "";
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
-      if (persist) cx.timer.every(250, cx => { if (window()?.visible && fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); });
+      if (persist) cx.timer.every(250, cx => {
+        if (!window()?.visible) return;
+        if (this.part === "spaces") this.fitSpaces();
+        if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify();
+      });
     }
   }
 
@@ -132,6 +140,43 @@ export default class SheetSide extends View {
       .child(settings);
   }
 
+  // Gives the Spaces part the height its rows need, under the ceiling a drag set (sidebar.js).
+  // That is the part's height less the list's viewport plus the rows' own heights, so the
+  // heading and a search row count too. The rows are measured one by one (spaceList), since
+  // the scroll handle's content is never shorter than its viewport. It runs from the timer,
+  // so a drag stores its ceiling a few times a second, not every frame. A resize lands a frame
+  // or two later; a size change before then is a drag (sizeChanged), and none within a second
+  // means Herdr refused it, like a single row under its least part height: the part stays
+  // where Herdr kept it, that height counts as the fit's own, and it isn't asked for again.
+  fitSpaces() {
+    const part = this.partHeight, view = this.scroll.viewport_size().height;
+    const rows = [...this.rowHeights.values()].reduce((sum, h) => sum + h, 0);
+    if (!this.persist || !part || !view || !rows) return;
+    const key = spacesFitKey();
+    if (this.fitAsked) {
+      if (Math.abs(part - this.fitAsked.px) > 1) {
+        if (Date.now() - this.fitAsked.at < 1000) return;
+        this.refused = { px: this.fitAsked.px, kept: part };
+        setShared(key, { ...shared(key), set: part });
+      }
+      this.fitAsked = null;
+    }
+    const saved = shared(key);
+    const { px, save } = fitSpaces(part, part - view + rows, saved);
+    if (px !== null && this.refused && px === this.refused.px && Math.abs(part - this.refused.kept) <= 1) return;
+    if (saved?.cap !== save.cap || saved?.set !== save.set) setShared(key, save);
+    if (px === null) return;
+    this.fitAsked = { px, at: Date.now() };
+    run("layout.resize", { id: "spaces", px });
+  }
+
+  // The part's height, in script px (GPUI reports window px). A change that isn't the height a
+  // fit asked for is a drag, which ends the wait for that resize and any refusal.
+  sizeChanged(height) {
+    this.partHeight = height / (settings().zoom ?? 1);
+    if (this.fitAsked && Math.abs(this.partHeight - this.fitAsked.px) > 1) this.fitAsked = this.refused = null;
+  }
+
   revealSpace() {
     if (this.spaces.activeAt >= 0) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
@@ -147,6 +192,11 @@ export default class SheetSide extends View {
     const allSpaces = spaces();
     this.spaces.width = width;
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
+    // GPUI reports an element's size when it first lays out and when its size changes, by id.
+    // Each row is measured through a wrapper whose id changes with the set of rows, so when a
+    // row comes or goes every row reports again, rather than leaving heights under the wrong row.
+    const rowsKey = `${narrow}|${spaceRows.length}|${allSpaces.map(s => s.id).join(",")}`;
+    if (rowsKey !== this.rowsKey) { this.rowsKey = rowsKey; this.rowsDrawn++; this.rowHeights.clear(); }
     const active = allSpaces.find(s => s.active)?.id;
     if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
       this.revealed = active;
@@ -155,6 +205,7 @@ export default class SheetSide extends View {
       this.revealSpace();
     }
     return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(13)
+      .on_size_change((size) => this.sizeChanged(size.height))
       // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
       .on_mouse_move(e => { this.spaces.area = e.bounds; })
       .on_window_mouse_move((e, cx) => {
@@ -175,8 +226,9 @@ export default class SheetSide extends View {
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-          .children(spaceRows))
-        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))));
+          .children(spaceRows.map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
+            .on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
+        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)));
   }
 
   // Opens under the sort button, right edges lined up, inside the Agents part of the sidebar
@@ -207,14 +259,14 @@ export default class SheetSide extends View {
       // its 26px, so the first line centers where that header's text would, wrapped or not.
       .when(!narrow && agents().length === 0, el => el.child(div().mt(4).py(4).px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
-        .child("Agents show up here once they report their status.")))
+        .child("No agents are reporting their status yet.")))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("sheet-agents").size_full().px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .children(this.agents.rows(t, narrow, cx)))
-        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))))
+        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
       .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));

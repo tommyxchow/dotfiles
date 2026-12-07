@@ -9,11 +9,11 @@ const FADE_RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("1
 // A stop's position is a fraction from 0 to 1, though the kit's types call it a percentage.
 // The gradient's angle runs from the edge into the list: 180 points down from the top edge.
 const ANGLE = { top: 180, bottom: 0, left: 90, right: 270 };
-function fade(color, edge) {
-  const toward = Background.linear_gradient(ANGLE[edge], Background.stop(color, 0), Background.stop(`${color}00`, 1));
+function fade(color, edge, size, solid) {
+  const toward = Background.linear_gradient(ANGLE[edge], Background.stop(color, solid / size), Background.stop(`${color}00`, 1));
   const side = edge === "left" || edge === "right";
   return div().absolute()
-    .when(!side, (el) => el.left(0).right(0).h(FADE_PX)).when(side, (el) => el.top(0).bottom(0).w(FADE_PX))
+    .when(!side, (el) => el.left(0).right(0).h(size)).when(side, (el) => el.top(0).bottom(0).w(size))
     .when(edge === "top", (el) => el.top(0)).when(edge === "bottom", (el) => el.bottom(0))
     .when(edge === "left", (el) => el.left(0)).when(edge === "right", (el) => el.right(0))
     .child(globalThis.window.paint_path(FADE_RECT, toward).size_full());
@@ -35,5 +35,7 @@ export function fadeEdges(scroll, axis = "y") {
 }
 
 // The fades for the edges `fadeEdges` named when the list was drawn, into `color`: the
-// surface the list sits on, as a hex theme color.
-export const fades = (color, edges) => edges.split(" ").filter(Boolean).map((edge) => fade(color, edge));
+// surface the list sits on, as a hex theme color. `size` is how far each reaches in; a list
+// of tall rows or wide chips takes more, so a cut that falls in a row's padding still fades text.
+// The outer `solid` px stay the surface's color, hiding a sliver of content at the edge.
+export const fades = (color, edges, size = FADE_PX, solid = 0) => edges.split(" ").filter(Boolean).map((edge) => fade(color, edge, size, solid));

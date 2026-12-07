@@ -718,7 +718,9 @@ export class SpaceList {
       .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .child(
         h_flex()
-          .gap(9)
+          // 7px, as an agent row's: both mark columns center on the same x, so the names
+          // start on the agent titles' column (Herdr's 9px put them 2px right of it).
+          .gap(7)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
