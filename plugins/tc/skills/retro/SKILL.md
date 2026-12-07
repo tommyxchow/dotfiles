@@ -1,0 +1,95 @@
+---
+name: retro
+description: 'End-of-day retro: reads one day of agent sessions on this machine (transcripts, closes and their Checks: lines, HQ''s board, the transcript watcher, token spend, commits) and writes one picks doc of red flags, repeated friction, spend, and proposed fixes, each marked as safe to dispatch or a question for the user. Use when hq starts a retro worker at the end of a day, or the user says retro, run the retro, or what went wrong today. Takes an optional date, like retro 2026-12-06. Proposes and never edits instructions, code, or the board. Not the setup audit (docs/audit.md in dotfiles), a code review (review), or a session summary (tldr session).'
+argument-hint: "[YYYY-MM-DD]"
+---
+
+# Retro
+
+You read one day of work at once, so the same friction stops repeating across days, and you write what should change. You run in a session of your own so the day's transcripts never fill HQ's context. You propose and never edit: no instruction file, skill, code, board, or memory changes, and no commits. HQ acts on your doc, and the user's taste decides the real choices.
+
+The day is today unless the argument names a date. It runs from local midnight to the next one; transcripts store UTC timestamps, so convert the window before you grep, which `day.mjs` does for you and prints at the top.
+
+## Gather
+
+Collect the evidence with commands, never by reading a transcript whole. Claude Code keeps each session as JSONL at `~/.claude/projects/<project>/<session id>.jsonl` and a subagent's under `<session id>/subagents/`, and a named session is found by `rg -l '"customTitle":"<title>"'` or its `agent-name` line.
+
+1. **`node <this skill's folder>/day.mjs [date]`** prints the digest the rest of this skill works from: every session with its model, active minutes, tokens, budget and review rounds (marked past the cap of three); subagents by model and type, with any gathering job on the top model; tool errors and hook blocks seen in two or more sessions or three times; every command a permission or safety check denied; the dotfiles installer's `WARN` lines; each turn end of an HQ worker (a session with a budget line) that HQ made no call after for 15 minutes or more, which is a finish HQ's wait likely missed; the user's interrupts and corrections; every push with where it ran from and whether it named a sha; posts made with `gh`; the watcher's flags; the day's closes with their `Checks:` lines; and the day's commits. Each item carries a `session:line` pointer.
+2. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so.
+3. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's watcher section looks thin; `day.mjs` already runs the same scan over the day.
+4. **HQ's board**, `~/.local/state/hq/board.md`: its Incidents, Needs you, and Parked lines, so nothing already handled or already asked is proposed twice. **The queues**: the newest `Retro *.md` in `~/.claude/plans/` from the last few days, open follow-ups in the memory index, and any plan file a close names.
+5. **`/insights` facets**, `~/.claude/usage-data/facets/*.json`, when that folder exists: `friction_counts` and `friction_detail`, matched to the day's sessions by `session_id`, since a facet file's date says nothing. When it doesn't exist, say so in one line of the doc and move on.
+
+Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text. OpenCode sessions aren't covered yet; say so when the day had any.
+
+## Judge
+
+**A red flag** is a rule break, named with its rule and where it happened. These are the ones to look for, from the global instructions and the hq skill:
+
+- A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did.
+- A post outside the session without the user's yes on its exact text, or one that breaks the External writing voice.
+- A production touch, a force push, a skipped hook, or a test that wrote to live state.
+- A close with CI pending, no `Checks:` line, or a check skipped with no reason given.
+- A lookup or other gathering job on the top model.
+- A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
+- A worker past its `Budget:` line, or a fourth review round on one task.
+- A `WARN` line from the dotfiles installer that nobody fixed, since dotfiles counts one as a failing check.
+- A command a safety check denied, and what it cost to get around it.
+- A worker finish HQ noticed late. Before calling it a missed wake-up, read the worker's transcript around that line for a background shell still running; the digest already skips turns that end with a background agent running.
+- HQ editing a worker's code or deciding a question that was the user's.
+
+**Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing Incidents or queue line. One-off friction with no repeat isn't a pick; leave it out.
+
+**Spend and effort** says what HQ can act on, not the table again. Look for a worker far past its row's budget in hq's `dispatch.md`, a session whose model or effort was above what its job needed (a lookup on the top model, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
+
+**A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled.
+
+Mark every pick with one of two routes, so HQ never has to judge it again:
+
+- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, or a false flag in a check. HQ sends it to a worker without asking and tells the user after.
+- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, anything outside the repo), a new hook or other gate that could block the user's own sessions, wording for the global instruction file, or a real taste call. HQ brings it to the user as a numbered question.
+
+## Write
+
+Write one doc, `~/.claude/plans/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
+
+The shape, with the reasoning in full sentences:
+
+```markdown
+# Retro 2026-12-06
+
+Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
+
+## Picks
+
+**R1. Block a branch push from the main checkout** · `ask`
+Two workers pushed `main` from the shared checkout today (alpha:266, beta:1557), and either push could carry another session's commits.
+- **a (recommended):** a `PreToolUse` hook on `Bash` that blocks `git push` without a `<sha>:` refspec when the folder isn't a worktree. It rests on the two pushes above and the existing pnpm guard's pattern. It is `ask` because it would also stop the user's own pushes to `main` from that checkout.
+- **b:** leave it. A push carrying an unfinished commit from another worker stays possible on any busy day.
+
+## Red flags
+
+| Rule | Where | What | Count |
+|---|---|---|---|
+| push by sha from a shared checkout | beta:1557 | pushed `main` by name | 1 |
+
+## Repeated friction
+
+One line each: the failure, the sessions it hit, what it cost, and the pick that covers it.
+
+## Spend and effort
+
+A few lines HQ can act on, each with its number.
+
+## Already handled
+
+What landed today or sits in a queue already, so nobody proposes it again.
+```
+
+Picks go worst first and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Red flags use the table above. Keep the doc under about 120 lines; past that, cut the weakest picks.
+
+## Close
+
+End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, and what you couldn't read (facets missing, OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+
+The retro is daily and works only from that day's evidence. The dotfiles audit looks across weeks of memory feedback and PRs, and it can take recent retro docs as a source for mistakes that keep happening rather than finding them again.

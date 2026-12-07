@@ -1,0 +1,394 @@
+#!/usr/bin/env node
+// For retro: one day's evidence from Claude Code transcripts and HQ's state,
+// printed as a short digest so the retro session reads this instead of the
+// transcripts themselves.
+//
+//   node day.mjs              today, from local midnight to now
+//   node day.mjs 2026-12-06   that local day
+//
+// It prints the sessions with their time, tokens, budget, and review rounds;
+// subagents by model, with any gathering job on the top model; tool errors
+// and hook blocks seen in more than one session or three times; the user's
+// interrupts and corrections; pushes and posts; the watcher's flags; the
+// day's closes and their Checks: lines; and the day's commits. Each item
+// carries a session:line pointer for a narrow grep when it needs a closer look.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { emptyState, listTranscripts, minutes, scan, sessionLabel, stripMessages } from "../hq/watch.mjs";
+
+// The top-model role in hq's dispatch.md model list.
+const TOP_MODEL = /fable/i;
+// A description that opens with one of these is a gathering job.
+const GATHERING = /^\s*(find|survey|count|read|summari[sz]e|list|look ?up|lookup|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
+// A push of one commit, like `git push origin 3da4a4f:main`, carries only
+// that commit even from a shared checkout.
+const BY_SHA = /\spush\b[^;&|\n]*\s[0-9a-f]{7,40}:/;
+const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
+// A prompt Tommy typed that pushes back on what a session did.
+const CORRECTION = /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
+const DENIED = /^Permission for this (?:action|command) was denied\b/;
+// A worker's turn end that HQ made no call after for this long is a wake-up
+// HQ's wait missed.
+const LATE_WAKE_MINUTES = 15;
+// Review rounds per task, the reviewer agent's own cap.
+const REVIEW_CAP = 3;
+const MAX_ROWS = 15;
+
+export function localDay(arg, now = Date.now()) {
+  const start = arg ? new Date(`${arg}T00:00:00`) : new Date(now);
+  if (Number.isNaN(start.getTime())) return null;
+  // A day past the month's end, like 2026-02-31, rolls over; refuse it.
+  if (arg && start.getDate() !== Number(arg.slice(8, 10))) return null;
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { since: start.getTime(), until: Math.min(end.getTime(), now) };
+}
+
+// Groups errors that differ only in numbers, paths, or ids. A traceback is
+// keyed by its last line, which names the error, not its opening line.
+export function errorKey(text) {
+  const lines = String(text).split("\n").map((line) => line.trim()).filter(Boolean);
+  const traceback = lines[0] === "Traceback (most recent call last):" || (lines[0] === "Exit code 1" && lines[1] === "Traceback (most recent call last):");
+  const first = traceback ? lines.at(-1) : (lines.find((line) => !/^Exit code \d+$/.test(line)) ?? "");
+  return first
+    .replace(/<\/?tool_use_error>/g, "")
+    .replace(/[A-Za-z]:[\\/][^\s'"`,)]*|(?:~|\.{0,2})\/[^\s'"`,)]+/g, "<path>")
+    .replace(/\b[0-9a-f]{7,}\b/gi, "<id>")
+    .replace(/\d+/g, "N")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 110);
+}
+
+function textOf(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((block) => (typeof block === "string" ? block : block?.text ?? "")).join("\n");
+}
+
+function short(text, max = 100) {
+  const line = String(text).replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 3)}...` : line;
+}
+
+function isWorktree(cwd) {
+  return /[\\/]worktrees[\\/]/.test(cwd ?? "");
+}
+
+const RUNS_PUSH = /(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b/;
+
+// True when `git push` runs as a command, not inside a heredoc body or a
+// quoted message such as a brief that mentions a push.
+export function runsPush(command) {
+  return RUNS_PUSH.test(stripMessages(command));
+}
+
+// Where a push runs: its own -C folder, else the last cd before it, else the
+// session's folder. A worker in a worktree that cds into the main checkout to
+// push is pushing from the shared checkout.
+export function pushTarget(command, cwd = "") {
+  const bare = stripMessages(command);
+  const before = bare.slice(0, Math.max(0, bare.search(RUNS_PUSH)));
+  const flag = /\bgit\s+-C\s+("[^"]+"|'[^']+'|\S+)(?:\s+-[Cc]\s+\S+)*\s+push\b/.exec(bare)?.[1];
+  const cds = [...before.matchAll(/(?:^|[;&|]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|]+)/g)];
+  const target = (flag ?? cds.at(-1)?.[1] ?? cwd).replace(/^["']|["']$/g, "");
+  const absolute = /^(?:[A-Za-z]:)?[\\/]|^~/.test(target);
+  if (absolute || !cwd) return target;
+  // Only a plain relative path resolves inside the session's folder; one
+  // that starts with a variable, like "$HOME/...", stays as written, so it
+  // never reads as a worktree.
+  return /^[.\w-]/.test(target) ? path.resolve(cwd, target) : target;
+}
+
+// One pass over a main transcript for what the watcher doesn't keep.
+function readMain(file, label, window, out, { isHq = false } = {}) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return;
+  }
+  const models = new Map();
+  const commands = {};
+  text.split("\n").forEach((line, index) => {
+    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"subtype":"turn_duration"')) return;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const ts = Date.parse(entry.timestamp ?? "");
+    if (!(ts >= window.since && ts < window.until)) return;
+    const where = `${label}:${index + 1}`;
+    if (entry.type === "system") {
+      // A turn that ends while its reviewer or another background agent still
+      // runs isn't a finish, so HQ owes it no call.
+      if (entry.subtype === "turn_duration" && !(entry.pendingBackgroundAgentCount > 0)) out.turnEnds.push({ label, ts, where });
+      return;
+    }
+    if (entry.type === "assistant") {
+      if (isHq) out.hqCalls.push(ts);
+      const model = entry.message?.model;
+      if (model && model !== "<synthetic>") models.set(model, (models.get(model) ?? 0) + 1);
+      for (const block of entry.message?.content ?? []) {
+        if (block.type !== "tool_use" || typeof block.input?.command !== "string") continue;
+        const { command } = block.input;
+        commands[block.id] = command;
+        const cwd = entry.cwd ?? "";
+        if (runsPush(command)) {
+          const target = pushTarget(command, cwd);
+          const bySha = BY_SHA.test(stripMessages(command));
+          out.pushes.push({ where, target, shared: !isWorktree(target), bySha, command: short(command, 90) });
+        }
+        if (POST.test(stripMessages(command))) out.posts.push({ where, command: short(command, 90) });
+      }
+      return;
+    }
+    if (entry.type !== "user") return;
+    const content = entry.message?.content;
+    if (typeof content === "string" || (Array.isArray(content) && content.every((block) => block.type === "text"))) {
+      const prompt = textOf(content).trim();
+      if (/^\[Request interrupted by user/.test(prompt)) {
+        out.interrupts.push({ where, text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120) });
+      } else if (!prompt.startsWith("<") && prompt.length < 600 && CORRECTION.test(prompt)) {
+        out.corrections.push({ where, text: short(prompt, 140) });
+      }
+      return;
+    }
+    for (const block of content ?? []) {
+      if (block.type !== "tool_result") continue;
+      const result = textOf(block.content);
+      const command = commands[block.tool_use_id] ? short(commands[block.tool_use_id], 70) : "";
+      if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
+      // The dotfiles installer's own format, so log lines and this digest's
+      // heading read back from an earlier run don't count.
+      for (const warn of result.match(/^ {2}WARN {2}.*$/gm) ?? []) {
+        const key = errorKey(warn);
+        const group = out.warns.get(key) ?? { key, count: 0, sessions: new Set(), where };
+        group.count += 1;
+        group.sessions.add(label);
+        out.warns.set(key, group);
+      }
+      if (!block.is_error || DENIED.test(result)) continue;
+      const key = errorKey(result);
+      if (!key) continue;
+      const group = out.errors.get(key) ?? { key, count: 0, sessions: new Set(), where, command: "" };
+      group.count += 1;
+      group.sessions.add(label);
+      if (!group.command) group.command = command;
+      out.errors.set(key, group);
+    }
+  });
+  return [...models].sort((a, b) => b[1] - a[1]).map(([model]) => model.replace(/^claude-/, ""));
+}
+
+// A subagent counts only when it made a call inside the window, since a
+// transcript changed since the day began may have run only later.
+function ranInWindow(file, window) {
+  const text = fs.readFileSync(file, "utf8");
+  for (const match of text.matchAll(/"timestamp":"([^"]+)"/g)) {
+    const ts = Date.parse(match[1]);
+    if (ts >= window.since && ts < window.until) return true;
+  }
+  return false;
+}
+
+function readSubagent(file, label, window, out) {
+  try {
+    if (!ranInWindow(file, window)) return;
+    const meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8"));
+    const model = (meta.model ?? "unknown").replace(/^claude-/, "");
+    const type = meta.agentType ?? "general";
+    const key = `${model} ${type}`;
+    out.subagents.set(key, (out.subagents.get(key) ?? 0) + 1);
+    if (TOP_MODEL.test(model) && !/review|critic/i.test(type) && (type === "lookup" || type === "Explore" || GATHERING.test(meta.description ?? ""))) {
+      out.topLookups.push({ label, type, description: short(meta.description ?? "", 80) });
+    }
+  } catch {}
+}
+
+export function readCloses(dirs, window) {
+  const closes = [];
+  for (const dir of dirs) {
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".md")) continue;
+      const file = path.join(dir, name);
+      const stat = fs.statSync(file);
+      if (!(stat.mtimeMs >= window.since && stat.mtimeMs < window.until)) continue;
+      const text = fs.readFileSync(file, "utf8");
+      const checks = /^\W*Checks:\**\s*(.+)$/im.exec(text)?.[1];
+      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), checks: checks ? short(checks, 260) : null });
+    }
+  }
+  return closes;
+}
+
+function gitCommits(cwds, window) {
+  const roots = new Set();
+  for (const cwd of cwds) {
+    if (!cwd || !fs.existsSync(cwd)) continue;
+    const found = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+    if (found.status === 0) roots.add(path.dirname(found.stdout.trim()));
+  }
+  const repos = [];
+  for (const root of roots) {
+    const log = spawnSync(
+      "git",
+      ["-C", root, "log", "--all", "--no-merges", `--since=@${Math.floor(window.since / 1000)}`, `--until=@${Math.floor(window.until / 1000)}`, "--format=%h %s"],
+      { encoding: "utf8" },
+    );
+    const lines = log.status === 0 ? log.stdout.trim().split("\n").filter(Boolean) : [];
+    if (lines.length) repos.push({ repo: path.basename(root), lines: [...new Set(lines)] });
+  }
+  return repos;
+}
+
+export function collect({ projectsDir, closeDirs, window, commits = true }) {
+  const state = emptyState();
+  const flags = scan({ projectsDir, state, listSince: window.since, windowStart: window.since, now: window.until, askGuard: () => false })
+    .filter((event) => event.ts >= window.since && event.ts < window.until);
+  const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
+  const sessions = [];
+  for (const { file, id, main } of listTranscripts(projectsDir, window.since)) {
+    const session = state.sessions[id];
+    if (!session) continue;
+    const label = sessionLabel(session, id);
+    if (!main) {
+      readSubagent(file, label, window, out);
+      continue;
+    }
+    // A trial transcript named hq in a temp folder isn't the HQ that runs the day.
+    const isHq = label === "hq" && !/[\\/](?:Temp|tmp)[\\/]/i.test(session.cwd);
+    const models = readMain(file, label, window, out, { isHq }) ?? [];
+    // No model call inside the window means the session didn't run that day.
+    if (!models.length) continue;
+    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews, budget: session.budget });
+  }
+  sessions.sort((a, b) => b.tokens - a.tokens);
+  const { turnEnds, hqCalls, ...rest } = out;
+  hqCalls.sort((a, b) => a - b);
+  // The worst late wake-up per session, with how many it had.
+  // Only HQ's workers count, and every one carries a budget line; a session a
+  // worker started for itself owes HQ nothing.
+  const workers = new Set(Object.entries(state.sessions).filter(([, s]) => s.budget).map(([id, s]) => sessionLabel(s, id)));
+  const late = new Map();
+  for (const end of turnEnds) {
+    if (!workers.has(end.label)) continue;
+    const next = hqCalls.find((ts) => ts > end.ts);
+    if (next === undefined) continue;
+    const minutes = Math.round((next - end.ts) / 60000);
+    if (minutes < LATE_WAKE_MINUTES) continue;
+    const worst = late.get(end.label);
+    const count = (worst?.count ?? 0) + 1;
+    late.set(end.label, !worst || minutes > worst.minutes ? { ...end, minutes, count } : { ...worst, count });
+  }
+  const lateWakes = [...late.values()].sort((a, b) => b.minutes - a.minutes);
+  return {
+    window,
+    sessions,
+    flags,
+    ...rest,
+    lateWakes,
+    warns: [...out.warns.values()],
+    errors: [...out.errors.values()].filter((g) => g.sessions.size >= 2 || g.count >= 3).sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
+    closes: readCloses(closeDirs, window),
+    commits: commits ? gitCommits(sessions.map((s) => s.cwd), window) : [],
+  };
+}
+
+function millions(n) {
+  return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1000)}K`;
+}
+
+function budgetCell(session) {
+  const { budget } = session;
+  if (!budget) return "no budget";
+  const used = Math.max((session.minutes - (budget.fromMinutes ?? 0)) / budget.minutes, (session.tokens - (budget.fromTokens ?? 0)) / budget.tokens);
+  const mark = used >= 1 ? `  OVER x${used.toFixed(1)}` : "";
+  return `budget ${budget.minutes}m/${millions(budget.tokens)}${mark}`;
+}
+
+function clock(ts) {
+  const d = new Date(ts);
+  return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
+}
+
+export function render(data) {
+  const { window } = data;
+  const day = new Date(window.since);
+  const lines = [
+    `Retro evidence for ${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}, ${clock(window.since)} to ${clock(window.until)} local (UTC ${new Date(window.since).toISOString()} to ${new Date(window.until).toISOString()})`,
+    "Tokens and minutes are whole-session totals; costs come from token-spend.",
+    "",
+    `Sessions (${data.sessions.length}, by tokens)`,
+  ];
+  data.sessions.slice(0, 25).forEach((s, i) => {
+    const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
+    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.reviews > REVIEW_CAP ? " PAST CAP" : ""}  ${budgetCell(s)}${hq}`);
+  });
+  if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
+  // Flagged rows always print, first; the rest fill up to the row cap.
+  const section = (title, items, format, flagged = () => false) => {
+    lines.push("", `${title} (${items.length})`);
+    if (!items.length) lines.push("  none");
+    const red = items.filter(flagged);
+    const shown = [...red, ...items.filter((item) => !flagged(item)).slice(0, Math.max(0, MAX_ROWS - red.length))];
+    for (const item of shown) lines.push(`  ${format(item)}`);
+    if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
+  };
+  section("Watcher flags", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.kind} · ${f.text}`);
+  section("Subagents by model and type", [...data.subagents].sort((a, b) => b[1] - a[1]), ([key, count]) => `${count}x ${key}`);
+  section("Gathering subagents on the top model", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
+  section("Tool errors and hook blocks in 2+ sessions or 3+ times", data.errors, (g) => `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`);
+  section("Denied by a permission or safety check", data.denials, (d) => `${d.where} · ${d.command} · ${d.text}`);
+  section("WARN lines in command output", data.warns, (w) => `${w.count}x in ${w.sessions.size} (${[...w.sessions].slice(0, 4).join(", ")}) · ${w.key} · first ${w.where}`);
+  section(`Worker turn ends HQ made no call after for ${LATE_WAKE_MINUTES}+ minutes`, data.lateWakes, (w) => `${clock(w.ts)} ${w.where} · HQ's next call ${w.minutes} minutes later${w.count > 1 ? ` · ${w.count} late in this session` : ""}`);
+  section("User interrupts", data.interrupts, (x) => `${x.where} · ${x.text}`);
+  section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
+  section("Pushes", data.pushes, (p) => `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`, (p) => p.shared && !p.bySha);
+  section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
+  section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${c.checks ? `Checks: ${c.checks}` : "NO Checks: LINE"}`, (c) => !c.checks);
+  lines.push("", "Commits");
+  if (!data.commits.length) lines.push("  none found");
+  for (const repo of data.commits) {
+    lines.push(`  ${repo.repo} (${repo.lines.length})`);
+    for (const line of repo.lines.slice(0, 30)) lines.push(`    ${short(line, 100)}`);
+    if (repo.lines.length > 30) lines.push(`    ...and ${repo.lines.length - 30} more`);
+  }
+  return lines;
+}
+
+function main(argv) {
+  if (argv.length > 1 || (argv[0] && !/^\d{4}-\d{2}-\d{2}$/.test(argv[0]))) {
+    console.error("usage: day.mjs [YYYY-MM-DD]");
+    return 2;
+  }
+  const window = localDay(argv[0]);
+  if (!window) {
+    console.error(`day.mjs: ${argv[0]} is not a date`);
+    return 2;
+  }
+  const state = path.join(os.homedir(), ".local", "state", "hq");
+  const data = collect({
+    projectsDir: path.join(os.homedir(), ".claude", "projects"),
+    closeDirs: [path.join(state, "closes"), path.join(state, "closes", "seen"), path.join(state, "closes-archive")],
+    window,
+  });
+  console.log(render(data).join("\n"));
+  return 0;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2));
+}

@@ -43,7 +43,7 @@ Lines that no longer earn their place:
 
 ## 3. Addition side
 
-Mistakes that keep happening and have no rule yet. Sources, in order: memory feedback files under `~/.claude/projects/*/memory/` when they exist, what the user says went wrong recently, and the PR retro below. A candidate becomes a rule after the same mistake twice or when the user states a preference. If an existing rule over-fires, propose a skip rule rather than more style.
+Mistakes that keep happening and have no rule yet. Sources, in order: memory feedback files under `~/.claude/projects/*/memory/` when they exist, what the user says went wrong recently, the daily `Retro <date>.md` docs in `~/.claude/plans/` from the `retro` skill, whose repeated friction and unpicked `ask` picks are mistakes already found, and the PR retro below. A candidate becomes a rule after the same mistake twice or when the user states a preference. If an existing rule over-fires, propose a skip rule rather than more style.
 
 ## 4. PR retro (optional)
 

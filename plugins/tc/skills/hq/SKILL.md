@@ -28,6 +28,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | A wait returns | `waits.md` |
 | I ask for status or to see a worker | `status.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
+| The day's work winds down, or I ask for a retro | `dispatch.md`, to start a worker named `retro` in the dotfiles main checkout with the brief "run the `retro` skill for <date>", on the daily driver at `medium` with `Budget: 15 minutes and 15M tokens.`; its close goes by `waits.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
 
 ## Stay hands-off
@@ -65,6 +66,8 @@ In every message, give a PR or ticket number a few plain words the first time it
 ## Context
 
 Your own context is the one to watch. No session can see its own use, so read it from your terminal's labels: your `ctx` label turns into `ctxhigh` past 80% of your auto-compact limit, or past a soft ceiling of 50% when you have none below a window of 1M tokens or more, and `hc get "$HC_TERMINAL_ID" --json` shows it. The board is your memory, so compacting costs you little, but in Claude Code you can't run it yourself. Past the ceiling, at a moment when no question is mid-relay and the board is current, tell me in one line that it's a good time to `/compact`. After any compaction or resume, read the board and `hc ls` again, check your `tc.agent` label is still `hq`, check your session name is too (in Claude Code, the `name` of the entry in `claude agents --json` whose `pid` is `$CLAUDE_PID`, not the first line of `ListAgents`), and restart your waits if they are no longer running before acting on anything; a compaction leaves running waits in place, while a resume loses them. A resume brings back most scheduled reminders, but not a self-paced `/loop`, so check them against the board's list.
+
+Each day starts a fresh HQ, since a long session follows its rules worse and costs more (one seven days old was 12/6's most expensive session). When your session began on an earlier day, add one line to your answer to the first message of a new day saying a fresh `/hq` is due, unless a question is mid-relay, and carry on if I keep going.
 
 ## Other harnesses
 
