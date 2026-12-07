@@ -35,6 +35,9 @@ const DENIED = /^Permission for this (?:action|command) was denied\b/;
 const LATE_WAKE_MINUTES = 15;
 // Review rounds per task, the reviewer agent's own cap.
 const REVIEW_CAP = 3;
+// The end of a close saved while its worker still waits, like "still waiting
+// on the review" or "once the reviewer finishes".
+const WAITING = /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
 const MAX_ROWS = 15;
 
 export function localDay(arg, now = Date.now()) {
@@ -228,10 +231,30 @@ export function readCloses(dirs, window) {
       if (!(stat.mtimeMs >= window.since && stat.mtimeMs < window.until)) continue;
       const text = fs.readFileSync(file, "utf8");
       const checks = /^\W*Checks:\**\s*(.+)$/im.exec(text)?.[1];
-      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), checks: checks ? short(checks, 260) : null });
+      // HQ archives a close as <name>-<date>-<time>.md, so that suffix goes
+      // to find the worker it belongs to.
+      const worker = name.slice(0, -3).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");
+      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), worker, mtimeMs: stat.mtimeMs, waiting: WAITING.test(text.trim().slice(-400)), checks: checks ? short(checks, 260) : null });
     }
   }
+  // Only a worker's last close owes a Checks: line; an earlier one was a slice.
+  const last = new Map();
+  for (const close of closes) if (!(last.get(close.worker)?.mtimeMs >= close.mtimeMs)) last.set(close.worker, close);
+  for (const close of closes) close.last = last.get(close.worker) === close;
   return closes;
+}
+
+// A missing Checks: line counts only on a real close: the last one of its
+// worker, and not a note saved while the worker waits on its own reviewer or run.
+function closeMissesChecks(close) {
+  return !close.checks && close.last && !close.waiting;
+}
+
+function closeCell(close) {
+  if (close.checks) return `Checks: ${close.checks}`;
+  if (!close.last) return "earlier close, no Checks: line";
+  if (close.waiting) return "mid-task note, no Checks: line";
+  return "NO Checks: LINE";
 }
 
 function gitCommits(cwds, window) {
@@ -358,7 +381,7 @@ export function render(data) {
   section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
   section("Pushes", data.pushes, (p) => `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`, (p) => p.shared && !p.bySha);
   section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
-  section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${c.checks ? `Checks: ${c.checks}` : "NO Checks: LINE"}`, (c) => !c.checks);
+  section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${closeCell(c)}`, closeMissesChecks);
   lines.push("", "Commits");
   if (!data.commits.length) lines.push("  none found");
   for (const repo of data.commits) {

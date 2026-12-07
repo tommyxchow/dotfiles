@@ -77,8 +77,14 @@ function fixture() {
   mkdirSync(closes);
   writeFileSync(join(closes, "alpha.md"), "Done.\n\nChecks: local check ran, review skipped because docs only.\n");
   writeFileSync(join(closes, "beta.md"), "Done, no checks line here.\n");
-  for (const name of ["alpha.md", "beta.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
-  return collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false });
+  writeFileSync(join(closes, "gamma.md"), "Fixed both findings. The reviewer is checking them now.\n\nStill waiting on the review; I'll close once it finishes.\n");
+  for (const name of ["alpha.md", "beta.md", "gamma.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  // An earlier close by beta, archived with its time, that the later one replaces.
+  const archive = join(dir, "closes-archive");
+  mkdirSync(archive);
+  writeFileSync(join(archive, "beta-2026-12-06-090000.md"), "First slice done, no checks line either.\n");
+  utimesSync(join(archive, "beta-2026-12-06-090000.md"), new Date(DAY.since + 1800e3), new Date(DAY.since + 1800e3));
+  return collect({ projectsDir: join(dir, "projects"), closeDirs: [closes, archive], window: DAY, commits: false });
 }
 
 test("groups the same hook block across sessions, ignoring paths and exit codes", () => {
@@ -178,4 +184,11 @@ test("localDay refuses a date that doesn't exist", () => {
 
 test("errorKey keys a Python traceback by its last line", () => {
   assert.equal(errorKey("Exit code 1\nTraceback (most recent call last):\n  File \"<stdin>\", line 3\nIndexError: list index out of range"), "IndexError: list index out of range");
+});
+
+test("flags a missing Checks: line only on a worker's last close, and not on a note that's still waiting", () => {
+  const lines = render(fixture());
+  assert.deepEqual(lines.filter((l) => l.includes("NO Checks: LINE")), ["  beta (closes) · NO Checks: LINE"]);
+  assert.ok(lines.some((l) => l.includes("beta-2026-12-06-090000 (closes-archive) · earlier close, no Checks: line")));
+  assert.ok(lines.some((l) => l.includes("gamma (closes) · mid-task note, no Checks: line")));
 });
