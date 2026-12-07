@@ -13,7 +13,8 @@
 #          own is unpushed
 #   keep   its close is unread, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
-#          or its board line says its goal is on or a message is queued
+#          or its board line says its goal is on or a message is queued, or
+#          that it is a repo's standing edit worker
 #   pause  would be end but for an open PR: done two hours or more by its
 #          close's age, its board line's last " · <who>" waits on someone
 #          other than the worker, nobody, or HQ, Needs you names neither it
@@ -125,6 +126,12 @@ background_jobs() {
 # message waits for its next run, as whole words so a task or worker named
 # queued-jobs doesn't count.
 board_says_waiting() { printf '%s' "${line#*:}" | grep -qiwE 'goal on|queued'; }
+
+# Whether the board line marks the worker as a repo's standing edit worker,
+# which stays up between one-line instruction edits even when finished.
+# The word must start after a space or comma, so a task like "long-standing
+# bug" doesn't count.
+board_says_standing() { printf '%s' "${line#*:}" | grep -qiE '(^|[ ,])standing([[:space:].,;]|$)'; }
 
 # Sets $who to whom the worker's board line says it waits on, from its last
 # " · <who>", and succeeds when that is someone other than the worker, nobody,
@@ -342,7 +349,9 @@ EOF
   open=$(numbers OPEN)
   merged=$(numbers MERGED)
 
-  if [ -z "$finished" ] && board_says_waiting; then
+  if board_says_standing; then
+    hint=keep why="its board line says it is the standing edit worker"
+  elif [ -z "$finished" ] && board_says_waiting; then
     hint=keep why="its board line says its goal is on or a message waits for its next run"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
     hint=check why="its turn is over, but ${busy:-some} background job(s) still run"

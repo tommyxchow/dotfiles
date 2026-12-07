@@ -151,6 +151,10 @@ server t35 t28 "$tmp/wt/server"
 worktree drove;     worker t38 drove     "$tmp/wt/drove"     claude-code done
 close drove "I drove the sign-in flow at localhost:3001 and stopped the server."
 
+# A repo's standing edit worker stays up between one-liners, finished or not.
+worktree dotfiles-edits; worker t61 dotfiles-edits "$tmp/wt/dotfiles-edits" claude-code done
+close dotfiles-edits "Committed the one-line rule edit on main."
+
 worktree queued;    worker t39 queued    "$tmp/wt/queued"    opencode idle
 close queued "First pass done."
 
@@ -252,6 +256,8 @@ cat >"$state/board.md" <<'EOF'
 - oc-goal (t13): app, long sweep, goal on. Waiting on worker.
 - waiting (t19): app, plan. Waiting on me.
 - queued (t39): app, sweep, follow-up queued for its next run.
+- dotfiles-edits (t61): dotfiles, one-line instruction edits, standing. Waiting on worker.
+- oc-done (t12): app, research on the long-standing scroll bug. Waiting on worker.
 - queued-jobs (t40): app, job list. Waiting on worker.
 - other-job (t60): app, picks up where mentioned left off, follow-up queued.
 - mentioned (t54): app, research. Waiting on worker.
@@ -282,8 +288,9 @@ expect() {
 
 expect end   clean      "a pushed worker whose PR merged can end"
 expect keep  ghe        "an open PR on a GitHub Enterprise host keeps it"
-expect end   oc-done    "an idle OpenCode worker with a close counts as finished"
+expect end   oc-done    "an idle OpenCode worker with a close counts as finished, even when its line says long-standing"
 expect keep  oc-goal    "an OpenCode worker whose board line says goal on stays"
+expect keep  dotfiles-edits "the standing edit worker stays after finishing a one-liner"
 expect check oc-quiet   "an idle OpenCode worker with no close isn't finished"
 expect check fresh      "a Claude worker that never finished a turn isn't judged"
 expect keep  asked      "a close with a Next block asks"

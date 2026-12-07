@@ -8,13 +8,13 @@ Two need you, two are working, and one is in CI.
 | Worker          | Repo          | PR or ticket | Waiting on                  |
 |-----------------|---------------|--------------|-----------------------------|
 | nav-flicker     | tommychow.com | ABC-123      | You: plan approval          |
-| channel-search  | frosty        | #41          | You: `uat`, after the draft |
+| channel-search  | frosty        | #41          | You: mark ready             |
 | settings-page   | frosty        | #88          | CI, running                 |
 | sidebar-tidy    | frosty        |              | Worker, building            |
 | og-images       | tommychow.com | #90          | Worker, review comments     |
 
 - **nav-flicker**: the plan adds a loading gate to the nav and two tests. Approve it, or tell me what to change.
-- **channel-search**: the draft is open at https://github.com/tommyxchow/frosty/pull/41. Say `uat channel-search` to check it in the browser.
+- **channel-search**: the draft is open at https://github.com/tommyxchow/frosty/pull/41. Its `uat` check passed in a headless browser. Say ready to mark it ready.
 ```
 
 When I ask to see a worker, bring it up with `herdr-app do terminal.peek --terminal <t>`, which opens it over my tab, the same as my click, rather than telling me where it is. I'm usually here so I don't have to click around. Pressing `keep` there gives it a tab and its own row, and closing that tab ends it.

@@ -116,9 +116,11 @@ never patches, and nothing that names work gets committed here.
   and decide whether that default belongs in the repo. Discarding it with
   `git checkout` also undoes the live setting, since the two are one file.
 
-- **Show wording first, then commit on `main`.** An edit here goes live when
-  it is saved, and that is still no reason for a branch, worktree, or PR. When
-  wording needs my review first, paste it in the reply and wait for my pick.
+- **Show global-file wording first; commit the rest.** An edit here goes live
+  when it is saved, and that is still no reason for a branch, worktree, or PR.
+  Wording for `.claude/CLAUDE.md` is pasted in the reply and waits for my
+  pick. An edit to a reference file or a skill is committed on `main` and
+  quoted in the close.
 
 - **Keep the Herdr desktop app near its defaults.** Don't add config or a mod
   for something I can toggle in the UI. Propose one only when it shows
@@ -213,7 +215,7 @@ never patches, and nothing that names work gets committed here.
   tells the caller to hand the critic the repo's instruction file when it
   holds the design language. The reviewer keeps the instruction files, since
   it checks the change against them. It is not a skill, since it only
-  ever runs from that section, and it is not part of `uat`, which I can skip.
+  ever runs from that section, and it is not part of `uat`.
 
 - **Keep shared skills portable Agent Skills** (`name` and `description`
   required). Claude Code-only `context` / `agent` / `background` are fine where
