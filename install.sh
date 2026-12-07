@@ -119,9 +119,10 @@ link "opencode/tc-context"           "$HOME/.config/opencode/tc-context"
 # shells and on none of macOS zsh or Git Bash, so warn with the line to add
 # rather than editing a shell profile this repo does not own.
 link "bin/wait-for"                  "$HOME/.local/bin/wait-for"
+link "bin/token-spend.mjs"           "$HOME/.local/bin/token-spend"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for resolves\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for and token-spend resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do

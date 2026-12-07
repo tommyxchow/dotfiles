@@ -48,6 +48,7 @@ dotfiles checkout.
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
+| `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session; test: `node --test bin/token-spend.test.mjs`) |
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked into `tc-side` (the Herdr desktop app's sidebar) |
 | `herdr-app/shared/*` | copied into the `shared/` folder of each mod that imports it, since a mod can't import a file outside its own folder: the session strip, title rules and scroll-edge fade the mods share |
 | `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places |
