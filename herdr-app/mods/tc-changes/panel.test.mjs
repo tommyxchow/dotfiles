@@ -467,9 +467,11 @@ test("an empty panel hides its zero counts and fades the diff switches that are 
   panel.options = { ...panel.options, hideWhitespace: true };
 
   const root = panel.render(cx);
-  const countChip = findAll(root, (node) => text(node) === "0 files" && style(node, "border_1"))[0];
+  const countChip = find(root, "file-count");
 
+  assert.equal(text(countChip), "0 files");
   assert.equal(style(countChip, "opacity"), 0, "\"0 files\" is hidden but keeps its place");
+  assert.equal(style(countChip, "border_1"), undefined, "a readout, not a button, so no border");
   const totals = findAll(root, (node) => text(node) === "+0−0" && style(node, "gap") === 8)[0];
   assert.equal(style(totals, "opacity"), 0, "\"+0 −0\" too");
   assert.equal(style(find(root, "whole-file"), "opacity"), 0.4);
@@ -1558,3 +1560,44 @@ test("at the side panel's narrowest the file header's name cuts at the start, ke
   assert.equal(style(wide.at(-1), "text_ellipsis_middle"), true);
   assert.equal(style(wide.at(-1), "text_ellipsis_start"), undefined);
 });
+
+test("a Changes tab names its pane for the checkout it shows, follows it, and keeps a name you gave", async () => {
+  const open = async (props, panes, storage = {}) => {
+    host.reset({ props, panes, localStorage: storage });
+    const { default: Changes } = await loadMod("tc-changes/main.js");
+    const panel = new Changes();
+    panel.init(props, cx);
+    panel.root = "C:/repos/api";
+    host.ran = [];
+    return panel;
+  };
+  const pane = (name = null, id = "p-tab") => ({ pane: id, tab: "tb1", mod: "tc-changes", name, title: "tc-changes" });
+  const renames = () => host.ran.filter(([command]) => command === "pane.rename");
+
+  const tab = await open({}, [pane()]);
+  tab.nameTabPane();
+  assert.deepEqual(renames(), [["pane.rename", { pane: "p-tab", name: "api" }]]);
+  host.state.panes[0].name = "api";
+  tab.nameTabPane();
+  assert.equal(renames().length, 1, "once per checkout, however often the timer runs");
+  tab.root = "C:/repos/web";
+  tab.nameTabPane();
+  assert.deepEqual(renames().at(-1), ["pane.rename", { pane: "p-tab", name: "web" }], "following focus to another checkout renames it");
+
+  // After a restart, a new copy still knows "web" as the name it gave.
+  const restarted = await open({}, [pane("web")], { "pane-names": JSON.stringify({ "p-tab": "web" }) });
+  restarted.nameTabPane();
+  assert.deepEqual(renames(), [["pane.rename", { pane: "p-tab", name: "api" }]]);
+
+  const yours = await open({}, [pane("review")]);
+  yours.nameTabPane();
+  assert.deepEqual(renames(), [], "a name you gave stays");
+  const two = await open({}, [pane(), pane(null, "p-other")]);
+  two.nameTabPane();
+  assert.deepEqual(renames(), [], "with two Changes tabs a copy can't tell which pane is its own");
+  const side = await open({ bare: true }, [pane()]);
+  side.nameTabPane();
+  assert.deepEqual(renames(), [], "the side panel's copy has no pane of its own to name");
+});
+
+

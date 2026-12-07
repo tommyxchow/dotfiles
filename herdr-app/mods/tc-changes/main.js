@@ -381,7 +381,7 @@ export default class Changes extends View {
     this.filterInput.on("focus", (_e, cx) => { this.filtering = true; cx.notify(); });
     this.filterInput.on("blur", (_e, cx) => { this.filtering = false; cx.notify(); });
     this.refresh(cx);
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); if (this.fadesMoved() || this.strip.fadesMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); if (this.fadesMoved() || this.strip.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -853,6 +853,24 @@ export default class Changes extends View {
     const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);
     const inTab = tab ? panes().filter(p => p.tab === tab.id) : [];
     return inTab.length && inTab.every(p => p.mod === "tc-changes") ? tab : null;
+  }
+
+  // Herdr titles a mod's pane with its folder's name, "tc-changes", so the copy in a Changes
+  // tab names its pane for the checkout it shows, as a terminal's pane names its folder; the
+  // tab already says Changes. It follows the checkout, until you give the pane a name yourself.
+  // An inactive tab's copy keeps running, so a copy names a pane only while it is the one
+  // Changes pane there is, which makes it surely its own. The names it gave are kept in
+  // storage, so after a restart it still knows them from yours.
+  nameTabPane() {
+    if (props()?.bare || !this.root) return;
+    const ours = panes().filter(p => p.mod === "tc-changes");
+    if (ours.length !== 1) return;
+    const pane = ours[0], name = basename(this.root);
+    if (pane.name === name) return;
+    const given = JSON.parse(localStorage.getItem("pane-names") ?? "{}");
+    if (pane.name && pane.name !== given[pane.pane]) return;
+    localStorage.setItem("pane-names", JSON.stringify({ [pane.pane]: name }));
+    run("pane.rename", { pane: pane.pane, name });
   }
 
   // Opens the panel as a tab, or closes the Changes tab on screen. Every shown copy gets
@@ -1645,8 +1663,9 @@ export default class Changes extends View {
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
       .children(Object.entries(COMPARE_LABELS).map(([value, label]) => chip(`compare-${value}`, label, o.compare === value, null, t, (cx) => this.setOption("compare", value, cx))))
       // One group pushed right, so at the side panel's narrowest, where it wraps under the
-      // compare chips, the three buttons stay at the right edge they hold on one line.
-      .child(h_flex().ml_auto().gap(3).items_center()
+      // compare chips, the three buttons stay at the right edge they hold on one line. Spaced
+      // like the file header's buttons below (6px), so the two rows' icons share columns.
+      .child(h_flex().ml_auto().gap(6).items_center()
         .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
         .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx), empty))
         .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty)));
@@ -1888,7 +1907,7 @@ export default class Changes extends View {
             .child(chip("view-changes", "Changes", !planning, null, t, (cx) => { this.setView("changes"); cx.notify(); }))
             .child(chip("view-plan", "Plan", planning, null, t, (cx) => { this.setView("plan"); cx.notify(); })))
           .when(!planning, (e) => e
-            .child(h_flex().flex_none().min_w(figuresPx(countLabel, 10.5)).justify_center().px(5).py(1).rounded(5).border_1().border_color(t.border).text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, 10.5)))
+            .child(h_flex().id("file-count").flex_none().min_w(figuresPx(countLabel, 10.5)).justify_center().px(5).py(1).text_size(10.5).text_color(t.muted).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, 10.5)))
             // The ref gives way first, cut in the middle.
             .when(branchDiff, (e) => e.child(h_flex().id("branch-base").min_w(0).text_size(11).text_color(t.dim)
               .child(div().min_w(0).truncate().text_ellipsis_middle().child(baseLabel))
@@ -1906,11 +1925,12 @@ export default class Changes extends View {
     // full height; in the side panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned(), slots = this.countSlots(shown);
     const listSide = [
-      // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right.
+      // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
+      // its text and count 14px in, on the rows' inset.
       // In the column it sits in a 35px band level with the file header, so the line under both runs
       // straight across, 3px above and below the box, which puts its text on the file name's baseline.
       layout.filter && div().flex_none().px(6).when(!columned, (e) => e.pt(6)).when(columned, (e) => e.h(35).pt(3).border_b(1).border_color(t.border))
-        .child(h_flex().id("file-filter").h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(h_flex().id("file-filter").h(28).px(7).gap(8).items_center().rounded(7).border_1().border_color(this.filtering ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(12.5).text_color(t.foreground)))
           .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(11).text_color(shown.length ? t.dim : t.ansi1)
             .child(figures(shown.length ? plural(shown.length, "match", "matches") : "No files match", 11))))),
@@ -1968,7 +1988,10 @@ export default class Changes extends View {
           .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(7).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12.5).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add"))),
       (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(comments.length > 0, (e) => e
-          .child(h_flex().id("comments-toggle").h(32).px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+          // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
+          // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
+          // the file letters' column.
+          .child(h_flex().id("comments-toggle").h(32).pl(5).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
             .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.

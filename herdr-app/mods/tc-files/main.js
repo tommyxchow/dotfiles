@@ -737,7 +737,8 @@ export default class Files extends View {
       // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
       // and at least the file icon's width, so the text starts under the file name.
       .child(div().w(Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2)).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
-      .child(div().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
+      // A flex row, so the marked line shrinks to the row's padding and cuts there.
+      .child(h_flex().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
   // A small square button, like the panel header's controls; the label is text or an svg.
@@ -756,9 +757,11 @@ export default class Files extends View {
   }
 
   // A text box like tc-changes' "Filter files", with a note at its right edge.
+  // px(7) inside the 1px border puts the text and the note 14px in, where the rows below
+  // start and where their counts end, so a summary and a "Loading files…" line up with them.
   box(id, state, focusedNow, note, noteColor, t) {
     return div().flex_none().px(6).pt(6)
-      .child(h_flex().id(id).h(28).px(10).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
+      .child(h_flex().id(id).h(28).px(7).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12.5).text_color(t.foreground)))
         .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(figures(note, 11)))));

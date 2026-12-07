@@ -20,6 +20,15 @@ test("inside the layout's sheet the panel is bare, under Herdr's 32px header", a
   assert.equal(style(kids(root)[0], "h"), 32);
 });
 
+test("the Go to file box's text and count sit 14px in, where the rows start and their counts end", async () => {
+  const root = await render({ bare: true }, { spaces: [{ id: "s1", name: "api", active: true, folder: "C:/repos/api" }] });
+  const box = find(root, "quick-open");
+
+  // 6px outside the box, its 1px border, then 7px: the list's 6px padding plus a row's 8px.
+  assert.equal(style(box, "px"), 7);
+  assert.equal(style(box, "border_1"), true);
+});
+
 test("opened as a tab of its own, the panel keeps a filled background", async () => {
   const root = await render({});
 
@@ -69,6 +78,108 @@ test("a long session title is cut at 120px, and hovering its chip shows the whol
   assert.equal(chip.tip, "Fix the sign-in redirect loop on Safari and Firefox");
 });
 
+test("session chips shrink to a 72px floor before the strip scrolls, so three sessions fit a 368px panel uncut", async () => {
+  host.reset({ props: { bare: true }, ...agentsIn(
+    { address: "t1", title: "✳ Review the gamma check", started: 1 },
+    { address: "t2", title: "✳ Port the sidebar", started: 2 },
+    { address: "t3", title: "✳ Tidy the readme", started: 3 },
+  ) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.strip.scroll.width = 356;
+  const root = panel.render(cx);
+  for (const id of ["session-t1", "session-t2", "session-t3"]) {
+    const chip = find(root, id);
+    assert.deepEqual([style(chip, "flex_shrink"), style(chip, "min_w")], [1, 72], id);
+  }
+  assert.equal(style(find(root, "session-follow"), "flex_shrink"), undefined, "Follow focus keeps its whole label");
+  assert.equal(style(find(root, "view-files"), "flex_shrink"), undefined, "the header's switches don't shrink");
+});
+
+test("when the chips wouldn't all fit at their floor, they keep their width and the strip scrolls", async () => {
+  const eight = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
+  host.reset({ props: { bare: true }, ...agentsIn(...eight) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.strip.scroll.width = 356;
+  const root = panel.render(cx);
+
+  assert.equal(style(find(root, "session-t1"), "flex_shrink"), undefined, "a stub of every name reads worse than a few whole ones");
+  assert.equal(style(find(root, "session-t1"), "max_w"), 120);
+});
+
+test("chips past an end show as a count in its solid band, naming them on hover and scrolling the nearest in on a click", async () => {
+  const eight = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
+  host.reset({ props: { bare: true }, ...agentsIn(...eight) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  // Follow focus 96px, then 100px session chips 3px apart from x 105, in a 356px row scrolled
+  // 320px: t1 to t3 reach into the left end's 48px fade (t3 draws from 319, before 368), t6
+  // to t8 into the right's (t6 draws to 712, past 628), and t4 and t5 show whole.
+  const strip = () => find(panel.render(cx), "session-strip");
+  const scroll = style(strip(), "track_scroll");
+  for (const chip of kids(strip()).filter((node) => node.elementId?.startsWith("session-t"))) chip.handlers.on_size_change({ width: 100, height: 24 }, cx);
+  Object.assign(scroll, { x: 320, width: 356, contentWidth: 920 });
+  assert.equal(panel.strip.fadesMoved(), true, "the timer sees the counts the last frame didn't draw");
+  const root = panel.render(cx);
+  const left = find(root, "session-more-left"), right = find(root, "session-more-right");
+
+  assert.deepEqual([text(left), text(right)], ["+3", "+3"]);
+  // An end with a count stays solid for 36px, so the last chip showing ends clear of "+3".
+  const bands = findAll(root, (node) => node.kind === "paint_path").map((node) => node.arg.stops[0].position);
+  assert.deepEqual(bands, [36 / 48, 36 / 48]);
+  // A chip past an end keeps its width but draws nothing, its mark included, since a working
+  // spinner paints over the fade.
+  const slot = (id) => kids(find(root, id))[0];
+  assert.equal(style(find(root, "session-t3"), "opacity"), 0);
+  assert.equal(kids(slot("session-t8")).length, 0);
+  assert.equal(style(slot("session-t8"), "w"), 14, "the slot keeps its width, so nothing moves");
+  assert.equal(style(find(root, "session-t4"), "opacity"), undefined, "a chip in view draws");
+  assert.equal(kids(slot("session-t4")).length, 1, "with its mark");
+  assert.deepEqual([style(right, "top"), style(right, "h")], [6, 24], "the count sits on the chips' line");
+  assert.equal(right.tip, "Worker 6, Worker 7, Worker 8");
+  right.handlers.on_click(null, cx);
+  assert.equal(scroll.scrolledTo.at(-1), 7, "the click reveals Worker 6, the nearest past the right end");
+  left.handlers.on_click(null, cx);
+  assert.equal(scroll.scrolledTo.at(-1), 4, "and on the left, Worker 3");
+});
+
+test("a short session name keeps its own width as its floor, not 72px", async () => {
+  host.reset({ props: { bare: true }, ...agentsIn({ address: "t1", title: "✳ hq", started: 1 }, { address: "t2", title: "✳ Port the sidebar", started: 2 }) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.strip.scroll.width = 356;
+  const root = panel.render(cx);
+
+  // 16px padding, the 14px slot, a 6px gap and "hq" at about 7px a letter.
+  assert.equal(style(find(root, "session-t1"), "min_w"), 50);
+  assert.equal(style(find(root, "session-t2"), "min_w"), 72);
+});
+
+test("closing a session in the middle leaves each chip's width with its own session", async () => {
+  const four = ["t1", "t2", "t3", "t4"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
+  host.reset({ props: { bare: true }, ...agentsIn(...four) });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  const root = panel.render(cx);
+  [80, 90, 100, 110].forEach((width, i) => find(root, `session-t${i + 1}`).handlers.on_size_change({ width, height: 24 }, cx));
+
+  host.state.terminals = host.state.terminals.filter((t) => t.address !== "t2");
+  panel.render(cx);
+  assert.deepEqual([...panel.strip.widths], [["t1", 80], ["t3", 100], ["t4", 110]]);
+});
+
+test("with every chip in view, no end shows a count", async () => {
+  const root = await render({ bare: true }, agentsIn({ address: "t1", title: "✳ One", started: 1 }));
+  assert.equal(find(root, "session-more-right"), null);
+  assert.equal(find(root, "session-more-left"), null);
+});
+
 test("chips keep the order their sessions started in, not their names or addresses", async () => {
   const root = await render({ bare: true }, agentsIn(
     { address: "t5", title: "✳ Alpha", started: 1796515058000 },
@@ -96,7 +207,7 @@ test("picking a session scrolls its chip into view", async () => {
   const revealed = kids(strip())[scroll.scrolledTo.at(-1)];
   assert.ok(find(revealed, "session-t2"));
   // A fade's width of room each side, so neither end's fade covers it, that takes no space.
-  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [16, -16]);
+  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [48, -48]);
 
   // The first and last chips bring the row's end margin with them.
   panel.pin("t3", cx);
@@ -141,9 +252,11 @@ test("a session row scrolled partway fades both ends into the panel's background
     .map((box) => ({ side: style(box, "left") === 0 ? "left" : style(box, "right") === 0 ? "right" : "?", width: style(box, "w"), top: style(box, "top"), bottom: style(box, "bottom"), angle: kids(box)[0].arg.angle, color: kids(box)[0].arg.stops[0].color }));
 
   assert.deepEqual(fades, [
-    { side: "left", width: 16, top: 0, bottom: 0, angle: 90, color: theme().background },
-    { side: "right", width: 16, top: 0, bottom: 0, angle: 270, color: theme().background },
+    { side: "left", width: 40, top: 0, bottom: 0, angle: 90, color: theme().background },
+    { side: "right", width: 40, top: 0, bottom: 0, angle: 270, color: theme().background },
   ]);
+  // A chip cut before its name leaves its status mark in the outer 14px, inside the solid 24.
+  assert.equal(findAll(panel.render(cx), (node) => node.kind === "paint_path")[0].arg.stops[0].position, 24 / 40);
   assert.equal(panel.strip.fadesMoved(), false, "and stops redrawing once they're drawn");
   Object.assign(panel.strip.scroll, { x: 332 });
   assert.equal(panel.strip.fadesMoved(), true, "scrolled to the end, the right fade has to go");
