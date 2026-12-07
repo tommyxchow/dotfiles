@@ -11,10 +11,10 @@
 # the same way; anything the parser can't read gets through.
 #
 # A worker is a terminal with an ancestor in herdr-core that carries the label
-# tc.agent=hq: hq is the parent of every worker and every session a worker
-# hands off to, and a worker is the parent of a terminal it starts. A worker's
-# own terminal carries no tc.agent label, and HQ and the user's own sessions
-# have no such ancestor, so they pass.
+# tc.agent=hq or tc.agent=hq-retired: hq is the parent of every worker and
+# every session a worker hands off to, a worker is the parent of a terminal it
+# starts, and a retired HQ keeps its workers. A worker's own terminal carries
+# no tc.agent label. HQ itself and the user's own sessions pass.
 #
 # Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run.
 # Every doubt exits 0: outside the Herdr app, without jq or hc, when a lookup
@@ -59,6 +59,11 @@ done <<<"$parsed"
 # 20, in case of a loop.
 hqs=$(hc ls --label tc.agent=hq --json 2>/dev/null | jq -c '[.terminals[].address]' 2>/dev/null)
 [ -n "$hqs" ] || exit 0
+# HQ itself passes, even a successor started under the HQ it replaced, which
+# relabels itself hq-retired and keeps its workers.
+[ "$(jq -r --arg me "$HC_TERMINAL_ID" 'index($me) != null' <<<"$hqs" 2>/dev/null | tr -d '\r')" = false ] || exit 0
+retired=$(hc ls --label tc.agent=hq-retired --json 2>/dev/null | jq -c '[.terminals[].address]' 2>/dev/null)
+hqs=$(jq -c --argjson retired "${retired:-[]}" '. + $retired' <<<"$hqs" 2>/dev/null) || exit 0
 under_hq=$(hc ls --json 2>/dev/null | jq -r --arg me "$HC_TERMINAL_ID" --argjson hqs "$hqs" '
   (.terminals | map({key: .address, value: (.parent // null)}) | from_entries) as $parents
   | [limit(21; $me | recurse($parents[.] // empty))][1:]

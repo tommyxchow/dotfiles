@@ -36,6 +36,9 @@ cat >"$tmp/terminals.json" <<'EOF'
   {"address": "t-mine", "agent": "claude", "labels": {}},
   {"address": "t-orphan", "agent": "claude", "parent": "t-gone", "labels": {}},
   {"address": "t-child", "agent": "claude", "parent": "t-worker", "labels": {}},
+  {"address": "t-retired", "agent": "claude", "labels": {"tc.agent": "hq-retired"}},
+  {"address": "t-old-worker", "agent": "claude", "parent": "t-retired", "labels": {}},
+  {"address": "t-successor", "agent": "claude", "parent": "t-retired", "labels": {"tc.agent": "hq"}},
   {"address": "t-loop1", "agent": "claude", "parent": "t-loop2", "labels": {}},
   {"address": "t-loop2", "agent": "claude", "parent": "t-loop1", "labels": {}}
 ]}
@@ -158,8 +161,11 @@ expect_pass 'git push origin main' "the user's own session, whose parent isn't h
 expect_pass 'git push origin main' "HQ itself, which has no parent" "" t-hq
 expect_pass 'git push origin main' "a parent that's gone" "" t-orphan
 expect_pass 'git push origin main' "a loop of parents with no hq" "" t-loop1
+expect_pass 'git push origin main' "a successor HQ started under the HQ it replaced" "" t-successor
 out=$(run 'git push origin main' "" t-child)
 case "$out" in *"Blocked: "*"exit=2") ;; *) echo "FAIL  a terminal a worker started is under hq too, got: $out"; failed=1 ;; esac
+out=$(run 'git push origin main' "" t-old-worker)
+case "$out" in *"Blocked: "*"exit=2") ;; *) echo "FAIL  a retired HQ's worker is still guarded, got: $out"; failed=1 ;; esac
 out=$(HC_FAIL=1 run 'git push origin main')
 [ "$out" = "exit=0" ] || { echo "FAIL  a failing hc lets the push run, got: $out"; failed=1; }
 expect_pass 'git push origin main' "outside the Herdr app" "" ""
