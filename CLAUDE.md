@@ -21,6 +21,21 @@ It checks mechanics, not judgment. It cannot tell whether a rule is right or
 whether two files now contradict each other, so it never substitutes for the
 review step in `.claude/CLAUDE.md`.
 
+## CI
+
+`.github/workflows/check.yml` runs the Node tests and every `*.test.sh`
+suite on a macOS and a Windows runner on each push to `main`, and on demand
+from the Actions tab. It is where a change first meets bash 3.2 and zsh, so
+it stands in for my work Mac. It doesn't run the installer, so the check
+above still gates a change. A push here is watched like any other, as the
+global push rule says. A run takes about a minute on macOS and five on
+Windows, where `finished-workers.test.sh` alone takes three. A suite that
+fails on one runner only is a platform bug, not a flake, so fix it. A Node
+test that can't be fixed yet is marked `todo` with its reason, as
+`invariants.test.mjs` does. The shell suites have no such marker, so a shell
+case is fixed rather than wrapped in a platform check, and a suite never
+skips on one runner.
+
 ## Personal first, work compatible
 
 This is my personal setup. Everything in it has to work when I am alone in a

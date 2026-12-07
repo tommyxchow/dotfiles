@@ -1,0 +1,57 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      # Let the other runner finish, so one push shows every platform's failures.
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Git Bash on Windows, the shell every machine runs these suites in.
+        shell: bash
+    steps:
+      # git/.gitconfig sets this on every machine. Without it the Windows
+      # runner checks out CRLF scripts, which bash can't run.
+      - run: git config --global core.autocrlf input
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, so the token doesn't stay in .git/config.
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Node tests
+        id: node
+        run: node --test $(git ls-files '*.test.mjs')
+
+      - name: Shell tests
+        # Runs after a Node failure too, so one push shows both.
+        if: ${{ success() || steps.node.outcome == 'failure' }}
+        run: |
+          failed=""
+          for suite in $(git ls-files '*.test.sh'); do
+            echo "::group::$suite"
+            start=$SECONDS
+            bash "$suite" || failed="$failed $suite"
+            echo "::endgroup::"
+            echo "$suite took $((SECONDS - start))s"
+          done
+          if [ -n "$failed" ]; then
+            for suite in $failed; do echo "::error::$suite failed"; done
+            exit 1
+          fi
