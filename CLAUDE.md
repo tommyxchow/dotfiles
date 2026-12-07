@@ -354,7 +354,14 @@ never patches, and nothing that names work gets committed here.
   PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
   is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
   rule in words for OpenCode, which runs no such hook. Its test is
-  `bash .claude/hooks/pnpm-guard.test.sh`. The
+  `bash .claude/hooks/pnpm-guard.test.sh`. The same entry runs
+  `.claude/hooks/push-guard.sh`, which blocks a `git push` that publishes
+  the default branch by name from any terminal with an ancestor labeled
+  `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a
+  worker's news seen) and says to push `<sha>:<dest>`. Every guard reads its
+  input with `cat`, since Git Bash has no `/dev/stdin` when Claude Code
+  pipes it, and `stdin.test.mjs` feeds each one from node to check it blocks
+  or asks. Its test is `bash .claude/hooks/push-guard.test.sh`. The
   `SessionStart` entry prints one line saying the session is in the Herdr
   desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
   fires (see the rejected list below). Its next two entries run
