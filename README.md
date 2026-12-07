@@ -44,11 +44,13 @@ dotfiles checkout.
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
 | `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse, `foreground-wait-guard.sh` blocks a foreground wait past 60 seconds, `merge-guard.sh` asks before merging a PR whose body names a migration or release step) |
 | `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
+| `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' messages and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
 | `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session; test: `node --test bin/token-spend.test.mjs`) |
+| `bin/leak-check.mjs` | `~/.local/bin/leak-check` (`leak-check <file>`, stdin, `leak-check commits <range>`, or `leak-check copy <note>`, which puts a note on the clipboard only when it is clean: flags text that could identify an employer, like a private Git host, an unlisted URL host, a ticket id, an email, a chat channel, a secret, or a name from the denylist at `~/.config/leak-check/denylist.txt`, which stays outside every repo; `docs/upstream.md` runs it on both sides of the loop; test: `node --test bin/leak-check.test.mjs`) |
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked into `tc-side` (the Herdr desktop app's sidebar) |
 | `herdr-app/shared/*` | copied into the `shared/` folder of each mod that imports it, since a mod can't import a file outside its own folder: the session strip, title rules and scroll-edge fade the mods share |
 | `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places |
@@ -119,7 +121,7 @@ through its `/skills` picker instead. Details live in the skill files.
 | `/tldr` | A skimmable summary, answer first. Bare is the last few messages; it also takes a topic, file, URL, pasted text, `changes`, `pr` with a number or URL, or `session`. |
 | **resync** (this repo) | This **machine**. Follow `docs/resync.md`. |
 | **audit** (this repo) | This **setup**. Follow `docs/audit.md`: re-examine the instructions and skills against current harnesses and recent pain, then propose. |
-| **upstream from work** (this repo) | Ideas from a work fork. Follow `docs/upstream.md`: saying `upstream note` at work copies a reworded note to the clipboard, pasting it here proposes what to adopt, and `sync from personal` at work takes the result back. |
+| **upstream from work** (this repo) | Ideas from a work fork. Follow `docs/upstream.md`: saying `upstream note` at work copies a reworded note to the clipboard, pasting it here adopts the clearly wanted items and asks about the rest, and `sync from personal` at work takes the result back with a short digest. `leak-check` guards both ends. |
 
 How the skills chain during a task, including `ship it` and how each step is
 sized to the change, is the "How a task runs" section of `.claude/CLAUDE.md`.

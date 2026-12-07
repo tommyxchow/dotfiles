@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Stops a push to the public dotfiles repo when its commits, messages or added
+# lines, hold something that could identify an employer: bin/leak-check.mjs
+# decides, and prints each hit. A push to any other remote, like a work fork's
+# own, passes untouched. It fails closed: without node, nothing is pushed.
+# The installer links this file into the repo's hooks folder; its test is
+# pre-push.test.sh.
+remote="$1"
+url="$2"
+# Only the public repo on github.com, in any case, or through an SSH host alias
+# with no dot, like github-personal:, which a machine with two GitHub accounts
+# uses. A work fork that kept the repo's name on its own host is another remote.
+shopt -s nocasematch
+public=""
+case "$url" in
+  *github.com[:/]tommyxchow/dotfiles | *github.com[:/]tommyxchow/dotfiles.git | *github.com[:/]tommyxchow/dotfiles/) public=1 ;;
+esac
+[[ "$url" =~ ^([^@/]+@)?[^.:/@]+:tommyxchow/dotfiles(\.git)?/?$ ]] && public=1
+shopt -u nocasematch
+[ -n "$public" ] || exit 0
+
+root="$(git rev-parse --show-toplevel)" || exit 1
+checker="$root/bin/leak-check.mjs"
+if ! command -v node >/dev/null 2>&1 || [ ! -f "$checker" ]; then
+  printf 'pre-push: node or %s is missing, so the leak check could not run and the push is stopped.\n' "$checker" >&2
+  exit 1
+fi
+
+status=0
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  # A deleted ref sends no commits.
+  [ -z "${local_sha//0/}" ] && continue
+  if [ -z "${remote_sha//0/}" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    # A new branch, or a remote tip this clone doesn't have: everything not
+    # already on that remote.
+    set -- "$local_sha" --not "--remotes=$remote"
+  else
+    set -- "$remote_sha..$local_sha"
+  fi
+  node "$checker" commits "$@" >&2 || status=1
+done
+
+if [ "$status" != 0 ]; then
+  printf 'pre-push: reword or drop what leak-check found before pushing. A public host it flags wrongly goes on PUBLIC_HOSTS in bin/leak-check.mjs, with its reason.\n' >&2
+fi
+exit "$status"

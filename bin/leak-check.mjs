@@ -1,0 +1,377 @@
+#!/usr/bin/env node
+// leak-check: finds text that could identify an employer before it leaves a
+// work machine or lands in this public repo. It matches shapes, not meaning:
+// a Git host other than the public ones, a URL whose host isn't on the public
+// list below, a ticket id, an email address, a chat channel, a secret-shaped
+// token, and every name in a denylist kept outside this repo.
+//
+//   leak-check [file ...]          scan files, or stdin when none is given
+//   leak-check commits <rev ...>   scan the messages and added lines of the
+//                                  commits `git rev-list <rev ...>` lists
+//   leak-check copy <file>         scan a note and, only when it's clean,
+//                                  print it and put it on the clipboard
+//
+// Exit 0 is clean, 1 means hits (each printed with its line), 2 is a usage
+// or git error. docs/upstream.md says where each side of the loop runs it, and
+// git/hooks/pre-push runs it on pushes to the public repo.
+//
+// The denylist is one name per line, # for comments, matched as whole words
+// in any case. It lives at $LEAK_CHECK_DENYLIST or
+// ~/.config/leak-check/denylist.txt, outside every repo, so it can't be
+// committed with one; a commit that adds a file named like it is a hit too.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// Hosts that are public and say nothing about an employer. A host matches an
+// entry or any subdomain of it. Add a host here, with its reason, only when
+// it is a public product's own site that a public setup would link to.
+export const PUBLIC_HOSTS = [
+  // Source hosting anyone can use.
+  "github.com", "githubusercontent.com", "github.io", "gitlab.com", "bitbucket.org", "codeberg.org",
+  // Anthropic and the harnesses this repo configures.
+  "anthropic.com", "claude.ai", "claude.com", "opencode.ai", "artificialanalysis.ai",
+  // Docs for the stacks and tools the repo's files name.
+  "nodejs.org", "npmjs.com", "pnpm.io", "nextjs.org", "vercel.com", "react.dev", "developer.mozilla.org",
+  "w3.org", "apache.org", "dart.dev", "flutter.dev", "expo.dev", "playwright.dev", "developers.cloudflare.com",
+  "schemastore.org", "fxtwitter.com", "shadcn.com", "ui.shadcn.com", "tailwindcss.com", "zod.dev",
+  "parallel.ai", "ghostty.org", "code.visualstudio.com", "microsoft.com", "apple.com",
+  "conventionalcommits.org", "cursor.com", "openai.com",
+  // RFC 2606 names reserved for examples.
+  "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
+];
+
+// Hosts whose first label names the customer: a company's own chat, tracker,
+// or wiki on a shared service. Matched in bare text too, not only in URLs.
+const TENANT_SERVICES = [
+  "atlassian.net", "jira.com", "slack.com", "okta.com", "oktapreview.com",
+  "sharepoint.com", "service-now.com", "servicenow.com", "zendesk.com", "pagerduty.com",
+  "datadoghq.com", "sentry.io", "notion.site", "monday.com", "webex.com",
+  "zoom.us", "ghe.com", "visualstudio.com", "awsapps.com",
+];
+// Services that put the customer in the URL's path instead, like
+// dev.azure.com/<company>/<project>.
+const PATH_TENANT_SERVICES = ["dev.azure.com", "linear.app"];
+// First path segments that are the service's own public pages, not a customer.
+const PATH_TENANT_PUBLIC = new Set([
+  "docs", "pricing", "changelog", "about", "blog", "careers", "method", "features", "customers",
+  "contact", "security", "download", "integrations", "readme", "login", "signup", "privacy", "terms",
+]);
+
+// Schemes that reach a server, where a host with no dot or a bare IP address
+// can only be on a private network. Others, like chrome:// or vscode://, name
+// a local page with a single word.
+const NETWORK_SCHEMES = new Set(["http", "https", "ssh", "git", "ftp", "ws", "wss"]);
+const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0)$/i;
+// Single words that tests and docs use as stand-in hosts.
+const PLACEHOLDER_HOSTS = new Set(["host", "hostname", "server", "remote", "foo", "bar", "baz", "example", "domain", "myhost", "yourhost"]);
+
+// Top-level names only a private network resolves.
+const PRIVATE_TLDS = ["internal", "corp", "intranet", "intra", "lan", "local", "private", "home.arpa"];
+
+// Uppercase words before a dash and a number that are standards, not tickets.
+const NOT_TICKETS = new Set([
+  "UTF", "ISO", "SHA", "RFC", "CVE", "CWE", "AES", "RSA", "HTTP", "TLS", "SSL", "GPT", "ES", "ECMA",
+  "WCAG", "IPV", "MD", "BASE", "PEP", "ECMASCRIPT", "IEEE", "UTC", "GMT", "COVID", "LICENSE",
+  // License names.
+  "GPL", "LGPL", "AGPL", "MPL", "EPL", "BSD", "CC", "OFL", "EUPL",
+]);
+// The docs and tests write example tickets as ABC-<number>.
+const EXAMPLE_TICKET_PREFIX = "ABC";
+
+// Addresses that only ever name a public bot or an example: commit trailers
+// for coding agents, GitHub's no-reply form, and the reserved example names.
+const PUBLIC_EMAILS = new Set(["noreply@anthropic.com", "cursoragent@cursor.com"]);
+const PUBLIC_EMAIL_DOMAINS = ["users.noreply.github.com", "example.com", "example.org", "example.net", "example", "test", "invalid"];
+// A placeholder value in a test or doc, not a secret.
+const PLACEHOLDER = /fake|example|placeholder|dummy|not-a-real|redacted|x{6,}/i;
+
+const SECRETS = [
+  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g],
+  ["GitLab token", /\bglpat-[A-Za-z0-9_-]{20,}/g],
+  ["API key", /\bsk-(?:ant-|proj-|live_|test_)?[A-Za-z0-9_-]{24,}/g],
+  ["Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/g],
+  ["AWS key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
+  ["Google key", /\bAIza[0-9A-Za-z_-]{35}\b/g],
+  ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
+  ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
+  ["assigned secret", /\b(?:api[_-]?key|secret|token|password|passwd)\b["']?\s*[:=]\s*["']?[A-Za-z0-9_\-\/+=]{20,}/gi],
+];
+
+// A file named like the denylist. Committing one would publish it.
+const DENYLIST_FILE = /(?:^|\/)(?:leak-)?denylist(?:\.txt)?$/i;
+
+// This script's tests and its hook's tests plant made-up identifiers on
+// purpose, so a commit scan skips their added lines. Nothing else is skipped.
+const SELF_TEST_PATHS = new Set(["bin/leak-check.test.mjs", "git/hooks/pre-push.test.sh"]);
+
+const HOST = String.raw`(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]`;
+const URL_RE = new RegExp(String.raw`\b[a-z][a-z0-9+.-]*://(?:[^\s/@]+@)?(${HOST})(?::\d+)?(/[\w.~%-]*[\w~%-])?`, "gi");
+// Any URL's host, dotted or not, to catch the single-word and IP hosts above.
+const URL_ANY_HOST_RE = /\b([a-z][a-z0-9+.-]*):\/\/(?:[^\s/@]+@)?([a-z0-9-]+(?:\.[a-z0-9-]+)*)/gi;
+const SSH_RE = new RegExp(String.raw`\b[a-z0-9_.-]+@(${HOST}):`, "gi");
+const BARE_HOST_RE = new RegExp(String.raw`(?<![\w.@/-])(${HOST})(?![\w-]|\.[\w-])`, "gi");
+const GIT_LABEL = /^(?:git|github|gitlab|bitbucket|gitea|ghe|gerrit|stash|gogs)$/;
+// A ticket can lead a branch name, like ABC-123-fix-login, so text may follow
+// it; only another digit or a dash and a digit, as in CVE-2024-1234, can't.
+const TICKET_RE = /(?<![\w-])([A-Z][A-Z0-9]{1,9})-(\d{1,6})(?!\d|-\d)/g;
+const EMAIL_RE = new RegExp(String.raw`(?<![\w.+-])([a-z0-9._%+-]+)@(${HOST})`, "gi");
+const CHANNEL_RE = /(?<![\w/#&.\]-])(?<!\]\()#([a-z][a-z0-9]*(?:[-_][a-z0-9]+)+)(?![\w-])/g;
+
+function hostMatches(host, list) {
+  host = host.toLowerCase();
+  return list.some((entry) => host === entry || host.endsWith(`.${entry}`));
+}
+
+function isGitHost(host) {
+  return host.toLowerCase().split(".").slice(0, -1).some((label) => GIT_LABEL.test(label));
+}
+
+function isPrivateHost(host) {
+  return hostMatches(host, PRIVATE_TLDS);
+}
+
+function isTenantHost(host) {
+  host = host.toLowerCase();
+  return TENANT_SERVICES.some((service) => host.endsWith(`.${service}`));
+}
+
+// Bare text is full of dotted names that aren't hosts, like github.event or
+// git.exe, so a host outside a URL counts only when it ends in a common
+// top-level domain or a private one.
+const BARE_TLDS = new Set([
+  "com", "net", "org", "io", "dev", "co", "ai", "app", "cloud", "tech", "biz", "info",
+  "us", "uk", "de", "ca", "au", "in", "eu", "jp", "xyz", ...PRIVATE_TLDS,
+]);
+
+// The kind of hit a host is, or null when it is fine to publish.
+function hostKind(host, inUrl) {
+  if (hostMatches(host, PUBLIC_HOSTS)) return null;
+  // A service's own name, with no customer label in front, names no one.
+  if (TENANT_SERVICES.includes(host.toLowerCase())) return null;
+  if (!inUrl && !BARE_TLDS.has(host.toLowerCase().split(".").pop())) return null;
+  if (isGitHost(host)) return "git host";
+  if (isTenantHost(host)) return "tenant host";
+  if (isPrivateHost(host)) return "private host";
+  return inUrl ? "unlisted URL host" : null;
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function readDenylist(file = process.env.LEAK_CHECK_DENYLIST || path.join(os.homedir(), ".config", "leak-check", "denylist.txt")) {
+  if (!file || !fs.existsSync(file)) return { file: null, names: [] };
+  const names = fs
+    .readFileSync(file, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+  return { file, names };
+}
+
+function denylistMatchers(names) {
+  return names.map((name) => ({
+    name,
+    re: new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, "giu"),
+  }));
+}
+
+// Every hit on one line, as { kind, match }.
+export function scanLine(line, matchers = []) {
+  const hits = [];
+  const seen = new Set();
+  const add = (kind, match) => {
+    const key = `${kind}\0${match.toLowerCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    hits.push({ kind, match });
+  };
+  const hostsSeen = new Set();
+
+  for (const m of line.matchAll(URL_RE)) {
+    hostsSeen.add(m[1].toLowerCase());
+    if (PATH_TENANT_SERVICES.includes(m[1].toLowerCase())) {
+      if (m[2] && !PATH_TENANT_PUBLIC.has(m[2].slice(1).toLowerCase())) add("tenant path", `${m[1]}${m[2]}`);
+      continue;
+    }
+    const kind = hostKind(m[1], true);
+    if (kind) add(kind, m[1]);
+  }
+  for (const m of line.matchAll(URL_ANY_HOST_RE)) {
+    const [, scheme, host] = m;
+    if (!NETWORK_SCHEMES.has(scheme.toLowerCase()) || LOOPBACK.test(host)) continue;
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) add("IP host", host);
+    else if (!host.includes(".") && host.length >= 3 && !PLACEHOLDER_HOSTS.has(host.toLowerCase())) add("single-word host", host);
+  }
+  for (const m of line.matchAll(SSH_RE)) {
+    hostsSeen.add(m[1].toLowerCase());
+    if (!hostMatches(m[1], PUBLIC_HOSTS)) add("git host", m[1]);
+  }
+  for (const m of line.matchAll(EMAIL_RE)) {
+    const [whole, local, domain] = m;
+    hostsSeen.add(domain.toLowerCase());
+    // git@host: is an SSH remote, which the SSH pattern above judges.
+    if (local.toLowerCase() === "git" && line[m.index + whole.length] === ":") continue;
+    if (PUBLIC_EMAILS.has(whole.toLowerCase()) || hostMatches(domain, PUBLIC_EMAIL_DOMAINS)) continue;
+    add("email", whole);
+  }
+  for (const m of line.matchAll(BARE_HOST_RE)) {
+    if (hostsSeen.has(m[1].toLowerCase())) continue;
+    const kind = hostKind(m[1], false);
+    if (kind) add(kind, m[1]);
+  }
+  for (const m of line.matchAll(TICKET_RE)) {
+    if (NOT_TICKETS.has(m[1]) || m[1] === EXAMPLE_TICKET_PREFIX) continue;
+    add("ticket id", m[0]);
+  }
+  for (const m of line.matchAll(CHANNEL_RE)) add("chat channel", m[0]);
+  for (const [kind, re] of SECRETS) {
+    for (const m of line.matchAll(re)) {
+      if (PLACEHOLDER.test(m[0])) continue;
+      // A real secret mixes letters and digits; a config key set to a word doesn't.
+      if (kind === "assigned secret" && !/\d/.test(m[0].split(/[:=]/).slice(1).join(""))) continue;
+      add(kind, m[0]);
+    }
+  }
+  for (const { name, re } of matchers) {
+    for (const m of line.matchAll(re)) add("denylisted name", m[0]);
+  }
+  return hits;
+}
+
+// Scans text and returns hits as { source, line, kind, match, text }.
+export function scanText(text, source, matchers = []) {
+  const hits = [];
+  text.split(/\r?\n/).forEach((lineText, index) => {
+    for (const hit of scanLine(lineText, matchers)) {
+      hits.push({ source, line: index + 1, ...hit, text: lineText });
+    }
+  });
+  return hits;
+}
+
+function git(args, cwd) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+}
+
+// Scans each listed commit's message and the lines its diff adds.
+export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
+  const shas = git(["rev-list", ...revArgs], cwd).split("\n").filter(Boolean);
+  const hits = [];
+  for (const sha of shas) {
+    const short = sha.slice(0, 7);
+    const message = git(["log", "-1", "--format=%B", sha], cwd);
+    hits.push(...scanText(message, `${short} message`, matchers));
+
+    const diff = git(["show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", sha], cwd);
+    let file = null;
+    let lineNo = 0;
+    for (const lineText of diff.split("\n")) {
+      if (lineText.startsWith("+++ ")) {
+        file = lineText === "+++ /dev/null" ? null : lineText.replace(/^\+\+\+ b\//, "");
+        if (file && DENYLIST_FILE.test(file)) {
+          hits.push({ source: `${short} ${file}`, line: 0, kind: "denylist file", match: file, text: "a file named like the leak-check denylist" });
+        }
+        continue;
+      }
+      const hunk = lineText.match(/^@@ -\S+ \+(\d+)/);
+      if (hunk) {
+        lineNo = Number(hunk[1]);
+        continue;
+      }
+      if (!file || !lineText.startsWith("+") || SELF_TEST_PATHS.has(file)) continue;
+      for (const hit of scanLine(lineText.slice(1), matchers)) {
+        hits.push({ source: `${short} ${file}`, line: lineNo, ...hit, text: lineText.slice(1) });
+      }
+      lineNo += 1;
+    }
+  }
+  return { hits, commits: shas.length };
+}
+
+export function formatHits(hits) {
+  return hits
+    .map((hit) => {
+      const where = hit.line ? `${hit.source}:${hit.line}` : hit.source;
+      const text = hit.text.trim();
+      return `  ${where}  ${hit.kind}: ${hit.match}\n      | ${text.length > 160 ? `${text.slice(0, 157)}...` : text}`;
+    })
+    .join("\n");
+}
+
+// The platform's own clipboard command, or LEAK_CHECK_CLIPBOARD (a JSON array
+// of a command and its arguments), which the tests set.
+function clipboardCommand() {
+  if (process.env.LEAK_CHECK_CLIPBOARD) return JSON.parse(process.env.LEAK_CHECK_CLIPBOARD);
+  if (process.platform === "darwin") return ["pbcopy"];
+  if (process.platform === "win32") return ["powershell", "-NoProfile", "-Command", "[Console]::In.ReadToEnd() | Set-Clipboard"];
+  return process.env.WAYLAND_DISPLAY ? ["wl-copy"] : ["xclip", "-selection", "clipboard"];
+}
+
+function copyNote(file, matchers, denylistNote) {
+  const text = fs.readFileSync(file, "utf8");
+  const hits = scanText(text, file, matchers);
+  if (hits.length) {
+    process.stdout.write(`leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${file} (${denylistNote}), so nothing was copied\n${formatHits(hits)}\n`);
+    return 1;
+  }
+  const [command, ...args] = clipboardCommand();
+  const copied = spawnSync(command, args, { input: text });
+  process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+  if (copied.status !== 0) {
+    process.stderr.write(`leak-check: clean (${denylistNote}), but ${command} failed, so copy the note above by hand\n`);
+    return 2;
+  }
+  process.stdout.write(`leak-check: clean (${denylistNote}), copied to the clipboard\n`);
+  return 0;
+}
+
+function main(argv) {
+  const denylist = readDenylist();
+  const matchers = denylistMatchers(denylist.names);
+  const denylistNote = denylist.file ? `denylist: ${denylist.names.length} names` : "denylist: none";
+
+  let hits;
+  let scanned;
+  try {
+    if (argv[0] === "copy") {
+      if (argv.length !== 2) {
+        process.stderr.write("usage: leak-check copy <note file>\n");
+        return 2;
+      }
+      return copyNote(argv[1], matchers, denylistNote);
+    }
+    if (argv[0] === "commits") {
+      if (argv.length < 2) {
+        process.stderr.write("usage: leak-check commits <rev-list arguments>\n");
+        return 2;
+      }
+      const result = scanCommits(argv.slice(1), matchers);
+      hits = result.hits;
+      scanned = `${result.commits} commits`;
+    } else {
+      const files = argv.length ? argv : ["-"];
+      hits = files.flatMap((file) =>
+        scanText(fs.readFileSync(file === "-" ? 0 : file, "utf8"), file === "-" ? "stdin" : file, matchers),
+      );
+      scanned = files.length === 1 ? (files[0] === "-" ? "stdin" : files[0]) : `${files.length} files`;
+    }
+  } catch (error) {
+    process.stderr.write(`leak-check: ${error.message.split("\n")[0]}\n`);
+    return 2;
+  }
+
+  if (!hits.length) {
+    process.stdout.write(`leak-check: clean (${scanned}, ${denylistNote})\n`);
+    return 0;
+  }
+  process.stdout.write(`leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits)}\n`);
+  return 1;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2));
+}
