@@ -63,6 +63,10 @@ export function newSession() {
     calls: 0,
     callsSinceCommit: 0,
     reviews: 0,
+    // Reviewers by agent id or name, and review calls whose id hasn't come back
+    // yet, since the global rules resume the same reviewer for each round.
+    reviewers: [],
+    reviewCalls: [],
     lastMessageId: "",
     context: 0,
     pending: {},
@@ -229,7 +233,13 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
       }
       // Only a worker building a task is held to this; HQ and the sessions
       // Tommy drives himself have no budget.
-      if (main && isReview(block)) {
+      const started = isReview(block);
+      if (main && started && (block.name === "Agent" || block.name === "Task")) {
+        session.reviewCalls = [...(session.reviewCalls ?? []).slice(-9), block.id];
+        if (input.name) session.reviewers = [...(session.reviewers ?? []).slice(-19), input.name];
+      }
+      const resumed = block.name === "SendMessage" && (session.reviewers ?? []).includes(String(input.to ?? "").replace(/\s*\[.*\]$/, ""));
+      if (main && (started || resumed)) {
         session.reviews += 1;
         const level = Math.floor(session.reviews / LIMITS.reviews);
         if (session.budget && level > session.flagged.reviews) {
@@ -259,6 +269,11 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
       return;
     }
     for (const block of entry.message?.content ?? []) {
+      if (block.type === "tool_result" && (session.reviewCalls ?? []).includes(block.tool_use_id)) {
+        session.reviewCalls = session.reviewCalls.filter((id) => id !== block.tool_use_id);
+        const agent = /\bagentId: ?([\w-]+)/.exec(resultText(block.content))?.[1];
+        if (agent) session.reviewers = [...(session.reviewers ?? []).slice(-19), agent];
+      }
       if (block.type !== "tool_result" || !(block.tool_use_id in session.pending)) continue;
       const command = session.pending[block.tool_use_id];
       delete session.pending[block.tool_use_id];

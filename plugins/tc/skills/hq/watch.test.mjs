@@ -1,7 +1,7 @@
 // Tests for watch.mjs. Run: node --test plugins/tc/skills/hq/watch.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -279,6 +279,55 @@ test("a worker's fourth review round is flagged even with commits between, and m
   assert.deepEqual(run({ ...options, now: START + 14 * 60000 }), [], "the next flag waits for the eighth round");
   review(15);
   assert.match(run({ ...options, now: START + 16 * 60000 }).join("\n"), /8 review rounds on this budget/);
+});
+
+test("a reviewer resumed with SendMessage counts a round each time, and a message to anyone else doesn't", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  const started = session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
+  session.result(1, started, "Async agent launched successfully.\nagentId: a1861ac84ee537ec5 (internal ID - do not mention to user. Use SendMessage with to: 'a1861ac84ee537ec5' to continue this agent.)");
+  const helper = session.call(2, 50_000, { name: "Agent", input: { subagent_type: "lookup", description: "Find the callers" } });
+  session.result(2, helper, "Found three callers.\nagentId: b2222222222222222");
+  const resume = (minute, to) => session.call(minute, 50_000, { name: "SendMessage", input: { to, summary: "Re-review the fixes", message: "Please re-review." } });
+  for (const minute of [3, 4]) resume(minute, "b2222222222222222");
+  resume(5, "hq");
+  resume(6, "a1861ac84ee537ec5");
+  resume(7, "a1861ac84ee537ec5");
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
+  assert.deepEqual(run({ ...options, now: START + 8 * 60000 }), [], "a review and two resumes are three rounds; messages to a lookup or HQ are none");
+  resume(9, "a1861ac84ee537ec5");
+  const lines = run({ ...options, now: START + 10 * 60000 });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /4 review rounds on this budget/);
+});
+
+test("a session saved before reviewers were tracked still counts a reviewer's resumes", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  session.call(0.5, 50_000);
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
+  run({ ...options, now: START + 60000 });
+  const saved = JSON.parse(readFileSync(session.statePath, "utf8"));
+  for (const old of Object.values(saved.sessions)) {
+    delete old.reviewers;
+    delete old.reviewCalls;
+  }
+  writeFileSync(session.statePath, JSON.stringify(saved));
+  session.shell(1.5, "pnpm test", "12 passed");
+  session.call(1.7, 50_000, { name: "SendMessage", input: { to: "hq", message: "Tests pass; reviewing next." } });
+  const started = session.call(2, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } });
+  session.result(2, started, "Review done.\nagentId: a1861ac84ee537ec5");
+  for (const minute of [3, 4, 5]) session.call(minute, 50_000, { name: "SendMessage", input: { to: "a1861ac84ee537ec5", message: "Again, please." } });
+  assert.match(run({ ...options, now: START + 6 * 60000 }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a reviewer named at its start is resumed by that name", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", name: "final-review", description: "Final review" } });
+  for (const minute of [2, 3, 4]) session.call(minute, 50_000, { name: "SendMessage", input: { to: "final-review", message: "Again, please." } });
+  const lines = run({ projectsDir: session.projectsDir, statePath: session.statePath, now: START + 5 * 60000, askGuard: never });
+  assert.match(lines.join("\n"), /4 review rounds on this budget/);
 });
 
 test("a new task's budget line starts its review rounds over", () => {
