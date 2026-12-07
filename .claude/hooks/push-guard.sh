@@ -10,10 +10,11 @@
 # all pass. push-guard.jq does the parsing. PowerShell's simple forms parse
 # the same way; anything the parser can't read gets through.
 #
-# A worker is a terminal whose parent in herdr-core carries the label
-# tc.agent=hq, which is how hq starts every worker and every session a worker
-# hands off to. Its own terminal carries no tc.agent label, and HQ and the
-# user's own sessions have no such parent, so they pass.
+# A worker is a terminal with an ancestor in herdr-core that carries the label
+# tc.agent=hq: hq is the parent of every worker and every session a worker
+# hands off to, and a worker is the parent of a terminal it starts. A worker's
+# own terminal carries no tc.agent label, and HQ and the user's own sessions
+# have no such ancestor, so they pass.
 #
 # Exit 2 blocks the command and shows stderr to the agent; exit 0 lets it run.
 # Every doubt exits 0: outside the Herdr app, without jq or hc, when a lookup
@@ -54,12 +55,15 @@ done <<<"$parsed"
 [ "${#pushes[@]}" -gt 0 ] || exit 0
 
 # hc ls, not hc get: hc get on a worker marks its news seen, which can take a
-# finish HQ's wait hasn't reported yet.
-parent=$(hc ls --json 2>/dev/null | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.address == $me) | .parent // empty' 2>/dev/null)
-parent="${parent%$'\r'}"
-[ -n "$parent" ] || exit 0
-hq=$(hc ls --label tc.agent=hq --json 2>/dev/null | jq -r --arg parent "$parent" '.terminals[] | select(.address == $parent) | .address' 2>/dev/null)
-[ "${hq%$'\r'}" = "$parent" ] || exit 0
+# finish HQ's wait hasn't reported yet. The walk up the parents stops after
+# 20, in case of a loop.
+hqs=$(hc ls --label tc.agent=hq --json 2>/dev/null | jq -c '[.terminals[].address]' 2>/dev/null)
+[ -n "$hqs" ] || exit 0
+under_hq=$(hc ls --json 2>/dev/null | jq -r --arg me "$HC_TERMINAL_ID" --argjson hqs "$hqs" '
+  (.terminals | map({key: .address, value: (.parent // null)}) | from_entries) as $parents
+  | [limit(21; $me | recurse($parents[.] // empty))][1:]
+  | any(.[]; . as $address | $hqs | index($address) != null)' 2>/dev/null)
+[ "${under_hq%$'\r'}" = true ] || exit 0
 
 # resolve <base> <path>: the path read from base, the way cd and -C read it.
 resolve() {
