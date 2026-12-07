@@ -78,5 +78,39 @@ budget="$(sed -n 's/^GLOBAL_FILE_BUDGET=\([0-9][0-9]*\).*/\1/p' install.sh)"
 set_size "$((budget + 1))"
 expect 1 "the real installer's budget line is found"
 
+# hook-target.sh: where the installer links the hook.
+target="$(dirname "$hook")/hook-target.sh"
+export MSYS=winsymlinks:nativestrict # a real symlink on Git Bash, as install.sh makes
+
+# expect_target <in|out> <what the case shows>
+expect_target() {
+  local got
+  if bash "$target" "$tmp/repo" >/dev/null 2>&1; then got=in; else got=out; fi
+  if [ "$got" != "$1" ]; then
+    echo "FAIL  $2: hooks folder read as $got, expected $1"
+    failed=1
+  fi
+}
+
+fresh_repo 100 90
+expect_target in "a repo with no core.hooksPath links into its own .git"
+
+fresh_repo 100 90
+hooks_dir="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
+git config core.hooksPath "$(cygpath -w "$hooks_dir" 2>/dev/null || printf '%s' "$hooks_dir")"
+expect_target in "a core.hooksPath naming its own .git/hooks, Windows-style here, still links"
+
+fresh_repo 100 90
+mkdir -p "$tmp/src" .git/hooks; echo '#!/bin/sh' > "$tmp/src/pre-commit"
+if ln -s "$tmp/src/pre-commit" .git/hooks/pre-commit 2>/dev/null; then
+  expect_target in "an already linked hook doesn't move the target to the link's source"
+else
+  echo "SKIP  symlink case: this shell can't make a symlink"
+fi
+
+fresh_repo 100 90
+git config core.hooksPath "$tmp/machine-hooks"
+expect_target out "a hooks folder outside the repo isn't taken over"
+
 if [ "$failed" = 0 ]; then echo "PASS  pre-commit budget hook"; fi
 exit "$failed"

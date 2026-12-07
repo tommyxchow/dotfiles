@@ -43,7 +43,7 @@ dotfiles checkout.
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
 | `.claude/hooks/*.sh` | `~/.claude/hooks/<name>.sh` (Claude Code hook scripts; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse) |
-| `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; test: `bash git/hooks/pre-commit.test.sh`) |
+| `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |

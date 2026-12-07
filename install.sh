@@ -152,15 +152,16 @@ done
 # file past its budget. It goes in whatever hooks folder git uses for this
 # checkout, which its worktrees share, but only when that folder is inside this
 # repo's .git: a machine-wide core.hooksPath, like a work machine's secret
-# scanner, would otherwise lose its own hook for every repo.
+# scanner, would otherwise lose its own hook for every repo. hook-target.sh
+# decides, and prints the outside folder when it says no.
 link_repo_hook() {
-  local hook common
-  hook="$(git -C "$DOTFILES" rev-parse --path-format=absolute --git-path hooks/pre-commit)"
-  common="$(git -C "$DOTFILES" rev-parse --path-format=absolute --git-common-dir)"
-  case "$hook" in
-    "$common"/*) link "git/hooks/pre-commit" "$hook" ;;
-    *) printf "  WARN  git uses a hooks folder outside this repo (%s), so the global file's budget hook isn't linked; call git/hooks/pre-commit from that folder's pre-commit\n" "$(dirname "$hook")" ;;
-  esac
+  local hook outside
+  if hook="$(bash "$DOTFILES/git/hooks/hook-target.sh" "$DOTFILES" 2>/dev/null)"; then
+    link "git/hooks/pre-commit" "$hook"
+  else
+    outside="$(bash "$DOTFILES/git/hooks/hook-target.sh" "$DOTFILES" 2>&1 >/dev/null)"
+    printf "  WARN  git uses a hooks folder outside this repo (%s), so the global file's budget hook isn't linked; call git/hooks/pre-commit from that folder's pre-commit\n" "$outside"
+  fi
 }
 link_repo_hook
 
