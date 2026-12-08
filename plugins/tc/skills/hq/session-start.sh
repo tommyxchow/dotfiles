@@ -4,9 +4,10 @@
 # Read the skill's core, from its own fast entry, so a slow --apply in the
 # other run can't time out and drop it. The plain run prints a warning when
 # the session name isn't hq or the session isn't the one HQ recorded, what
-# `finished-workers.sh --apply` ended, and warnings about HQ's background
-# waits and the board's length. Quiet in every other session, and it always
-# exits 0. Portable to Git Bash and bash 3.2 on macOS.
+# `finished-workers.sh --apply` ended, a warning about a second background
+# wait, what reminders.sh prints about workers with no wait and unread
+# closes, and a warning about the board's length. Quiet in every other
+# session, and it always exits 0. Portable to Git Bash and bash 3.2 on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
 input=$(cat)
 
@@ -79,17 +80,13 @@ else
   esac
 fi
 
-live=$(hc ls --json 2>/dev/null |
-  jq --arg me "$HC_TERMINAL_ID" '[.terminals[] | select(.parent == $me and .status != null)] | length' 2>/dev/null |
-  tr -d '\r')
 root=$(printf '%s' "$me" | jq -r '.foreground.pid // empty' 2>/dev/null | tr -d '\r')
 waits=""
 [ -n "$root" ] && waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
 if [ -n "$waits" ] && [ "$waits" -gt 1 ]; then
   echo "$waits background hc wait --children are running for HQ. Stop all but one, since each would wake you for the same news."
-elif [ "$waits" = 0 ] && [ "${live:-0}" -gt 0 ] 2>/dev/null; then
-  echo "No background hc wait --children is running for HQ, so $live agent(s) could finish unnoticed. Start one with the Bash tool's run_in_background: bash $here/hq-wait.sh"
 fi
+bash "$here/reminders.sh" "$root" "$waits"
 
 board="$state/board.md"
 if [ -f "$board" ]; then

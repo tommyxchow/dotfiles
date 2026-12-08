@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# For hq: the one background wait HQ keeps, run with the Bash tool's
-# background flag. It returns only for news: what `hc wait --children any`
-# prints for a child's news or a message typed to HQ, "reason: watcher" and
-# the flags when the transcript watcher, run every two minutes, flags one of
-# HQ's workers, "reason: moved" when a child's turn or status changed while
-# the wait stayed silent, which a real wait once did for 52 minutes, or the
-# wait's own `"reason":"timeout"` after two hours. The checks run in this
-# shell, so waiting costs HQ no model calls. Portable to Git Bash and bash 3.2
-# on macOS.
+# For hq: the background wait HQ runs while a child works, started with the
+# Bash tool's background flag. It returns only for news: what
+# `hc wait --children any` prints for a child's news or a message typed to HQ,
+# "reason: watcher" and the flags when the transcript watcher, run every two
+# minutes, flags one of HQ's workers, "reason: moved" when a child's turn or
+# status changed while the wait stayed silent, which a real wait once did for
+# 52 minutes, "reason: idle" when no child is working, blocked, or starting,
+# or the wait's own `"reason":"timeout"` after two hours. Herdr shows a session
+# as working while one of its background shells runs, so a wait held with
+# nothing to hear would keep HQ's row busy all day; that is why it returns
+# idle, at the start after a short grace and at any check after. The checks
+# run in this shell, so waiting costs HQ no model calls. Portable to Git Bash
+# and bash 3.2 on macOS.
 #
 # The two hours run as a loop of short waits, because on hc 0.1.23 a stopped
 # `hc wait` keeps running inside the core until its own --timeout and takes
@@ -15,8 +19,9 @@
 # a short wait keeps its life short. News a ghost takes is still caught by
 # the moved check, and news it took between two runs by the first comparison,
 # since each run hands its list of children to the next. A newer hc returns at
-# once with an empty list when no child is working, which the loop reads as nothing yet: it asks again at the next
-# check rather than spin or wake HQ.
+# once with an empty list when no child is working; the loop then reads the
+# children itself, returns idle when none works, and otherwise asks again at
+# the next check rather than spin or wake HQ.
 #
 # It starts again with HQ's process id as its argument, so the id is on its
 # command line: hq-waits.sh counts this script as HQ's wait by that id, since
@@ -35,6 +40,13 @@ fi
 every="${HQ_WATCH_EVERY:-120}"
 inner="${HQ_WAIT_INNER:-300}"
 total="${HQ_WAIT_TOTAL:-7200}"
+# Seconds a wait started with nothing working looks again before it returns
+# idle, since a worker HQ just started or messaged takes a few to report, and
+# hc holds a message to a worker someone is typing into for up to 60. And
+# seconds a quiet look mid-run waits for a second one, since a worker whose
+# background shell ended reads done for a moment before its next turn.
+grace="${HQ_IDLE_GRACE:-90}"
+confirm="${HQ_IDLE_CONFIRM:-5}"
 out=$(mktemp)
 flags=$(mktemp)
 stop=$(mktemp -u)
@@ -43,24 +55,47 @@ before=$(mktemp)
 moved=$(mktemp)
 step=$(mktemp) # the pid of the loop's running hc wait or pause
 halt=$(mktemp -u)
+idle=$(mktemp -u) # made when no child is working, blocked, or starting
+cleanup() { rm -f "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
-# seen, unlike hc get on a child, so reading it leaves the wait its news.
+# seen, unlike hc get on a child, so reading it leaves the wait its news. An
+# agent with no status on its first turn is starting, a server has neither and
+# shows "-", and a terminal that is no longer live shows "ended", so a launch
+# that died before it reported never reads as starting.
 children() {
   local listed
   listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 1
   printf '%s\n' "$listed" | tr -d '\r' |
-    jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent == $me) | "\(.address) \(.name // "-") \(.turn // 0) \(.status // "-")"'
+    jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent == $me) |
+      "\(.address) \(.name // "-") \(.turn // 0) \(
+        if (.state // "live") != "live" then "ended"
+        elif .status != null then .status
+        elif .agent != null and (.turn // 0) == 0 then "starting"
+        else "-" end)"'
 }
-# The children whose turn moved, that blocked or hit an error, or that are
-# gone, between two lists; a child new since the first counts from turn 0.
+# busy <list>: whether any child in a children list can still bring news.
+# busy.jq holds the same rule for the hooks.
+busy() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
+# quiet_twice <list>: whether no child in the list is busy, and none still is
+# when the children are listed again a few seconds later, into the same file.
+quiet_twice() {
+  busy "$1" && return 1
+  # In the background, so HQ's stop runs the trap at once, as run() does, and
+  # with its output nowhere, so a sleep left behind can't hold the task open.
+  sleep "$confirm" >/dev/null 2>&1 &
+  wait $!
+  children >"$1" && ! busy "$1"
+}
+# The children whose turn moved, that blocked, hit an error, or ended, or that
+# are gone, between two lists; a child new since the first counts from turn 0.
 changed() {
   awk 'FILENAME == ARGV[1] { turn[$1] = $3; status[$1] = $4; name[$1] = $2; next }
     { seen[$1] = 1; was = ($1 in turn) ? turn[$1] : 0 }
     $3 != was { print $1 " " $2 ": turn " was " to " $3 ", " $4; next }
-    ($4 == "blocked" || $4 == "error") && status[$1] != $4 { print $1 " " $2 ": " $4 }
+    ($4 == "blocked" || $4 == "error" || $4 == "ended") && status[$1] != $4 { print $1 " " $2 ": " $4 }
     END { for (a in turn) if (!(a in seen)) print a " " name[a] ": exited" }' "$1" "$2"
 }
 # Ends the loop from the checker. The loop reads $halt after it records each
@@ -129,6 +164,33 @@ hand_off() {
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
 
+# When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
+# running in the core until its inner timeout. Before the checker starts,
+# $watch_pid is empty, and the kill skips it.
+trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/null; cleanup; exit 143' TERM INT HUP
+
+# A wait started with nothing working looks again for a while, then returns
+# idle. A child that moved between runs, or news hc still held for one, is
+# reported instead, so a start that already has either skips this.
+if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$moved.now"; then
+  quiet_until=$((SECONDS + grace))
+  touch "$idle"
+  while [ "$SECONDS" -lt "$quiet_until" ]; do
+    sleep 2 >/dev/null 2>&1 &
+    wait $!
+    if children >"$moved.now" && busy "$moved.now"; then
+      rm -f "$idle"
+      break
+    fi
+  done
+  if [ -e "$idle" ]; then
+    hand_off /dev/null
+    echo "reason: idle"
+    cleanup
+    exit 0
+  fi
+fi
+
 # The checker's output goes nowhere, so a sleep it leaves behind can't hold
 # the background task's output open after this script ends. It stops the loop
 # itself and ends when HQ is gone, since this script can be killed outright
@@ -162,7 +224,17 @@ hand_off() {
           exit 0
         fi
       else
-        mv "$moved.now" "$before" && touch "$before.ok"
+        cp "$moved.now" "$before" && touch "$before.ok"
+      fi
+      # The last working child went quiet without news, like one whose
+      # background shell ended, so nothing is left to hear. A child that
+      # moved during the second look is told as moved instead.
+      if quiet_twice "$moved.now"; then
+        [ -e "$stop" ] && exit 0
+        [ -e "$before.ok" ] && changed "$before" "$moved.now" >"$moved"
+        [ -s "$moved" ] || touch "$idle"
+        end_loop
+        exit 0
       fi
     fi
     found=$(node "$here/watch.mjs" --stuck 2>/dev/null)
@@ -174,11 +246,6 @@ hand_off() {
   done
 ) >/dev/null 2>&1 &
 watch_pid=$!
-
-# When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
-# running in the core until its inner timeout.
-cleanup() { rm -f "$out" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.told" "$step" "$halt"; }
-trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/null; cleanup; exit 143' TERM INT HUP
 
 # run <file> <command...>: one step of the loop, in the background so the
 # checker can stop it and HQ's stop reaches this shell at once.
@@ -213,13 +280,28 @@ while [ ! -e "$halt" ]; do
   case "$what" in
     timeout) [ "$SECONDS" -ge "$deadline" ] && { news=1; break; } ;;
     idle)
+      # hc says nothing works; a child that moved is still told as moved,
+      # and with none working the wait returns idle.
+      if children >"$moved.main"; then
+        : >"$moved.main.diff"
+        [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
+        if [ ! -s "$moved.main.diff" ] && quiet_twice "$moved.main"; then
+          [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
+          [ -s "$moved.main.diff" ] || touch "$idle"
+        fi
+        if [ -s "$moved.main.diff" ]; then
+          mv "$moved.main.diff" "$moved"
+          break
+        fi
+        [ -e "$idle" ] && break
+      fi
       [ "$left" -lt "$every" ] && pause=$left || pause=$every
       run /dev/null sleep "$pause"
       ;;
     *) news=1; break ;;
   esac
 done
-rm -f "$out.end"
+rm -f "$out.end" "$moved.main.diff"
 
 # The watcher marks a flag as shown when it prints it, so a run already under
 # way is let finish rather than killed: only the checker's sleep is cut short.
@@ -243,6 +325,10 @@ fi
 if [ -s "$flags" ]; then
   echo "reason: watcher"
   cat "$flags"
+  code=0
+fi
+if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$flags" ]; then
+  echo "reason: idle"
   code=0
 fi
 cleanup

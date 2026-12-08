@@ -373,11 +373,14 @@ never patches, and nothing that names work gets committed here.
   a compaction or resume, so a slow `--apply` can't time it out. The other
   runs `finished-workers.sh --apply` to end finished workers, unless the
   session isn't the one HQ recorded in its state folder, and warns about
-  HQ's waits and board. The `Stop` entry saves each named desktop agent's last
-  message for `hq` through `save-close.sh`, and `wait-guard.sh` tells HQ, and
-  only HQ, to start its `hc wait --children` when none is running. Both hq
-  hooks always exit 0. Their tests are `finished-workers.test.sh` and
-  `hooks.test.sh` in the same folder. The desktop app needs no hook of its
+  HQ's waits, unread closes, and board. The `Stop` entry saves each named
+  desktop agent's last message for `hq` through `save-close.sh`, and
+  `wait-guard.sh` tells HQ, and only HQ, to start its `hc wait --children`
+  when a worker is working with none running, and names any unread close. It
+  says nothing while every worker is idle, since Herdr shows a session with a
+  background command running as working, and an idle HQ should read idle
+  (2026-12-07). Both hq hooks always exit 0. Their tests are
+  `finished-workers.test.sh` and `hooks.test.sh` in the same folder. The desktop app needs no hook of its
   own, since it reads Claude Code's status by itself. In `opencode/cli.json`,
   keep `"plugins": ["./tc-context"]`: it's ours, linked from
   `opencode/tc-context`, sets the desktop app's context labels for

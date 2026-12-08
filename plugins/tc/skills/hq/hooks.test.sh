@@ -12,7 +12,7 @@ failed=0
 hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin" "$tmp/home/.local/state/hq"
-cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$hq/"
+cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/busy.jq" "$hq/"
 echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
 echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
 cat >"$stub/bin/hc" <<'EOF'
@@ -32,14 +32,22 @@ board="$HOME/.local/state/hq/board.md"
 
 # me <tc.agent label>: HQ's terminal, whose foreground process is pid 100.
 me() { jq -n --arg l "$1" '{address: "t1", labels: {"tc.agent": $l}, foreground: {pid: 100}}' >"$stub/me.json"; }
-# children <status>...: HQ's children, one per status; null is a server.
+# children <status>...: HQ's children, one per status, named w2, w3, and on.
+# server has no status, starting is an agent that hasn't reported one yet,
+# and dead is a launch that ended before it reported one.
 children() {
   local s list="[]"
   for s in "$@"; do
-    list=$(jq -c --argjson s "$s" '. + [{address: "t\(length + 2)", parent: "t1", status: $s}]' <<<"$list")
+    list=$(jq -c --arg s "$s" '. + [{address: "t\(length + 2)", name: "w\(length + 2)", parent: "t1"} +
+      (if $s == "server" then {status: null}
+       elif $s == "starting" then {status: null, agent: "claude-code", turn: 0, state: "live"}
+       elif $s == "dead" then {status: null, agent: "claude-code", turn: 0, state: "finished"}
+       else {status: $s, agent: "claude-code", turn: 1, state: "live"} end)]' <<<"$list")
   done
   jq -n --argjson t "$list" '{terminals: ($t + [{address: "t1", parent: null, status: "working"}])}' >"$stub/ls.json"
 }
+closes="$HOME/.local/state/hq/closes"
+mkdir -p "$closes/seen"
 # procs <line>...: the process table, as "<pid> <parent> <command line>".
 procs() { printf '%s\n' "$@" >"$stub/procs"; }
 claude_exe='100 1 "C:\Users\me\.local\bin\claude.exe"'
@@ -70,9 +78,9 @@ guard() {
 }
 
 me hq
-children '"working"' '"done"' null
+children working done server
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
-guard false "a wait under HQ keeps it quiet" quiet
+guard false "a worker working and a wait running keep it quiet" quiet
 procs "$claude_exe" "$wrapper" "$inner" "$wait_unix"
 guard false "a wait whose hc runs from a Unix path counts" quiet
 procs "$claude_exe" "$hq_wait" "$hq_wait_fork" "$wait_in_hq_wait"
@@ -95,7 +103,7 @@ procs "$claude_exe" "${hq_wait% 100} 999" "${hq_wait_fork% 100} 999" "$wait_in_h
 guard false "an hq-wait.sh left by another HQ isn't this HQ's wait" 'No background hc wait'
 
 procs "$claude_exe" "$wrapper" "$inner" "$single_wait" "$wait_elsewhere"
-guard false "only another terminal's wait and a single-worker wait" '"additionalContext": *"No background hc wait --children is running for HQ, so 2 agent\(s\)'
+guard false "a worker working, with only another terminal's wait and a single-worker wait" '"additionalContext": *"No background hc wait --children is running for HQ, so 1 worker\(s\) working or blocked \(w2\) could finish unnoticed\. Start one now with the Bash tool.s run_in_background: bash .*/hq-wait\.sh"'
 guard false "the message also goes to me" '"systemMessage": *"No background'
 guard false "the hook event is named" '"hookEventName": *"Stop"'
 procs "$claude_exe" "$wrapper" "$inner"
@@ -104,11 +112,46 @@ guard true "stop_hook_active set" quiet
 procs
 guard false "a process list that can't be read" quiet
 
-children null
+procs "$claude_exe"
+children done idle server
+guard false "no worker working and no wait" quiet
+children blocked done
+guard false "a worker blocked mid-turn needs a wait too" 'so 1 worker\(s\) working or blocked \(w2\) could'
+children starting
+guard false "a worker still starting up needs a wait too" 'so 1 worker\(s\) working or blocked \(w2\) could'
+children working done working
+guard false "every working worker is named" 'so 2 worker\(s\) working or blocked \(w2, w4\) could'
+children dead done
+guard false "a launch that died before reporting doesn't count" quiet
+children server
 guard false "only server children" quiet
 children
 guard false "no children" quiet
-children '"working"'
+
+# A close file left directly in closes/ is one HQ hasn't read, like a worker
+# the user typed into while no wait ran.
+children done
+echo "close" >"$closes/w2.md"
+guard false "an unread close with nothing working" '"additionalContext": *"Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\. '
+children working
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+guard false "an unread close is named even while a wait runs" 'Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\.'
+procs "$claude_exe"
+guard false "an unread close and a worker with no wait share one message" 'could finish unnoticed\. Start one now with .*hq-wait\.sh Unread close file\(s\)'
+mv "$closes/w2.md" "$closes/seen/w2.md"
+children done
+guard false "a close already moved to seen/ is quiet" quiet
+echo "close" >"$closes/helper.md"
+guard false "a close from a session HQ doesn't track is quiet" quiet
+echo "- helper · dotfiles · picked up · me" >"$board"
+guard false "a close from a session the board tracks is named" 'closes/: helper\.md\.'
+echo "- helper · not tracked" >"$board"
+guard false "a close from a session the board marks not tracked is quiet" quiet
+rm -f "$closes/helper.md" "$board"
+echo "close" >"$closes/w3.md"
+guard true "stop_hook_active set, with an unread close" quiet
+rm -f "$closes/w3.md"
+children working
 me hq-retired
 guard false "a terminal that isn't HQ" quiet
 me hq
@@ -128,7 +171,7 @@ lacks() { printf '%s\n' "$out" | grep -qE "$1" && { echo "FAIL  session start, $
 
 echo '[{"pid": 100, "sessionId": "s1", "name": "hq"}, {"pid": 9, "sessionId": "s2", "name": "hq-old"}]' >"$stub/agents.json"
 echo "No done or idle workers." >"$stub/finished"
-children '"working"'
+children working
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
 : >"$board"
 
@@ -180,7 +223,14 @@ start compact s1
 has "^2 background hc wait --children are running for HQ" "it warns about a second wait"
 procs "$claude_exe" "$wrapper" "$inner"
 start resume s1
-has "^No background hc wait --children is running for HQ, so 1 agent" "it says when no wait is running"
+has "^No background hc wait --children is running for HQ, so 1 worker\(s\) working or blocked \(w2\) could finish unnoticed" "it says when a worker works with no wait"
+children done idle
+start resume s1
+lacks "background hc wait" "nothing working, no wait needed"
+echo "close" >"$closes/w2.md"
+start resume s1
+has "^Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\." "it names an unread close"
+rm -f "$closes/w2.md"
 children
 start resume s1
 lacks "background hc wait" "no children, no wait needed"
