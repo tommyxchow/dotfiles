@@ -5,6 +5,10 @@
 # rollback section `pr` writes for a risky change, it asks for permission and
 # says what it found. merge-guard.jq lists what counts.
 #
+# It reads the body the way the merge would find its PR: in the folder the
+# `cd`s and `pushd`s before the merge lead to, with the env words in front of
+# it or exported before it, like GH_HOST, so it reads the same repo's PR.
+#
 # It only ever asks: it never denies, and the decision stays with the person.
 # When it can't check, because gh fails, takes more than 10 seconds, or the PR
 # is a variable, it asks too and says why. It never prints the body.
@@ -44,30 +48,31 @@ esac
 parsed=$(jq -r -R -s -L "$here" --arg mode parse -f "$here/merge-guard.jq" <<<"$input" 2>/dev/null) ||
   ask "couldn't read this command, so it can't check the PR for a migration or release step before merging."
 
-dir=
-target=
+cwd=
+first=true
 merges=()
-line_number=0
 while IFS= read -r line; do
   line="${line%$'\r'}"
-  line_number=$((line_number + 1))
-  case "$line_number" in
-    1) dir="${line//\\//}" ;;
-    2) target="${line//\\//}" ;;
-    *) merges+=("$line") ;;
-  esac
+  if [ "$first" = true ]; then
+    cwd="${line//\\//}"
+    first=false
+  else
+    merges+=("$line")
+  fi
 done <<<"$parsed"
 [ "${#merges[@]}" -gt 0 ] || exit 0
 
-case "$target" in
-  '') ;;
-  '~'*) target="$HOME${target#'~'}" ;;
-  /* | [A-Za-z]:*) ;;
-  *) target="$dir/$target" ;;
-esac
-if [ -n "$target" ] && [ -d "$target" ]; then
-  dir="$target"
-fi
+# resolve <base> <path>: the path read from base, the way cd reads it.
+resolve() {
+  local path="${2//\\//}"
+  case "$path" in
+    '') printf '%s' "$1" ;;
+    '~') printf '%s' "$HOME" ;;
+    '~/'*) printf '%s' "$HOME/${path#'~/'}" ;;
+    /* | [A-Za-z]:*) printf '%s' "$path" ;;
+    *) printf '%s' "$1/$path" ;;
+  esac
+}
 
 limit="${MERGE_GUARD_TIMEOUT:-10}"
 tmp="${TMPDIR:-/tmp}/merge-guard.$$"
@@ -75,8 +80,13 @@ trap 'rm -f "$tmp.body" "$tmp.err" "$tmp.timeout"' EXIT
 reasons=()
 
 for merge in "${merges[@]}"; do
-  pr="${merge%%$'\t'*}"
-  repo="${merge#*$'\t'}"
+  IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge"
+  env_words=()
+  [ -n "$env_line" ] && IFS=$'\036' read -r -a env_words <<<"$env_line"
+  # A cd to a folder that isn't there fails, so the merge never runs from it;
+  # the session's folder is the best guess left.
+  dir=$(resolve "$cwd" "$cd_dir")
+  [ -d "$dir" ] || dir="$cwd"
   if [ -z "$pr" ]; then name="the current branch's PR"; else name="PR $pr"; fi
   if [ "$pr" = "?" ]; then
     reasons+=("couldn't tell which PR \`gh pr merge\` names, since it's a variable, so it couldn't check the body for a migration or release step")
@@ -95,7 +105,7 @@ for merge in "${merges[@]}"; do
   # gh runs in the background so a watcher can stop it at the limit. The
   # watcher's output goes nowhere, so a leftover sleep can't hold the hook open.
   rm -f "$tmp.timeout"
-  (cd "$dir" 2>/dev/null; exec gh "${args[@]}") >"$tmp.body" 2>"$tmp.err" &
+  (cd "$dir" 2>/dev/null; exec env "${env_words[@]}" gh "${args[@]}") >"$tmp.body" 2>"$tmp.err" &
   gh_pid=$!
   (sleep "$limit"; : >"$tmp.timeout"; kill "$gh_pid") >/dev/null 2>&1 &
   watcher=$!

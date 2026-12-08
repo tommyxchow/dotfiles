@@ -10,10 +10,10 @@ failed=0
 # The stub serves `gh pr view <pr>` from bodies/<pr>, or bodies/current with no
 # PR. <pr>.fail makes it fail and <pr>.slow makes it stall. It logs its
 # arguments and folder.
-mkdir -p "$tmp/bin" "$tmp/bodies" "$tmp/repo/sub"
+mkdir -p "$tmp/bin" "$tmp/bodies" "$tmp/repo/sub" "$tmp/repo/other"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-echo "$PWD :: $*" >>"$FAKE_GH/log"
+echo "$PWD :: $* :: host=$GH_HOST" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"
 [ -f "$FAKE_GH/bodies/$pr.slow" ] && sleep 5
@@ -116,6 +116,38 @@ done
 : >"$tmp/log"
 run 'cd sub && gh pr merge 7' >/dev/null
 grep -q "/repo/sub ::" "$tmp/log" || { echo "FAIL  gh runs in the folder a leading cd names: $(cat "$tmp/log")"; failed=1; }
+: >"$tmp/log"
+# expect_view <command> <text a gh pr view log line must hold> <what the case shows>
+# Each merge in the command logs one line, so the text is matched per line.
+expect_view() {
+  : >"$tmp/log"
+  run "$1" >/dev/null
+  grep -q -- "$2" "$tmp/log" || { echo "FAIL  $3: \`$1\` should log \"$2\", got: $(cat "$tmp/log")"; failed=1; }
+}
+
+# The env words in front of a merge reach its gh pr view, since gh reads them.
+expect_view 'GH_HOST=ghe.example.com gh pr merge 7'           'host=ghe.example.com'      "an env word before the merge is passed"
+expect_view 'env GH_HOST=ghe.example.com gh pr merge 7'       'host=ghe.example.com'      "an env word after env is passed"
+expect_view 'export GH_HOST=ghe.example.com && gh pr merge 7' 'host=ghe.example.com'      "an exported env word is passed"
+expect_view 'GH_HOST="ghe.example.com" gh pr merge 7'         'host=ghe.example.com$'     "a quoted env value is unquoted"
+expect_view 'GH_HOST=$h gh pr merge 7'                        'host=$'                    "an env value in a variable isn't passed as text"
+expect_view 'GH_HOST=ghe.example.com true && gh pr merge 7'   'host=$'                    "an env word on another command isn't passed"
+
+# gh pr view runs in the folder the last cd before the merge leads to.
+expect_view 'true && cd sub && gh pr merge 7'                 '/repo/sub ::'              "a cd that isn't first is followed"
+expect_view 'cd sub; gh pr merge 7'                           '/repo/sub ::'              "a cd ended with ; is followed"
+expect_view 'pushd sub && gh pr merge 7'                      '/repo/sub ::'              "pushd is followed"
+expect_view 'pushd sub && popd && gh pr merge 7'              '/repo ::'                  "popd undoes pushd"
+expect_view 'cd sub && cd "$d" && gh pr merge 7'              '/repo/sub ::'              "a cd to a variable keeps the last known folder"
+expect_view 'cd sub && cd - && gh pr merge 7'                  '/repo/sub ::'              "cd - keeps the last known folder"
+expect_view 'gh pr merge 7 && cd sub'                         '/repo ::'                  "a cd after the merge doesn't count"
+expect_view '(cd sub) && gh pr merge 7'                       '/repo ::'                  "a cd inside a subshell ends with it"
+expect_view "cd \"$tmp/repo/other\" && gh pr merge 7"         '/repo/other ::'            "an absolute cd is followed"
+expect_view 'cd missing && gh pr merge 7'                     '/repo ::'                  "a cd to a folder that isn't there falls back to the session's"
+expect_view "bash -c 'cd sub && gh pr merge 7'"               '/repo/sub ::'              "a cd inside bash -c is followed"
+expect_view 'cd sub && gh pr merge 7 && cd ../other && gh pr merge 1' '/repo/other :: pr view 1' "each merge reads its own folder"
+grep -q -- '/repo/sub :: pr view 7' "$tmp/log" || { echo "FAIL  the first of two merges reads its own folder: $(cat "$tmp/log")"; failed=1; }
+
 : >"$tmp/log"
 run 'echo "gh pr merge 7"' >/dev/null
 [ ! -s "$tmp/log" ] || { echo "FAIL  gh isn't called for a command without a merge"; failed=1; }

@@ -86,3 +86,6 @@ def shell_script:
   | ([range(1; length) | select($w[.] | test("^-[A-Za-z]*c[A-Za-z]*$"))] | first) as $i
   | if $i != null then ($w[$i + 1] // "" | unquote)
     else [.[] | select(startswith("__HD__"))] | first | if . == null then null else .[6:] | @base64d end end;
+
+# A folder read on top of $base, the way cd and git -C read a relative one.
+def onto($base): if $base == "" or test("^(/|~|[A-Za-z]:)") then . else $base + "/" + . end;

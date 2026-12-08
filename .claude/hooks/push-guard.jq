@@ -52,9 +52,6 @@ def global_options:
   until(length == 0 or (.[0] | startswith("-") | not) or .[0] == "-C";
     if .[0] | IN("-c", "--git-dir", "--work-tree", "--namespace") then .[2:] else .[1:] end);
 
-# A folder read on top of $base, the way cd and -C read a relative one.
-def onto($base): if $base == "" or test("^(/|~|[A-Za-z]:)") then . else $base + "/" + . end;
-
 # Every push in a command, tracking the folder the `cd`s before it lead to.
 # A `cd` inside a subshell ends with it, and `popd` undoes `pushd`. A shell's
 # `-c` script or a heredoc a shell reads is searched the same way.
