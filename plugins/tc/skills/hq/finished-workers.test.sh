@@ -276,6 +276,10 @@ worker t25 shared-bad "$tmp/main" claude-code done
 close shared-bad "Committed $unpushed on main."
 worker t53 pause-shared "$tmp/main" claude-code done
 old_close pause-shared "Committed $pushed. $(open_pr pause-shared 53)"
+# A shared-checkout worker whose close leaves up a server it started outside
+# hc, under its agent (pid 1064).
+worker t64 shared-try "$tmp/main" claude-code done
+close shared-try "Committed $pushed. The dev server is up at localhost:3006 for you to try."
 
 # The clean worker's dev server, and a server hq left in its worktree.
 server t30 t10 "$tmp/wt/clean"
@@ -305,6 +309,23 @@ cat >"$stub/table" <<EOF
 1038|1|03:00:00|/usr/local/bin/claude|$tmp/wt/drove|claude --name drove
 2020|1038|03:00:00|/usr/local/bin/node|$tmp/wt/drove|node /usr/local/lib/node_modules/@playwright/mcp/cli.js
 EOF
+# In the shared main checkout: the shared-ok worker (t24, pid 1024) left a
+# test run behind a lock wrapper; a session of Tommy's there (pid 1099) runs
+# its own behind the same lock and a dev server, which must stay up; and the
+# shared-try worker left a server for Tommy. Written with printf, since a
+# heredoc that ended early would run these rows.
+printf '%s\n' \
+  "1024|1|03:00:00|/usr/local/bin/claude|$tmp/main|claude --name shared-ok" \
+  "2024|1024|02:00:00|/bin/zsh|$tmp/main|/bin/zsh -c lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "2025|2024|02:00:00|/usr/bin/lockf|$tmp/main|lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "2026|2025|02:00:00|/bin/sh|$tmp/main|sh -c pnpm vitest run" \
+  "2027|2026|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vitest run" \
+  "1099|1|03:00:00|/usr/local/bin/claude|$tmp/main|claude --name sibling" \
+  "2097|1099|02:00:00|/usr/bin/lockf|$tmp/main|lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "2098|2097|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vitest run" \
+  "2099|1099|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vite --port 5181" \
+  "1064|1|03:00:00|/usr/local/bin/claude|$tmp/main|claude --name shared-try" \
+  "2064|1064|02:00:00|/usr/local/bin/node|$tmp/main|node server.js --port 3006" >>"$stub/table"
 cat >"$state/board.md" <<'EOF'
 # HQ board
 
@@ -372,6 +393,7 @@ expect check ci         "background work still running means it isn't finished"
 expect check handed     "another agent at work in its worktree means its servers may be shared"
 expect end   drove      "a local URL with no server left running asks nothing, its MCP server included"
 expect keep  outside    "a close that leaves up a server started outside hc keeps it"
+expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect end   pair-a     "a finished handoff doesn't block its finished successor"
@@ -407,9 +429,11 @@ rm -f "$stub/ls-calls"
 out=$(bash "$script" --apply)
 log=$(cat "$stub/log")
 
-killed=$(tr '\n' ' ' <"$stub/killed" 2>/dev/null)
-[ "$killed" = "2001 2020 " ] ||
-  { echo "FAIL  --apply stops only the ended workers' own leftovers, wanted 2001 2020, got: $killed"; failed=1; }
+killed=$(sort -n "$stub/killed" 2>/dev/null | tr '\n' ' ')
+[ "$killed" = "2001 2020 2027 " ] ||
+  { echo "FAIL  --apply stops only the ended workers' own leftovers, a shared-checkout worker's included, wanted 2001 2020 2027, got: $killed"; failed=1; }
+printf '%s\n' "$out" | grep -A1 '^      ended shared-ok (t24)' | grep -q "^        stopped test run 2027 " ||
+  { echo "FAIL  --apply says what it stopped under a shared-checkout worker"; failed=1; }
 printf '%s\n' "$out" | grep -A1 '^      ended clean (t10)' | grep -q "^        stopped node 2001 in $tmp/wt/clean: node server.js$" ||
   { echo "FAIL  --apply says what it stopped under the worker it ended"; failed=1; }
 # hc get marks a worker's news seen, so it never reaches one whose close is

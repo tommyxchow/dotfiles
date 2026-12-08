@@ -3,7 +3,8 @@
 # the worker can end. On its own it only reads. With --apply it then ends each
 # worker marked end or pause whose status and turn haven't moved since the
 # listing: it stops the worker's child terminals and any server left in its
-# worktree, then what it started outside hc there (orphans.sh --end), ends it
+# worktree, then what it started outside hc there (orphans.sh --end, or in a
+# shared checkout --end-shared, which stops only what its agent started), ends it
 # with hc kill and hc rm, and moves its close to closes-archive/. Either run
 # ends by listing what workers left running outside hc (orphans.sh), which it
 # never stops. It never deletes a worktree or branch, edits the board, or
@@ -280,10 +281,16 @@ end_worker() {
     hc kill "$t" >/dev/null 2>&1
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
-  # What it started outside hc in its own worktree, like a dev server or a
-  # headless browser from a background shell, while its agent process is
-  # still there to trace them to. orphans.sh says what it stopped.
-  [ -n "$own" ] && swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $extra)
+  # What it started outside hc, like a dev server, a test run holding a lock,
+  # or a headless browser from a background shell, while its agent process is
+  # still there to trace them to. In a shared checkout only what its agent
+  # started counts, since other sessions run there too. orphans.sh says what
+  # it stopped.
+  if [ -n "$own" ]; then
+    swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $extra)
+  else
+    swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $extra)
+  fi
   hc kill "$address" >/dev/null 2>&1
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
@@ -372,11 +379,13 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     servers=$(printf '%s\n' "$server_list" | grep -c .)
     # And what it started outside hc there, which matters only when its close
     # leaves a server up for me to try.
-    if [ -n "$own" ] && [ -z "$unread" ] && close_leaves_running "$close"; then
+    if [ -z "$unread" ] && close_leaves_running "$close"; then
       [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
+      sweep=--would-end
+      [ -n "$own" ] || sweep=--would-end-shared
       # Its own MCP servers run under its agent too, but none is a server
       # left up to try. --apply still stops them.
-      outside=$(bash "$here/orphans.sh" --would-end "$cwd" "${pid:-0}" "$address" $server_list |
+      outside=$(bash "$here/orphans.sh" "$sweep" "$cwd" "${pid:-0}" "$address" $server_list |
         grep '^would stop ' | grep -vc '^would stop mcp server ')
       servers=$((servers + outside))
     fi

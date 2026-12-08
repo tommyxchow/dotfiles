@@ -59,6 +59,41 @@ cat >"$stub/table" <<EOF
 600|100|01:00:00|/usr/local/bin/node|$wt/nodeagent|node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js
 601|600|01:00:00|/usr/local/bin/node|$wt/nodeagent|node server.js
 EOF
+# Test runs the ending worker started through wrappers, which pass a walk up
+# like a shell does. Written with printf, not the heredoc above, since a row
+# holds a runnable command a heredoc that ended early would run.
+printf '%s\n' \
+  "710|200|02:00:00|/bin/zsh|$wt/ending|/bin/zsh -c lockf -t 120 /tmp/app-vitest.lock sh -c 'pnpm vitest run'" \
+  "711|710|02:00:00|/usr/bin/lockf|$wt/ending|lockf -t 120 /tmp/app-vitest.lock sh -c 'pnpm vitest run'" \
+  "712|711|02:00:00|/bin/sh|$wt/ending|sh -c pnpm vitest run" \
+  "713|712|02:00:00|/usr/local/bin/node|$wt/ending|node node_modules/.bin/vitest run" \
+  "714|200|02:00:00|/usr/bin/make|$wt/ending|make test" \
+  "715|714|02:00:00|/usr/local/bin/node|$wt/ending|node --test" \
+  "716|200|02:00:00|/usr/bin/caffeinate|$wt/ending|caffeinate -i node long-job.js" \
+  "717|716|02:00:00|/usr/local/bin/node|$wt/ending|node long-job.js" \
+  "718|200|02:00:00|/usr/bin/xargs|$wt/ending|xargs -n 1 node check.js" \
+  "719|718|02:00:00|/usr/local/bin/node|$wt/ending|node check.js" \
+  "720|200|02:00:00|/usr/bin/flock|$wt/ending|flock /tmp/app.lock node build.js" \
+  "721|720|02:00:00|/usr/local/bin/node|$wt/ending|node build.js" >>"$stub/table"
+# A worker in a shared main checkout (agent 800), and a sibling session of
+# Tommy's in the same folder (agent 810) whose test run and dev server must
+# stay up when the worker ends. 240 and 241, also in that folder, lost their
+# parents and aren't the worker's either.
+printf '%s\n' \
+  "800|100|03:00:00|/usr/local/bin/claude|$tmp/main|claude --name shared" \
+  "801|800|02:00:00|/bin/zsh|$tmp/main|/bin/zsh -c lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "802|801|02:00:00|/usr/bin/lockf|$tmp/main|lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "803|802|02:00:00|/bin/sh|$tmp/main|sh -c pnpm vitest run" \
+  "804|803|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vitest run" \
+  "805|800|02:00:00|/usr/local/bin/node|$tmp/main/web|node node_modules/.bin/vite --port 5180" \
+  "810|100|03:00:00|/usr/local/bin/claude|$tmp/main|claude --name sibling" \
+  "811|810|02:00:00|/bin/zsh|$tmp/main|/bin/zsh -c lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "812|811|02:00:00|/usr/bin/lockf|$tmp/main|lockf -t 60 /tmp/main-vitest.lock sh -c 'pnpm vitest run'" \
+  "813|812|02:00:00|/bin/sh|$tmp/main|sh -c pnpm vitest run" \
+  "814|813|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vitest run" \
+  "815|810|02:00:00|/usr/local/bin/node|$tmp/main|node node_modules/.bin/vite --port 5181" \
+  "820|500|01:00:00|/bin/zsh|$tmp/main|-zsh" \
+  "821|820|01:00:00|/usr/local/bin/node|$tmp/main|node scratch.js" >>"$stub/table"
 
 cat >"$stub/bin/uname" <<'EOF'
 #!/usr/bin/env bash
@@ -92,15 +127,18 @@ chmod +x "$stub/bin/"*
 export STUB="$stub" PATH="$stub/bin:$PATH"
 
 # The live terminals: hq, the worker being ended and its hc dev server, a
-# worker still at work, one hc no longer runs, and a terminal in a temp folder.
-jq -n --arg wt "$wt" --arg home "$HOME" --arg temp "$tmp/temp" '{terminals: [
+# worker still at work, one hc no longer runs, a terminal in a temp folder,
+# and in the shared main checkout a finished worker and a session at work.
+jq -n --arg wt "$wt" --arg home "$HOME" --arg temp "$tmp/temp" --arg main "$tmp/main" '{terminals: [
   {address: "t1", cwd: "\($home)/dev", state: "live", status: "working"},
   {address: "t2", cwd: "\($wt)/ending", state: "live", status: "done"},
   {address: "t4", cwd: "\($wt)/ending", state: "live", status: null},
   {address: "t3", cwd: "\($wt)/busy", state: "live", status: "working"},
   {address: "t5", cwd: "\($wt)/gone", state: "exited", status: null},
   {address: "t6", cwd: "\($temp)/job", state: "live", status: null},
-  {address: "t7", cwd: "\($wt)/nodeagent", state: "live", status: "done"}
+  {address: "t7", cwd: "\($wt)/nodeagent", state: "live", status: "done"},
+  {address: "t8", cwd: $main, state: "live", status: "done"},
+  {address: "t9", cwd: $main, state: "live", status: "working"}
 ]}' >"$stub/ls.json"
 
 fail() { echo "FAIL  $1"; failed=1; }
@@ -135,27 +173,29 @@ skips 503 "a repo folder above the worktrees isn't a worktree"
 : >"$stub/killed"
 out=$(bash "$script" --end "$wt/ending" 200 t2 t4)
 killed=$(sort -n "$stub/killed" | tr '\n' ' ')
-[ "$killed" = "202 203 210 211 212 230 504 " ] ||
-  fail "--end stops exactly the worker's leftovers in its worktree, wanted 202 203 210 211 212 230 504, got $killed"
+[ "$killed" = "202 203 210 211 212 230 504 713 715 717 719 721 " ] ||
+  fail "--end stops exactly the worker's leftovers in its worktree, wanted 202 203 210 211 212 230 504 713 715 717 719 721, got $killed"
 printf '%s\n' "$out" | grep -q "^stopped node 210 in ~/.herdr/worktrees/app/ending: node node_modules/.bin/next dev --port 3002$" ||
   fail "--end says what it stopped, got: $out"
 printf '%s\n' "$out" | grep -q "^stopped headless browser 212 " || fail "--end names a headless browser as one"
 printf '%s\n' "$out" | grep -q "^stopped mcp server 203 " || fail "--end names an agent's MCP server as one"
 [ "$(head -n 1 "$stub/killed")" = 211 ] || fail "--end stops a child before its parent, got $(tr '\n' ' ' <"$stub/killed")"
-# Why each of the rest stays: 201 and 501 are shells, 213 a renderer that dies
-# with its browser, 220 and 221 hc's own server, 502 Tommy's terminal, 505
-# another worktree, 240 and 241 a main checkout, 260 another worker's.
+printf '%s\n' "$out" | grep -q "^stopped test run 713 " || fail "--end reaches a test run behind lockf and sh, got: $out"
+# Why each of the rest stays: 201, 501, and 710-720 are shells and wrappers,
+# 213 a renderer that dies with its browser, 220 and 221 hc's own server, 502
+# Tommy's terminal, 505 another worktree, 240 and 241 a main checkout, 260
+# another worker's.
 
 # Asking first stops nothing and names the same processes.
 : >"$stub/killed"
 out=$(bash "$script" --would-end "$wt/ending" 200 t2 t4)
 [ -s "$stub/killed" ] && fail "--would-end stops nothing"
-[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 7 ] || fail "--would-end names what --end would stop, got: $out"
+[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 12 ] || fail "--would-end names what --end would stop, got: $out"
 
 # hc prints a Windows folder with backslashes, which a manual --end may pass on.
 : >"$stub/killed"
 bash "$script" --end "$(printf '%s' "$wt/ending" | tr / '\\')" 200 t2 t4 >/dev/null
-[ "$(sort -n "$stub/killed" | tr '\n' ' ')" = "202 203 210 211 212 230 504 " ] ||
+[ "$(sort -n "$stub/killed" | tr '\n' ' ')" = "202 203 210 211 212 230 504 713 715 717 719 721 " ] ||
   fail "--end takes a worktree written with backslashes, got $(tr '\n' ' ' <"$stub/killed")"
 
 # A worktree another live terminal works in keeps everything.
@@ -168,6 +208,26 @@ out=$(bash "$script" --end "$wt/ending" 200 t2)
 : >"$stub/killed"
 bash "$script" --end "$wt/nodeagent" 600 t7 >/dev/null
 [ "$(tr '\n' ' ' <"$stub/killed")" = "601 " ] || fail "--end spares the agent process, got $(tr '\n' ' ' <"$stub/killed")"
+
+# A worker in a shared checkout stops only what its own agent started there,
+# though a session at work shares the folder: never that session's test run
+# behind the same lock or its server, Tommy's terminal there, or 240 and 241,
+# whose parents ended.
+: >"$stub/killed"
+out=$(bash "$script" --end-shared "$tmp/main" 800 t8)
+[ "$(sort -n "$stub/killed" | tr '\n' ' ')" = "804 805 " ] ||
+  fail "--end-shared stops only the worker's own processes, wanted 804 805, got $(tr '\n' ' ' <"$stub/killed")"
+printf '%s\n' "$out" | grep -q "^stopped test run 804 " || fail "--end-shared says what it stopped, got: $out"
+: >"$stub/killed"
+out=$(bash "$script" --would-end-shared "$tmp/main" 800 t8)
+[ -s "$stub/killed" ] && fail "--would-end-shared stops nothing"
+[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 2 ] || fail "--would-end-shared names what --end-shared would stop, got: $out"
+# With no agent to trace to, nothing in a shared checkout is the worker's.
+for agent in 0 1 01 00 x; do
+  : >"$stub/killed"
+  bash "$script" --end-shared "$tmp/main" "$agent" t8 >/dev/null 2>&1
+  [ -s "$stub/killed" ] && fail "--end-shared with agent pid $agent stops nothing, got $(tr '\n' ' ' <"$stub/killed")"
+done
 
 # Another worker's folder is never swept by this one's end.
 : >"$stub/killed"

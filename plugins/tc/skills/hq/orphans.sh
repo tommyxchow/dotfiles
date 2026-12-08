@@ -2,27 +2,35 @@
 # Usage: orphans.sh
 #        orphans.sh --end <worktree> <agent pid> [<address>...]
 #        orphans.sh --would-end <worktree> <agent pid> [<address>...]
+#        orphans.sh --end-shared <checkout> <agent pid> [<address>...]
+#        orphans.sh --would-end-shared <checkout> <agent pid> [<address>...]
 #
 # Finds what a worker started outside hc and left behind: dev servers, test
 # runs, and headless browsers whose parents have ended. On its own it only
 # lists them, one line per process tree, across every worktree under
 # ~/.herdr/worktrees and the temp folder, and stops nothing. With --end, which
 # finished-workers.sh --apply runs just before it ends a worker, it stops the
-# ones in that worker's own worktree and prints a line for each. --would-end
-# prints those lines without stopping anything.
+# ones in that worker's own worktree and prints a line for each. --end-shared
+# does the same for a worker in a checkout other sessions share, like a main
+# checkout, and stops only what that worker's own agent started. The
+# --would-end forms print those lines without stopping anything.
 #
 # A process counts when all of these hold:
 #   - it is a dev tool (node, bun, deno, a package manager, esbuild, dart,
 #     python) or a headless browser;
 #   - its working folder is inside a worktree under ~/.herdr/worktrees or the
-#     temp folder, so a main checkout never counts; with --end, only inside
-#     <worktree>;
-#   - walking up its parents through shells, dev tools, and browsers only
-#     reaches one that has ended (launchd on macOS) or, with --end, the
-#     worker's own agent process at <agent pid>, so a process Tommy started
-#     from his own terminal never counts;
+#     temp folder, so a main checkout never counts; with --end or
+#     --end-shared, only inside <worktree> or <checkout>;
+#   - walking up its parents through shells, wrappers like lockf or make, dev
+#     tools, and browsers only reaches one that has ended (launchd on macOS)
+#     or, with --end, the worker's own agent process at <agent pid>, so a
+#     process Tommy started from his own terminal never counts; with
+#     --end-shared, only the agent counts, since in a shared checkout a
+#     process whose parent ended may be anyone's;
 #   - no live hc terminal works in its worktree or temp folder; with --end,
-#     the <address>es being ended with the worker don't count as live;
+#     the <address>es being ended with the worker don't count as live, and
+#     --end-shared skips this, since the walk to the agent already proves
+#     whose it is;
 #   - the listing also wants it up 10 minutes or more, so a test run whose
 #     parent is just finishing isn't listed.
 # Portable to Git Bash on Windows and bash 3.2 on macOS.
@@ -31,17 +39,27 @@ set -o pipefail
 
 mode=list area="" agent="" min_age=600 dry=""
 case "$1" in
-  --end | --would-end)
-    [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <worktree> <agent pid> [<address>...]" >&2; exit 2; }
-    [ "$1" = --would-end ] && dry=1
+  --end | --would-end | --end-shared | --would-end-shared)
+    [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <folder> <agent pid> [<address>...]" >&2; exit 2; }
+    case "$1" in --would-end*) dry=1 ;; esac
+    mode=end
+    case "$1" in
+      *-shared)
+        mode=shared
+        # Without a real agent to trace to, nothing in a shared checkout can
+        # be pinned on the worker; pid 0 or 1, or one awk reads as either like 01,
+        # would match every orphan.
+        case "$3" in '' | *[!0-9]* | 0* | 1) exit 0 ;; esac
+        ;;
+    esac
     # awk would read a backslash in -v as an escape, so hc's C:\ form is
     # turned around here.
-    mode=end area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 min_age=0
+    area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 min_age=0
     shift 3
     ;;
   "") ;;
   *)
-    echo "usage: orphans.sh [--end | --would-end <worktree> <agent pid> [<address>...]]" >&2
+    echo "usage: orphans.sh [--end | --would-end | --end-shared | --would-end-shared <folder> <agent pid> [<address>...]]" >&2
     exit 2
     ;;
 esac
@@ -99,7 +117,9 @@ fi
     return fold ? tolower(path) : path
   }
   function inside(path, dir) { return dir != "" && (path == dir || index(path, dir "/") == 1) }
-  function shell(p) { return name[p] ~ /^(bash|sh|zsh|dash|fish|cmd|pwsh|powershell|env|nohup|timeout)$/ }
+  # Shells and the wrappers a test run is started through, like
+  # `lockf -t 60 <lockfile> sh -c <test>`, which a walk up passes.
+  function shell(p) { return name[p] ~ /^(bash|sh|zsh|dash|fish|cmd|pwsh|powershell|env|nohup|timeout|lockf|flock|make|caffeinate|xargs)$/ }
   function tool(p) { return name[p] ~ /^(node|bun|deno|pnpm|npm|npx|yarn|esbuild|dart|python|python3|py|uv|uvx)$/ }
   function browser(p) { return name[p] ~ /chrom|msedge|firefox|headless/ }
   function counts(p) { return tool(p) || (browser(p) && (name[p] ~ /headless/ || args[p] ~ /--headless/)) }
@@ -108,7 +128,7 @@ fi
   function area_of(p,   at, rest, t) {
     at = norm(cwd[p])
     if (at == "") return ""
-    if (mode == "end") return inside(at, area) ? area : ""
+    if (mode != "list") return inside(at, area) ? area : ""
     if (index(at, root "/") == 1) {
       rest = substr(at, length(root) + 2)
       return split(rest, seg, "/") >= 2 ? root "/" seg[1] "/" seg[2] : ""
@@ -169,20 +189,23 @@ fi
     order[++n] = p
   }
   END {
-    if (mode == "end") area = norm(area)
+    if (mode != "list") area = norm(area)
     for (i = 1; i <= n; i++) {
       p = order[i]
       if (!counts(p) || p == agent || age[p] < min_age) continue
       a = area_of(p)
       if (a == "") continue
+      # In a shared checkout other sessions work beside the worker, so a live
+      # terminal there proves nothing; only the walk to its agent counts.
       busy = 0
-      for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
+      if (mode != "shared") for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
       if (busy) continue
       at = p
       left = 0
       for (step = 0; step < 30; step++) {
         up = parent[at]
-        if (ended(up) || (mode == "end" && up == agent)) { left = 1; break }
+        if (mode != "list" && up == agent) { left = 1; break }
+        if (ended(up)) { left = (mode != "shared"); break }
         if (!(shell(up) || tool(up) || browser(up))) break
         at = up
       }
@@ -197,10 +220,10 @@ fi
       head = p
       depth[p] = 0
       for (step = 0; step < 30 && (parent[head] in orphan); step++) { head = parent[head]; depth[p]++ }
-      if (mode == "end") print depth[p], p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
+      if (mode != "list") print depth[p], p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
       else if (head != p) under[head]++
     }
-    if (mode == "end") exit
+    if (mode != "list") exit
     for (i = 1; i <= n; i++) {
       p = order[i]
       if (!(p in orphan) || (parent[p] in orphan)) continue
