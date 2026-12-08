@@ -415,6 +415,36 @@ test("the real pnpm guard blocks npm in a pnpm project and lets it run elsewhere
   assert.equal(askPnpmGuard("npm install", npmProject, guard), false);
 });
 
+test("a missing pnpm guard is named once per run when a command runs npm, npx, or yarn", () => {
+  const session = transcript();
+  session.shell(1, "npm install left-pad", "added 1 package");
+  session.shell(2, "npx prettier --write .", "done");
+  session.shell(3, "yarn add zod", "done");
+  const missing = join(tmpdir(), "no-such-folder", "pnpm-guard.sh");
+  const askGuard = (command, cwd) => askPnpmGuard(command, cwd, missing);
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard };
+  const lines = run({ ...options, now: START + 4 * 60000 });
+  const named = lines.filter((line) => line.includes("pnpm-guard.sh"));
+  assert.equal(named.length, 1, lines.join("\n"));
+  assert.match(named[0], /isn't installed/);
+  assert.doesNotMatch(lines.join("\n"), /in a pnpm project/);
+
+  session.shell(5, "pnpm install", "Done");
+  assert.deepEqual(run({ ...options, now: START + 6 * 60000 }), [], "a run with no npm, npx, or yarn says nothing");
+
+  session.shell(7, "npm test", "1 passed");
+  assert.deepEqual(run({ ...options, now: START + 8 * 60000, mode: "stuck" }), [], "the stuck check never wakes HQ for it");
+  const next = run({ ...options, now: START + 9 * 60000 });
+  assert.equal(next.filter((line) => line.includes("pnpm-guard.sh")).length, 1, "the next status run names what the stuck check saw");
+  assert.deepEqual(run({ ...options, now: START + 10 * 60000 }), [], "and the run after that says nothing new");
+});
+
+test("a pnpm guard that is there but can't tell is a quiet no", () => {
+  const guard = join(here, "..", "..", "..", "..", ".claude", "hooks", "pnpm-guard.sh");
+  assert.equal(askPnpmGuard("npm install", join(tmpdir(), "no-such-folder"), guard), false);
+  assert.equal(askPnpmGuard("npm install", undefined, guard), false);
+});
+
 test("force pushes and database scripts are found in the command, not in its message", () => {
   assert.deepEqual(commandBreaks("git push -f origin main"), ["force push"]);
   assert.deepEqual(commandBreaks("git push --force-with-lease origin stack-2"), ["force push with lease"]);

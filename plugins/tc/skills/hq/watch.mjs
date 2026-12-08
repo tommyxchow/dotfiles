@@ -116,9 +116,12 @@ export function mentionsOtherManager(command) {
 }
 
 // Asks the pnpm guard hook whether it would block the command, so the two
-// can't disagree. Any doubt, like a missing hook or folder, is a no.
+// can't disagree. A missing hook answers "missing", since a check that turns
+// itself off silently reads as a clean day; any other doubt, like a missing
+// folder, is a no.
 export function askPnpmGuard(command, cwd, guard = path.join(os.homedir(), ".claude", "hooks", "pnpm-guard.sh")) {
-  if (!cwd || !fs.existsSync(guard) || !fs.existsSync(cwd)) return false;
+  if (!fs.existsSync(guard)) return "missing";
+  if (!cwd || !fs.existsSync(cwd)) return false;
   const input = JSON.stringify({ tool_input: { command }, cwd });
   return spawnSync("bash", [guard], { input, encoding: "utf8", timeout: 5000 }).status === 2;
 }
@@ -224,7 +227,7 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
         const { command } = input;
         if (session.denied.includes(command)) emit("rule", ts, `reran a command a permission check denied: ${short(command)}`);
         for (const found of commandBreaks(command)) emit("rule", ts, `${found}: ${short(command)}`);
-        if (mentionsOtherManager(command) && askGuard(command, entry.cwd ?? session.cwd)) {
+        if (mentionsOtherManager(command) && askGuard(command, entry.cwd ?? session.cwd) === true) {
           emit("rule", ts, `npm, npx, or yarn in a pnpm project: ${short(command)}`);
         }
         if (main) session.pending[block.id] = command;
@@ -474,13 +477,26 @@ function forget(state, now) {
 
 // One run, as the command line describes. Returns the lines to print, and
 // writes the state file unless `hours` is set.
-export function run({ projectsDir, statePath, now = Date.now(), mode = "new", hours, askGuard = askPnpmGuard }) {
+export function run({ projectsDir, statePath, now = Date.now(), mode = "new", hours, askGuard: ask = askPnpmGuard }) {
+  // One line per run names a missing pnpm guard, after the flags. The stuck
+  // check would wake HQ with it on every run, so it saves it for the next
+  // status run instead.
+  let guardMissing = false;
+  const askGuard = (command, cwd) => {
+    const answer = ask(command, cwd);
+    if (answer === "missing") guardMissing = true;
+    return answer;
+  };
+  const withGuardNote = (lines) =>
+    guardMissing
+      ? [...lines, "The pnpm guard (~/.claude/hooks/pnpm-guard.sh) isn't installed, so npm, npx, and yarn went unchecked; the dotfiles installer links it."]
+      : lines;
   if (hours !== undefined) {
     const since = now - hours * 60 * 60 * 1000;
     // A fixed window reads whole files into throwaway totals, so a budget
     // counts from each session's start.
     const events = scan({ projectsDir, state: emptyState(), listSince: since, windowStart: since, now, askGuard });
-    return render(events).lines;
+    return withGuardNote(render(events).lines);
   }
   let state = emptyState();
   try {
@@ -491,11 +507,15 @@ export function run({ projectsDir, statePath, now = Date.now(), mode = "new", ho
   state.lastRun = now;
   let lines;
   if (mode === "stuck") {
+    state.guardMissing = state.guardMissing || guardMissing;
+    guardMissing = false;
     const wake = events.filter((event) => event.kind === "stuck" && event.worker);
     const { lines: shown, rest } = render(wake);
     state.held = [...events.filter((event) => !wake.includes(event)), ...rest].slice(-50);
     lines = shown;
   } else {
+    guardMissing = guardMissing || Boolean(state.guardMissing);
+    delete state.guardMissing;
     const { lines: shown, rest } = render(events);
     state.held = rest.slice(-50);
     lines = shown;
@@ -505,7 +525,7 @@ export function run({ projectsDir, statePath, now = Date.now(), mode = "new", ho
   const tmp = `${statePath}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(state));
   fs.renameSync(tmp, statePath);
-  return lines;
+  return withGuardNote(lines);
 }
 
 // hq-wait.sh's runs and HQ's own can overlap, and two writers would count the
