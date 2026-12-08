@@ -53,6 +53,7 @@ dotfiles checkout.
 | `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' messages and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
 | `opencode/cli.json` | `~/.config/opencode/cli.json` |
+| `opencode/themes/flexoki-neutral.json` | `~/.config/opencode/themes/flexoki-neutral.json` (the theme `cli.json` picks: Herdr's Flexoki surfaces with Flexoki's own hue scales, so OpenCode 2 matches the Herdr window in light and dark) |
 | `opencode/tc-context` | `~/.config/opencode/tc-context` (sets the desktop app's context labels for OpenCode 2) |
 | `bin/wait-for` | `~/.local/bin/wait-for` (agents wait on a URL with a deadline; the installer warns when that folder is not on PATH) |
 | `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session; test: `node --test bin/token-spend.test.mjs`) |

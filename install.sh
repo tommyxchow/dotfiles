@@ -117,6 +117,7 @@ link ".claude/references"            "$HOME/.claude/references"
 link "CLAUDE.md"                     "$DOTFILES/AGENTS.md"
 link "opencode/cli.json"             "$HOME/.config/opencode/cli.json"
 link "opencode/tc-context"           "$HOME/.config/opencode/tc-context"
+link "opencode/themes/flexoki-neutral.json" "$HOME/.config/opencode/themes/flexoki-neutral.json"
 
 # Agent helpers on PATH. ~/.local/bin is on PATH by default on most Linux
 # shells and on none of macOS zsh or Git Bash, so warn with the line to add
@@ -374,6 +375,7 @@ sweep() {
 }
 sweep "$HOME"/.claude/* "$HOME"/.claude/skills/* "$HOME"/.claude/agents/* "$HOME"/.agents/skills/* \
   "$HOME"/.config/opencode/* "$HOME"/.config/opencode/skills/* "$HOME"/.config/opencode/commands/* \
+  "$HOME"/.config/opencode/themes/* \
   "$HOME"/.codex/* "$HERDR_APP_DIR"/mods/*/*
 for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills" "$HOME/.config/opencode/commands"; do
   rmdir "$dir" 2>/dev/null || true
