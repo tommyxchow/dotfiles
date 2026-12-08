@@ -9,11 +9,14 @@ every platform. See `README.md` for the full mapping.
 before calling a change here verified, and read its output: it validates every
 skill description against the 1024-character spec cap and `.claude/CLAUDE.web.md`
 against grok.com's 4000-character limit and `.claude/CLAUDE.md` against its
-byte budget, and reports every link target. It also warns when this
-machine's provider needs the small models pinned, when its Herdr is older than
-the sidebar mods, when Herdr's own check fails or warns on an installed mod,
-and when an edit has joined a bullet or list step onto the line before it. A
-`WARN` line is a failing check.
+byte budget, and reports every link target. It also warns when a
+command-line tool the repo calls is missing, with the line that installs it
+(the list is `machine-tools.sh`), when this machine's provider needs the
+small models pinned, when its Herdr is older than the sidebar mods, when
+Herdr's own check fails or warns on an installed mod, and when an edit has
+joined a bullet or list step onto the line before it. A `WARN` line is a
+failing check. A missing optional tool prints a `NOTE` instead, which only
+says what this machine goes without.
 
 It is a gate with side effects, since it repoints the machine's live links, so
 it runs from the permanent checkout and never from a worktree.

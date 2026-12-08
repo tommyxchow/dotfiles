@@ -48,7 +48,10 @@ The `gh`, `hc`, and `herdr-app` skills are not installer links; see
 Third-party skills below. Act on what it warns about yourself: add the
 `~/.local/bin` export line it prints to the shell profile, and pin the model names it says
 are unpinned in this machine's settings, looking the ids up in the provider's
-model list. Re-running is safe. This is the step that makes Claude Code and
+model list. A missing-tool `WARN` or `NOTE` is the exception: don't run
+its install line, since nothing gets installed without Tommy seeing it. Quote each such
+line in the close for him to run, then re-run the installer once he has.
+Re-running is safe. This is the step that makes Claude Code and
 OpenCode 2 pick up the instructions and every skill under `plugins/tc/skills`
 on a new machine.
 

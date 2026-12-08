@@ -178,7 +178,9 @@ ever pushed to this repo.
    new links and copies exist only after it runs. A `WARN` about this machine,
    like model names left unpinned on its provider or a Herdr older than the
    sidebar mods, gets fixed on the machine or in the fork's own settings
-   before the sync is committed.
+   before the sync is committed. A missing-tool `WARN` is the exception:
+   don't run its install line, since nothing gets installed without Tommy
+   seeing it; quote it in the close for him to run.
 6. Commit the sync as one commit whose body ends with a
    `Synced-from: <short hash>` trailer naming the commit here that it took.
    The next sync and the next note start from that trailer.

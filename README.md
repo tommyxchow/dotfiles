@@ -17,6 +17,12 @@ Same command everywhere. On Windows run it from Git Bash with **Developer
 Mode** on (Settings > System > For developers); the installer stops with that
 hint when it cannot create symlinks.
 
+It installs no programs. For each command-line tool the repo calls that isn't
+on PATH, it prints what breaks and the winget or Homebrew line to run: a
+`WARN` for a needed tool like `jq`, a `NOTE` for an optional one like
+`ffmpeg`. The list, one line per tool, is
+`machine-tools.sh`.
+
 On a fresh machine you can also clone, open this repo in Claude Code or
 OpenCode 2, and say **resync**, which follows `docs/resync.md`.
 

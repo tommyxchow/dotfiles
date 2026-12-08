@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Tests for machine-tools.sh. Run: bash machine-tools.test.sh
+# Each case runs check_tools with PATH set to a folder holding stub tools, so
+# what counts as present is exactly the stubs, and checks the lines it prints.
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/machine-tools.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+# Every tool on the list except ffmpeg (optional) and jq (needed).
+mkdir -p "$tmp/bin"
+for tool in node gh pnpm curl typescript-language-server zsh; do
+  printf '#!/bin/sh\n' > "$tmp/bin/$tool"
+  chmod +x "$tmp/bin/$tool"
+done
+
+run() { (PATH="$tmp/bin" check_tools "$1"); }
+
+# expect <platform> <exact line> <what the case shows>
+expect() {
+  if ! run "$1" | grep -qxF -- "$2"; then
+    echo "FAIL  $3: no line \`$2\` on $1; got:"
+    run "$1" | sed 's/^/        /'
+    failed=1
+  fi
+}
+
+# refute <platform> <text> <what the case shows>
+refute() {
+  if run "$1" | grep -qF -- "$2"; then
+    echo "FAIL  $3: \`$2\` printed on $1"
+    failed=1
+  fi
+}
+
+expect windows "  WARN  jq is missing (needed): the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break; run winget install --id jqlang.jq -e" \
+  "a missing needed tool gives its winget line on Windows"
+expect macos "  WARN  jq is missing (needed): the guard hooks let commands through, merge-guard asks on every merge, and the statusline and hq scripts break; run brew install jq" \
+  "a missing needed tool gives its Homebrew line on macOS"
+expect windows "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run winget install --id Gyan.FFmpeg -e" \
+  "a missing optional tool is a NOTE on Windows"
+expect macos "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run brew install ffmpeg" \
+  "a missing optional tool is a NOTE on macOS"
+expect other "  NOTE  ffmpeg is missing (optional): uat walkthrough videos come out bigger and skip the black and frozen frame checks; run install ffmpeg" \
+  "another platform gets a plain install line"
+
+expect windows "  OK    node, gh, pnpm, curl, typescript-language-server on PATH" \
+  "present tools share one OK line on Windows, without zsh, which Windows doesn't check"
+expect macos "  OK    node, gh, pnpm, curl, typescript-language-server, zsh on PATH" \
+  "present tools share one OK line on macOS"
+refute windows "node is missing" "a present tool prints no WARN on Windows"
+refute macos "node is missing" "a present tool prints no WARN on macOS"
+
+rm "$tmp/bin/typescript-language-server"
+expect other "  WARN  typescript-language-server is missing (needed): the typescript-lsp plugin fails without a message; run pnpm add -g typescript-language-server typescript" \
+  "another platform gets the shared line when Windows and macOS match"
+printf '#!/bin/sh\n' > "$tmp/bin/typescript-language-server"
+chmod +x "$tmp/bin/typescript-language-server"
+
+rm "$tmp/bin/zsh"
+refute windows "zsh" "a tool with no Windows line is never checked on Windows"
+expect macos "  NOTE  zsh is missing (optional): shell-parse-guard cannot check a command before it runs; run brew install zsh" \
+  "the same tool is checked on macOS"
+
+for tool in jq ffmpeg zsh; do
+  printf '#!/bin/sh\n' > "$tmp/bin/$tool"
+  chmod +x "$tmp/bin/$tool"
+done
+refute windows "missing" "nothing missing means no WARN or NOTE on Windows"
+refute macos "missing" "nothing missing means no WARN or NOTE on macOS"
+
+# Every line on the list has five fields, a known need, and a reason.
+while IFS='|' read -r name need win mac loss extra; do
+  [ -n "$name" ] || continue
+  if [ -z "$loss" ] || [ -n "$extra" ] || { [ "$need" != needed ] && [ "$need" != optional ]; }; then
+    echo "FAIL  the line for $name is malformed"
+    failed=1
+  fi
+done <<EOF
+$MACHINE_TOOLS
+EOF
+
+[ "$failed" = 0 ] && echo "machine-tools: all cases pass"
+exit "$failed"

@@ -8,9 +8,11 @@ set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
 WINDOWS=0
+PLATFORM=other
 
 case "$(uname -s)" in
   Darwin)
+    PLATFORM=macos
     VSCODE_USER="$HOME/Library/Application Support/Code/User"
     CURSOR_USER="$HOME/Library/Application Support/Cursor/User"
     ;;
@@ -20,6 +22,7 @@ case "$(uname -s)" in
     ;;
   MINGW*|MSYS*|CYGWIN*)
     WINDOWS=1
+    PLATFORM=windows
     # Git Bash copies the file when asked for a symlink unless told otherwise.
     # nativestrict makes ln -s create a real NTFS symlink, and fail rather
     # than copy when Windows refuses.
@@ -390,16 +393,10 @@ prune_cursor_plugin() {
 }
 prune_cursor_plugin
 
-# The typescript-lsp Claude Code plugin starts this server from PATH and
-# fails without a message when it is missing.
-check_typescript_lsp() {
-  if command -v typescript-language-server >/dev/null 2>&1; then
-    printf "  OK    typescript-language-server on PATH\n"
-  else
-    printf "  WARN  typescript-language-server not on PATH; run pnpm add -g typescript-language-server typescript\n"
-  fi
-}
-check_typescript_lsp
+# Outside tools the repo calls. The list, and the install line for each
+# platform, is in machine-tools.sh, so adding a tool is one line there.
+. "$DOTFILES/machine-tools.sh"
+check_tools "$PLATFORM"
 
 # The Agent Skills spec caps description at 1024 characters and Claude Code
 # allows more, so an over-cap description passes here and only misbehaves in
