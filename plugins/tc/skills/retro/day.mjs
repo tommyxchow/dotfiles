@@ -26,6 +26,15 @@ const GATHERING = /^\s*(find|survey|count|read|summari[sz]e|list|look ?up|lookup
 // A push of one commit, like `git push origin 3da4a4f:main`, carries only
 // that commit even from a shared checkout.
 const BY_SHA = /\spush\b[^;&|\n]*\s[0-9a-f]{7,40}:/;
+// Deleting a remote branch, like `git push origin --delete old-branch`,
+// publishes nothing.
+const DELETES = /^git(?:\s+-[Cc]\s+\S+)*\s+push\b[^;&|\n]*\s(?:--delete|-d)\b/;
+// A command run in a fake home or with a made-up PATH, as a test of the
+// installer's own warnings does, warns about that fake machine, not this one.
+const SETS_MACHINE = /(?:^|[\s;&|(])(?:HOME|PATH|USERPROFILE|APPDATA)=("[^"]*"|'[^']*'|[^\s;&|)]+)/g;
+const FAKE_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]|fake|nonexistent/i;
+// HQ's one-command probes, like push-probe or bgprobe, owe no Checks: line.
+const PROBE = /probe$/;
 const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
 // A prompt Tommy typed that pushes back on what a session did.
 const CORRECTION = /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
@@ -90,6 +99,15 @@ export function runsPush(command) {
   return RUNS_PUSH.test(stripMessages(command));
 }
 
+// True when the first push in a command, the one pushTarget reads, only
+// deletes a remote branch.
+function deletesBranch(command) {
+  const bare = stripMessages(command);
+  const start = bare.search(RUNS_PUSH);
+  const push = bare.slice(start).replace(/^[;&|(\n\s]+/, "");
+  return DELETES.test(push);
+}
+
 // Where a push runs: its own -C folder, else the last cd before it, else the
 // session's folder. A worker in a worktree that cds into the main checkout to
 // push is pushing from the shared checkout.
@@ -117,6 +135,11 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   }
   const models = new Map();
   const commands = {};
+  // A turn end waits for the next prompt: when that prompt is a background
+  // task's notice, the worker was still waiting on its own run, so the end
+  // wasn't a finish. A notice that came mid-turn is an attachment, not a
+  // prompt, so it leaves the next real finish alone.
+  let lastEnd = null;
   text.split("\n").forEach((line, index) => {
     if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"subtype":"turn_duration"')) return;
     let entry;
@@ -131,7 +154,11 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
     if (entry.type === "system") {
       // A turn that ends while its reviewer or another background agent still
       // runs isn't a finish, so HQ owes it no call.
-      if (entry.subtype === "turn_duration" && !(entry.pendingBackgroundAgentCount > 0)) out.turnEnds.push({ label, ts, where });
+      // A background command counts the same way; its notice wakes the worker.
+      if (entry.subtype === "turn_duration" && !(entry.pendingBackgroundAgentCount > 0)) {
+        if (lastEnd) out.turnEnds.push(lastEnd);
+        lastEnd = { label, ts, where };
+      }
       return;
     }
     if (entry.type === "assistant") {
@@ -146,7 +173,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
         if (runsPush(command)) {
           const target = pushTarget(command, cwd);
           const bySha = BY_SHA.test(stripMessages(command));
-          out.pushes.push({ where, target, shared: !isWorktree(target), bySha, command: short(command, 90) });
+          if (!deletesBranch(command)) out.pushes.push({ where, target, shared: !isWorktree(target), bySha, command: short(command, 90) });
         }
         if (POST.test(stripMessages(command))) out.posts.push({ where, command: short(command, 90) });
       }
@@ -156,6 +183,9 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
     const content = entry.message?.content;
     if (typeof content === "string" || (Array.isArray(content) && content.every((block) => block.type === "text"))) {
       const prompt = textOf(content).trim();
+      if (prompt.startsWith("<task-notification>")) lastEnd = null;
+      if (lastEnd) out.turnEnds.push(lastEnd);
+      lastEnd = null;
       if (/^\[Request interrupted by user/.test(prompt)) {
         out.interrupts.push({ where, text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120) });
       } else if (!prompt.startsWith("<") && prompt.length < 600 && CORRECTION.test(prompt)) {
@@ -166,11 +196,13 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
     for (const block of content ?? []) {
       if (block.type !== "tool_result") continue;
       const result = textOf(block.content);
-      const command = commands[block.tool_use_id] ? short(commands[block.tool_use_id], 70) : "";
+      const full = commands[block.tool_use_id] ?? "";
+      const command = full ? short(full, 70) : "";
+      const fakeMachine = [...full.matchAll(SETS_MACHINE)].some((set) => FAKE_FOLDER.test(set[1]));
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
       // The dotfiles installer's own format, so log lines and this digest's
       // heading read back from an earlier run don't count.
-      for (const warn of result.match(/^ {2}WARN {2}.*$/gm) ?? []) {
+      for (const warn of fakeMachine ? [] : (result.match(/^ {2}WARN {2}.*$/gm) ?? [])) {
         const key = errorKey(warn);
         const group = out.warns.get(key) ?? { key, count: 0, sessions: new Set(), where };
         group.count += 1;
@@ -187,6 +219,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       out.errors.set(key, group);
     }
   });
+  if (lastEnd) out.turnEnds.push(lastEnd);
   return [...models].sort((a, b) => b[1] - a[1]).map(([model]) => model.replace(/^claude-/, ""));
 }
 
@@ -247,13 +280,14 @@ export function readCloses(dirs, window) {
 // A missing Checks: line counts only on a real close: the last one of its
 // worker, and not a note saved while the worker waits on its own reviewer or run.
 function closeMissesChecks(close) {
-  return !close.checks && close.last && !close.waiting;
+  return !close.checks && close.last && !close.waiting && !PROBE.test(close.worker);
 }
 
 function closeCell(close) {
   if (close.checks) return `Checks: ${close.checks}`;
   if (!close.last) return "earlier close, no Checks: line";
   if (close.waiting) return "mid-task note, no Checks: line";
+  if (PROBE.test(close.worker)) return "probe, no Checks: line owed";
   return "NO Checks: LINE";
 }
 
@@ -337,9 +371,15 @@ function millions(n) {
 function budgetCell(session) {
   const { budget } = session;
   if (!budget) return "no budget";
-  const used = Math.max((session.minutes - (budget.fromMinutes ?? 0)) / budget.minutes, (session.tokens - (budget.fromTokens ?? 0)) / budget.tokens);
+  const usedMinutes = session.minutes - (budget.fromMinutes ?? 0);
+  const used = Math.max(usedMinutes / budget.minutes, (session.tokens - (budget.fromTokens ?? 0)) / budget.tokens);
   const mark = used >= 1 ? `  OVER x${used.toFixed(1)}` : "";
-  return `budget ${budget.minutes}m/${millions(budget.tokens)}${mark}`;
+  const latest = `${budget.minutes}m/${millions(budget.tokens)}`;
+  // HQ's later messages each set a new budget from where they arrive, so the
+  // session's whole minutes say nothing about the latest one.
+  if (!(budget.count > 1)) return `budget ${latest}${mark}`;
+  const first = `${budget.first.minutes}m/${millions(budget.first.tokens)}`;
+  return `budget ${first}, ${budget.count - 1} more sent, latest ${latest} from minute ${Math.round(budget.fromMinutes)} (${Math.round(usedMinutes)}m in)${mark}`;
 }
 
 function clock(ts) {

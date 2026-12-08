@@ -139,6 +139,18 @@ function isPrompt(entry) {
   return Array.isArray(content) && content.length > 0 && !content.some((block) => block.type === "tool_result");
 }
 
+// A prompt-shaped entry the worker was sent: typed into it, or a message from
+// another session. A background task's notice, a skill's text, and a slash
+// command's output are shaped like prompts too, but they carry what a tool or
+// file said, which can quote dispatch.md's budget line.
+function isSentPrompt(entry, text) {
+  const kind = entry.origin?.kind;
+  if (kind) return kind === "human" || kind === "peer";
+  // Transcripts from before Claude Code wrote an origin.
+  if (text.startsWith("Another Claude session sent a message:")) return true;
+  return !entry.isMeta && !text.trimStart().startsWith("<");
+}
+
 function short(command) {
   const line = command.replace(/\s+/g, " ").trim();
   return line.length > 70 ? `${line.slice(0, 67)}...` : line;
@@ -258,16 +270,22 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
     if (prompt) {
       // The brief sets the budget, a handoff's first prompt carries it on,
       // and HQ can send a new one. A subagent's report quoting one doesn't
-      // count, and HQ never takes one from a brief pasted or quoted to it.
+      // count, nor does a tool's output that quotes one, and HQ never takes
+      // one from a brief pasted or quoted to it.
       const text = resultText(entry.message.content);
-      const budget = session.name === "hq" || text.includes("[Subagent hand-back]") ? null : readBudget(text);
+      const sent = isSentPrompt(entry, text) && !text.includes("[Subagent hand-back]");
+      const budget = session.name === "hq" || !sent ? null : readBudget(text);
       if (budget) {
         // A budget line means this much from here, for a new task or more
         // time on the same one, so everything it limits counts afresh.
         session.reviews = 0;
         session.flagged.reviews = 0;
         session.flagged.budget = 0;
-        session.budget = { ...budget, fromMinutes: minutes(session), fromTokens: session.tokens, fromCalls: session.calls };
+        // The count and the first budget let the digest say a later, smaller
+        // budget started partway through, not at minute 0.
+        const first = session.budget?.first ?? { minutes: budget.minutes, tokens: budget.tokens };
+        const count = (session.budget?.count ?? 0) + 1;
+        session.budget = { ...budget, fromMinutes: minutes(session), fromTokens: session.tokens, fromCalls: session.calls, first, count };
       }
       return;
     }

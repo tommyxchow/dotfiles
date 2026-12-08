@@ -16,6 +16,11 @@ function bash(id, command, hour, cwd = TREE) {
   calls += 1;
   return { type: "assistant", timestamp: at(hour), cwd, message: { id: `m${calls}`, model: "claude-opus-5-5", usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } };
 }
+function background(id, command, hour) {
+  const call = bash(id, command, hour);
+  call.message.content[0].input.run_in_background = true;
+  return call;
+}
 const fail = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: text }] } });
 const prompt = (text, hour) => ({ type: "user", timestamp: at(hour), message: { content: text } });
 const ok = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ tool_use_id: id, type: "tool_result", content: [{ type: "text", text }] }] } });
@@ -72,13 +77,51 @@ function fixture() {
     turnEnd(5.5),
     prompt("<cross-session-message>no, stop</cross-session-message>", 5),
   ]);
+  // A worker whose first turn ends while a background suite it started still
+  // runs, and whose second ends after that suite's notice came back.
+  write(join(project, "ffff.jsonl"), [
+    { type: "agent-name", agentName: "delta" },
+    prompt("Budget: 30 minutes and 5M tokens.", 6),
+    background("v1", "bash hq-wait.test.sh", 6),
+    ok("v1", "Command running in background with ID: b1.", 6),
+    turnEnd(6.1),
+    { type: "user", timestamp: at(6.2), origin: { kind: "task-notification" }, message: { content: "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n</task-notification>" } },
+    turnEnd(6.3),
+    prompt("Another Claude session sent a message: one more fix.\nBudget: 5 minutes and 1M tokens.", 6.35),
+    // A fake home and an empty PATH, as a test of the installer's warnings runs them.
+    bash("v2", "S=C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad; HOME=$S/fakehome bash ./install.sh", 6.4),
+    ok("v2", "  WARN  herdr-app tc layout not written: C:/x/layout.json is missing; open Herdr once and re-run\n", 6.4),
+    bash("v3", "(. ./machine-tools.sh; PATH=/nonexistent check_tools windows)", 6.4),
+    ok("v3", "  WARN  jq is missing (needed): run winget install --id jqlang.jq -e\n", 6.4),
+    // Deleting a finished branch on the remote isn't a branch push, but a
+    // branch push chained before a delete still is.
+    bash("v4", `cd "${MAIN}" && git push origin --delete tommyxchow/old-branch`, 6.5),
+    bash("v5", `cd "${MAIN}" && git push -d origin tommyxchow/older-branch`, 6.5),
+    bash("v6", `cd "${MAIN}" && git push -u origin tommyxchow/feat && git push origin --delete tommyxchow/old`, 6.5),
+    // A real installer run that only logs to a temp folder still counts.
+    bash("v7", 'PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"', 6.6),
+    ok("v7", "  WARN  hooksPath C:/y/hooks is outside the repo\n", 6.6),
+  ]);
+  // A worker whose background suite finished mid-turn, so its notice came as
+  // an attachment, and whose real finish HQ then missed.
+  write(join(project, "gggg.jsonl"), [
+    { type: "agent-name", agentName: "epsilon" },
+    prompt("Budget: 30 minutes and 5M tokens.", 6),
+    background("w1", "bash hq-wait.test.sh", 6),
+    ok("w1", "Command running in background with ID: b2.", 6),
+    { type: "attachment", timestamp: at(6.05), attachment: { type: "queued_command", prompt: "<task-notification>\n<tool-use-id>w1</tool-use-id>\n<status>completed</status>\n</task-notification>", commandMode: "task-notification" } },
+    turnEnd(6.2),
+  ]);
   write(join(project, "cccc.jsonl"), [{ type: "agent-name", agentName: "hq" }, bash("h1", "hc ls", 3.2), bash("h2", "hc ls", 7)]);
   const closes = join(dir, "closes");
   mkdirSync(closes);
   writeFileSync(join(closes, "alpha.md"), "Done.\n\nChecks: local check ran, review skipped because docs only.\n");
   writeFileSync(join(closes, "beta.md"), "Done, no checks line here.\n");
   writeFileSync(join(closes, "gamma.md"), "Fixed both findings. The reviewer is checking them now.\n\nStill waiting on the review; I'll close once it finishes.\n");
-  for (const name of ["alpha.md", "beta.md", "gamma.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  // A one-command probe for HQ owes no Checks: line.
+  writeFileSync(join(closes, "push-probe.md"), "Exit code 1. The guard blocked the push.\n");
+  writeFileSync(join(closes, "bgprobe.md"), "The background run finished.\n");
+  for (const name of ["alpha.md", "beta.md", "gamma.md", "push-probe.md", "bgprobe.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
   // An earlier close by beta, archived with its time, that the later one replaces.
   const archive = join(dir, "closes-archive");
   mkdirSync(archive);
@@ -101,13 +144,14 @@ test("leaves out entries from before the day", () => {
   assert.ok(!data.errors.some((g) => g.key.includes("stale")));
 });
 
-test("marks a branch push from the main checkout, but not a push by sha or from a worktree", () => {
+test("marks a branch push from the main checkout, but not a push by sha, from a worktree, or a branch deletion", () => {
   const pushes = fixture().pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha }));
   assert.deepEqual(pushes, [
     { who: "alpha", shared: true, bySha: false },
     { who: "alpha", shared: true, bySha: true },
     { who: "alpha", shared: false, bySha: false },
     { who: "beta", shared: false, bySha: false },
+    { who: "delta", shared: true, bySha: false },
   ]);
 });
 
@@ -142,14 +186,14 @@ test("lists every permission or safety-check denial, even a single one", () => {
   assert.match(data.denials[0].command, /git worktree remove/);
 });
 
-test("collects installer WARN lines from results that didn't fail", () => {
+test("collects installer WARN lines from results that didn't fail, but not from a run in a fake home or PATH", () => {
   const data = fixture();
-  assert.deepEqual(data.warns.map((w) => [w.key, [...w.sessions]]), [["WARN hooksPath <path> is outside the repo", ["beta"]]]);
+  assert.deepEqual(data.warns.map((w) => [w.key, [...w.sessions]]), [["WARN hooksPath <path> is outside the repo", ["beta", "delta"]]]);
 });
 
-test("flags a worker's turn end that HQ made no call after for 15 minutes", () => {
+test("flags a worker's turn end that HQ made no call after for 15 minutes, but not one while its background command runs", () => {
   const late = fixture().lateWakes;
-  assert.deepEqual(late.map((w) => [w.label, w.minutes]), [["beta", 90]]);
+  assert.deepEqual(late.map((w) => [w.label, w.minutes, w.count]), [["beta", 90, 1], ["epsilon", 48, 1], ["delta", 42, 1]]);
 });
 
 test("errorKey folds numbers, ids, and paths", () => {
@@ -164,7 +208,7 @@ test("doesn't count a push or post that a heredoc brief or quoted message only m
 
 test("a past day lists only the sessions that made a call that day", () => {
   const labels = fixture().sessions.map((s) => s.label).sort();
-  assert.deepEqual(labels, ["alpha", "beta", "hq"]);
+  assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);
 });
 
 test("a flagged row past the row cap still prints, ahead of the rest", () => {
@@ -186,9 +230,18 @@ test("errorKey keys a Python traceback by its last line", () => {
   assert.equal(errorKey("Exit code 1\nTraceback (most recent call last):\n  File \"<stdin>\", line 3\nIndexError: list index out of range"), "IndexError: list index out of range");
 });
 
-test("flags a missing Checks: line only on a worker's last close, and not on a note that's still waiting", () => {
+test("flags a missing Checks: line only on a worker's last close, and not on a note that's still waiting or a probe", () => {
   const lines = render(fixture());
   assert.deepEqual(lines.filter((l) => l.includes("NO Checks: LINE")), ["  beta (closes) · NO Checks: LINE"]);
   assert.ok(lines.some((l) => l.includes("beta-2026-12-06-090000 (closes-archive) · earlier close, no Checks: line")));
   assert.ok(lines.some((l) => l.includes("gamma (closes) · mid-task note, no Checks: line")));
+});
+
+test("a budget HQ sent later shows beside the first, with where it started", () => {
+  const lines = render(fixture());
+  const delta = lines.find((l) => l.trimStart().startsWith("delta"));
+  assert.match(delta, /budget 30m\/5\.0M, 1 more sent, latest 5m\/1\.0M from minute \d+ \(\d+m in\)/);
+  const alpha = lines.find((l) => l.trimStart().startsWith("alpha"));
+  assert.match(alpha, /budget 10m\/1\.0M/);
+  assert.doesNotMatch(alpha, /more sent/);
 });

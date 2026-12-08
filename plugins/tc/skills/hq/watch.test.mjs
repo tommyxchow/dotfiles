@@ -199,6 +199,36 @@ test("a budget sent after the brief counts from where it arrives, and one quoted
   assert.match(lines[1], /past its budget: 40 of 40 minutes and 301K of 50M tokens, 3 model calls/);
 });
 
+// The 12/7 shape: a worker reads dispatch.md, whose format line then comes
+// back in a tool result, a background task's notice, and a skill's text.
+test("a budget comes only from a prompt the worker was sent, never from a tool's output that quotes one", () => {
+  const session = transcript("note-guards");
+  session.prompt(0, "Import the guard items.\nBudget: 10 minutes and 50M tokens.");
+  session.shell(3, "cat plugins/tc/skills/hq/references/dispatch.md", "Close every brief with:\nBudget: 45 minutes and 60M tokens.");
+  const quoted = "Budget: 45 minutes and 60M tokens.";
+  const notice = `<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>cat finished</summary>\n</task-notification>\n${quoted}`;
+  session.raw(`${JSON.stringify({ type: "user", timestamp: session.at(4), origin: { kind: "task-notification" }, message: { role: "user", content: notice } })}\n`, 4);
+  session.raw(`${JSON.stringify({ type: "user", timestamp: session.at(5), isMeta: true, message: { role: "user", content: `Base directory for this skill: hq\n${quoted}` } })}\n`, 5);
+  // Each notice closes the open turn at the entry before it, so active time
+  // trails the clock by two minutes here.
+  session.call(13, 100_000);
+  const lines = run({ projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never, now: START + 14 * 60000, mode: "stuck" });
+  assert.equal(lines.length, 1, `wanted the brief's budget to flag, got:\n${lines.join("\n")}`);
+  assert.match(lines[0], /past its budget: 11 of 10 minutes/);
+});
+
+test("a typed prompt and a message from another session still set the budget when the transcript marks where they came from", () => {
+  const session = transcript("push-by-sha");
+  session.raw(`${JSON.stringify({ type: "user", timestamp: session.at(0), origin: { kind: "human" }, message: { role: "user", content: "Push it.\nBudget: 10 minutes and 50M tokens." } })}\n`, 0);
+  session.call(5, 100_000);
+  const message = "Another Claude session sent a message:\n<cross-session-message from-name=\"hq\">\nFrom HQ: one more fix.\n\nBudget: 3 minutes and 50M tokens.\n</cross-session-message>";
+  session.raw(`${JSON.stringify({ type: "user", timestamp: session.at(6), isMeta: true, origin: { kind: "peer", name: "hq" }, message: { role: "user", content: message } })}\n`, 6);
+  session.call(9, 100_000);
+  const lines = run({ projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never, now: START + 10 * 60000, mode: "stuck" });
+  assert.equal(lines.length, 1, `wanted HQ's new budget to flag, got:\n${lines.join("\n")}`);
+  assert.match(lines[0], /past its budget: 3 of 3 minutes/);
+});
+
 test("the stuck check holds wake flags past the ninth for the next run", () => {
   const session = transcript("loop");
   session.prompt(0, "Budget: 900 minutes and 900M tokens.");
