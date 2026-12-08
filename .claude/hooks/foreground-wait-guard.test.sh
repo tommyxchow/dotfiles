@@ -50,6 +50,23 @@ expect 0 'gh run view 123 --log-failed'                     "other gh run comman
 expect 0 'gh run watch 123 --exit-status' "a watch run in the background runs" true
 expect 0 'gh run watch 123 &'                               "a watch ended with & runs"
 
+# gh's repo flag, wherever it sits, doesn't make a watch shorter.
+expect 2 'gh -R o/r run watch 1'                            "-R before the subcommand is skipped"
+expect 2 'gh --repo o/r run watch 1 --exit-status'          "--repo before the subcommand is skipped"
+expect 2 'gh -Ro/r run watch 1'                             "-R joined to its value is skipped"
+expect 2 'gh --repo=o/r pr checks 7 --watch'                "--repo= before pr checks is skipped"
+expect 2 'gh run -R o/r watch 1'                            "-R between run and watch is skipped"
+expect 2 'gh pr --repo o/r checks 7 --watch'                "--repo between pr and checks is skipped"
+expect 2 'gh run watch -R o/r 1'                            "-R after the subcommand still blocks"
+expect 2 'GH_REPO=o/r gh run watch 1'                       "an env word before gh still blocks"
+expect 2 'env GH_HOST=example.com gh -R o/r run watch 1'    "env and a repo flag together still block"
+expect 2 'gh -R "o/r" run watch 1'                          "a quoted repo value is skipped"
+expect 0 'timeout 60 gh -R o/r run watch 1'                 "a 60-second timeout caps a watch with a repo flag"
+expect 0 'gh -R o/r run watch --help'                       "help with a repo flag runs"
+expect 0 'gh -R o/r run view 1'                             "other gh run commands with a repo flag run"
+expect 0 'gh --repo o/r pr checks 7'                        "pr checks with a repo flag and no --watch runs"
+expect 0 'gh -R run watch'                                  "a repo flag whose value is run leaves no watch"
+
 # Loops with no bound.
 expect 2 'while true; do sleep 5; done'                     "an endless loop with sleep is blocked"
 expect 2 'until grep -q "real exit" "$f" 2>/dev/null; do sleep 3; done; cat "$f"' "until with sleep has no bound"
@@ -129,6 +146,12 @@ ls'                                                         "a comment is not co
 
 printf 'not json, but it says while true; do sleep 5; done' | bash "$guard" 2>/dev/null
 if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
+
+# Claude Code runs the Bash hooks for Monitor too, whose script always runs in
+# the background and whose input has no run_in_background.
+jq -n '{tool_name: "Monitor", tool_input: {command: "until [ -f done ]; do sleep 2; done", description: "wait", timeout_ms: 600000}}' |
+  bash "$guard" 2>/dev/null
+if [ $? != 0 ]; then echo "FAIL  a Monitor script is let through"; failed=1; fi
 
 blocked_message=$(jq -n '{tool_input: {command: "gh run watch 1"}}' | bash "$guard" 2>&1 >/dev/null)
 case "$blocked_message" in

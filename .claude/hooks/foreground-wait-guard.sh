@@ -27,7 +27,7 @@
 # filters it, so a command without these words starts no other process.
 input=$(cat)
 case "$input" in
-  *"run watch"*) ;;
+  *run*watch*) ;;
   *--watch*) case "$input" in *checks*) ;; *) exit 0 ;; esac ;;
   *sleep*) case "$input" in *while* | *until* | *for*) ;; *) exit 0 ;; esac ;;
   *) exit 0 ;;

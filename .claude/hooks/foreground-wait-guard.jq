@@ -44,10 +44,21 @@ def arithcount:
         end
     end;
 
+# gh's words past the command name with the repo flag and its value taken out,
+# since gh reads `-R o/r` before, between, or after the subcommands.
+def without_repo:
+  reduce .[1:][] as $w ({out: [], value: false};
+    if .value then .value = false
+    elif $w | IN("-R", "--repo") then .value = true
+    elif ($w | startswith("--repo=")) or (($w | startswith("-R")) and ($w | length) > 2) then .
+    else .out += [$w] end)
+  | .out;
+
 def gh_watch:
-  ((.[1] == "run" and .[2] == "watch")
-   or (.[1] == "pr" and .[2] == "checks" and any(.[]; . == "--watch" or startswith("--watch="))))
-  and all(.[]; . != "--help" and . != "-h");
+  without_repo
+  | ((.[0] == "run" and .[1] == "watch")
+     or (.[0] == "pr" and .[1] == "checks" and any(.[]; . == "--watch" or startswith("--watch="))))
+    and all(.[]; . != "--help" and . != "-h");
 
 def none: {v: 0, s: false, worst: 0, gh: false};
 def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), gh: (.gh or $b.gh)};
@@ -134,5 +145,7 @@ def reason:
 # block, for the test file's replay over real transcripts.
 if $ARGS.named.mode == "replay" then
   .[] | . as $command | first(reason) | {reason: ., command: $command}
-elif .tool_input.run_in_background == true then empty
+# Claude Code also runs Bash hooks for tools like Monitor, whose scripts always
+# run in the background, so only the Bash tool itself is checked.
+elif .tool_input.run_in_background == true or (.tool_name // "Bash") != "Bash" then empty
 else .tool_input.command // "" | reason end
