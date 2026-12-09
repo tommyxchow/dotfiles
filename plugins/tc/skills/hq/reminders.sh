@@ -5,7 +5,7 @@
 # that are working, blocked, or starting while no background wait runs for
 # HQ; the second names close files left unread in the closes folder, which is
 # how a worker that finished with no wait running, like one the user typed
-# into, still reaches HQ. A close counts only for one of HQ's children or a
+# into, still reaches HQ, skipping a close from a session still working. A close counts only for one of HQ's children or a
 # session the board tracks, since save-close.sh saves one for every named
 # session. The waits count is taken from hq-waits.sh when the caller doesn't
 # pass it, and the first line stays out when it can't be read. Portable to
@@ -39,10 +39,23 @@ tracked() {
   [ -f "$state/board.md" ] &&
     grep -v "not tracked" "$state/board.md" | grep -qE "(^|[^A-Za-z0-9_-])$1([^A-Za-z0-9_-]|$)"
 }
+# A close whose session hc still shows working is a progress note, like "the
+# reviewer is running", so it stays unnamed until that session is done,
+# blocked, or ended, and HQ isn't called into a turn for each note.
+working_filter='.terminals[] | select((.state // "live") == "live" and .status == "working")'
+working=$(printf '%s' "$listed" | jq -r "$working_filter | .name // empty" 2>/dev/null | tr -d '\r')
+# still_working <name>: a working session by hc name, or a picked-up one by its
+# tc.agent label, which plain hc ls leaves out, so that takes its own lookup.
+still_working() {
+  printf '%s\n' "$working" | grep -qxF "$1" && return 0
+  printf '%s\n' "$children" | grep -qxF "$1" && return 1
+  [ -n "$(hc ls --label "tc.agent=$1" --json 2>/dev/null | jq -r "$working_filter | .address" 2>/dev/null)" ]
+}
 unread=$(for close in "$state/closes"/*.md; do
   [ -f "$close" ] || continue
   name=$(basename "$close" .md)
-  tracked "$name" && echo "$name.md"
+  tracked "$name" || continue
+  still_working "$name" || echo "$name.md"
 done | join)
 if [ -n "$unread" ]; then
   echo "Unread close file(s) in ~/.local/state/hq/closes/: $unread. Read each and move it to closes/seen/ as waits.md says; a worker that finished while no wait ran, like one the user typed into, reaches you only this way."

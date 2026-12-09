@@ -19,7 +19,7 @@ cat >"$stub/bin/hc" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   get) cat "$STUB/me.json" ;;
-  ls) cat "$STUB/ls.json" ;;
+  ls) if [ "$2" = --label ]; then cat "$STUB/label-${3#tc.agent=}.json" 2>/dev/null || echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
 esac
 EOF
 cat >"$stub/bin/claude" <<'EOF'
@@ -133,11 +133,27 @@ guard false "no children" quiet
 children done
 echo "close" >"$closes/w2.md"
 guard false "an unread close with nothing working" '"additionalContext": *"Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\. '
-children working
+children done working
 procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
-guard false "an unread close is named even while a wait runs" 'Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\.'
+guard false "a done worker's close is named even while a wait runs" 'Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\.'
 procs "$claude_exe"
 guard false "an unread close and a worker with no wait share one message" 'could finish unnoticed\. Start one now with .*hq-wait\.sh Unread close file\(s\)'
+# A close written while the worker is still working is a progress note, so it
+# waits until the worker is done rather than calling HQ into a turn now.
+children working
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+guard false "a working worker's close is a progress note and stays quiet" quiet
+children done
+procs "$claude_exe"
+guard false "a worker the user typed into that went from working to done with no wait is named" 'closes/: w2\.md\.'
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+children blocked
+guard false "a blocked worker's close is named" 'closes/: w2\.md\.'
+children working idle
+echo "close" >"$closes/w3.md"
+guard false "only the finished worker's close is named beside a working one's" 'closes/: w3\.md\. '
+rm -f "$closes/w3.md"
+procs "$claude_exe"
 mv "$closes/w2.md" "$closes/seen/w2.md"
 children done
 guard false "a close already moved to seen/ is quiet" quiet
@@ -145,6 +161,11 @@ echo "close" >"$closes/helper.md"
 guard false "a close from a session HQ doesn't track is quiet" quiet
 echo "- helper · dotfiles · picked up · me" >"$board"
 guard false "a close from a session the board tracks is named" 'closes/: helper\.md\.'
+echo '{"terminals":[{"address":"t9","status":"working","state":"live"}]}' >"$stub/label-helper.json"
+guard false "a picked-up session's close while it works is a progress note" quiet
+echo '{"terminals":[{"address":"t9","status":"idle","state":"live"}]}' >"$stub/label-helper.json"
+guard false "a picked-up session's close is named once it is done" 'closes/: helper\.md\.'
+rm -f "$stub/label-helper.json"
 echo "- helper · not tracked" >"$board"
 guard false "a close from a session the board marks not tracked is quiet" quiet
 rm -f "$closes/helper.md" "$board"
@@ -230,6 +251,12 @@ lacks "background hc wait" "nothing working, no wait needed"
 echo "close" >"$closes/w2.md"
 start resume s1
 has "^Unread close file\(s\) in ~/\.local/state/hq/closes/: w2\.md\." "it names an unread close"
+children working
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+start resume s1
+lacks "Unread close" "a working worker's close is a progress note it leaves alone"
+procs "$claude_exe" "$wrapper" "$inner"
+children done idle
 rm -f "$closes/w2.md"
 children
 start resume s1
