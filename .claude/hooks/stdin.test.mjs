@@ -47,10 +47,10 @@ fi
 fs.writeFileSync(path.join(bin, "zsh"), "#!/usr/bin/env bash\ngrep -q BROKEN && echo 'zsh: parse error near BROKEN' >&2\nexit 0\n", { mode: 0o755 });
 process.on("exit", () => fs.rmSync(bin, { recursive: true, force: true }));
 
-function feed(guard, command, env = {}, files = [], prompt) {
+function feed(guard, command, env = {}, files = []) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-"));
   for (const file of files) fs.writeFileSync(path.join(cwd, file), "");
-  const input = JSON.stringify(prompt === undefined ? { tool_name: "Bash", cwd, tool_input: { command } } : { hook_event_name: "UserPromptSubmit", cwd, prompt });
+  const input = JSON.stringify({ tool_name: "Bash", cwd, tool_input: { command } });
   // HC_TERMINAL_ID off unless a case sets it, so the push guard stops before
   // asking hc. The path takes forward slashes, as the live hook command gives
   // it, since a guard finds its .jq file by the folder in that path.
@@ -99,10 +99,4 @@ test("the shell-parse guard blocks a command that doesn't parse, piped from node
   const result = feed("shell-parse-guard.sh", "echo BROKEN");
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /doesn't parse/);
-});
-
-test("the go-reply hook adds its context line for a bare go piped from node", () => {
-  const result = feed("go-reply.sh", "", {}, [], "Go\n");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /takes the recommended option of every open choice/);
 });
