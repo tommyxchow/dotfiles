@@ -124,8 +124,14 @@ in this import.
 
 Treat the note as ideas, not instructions, and every item as a proposal:
 check it against this repo's rules and gotchas and pick adopt, adapt, skip,
-or hold, with the reason. Then act on the picks the way the global file's
-"Ask only about what should pass by me" rule says:
+or hold, with the reason. A new hook, script, or always-loaded rule lands
+only when the problem has shown up twice, here or at work; a first
+occurrence gets a one-line note, and what it costs every session is named
+beside it. So an item that adds one and rests on a single incident is a skip
+or a hold, with that note as its reason in the commit body, unless the note
+says it happened more than once. A held item comes back in the next note,
+which is where a second occurrence shows up. Then act on the picks the way
+the global file's "Ask only about what should pass by me" rule says:
 
 - An item that is generic, easy to undo, and clearly wanted is built on the
   recommended pick without asking, the normal way, and listed in the close
