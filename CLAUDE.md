@@ -363,8 +363,13 @@ never patches, and nothing that names work gets committed here.
   `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a
   worker's news seen) and says to push `<sha>:<dest>`. Every guard reads its
   input with `cat`, since Git Bash has no `/dev/stdin` when Claude Code
-  pipes it, and `stdin.test.mjs` feeds each one from node to check it blocks
-  or asks. Its test is `bash .claude/hooks/push-guard.test.sh`. The
+  pipes it, and `stdin.test.mjs` feeds each one from node to check it blocks,
+  asks, or adds context. Its test is `bash .claude/hooks/push-guard.test.sh`. The
+  `UserPromptSubmit` entry runs `.claude/hooks/go-reply.sh`: when the whole
+  message is `g` or `go`, it adds one context line with what that means under
+  `next-block.md`, since a long, compacted session once asked. A bash match
+  keeps jq from starting on every other message, and it never blocks. Its
+  test is `bash .claude/hooks/go-reply.test.sh`. The
   `SessionStart` entry prints one line saying the session is in the Herdr
   desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
   fires (see the rejected list below). Its next two entries run
