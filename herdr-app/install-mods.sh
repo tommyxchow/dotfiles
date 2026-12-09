@@ -1,0 +1,183 @@
+# The Herdr desktop app's sidebar mods, sourced by install.sh, which sets
+# DOTFILES, HERDR_APP_DIR and link() first. Its test is install-mods.test.sh.
+# Only tc-side runs the badge script; install.sh's sweep prunes links an older run
+# left in the other mod folders.
+link_herdr_badge() {
+  if [ "$1" = tc-side ]; then
+    link "herdr-app/badge.mjs" "$HERDR_APP_DIR/mods/$1/badge.mjs"
+  fi
+}
+# Copies one mod file to where the app reads it; $3 names its source in the COPY line.
+copy_herdr_file() {
+  # A link from an earlier run would make cp write through it into the repo.
+  [ -L "$2" ] && rm -f "$2"
+  if cmp -s "$1" "$2"; then
+    printf "  OK    %s\n" "$2"
+  else
+    cp "$1" "$2"
+    printf "  COPY  %s -> %s\n" "$2" "$3"
+  fi
+}
+# The herdr-app/shared files the mod folder $1 imports, directly or through
+# another shared file, one name per line.
+herdr_shared_imports() {
+  local src file wanted="" grew=1
+  while [ "$grew" = 1 ]; do
+    grew=0
+    for src in "$DOTFILES"/herdr-app/shared/*.js; do
+      file="$(basename "$src")"
+      case " $wanted " in *" $file "*) continue ;; esac
+      if grep -qF "\"./shared/$file\"" "$1"/*.js ||
+        { [ -n "$wanted" ] && (cd "$DOTFILES/herdr-app/shared" && grep -qF "\"./$file\"" $wanted); }; then
+        wanted="$wanted $file"
+        grew=1
+      fi
+    done
+  done
+  printf '%s\n' $wanted
+}
+# Herdr's own check on the installed mod $1: a load or render error, or any
+# warning it prints, like a timer it reports as stranded, is a WARN here.
+check_herdr_mod() {
+  local out line
+  if ! out="$(herdr-app check "$HERDR_APP_DIR/mods/$1" 2>&1)"; then
+    printf "  WARN  herdr-app check failed on %s:\n" "$1"
+    printf '%s\n' "$out" | tr -d '\r' | grep -v '^$' | sed 's/^/          /'
+    return
+  fi
+  printf '%s\n' "$out" | tr -d '\r' | grep 'WARN' | while IFS= read -r line; do
+    printf "  WARN  herdr-app check on %s: %s\n" "$1" "${line#WARN  }"
+  done
+}
+# True when version $1 sorts before $2. An unknown version is never older.
+version_older() {
+  [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
+    [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+}
+copy_herdr_app_mods() {
+  local dir name file src target shared app_version mod_version held=""
+  if ! command -v herdr-app >/dev/null 2>&1; then
+    printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
+    # Still repoint the badge link in tc-side's folder if an earlier run made it, so
+    # an old link into a deleted path gets fixed and install.sh's sweep keeps it.
+    for dir in "$DOTFILES"/herdr-app/mods/*/; do
+      [ -f "${dir}mod.json" ] || continue
+      name="$(basename "$dir")"
+      [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
+      link_herdr_badge "$name"
+    done
+    return
+  fi
+  app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
+  for dir in "$DOTFILES"/herdr-app/mods/*/; do
+    # A mod deleted from the repo can leave its gitignored typings behind.
+    [ -f "${dir}mod.json" ] || continue
+    name="$(basename "$dir")"
+    mod_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${dir}mod.json")"
+    # A copy uses what Herdr added up to the version it was ported from, so an
+    # older app can't load it. What is installed stays until Herdr updates,
+    # and a mod that was never installed gets no folder, which the app would
+    # report as a mod without a main.js.
+    if version_older "$app_version" "$mod_version"; then
+      if [ -f "$HERDR_APP_DIR/mods/$name/main.js" ]; then
+        printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (kept the installed copy)\n" "$name" "$mod_version" "$app_version"
+        link_herdr_badge "$name"
+      else
+        printf "  WARN  %s is ported from Herdr %s and this app is %s; update Herdr and re-run (not installed)\n" "$name" "$mod_version" "$app_version"
+      fi
+      held="$held $name"
+      continue
+    fi
+    mkdir -p "$HERDR_APP_DIR/mods/$name"
+    if version_older "$mod_version" "$app_version"; then
+      printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
+    fi
+    # The helpers the mods share go into each one's shared/ folder, since the app
+    # refuses a mod's import from outside its own folder. Only the ones it imports,
+    # since the app reloads a mod when any file in its folder changes, and before
+    # the mod's own files, so a new import never loads ahead of its file.
+    shared="$(herdr_shared_imports "$DOTFILES/herdr-app/mods/$name")"
+    for file in $shared; do
+      mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
+      copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
+    done
+    # One the mod stopped importing would otherwise sit there unupdated.
+    for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
+      [ -f "$target" ] || continue
+      case " $(echo $shared) " in *" $(basename "$target") "*) continue ;; esac
+      rm -f "$target"
+      printf "  PRUNE %s (no longer imported)\n" "$target"
+    done
+    # Every file the mod loads; its Node tests stay in the repo. The editor
+    # typings are skipped because the check below writes them for the installed
+    # Herdr, and the repo's copies are whatever an older check left there.
+    for src in "$DOTFILES/herdr-app/mods/$name"/*; do
+      file="$(basename "$src")"
+      case "$file" in *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
+      copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+    done
+    # tc-changes' own copy of the fade, before it moved to shared/.
+    if [ "$name" = tc-changes ] && [ -f "$HERDR_APP_DIR/mods/$name/fade.js" ]; then
+      rm -f "$HERDR_APP_DIR/mods/$name/fade.js"
+      printf "  PRUNE %s (moved to shared/)\n" "$HERDR_APP_DIR/mods/$name/fade.js"
+    fi
+    link_herdr_badge "$name"
+    check_herdr_mod "$name"
+  done
+  # Themes are copied like the mods; a linked theme reloading is untested.
+  mkdir -p "$HERDR_APP_DIR/themes"
+  for src in "$DOTFILES"/herdr-app/themes/*.json; do
+    name="$(basename "$src")"
+    target="$HERDR_APP_DIR/themes/$name"
+    if cmp -s "$src" "$target"; then
+      printf "  OK    %s\n" "$target"
+    else
+      cp "$src" "$target"
+      printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
+    fi
+  done
+  # Under set -e an unguarded node failure would end the whole install here.
+  if command -v node >/dev/null 2>&1 && ! node "$DOTFILES/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$DOTFILES"/herdr-app/themes/*.json; then
+    printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
+  fi
+  write_herdr_app_layout "$app_version" "$held"
+}
+# The tc layout is the app's own main layout with our mods in its places, built
+# fresh each run so Herdr's layout changes arrive with its updates. It names
+# every mod above, so it waits while one is held back. The mods it replaced go
+# only after the layout stops naming them, and only by name, since a mod
+# duplicated in Herdr, like tc-side-copy, is the person's own.
+write_herdr_app_layout() {
+  local app_version="$1" held="$2" dir name
+  local main="$HERDR_APP_DIR/layouts/main.json" target="$HERDR_APP_DIR/layouts/tc.json"
+  if [ -n "$held" ]; then
+    printf "  SKIP  herdr-app tc layout (waits for%s, see the WARN above)\n" "$held"
+    return
+  fi
+  if [ ! -f "$main" ]; then
+    printf "  WARN  herdr-app tc layout not written: %s is missing; open Herdr once and re-run\n" "$main"
+    return
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    printf "  WARN  herdr-app tc layout not written: node is not on PATH\n"
+    return
+  fi
+  if ! node "$DOTFILES/herdr-app/make-layout.mjs" "$main" "$app_version" > "$target.new"; then
+    rm -f "$target.new"
+    printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
+    return
+  fi
+  if cmp -s "$target.new" "$target"; then
+    rm -f "$target.new"
+    printf "  OK    %s\n" "$target"
+  else
+    mv "$target.new" "$target"
+    printf "  WRITE %s (from main.json, Herdr %s)\n" "$target" "$app_version"
+  fi
+  for name in tc-agents tc-spaces; do
+    dir="$HERDR_APP_DIR/mods/$name"
+    [ -d "$dir" ] || continue
+    rm -rf "$dir"
+    printf "  PRUNE %s (replaced by tc-side)\n" "$dir"
+  done
+}
