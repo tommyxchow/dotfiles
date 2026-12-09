@@ -245,3 +245,74 @@ test("a budget HQ sent later shows beside the first, with where it started", () 
   assert.match(alpha, /budget 10m\/1\.0M/);
   assert.doesNotMatch(alpha, /more sent/);
 });
+
+// Three workers' review rounds: one deep review fanned out to reviewers at
+// once, three rounds one after another, and a reviewer line written twice.
+function reviewFixture() {
+  const dir = mkdtempSync(join(tmpdir(), "retro-reviews-"));
+  const project = join(dir, "projects", "C--worktree");
+  mkdirSync(project, { recursive: true });
+  const write = (name, entries) => {
+    const file = join(project, `${name}.jsonl`);
+    writeFileSync(file, entries.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join("\n") + "\n");
+    utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
+  };
+  const tool = (id, name, input, hour, message = id) => ({
+    type: "assistant",
+    timestamp: at(hour),
+    cwd: TREE,
+    message: { id: `m-${message}`, model: "claude-opus-5-5", usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "tool_use", id, name, input }] },
+  });
+  const reviewer = (id, hour, extra = {}) => tool(id, "Agent", { subagent_type: "reviewer", description: "Final review", run_in_background: true, ...extra }, hour);
+  const launched = (id, agent, hour) => ok(id, `Async agent launched successfully.\nagentId: ${agent} (internal ID)`, hour);
+  const handBack = (agent, hour) => ({
+    type: "user",
+    timestamp: at(hour),
+    origin: { kind: "peer", from: agent, handback: true },
+    message: { content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>` },
+  });
+  const lenses = ["correctness", "security", "tests", "callers"];
+  write("deep", [
+    { type: "agent-name", agentName: "deep" },
+    prompt("Budget: 60 minutes and 60M tokens.", 1),
+    tool("k1", "Skill", { skill: "review", args: "deep all" }, 1.1),
+    ok("k1", "Launching skill: review", 1.1),
+    ...lenses.map((lens, i) => tool(`d${i}`, "Agent", { subagent_type: "general-purpose", description: `Review the diff for ${lens}` }, 1.2, "fan")),
+    ...lenses.map((_, i) => ok(`d${i}`, "No findings.", 1.4)),
+    turnEnd(1.5),
+  ]);
+  write("rounds", [
+    { type: "agent-name", agentName: "rounds" },
+    prompt("Budget: 60 minutes and 60M tokens.", 1),
+    reviewer("r1", 1.1),
+    launched("r1", "a1111111111111111", 1.1),
+    { ...turnEnd(1.2), pendingBackgroundAgentCount: 1 },
+    handBack("a1111111111111111", 1.3),
+    tool("r2", "SendMessage", { to: "a1111111111111111", message: "Please re-check the fixes." }, 1.4),
+    { ...turnEnd(1.5), pendingBackgroundAgentCount: 1 },
+    handBack("a1111111111111111", 1.6),
+    tool("r3", "SendMessage", { to: "a1111111111111111", message: "One more look." }, 1.7),
+    { ...turnEnd(1.8), pendingBackgroundAgentCount: 1 },
+    handBack("a1111111111111111", 1.9),
+    turnEnd(2),
+  ]);
+  const twice = reviewer("w1", 1.1);
+  write("twice", [
+    { type: "agent-name", agentName: "twice" },
+    prompt("Budget: 60 minutes and 60M tokens.", 1),
+    twice,
+    launched("w1", "a2222222222222222", 1.1),
+    twice,
+    { ...turnEnd(1.2), pendingBackgroundAgentCount: 1 },
+    handBack("a2222222222222222", 1.3),
+    turnEnd(1.4),
+  ]);
+  return collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+}
+
+test("one deep review's parallel reviewers are one round, rounds one after another each count, and a reviewer listed twice counts once", () => {
+  const reviews = Object.fromEntries(reviewFixture().sessions.map((s) => [s.label, s.reviews]));
+  assert.deepEqual(reviews, { deep: 1, rounds: 3, twice: 1 });
+  const deep = render(reviewFixture()).find((l) => l.trimStart().startsWith("deep"));
+  assert.doesNotMatch(deep, /PAST CAP/);
+});

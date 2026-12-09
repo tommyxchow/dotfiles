@@ -50,6 +50,28 @@ function transcript(name = "worker", start = START) {
       });
       return `toolu_${tools}`;
     },
+    // Several tool calls in one response, written one entry per block with the
+    // response's id on each, as Claude Code writes a parallel fan-out.
+    parallel: (minute, context, list) => {
+      calls += 1;
+      return list.map((tool) => {
+        add({
+          type: "assistant",
+          timestamp: at(minute),
+          cwd: "C:/work/repo",
+          message: { id: `msg_${calls}`, model: "claude-opus-5-5", content: [{ type: "tool_use", id: `toolu_${++tools}`, ...tool }], usage: { input_tokens: 2, cache_read_input_tokens: context, output_tokens: 300 } },
+        });
+        return `toolu_${tools}`;
+      });
+    },
+    // A background subagent's final report, as the message Claude Code delivers.
+    handBack: (minute, agent, name) =>
+      add({
+        type: "user",
+        timestamp: at(minute),
+        origin: { kind: "peer", from: agent, handback: true, ...(name ? { name } : {}) },
+        message: { role: "user", content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>` },
+      }),
     // Keys in the order Claude Code writes them, which watch.mjs's quick filter reads.
     result: (minute, toolId, text, isError = false) =>
       add({ type: "user", timestamp: at(minute), message: { role: "user", content: [{ tool_use_id: toolId, type: "tool_result", content: text, is_error: isError }] } }),
@@ -108,7 +130,7 @@ function longSession(t) {
       entries.push([minute, () => t.shell(minute, `git commit -q -m "wide column, part ${index}"`, `[main abc${index}] wide column, part ${index}`)]);
     } else {
       const description = kind === "critic" ? "Critic pass on the screenshots" : "Review the latest fix";
-      entries.push([minute, () => t.call(minute, context, { name: "Agent", input: { subagent_type: kind === "critic" ? "critic" : "reviewer", description } })]);
+      entries.push([minute, () => t.result(minute, t.call(minute, context, { name: "Agent", input: { subagent_type: kind === "critic" ? "critic" : "reviewer", description } }), "Findings listed.")]);
       entries.push([minute, () => t.subagent(minute, `a${index}`, 10, 200_000, { description, model: "opus" })]);
     }
   }
@@ -295,7 +317,7 @@ test("a worker's fourth review round is flagged even with commits between, and m
   session.prompt(0, "Budget: 600 minutes and 900M tokens.");
   // Healthy workers often commit once, at the end, after a few hundred calls.
   for (let i = 0; i < 300; i++) session.call(1, 50_000);
-  const review = (minute) => session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } });
+  const review = (minute) => session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }), "No findings.");
   for (const minute of [2, 4, 6]) {
     review(minute);
     session.shell(minute + 1, `git commit -m "fix round ${minute}"`, `[main 1a2b3c${minute}] fix round ${minute}`);
@@ -322,8 +344,11 @@ test("a reviewer resumed with SendMessage counts a round each time, and a messag
   const resume = (minute, to) => session.call(minute, 50_000, { name: "SendMessage", input: { to, summary: "Re-review the fixes", message: "Please re-review." } });
   for (const minute of [3, 4]) resume(minute, "b2222222222222222");
   resume(5, "hq");
+  session.handBack(5.5, "a1861ac84ee537ec5");
   resume(6, "a1861ac84ee537ec5");
+  session.handBack(6.5, "a1861ac84ee537ec5");
   resume(7, "a1861ac84ee537ec5");
+  session.handBack(7.5, "a1861ac84ee537ec5");
   const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
   assert.deepEqual(run({ ...options, now: START + 8 * 60000 }), [], "a review and two resumes are three rounds; messages to a lookup or HQ are none");
   resume(9, "a1861ac84ee537ec5");
@@ -348,17 +373,121 @@ test("a session saved before reviewers were tracked still counts a reviewer's re
   session.call(1.7, 50_000, { name: "SendMessage", input: { to: "hq", message: "Tests pass; reviewing next." } });
   const started = session.call(2, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } });
   session.result(2, started, "Review done.\nagentId: a1861ac84ee537ec5");
-  for (const minute of [3, 4, 5]) session.call(minute, 50_000, { name: "SendMessage", input: { to: "a1861ac84ee537ec5", message: "Again, please." } });
+  for (const minute of [3, 4, 5]) {
+    session.call(minute, 50_000, { name: "SendMessage", input: { to: "a1861ac84ee537ec5", message: "Again, please." } });
+    session.handBack(minute + 0.5, "a1861ac84ee537ec5");
+  }
   assert.match(run({ ...options, now: START + 6 * 60000 }).join("\n"), /4 review rounds on this budget/);
 });
 
 test("a reviewer named at its start is resumed by that name", () => {
   const session = transcript();
   session.prompt(0, "Budget: 600 minutes and 900M tokens.");
-  session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", name: "final-review", description: "Final review" } });
-  for (const minute of [2, 3, 4]) session.call(minute, 50_000, { name: "SendMessage", input: { to: "final-review", message: "Again, please." } });
+  session.result(1, session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", name: "final-review", description: "Final review" } }), "No findings.\nagentId: a3333333333333333");
+  for (const minute of [2, 3, 4]) {
+    session.call(minute, 50_000, { name: "SendMessage", input: { to: "final-review", message: "Again, please." } });
+    session.handBack(minute + 0.5, "a3333333333333333", "reviewer");
+  }
   const lines = run({ projectsDir: session.projectsDir, statePath: session.statePath, now: START + 5 * 60000, askGuard: never });
   assert.match(lines.join("\n"), /4 review rounds on this budget/);
+});
+
+test("one deep review's parallel reviewers are one round, and the rounds after it still count", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  // A deep review loads the review skill, then fans out to reviewers at once.
+  session.call(1, 50_000, { name: "Skill", input: { skill: "review", args: "deep all" } });
+  const lenses = ["correctness", "security", "tests", "callers", "docs"];
+  const fanned = session.parallel(2, 50_000, lenses.map((lens) => ({ name: "Agent", input: { subagent_type: "general-purpose", description: `Review the diff for ${lens}` } })));
+  for (const id of fanned) session.result(5, id, "No findings.");
+  session.turnEnd(6);
+  const started = session.call(7, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
+  session.result(7, started, "Async agent launched successfully.\nagentId: a4444444444444444 (internal ID)");
+  session.handBack(9, "a4444444444444444");
+  session.call(10, 50_000, { name: "SendMessage", input: { to: "a4444444444444444", message: "Please re-check." } });
+  session.handBack(12, "a4444444444444444");
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
+  assert.deepEqual(run({ ...options, now: START + 13 * 60000 }), [], "a deep review, a final review, and one resume are three rounds");
+  session.call(14, 50_000, { name: "SendMessage", input: { to: "a4444444444444444", message: "Once more." } });
+  assert.match(run({ ...options, now: START + 15 * 60000 }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a review started while the last reviewer still runs joins its round", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  const review = (minute) => session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
+  session.result(1, review(1), "Async agent launched successfully.\nagentId: a5555555555555555");
+  session.result(2, review(2), "Async agent launched successfully.\nagentId: a6666666666666666");
+  session.handBack(4, "a5555555555555555");
+  session.result(5, review(5), "Async agent launched successfully.\nagentId: a7777777777777777");
+  session.handBack(6, "a6666666666666666");
+  session.handBack(6, "a7777777777777777");
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
+  for (const minute of [7, 8]) {
+    session.result(minute, review(minute), `Async agent launched successfully.\nagentId: a88888888888888${minute}`);
+    session.handBack(minute + 0.5, `a88888888888888${minute}`);
+  }
+  assert.deepEqual(run({ ...options, now: START + 9 * 60000 }), [], "the first three reviewers overlap, so with two more after them that's three rounds");
+  review(10);
+  assert.match(run({ ...options, now: START + 11 * 60000 }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a turn that ends with no background agent left closes any review still open", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  // Reviewers whose finish the transcript never shows, like one stopped by hand.
+  for (const minute of [1, 3, 5, 7]) {
+    session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } }), "Async agent launched successfully.\nagentId: a999999999999999" + minute);
+    session.turnEnd(minute + 1);
+  }
+  assert.match(run({ projectsDir: session.projectsDir, statePath: session.statePath, now: START + 9 * 60000, askGuard: never }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a reviewer's report that arrives mid-turn, as a queued attachment, ends its round", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  const agent = "a7a7369063d00830f";
+  const started = session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
+  session.result(1, started, `Async agent launched successfully.\nagentId: ${agent} (internal ID)`);
+  // Keys in the order Claude Code writes them; the whole round runs in one turn.
+  const queued = (minute, prompt) =>
+    session.raw(`${JSON.stringify({ parentUuid: "p", isSidechain: false, attachment: { type: "queued_command", prompt, commandMode: "task-notification" }, timestamp: session.at(minute) })}\n`, minute);
+  for (const minute of [2, 4, 6]) {
+    queued(minute, `<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>`);
+    session.call(minute + 1, 50_000, { name: "SendMessage", input: { to: agent, message: "Please re-check." } });
+  }
+  assert.match(run({ projectsDir: session.projectsDir, statePath: session.statePath, now: START + 8 * 60000, askGuard: never }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a reviewer started through the review skill doesn't hold the round open for the rest of the turn", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  const agent = "a1212121212121212";
+  session.call(1, 50_000, { name: "Skill", input: { skill: "review" } });
+  session.result(1, session.call(1.5, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }), `No findings.\nagentId: ${agent}`);
+  // The rest of the turn: three resumes, each report arriving mid-turn.
+  for (const minute of [2, 4, 6]) {
+    session.call(minute, 50_000, { name: "SendMessage", input: { to: agent, message: "Please re-check." } });
+    session.raw(`${JSON.stringify({ parentUuid: "p", isSidechain: false, attachment: { type: "queued_command", prompt: `<agent-message from="${agent}">\n[Subagent hand-back] No findings.`, commandMode: "task-notification" }, timestamp: session.at(minute + 1) })}\n`, minute + 1);
+  }
+  assert.match(run({ projectsDir: session.projectsDir, statePath: session.statePath, now: START + 8 * 60000, askGuard: never }).join("\n"), /4 review rounds on this budget/);
+});
+
+test("a reviewer line written twice counts once", () => {
+  const session = transcript();
+  session.prompt(0, "Budget: 600 minutes and 900M tokens.");
+  const review = (minute) => session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }), "No findings.");
+  review(1);
+  const file = join(session.project, `${session.id}.jsonl`);
+  const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+  // The reviewer's call, copied again below its result.
+  session.raw(`${lines.at(-2)}\n`, 1.5);
+  review(2);
+  review(3);
+  const options = { projectsDir: session.projectsDir, statePath: session.statePath, askGuard: never };
+  assert.deepEqual(run({ ...options, now: START + 4 * 60000 }), [], "three reviews, one of them listed twice, are three rounds");
+  review(5);
+  assert.match(run({ ...options, now: START + 6 * 60000 }).join("\n"), /4 review rounds on this budget/);
 });
 
 test("a new task's budget line starts its review rounds over", () => {

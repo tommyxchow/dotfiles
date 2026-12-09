@@ -67,6 +67,16 @@ export function newSession() {
     // yet, since the global rules resume the same reviewer for each round.
     reviewers: [],
     reviewCalls: [],
+    // What a round is still waiting on: a review call's id until it returns, a
+    // background reviewer's id or name until it hands back, or "skill" for a
+    // review run through the skill, which lasts the turn. A review started
+    // while any of these is open, like a deep review's fan-out, joins that round.
+    openReviews: [],
+    // Review calls already counted, so a line written twice counts once.
+    reviewIds: [],
+    // A reviewer's given name, by its call id until the call returns, then by
+    // name to its agent id, since a hand-back names only the agent id.
+    reviewNames: {},
     lastMessageId: "",
     context: 0,
     pending: {},
@@ -250,17 +260,29 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
       // Tommy drives himself have no budget.
       const started = isReview(block);
       if (main && started && (block.name === "Agent" || block.name === "Task")) {
-        session.reviewCalls = [...(session.reviewCalls ?? []).slice(-9), block.id];
-        if (input.name) session.reviewers = [...(session.reviewers ?? []).slice(-19), input.name];
-      }
-      const resumed = block.name === "SendMessage" && (session.reviewers ?? []).includes(String(input.to ?? "").replace(/\s*\[.*\]$/, ""));
-      if (main && (started || resumed)) {
-        session.reviews += 1;
-        const level = Math.floor(session.reviews / LIMITS.reviews);
-        if (session.budget && level > session.flagged.reviews) {
-          session.flagged.reviews = level;
-          emit("stuck", ts, `${session.reviews} review rounds on this budget`);
+        session.reviewCalls = [...(session.reviewCalls ?? []).slice(-19), block.id];
+        if (input.name) {
+          session.reviewers = [...(session.reviewers ?? []).slice(-19), input.name];
+          session.reviewNames = { ...session.reviewNames, [block.id]: input.name };
         }
+      }
+      const target = String(input.to ?? "").replace(/\s*\[.*\]$/, "");
+      const resumed = block.name === "SendMessage" && (session.reviewers ?? []).includes(target);
+      if (main && (started || resumed) && !(session.reviewIds ?? []).includes(block.id)) {
+        session.reviewIds = [...(session.reviewIds ?? []).slice(-19), block.id];
+        const open = session.openReviews ?? [];
+        if (open.length === 0) {
+          session.reviews += 1;
+          const level = Math.floor(session.reviews / LIMITS.reviews);
+          if (session.budget && level > session.flagged.reviews) {
+            session.flagged.reviews = level;
+            emit("stuck", ts, `${session.reviews} review rounds on this budget`);
+          }
+        }
+        const key = block.name === "Skill" ? "skill" : resumed ? (session.reviewNames?.[target] ?? target) : block.id;
+        // A reviewer the skill starts stands for the round from here, so the
+        // skill no longer holds it open until the turn ends.
+        session.openReviews = [...open.filter((entry) => entry !== "skill" || key === "skill").slice(-19), key];
       }
     }
     return;
@@ -273,12 +295,20 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
       // count, nor does a tool's output that quotes one, and HQ never takes
       // one from a brief pasted or quoted to it.
       const text = resultText(entry.message.content);
+      // A reviewer's hand-back, or a background task's notice, ends its part of a round.
+      const origin = entry.origin ?? {};
+      const finished = origin.handback
+        ? [origin.from, origin.name, origin.handbackToolUseId]
+        : [/<agent-message from="([^"]+)">\s*\[Subagent hand-back\]/.exec(text)?.[1], /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1], /<tool-use-id>([^<]+)<\/tool-use-id>/.exec(text)?.[1]];
+      const ended = finished.filter(Boolean);
+      if (ended.length) session.openReviews = (session.openReviews ?? []).filter((key) => !ended.includes(key));
       const sent = isSentPrompt(entry, text) && !text.includes("[Subagent hand-back]");
       const budget = session.name === "hq" || !sent ? null : readBudget(text);
       if (budget) {
         // A budget line means this much from here, for a new task or more
         // time on the same one, so everything it limits counts afresh.
         session.reviews = 0;
+        session.openReviews = [];
         session.flagged.reviews = 0;
         session.flagged.budget = 0;
         // The count and the first budget let the digest say a later, smaller
@@ -292,8 +322,15 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
     for (const block of entry.message?.content ?? []) {
       if (block.type === "tool_result" && (session.reviewCalls ?? []).includes(block.tool_use_id)) {
         session.reviewCalls = session.reviewCalls.filter((id) => id !== block.tool_use_id);
-        const agent = /\bagentId: ?([\w-]+)/.exec(resultText(block.content))?.[1];
+        const text = resultText(block.content);
+        const agent = /\bagentId: ?([\w-]+)/.exec(text)?.[1];
         if (agent) session.reviewers = [...(session.reviewers ?? []).slice(-19), agent];
+        const { [block.tool_use_id]: name, ...names } = session.reviewNames ?? {};
+        if (name) session.reviewNames = agent ? { ...names, [name]: agent } : names;
+        // A foreground reviewer is done when its call returns; a background one
+        // stays open under its agent id until it hands back.
+        const open = (session.openReviews ?? []).filter((key) => key !== block.tool_use_id);
+        session.openReviews = agent && /^Async agent launched/.test(text) ? [...open, agent] : open;
       }
       if (block.type !== "tool_result" || !(block.tool_use_id in session.pending)) continue;
       const command = session.pending[block.tool_use_id];
@@ -320,6 +357,12 @@ export function readEntry(session, entry, { main, emit, askGuard = askPnpmGuard 
   // A turn's own durationMs runs from the last prompt typed into the session,
   // so a turn a message started would count the idle time before it; the
   // entries' timestamps time it instead.
+  if (entry.type === "system" && main && entry.subtype === "turn_duration") {
+    // A turn that ends with no background agent left has no reviewer still
+    // running, even one whose finish the transcript never showed.
+    const running = entry.pendingBackgroundAgentCount > 0;
+    session.openReviews = running ? (session.openReviews ?? []).filter((key) => key !== "skill") : [];
+  }
   if (entry.type === "system" && main && entry.subtype === "turn_duration" && session.turnStart !== null) {
     session.activeMs += Math.max(0, ts - session.turnStart);
     session.turnStart = null;
@@ -352,7 +395,12 @@ function readLine(line, session, main, emit, askGuard) {
     return;
   }
   const head = line.slice(0, 400);
-  if (head.includes('"attachment":{')) return;
+  if (head.includes('"attachment":{')) {
+    // A reviewer that finishes mid-turn hands back as a queued attachment.
+    const finished = /"queued_command","prompt":"<agent-message from=\\"([\w-]+)\\">\\n\[Subagent hand-back\]/.exec(head)?.[1] ?? /"queued_command","prompt":"<task-notification>\\n<task-id>([\w-]+)</.exec(head)?.[1];
+    if (main && finished) session.openReviews = (session.openReviews ?? []).filter((key) => key !== finished);
+    return;
+  }
   const result = /"content":\[\{"tool_use_id":"([^"]+)","type":"tool_result"/.exec(head);
   // A review agent's result carries the agent id its later resumes go to.
   const awaited = main && result && (result[1] in session.pending || (session.reviewCalls ?? []).includes(result[1]));
