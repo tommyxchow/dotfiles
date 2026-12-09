@@ -24,15 +24,22 @@ const TOP_MODEL = /fable/i;
 // A description that opens with one of these is a gathering job.
 const GATHERING = /^\s*(find|survey|count|read|summari[sz]e|list|look ?up|lookup|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
 // A push of one commit, like `git push origin 3da4a4f:main`, carries only
-// that commit even from a shared checkout.
-const BY_SHA = /\spush\b[^;&|\n]*\s[0-9a-f]{7,40}:/;
+// that commit even from a shared checkout. So does one whose source is read
+// from `git rev-parse`, directly or through a variable; `--abbrev-ref` and
+// `--symbolic` print a name instead, so those don't count.
+const SHA = /^[0-9a-f]{7,40}$/;
+const REV_PARSE = /\$\(\s*git(?:\s+-C\s+\S+)?\s+rev-parse\s+(?![^)]*--(?:abbrev-ref|symbolic))[^)]*\)/g;
+// A shell assignment, like `H="$(mktemp -d)"` or `export SHA=3da4a4f`.
+const ASSIGNS = /(?:^|[\s;&|(])(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|)]+)/g;
 // Deleting a remote branch, like `git push origin --delete old-branch`,
 // publishes nothing.
 const DELETES = /^git(?:\s+-[Cc]\s+\S+)*\s+push\b[^;&|\n]*\s(?:--delete|-d)\b/;
 // A command run in a fake home or with a made-up PATH, as a test of the
 // installer's own warnings does, warns about that fake machine, not this one.
 const SETS_MACHINE = /(?:^|[\s;&|(])(?:HOME|PATH|USERPROFILE|APPDATA)=("[^"]*"|'[^']*'|[^\s;&|)]+)/g;
-const FAKE_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]|fake|nonexistent/i;
+// PowerShell sets one as `$env:HOME = "..."`, reading the name in any case.
+const SETS_MACHINE_PS = /\$env:(?:HOME|PATH|USERPROFILE|APPDATA)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|)]+)/gi;
+const FAKE_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]|fake|nonexistent|mktemp/i;
 // HQ's one-command probes, like push-probe or bgprobe, owe no Checks: line.
 const PROBE = /probe$/;
 const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
@@ -108,6 +115,50 @@ function deletesBranch(command) {
   return DELETES.test(push);
 }
 
+const unquote = (value) => value.replace(/^(["'])([\s\S]*)\1$/, "$2");
+
+// Each variable's value as last assigned before `at`, so `HOME="$H"` reads
+// the folder `H` held when the command reached it.
+function valuesBefore(command, at) {
+  const values = new Map();
+  for (const set of command.matchAll(ASSIGNS)) if (set.index < at) values.set(set[1], unquote(set[2]));
+  return values;
+}
+
+const expand = (text, values) => text.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (whole, name) => values.get(name) ?? whole);
+
+// True when every push in the command that publishes something sends a sha
+// rather than a branch by name.
+export function pushesBySha(command) {
+  // A quoted $(git rev-parse HEAD) holds a space that stripMessages would
+  // blank, so stand a sha in for it first.
+  const read = command.replace(REV_PARSE, "0000000");
+  const bare = stripMessages(read);
+  let bySha = false;
+  for (const push of bare.matchAll(/(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b([^;&|\n]*)/g)) {
+    if (/\s(?:--delete|-d)\b/.test(push[1])) continue;
+    const values = valuesBefore(bare, push.index);
+    // Every word after the remote, past flags and redirections, is a refspec,
+    // and a bare name like \`feat\` pushes that branch by name. One with an
+    // empty source, like \`:old\`, deletes and publishes nothing.
+    const refspecs = push[1].trim().split(/\s+/)
+      .map((arg) => arg.replace(/["']/g, ""))
+      .filter((arg) => arg && !arg.startsWith("-") && !/^\d*[<>]/.test(arg))
+      .slice(1);
+    const sources = refspecs.filter((refspec) => !refspec.startsWith(":")).map((refspec) => expand(refspec.split(":")[0], values));
+    if (refspecs.length && !sources.length) continue;
+    if (!sources.length || !sources.every((source) => SHA.test(source))) return false;
+    bySha = true;
+  }
+  return bySha;
+}
+
+// True when the command runs in a made-up home or PATH, even one set through
+// a variable, like `H="<scratchpad>/home"; HOME="$H"`.
+export function setsFakeMachine(command) {
+  return [...command.matchAll(SETS_MACHINE), ...command.matchAll(SETS_MACHINE_PS)].some((set) => FAKE_FOLDER.test(expand(set[1], valuesBefore(command, set.index))));
+}
+
 // Where a push runs: its own -C folder, else the last cd before it, else the
 // session's folder. A worker in a worktree that cds into the main checkout to
 // push is pushing from the shared checkout.
@@ -172,7 +223,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
         const cwd = entry.cwd ?? "";
         if (runsPush(command)) {
           const target = pushTarget(command, cwd);
-          const bySha = BY_SHA.test(stripMessages(command));
+          const bySha = pushesBySha(command);
           if (!deletesBranch(command)) out.pushes.push({ where, target, shared: !isWorktree(target), bySha, command: short(command, 90) });
         }
         if (POST.test(stripMessages(command))) out.posts.push({ where, command: short(command, 90) });
@@ -198,7 +249,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const result = textOf(block.content);
       const full = commands[block.tool_use_id] ?? "";
       const command = full ? short(full, 70) : "";
-      const fakeMachine = [...full.matchAll(SETS_MACHINE)].some((set) => FAKE_FOLDER.test(set[1]));
+      const fakeMachine = setsFakeMachine(full);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
       // The dotfiles installer's own format, so log lines and this digest's
       // heading read back from an earlier run don't count.

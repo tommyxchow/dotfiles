@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collect, errorKey, localDay, pushTarget, render } from "./day.mjs";
+import { collect, errorKey, localDay, pushesBySha, pushTarget, render, setsFakeMachine } from "./day.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
 const at = (hour) => new Date(DAY.since + hour * 3600e3).toISOString();
@@ -315,4 +315,60 @@ test("one deep review's parallel reviewers are one round, rounds one after anoth
   assert.deepEqual(reviews, { deep: 1, rounds: 3, twice: 1 });
   const deep = render(reviewFixture()).find((l) => l.trimStart().startsWith("deep"));
   assert.doesNotMatch(deep, /PAST CAP/);
+});
+
+// The 12/8 retro's two false flags, with the commands as dotfiles-edits:442
+// and :459 and typings-copy:183 ran them.
+const EDITS_442 = "f=plugins/tc/skills/grill-me/SKILL.md\nsed -i '43s/planning does not decide that\\./& Save the settled plan and its checklist as a plan file, as the global rule on plan files says, and name its path in the close so a later session can build from it./' $f\nsed -i \"3s/or when a described idea is too thin to build from\\. Ends with the plan restated as settled plus a numbered acceptance checklist, never with code\\./or when a rough idea and a goal have no plan yet. Ends with the plan restated as settled plus a numbered acceptance checklist, saved as a plan file, never with code./\" $f\ngit diff --stat\ngit add $f && git commit -qm \"docs(grill-me): save the settled plan as a plan file\n\nTommy uses grill-me to turn a rough idea and a goal into a plan file, but the skill's close never said to save one, so it depended on the session remembering the global rule.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr\" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E \"WARN|1024\" ; git push origin $sha:main 2>&1|tail -1";
+const EDITS_459 = "f=plugins/tc/skills/grill-me/SKILL.md\nsed -i \"3s/or when a rough idea and a goal have no plan yet\\./when a described idea is too thin to build from, or when a rough idea and a goal have no plan yet./\" $f\ngit add $f && git commit -qm \"docs(grill-me): keep the thin-idea trigger in the description\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr\" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E \"WARN|1024\"; git push origin $sha:main 2>&1|tail -1\nfor s in edc11810f59fc1e0722a5eb5425a5c06c07d48c3 $sha; do :; done; echo $sha > \"C:/Users/Tommy/AppData/Local/Temp/claude/s/731439707916/scratchpad/sha\"";
+const TYPINGS_183 = "H=\"C:/Users/Tommy/AppData/Local/Temp/claude/s/027386808780/scratchpad/home\"; rm -rf \"$H\"; mkdir -p \"$H/AppData/Roaming\" \"$H/.config/herdr-app/layouts\"; cp ~/.config/herdr-app/layouts/main.json \"$H/.config/herdr-app/layouts/\" 2>/dev/null\nfor i in 1 2; do HOME=\"$H\" APPDATA=\"$H/AppData/Roaming\" HERDR_APP_HOME=\"$H/.config/herdr-app\" ./install.sh > \"$H/../run$i.txt\" 2>&1; echo \"run $i exit $?\"; done\ncd \"$H/..\"; grep -c \"COPY.*mods/\" run1.txt; echo \"--- run 2 mod/herdr lines:\"; grep -E \"herdr-app|mods/\" run2.txt | grep -v \"  OK  \" ; echo \"COPY in run2: $(grep -c 'COPY' run2.txt)\"; grep -E \"WARN\" run2.txt | head";
+
+test("counts a push whose source resolves to a sha as by sha", () => {
+  assert.equal(pushesBySha(EDITS_442), true);
+  assert.equal(pushesBySha(EDITS_459), true);
+  assert.equal(pushesBySha("git push origin 3da4a4f:main"), true);
+  assert.equal(pushesBySha("git push origin 3da4a4f0e1b2c3d4e5f60718293a4b5c6d7e8f90:main"), true);
+  assert.equal(pushesBySha('sha="$(git rev-parse HEAD)" && git push origin "$sha":main'), true);
+  assert.equal(pushesBySha("sha=$(git rev-parse --short HEAD); git push origin ${sha}:main"), true);
+  assert.equal(pushesBySha("export SHA=3da4a4f; git push origin $SHA:refs/heads/main"), true);
+  assert.equal(pushesBySha("git push origin $(git rev-parse HEAD):main"), true);
+  assert.equal(pushesBySha("git -C ../dotfiles push origin $(git -C . rev-parse HEAD):main"), true);
+  // A branch deletion or a stash push beside it publishes nothing.
+  assert.equal(pushesBySha("git push origin 3da4a4f:main && git push origin --delete tommyxchow/old"), true);
+  assert.equal(pushesBySha("git stash push -m wip; git push origin 3da4a4f:main"), true);
+  assert.equal(pushesBySha("git push --dry-run origin 3da4a4f:main 2>/dev/null"), true);
+  assert.equal(pushesBySha("git push origin 3da4a4f:main :tommyxchow/old"), true);
+});
+
+test("still flags a push by branch name, however it is spelled", () => {
+  assert.equal(pushesBySha("git push origin main"), false);
+  assert.equal(pushesBySha("git push origin HEAD:main"), false);
+  assert.equal(pushesBySha("git push -u origin tommyxchow/feat"), false);
+  assert.equal(pushesBySha("b=$(git rev-parse --abbrev-ref HEAD); git push origin $b:main"), false);
+  assert.equal(pushesBySha("b=$(git branch --show-current); git push origin $b:main"), false);
+  // A variable never assigned in the command could hold anything.
+  assert.equal(pushesBySha("git push origin $sha:main"), false);
+  // A sha read for something else doesn't make a later branch push one.
+  assert.equal(pushesBySha("sha=$(git rev-parse HEAD); echo $sha; git push origin main"), false);
+  // One push by sha doesn't excuse a branch push beside it.
+  assert.equal(pushesBySha("git push origin $(git rev-parse HEAD):main; git push origin main"), false);
+  assert.equal(pushesBySha("git push origin 3da4a4f:main; git push origin main"), false);
+  assert.equal(pushesBySha("git push origin 3da4a4f:main feat"), false);
+  assert.equal(pushesBySha("git push origin $(git rev-parse HEAD):main main"), false);
+});
+
+test("skips a fake home set through a variable, but not a real home", () => {
+  assert.equal(setsFakeMachine(TYPINGS_183), true);
+  assert.equal(setsFakeMachine("S=C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad; HOME=$S/fakehome bash ./install.sh"), true);
+  assert.equal(setsFakeMachine("H=/tmp/x/home; HOME=${H} ./install.sh"), true);
+  assert.equal(setsFakeMachine('H="$(mktemp -d)"; HOME="$H" ./install.sh'), true);
+  assert.equal(setsFakeMachine('$env:HOME = "C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/home"; bash ./install.sh'), true);
+  // PowerShell reads env names in any case, and spells PATH as Path.
+  assert.equal(setsFakeMachine('$Env:Path = "C:/tmp/fake/bin"; bash ./install.sh'), true);
+  assert.equal(setsFakeMachine('$env:home = "C:/tmp/fake"; bash ./install.sh'), true);
+  assert.equal(setsFakeMachine("./install.sh"), false);
+  assert.equal(setsFakeMachine('H=C:/Users/Tommy; HOME="$H" ./install.sh'), false);
+  assert.equal(setsFakeMachine('PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"'), false);
+  // A fake folder assigned after the run doesn't change the home it ran in.
+  assert.equal(setsFakeMachine('HOME="$H" ./install.sh; H=/tmp/fake'), false);
 });
