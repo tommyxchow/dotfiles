@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: 'A relentless interview that stress-tests a plan, design, or decision before any code gets written. Maps the open decisions as a tree, asks one round of them at a time through the harness''s question tool with a recommended answer on each, and looks up its own facts rather than asking. Run it when a plan leaves a real choice open, when the user says grill me, or when a described idea is too thin to build from. Ends with the plan restated as settled plus a numbered acceptance checklist, never with code.'
+description: 'A relentless interview that stress-tests a plan, design, or decision before any code gets written. Maps the open decisions as a tree, asks one round of them at a time through the harness''s question tool with a recommended answer on each, and looks up its own facts rather than asking. Run it when a plan leaves a real choice open, when the user says grill me, or when a rough idea and a goal have no plan yet. Ends with the plan restated as settled plus a numbered acceptance checklist, saved as a plan file, never with code.'
 argument-hint: "[<plan, design, or decision to stress-test>]"
 ---
 
@@ -40,4 +40,4 @@ Size the interview to the plan. Two or three real decisions make one round, and 
 
 ## Done
 
-The interview is done when the frontier is empty, meaning every branch has been visited and nothing is left silently assumed. Close by restating the plan as settled, in terms of the user's own decisions, and end it with a numbered acceptance checklist. The checklist holds the ticket's criteria plus the edges the interview surfaced, the test or check each one maps to, and what is explicitly out of scope. That checklist guides implementation and verification, and it supplies the evidence if the work goes to a PR; planning does not decide that. Stop there, and don't write any code until the user confirms the plan reads right.
+The interview is done when the frontier is empty, meaning every branch has been visited and nothing is left silently assumed. Close by restating the plan as settled, in terms of the user's own decisions, and end it with a numbered acceptance checklist. The checklist holds the ticket's criteria plus the edges the interview surfaced, the test or check each one maps to, and what is explicitly out of scope. That checklist guides implementation and verification, and it supplies the evidence if the work goes to a PR; planning does not decide that. Save the settled plan and its checklist as a plan file, as the global rule on plan files says, and name its path in the close so a later session can build from it. Stop there, and don't write any code until the user confirms the plan reads right.
