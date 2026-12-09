@@ -16,6 +16,8 @@ Each decision leads to the further decisions that depend on it. The **frontier**
 
 Ask the whole frontier in one round. A question whose answer depends on another question still open in this round belongs to the next round. Each round the user answers moves the frontier forward and makes askable the decisions that were waiting on those answers.
 
+A goal with no plan yet has no tree until its root is settled. Read the code the idea touches first, then make the first round the root: what done looks like, what is out, what would make it a failure even if it works, and the approach, as two or three real alternatives with your pick. Every later round hangs off those answers.
+
 ## What earns a question
 
 A question is worth asking when its answer changes what gets built. Drop everything else: anything the plan already settles, anything with one sensible answer that you can take yourself and mention as you go, and anything you could look up. Three questions that uncover a branch nobody had thought about are better than eight that repeat the plan back to the user. More questions are fine when every one of them is real, but don't pad the round.
@@ -30,6 +32,8 @@ Follow the global Session flow rules for question tools and the text fallback. G
 
 Either way, the message that carries the round also names the decisions you took yourself and why, in a short paragraph. That lets the user veto any of them in the same reply as their answers.
 
+When the interview runs past one round, start the plan file after the first, as the global rule on plan files says, and update it after each with the decisions so far and the branches still open, so a compaction or a closed session loses nothing.
+
 ## Find your own facts
 
 When a file, a command, or the docs can answer a question, it is not a question for the user, so look it up. For version, API, and "latest" facts, follow `vet`. Don't hold up the round while you look. Only the questions that depend on that fact wait, so ask the rest now.
@@ -40,4 +44,4 @@ Size the interview to the plan. Two or three real decisions make one round, and 
 
 ## Done
 
-The interview is done when the frontier is empty, meaning every branch has been visited and nothing is left silently assumed. Close by restating the plan as settled, in terms of the user's own decisions, and end it with a numbered acceptance checklist. The checklist holds the ticket's criteria plus the edges the interview surfaced, the test or check each one maps to, and what is explicitly out of scope. That checklist guides implementation and verification, and it supplies the evidence if the work goes to a PR; planning does not decide that. Save the settled plan and its checklist as a plan file, as the global rule on plan files says, and name its path in the close so a later session can build from it. Stop there, and don't write any code until the user confirms the plan reads right.
+The interview is done when the frontier is empty, meaning every branch has been visited and nothing is left silently assumed. Close by restating the plan as settled, in terms of the user's own decisions, and end it with a numbered acceptance checklist. The checklist holds the ticket's criteria plus the edges the interview surfaced, the test or check each one maps to, and what is explicitly out of scope. That checklist guides implementation and verification, and it supplies the evidence if the work goes to a PR; planning does not decide that. Save the settled plan and its checklist to that plan file, or start one now if the interview took a single round, and record in it the commit it was written at, so a builder can diff the files it names against that commit before starting and stop if they have moved. When another session will build from the plan, hand the saved file, and nothing from the conversation, to a fresh subagent on the session's model before you close, and ask only for the questions it would still have to guess at to build it, ranked, skipping what it could decide itself. A question the file already answers means the file is unclear there, so fix the wording; take the ones with one sensible answer yourself; the rest are one more round. Name the plan file's path in the close so a later session can build from it. Stop there, and don't write any code until the user confirms the plan reads right.
