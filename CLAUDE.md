@@ -137,11 +137,25 @@ never patches, and nothing that names work gets committed here.
   and decide whether that default belongs in the repo. Discarding it with
   `git checkout` also undoes the live setting, since the two are one file.
 
-- **Show global-file wording first; commit the rest.** An edit here goes live
-  when it is saved, and that is still no reason for a branch, worktree, or PR.
-  Wording for `.claude/CLAUDE.md` is pasted in the reply and waits for my
-  pick. An edit to a reference file or a skill is committed on `main` and
-  quoted in the close.
+- **Build first and I veto after, on trial from 2026-12-09 through
+  2026-12-16.** An edit here goes live when it is saved, and that is still no
+  reason for a branch, worktree, or PR. During the trial, a change here that
+  is easy to undo, like new wording for an existing rule in
+  `.claude/CLAUDE.md`, an installer check that only warns, or how HQ
+  reports, doesn't wait on a question: it is built, pushed to `main`, and
+  quoted word for word in the close under "Built this way, say if not", and
+  I veto after reading it.
+  Still asked first: anything hard to undo or outside the repo, money,
+  deletions, posts, reversing something I chose, a change to how I use
+  something daily, a new dependency, and a new hook, script, or
+  always-loaded rule, which waits until its problem has shown up twice. My
+  second veto ends the trial early; otherwise the 12/16 retro reports the
+  count and I decide whether to keep it. Once it ends without my keeping it,
+  wording for `.claude/CLAUDE.md` goes back to being pasted in the reply to
+  wait for my pick, and this line goes back to its old title, "Show
+  global-file wording first; commit the rest".
+  Either way, an edit to a reference file or a skill is committed on `main`
+  and quoted in the close.
 
 - **Keep the Herdr desktop app near its defaults.** Don't add config or a mod
   for something I can toggle in the UI. Propose one only when it shows

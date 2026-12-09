@@ -137,10 +137,13 @@ the global file's "Ask only about what should pass by me" rule says:
   recommended pick without asking, the normal way, and listed in the close
   under "Built this way, say if not", each with what I'd get instead. A skip
   or a hold is easy to undo too, so it's listed there with its reason.
-- Wording for `.claude/CLAUDE.md` is shown to me first and waits for my pick,
-  as this repo's `CLAUDE.md` says, while the rest of the import goes on.
-- An item on the global ask list, like a new dependency, an installer or hook
-  that changes what runs on every machine, a change to how I use something
+- Wording for `.claude/CLAUDE.md` follows this repo's `CLAUDE.md`: built and
+  quoted under "Built this way, say if not" during its build-first trial
+  through 2026-12-16, and otherwise shown to me first to wait for my pick,
+  while the rest of the import goes on.
+- An item on the global ask list, like a new dependency, an installer step or
+  hook that changes what runs on every machine (an installer check that only
+  warns is built first during that trial), a change to how I use something
   every day, or reversing a choice the repo's `CLAUDE.md` records, waits for
   me. Ask about all of them together in one round, each with its pick.
 
