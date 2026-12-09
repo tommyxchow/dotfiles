@@ -1,10 +1,11 @@
 // Tests for day.mjs. Run: node --test plugins/tc/skills/retro/day.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { collect, errorKey, localDay, pushesBySha, pushTarget, render, setsFakeMachine } from "./day.mjs";
+import { dirname, join } from "node:path";
+import { collect, errorKey, localDay, pushesBySha, pushTarget, recentFixes, render, setsFakeMachine } from "./day.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
 const at = (hour) => new Date(DAY.since + hour * 3600e3).toISOString();
@@ -371,4 +372,87 @@ test("skips a fake home set through a variable, but not a real home", () => {
   assert.equal(setsFakeMachine('PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"'), false);
   // A fake folder assigned after the run doesn't change the home it ran in.
   assert.equal(setsFakeMachine('HOME="$H" ./install.sh; H=/tmp/fake'), false);
+});
+
+// A throwaway repo that replays real dotfiles commits from 12/5 to 12/8 by
+// subject and committer time: 0a8648c added the bare g hook at 6:23pm on 12/8
+// and f3ee8c7 reverted it twenty minutes later.
+function gitRepo() {
+  const dir = mkdtempSync(join(tmpdir(), "retro-git-"));
+  const git = (args, date) => {
+    const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+    const run = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const commit = (date, subject, files, body = "") => {
+    for (const [name, text] of Object.entries(files)) {
+      const file = join(dir, name);
+      if (text === null) rmSync(file);
+      else {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, text);
+      }
+    }
+    git(["add", "-A"], date);
+    git(["commit", "-qm", body ? `${subject}\n\n${body}` : subject], date);
+    return git(["rev-parse", "--short", "HEAD"], date);
+  };
+  git(["init", "-q", "-b", "main"], "2026-12-05T10:00:00-08:00");
+  return { dir, commit };
+}
+
+function historyFixture() {
+  const { dir, commit } = gitRepo();
+  const shas = {};
+  shas.old = commit("2026-12-05T10:00:00-08:00", "feat(hq): count review rounds in the digest", { "watch.mjs": "a\nb\nc\n", "CLAUDE.md": "one\ntwo\n" });
+  shas.hook = commit("2026-12-08T18:23:32-08:00", "feat(hooks): explain a bare g or go reply with a UserPromptSubmit hook", { "go-reply.sh": "echo g\necho go\n", "CLAUDE.md": "one\ntwo\ngo hook\n" });
+  // Fixes lines the week-old commit wrote, so it fixes nothing recent.
+  shas.round = commit("2026-12-08T18:35:47-08:00", "fix(hq): count a review round only once the last reviewer finished", { "watch.mjs": "a\nB\nc\n" });
+  // Adds lines and removes none, so there is nothing to trace back.
+  shas.typings = commit("2026-12-08T18:40:00-08:00", "fix(install): stop copying herdr's generated typings into the mods", { "install.sh": "skip typings\n" });
+  shas.revert = commit("2026-12-08T18:43:22-08:00", "revert(hooks): remove the bare g or go UserPromptSubmit hook", { "go-reply.sh": null, "CLAUDE.md": "one\ntwo\n" }, "Reverts 0a8648c.");
+  // A feature rewriting a recent line is new work, not a fix.
+  shas.feat = commit("2026-12-08T19:00:00-08:00", "feat(install): say which typings it skipped", { "install.sh": "skip typings, and say so\n" });
+  // A path with a space, and a removed line that reads like a diff header.
+  shas.notes = commit("2026-12-08T19:10:00-08:00", "feat(docs): add a note", { "my notes.md": "keep\nadded\n" });
+  shas.probe = commit("2026-12-08T19:12:00-08:00", "feat(lua): add a probe", { "probe.lua": "-- header\na\nb\nlocal x = 1\n" });
+  shas.note = commit("2026-12-08T19:20:00-08:00", "fix(docs): drop the stray note", { "my notes.md": "keep\n" });
+  // The removed `-- header` reads as `--- header` in the diff, before a second hunk.
+  shas.lua = commit("2026-12-08T19:25:00-08:00", "fix(lua): drop the header and set x", { "probe.lua": "a\nb\nlocal x = 2\n" });
+  return { dir, shas };
+}
+
+const DEC_8 = { since: Date.parse("2026-12-08T08:00:00Z"), until: Date.parse("2026-12-09T08:00:00Z") };
+
+test("counts a fix or revert of lines another commit wrote in the 48 hours before", () => {
+  const { dir, shas } = historyFixture();
+  const found = recentFixes(dir, DEC_8);
+  assert.equal(found.fixes, 5);
+  assert.deepEqual(found.rows.map((r) => [r.sha, r.earlier.map((e) => e.sha)]), [[shas.revert, [shas.hook]], [shas.note, [shas.notes]], [shas.lua, [shas.probe]]]);
+  assert.equal(found.rows[0].earlier[0].minutes, 20);
+  assert.match(found.rows[0].subject, /^revert\(hooks\)/);
+});
+
+test("counts a fix of a repo's first commit when that commit is inside the 48 hours", () => {
+  const { dir, commit } = gitRepo();
+  const start = commit("2026-12-08T10:00:00-08:00", "feat: start", { "a.txt": "one\ntwo\n" });
+  const fix = commit("2026-12-08T11:00:00-08:00", "fix: correct it", { "a.txt": "one\n2\n" });
+  assert.deepEqual(recentFixes(dir, DEC_8).rows.map((r) => [r.sha, r.earlier.map((e) => e.sha)]), [[fix, [start]]]);
+});
+
+test("leaves out a fix whose earlier commit was a day before the window's 48 hours", () => {
+  const { dir } = historyFixture();
+  const found = recentFixes(dir, { since: Date.parse("2026-12-07T08:00:00Z"), until: Date.parse("2026-12-08T08:00:00Z") });
+  assert.deepEqual(found, { fixes: 0, rows: [] });
+});
+
+test("renders the count with the route it can't tell apart, and each fix with what it fixed", () => {
+  const { dir } = historyFixture();
+  const empty = collect({ projectsDir: join(dir, "none"), closeDirs: [], window: DEC_8, commits: false });
+  const lines = render({ ...empty, recentFixes: [{ repo: "dotfiles", ...recentFixes(dir, DEC_8) }] });
+  const at = lines.findIndex((l) => l.startsWith("Fixes of a change"));
+  assert.match(lines[at + 1], /^ {2}dotfiles: 3 of 5 fix or revert commits changed lines another commit wrote in the 48 hours before/);
+  assert.match(lines[at + 1], /full review or one pass isn't told apart/);
+  assert.match(lines[at + 2], /revert\(hooks\): remove the bare g .* <- [0-9a-f]+ feat\(hooks\): explain a bare g .*, 20m before/);
 });

@@ -10,7 +10,8 @@
 // subagents by model, with any gathering job on the top model; tool errors
 // and hook blocks seen in more than one session or three times; the user's
 // interrupts and corrections; pushes and posts; the watcher's flags; the
-// day's closes and their Checks: lines; and the day's commits. Each item
+// day's closes and their Checks: lines; the day's fixes of a change from the
+// 48 hours before; and the day's commits. Each item
 // carries a session:line pointer for a narrow grep when it needs a closer look.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -342,13 +343,17 @@ function closeCell(close) {
   return "NO Checks: LINE";
 }
 
-function gitCommits(cwds, window) {
+function repoRoots(cwds) {
   const roots = new Set();
   for (const cwd of cwds) {
     if (!cwd || !fs.existsSync(cwd)) continue;
     const found = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
     if (found.status === 0) roots.add(path.dirname(found.stdout.trim()));
   }
+  return [...roots];
+}
+
+function gitCommits(roots, window) {
   const repos = [];
   for (const root of roots) {
     const log = spawnSync(
@@ -360,6 +365,84 @@ function gitCommits(cwds, window) {
     if (lines.length) repos.push({ repo: path.basename(root), lines: [...new Set(lines)] });
   }
   return repos;
+}
+
+const FIX_SUBJECT = /^(?:(?:fix|revert)(?:\([^)]*\))?!?:|Revert ")/i;
+const FIX_WINDOW_HOURS = 48;
+
+// The line ranges a commit removed or rewrote, by the path they had before it.
+function removedRanges(root, sha) {
+  // Explicit prefixes, since a machine's diff.noprefix would drop the a/.
+  const diff = spawnSync("git", ["-C", root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", `${sha}^`, sha], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const ranges = new Map();
+  if (diff.status !== 0) return ranges;
+  let file = null;
+  // A file's --- line sits between its diff --git line and its first hunk;
+  // a removed line reading "-- x" shows as "--- x" further down.
+  let inHeader = false;
+  for (const line of diff.stdout.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      inHeader = true;
+      file = null;
+    } else if (inHeader && line.startsWith("--- ")) {
+      // Git ends a path holding a space with a tab.
+      const name = line.slice(4).replace(/\t$/, "");
+      file = name.startsWith("a/") ? name.slice(2) : null;
+    } else if (line.startsWith("@@")) inHeader = false;
+    const hunk = file && !inHeader && /^@@ -(\d+)(?:,(\d+))? /.exec(line);
+    if (!hunk) continue;
+    const count = hunk[2] === undefined ? 1 : Number(hunk[2]);
+    if (count) ranges.set(file, [...(ranges.get(file) ?? []), `${hunk[1]},+${count}`]);
+  }
+  return ranges;
+}
+
+// Fix and revert commits on the default branch inside the window that removed
+// or rewrote lines another commit wrote in the 48 hours before them, found by
+// blaming those lines in the fix's parent. A fix that only adds lines has
+// nothing to trace, so it counts toward the total and never as a row.
+export function recentFixes(root, window) {
+  const head = spawnSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", "origin/HEAD"], { encoding: "utf8" });
+  const ref = head.status === 0 ? "origin/HEAD" : "HEAD";
+  const since = Math.floor(window.since / 1000);
+  const log = spawnSync(
+    "git",
+    ["-C", root, "log", ref, "--no-merges", `--since=@${since - FIX_WINDOW_HOURS * 3600}`, `--until=@${Math.floor(window.until / 1000)}`, "--format=%H%x09%h%x09%ct%x09%s"],
+    { encoding: "utf8" },
+  );
+  const commits = new Map();
+  for (const line of log.status === 0 ? log.stdout.trim().split("\n").filter(Boolean) : []) {
+    const [sha, short, time, subject] = line.split("\t");
+    commits.set(sha, { sha: short, time: Number(time), subject });
+  }
+  const fixes = [...commits].filter(([, c]) => c.time >= since && FIX_SUBJECT.test(c.subject));
+  const rows = [];
+  for (const [sha, fix] of fixes.reverse()) {
+    const blamed = new Set();
+    for (const [file, lines] of removedRanges(root, sha)) {
+      // --since stops blame walking a file's whole history for old lines. It
+      // pins them on the first commit past the cutoff, which the time filter
+      // below drops.
+      const blame = spawnSync(
+        "git",
+        ["-C", root, "blame", "--porcelain", `--since=@${fix.time - FIX_WINDOW_HOURS * 3600}`, ...lines.flatMap((l) => ["-L", l]), `${sha}^`, "--", file],
+        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      );
+      for (const m of blame.stdout?.matchAll(/^([0-9a-f]{40}) \d+ \d+/gm) ?? []) blamed.add(m[1]);
+    }
+    const earlier = [...blamed]
+      .map((b) => commits.get(b))
+      .filter((c) => c && c.time < fix.time && c.time >= fix.time - FIX_WINDOW_HOURS * 3600)
+      .sort((a, b) => b.time - a.time)
+      .map((c) => ({ sha: c.sha, subject: c.subject, minutes: Math.round((fix.time - c.time) / 60) }));
+    if (earlier.length) rows.push({ sha: fix.sha, subject: fix.subject, earlier });
+  }
+  return { fixes: fixes.length, rows };
+}
+
+function gitHistory(cwds, window) {
+  const roots = repoRoots(cwds);
+  return { commits: gitCommits(roots, window), recentFixes: roots.map((root) => ({ repo: path.basename(root), ...recentFixes(root, window) })) };
 }
 
 export function collect({ projectsDir, closeDirs, window, commits = true }) {
@@ -411,7 +494,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     warns: [...out.warns.values()],
     errors: [...out.errors.values()].filter((g) => g.sessions.size >= 2 || g.count >= 3).sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
     closes: readCloses(closeDirs, window),
-    commits: commits ? gitCommits(sessions.map((s) => s.cwd), window) : [],
+    ...(commits ? gitHistory(sessions.map((s) => s.cwd), window) : { commits: [], recentFixes: [] }),
   };
 }
 
@@ -473,6 +556,19 @@ export function render(data) {
   section("Pushes", data.pushes, (p) => `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`, (p) => p.shared && !p.bySha);
   section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
   section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${closeCell(c)}`, closeMissesChecks);
+  lines.push("", `Fixes of a change from the ${FIX_WINDOW_HOURS} hours before`);
+  const fixed = (data.recentFixes ?? []).filter((repo) => repo.fixes);
+  if (!fixed.length) lines.push("  none found");
+  for (const repo of fixed) {
+    // git log doesn't record whether a change went through the full review or
+    // a worker's one-pass push, so the count isn't split by route.
+    lines.push(`  ${repo.repo}: ${repo.rows.length} of ${repo.fixes} fix or revert commits changed lines another commit wrote in the ${FIX_WINDOW_HOURS} hours before; full review or one pass isn't told apart, since git log doesn't record it`);
+    for (const row of repo.rows.slice(0, MAX_ROWS)) {
+      const before = row.earlier.map((e) => `${e.sha} ${short(e.subject, 60)}, ${e.minutes >= 120 ? `${Math.round(e.minutes / 60)}h` : `${e.minutes}m`} before`).join("; ");
+      lines.push(`    ${row.sha} ${short(row.subject, 70)} <- ${before}`);
+    }
+    if (repo.rows.length > MAX_ROWS) lines.push(`    ...and ${repo.rows.length - MAX_ROWS} more`);
+  }
   lines.push("", "Commits");
   if (!data.commits.length) lines.push("  none found");
   for (const repo of data.commits) {
