@@ -2,13 +2,16 @@
 // Records a captioned walkthrough video of a page in a headless Chrome of its
 // own, cuts the dead time, and checks the result so nobody has to watch it to
 // know it worked. No packages: Chrome is driven over its DevTools protocol with
-// Node's built-in WebSocket, and Chrome itself does the image work. ffmpeg is
-// used only when it is on PATH. See references/walkthrough.md.
+// Node's built-in WebSocket, and Chrome itself does the image work. A walk can
+// also record a Playwright page instead, using the checked project's own
+// Playwright. ffmpeg is used only when it is on PATH. See
+// references/walkthrough.md.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -174,8 +177,9 @@ export function cutTimeAt(t, frames, items) {
 }
 
 // Scene-change frames for the contact sheet, plus each step's settled last
-// frame, so every step shows even when nothing on screen jumped.
-export function pickScenes(frames, steps, opts) {
+// frame, so every step shows even when nothing on screen jumped, and the frame
+// at each click or highlight, which shows the box on its target.
+export function pickScenes(frames, steps, opts, events = []) {
   const geo = thumbGeometry(opts);
   const picked = new Set();
   let last = null;
@@ -186,8 +190,15 @@ export function pickScenes(frames, steps, opts) {
     }
   });
   const required = new Set();
-  for (const step of steps) {
-    const index = lastFrameBy(frames, step.end);
+  const pointed = events.filter((e) => e.kind === 'click' || e.kind === 'highlight').map((e) => e.t);
+  // Click tiles are kept only while they fit under the cap with every step's tile.
+  const mustShow = steps.length + pointed.length <= opts.maxTiles ? [...steps.map((s) => s.end), ...pointed] : steps.map((s) => s.end);
+  for (const t of pointed) {
+    const index = lastFrameBy(frames, t);
+    if (index >= 0) picked.add(index);
+  }
+  for (const t of mustShow) {
+    const index = lastFrameBy(frames, t);
     if (index >= 0) {
       required.add(index);
       picked.add(index);
@@ -227,6 +238,8 @@ export function builtInChecks(frames, steps, cut, opts) {
   }
   for (const step of steps) {
     const label = `step ${step.n} "${step.caption}"`;
+    // A step that only pointed may leave the frame as it was, so it isn't judged.
+    if (step.onlyPointed) continue;
     if (step.pageChanged === false) {
       problems.push(`${label}: the page didn't change`);
       continue;
@@ -511,21 +524,63 @@ class Cdp {
     });
   }
 
-  async evaluate(expression, timeoutMs) {
-    const result = await this.send(
-      'Runtime.evaluate',
-      { expression, awaitPromise: true, returnByValue: true },
-      timeoutMs,
-    );
-    if (result.exceptionDetails) {
-      const detail = result.exceptionDetails;
-      throw new Error(detail.exception?.description ?? detail.text);
-    }
-    return result.result.value;
+  evaluate(expression, timeoutMs) {
+    return evaluateOver(this, expression, timeoutMs);
   }
 
   close() {
     this.#ws.close();
+  }
+}
+
+async function evaluateOver(cdp, expression, timeoutMs) {
+  const result = await cdp.send(
+    'Runtime.evaluate',
+    { expression, awaitPromise: true, returnByValue: true },
+    timeoutMs,
+  );
+  if (result.exceptionDetails) {
+    const detail = result.exceptionDetails;
+    throw new Error(detail.exception?.description ?? detail.text);
+  }
+  return result.result.value;
+}
+
+// A Playwright CDP session in the same shape as Cdp, so a Walk records a
+// Playwright page exactly as it records its own Chrome's.
+class SessionCdp {
+  #session;
+
+  constructor(session) {
+    this.#session = session;
+  }
+
+  async send(method, params = {}, timeoutMs = 30000) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${method} got no answer within ${timeoutMs / 1000}s`)), timeoutMs);
+    });
+    try {
+      return await Promise.race([this.#session.send(method, params), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  on(method, fn) {
+    this.#session.on(method, fn);
+  }
+
+  once(method) {
+    return new Promise((resolve) => this.#session.once(method, resolve));
+  }
+
+  evaluate(expression, timeoutMs) {
+    return evaluateOver(this, expression, timeoutMs);
+  }
+
+  close() {
+    this.#session.detach().catch(() => {});
   }
 }
 
@@ -635,7 +690,13 @@ const KEYS = {
   ' ': { code: 'Space', keyCode: 32, text: ' ' },
 };
 
-const describe = (target) => (typeof target === 'string' ? target : `"${target.text}"`);
+// A Playwright locator, as opposed to a CSS selector or { text }.
+const isLocator = (target) => typeof target?.boundingBox === 'function';
+
+const describe = (target) => {
+  if (typeof target === 'string') return target;
+  return isLocator(target) ? String(target) : `"${target.text}"`;
+};
 
 // ---------- the processing page: thumbnails, contact sheet, Chrome's encoder ----------
 
@@ -696,9 +757,34 @@ window.__encode = async (timeline, w, h, fps) => {
   await fetch('/upload/walk.webm', { method: 'POST', body: blob });
   return { mime, bytes: blob.size };
 };
+// Draws each pane's latest frame side by side, with the step caption across the bottom.
+window.__compose = async (list, pw, ph) => {
+  const n = list[0].srcs.length;
+  const c = new OffscreenCanvas(pw * n, ph); const ctx = c.getContext('2d');
+  const cache = new Map();
+  for (const f of list) {
+    for (let i = 0; i < n; i++) {
+      const src = f.srcs[i];
+      if (!cache.has(src)) cache.set(src, await load('/files/' + src));
+      ctx.drawImage(cache.get(src), i * pw, 0, pw, ph);
+    }
+    for (const src of cache.keys()) if (!f.srcs.includes(src)) cache.delete(src);
+    ctx.fillStyle = '#222';
+    for (let i = 1; i < n; i++) ctx.fillRect(i * pw - 1, 0, 2, ph);
+    if (f.caption) {
+      ctx.fillStyle = 'rgba(18,18,18,.86)'; ctx.fillRect(0, ph - 48, pw * n, 48);
+      ctx.fillStyle = '#fff'; ctx.font = '600 19px system-ui, "Segoe UI", sans-serif'; ctx.textBaseline = 'middle';
+      let text = f.caption; while (ctx.measureText(text).width > pw * n - 40 && text.length > 4) text = text.slice(0, -2) + '…';
+      ctx.fillText(text, 20, ph - 24);
+    }
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+    await fetch('/upload/frames/' + f.name, { method: 'POST', body: blob });
+  }
+};
 </script>`;
 
 const UPLOADS = new Set(['contact-sheet.png', 'walk.webm']);
+const COMPOSED_FRAME = /^frames\/\d{6}\.jpg$/;
 
 // Serves the frames to the processing page and takes its uploads, on loopback only.
 async function serveOutput(outDir) {
@@ -719,7 +805,7 @@ async function serveOutput(outDir) {
       return;
     }
     const name = url.pathname.slice('/upload/'.length);
-    if (req.method === 'POST' && url.pathname.startsWith('/upload/') && UPLOADS.has(name)) {
+    if (req.method === 'POST' && url.pathname.startsWith('/upload/') && (UPLOADS.has(name) || COMPOSED_FRAME.test(name))) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       await writeFile(path.join(outDir, name), Buffer.concat(chunks));
@@ -739,7 +825,9 @@ class Walk {
     this.opts = opts;
     this.browser = browser;
     this.page = page;
-    this.cdp = page.cdp;
+    this.cdp = page?.cdp;
+    // Says which pane an error came from in a side-by-side recording.
+    this.label = '';
     this.t0 = Date.now();
     this.frames = [];
     this.writes = [];
@@ -789,7 +877,8 @@ class Walk {
       this.restoreOverlay().catch(() => {});
     });
     await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Network.enable')]);
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
+    // A Playwright page is already sized by its context, with any device settings it was given.
+    if (!this.page.page) await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: opts.width,
       height: opts.height,
       deviceScaleFactor: 1,
@@ -808,7 +897,13 @@ class Walk {
 
   logError(kind, text) {
     const t = this.now();
-    this.errors.push({ at: new Date(this.t0 + t).toISOString(), t, step: stepAt(t, this.steps)?.n ?? null, kind, text });
+    this.errors.push({
+      at: new Date(this.t0 + t).toISOString(),
+      t,
+      step: stepAt(t, this.steps)?.n ?? null,
+      kind: `${this.label}${kind}`,
+      text,
+    });
   }
 
   async overlay(code) {
@@ -825,6 +920,11 @@ class Walk {
 
   mark(kind, detail) {
     this.events.push({ t: this.now(), kind, detail });
+  }
+
+  flagStep(flag) {
+    const step = this.steps.at(-1);
+    if (step) step[flag] = true;
   }
 
   async goto(url) {
@@ -846,6 +946,9 @@ class Walk {
       failed: null,
       pageChanged: null,
       pressedKeys: false,
+      clicked: false,
+      pointed: false,
+      onlyPointed: false,
     };
     this.steps.push(step);
     this.caption = `${step.n}. ${caption}`;
@@ -857,9 +960,11 @@ class Walk {
       await action?.(this);
       await sleep(this.opts.settleMs);
       const after = await this.fingerprint();
+      // A step that only pointed at something is meant to leave the page alone.
+      step.onlyPointed = step.pointed && !step.clicked && !step.pressedKeys;
       // Focus counts only in a step that pressed keys, so Tab reads as a
       // change while a click on a dead button, which focuses it, doesn't.
-      if (before && after) {
+      if (before && after && !step.onlyPointed) {
         step.pageChanged = before.page !== after.page || (step.pressedKeys && before.focus !== after.focus);
       }
     } catch (error) {
@@ -876,6 +981,12 @@ class Walk {
   }
 
   async locate(target, timeoutMs) {
+    if (isLocator(target)) {
+      await target.scrollIntoViewIfNeeded({ timeout: timeoutMs });
+      const box = await target.boundingBox({ timeout: timeoutMs });
+      if (!box) throw new Error(`couldn't find ${describe(target)} on the page`);
+      return { x: box.x, y: box.y, w: box.width, h: box.height };
+    }
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       const box = await this.cdp.evaluate(`(${LOCATE})(${JSON.stringify(target)})`).catch(() => null);
@@ -885,21 +996,52 @@ class Walk {
     }
   }
 
-  async click(target, { timeout = 10000 } = {}) {
+  // Glides the overlay's cursor to the target's centre, with the box around it
+  // when withBox, before any real input reaches the page.
+  async pointAt(target, timeout, { withBox }) {
     const box = await this.locate(target, timeout);
     const x = Math.round(box.x + box.w / 2);
     const y = Math.round(box.y + box.h / 2);
     this.mark('move', describe(target));
-    await this.overlay(`__walk.box(${JSON.stringify(box)}); __walk.move(${x}, ${y})`);
+    await this.overlay(`${withBox ? `__walk.box(${JSON.stringify(box)}); ` : ''}__walk.move(${x}, ${y})`);
     this.cursor = { x, y };
     await sleep(450);
+    return { x, y };
+  }
+
+  async click(target, { timeout = 10000 } = {}) {
+    const { x, y } = await this.pointAt(target, timeout, { withBox: true });
+    this.flagStep('clicked');
     this.mark('click', describe(target));
-    const mouse = { x, y, button: 'left', clickCount: 1 };
-    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...mouse });
-    await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
+    if (isLocator(target)) {
+      // Playwright's own click, so its checks that the target is visible,
+      // enabled, and not covered still apply.
+      await target.click({ timeout });
+    } else {
+      const mouse = { x, y, button: 'left', clickCount: 1 };
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...mouse });
+      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
+    }
     await this.overlay(`__walk.ripple(${x}, ${y})`);
     await sleep(400);
+    await this.overlay('__walk.box(null)');
+  }
+
+  // Points at the target and hovers it, so hover states show, without clicking.
+  async moveTo(target, { timeout = 10000 } = {}) {
+    this.flagStep('pointed');
+    const { x, y } = await this.pointAt(target, timeout, { withBox: false });
+    if (isLocator(target)) await target.hover({ timeout });
+    else await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  }
+
+  // Boxes the target for a moment to show where to look, with no input at all.
+  async highlight(target, { timeout = 10000, ms = 1200 } = {}) {
+    this.flagStep('pointed');
+    await this.pointAt(target, timeout, { withBox: true });
+    this.mark('highlight', describe(target));
+    await sleep(ms);
     await this.overlay('__walk.box(null)');
   }
 
@@ -908,13 +1050,16 @@ class Walk {
     this.mark('type', describe(target));
     // One character at a time reads like typing in the video; long text goes in at once.
     if (text.length > 40) {
-      await this.cdp.send('Input.insertText', { text });
+      if (isLocator(target)) await target.page().keyboard.type(text);
+      else await this.cdp.send('Input.insertText', { text });
     } else {
       // Each character is a few pixels, under the motion bar, so marking each
       // one keeps the whole word playing instead of jumping.
       for (const ch of text) {
         this.mark('key', ch);
-        await this.cdp.send('Input.insertText', { text: ch });
+        // Playwright types real key events, which an app listening for keydown needs.
+        if (isLocator(target)) await target.page().keyboard.type(ch);
+        else await this.cdp.send('Input.insertText', { text: ch });
         await sleep(45);
       }
     }
@@ -949,15 +1094,21 @@ class Walk {
   }
 
   async finish() {
-    const { opts } = this;
-    await sleep(opts.settleMs);
+    await sleep(this.opts.settleMs);
     const endT = this.now();
+    await this.stopCapture();
+    return this.render(endT);
+  }
+
+  async stopCapture() {
     await this.cdp.send('Page.stopScreencast').catch(() => {});
     await Promise.all(this.writes);
     this.cdp.close();
     await this.browser.closePage(this.page.id);
+  }
 
-    const server = await serveOutput(opts.out);
+  async render(endT) {
+    const server = await serveOutput(this.opts.out);
     const proc = await this.browser.newPage();
     try {
       return await this.process(proc.cdp, server.url, endT);
@@ -967,12 +1118,16 @@ class Walk {
     }
   }
 
+  // Runs on the processing page before the frames are read; panes compose theirs here.
+  async prepareFrames() {}
+
   async process(cdp, url, endT) {
     const { opts } = this;
     await cdp.send('Page.enable');
     const loaded = cdp.once('Page.loadEventFired');
     await cdp.send('Page.navigate', { url });
     await loaded;
+    await this.prepareFrames(cdp, endT);
 
     const thumbs = [];
     for (let i = 0; i < this.frames.length; i += 100) {
@@ -991,12 +1146,14 @@ class Walk {
     const cut = planCut(frames, this.steps, endT, opts);
     const problems = builtInChecks(frames, this.steps, cut, opts);
 
-    const tiles = pickScenes(frames, this.steps, opts).map((i) => {
+    const tiles = pickScenes(frames, this.steps, opts, this.events).map((i) => {
       const step = stepAt(frames[i].t, this.steps);
       const at = formatClock(cutTimeAt(frames[i].t, frames, cut.items));
       return { name: frames[i].name, label: step ? `${step.n}. ${step.caption} · ${at}` : `start · ${at}` };
     });
-    if (tiles.length) await cdp.evaluate(`__sheet(${JSON.stringify(tiles)}, 3, 426, 240)`, 120000);
+    // Tiles keep the page's shape, so a phone-sized walk isn't stretched sideways.
+    const tileWidth = Math.round((240 * opts.width) / opts.height);
+    if (tiles.length) await cdp.evaluate(`__sheet(${JSON.stringify(tiles)}, 3, ${tileWidth}, 240)`, 120000);
 
     const timeline = cut.items.map((item) => ({ name: frames[item.index].name, ms: item.ms }));
     let video = null;
@@ -1079,8 +1236,7 @@ class Walk {
 // Runs a walk and always writes what it recorded, even when a step throws.
 // The summary's checks.problems is empty when the video is safe to share.
 export async function recordWalk(options, script) {
-  if (!options?.out) throw new Error('recordWalk needs an out folder for the video and logs');
-  const opts = { ...DEFAULTS, ...options, out: path.resolve(options.out) };
+  const opts = resolveOptions(options);
   const browser = await launchChrome(opts);
   let failure = null;
   try {
@@ -1101,6 +1257,219 @@ export async function recordWalk(options, script) {
   } finally {
     await browser.close();
   }
+}
+
+function resolveOptions(options) {
+  if (!options?.out) throw new Error('a walk needs an out folder for the video and logs');
+  return { ...DEFAULTS, ...options, out: path.resolve(options.out) };
+}
+
+// ---------- recording a Playwright page ----------
+
+// The checked project's own Playwright, found the way the project's code
+// would find it, so this skill folder never carries a package.
+export function loadPlaywright(from = process.cwd()) {
+  const dir = path.resolve(from);
+  const requireFrom = createRequire(path.join(dir, 'noop.js'));
+  for (const name of ['playwright', '@playwright/test', 'playwright-core']) {
+    try {
+      return requireFrom(name);
+    } catch (error) {
+      // A package that is there but broken should say so, not read as missing.
+      if (error.code !== 'MODULE_NOT_FOUND' || !error.message.includes(`'${name}'`)) throw error;
+    }
+  }
+  throw new Error(
+    `No Playwright in ${dir} or the folders above it. Run the walk from the project that has Playwright installed, or record with recordWalk, which needs no package.`,
+  );
+}
+
+// Lays the panes' frames on one timeline: each moment shows every pane's
+// latest frame, plus a frame wherever a caption changes, so a step's caption
+// shows even when no pane repainted. A pane's frames from before its first
+// page load (since[pane]) are the empty start page and are skipped. It starts
+// once every pane has painted, so a pane that never does leaves no frames and
+// fails the capture check.
+export function composeTimeline(paneFrames, steps, since = []) {
+  const moments = paneFrames
+    .flatMap((frames, pane) =>
+      frames
+        .filter((f) => since[pane] === undefined || f.t >= since[pane])
+        .map((f) => ({ t: f.t, pane, src: `pane-${pane + 1}/frames/${f.name}` })),
+    )
+    .concat(steps.map((step) => ({ t: step.captionAt ?? step.start, pane: null })))
+    .sort((a, b) => a.t - b.t);
+  const current = paneFrames.map(() => null);
+  const list = [];
+  for (const moment of moments) {
+    if (moment.pane !== null) current[moment.pane] = moment.src;
+    if (current.includes(null)) continue;
+    const step = stepAt(moment.t, steps.map((s) => ({ ...s, start: s.captionAt ?? s.start })));
+    const caption = step ? `${step.n}. ${step.caption}` : '';
+    const last = list.at(-1);
+    if (last && last.t === moment.t) {
+      Object.assign(last, { srcs: [...current], caption });
+    } else {
+      list.push({ name: `${String(list.length).padStart(6, '0')}.jpg`, t: moment.t, srcs: [...current], caption });
+    }
+  }
+  return list;
+}
+
+// Several pages recorded side by side as one walk: one set of steps, one
+// caption across the whole frame, and each pane's cursor drawn in its own page.
+class PanesWalk extends Walk {
+  constructor(opts, browser, panes) {
+    super(opts, browser, null);
+    this.panes = panes;
+    panes.forEach((pane, i) => {
+      Object.assign(pane, { t0: this.t0, steps: this.steps, events: this.events, errors: this.errors, label: `pane ${i + 1} ` });
+    });
+  }
+
+  async start() {
+    await mkdir(path.join(this.opts.out, 'frames'), { recursive: true });
+    await Promise.all(this.panes.map((pane) => pane.start()));
+  }
+
+  // The caption is drawn across the composed frame instead of into each page.
+  async overlay() {}
+
+  async fingerprint() {
+    const all = await Promise.all(this.panes.map((pane) => pane.fingerprint()));
+    if (all.includes(null)) return null;
+    return { page: all.map((f) => f.page).join(), focus: all.map((f) => f.focus).join() };
+  }
+
+  async stopCapture() {
+    await Promise.all(this.panes.map((pane) => pane.stopCapture()));
+  }
+
+  async prepareFrames(cdp) {
+    const list = composeTimeline(
+      this.panes.map((pane) => pane.frames),
+      this.steps,
+      this.panes.map((pane) => pane.navigatedAt),
+    );
+    const { width, height } = this.panes[0].opts;
+    for (let i = 0; i < list.length; i += 100) {
+      await cdp.evaluate(`__compose(${JSON.stringify(list.slice(i, i + 100))}, ${width}, ${height})`, 120000);
+    }
+    this.frames = list.map(({ name, t }) => ({ name, t }));
+  }
+
+  async finish() {
+    const summary = await super.finish();
+    if (!this.opts.keepFrames) {
+      await Promise.all(this.panes.map((pane) => rm(pane.opts.out, { recursive: true, force: true })));
+    }
+    return summary;
+  }
+}
+
+const recordings = new WeakMap();
+
+function playwrightHost(context) {
+  return {
+    async newPage() {
+      const page = await context.newPage();
+      return { id: page, page, cdp: new SessionCdp(await context.newCDPSession(page)) };
+    },
+    closePage: (page) => page.close().catch(() => {}),
+  };
+}
+
+async function playwrightWalk(opts, context) {
+  const host = playwrightHost(context);
+  const walk = new Walk(opts, host, await host.newPage());
+  recordings.set(walk.page.page, walk);
+  // The walk script navigates with Playwright, so the walk learns of each page
+  // load here and keeps the frames after it in the cut.
+  walk.cdp.on('Page.frameNavigated', ({ frame }) => {
+    if (frame.parentId) return;
+    walk.navigatedAt ??= walk.now();
+    walk.mark('goto', frame.url);
+  });
+  return walk;
+}
+
+// Records a new page in a new context of a browser the walk script launched
+// with the project's Playwright. finish() writes the same video, logs, contact
+// sheet, and checks as recordWalk, closes the context, and leaves the browser open.
+export async function startRecording(browser, { out, size, contextOptions, ...options } = {}) {
+  const viewport = contextOptions?.viewport ?? { width: size?.width ?? DEFAULTS.width, height: size?.height ?? DEFAULTS.height };
+  const opts = resolveOptions({ ...options, ...viewport, out });
+  const context = await browser.newContext({ ...contextOptions, viewport });
+  try {
+    const walk = await playwrightWalk(opts, context);
+    await walk.start();
+    return {
+      page: walk.page.page,
+      step: (caption, action) => walk.step(caption, action),
+      finish: () => walk.finish().finally(() => context.close()),
+    };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+// Records two or more pages side by side, each in a context of its own so
+// each can be a different signed-in user. panes holds each one's context options.
+export async function startPanes(browser, { out, panes = [{}, {}], size, ...options } = {}) {
+  if (panes.length < 2) throw new Error('startPanes records two or more pages; use startRecording for one');
+  const pane = {
+    width: size?.width ?? Math.round(DEFAULTS.width / panes.length),
+    height: size?.height ?? DEFAULTS.height,
+  };
+  const opts = resolveOptions({ ...options, out, width: pane.width * panes.length, height: pane.height });
+  const contexts = await Promise.all(panes.map((contextOptions) => browser.newContext({ ...contextOptions, viewport: pane })));
+  const closeAll = () => Promise.all(contexts.map((context) => context.close().catch(() => {})));
+  try {
+    const walks = await Promise.all(
+      contexts.map((context, i) => playwrightWalk({ ...opts, ...pane, out: path.join(opts.out, `pane-${i + 1}`) }, context)),
+    );
+    const lead = new PanesWalk(opts, playwrightHost(contexts[0]), walks);
+    await lead.start();
+    return {
+      pages: walks.map((walk) => walk.page.page),
+      step: (caption, action) => lead.step(caption, action),
+      finish: () => lead.finish().finally(closeAll),
+    };
+  } catch (error) {
+    await closeAll();
+    throw error;
+  }
+}
+
+async function recordingOf(page) {
+  const walk = recordings.get(page);
+  if (!walk) throw new Error("This page isn't being recorded. Open it with startRecording or startPanes.");
+  return walk;
+}
+
+// Each one moves the overlay's cursor (and box) onto the locator before the real action.
+export async function clickOn(page, locator, options) {
+  return (await recordingOf(page)).click(locator, options);
+}
+
+export async function moveTo(page, locator, options) {
+  return (await recordingOf(page)).moveTo(locator, options);
+}
+
+export async function highlight(page, locator, options) {
+  return (await recordingOf(page)).highlight(locator, options);
+}
+
+export async function pressOn(page, key) {
+  const walk = await recordingOf(page);
+  walk.flagStep('pressedKeys');
+  walk.mark('press', key);
+  await page.keyboard.press(key);
+}
+
+export async function typeInto(page, locator, text, options) {
+  return (await recordingOf(page)).type(locator, text, options);
 }
 
 export function formatSummary(s) {

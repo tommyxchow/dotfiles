@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 
 import {
   DEFAULTS,
   builtInChecks,
   classifyFrames,
+  composeTimeline,
+  loadPlaywright,
   parseDetect,
   pickScenes,
   planCut,
@@ -190,5 +195,85 @@ test('captions come out as SRT cues', () => {
       { startMs: 1500, endMs: 63250, text: '2. Load the report' },
     ]),
     '1\n00:00:00,000 --> 00:00:01,500\n1. Open the page\n\n2\n00:00:01,500 --> 00:01:03,250\n2. Load the report\n',
+  );
+});
+
+test('the contact sheet shows the moment of each click, where the box is on its target', () => {
+  const frames = [
+    { t: 0, thumb: thumb(240) },
+    { t: 500, thumb: thumb(240, [[5, 5, 0]]) },
+    { t: 900, thumb: thumb(240, [[6, 5, 0]]) },
+  ];
+  const steps = [{ n: 1, caption: 'Save', start: 0, end: 1000 }];
+
+  assert.deepEqual(pickScenes(frames, steps, opts, [{ t: 600, kind: 'click' }]), [0, 1, 2]);
+});
+
+test('side-by-side panes start once both have painted and keep each pane at its latest frame', () => {
+  const sam = [{ t: 100, name: 'a.jpg' }, { t: 300, name: 'b.jpg' }];
+  const alex = [{ t: 200, name: 'a.jpg' }];
+  const steps = [
+    { n: 1, caption: 'Open the chat', start: 0, captionAt: 10, end: 250 },
+    { n: 2, caption: 'Sam writes', start: 250, captionAt: 260, end: 400 },
+  ];
+
+  assert.deepEqual(composeTimeline([sam, alex], steps), [
+    { name: '000000.jpg', t: 200, srcs: ['pane-1/frames/a.jpg', 'pane-2/frames/a.jpg'], caption: '1. Open the chat' },
+    { name: '000001.jpg', t: 260, srcs: ['pane-1/frames/a.jpg', 'pane-2/frames/a.jpg'], caption: '2. Sam writes' },
+    { name: '000002.jpg', t: 300, srcs: ['pane-1/frames/b.jpg', 'pane-2/frames/a.jpg'], caption: '2. Sam writes' },
+  ]);
+});
+
+test("loadPlaywright uses the project's own Playwright", async (t) => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'walk-pw-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const pkg = path.join(project, 'node_modules', 'playwright');
+  await mkdir(pkg, { recursive: true });
+  await writeFile(path.join(pkg, 'package.json'), '{"name":"playwright","main":"index.js"}');
+  await writeFile(path.join(pkg, 'index.js'), "module.exports = { chromium: 'the project copy' };");
+
+  assert.equal(loadPlaywright(path.join(project, 'src')).chromium, 'the project copy');
+});
+
+test('loadPlaywright says plainly when the project has no Playwright', async (t) => {
+  const project = await mkdtemp(path.join(os.tmpdir(), 'walk-nopw-'));
+  t.after(() => rm(project, { recursive: true, force: true }));
+
+  assert.throws(() => loadPlaywright(project), {
+    message: `No Playwright in ${project} or the folders above it. Run the walk from the project that has Playwright installed, or record with recordWalk, which needs no package.`,
+  });
+});
+
+test('a step that only points at something on a still screen passes the checks', () => {
+  const frames = [
+    { t: 0, thumb: thumb(240) },
+    { t: 1000, thumb: reportShown },
+  ];
+  const steps = [
+    { n: 1, caption: 'Save', start: 0, end: 1500, pageChanged: true },
+    { n: 2, caption: 'Point at the saved state', start: 1500, end: 3000, pageChanged: null, onlyPointed: true },
+  ];
+  const classified = classifyFrames(frames, [], opts);
+  const cut = planCut(classified, steps, 3000, opts);
+
+  assert.deepEqual(builtInChecks(classified, steps, cut, opts), []);
+});
+
+test('click tiles give way when they would push the contact sheet past its tile cap', () => {
+  const frames = Array.from({ length: 10 }, (_, i) => ({ t: i * 100, thumb: thumb(240, [[i, 5, 0]]) }));
+  const steps = [{ n: 1, caption: 'Fill the form', start: 0, end: 950 }];
+  const clicks = [150, 350, 550, 750].map((t) => ({ t, kind: 'click' }));
+
+  assert.deepEqual(pickScenes(frames, steps, { ...opts, maxTiles: 3 }, clicks), [0, 3, 9]);
+});
+
+test("side-by-side panes skip each pane's empty start page from before its first page load", () => {
+  const sam = [{ t: 50, name: 'blank.jpg' }, { t: 150, name: 'chat.jpg' }];
+  const alex = [{ t: 60, name: 'blank.jpg' }, { t: 170, name: 'chat.jpg' }];
+  const steps = [{ n: 1, caption: 'Open the chat', start: 0, captionAt: 10, end: 300 }];
+
+  assert.deepEqual(
+    composeTimeline([sam, alex], steps, [100, 120]).map((f) => [f.t, f.srcs]),
+    [[170, ['pane-1/frames/chat.jpg', 'pane-2/frames/chat.jpg']]],
   );
 });
