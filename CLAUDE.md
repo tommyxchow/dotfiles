@@ -111,10 +111,12 @@ never patches, and nothing that names work gets committed here.
   The repo files are canonical: editing them updates the linked files on disk,
   though running sessions may need a reload or restart to load revised
   instructions. OpenCode 2 reads the global text through
-  `~/.config/opencode/AGENTS.md` (installer link to `.claude/CLAUDE.md`) and
-  never reads a `CLAUDE.md` (checked in the v2.0.18 binary), so the link is
-  the only thing that feeds it. In this repo the installer also links `AGENTS.md` to
-  this file so OpenCode 2 sees these gotchas. `.claude/CLAUDE.md` is global, so
+  `~/.config/opencode/AGENTS.md` (installer link to `.claude/CLAUDE.md`). From
+  v2.3.1 it falls back to `~/.claude/CLAUDE.md` when that link is missing, and
+  reads a project `CLAUDE.md` only where no `AGENTS.md` sits beside it, so
+  neither copy loads twice (checked in the v2.4.3 binary). In this repo the
+  installer also links `AGENTS.md` to this file. Both links duplicate that
+  fallback on current builds and stay for older ones. `.claude/CLAUDE.md` is global, so
   anything specific to this repo belongs in this file instead.
 
 - **`claudeMdExcludes` in `.claude/settings.json` stops the global file

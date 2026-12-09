@@ -135,8 +135,8 @@ with skills in it, means that key was lost: report it and put the key back.
 
 **OpenCode 2:** `~/.config/opencode/AGENTS.md` must be a symlink to
 `.claude/CLAUDE.md`. In this repo, root `AGENTS.md` must be a symlink to
-`CLAUDE.md` (installer-created, gitignored), since OpenCode 2 reads only
-`AGENTS.md` and never `CLAUDE.md`. It already reads `~/.claude/skills`, so do
+`CLAUDE.md` (installer-created, gitignored). OpenCode 2 from v2.3.1 falls
+back to `CLAUDE.md` without them, so the links only matter on older builds. It already reads `~/.claude/skills`, so do
 not also link first-party skills into `~/.config/opencode/skills` or link
 `~/.agents/skills`. Skills are reached through its `/skills` picker. There are
 no command stubs; the installer sweep

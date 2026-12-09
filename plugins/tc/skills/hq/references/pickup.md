@@ -15,7 +15,7 @@ I may say to leave a session out, like one I use for something outside my repos.
 
 ## A fresh HQ
 
-When I ask for a fresh HQ, hand off. An HQ that has compacted many times follows these rules worse than a fresh one that reads the board. HQ runs for days, so a fresh HQ is for a natural break, not a daily habit.
+When I ask for a fresh HQ, hand off. An HQ that has compacted many times follows these rules worse than a fresh one that reads the board. Each day starts a fresh HQ, handed off this way when the end-of-day retro closes.
 
 In Claude Code, the fresh HQ is this same session after `/clear`, which keeps the terminal, its `--name hq`, the `hq` label, and your workers as your children. Bring the board up to date, write a short handoff note at its top saying what is mid-flight and what you'd do next, and relabel nothing. Stop your background wait, since the cleared session can't see it and would start a second one. Then tell me to type `/clear` and then `/hq`, since no session can clear itself.
 
