@@ -505,12 +505,10 @@ never patches, and nothing that names work gets committed here.
   opens on its own, which I changed on 2026-11-15, since I act freely on
   familiar ground and want a brief check anywhere else. From
   the 2026-09-27 audit: cutting the global file's second good/bad example
-  pair, since the two show different shapes, a close and a why answer; cutting
-  the readiness line, since it duplicates the `pr` description only where a
-  harness loads descriptions every session, which is unconfirmed for Grok
-  Build; and `maxProseWidth`, a matter of taste that settings leave at the
-  default. From the 2026-10-04 audit: dropping the UI lines on contrast and
-  tap targets and on showing success only after it succeeds, the
+  pair, since the two show different shapes, a close and a why answer; and
+  `maxProseWidth`, a matter of taste that settings leave at the default.
+  From the 2026-10-04 audit: dropping the UI lines on contrast and tap
+  targets and on showing success only after it succeeds, the
   half-finished-work flag line, and expand, migrate, contract, for lack of a
   recorded mistake. Each guards a mistake that costs a lot when it happens,
   so they stay. From the 2026-10-31 audit: setting `notes = false` in
