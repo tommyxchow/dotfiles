@@ -3,7 +3,10 @@
 # ~/.local/state/hq/closes/<name>.md, so hq reads the whole close instead of a
 # screen that cuts long ones off. When a worker hq started ends a turn without
 # a Checks: line, it asks once for the close again, since a close missing that
-# line otherwise goes unnoticed until the retro. settings.json runs it; it must
+# line otherwise goes unnoticed until the retro. It also records the commits
+# such a worker names after "CI pending", so hq's wait watches the run, and
+# asks once when the close says CI is pending but names no commit it can
+# find, since that run would go unwatched. settings.json runs it; it must
 # stay portable to Git Bash on Windows and bash 3.2 on macOS.
 
 dir="$HOME/.local/state/hq"
@@ -50,13 +53,22 @@ fi
 
 mv -f "$tmp" "$dir/closes/$name.md" || exit 1
 
-# Only a worker hq started is asked: a picked-up session is one Tommy talks to
-# directly.
+# Only a worker hq started is asked, or has its push watched for it: a
+# picked-up session is one Tommy talks to directly, and it watches its own.
 [ -n "$hc_name" ] || exit 0
+cwd=$(printf '%s' "$me" | jq -r '.cwd // empty' 2>/dev/null | tr -d '\r')
+unwatched=false
+bash "$(dirname "$0")/ci-pending.sh" "$name" "$dir/closes/$name.md" "$cwd"
+[ $? = 3 ] && unwatched=true
 # stop_hook_active is true on the turn this hook already kept going, so the
 # ask happens once and never loops.
 active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null | tr -d '\r')
 [ "$active" = true ] && exit 0
-[ "$has_checks" = true ] && exit 0
+[ "$has_checks" = true ] && [ "$unwatched" = false ] && exit 0
 
-printf '%s\n' '{"decision":"block","reason":"Your last message has no `Checks:` line, and hq reads it as your close. If it is your close, send it again in full with the `Checks:` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just `interim`."}'
+reason=""
+[ "$has_checks" = false ] &&
+  reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
+[ "$unwatched" = true ] &&
+  reason="${reason:+$reason }Your close says CI pending, but names no commit hq can find in ${cwd:-your folder}, so nobody would watch that run. Send the close again with the pushed commit's sha right after \`CI pending:\`, or, if you pushed from another folder, watch that run yourself in the background as the global CI rule says and close once it is green."
+jq -n --arg r "$reason" '{decision: "block", reason: $r}' | tr -d '\r'

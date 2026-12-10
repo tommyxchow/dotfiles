@@ -128,6 +128,23 @@ guard false "only server children" quiet
 children
 guard false "no children" quiet
 
+# A commit a worker pushed and left for HQ, whose CI run only HQ's wait
+# watches.
+ci="$HOME/.local/state/hq/ci"
+mkdir -p "$ci"
+children done
+printf 'w2\t/c/repo\t1\n' >"$ci/1234567890abcdef1234567890abcdef12345678.pending"
+guard false "a pending CI run with no wait" '"additionalContext": *"No background hc wait --children is running for HQ, so CI on 1234567 \(w2\), which a worker pushed and left for you to watch, could go red unnoticed\. Start one now with the Bash tool.s run_in_background: bash .*/hq-wait\.sh"'
+procs "$claude_exe" "$hq_wait" "$hq_wait_fork"
+guard false "a pending CI run with a wait running" quiet
+procs "$claude_exe"
+children working
+guard false "a working worker and a pending CI run share one start" 'could finish unnoticed\. Start one now with .*hq-wait\.sh, which also watches CI on 1234567 \(w2\)\."'
+children done
+mv "$ci/1234567890abcdef1234567890abcdef12345678.pending" "$ci/1234567890abcdef1234567890abcdef12345678.red"
+guard false "a red CI run HQ was already told about" quiet
+rm -rf "$ci"
+
 # A close file left directly in closes/ is one HQ hasn't read, like a worker
 # the user typed into while no wait ran.
 children done

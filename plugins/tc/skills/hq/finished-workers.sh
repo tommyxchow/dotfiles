@@ -14,7 +14,8 @@
 #          its is open, the board's Needs you doesn't name it, its close asks
 #          nothing and leaves nothing running for Tommy, and nothing of its
 #          own is unpushed
-#   keep   its close is unread, a PR of its is open, Needs you names it, its
+#   keep   its close is unread, a commit it pushed still waits on CI or went
+#          red, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
 #          or its board line says its goal is on or a message is queued, or
 #          that it is a repo's standing edit worker
@@ -184,6 +185,20 @@ can_pause() {
   [ "${servers:-0}" != 0 ] && close_leaves_running "$close" && return 1
   [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed" ] || return 1
   ! has_uncommitted "$cwd"
+}
+
+# This worker's pushed commits in one CI state, pending or red, like
+# "abc1234, def5678", from the entries ci-pending.sh writes and hq-wait.sh
+# turns red. HQ's wait tells a pending one's result and HQ sends a red one
+# back to the worker, so either keeps it.
+ci_commits() {
+  local entry sha
+  for entry in "$state/ci"/*."$1"; do
+    [ -f "$entry" ] || continue
+    [ "$(cut -f1 "$entry" | tr -d '\r')" = "$name" ] || continue
+    sha=${entry##*/}
+    printf '%s\n' "$sha" | cut -c1-7
+  done | awk 'NR > 1 { printf ", " } { printf "%s", $0 }'
 }
 
 # The numbers of this worker's PRs in one state, like "#41, #44".
@@ -399,6 +414,8 @@ EOF
 
   open=$(numbers OPEN)
   merged=$(numbers MERGED)
+  ci_red=$(ci_commits red)
+  ci_wait=$(ci_commits pending)
 
   if board_says_standing; then
     hint=keep why="its board line says it is the standing edit worker"
@@ -418,6 +435,10 @@ EOF
     hint=check why="no close file, so its result can't be judged"
   elif [ -n "$unread" ]; then
     hint=keep why="its close is unread: read it, then move it to closes/seen/"
+  elif [ -n "$ci_red" ]; then
+    hint=keep why="CI went red on its push $ci_red: send it back to fix it"
+  elif [ -n "$ci_wait" ]; then
+    hint=keep why="CI on its push $ci_wait is still pending, and your wait tells you when it finishes"
   elif [ -n "$open" ] && can_pause; then
     hint=pause why="done two hours or more and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
   elif [ -n "$open" ]; then

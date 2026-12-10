@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Claude Code Stop hook for hq. When HQ ends a turn, it passes on what
-# reminders.sh prints: the workers working, blocked, or starting while no
-# background `hc wait --children` runs, so none finishes unnoticed, and any
+# reminders.sh prints: the workers working, blocked, or starting, and the
+# pushed commits whose CI run only HQ's wait watches, while no background
+# `hc wait --children` runs, so none finishes unnoticed, and any
 # close file left unread by a worker no longer working, which is how a worker
-# that finished with no wait running still reaches HQ. With every worker idle it says nothing, since HQ
-# then runs no wait and its row in Herdr goes quiet. Quiet in every other
+# that finished with no wait running still reaches HQ. With every worker idle
+# and no CI run pending it says nothing, since HQ then runs no wait and its
+# row in Herdr goes quiet. Quiet in every other
 # session. It adds at most one continuation a turn, since it stays quiet when
 # stop_hook_active is set, and it always exits 0, since a Stop hook that exits
 # 2 keeps Claude working. settings.json runs it; portable to Git Bash and

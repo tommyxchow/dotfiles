@@ -422,5 +422,153 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "hc's empty return with nothing working ends it" 0 "^reason: idle$" "$code" "$out"
 printf '%s\n' "$out" | grep -q '"reason"' && { echo "FAIL  the empty return was printed with the idle reason: $out"; failed=1; }
 
+# CI runs a worker pushed and left for HQ to watch: an entry in ci/ per
+# commit, which save-close.sh writes from the worker's CI pending line. A fake
+# gh answers `gh run list --commit <sha>` from $STUB/runs-<sha>, or with no
+# runs, or fails when $STUB/gh-fails exists. Each case leaves every child
+# done and hc returning empty at once, so only the CI run can hold the wait.
+cat >"$stub/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$STUB/gh.calls"
+[ -f "$STUB/gh-fails" ] && { echo "error connecting to api.github.com" >&2; exit 1; }
+sha=""
+while [ $# -gt 0 ]; do [ "$1" = --commit ] && sha=$2; shift; done
+cat "$STUB/runs-$sha" 2>/dev/null || echo '[]'
+EOF
+chmod +x "$stub/bin/gh"
+ci="$HOME/.local/state/hq/ci"
+commit_in() { # <repo> <message> [<workflow file>]: prints the new commit
+  [ -n "$3" ] && mkdir -p "$1/.github/workflows" && echo "on: push" >"$1/.github/workflows/$3" && git -C "$1" -c core.autocrlf=false add -A
+  git -C "$1" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "$2"
+  git -C "$1" rev-parse HEAD
+}
+repo="$tmp/repo"; git init -q "$repo"
+first=$(commit_in "$repo" one check.yml)
+second=$(commit_in "$repo" two)
+bare="$tmp/no-ci"; git init -q "$bare"
+plain=$(commit_in "$bare" one)
+pend() { # <sha> <name> <folder> [<seconds since the push>]
+  mkdir -p "$ci"
+  printf '%s\t%s\t%s\n' "$2" "$3" "$(($(date +%s) - ${4:-0}))" >"$ci/$1.pending"
+}
+ci_reset() {
+  reset
+  rm -rf "$ci" "$stub"/runs-* "$stub/gh-fails" "$stub/gh.calls"
+  unset HQ_CI_APPEAR HQ_CI_GIVE_UP
+  children t7g nav-flicker 1 done >"$stub/ls"
+  touch "$stub/idle"
+}
+green='[{"status":"completed","conclusion":"success","url":"https://github.com/o/r/actions/runs/1"}]'
+red='[{"status":"completed","conclusion":"success","url":"https://github.com/o/r/actions/runs/2"},{"status":"completed","conclusion":"failure","url":"https://github.com/o/r/actions/runs/3"}]'
+going='[{"status":"in_progress","conclusion":"","url":"https://github.com/o/r/actions/runs/4"}]'
+
+ci_reset
+pend "$first" nav-flicker "$repo"
+echo "$green" >"$stub/runs-$first"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a pushed commit's green run ends the wait" 0 "^reason: ci$" "$code" "$out"
+check "naming the commit, the worker, and green" 0 "^${first:0:7} nav-flicker: green$" "$code" "$out"
+printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  a CI result shouldn't also say idle: $out"; failed=1; }
+[ -e "$ci/$first.pending" ] && { echo "FAIL  a green commit should leave the pending list"; failed=1; }
+
+ci_reset
+pend "$first" nav-flicker "$repo"
+echo "$red" >"$stub/runs-$first"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a failed run returns red with the failed run's link" 0 "^${first:0:7} nav-flicker: red https://github.com/o/r/actions/runs/3$" "$code" "$out"
+[ -f "$ci/$first.red" ] && [ ! -e "$ci/$first.pending" ] ||
+  { echo "FAIL  a red commit should stay listed as red, found: $(ls "$ci")"; failed=1; }
+
+ci_reset
+pend "$first" nav-flicker "$repo"
+bash "$hq/hq-wait.sh" >"$stub/ci.out" &
+wrapper=$!
+asked_twice() { [ "$(cat "$stub/gh.calls" 2>/dev/null | wc -l | tr -d ' ')" -ge 2 ]; }
+within 30 asked_twice || { echo "FAIL  the wait never asked GitHub about the pending commit"; failed=1; }
+alive "$wrapper" || { echo "FAIL  a run that hasn't appeared yet ended the wait: $(cat "$stub/ci.out")"; failed=1; }
+echo "$green" >"$stub/runs-$first"
+within 30 gone "$wrapper" || { echo "FAIL  the run that appeared and went green didn't end the wait"; kill "$wrapper"; failed=1; }
+grep -q "^${first:0:7} nav-flicker: green$" "$stub/ci.out" || { echo "FAIL  the late run's green wasn't told: $(cat "$stub/ci.out")"; failed=1; }
+
+ci_reset
+export HQ_CI_APPEAR=60
+pend "$first" nav-flicker "$repo" 120
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a commit whose run never started is told as no run" 0 "^${first:0:7} nav-flicker: no run$" "$code" "$out"
+[ -e "$ci/$first.pending" ] && { echo "FAIL  a commit with no run should leave the pending list"; failed=1; }
+
+ci_reset
+pend "$plain" notes "$bare"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a repo with no workflows is told as no CI" 0 "^${plain:0:7} notes: no CI$" "$code" "$out"
+[ -e "$stub/gh.calls" ] && { echo "FAIL  a repo with no CI shouldn't ask GitHub: $(cat "$stub/gh.calls")"; failed=1; }
+[ -e "$ci/$plain.pending" ] && { echo "FAIL  a commit in a repo with no CI should leave the pending list"; failed=1; }
+
+ci_reset
+pend "$first" nav-flicker "$repo"
+pend "$second" carryover "$repo"
+echo "$green" >"$stub/runs-$first"
+echo "$going" >"$stub/runs-$second"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "of two pending commits, the finished one is told" 0 "^${first:0:7} nav-flicker: green$" "$code" "$out"
+printf '%s\n' "$out" | grep -q carryover && { echo "FAIL  the run still going shouldn't be told: $out"; failed=1; }
+[ -f "$ci/$second.pending" ] || { echo "FAIL  the commit still running should stay pending"; failed=1; }
+
+ci_reset
+export HQ_WAIT_TOTAL=3
+pend "$first" nav-flicker "$repo"
+echo "$going" >"$stub/runs-$first"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a run still going at the deadline returns the timeout" 0 '^\{.*"reason":"timeout"' "$code" "$out"
+printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  a pending run shouldn't read idle: $out"; failed=1; }
+[ -f "$ci/$first.pending" ] || { echo "FAIL  the run still going at the deadline should stay pending for the next wait"; failed=1; }
+
+ci_reset
+export HQ_WAIT_TOTAL=3
+pend "$first" nav-flicker "$repo"
+touch "$stub/gh-fails"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a GitHub lookup that fails tells nothing and keeps waiting" 0 '^\{.*"reason":"timeout"' "$code" "$out"
+[ -f "$ci/$first.pending" ] || { echo "FAIL  a failed lookup dropped the pending commit"; failed=1; }
+
+ci_reset
+pend "$first" nav-flicker "$repo"
+echo '[{"status":"completed","conclusion":"success","url":"https://github.com/o/r/actions/runs/5"},{"status":"completed","conclusion":"cancelled","url":"https://github.com/o/r/actions/runs/6"}]' >"$stub/runs-$first"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a cancelled run is told as cancelled, not red" 0 "^${first:0:7} nav-flicker: cancelled https://github.com/o/r/actions/runs/6$" "$code" "$out"
+[ -e "$ci/$first.pending" ] || [ -e "$ci/$first.red" ] && { echo "FAIL  a cancelled run should leave the list, found: $(ls "$ci")"; failed=1; }
+
+ci_reset
+pend "$first" nav-flicker "$tmp/removed-worktree"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a commit whose folder is gone is told so instead of waiting forever" 0 "^${first:0:7} nav-flicker: unknown, its folder is gone, so check its run by hand$" "$code" "$out"
+[ -e "$ci/$first.pending" ] && { echo "FAIL  a commit whose folder is gone should leave the list"; failed=1; }
+
+ci_reset
+export HQ_CI_GIVE_UP=60
+pend "$first" nav-flicker "$repo" 120
+touch "$stub/gh-fails"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a run that can't be told past the cap is handed to HQ" 0 "^${first:0:7} nav-flicker: unknown after 2 minutes, so check its run by hand$" "$code" "$out"
+[ -e "$ci/$first.pending" ] && { echo "FAIL  a commit past the cap should leave the list"; failed=1; }
+
+ci_reset
+mkdir -p "$ci" && printf 'nav-flicker\t%s\t1\n' "$repo" >"$ci/$first.red"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a red commit HQ was already told about doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+
+# Windows jq ends each line with CRLF, which must not reach a verdict or a
+# file name.
+real_jq=$(command -v jq)
+mkdir -p "$stub/crlf"
+printf '#!/usr/bin/env bash\n"%s" "$@" | awk '"'"'{ printf "%%s\\r\\n", $0 }'"'"'\n' "$real_jq" >"$stub/crlf/jq"
+chmod +x "$stub/crlf/jq"
+ci_reset
+pend "$first" nav-flicker "$repo"
+echo "$red" >"$stub/runs-$first"
+out=$(PATH="$stub/crlf:$PATH" bash "$hq/hq-wait.sh"); code=$?
+check "with CRLF jq a red run still reads red" 0 "^${first:0:7} nav-flicker: red https://github.com/o/r/actions/runs/3$" "$code" "$out"
+[ -f "$ci/$first.red" ] || { echo "FAIL  with CRLF jq the red entry is named wrong: $(ls "$ci" | od -c | head -2)"; failed=1; }
+
 [ "$failed" = 0 ] && echo "hq-wait.sh: all passed"
 exit "$failed"

@@ -29,7 +29,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did.
 - A post outside the session without the user's yes on its exact text, or one that breaks the External writing voice.
 - A production touch, a force push, a skipped hook, or a test that wrote to live state.
-- A close with CI pending, no `Checks:` line, or a check skipped with no reason given.
+- A close with CI pending from a session `hq` didn't start, since only `hq` watches a run for the session that pushed, a close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on the top model.
 - A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
 - A worker past its `Budget:` line, or a fourth review round on one task.

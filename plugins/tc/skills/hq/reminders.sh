@@ -2,8 +2,8 @@
 # Usage: reminders.sh <HQ's pid> [<waits running>]
 # For hq's hooks, wait-guard.sh and session-start.sh: prints one line for
 # each thing HQ might have missed, or nothing. The first names the workers
-# that are working, blocked, or starting while no background wait runs for
-# HQ; the second names close files left unread in the closes folder, which is
+# that are working, blocked, or starting, and the pushed commits whose CI run
+# only HQ's wait watches, while no background wait runs for HQ; the second names close files left unread in the closes folder, which is
 # how a worker that finished with no wait running, like one the user typed
 # into, still reaches HQ, skipping a close from a session still working. A close counts only for one of HQ's children or a
 # session the board tracks, since save-close.sh saves one for every named
@@ -19,11 +19,22 @@ join() { awk 'NR > 1 { printf ", " } { printf "%s", $0 }'; }
 
 listed=$(hc ls --json 2>/dev/null | tr -d '\r')
 busy=$(printf '%s' "$listed" | jq -r --arg me "$HC_TERMINAL_ID" -f "$here/busy.jq" 2>/dev/null | tr -d '\r')
-if [ -n "$busy" ] && [ -n "$root" ]; then
+# Commits a worker pushed and left for HQ, like "1234567 (nav-flicker)",
+# whose CI run hq-wait.sh watches. A red one HQ was already told about isn't
+# listed.
+pending=$(for entry in "$state/ci"/*.pending; do
+  [ -f "$entry" ] || continue
+  sha=$(basename "$entry" .pending)
+  echo "$(printf '%s' "$sha" | cut -c1-7) ($(cut -f1 "$entry" | tr -d '\r'))"
+done | join)
+if { [ -n "$busy" ] || [ -n "$pending" ]; } && [ -n "$root" ]; then
   [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
-  if [ "$waits" = 0 ]; then
+  start="Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
+  if [ "$waits" = 0 ] && [ -n "$busy" ]; then
     count=$(printf '%s\n' "$busy" | wc -l | tr -d ' ')
-    echo "No background hc wait --children is running for HQ, so $count worker(s) working or blocked ($(printf '%s\n' "$busy" | join)) could finish unnoticed. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
+    echo "No background hc wait --children is running for HQ, so $count worker(s) working or blocked ($(printf '%s\n' "$busy" | join)) could finish unnoticed. $start${pending:+, which also watches CI on $pending.}"
+  elif [ "$waits" = 0 ]; then
+    echo "No background hc wait --children is running for HQ, so CI on $pending, which a worker pushed and left for you to watch, could go red unnoticed. $start"
   fi
 fi
 

@@ -126,5 +126,97 @@ reset; started research
 PATH="$stub/crlf:$PATH" stop false "$no_checks"
 expect "with CRLF jq a missing Checks: line still blocks" block research "$no_checks"
 
+# A worker hq started that closes at its push with a CI pending: line leaves
+# the commit in ci/<full sha>.pending, so hq's wait watches the run.
+ci="$HOME/.local/state/hq/ci"
+repo="$tmp/repo"
+git init -q "$repo"
+git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+first=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m two
+second=$(git -C "$repo" rev-parse HEAD)
+# in_repo <name>: a worker hq started, working in $repo.
+in_repo() { jq -n --arg n "$1" --arg c "$repo" '{address: "t2", name: $n, cwd: $c, labels: {}}' >"$stub/me.json"; }
+# The folder as hc reports it, which on Windows is the drive path Git Bash
+# hands jq for $repo.
+cwd=$(jq -rn --arg c "$repo" '$c' | tr -d '\r')
+# pending_line <file>: the name and folder an entry records, tab-separated.
+pending_line() { cut -f1,2 "$1" 2>/dev/null; }
+pushed() { printf 'Pushed the fix to main.\n\n**CI pending:** `%s` on main.\n\nChecks: local check ran.' "$1"; }
+
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$(pushed "${first:0:7}")"
+if [ "$(pending_line "$ci/$first.pending")" = "nav-flicker	$cwd" ]; then
+  pass "a started worker's CI pending line records its commit by full sha"
+else
+  fail "a started worker's CI pending line: wanted ci/$first.pending naming nav-flicker, found $(ls "$ci" 2>&1)"
+fi
+
+rm -rf "$ci"; reset; picked_up talk
+jq --arg c "$repo" '.cwd = $c' "$stub/me.json" >"$stub/me.tmp" && mv "$stub/me.tmp" "$stub/me.json"
+stop false "$(pushed "${first:0:7}")"
+if [ -z "$(ls "$ci" 2>/dev/null)" ]; then
+  pass "a session hq didn't start watches its own push, so nothing is recorded"
+else
+  fail "a picked-up session's push was recorded: $(ls "$ci")"
+fi
+
+rm -rf "$ci"; reset; in_repo carryover; stop false "$(pushed "$first")"
+mv "$ci/$first.pending" "$ci/$first.red"
+in_repo nav-flicker; stop false "$(pushed "$second")"
+in_repo carryover; stop false "$(pushed "$second")"
+if [ ! -e "$ci/$first.red" ] && [ "$(pending_line "$ci/$second.pending")" = "carryover	$cwd" ]; then
+  pass "a worker's newer push replaces its older entry, a red one included"
+else
+  fail "a newer push: wanted only ci/$second.pending for carryover, found $(ls "$ci")"
+fi
+
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$(pushed "$first")"
+in_repo carryover; stop false "$(pushed "$second")"
+if [ -f "$ci/$first.pending" ] && [ -f "$ci/$second.pending" ]; then
+  pass "two workers' pending commits are kept side by side"
+else
+  fail "two pending commits: found $(ls "$ci")"
+fi
+
+rm -rf "$ci"; reset; in_repo nav-flicker
+stop false "$(printf 'Pushed to main.\n\nChecks: local check ran, pass ran, CI pending: %s.' "${first:0:7}")"
+if [ -f "$ci/$first.pending" ] && [ -z "$out" ]; then
+  pass "CI pending folded into the Checks line still records the commit"
+else
+  fail "CI pending in the Checks line: found '$(ls "$ci" 2>&1)', output '$out'"
+fi
+
+# A close that says CI is pending but names no commit hq can find in the
+# worker's folder would leave the run unwatched, so the worker is asked once.
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$(pushed 1234567)"
+if [ -z "$(ls "$ci" 2>/dev/null)" ] &&
+  printf '%s' "$out" | jq -e '.decision == "block" and (.reason | test("CI pending") and test("watch"))' >/dev/null 2>&1; then
+  pass "a CI pending sha that isn't in the worker's folder records nothing and asks the worker"
+else
+  fail "an unknown sha: found '$(ls "$ci" 2>&1)', output '$out'"
+fi
+rm -rf "$ci"; reset; in_repo nav-flicker; stop true "$(pushed 1234567)"
+expect "the resent turn with an unrecordable CI pending line never blocks again" quiet nav-flicker "$(pushed 1234567)"
+none_close=$'Wrote the notes.\n\nChecks: local check ran, CI pending: none.'
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$none_close"
+expect "a close that says nothing is CI pending isn't asked about it" quiet nav-flicker "$none_close"
+watched_close=$'Pushed from the app repo and watched it myself; nothing is CI pending now.\n\nChecks: ran.'
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$watched_close"
+expect "a close saying nothing is CI pending, in passing, isn't asked about it" quiet nav-flicker "$watched_close"
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false $'Pushed it. CI pending on main.'
+if printf '%s' "$out" | jq -e '.reason | test("Checks:") and test("CI pending")' >/dev/null 2>&1; then
+  pass "a close missing both the Checks: line and a recordable commit gets one ask naming both"
+else
+  fail "missing both: output '$out'"
+fi
+
+rm -rf "$ci"; reset; in_repo nav-flicker
+PATH="$stub/crlf:$PATH" stop false "$(pushed "$first")"
+if [ "$(pending_line "$ci/$first.pending")" = "nav-flicker	$cwd" ]; then
+  pass "with CRLF jq the pending commit is recorded with a clean folder"
+else
+  fail "with CRLF jq: wanted ci/$first.pending naming nav-flicker and $repo, got '$(pending_line "$ci/$first.pending" | od -c | head -3)'"
+fi
+
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

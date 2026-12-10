@@ -5,8 +5,10 @@
 # "reason: watcher" and the flags when the transcript watcher, run every two
 # minutes, flags one of HQ's workers, "reason: moved" when a child's turn or
 # status changed while the wait stayed silent, which a real wait once did for
-# 52 minutes, "reason: idle" when no child is working, blocked, or starting,
-# or the wait's own `"reason":"timeout"` after two hours. Herdr shows a session
+# 52 minutes, "reason: ci" when the CI run of a commit a worker pushed and
+# left for HQ finishes, "reason: idle" when no child is working, blocked, or
+# starting and no pushed commit waits on CI, or the wait's own
+# `"reason":"timeout"` after two hours. Herdr shows a session
 # as working while one of its background shells runs, so a wait held with
 # nothing to hear would keep HQ's row busy all day; that is why it returns
 # idle, at the start after a short grace and at any check after. The checks
@@ -47,6 +49,13 @@ total="${HQ_WAIT_TOTAL:-7200}"
 # background shell ended reads done for a moment before its next turn.
 grace="${HQ_IDLE_GRACE:-90}"
 confirm="${HQ_IDLE_CONFIRM:-5}"
+# Seconds a pushed commit's CI run may take to show up on GitHub before it is
+# told as no run, like a push to a branch no workflow runs on.
+appear="${HQ_CI_APPEAR:-600}"
+# Seconds after which a run that still can't be told, like one queued on an
+# approval or a repo gh can't reach, goes to HQ to check by hand, so no entry
+# holds the wait, and HQ's row, forever.
+give_up="${HQ_CI_GIVE_UP:-10800}"
 out=$(mktemp)
 flags=$(mktemp)
 stop=$(mktemp -u)
@@ -56,9 +65,13 @@ moved=$(mktemp)
 step=$(mktemp) # the pid of the loop's running hc wait or pause
 halt=$(mktemp -u)
 idle=$(mktemp -u) # made when no child is working, blocked, or starting
-cleanup() { rm -f "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
+cires=$(mktemp) # CI results the checker found, "<sha>\t<name>\t<verdict>"
+cleanup() { rm -f "$cires" "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
+# Commits workers pushed and left for HQ to watch, one <full sha>.pending
+# each, written by ci-pending.sh from a worker's "CI pending:" close line.
+ci="$HOME/.local/state/hq/ci"
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
 # seen, unlike hc get on a child, so reading it leaves the wait its news. An
@@ -97,6 +110,59 @@ changed() {
     $3 != was { print $1 " " $2 ": turn " was " to " $3 ", " $4; next }
     ($4 == "blocked" || $4 == "error" || $4 == "ended") && status[$1] != $4 { print $1 " " $2 ": " $4 }
     END { for (a in turn) if (!(a in seen)) print a " " name[a] ": exited" }' "$1" "$2"
+}
+# Whether a pushed commit still waits on its CI run. While one does, the wait
+# never returns idle, since the run's result is news HQ has to act on.
+ci_pending() {
+  local entry
+  for entry in "$ci"/*.pending; do [ -f "$entry" ] && return 0; done
+  return 1
+}
+# ci_verdict <sha> <folder> <seconds since the push>: prints "green",
+# "red <failed run's link>", "cancelled <link>" for a run stopped before it
+# failed, like one a newer push replaced, "no CI" for a commit with no
+# workflow files, "no run" when none started in time, or "unknown ..." when
+# it can't be told at all. It prints nothing while the run goes on or GitHub
+# can't be asked, so a failed lookup only means asking again, until the cap.
+ci_verdict() {
+  local runs verdict=""
+  if [ ! -d "$2" ]; then
+    echo "unknown, its folder is gone, so check its run by hand"
+    return
+  fi
+  if git -C "$2" cat-file -e "$1^{commit}" 2>/dev/null &&
+    [ -z "$(git -C "$2" ls-tree --full-tree --name-only "$1" .github/workflows/ 2>/dev/null)" ]; then
+    echo "no CI"
+    return
+  fi
+  if runs=$(cd "$2" && gh run list --commit "$1" --json status,conclusion,url 2>/dev/null); then
+    verdict=$(printf '%s' "$runs" | tr -d '\r' | jq -r --argjson age "$3" --argjson appear "$appear" '
+      def passed: .conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral";
+      def failed: (passed or .conclusion == "cancelled") | not;
+      if length == 0 then (if $age >= $appear then "no run" else empty end)
+      elif any(.[]; .status != "completed") then empty
+      elif any(.[]; failed) then "red " + ([.[] | select(failed)][0].url // "")
+      elif any(.[]; .conclusion == "cancelled") then "cancelled " + ([.[] | select(.conclusion == "cancelled")][0].url // "")
+      else "green" end' 2>/dev/null | tr -d '\r')
+  fi
+  if [ -z "$verdict" ] && [ "$3" -ge "$give_up" ]; then
+    verdict="unknown after $(($3 / 60)) minutes, so check its run by hand"
+  fi
+  [ -n "$verdict" ] && echo "$verdict"
+}
+# Asks about each pending commit and leaves each finished one in $cires. The
+# entries change only once HQ is told, at the end, so a wait stopped first
+# leaves them for the next one.
+ci_check() {
+  local entry sha name cwd since verdict
+  for entry in "$ci"/*.pending; do
+    [ -f "$entry" ] || continue
+    sha=$(basename "$entry" .pending)
+    IFS=$'\t' read -r name cwd since <"$entry" || continue
+    since=$(printf '%s' "$since" | tr -dc '0-9')
+    verdict=$(ci_verdict "$sha" "$cwd" $(($(date +%s) - ${since:-0})))
+    [ -n "$verdict" ] && printf '%s\t%s\t%s\n' "$sha" "$name" "$verdict" >>"$cires"
+  done
 }
 # Ends the loop from the checker. The loop reads $halt after it records each
 # step, so a step it starts while this runs is stopped either here or there.
@@ -172,7 +238,7 @@ trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/
 # A wait started with nothing working looks again for a while, then returns
 # idle. A child that moved between runs, or news hc still held for one, is
 # reported instead, so a start that already has either skips this.
-if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$moved.now"; then
+if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$moved.now" && ! ci_pending; then
   quiet_until=$((SECONDS + grace))
   touch "$idle"
   while [ "$SECONDS" -lt "$quiet_until" ]; do
@@ -216,6 +282,11 @@ fi
       end_loop
       exit 0
     fi
+    ci_check
+    if [ -s "$cires" ]; then
+      end_loop
+      exit 0
+    fi
     if children >"$moved.now"; then
       if [ -e "$before.ok" ]; then
         changed "$before" "$moved.now" >"$moved"
@@ -228,8 +299,9 @@ fi
       fi
       # The last working child went quiet without news, like one whose
       # background shell ended, so nothing is left to hear. A child that
-      # moved during the second look is told as moved instead.
-      if quiet_twice "$moved.now"; then
+      # moved during the second look is told as moved instead, and a pushed
+      # commit still waiting on CI keeps the wait.
+      if ! ci_pending && quiet_twice "$moved.now"; then
         [ -e "$stop" ] && exit 0
         [ -e "$before.ok" ] && changed "$before" "$moved.now" >"$moved"
         [ -s "$moved" ] || touch "$idle"
@@ -285,7 +357,7 @@ while [ ! -e "$halt" ]; do
       if children >"$moved.main"; then
         : >"$moved.main.diff"
         [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
-        if [ ! -s "$moved.main.diff" ] && quiet_twice "$moved.main"; then
+        if [ ! -s "$moved.main.diff" ] && ! ci_pending && quiet_twice "$moved.main"; then
           [ -e "$before.ok" ] && changed "$before" "$moved.main" >"$moved.main.diff"
           [ -s "$moved.main.diff" ] || touch "$idle"
         fi
@@ -327,7 +399,21 @@ if [ -s "$flags" ]; then
   cat "$flags"
   code=0
 fi
-if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$flags" ]; then
+# Each CI result once: every result but red leaves the list, and a red commit
+# stays as .red, which keeps its worker from being ended until HQ sends it
+# back and its fix is pushed.
+if [ -s "$cires" ]; then
+  echo "reason: ci"
+  while IFS=$'\t' read -r sha name verdict; do
+    case "$verdict" in
+      red*) mv -f "$ci/$sha.pending" "$ci/$sha.red" ;;
+      *) rm -f "$ci/$sha.pending" ;;
+    esac
+    echo "$(printf '%s' "$sha" | cut -c1-7) $name: $verdict"
+  done <"$cires"
+  code=0
+fi
+if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$flags" ] && [ ! -s "$cires" ]; then
   echo "reason: idle"
   code=0
 fi

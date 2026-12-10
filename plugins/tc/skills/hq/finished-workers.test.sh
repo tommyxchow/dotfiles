@@ -198,6 +198,20 @@ close outside "The dev server is up at localhost:3005 for you to try."
 worktree dotfiles-edits; worker t61 dotfiles-edits "$tmp/wt/dotfiles-edits" claude-code done
 close dotfiles-edits "Committed the one-line rule edit on main."
 
+# A worker that pushed and closed with CI pending stays until HQ's wait tells
+# the run's result, and one whose run went red stays until its fix is pushed.
+# Each would end otherwise. Another worker's entry doesn't hold the first.
+mkdir -p "$state/ci"
+worktree ci-wait;   worker t80 ci-wait   "$tmp/wt/ci-wait"   claude-code done
+close ci-wait "Pushed to main. CI pending: abc1234."
+printf 'ci-wait\t%s\t1\n' "$tmp/wt/ci-wait" >"$state/ci/$(git -C "$tmp/wt/ci-wait" rev-parse HEAD).pending"
+worktree ci-red;    worker t81 ci-red    "$tmp/wt/ci-red"    claude-code done
+close ci-red "Pushed to main. CI pending: abc1234."
+printf 'ci-red\t%s\t1\n' "$tmp/wt/ci-red" >"$state/ci/$(git -C "$tmp/wt/ci-red" rev-parse HEAD).red"
+worktree ci-green;  worker t82 ci-green  "$tmp/wt/ci-green"  claude-code done
+close ci-green "Pushed to main, and HQ saw CI go green."
+printf 'ci-wait-two\t%s\t1\n' "$tmp/wt/ci-green" >"$state/ci/0000000000000000000000000000000000000000.pending"
+
 worktree queued;    worker t39 queued    "$tmp/wt/queued"    opencode idle
 close queued "First pass done."
 
@@ -376,6 +390,9 @@ expect keep  ghe        "an open PR on a GitHub Enterprise host keeps it"
 expect end   oc-done    "an idle OpenCode worker with a close counts as finished, even when its line says long-standing"
 expect keep  oc-goal    "an OpenCode worker whose board line says goal on stays"
 expect keep  dotfiles-edits "the standing edit worker stays after finishing a one-liner"
+expect keep  ci-wait    "a worker whose pushed commit still waits on CI stays"
+expect keep  ci-red     "a worker whose pushed commit went red stays for the fix"
+expect end   ci-green   "a worker with no pending commit of its own can end"
 expect check oc-quiet   "an idle OpenCode worker with no close isn't finished"
 expect check fresh      "a Claude worker that never finished a turn isn't judged"
 expect keep  asked      "a close with a Next block asks"
@@ -442,11 +459,11 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54; do
+for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t82; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
 for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
-  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53; do
+  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t80 t81; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
 printf '%s\n' "$out" | grep -q "not ended: junk" || { echo "FAIL  --apply says why it skipped a worker that moved"; failed=1; }
