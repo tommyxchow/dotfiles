@@ -396,7 +396,8 @@ never patches, and nothing that names work gets committed here.
   HQ's waits, unread closes, and board. The `Stop` entry saves each named
   desktop agent's last message for `hq` through `save-close.sh`, which
   also asks a worker HQ started, once, to resend a close that has no
-  `Checks:` line or reply `interim`, and records the commit such a worker's
+  `Checks:` line or reply `interim`, never while the turn's own background
+  commands or subagents still run, and records the commit such a worker's
   close names after `CI pending:` through `ci-pending.sh`, so HQ's wait
   watches that run instead of the worker, asking once when the close says CI
   is pending but names no commit in its folder; its test is
@@ -404,8 +405,8 @@ never patches, and nothing that names work gets committed here.
   `wait-guard.sh` tells HQ, and only HQ, to start its `hc wait --children`
   when a worker is working or a pushed commit's CI run is pending with none
   running, and names any unread close. It says nothing while every worker is
-  idle and no run is pending, since Herdr shows a session with a
-  background command running as working, and an idle HQ should read idle
+  idle and no run is pending, since the agents list shows a session holding
+  a background command as waiting, and an idle HQ should read idle
   (2026-12-07). Both hq hooks always exit 0. Their tests are
   `finished-workers.test.sh` and `hooks.test.sh` in the same folder. The desktop app needs no hook of its
   own, since it reads Claude Code's status by itself. In `opencode/cli.json`,
