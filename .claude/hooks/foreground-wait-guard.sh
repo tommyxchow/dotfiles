@@ -51,7 +51,7 @@ reason=${reason%$'\r'}
 
 case "$reason" in
   chunk:*)
-    echo "Blocked: this command polls with an \`until\` loop under a ${reason#chunk:}-second timeout in the foreground, and a wait that needs more than one such call should be one background call instead. Rerun it once with the Bash tool's run_in_background set to true and the timeout raised to the whole wait, like \`timeout 600 bash -c '<the same loop>'\`, or start the loop as a Monitor script; you'll be notified when it exits, so don't poll or sleep while it runs." >&2
+    echo "Blocked: this command polls with an \`until\` loop under a ${reason#chunk:}-second timeout in the foreground, and a wait that needs more than one such call should be one background call instead. For a URL, \`wait-for <url> <seconds>\` waits on it directly. Otherwise rerun it once with the Bash tool's run_in_background set to true and the timeout raised to the whole wait, like \`timeout 600 bash -c '<the same loop>'\`, or start the loop as a Monitor script; you'll be notified when it exits, so don't poll or sleep while it runs." >&2
     exit 2
     ;;
 esac
