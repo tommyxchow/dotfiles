@@ -390,7 +390,9 @@ never patches, and nothing that names work gets committed here.
   runs `finished-workers.sh --apply` to end finished workers, unless the
   session isn't the one HQ recorded in its state folder, and warns about
   HQ's waits, unread closes, and board. The `Stop` entry saves each named
-  desktop agent's last message for `hq` through `save-close.sh`, and
+  desktop agent's last message for `hq` through `save-close.sh`, which
+  also asks a worker HQ started, once, to resend a close that has no
+  `Checks:` line or reply `interim`; its test is `save-close.test.sh`. And
   `wait-guard.sh` tells HQ, and only HQ, to start its `hc wait --children`
   when a worker is working with none running, and names any unread close. It
   says nothing while every worker is idle, since Herdr shows a session with a
