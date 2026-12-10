@@ -8,9 +8,9 @@
 # 52 minutes, "reason: ci" when the CI run of a commit a worker pushed and
 # left for HQ finishes, "reason: idle" when no child is working, blocked, or
 # starting and no pushed commit waits on CI, or the wait's own
-# `"reason":"timeout"` after two hours. Herdr shows a session
-# as working while one of its background shells runs, so a wait held with
-# nothing to hear would keep HQ's row busy all day; that is why it returns
+# `"reason":"timeout"` after two hours. Herdr lists a session
+# that only holds a background shell under Waiting, so a wait held with
+# nothing to hear would show HQ waiting all day; that is why it returns
 # idle, at the start after a short grace and at any check after. The checks
 # run in this shell, so waiting costs HQ no model calls. Portable to Git Bash
 # and bash 3.2 on macOS.
