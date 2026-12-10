@@ -203,6 +203,9 @@ expect "a close that says nothing is CI pending isn't asked about it" quiet nav-
 watched_close=$'Pushed from the app repo and watched it myself; nothing is CI pending now.\n\nChecks: ran.'
 rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$watched_close"
 expect "a close saying nothing is CI pending, in passing, isn't asked about it" quiet nav-flicker "$watched_close"
+quoted_close=$'Reworded the rule: its close at the push says `CI pending: <sha>`, and `hq` watches.\n\nChecks: ran.'
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$quoted_close"
+expect "a close quoting the rule's CI pending: <sha> placeholder isn't asked about it" quiet nav-flicker "$quoted_close"
 rm -rf "$ci"; reset; in_repo nav-flicker; stop false $'Pushed it. CI pending on main.'
 if printf '%s' "$out" | jq -e '.reason | test("Checks:") and test("CI pending")' >/dev/null 2>&1; then
   pass "a close missing both the Checks: line and a recordable commit gets one ask naming both"

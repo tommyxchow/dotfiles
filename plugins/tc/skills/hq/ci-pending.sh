@@ -29,10 +29,12 @@ mentions=$(tr -d '\r' <"$close" | grep -i 'CI pending')
 [ -n "$mentions" ] || exit 0
 shas=$(printf '%s\n' "$mentions" | sed 's/.*[Cc][Ii] [Pp]ending//' | grep -owE '[0-9a-f]{7,40}' | sort -u)
 # The mentions that say a run is pending, leaving out "CI pending: none" and
-# "nothing is CI pending", which say there is nothing to watch.
+# "nothing is CI pending", which say there is nothing to watch, and the
+# rule's own "CI pending: <sha>" quoted in a close.
 pending=$(printf '%s\n' "$mentions" |
   grep -viE '(^|[^[:alnum:]])(no|not|nothing( is)?|none)[[:space:]]+[*_`]*CI pending' |
-  grep -viE 'CI pending[*_`]*[[:space:]]*:?[[:space:]]*[*_`]*(none|n/a|no|nothing|-)([^[:alnum:]/]|$)')
+  grep -viE 'CI pending[*_`]*[[:space:]]*:?[[:space:]]*[*_`]*(none|n/a|no|nothing|-)([^[:alnum:]/]|$)' |
+  grep -viE 'CI pending[*_`]*[[:space:]]*:?[[:space:]]*[*_`]*<')
 # unwatched: exits 3 when a mention says a run is pending, so save-close.sh
 # asks the worker, and quietly otherwise.
 unwatched() { [ -n "$pending" ] && exit 3; exit 0; }
