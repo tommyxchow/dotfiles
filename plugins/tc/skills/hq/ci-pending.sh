@@ -7,8 +7,9 @@
 # whose plugin has no such hook.
 #
 # Each commit becomes ~/.local/state/hq/ci/<full sha>.pending, holding
-# "<name>\t<folder>\t<unix time recorded>". hq-wait.sh removes it when the run
-# is green or the repo has no CI, and renames it to .red when the run fails,
+# "<name>\t<folder>\t<unix time recorded>". hq-wait.sh removes it once the run
+# has any result but red (green, cancelled, no run, no CI, or unknown after
+# three hours), and renames it to .red when the run fails,
 # which keeps the worker from being ended until its fix is pushed. A worker's
 # newer CI pending line replaces its older entries, a red one included, since
 # that push is the fix. A sha that isn't a commit in the folder is skipped, so
@@ -27,14 +28,18 @@ dir="$HOME/.local/state/hq/ci"
 # worker's folder counts, so prose that happens to say it records nothing.
 mentions=$(tr -d '\r' <"$close" | grep -i 'CI pending')
 [ -n "$mentions" ] || exit 0
-shas=$(printf '%s\n' "$mentions" | sed 's/.*[Cc][Ii] [Pp]ending//' | grep -owE '[0-9a-f]{7,40}' | sort -u)
 # The mentions that say a run is pending, leaving out "CI pending: none" and
 # "nothing is CI pending", which say there is nothing to watch, and the
-# rule's own "CI pending: <sha>" quoted in a close.
+# rule's own "CI pending: <sha>" quoted in a close. Bold or backticks may sit
+# on either side of the colon. A dash means none only when nothing follows
+# it, since "CI pending - <sha>" uses it as the colon.
 pending=$(printf '%s\n' "$mentions" |
   grep -viE '(^|[^[:alnum:]])(no|not|nothing( is)?|none)[[:space:]]+[*_`]*CI pending' |
-  grep -viE 'CI pending[*_`]*[[:space:]]*:?[[:space:]]*[*_`]*(none|n/a|no|nothing|-)([^[:alnum:]/]|$)' |
-  grep -viE 'CI pending[*_`]*[[:space:]]*:?[[:space:]]*[*_`]*<')
+  grep -viE 'CI pending[[:space:]*_`]*:?[[:space:]*_`]*((none|n/a|no|nothing)([^[:alnum:]/]|$)|-[[:space:]]*([,.;)]|$))' |
+  grep -viE 'CI pending[[:space:]*_`]*:?[[:space:]*_`]*<')
+# Shas come only from those, so one named on a "nothing is pending" line,
+# like a run already watched green, isn't recorded.
+shas=$(printf '%s\n' "$pending" | sed 's/.*[Cc][Ii] [Pp]ending//' | grep -owE '[0-9a-f]{7,40}' | sort -u)
 # unwatched: exits 3 when a mention says a run is pending, so save-close.sh
 # asks the worker, and quietly otherwise.
 unwatched() { [ -n "$pending" ] && exit 3; exit 0; }
@@ -46,6 +51,18 @@ for sha in $shas; do
   [ -n "$commit" ] && full="$full $commit"
 done
 [ -n "$full" ] || unwatched
+# A fix close often names the red commit it fixes, like "CI pending: <fix>,
+# the fix for <old>". A fix or revert descends from that commit, so a named
+# commit another named one descends from is dropped, or its red would come back.
+heads=""
+for commit in $full; do
+  older=false
+  for other in $full; do
+    [ "$other" != "$commit" ] && git -C "$cwd" merge-base --is-ancestor "$commit" "$other" 2>/dev/null && older=true
+  done
+  [ "$older" = true ] || heads="$heads $commit"
+done
+full=$heads
 
 mkdir -p "$dir" || exit 1
 for entry in "$dir"/*.pending "$dir"/*.red; do

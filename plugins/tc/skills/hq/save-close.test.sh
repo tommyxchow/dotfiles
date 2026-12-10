@@ -24,10 +24,11 @@ started() { jq -n --arg n "$1" '{address: "t2", name: $n, labels: {}}' >"$stub/m
 # picked_up <label>: a session hq picked up, with only a tc.agent label.
 picked_up() { jq -n --arg l "$1" '{address: "t2", name: null, labels: {"tc.agent": $l}}' >"$stub/me.json"; }
 
-# stop <stop_hook_active> <message>: runs the hook on that Stop payload and
-# leaves its stdout in $out.
+# stop <stop_hook_active> <message> [background_tasks JSON]: runs the hook on
+# that Stop payload and leaves its stdout in $out.
 stop() {
-  out=$(jq -n --argjson a "$1" --arg m "$2" '{stop_hook_active: $a, last_assistant_message: $m}' |
+  out=$(jq -n --argjson a "$1" --arg m "$2" --argjson bg "${3:-null}" \
+    '{stop_hook_active: $a, last_assistant_message: $m} + (if $bg == null then {} else {background_tasks: $bg} end)' |
     bash "$here/save-close.sh" 2>"$tmp/err")
   code=$?
 }
@@ -244,6 +245,66 @@ if [ "$(pending_line "$ci/$first.pending")" = "nav-flicker	$cwd" ]; then
 else
   fail "with CRLF jq: wanted ci/$first.pending naming nav-flicker and $repo, got '$(pending_line "$ci/$first.pending" | od -c | head -3)'"
 fi
+
+# A close's CI pending line written with bold or backticks around the colon
+# still says nothing is pending.
+for none_form in '**CI pending:** none' '`CI pending:` none' '**CI pending**: n/a'; do
+  none_text=$(printf 'Wrote the notes.\n\n%s\n\nChecks: ran.' "$none_form")
+  rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$none_text"
+  expect "'$none_form' isn't asked about" quiet nav-flicker "$none_text"
+done
+# A sha named only on a line that says nothing is pending isn't recorded.
+rm -rf "$ci"; reset; in_repo nav-flicker
+stop false "$(printf 'Nothing is CI pending, since I watched %s go green myself.\n\nChecks: ran.' "${first:0:7}")"
+if [ -z "$(ls "$ci" 2>/dev/null)" ] && [ -z "$out" ]; then
+  pass "a sha on a line saying nothing is CI pending records nothing"
+else
+  fail "a sha on a nothing-pending line: found '$(ls "$ci" 2>&1)', output '$out'"
+fi
+# A fix close that names the red commit it fixes records only the fix, since
+# the fix descends from it, so the old red doesn't come back.
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$(pushed "$first")"
+mv "$ci/$first.pending" "$ci/$first.red"
+stop false "$(printf 'Fixed it.\n\nCI pending: %s, the fix for the red run on %s.\n\nChecks: ran.' "${second:0:7}" "${first:0:7}")"
+if [ "$(ls "$ci")" = "$second.pending" ]; then
+  pass "a fix close naming the old red commit records only the fix"
+else
+  fail "a fix close naming the old red: found $(ls "$ci")"
+fi
+
+# A turn that ends while the session's own background commands or subagents
+# still run is a wait, not a close: it is saved as before but never asked.
+in_flight='[{"id": "a1b2", "type": "subagent", "status": "running", "description": "Review hq hooks"}]'
+rm -rf "$ci"; reset; started reviewer; stop false "$no_checks" "$in_flight"
+expect "a turn ending with its own background work still running isn't asked" quiet reviewer "$no_checks"
+rm -rf "$ci"; reset; started reviewer; stop false "$no_checks" '[]'
+expect "an empty background_tasks list still asks" block reviewer "$no_checks"
+# A close can leave a server running, so an unrecordable CI pending line is
+# still asked about.
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$(pushed 1234567)" "$in_flight"
+if printf '%s' "$out" | jq -e '.reason | test("CI pending") and (test("Checks:") | not)' >/dev/null 2>&1; then
+  pass "with background work running, an unrecordable CI pending line is still asked about"
+else
+  fail "background work and an unknown sha: output '$out'"
+fi
+# A dash used as the colon still names the commit.
+rm -rf "$ci"; reset; in_repo nav-flicker
+stop false "$(printf 'Pushed.\n\nChecks: local check ran, CI pending - %s on main.' "${first:0:7}")"
+if [ -f "$ci/$first.pending" ] && [ -z "$out" ]; then
+  pass "'CI pending - <sha>' records the commit"
+else
+  fail "'CI pending - <sha>': found '$(ls "$ci" 2>&1)', output '$out'"
+fi
+dash_none=$'Wrote the notes.\n\nChecks: ran, CI pending: -.'
+rm -rf "$ci"; reset; in_repo nav-flicker; stop false "$dash_none"
+expect "a bare dash after CI pending still means none" quiet nav-flicker "$dash_none"
+
+# The retro reads these Checks: forms too, so both count them alike.
+for form in '> Checks: ran.' '### Checks: ran.' '__Checks__: ran.'; do
+  form_text=$(printf 'Built it.\n\n%s' "$form")
+  reset; started nav-flicker; stop false "$form_text"
+  expect "'$form' counts as a Checks: line" quiet nav-flicker "$form_text"
+done
 
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

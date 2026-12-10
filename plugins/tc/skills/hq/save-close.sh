@@ -6,8 +6,10 @@
 # line otherwise goes unnoticed until the retro. It also records the commits
 # such a worker names after "CI pending", so hq's wait watches the run, and
 # asks once when the close says CI is pending but names no commit it can
-# find, since that run would go unwatched. settings.json runs it; it must
-# stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# find, since that run would go unwatched. A turn that ends with background
+# work still running is saved but never asked for a Checks: line.
+# settings.json runs it; it must stay portable to Git Bash on Windows and
+# bash 3.2 on macOS.
 
 dir="$HOME/.local/state/hq"
 [ -d "$dir" ] || exit 0 # hq has never run on this machine
@@ -39,9 +41,10 @@ trap 'rm -f "$tmp"' EXIT
 printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$tmp" || exit 1
 [ -s "$tmp" ] || exit 0 # an empty message would overwrite a real close with nothing
 
-# A Checks: line starts a line, maybe after a bullet, bold, or a backtick.
+# A Checks: line starts a line, maybe after a bullet, quote, heading, bold, or
+# a backtick, the same forms the retro digest counts.
 has_checks=false
-grep -qE '^[[:space:]]*([-*][[:space:]]+)?(\*\*|`)?Checks(\*\*|`)?:' "$tmp" && has_checks=true
+grep -qE '^[^[:alnum:]]*Checks[*_`]*:' "$tmp" && has_checks=true
 
 # The worker is only pausing, so the close saved before it stays, when a
 # short reply's first word is "interim" or, at any length, its last line is
@@ -70,11 +73,20 @@ bash "$(dirname "$0")/ci-pending.sh" "$name" "$dir/closes/$name.md" "$cwd"
 # ask happens once and never loops.
 active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null | tr -d '\r')
 [ "$active" = true ] && exit 0
-[ "$has_checks" = true ] && [ "$unwatched" = false ] && exit 0
+# A turn that ends while the session's own background commands or subagents
+# still run is usually a wait, not a close, and Claude Code wakes it when they
+# finish, so it isn't asked for a Checks: line; Claude Code lists them in
+# background_tasks for this. A CI pending line it names is still asked about,
+# since a close can leave a server running.
+ask_checks=false
+[ "$has_checks" = false ] && ask_checks=true
+in_flight=$(printf '%s' "$input" | jq -r '.background_tasks // [] | length' 2>/dev/null | tr -d '\r')
+[ "${in_flight:-0}" -gt 0 ] 2>/dev/null && ask_checks=false
+[ "$ask_checks" = false ] && [ "$unwatched" = false ] && exit 0
 
 reason=""
-[ "$has_checks" = false ] &&
+[ "$ask_checks" = true ] &&
   reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
 [ "$unwatched" = true ] &&
-  reason="${reason:+$reason }Your close says CI pending, but names no commit hq can find in ${cwd:-your folder}, so nobody would watch that run. Send the close again with the pushed commit's sha right after \`CI pending:\`, or, if you pushed from another folder, watch that run yourself in the background as the global CI rule says and close once it is green."
+  reason="${reason:+$reason }Your close says CI pending, but names no commit hq can find in ${cwd:-your folder}, so nobody would watch that run. Send the close again with the pushed commit's sha right after \`CI pending:\`, or, if you pushed from another folder, watch that run yourself in the background and close once it is green."
 jq -n --arg r "$reason" '{decision: "block", reason: $r}' | tr -d '\r'
