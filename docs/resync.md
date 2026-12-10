@@ -7,7 +7,7 @@ here. This is not a docs rewrite or a plugin redesign, and it never runs the
 
 Harnesses: **Claude Code** and **OpenCode 2**, the two agent CLIs. The
 installer is enough for instructions and first-party skills on both.
-Marketplace plugins (`emil`, `frontend-design`, `typescript-lsp`) need the
+Marketplace plugins (`emil`, `mobbin`, `frontend-design`, `typescript-lsp`) need the
 `claude` CLI; skip that section if it is not installed.
 
 The installer is the mechanical source of truth (`install.sh`). Do not
@@ -61,7 +61,7 @@ links with copies.
 
 ## Outside updates
 
-Emil's plugin and the `gh skill` skills are text other people write and an
+Emil's and Mobbin's plugins and the `gh skill` skills are text other people write and an
 agent follows, and a skill that was clean when installed can change later. So
 read what each update changes before keeping it.
 
@@ -73,6 +73,9 @@ read what each update changes before keeping it.
   run `claude plugin marketplace update emilkowalski`, and read
   `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
   `claude plugin update emil@emilkowalski`.
+- Mobbin's plugin: the same steps with the `mobbin` marketplace and
+  `mobbin@mobbin`. An MCP URL other than `api.mobbin.com` in its `mcp.json`
+  counts as a new host.
 
 In the added lines, look for what a UI or docs skill has no reason to do: read
 or send credentials, keys, tokens, or env files; contact a host that isn't the
@@ -107,9 +110,9 @@ Installing enables a plugin, which matches the list, so
 `git diff .claude/settings.json` should be clean afterwards.
 
 Then update the ones that do not come from this working tree:
-`claude plugin marketplace update chow`, and Emil's through the check in
-Outside updates. His marketplace doesn't update itself, so that check sees
-every change.
+`claude plugin marketplace update chow`, and Emil's and Mobbin's through the
+check in Outside updates. Their marketplaces don't update themselves, so that
+check sees every change.
 
 Skip `tc@chow`. First-party skills are installer links into `~/.claude/skills`.
 Enabling the plugin loads a second cached copy. A copy installed on claude.ai

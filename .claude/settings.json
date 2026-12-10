@@ -10,6 +10,10 @@
   },
   "model": "opus",
   "disableClaudeAiConnectors": true,
+  "skillOverrides": {
+    "learning-opportunities": "user-invocable-only",
+    "socratic-tutor": "user-invocable-only"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -95,7 +99,8 @@
   "enabledPlugins": {
     "typescript-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true,
-    "emil@emilkowalski": true
+    "emil@emilkowalski": true,
+    "mobbin@mobbin": true
   },
   "extraKnownMarketplaces": {
     "chow": {
@@ -111,7 +116,29 @@
         "repo": "emilkowalski/skills"
       },
       "autoUpdate": false
+    },
+    "mobbin": {
+      "source": {
+        "source": "github",
+        "repo": "mobbin/skills"
+      },
+      "autoUpdate": false
     }
+  },
+  "spinnerTipsOverride": {
+    "excludeDefault": true,
+    "tips": [
+      "Rough idea, no plan yet? Say grill me.",
+      "/learning-opportunities after a big design change turns it into a short exercise.",
+      "/socratic-tutor plus a topic drills you on it until it sticks.",
+      "Say teach me to go deep on how something works.",
+      "vet deep checks a claim against two sources.",
+      "tldr pr sums up a PR; tldr session sums up this session.",
+      "cleanup lists merged branches and old worktrees that are safe to delete.",
+      "refresh catches a repo's packages up.",
+      "retro shows what went wrong today and what it cost.",
+      "ship it takes a task to a tested draft PR with no check-ins."
+    ]
   },
   "promptCacheTtl": "1h",
   "modelSettings": {
@@ -133,25 +160,6 @@
     "environment": [
       "$defaults",
       "Linked git worktrees of the working repo, including the ones under ~/.herdr/worktrees, are part of that repo"
-    ]
-  },
-  "skillOverrides": {
-    "learning-opportunities": "user-invocable-only",
-    "socratic-tutor": "user-invocable-only"
-  },
-  "spinnerTipsOverride": {
-    "excludeDefault": true,
-    "tips": [
-      "Rough idea, no plan yet? Say grill me.",
-      "/learning-opportunities after a big design change turns it into a short exercise.",
-      "/socratic-tutor plus a topic drills you on it until it sticks.",
-      "Say teach me to go deep on how something works.",
-      "vet deep checks a claim against two sources.",
-      "tldr pr sums up a PR; tldr session sums up this session.",
-      "cleanup lists merged branches and old worktrees that are safe to delete.",
-      "refresh catches a repo's packages up.",
-      "retro shows what went wrong today and what it cost.",
-      "ship it takes a task to a tested draft PR with no check-ins."
     ]
   }
 }
