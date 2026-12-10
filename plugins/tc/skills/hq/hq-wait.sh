@@ -81,13 +81,19 @@ ci="$HOME/.local/state/hq/ci"
 children() {
   local listed
   listed=$(hc ls --json 2>/dev/null) && [ -n "$listed" ] || return 1
-  printf '%s\n' "$listed" | tr -d '\r' |
-    jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent == $me) |
-      "\(.address) \(.name // "-") \(.turn // 0) \(
-        if (.state // "live") != "live" then "ended"
-        elif .status != null then .status
-        elif .agent != null and (.turn // 0) == 0 then "starting"
-        else "-" end)"'
+  # jq on Windows can end lines with CRLF, which Git Bash drops only inside
+  # $(...), so output bound for a file is stripped too. pipefail keeps jq's
+  # failure as the function's.
+  (
+    set -o pipefail
+    printf '%s\n' "$listed" | tr -d '\r' |
+      jq -r --arg me "$HC_TERMINAL_ID" '.terminals[] | select(.parent == $me) |
+        "\(.address) \(.name // "-") \(.turn // 0) \(
+          if (.state // "live") != "live" then "ended"
+          elif .status != null then .status
+          elif .agent != null and (.turn // 0) == 0 then "starting"
+          else "-" end)"' | tr -d '\r'
+  )
 }
 # busy <list>: whether any child in a children list can still bring news.
 # busy.jq holds the same rule for the hooks.
@@ -175,10 +181,10 @@ end_loop() {
 # failure, and anything this doesn't recognize, so nothing unknown loops.
 kind() {
   [ -n "$(tr -d ' \r\n' <"$out")" ] || { echo none; return; }
-  tr -d '\r' <"$out" | jq -r '
+  { tr -d '\r' <"$out" | jq -r '
     if .reason == "timeout" then "timeout"
     elif .reason == "children" and .children == [] then "idle"
-    else "news" end' 2>/dev/null || echo news
+    else "news" end' 2>/dev/null || echo news; } | tr -d '\r'
 }
 news=""
 code=0
@@ -205,7 +211,7 @@ if children >"$moved.now"; then
       code=$?
       if [ "$(kind)" = news ]; then
         news=1
-        tr -d '\r' <"$out" | jq -r '.children[]? | select(.ended != false) | .terminal' >"$moved.told" 2>/dev/null
+        tr -d '\r' <"$out" | jq -r '.children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
         awk 'FILENAME == ARGV[1] { named[$1] = 1; next } !($1 in named)' "$moved.told" "$moved" >"$moved.now"
         mv "$moved.now" "$moved"
       fi
@@ -383,7 +389,7 @@ wait "$watch_pid"
 
 # What HQ is told about, by address, so the next run doesn't tell it again.
 {
-  [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null
+  [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r'
   awk '{ print $1 }' "$moved"
 } >"$moved.told"
 hand_off "$moved.told"
