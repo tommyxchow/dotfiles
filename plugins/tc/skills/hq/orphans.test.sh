@@ -297,9 +297,12 @@ case "$real_uname" in
     if command -v node >/dev/null; then
       rm -f "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof"
       mkdir -p "$tmp/real"
-      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 30000)' orphans-test-marker) &
+      (cd "$tmp/real" && exec node -e 'setTimeout(() => {}, 60000)' orphans-test-marker) &
       runner=$!
-      for _ in 1 2 3 4 5 6 7 8 9 10; do
+      # Polled to a deadline, since a busy CI runner can take longer than ten
+      # quick reads to list a process it just started.
+      deadline=$((SECONDS + 30))
+      while [ "$SECONDS" -lt "$deadline" ]; do
         row=$(bash "$here/process-table.sh" --full | awk -F'\t' '$4 == "node.exe" && $6 ~ /orphans-test-marker/')
         [ -n "$row" ] && break
       done
