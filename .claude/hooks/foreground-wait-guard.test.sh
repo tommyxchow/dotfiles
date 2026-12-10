@@ -108,6 +108,20 @@ expect 0 "timeout 50 bash -c 'while true; do sleep 5; done'" "a 50-second timeou
 expect 2 "timeout 100 bash -c 'until [ -f x ]; do sleep 3; done'" "a 100-second timeout is past 60"
 expect 2 "bash -c 'while true; do sleep 5; done'"           "a loop in bash -c without a timeout is blocked"
 
+# An until loop under a timeout of 30 to 60 seconds is one long wait chunked
+# into calls that each stay under the line (note-import 12/9, note-guards 12/7).
+expect 2 "timeout 55 bash -c 'until grep -q \"real exit\" \"\$f\" 2>/dev/null; do sleep 3; done'; cat \"\$f\"" "a 55-second timeout around until is a chunked wait"
+expect 2 "timeout 30 bash -c 'until [ -s out.txt ]; do sleep 2; done'" "a 30-second timeout around until is blocked"
+expect 2 "timeout 1m bash -c 'until [ -s out.txt ]; do sleep 2; done'" "a timeout with a unit is read"
+expect 2 "cd x && timeout 58 bash -c 'until [ \"\$(cat st)\" = done ]; do sleep 5; done'" "a chunked wait after another command is blocked"
+expect 0 "timeout 25 bash -c 'until [ -s out.txt ]; do sleep 2; done'" "a timeout under 30 seconds runs"
+expect 0 "timeout 55 bash -c 'until [ -s out.txt ]; do cat out.txt; done'" "an until without sleep runs"
+expect 0 "timeout 55 bash -c 'for i in 1 2 3; do sleep 5; done'" "a counted loop under a timeout runs"
+expect 0 "timeout 600 bash -c 'until [ -s out.txt ]; do sleep 2; done'" "a chunked wait run in the background runs" true
+expect 0 "timeout 55 bash -c 'until [ -f x ]; do sleep 1; done &'" "an until loop ended with & inside the script runs"
+expect 0 "timeout 55 bash -c '(until [ -f x ]; do sleep 1; done) &'" "an until subshell ended with & inside the script runs"
+expect 0 "timeout 45 bash -c 'until [ -f x ]; do sleep 1; done' &" "a chunked wait ended with & runs"
+
 # Text that isn't code.
 expect 0 'git commit -m "while true; do sleep 5; done"'     "a loop in a quoted message is not code"
 expect 0 'git commit -m "$(cat <<'"'"'EOF'"'"'
@@ -157,6 +171,22 @@ blocked_message=$(jq -n '{tool_input: {command: "gh run watch 1"}}' | bash "$gua
 case "$blocked_message" in
   *run_in_background*) ;;
   *) echo "FAIL  a blocked command says to rerun it in the background, got: $blocked_message"; failed=1 ;;
+esac
+
+chunked_message=$(jq -n --arg c "timeout 55 bash -c 'until [ -s x ]; do sleep 3; done'" '{tool_input: {command: $c}}' | bash "$guard" 2>&1 >/dev/null)
+case "$chunked_message" in
+  *"cap the wait"*) echo "FAIL  a chunked wait isn't told to cap itself at 60 seconds, got: $chunked_message"; failed=1 ;;
+  *"under 30"*) echo "FAIL  a chunked wait isn't told where the line is, got: $chunked_message"; failed=1 ;;
+  *run_in_background*timeout\ 600*) ;;
+  *) echo "FAIL  a chunked wait says to rerun it in the background with the whole wait as its timeout, got: $chunked_message"; failed=1 ;;
+esac
+
+# Advice to cap a loop at 60 seconds would lead straight into the chunk block.
+loop_message=$(jq -n '{tool_input: {command: "until [ -f x ]; do sleep 1; done"}}' | bash "$guard" 2>&1 >/dev/null)
+case "$loop_message" in
+  *"timeout 60"*) echo "FAIL  an unbounded loop isn't told to cap itself at 60 seconds, got: $loop_message"; failed=1 ;;
+  *run_in_background*) ;;
+  *) echo "FAIL  an unbounded loop is told to rerun in the background, got: $loop_message"; failed=1 ;;
 esac
 
 [ "$failed" = 0 ] && echo "foreground-wait-guard: all cases pass"

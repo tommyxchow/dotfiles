@@ -60,12 +60,13 @@ def gh_watch:
      or (.[0] == "pr" and .[1] == "checks" and any(.[]; . == "--watch" or startswith("--watch="))))
     and all(.[]; . != "--help" and . != "-h");
 
-def none: {v: 0, s: false, worst: 0, gh: false};
-def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), gh: (.gh or $b.gh)};
+def none: {v: 0, s: false, worst: 0, gh: false, chunk: 0};
+def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), gh: (.gh or $b.gh), chunk: ([.chunk, $b.chunk] | max)};
 
 # The longest a script runs ({v}, with s true when a sleep is in it), its
-# longest loop, and whether it runs an uncapped gh watch, all under a timeout
-# of $cap seconds.
+# longest loop, whether it runs an uncapped gh watch, and the timeout of a
+# chunked wait (an `until` loop with `sleep` and no bound of its own, under a
+# timeout of 30 seconds or more), all under a timeout of $cap seconds.
 def analyze($cap):
   # The command substitutions bash runs in a word. Single-quoted stretches and
   # escaped characters are text, so they are matched only to be skipped;
@@ -96,23 +97,27 @@ def analyze($cap):
        elif ($name | shell_name) then
          ($w | shell_script) as $script
          | if $script == null then none
-           else $script | analyze($c) | .cost + {worst, gh} end
+           else $script | analyze($c) | .cost + {worst, gh, chunk} end
        else none end)
     | plus($words | substs);
 
   def finish($f):
     (if $f.s and $f.n > 0 then (if $f.n == infinite then infinite else $f.n * $f.per end) else 0 end) as $v
-    | {v: $v, s: $f.s};
+    | {v: $v, s: $f.s,
+       chunk: (if $f.until and $f.n == infinite and $f.s and $cap >= 30 and $cap != infinite then $cap else 0 end)};
 
+  # A loop ended with `&` is never committed, so neither its cost nor its
+  # chunk counts.
   def commit($r):
-    .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s) | .worst = ([.worst, $r.v] | max);
+    .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s) | .worst = ([.worst, $r.v] | max)
+    | .chunk = ([.chunk, $r.chunk // 0] | max);
 
   strip_heredocs | items as $items
   | reduce ($items[], {eof: true}) as $it (
-      {stack: [{kind: "top", n: 1, per: 0, s: false}], worst: 0, gh: false, pending: null};
+      {stack: [{kind: "top", n: 1, per: 0, s: false}], worst: 0, gh: false, chunk: 0, pending: null};
       (if .pending != null then (if $it.bg then . else commit(.pending) end) | .pending = null else . end)
       | if $it.kw == "for" then .stack += [{kind: "for", n: null, per: 0, s: false}]
-        elif $it.kw == "while" or $it.kw == "until" then .stack += [{kind: "while", n: null, per: 0, s: false}]
+        elif $it.kw == "while" or $it.kw == "until" then .stack += [{kind: "while", until: ($it.kw == "until"), n: null, per: 0, s: false}]
         elif $it.forarith then .stack[-1].n = ($it.forarith | arithcount)
         elif $it.kw == "do" then (if .stack[-1].n == null then .stack[-1].n = (if .stack[-1].kind == "for" then 1 else infinite end) else . end)
         elif $it.kw == "done" then
@@ -126,12 +131,13 @@ def analyze($cap):
             | ($it.cmd | cmdcost) as $r
             | if $it.end == "&" then .
               else .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s)
-                | .worst = ([.worst, $r.worst] | max) | .gh = (.gh or $r.gh) end
+                | .worst = ([.worst, $r.worst] | max) | .gh = (.gh or $r.gh)
+                | .chunk = ([.chunk, $r.chunk] | max) end
           end
         elif $it.eof then
           until((.stack | length) == 1; .stack[-1] as $f | .stack |= .[:-1] | commit(finish($f | .n //= 1)))
         else . end)
-  | {cost: {v: ([.stack[0].per, $cap] | min), s: .stack[0].s}, worst: ([.worst, $cap] | min), gh};
+  | {cost: {v: ([.stack[0].per, $cap] | min), s: .stack[0].s}, worst: ([.worst, $cap] | min), gh, chunk};
 
 def reason:
   join_lines | analyze(infinite)
@@ -139,6 +145,9 @@ def reason:
     elif .worst > 60 then
       if .worst == infinite then "a polling loop with `sleep` and no bound"
       else "a polling loop with `sleep` that can run for \(.worst | floor) seconds" end
+    # The .sh file gives this one its own message, since capping it at 60
+    # seconds is what it already does.
+    elif .chunk > 0 then "chunk:\(.chunk | floor)"
     else empty end;
 
 # `--arg mode replay` takes an array of commands and prints each one it would

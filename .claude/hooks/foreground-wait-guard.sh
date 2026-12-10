@@ -6,7 +6,10 @@
 # - `gh run watch` or `gh pr checks --watch` without `timeout N` (N <= 60)
 #   around it, and
 # - a `for`, `while`, or `until` loop with `sleep` whose longest run is past
-#   60 seconds.
+#   60 seconds, and
+# - an `until` loop with `sleep` and no bound under a `timeout` of 30 to 60
+#   seconds, which is one long wait split into calls that each stay under the
+#   line.
 #
 # A loop's longest run is its passes times the sleeps in one pass, nested loops
 # included. A `for` over `seq`, `{a..b}`, `{a,b}`, a word list, or a simple
@@ -46,5 +49,18 @@ reason=$(jq -r -L "$dir" -f "$dir/foreground-wait-guard.jq" <<<"$input" 2>/dev/n
 reason=${reason%$'\r'}
 [ -n "$reason" ] || exit 0
 
-echo "Blocked: this command waits in the foreground on $reason. Rerun the same command with the Bash tool's run_in_background set to true; you'll be notified when it exits, so don't poll or sleep while it runs. To keep it in the foreground, cap the wait at 60 seconds or less, like \`timeout 60 gh run watch <id>\` or \`timeout 60 bash -c '<the loop>'\`." >&2
+case "$reason" in
+  chunk:*)
+    echo "Blocked: this command polls with an \`until\` loop under a ${reason#chunk:}-second timeout in the foreground, and a wait that needs more than one such call should be one background call instead. Rerun it once with the Bash tool's run_in_background set to true and the timeout raised to the whole wait, like \`timeout 600 bash -c '<the same loop>'\`, or start the loop as a Monitor script; you'll be notified when it exits, so don't poll or sleep while it runs." >&2
+    exit 2
+    ;;
+esac
+
+# The cap-at-60 advice is only for gh: a loop capped that way is the chunked
+# wait above, so it would be blocked again.
+case "$reason" in
+  *gh*) keep=" To keep it in the foreground, cap the watch at 60 seconds or less, like \`timeout 60 gh run watch <id>\`." ;;
+  *) keep="" ;;
+esac
+echo "Blocked: this command waits in the foreground on $reason. Rerun the same command with the Bash tool's run_in_background set to true; you'll be notified when it exits, so don't poll or sleep while it runs.$keep" >&2
 exit 2

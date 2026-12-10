@@ -359,7 +359,10 @@ never patches, and nothing that names work gets committed here.
   runs two more. `foreground-wait-guard.sh` blocks a foreground
   `gh run watch`, `gh pr checks --watch`, or `sleep` loop that can wait past
   60 seconds and says to rerun it in the background, which is the global
-  "wait on a signal" rule as a check. `merge-guard.sh` reads the PR body
+  "wait on a signal" rule as a check. It also blocks an `until` loop with
+  `sleep` under a `timeout` of 30 to 60 seconds (2026-12-09), the one shape
+  sessions used on 12/7 and 12/9 to chunk a long wait under the line; a
+  `while` under the same timeout stays allowed until it shows up twice. `merge-guard.sh` reads the PR body
   before each `gh pr merge` and asks, never denies, when it names a
   migration, release step, data load, or Risk and rollback section, or when
   `gh` can't answer within 10 seconds. Both read their `jq` programs from
@@ -367,8 +370,9 @@ never patches, and nothing that names work gets committed here.
   `shell-words.jq`, because handing a long program to `jq` as an argument
   costs about 300ms in Git Bash. A false block sends a session into a retry
   loop, so a change to the wait guard reruns the replay over this machine's
-  transcripts that it was tuned on (2026-12-06: 7 blocks in 11,417 distinct
-  commands, all real waits), with `foreground-wait-guard.test.sh replay`.
+  transcripts that it was tuned on (2026-12-09: 38 blocks in 13,558 distinct
+  commands, 22 of them chunked `until` waits, all real waits but one
+  self-contained 60-second repro), with `foreground-wait-guard.test.sh replay`.
   Their tests are the matching `.test.sh` files. The second entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
   PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
   is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
