@@ -5,8 +5,9 @@
 // - Sessions: a strip under the header, "Follow focus" first and then every live
 //   agent whose folder is a git checkout, labelled by its name, else its tc.agent
 //   label, else its title (an OpenCode one without its "OC | "), else its folder,
-//   as tc-side's agents list names a row, with Herdr's agent status mark, so an hq
-//   worker's worktree is one click away.
+//   as tc-side's agents list names a row, with Herdr's agent status mark (tc's still
+//   clock for a session that only waits on a background command), so an hq worker's
+//   worktree is one click away.
 //   One row that scrolls sideways, chips in the order their sessions started, each at
 //   most 120px with the full name on hover; picking one scrolls it into view. The strip
 //   is shared/sessions.js, which the dotfiles installer copies into each panel.

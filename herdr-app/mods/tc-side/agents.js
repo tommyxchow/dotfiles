@@ -30,10 +30,14 @@
 //   view leads with the space); two rows in one space that would read the same get
 //   their tab number.
 // - A sub-agent with a row of its own isn't repeated under its parent; the rest are
-//   sorted needs you, working, idle. A status section counts the agents in its state,
+//   sorted needs you, working, waiting, idle. A status section counts the agents in its state,
 //   helpers included whether or not they're folded (Herdr counts top-level agents), so
 //   "Needs you 2" means two Needs you marks; Pinned and a space count all of theirs.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71).
+// - A session out of its turn that only waits on a background shell command, like HQ's
+//   wait or a CI watch, draws a still, muted clock under Waiting, between
+//   Working and Idle, and its second line says what it waits on (shared/waiting.js).
+//   Herdr spins it, since Claude Code still reports it working.
 // - In the priority view, Working folds like Idle, by default, into its header (the
 //   working mark and a chevron) plus one line naming its agents, lined up with the
 //   row names, so busy agents cost two lines instead of a row each. Its choice is
@@ -53,10 +57,11 @@ import { agents, terminals, focused, spaces, hc, run, shared, setAgentOrder, win
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { figures } from "./shared/figures.js";
+import { shownStatus, waitingMark, waitingOn, waitingOnly } from "./shared/waiting.js";
 
-const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+const rank = { blocked: 4, done: 3, working: 2, waiting: 1.5, idle: 1 };
 const urgency = status => rank[status] ?? 0;
-const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
+const sections = { blocked: "Needs you", done: "Done", working: "Working", waiting: "Waiting", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Each listed agent's helper rows, nested: { terminal, status, lines } per helper, where
@@ -70,9 +75,9 @@ export function helperTrees(list, all) {
     if (!families.has(k.parent)) families.set(k.parent, []);
     families.get(k.parent).push(k);
   }
-  const kidStatus = k => k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status;
+  const kidStatus = k => { const s = shownStatus(k); return s === "error" ? "blocked" : s === "done" ? "idle" : s; };
   const tree = (parent, lead = []) => {
-    // Needs you first, then working, then idle, so a helper that needs you is on top.
+    // Needs you first, then working, waiting and idle, so a helper that needs you is on top.
     const members = [...(families.get(parent) ?? [])].sort((x, y) => urgency(kidStatus(y)) - urgency(kidStatus(x)));
     return members.flatMap((k, i) => {
       const last = i === members.length - 1;
@@ -150,7 +155,7 @@ function durationWords(ms) {
 function ageTip(status, ms) {
   const span = durationWords(ms);
   if (status === "done") return `Finished ${span} ago`;
-  const state = { working: "Working", blocked: "Waiting on you", idle: "Idle" }[status] ?? "Like this";
+  const state = { working: "Working", waiting: "Waiting in the background", blocked: "Waiting on you", idle: "Idle" }[status] ?? "Like this";
   return `${state} for ${span}`;
 }
 
@@ -218,6 +223,7 @@ function mark(t, status, compact = false) {
     .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
   if (status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
+  if (status === "waiting") return slot.child(waitingMark(t));
   // Idle draws nothing in the same slot, so the name doesn't move when it changes.
   return status === "done" ? slot.child(div().size(7).rounded_full().bg(t.done)) : slot;
 }
@@ -325,8 +331,13 @@ export class AgentList {
   // or a folder not looked at yet, shouldn't wait for the next timer.
   gitDue(all, cx) {
     if (!this.persist) return;
-    const settled = all.some(k => k.parent && this.kidWas?.[k.address] === "working" && k.status !== "working");
-    this.kidWas = Object.fromEntries(all.filter(k => k.parent).map(k => [k.address, k.status]));
+    // A worker settles when its turn ends, and again when the wait after it, like a CI watch, ends.
+    const busy = s => s === "working" || s === "waiting";
+    const settled = all.some(k => {
+      const was = this.kidWas?.[k.address], now = shownStatus(k);
+      return k.parent && ((was === "working" && now !== "working") || (was === "waiting" && !busy(now)));
+    });
+    this.kidWas = Object.fromEntries(all.filter(k => k.parent).map(k => [k.address, shownStatus(k)]));
     if (settled || gitFolders(all).some(cwd => !(cwd in this.git))) this.refreshGit(cx);
   }
 
@@ -437,7 +448,7 @@ export class AgentList {
     const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch),
       counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).tooltip(`Not committed yet: ${changed} lines`).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
-    const doing = status === "working" || status === "blocked" ? activity(k) : null;
+    const doing = status === "working" || status === "blocked" ? activity(k) : status === "waiting" ? waitingOn(k) : null;
     const model = !doing && !place.length ? modelLine(k) : null;
     // A passing default branch says nothing about this worker; a red or running one still shows.
     const pr = g.pr && g.pr !== "CI ✓" ? g.pr : null;
@@ -546,6 +557,8 @@ export class AgentList {
     if (this.persist) this.restorePins(all);
     this.byAddr = new Map(all.map(k => [k.address, k]));
     const list = agents().map(agent => {
+      // Herdr counts a background command as work; a session out of its turn only waits.
+      if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address))) agent = { ...agent, status: "waiting" };
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;
       if (request.accepted && agent.pinned === request.pinned) {

@@ -9,6 +9,7 @@ import { terminals, exec, settings, window } from "herdr";
 import { ownTitle } from "./titles.js";
 import { figures, figuresPx } from "./figures.js";
 import { fadeEdges, fades } from "./fade.js";
+import { shownStatus, waitingMark } from "./waiting.js";
 
 export const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
 export const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
@@ -67,7 +68,7 @@ export function sessionList(roots) {
     if (!isAgent(t) || !t.cwd) continue;
     const on = machineOf(t.address), root = roots.get(rootKey(on, t.cwd))?.root;
     if (!root) continue;
-    list.push({ address: t.address, on, root, name: sessionName(t, root), status: t.status || "idle", started: t.created_ms ?? 0 });
+    list.push({ address: t.address, on, root, name: sessionName(t, root), status: shownStatus(t) || "idle", started: t.created_ms ?? 0 });
   }
   list.sort((a, b) => a.started - b.started);
   const uses = {};
@@ -76,9 +77,11 @@ export function sessionList(roots) {
   return list;
 }
 
-// Herdr's agents list draws status the same way, in compact form.
+// Herdr's agents list draws status the same way, in compact form; the still clock for a
+// session that only waits is tc's (waiting.js).
 function statusMark(status, t) {
   if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+  if (status === "waiting") return waitingMark(t);
   if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
   if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
   return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));

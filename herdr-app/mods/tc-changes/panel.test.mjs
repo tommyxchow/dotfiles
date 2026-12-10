@@ -35,6 +35,22 @@ test("a new copy of the panel shows the session chips it saw last time on its fi
   assert.ok(find(root, "session-t1"), "the api session's chip is drawn before git answers");
 });
 
+test("a session chip spins while its session works and holds still once it only waits on a background command", async () => {
+  const roots = { roots: JSON.stringify([[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]]) };
+  const shell = { bq7w2k9xe: { app: "claude-code", state: "working", title: "Watch the CI run" } };
+  const root = await render({ bare: true }, {
+    terminals: [
+      { address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "api", status: "working", report: { app: "claude-code", msg: "Running the tests", state: "working" }, records: shell },
+      { address: "t2", state: "live", agent: "claude", cwd: "C:/repos/api", name: "web", status: "working", report: { app: "claude-code", msg: "Pushed; CI running", state: "done" }, records: shell },
+    ],
+    localStorage: roots,
+  });
+  const spins = (node) => findAll(node, (n) => n.kind === "svg" && String(n.arg).includes("spinner")).length > 0;
+
+  assert.equal(spins(find(root, "session-t1")), true, "a session in its turn spins");
+  assert.equal(spins(find(root, "session-t2")), false, "a session only waiting holds still");
+});
+
 test("while a newly picked folder first loads, its counts hold their places but don't read zero", async () => {
   // cx.spawn never runs the load, so the panel stays on its first frame for the api checkout.
   const root = await render({ bare: true }, {

@@ -226,6 +226,178 @@ test("a needs-you row's mark and its forced-open helper fold are as wide as othe
   assert.equal(style(find(needsYou, "helper-fold-t1"), "px"), style(find(working, "helper-fold-t3"), "px"));
 });
 
+// What Claude Code reported on 2026-12-09: HQ after its turn, holding its background wait.
+const HQ_WAITING = {
+  report: { app: "claude-code", msg: "ci-handoff build and waiting-state findings still running", state: "done" },
+  records: { b4foqi6pe: { app: "claude-code", state: "working", title: "Wait on the two workers still running" } },
+};
+const spins = (node) => findAll(node, (n) => n.kind === "svg" && String(n.arg).includes("spinner")).length > 0;
+const markOf = (row) => kids(kids(row)[0]).at(-1);
+
+test("a session whose turn has ended but holds a background command draws a still mark under Waiting, not the spinner", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{ address: "t1", state: "live", status: "working", ...HQ_WAITING }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  const row = rows.find((r) => r.elementId === "agent-t1");
+
+  assert.equal(spins(row), false, "nothing on the row moves");
+  assert.equal(kids(markOf(row))[0].arg, "mods/workspace-chrome/clock.svg", "its mark is a still clock");
+  assert.match(text(rows[0]), /^Waiting/);
+  assert.match(text(find(row, "second-t1")), /ci-handoff build and waiting-state findings still running/);
+  assert.match(find(row, "age-t1").tip, /^Waiting in the background for/);
+});
+
+test("a session that says only how many shells are still running reads as waiting on its command's description", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{
+      address: "t1", state: "live", status: "working",
+      report: { app: "claude-code", msg: "1 shell still running", state: "working" },
+      records: { buk318wsy: { app: "claude-code", state: "working", title: "Sleep for 900 seconds in the background" } },
+    }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const row = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "agent-t1");
+
+  assert.equal(spins(row), false);
+  assert.match(text(find(row, "second-t1")), /Sleep for 900 seconds in the background/);
+});
+
+test("a session still in its turn keeps the spinner while a background command runs", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{
+      address: "t1", state: "live", status: "working",
+      report: { app: "claude-code", msg: "Reading both workers' recent screens", state: "working" },
+      records: HQ_WAITING.records,
+    }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const row = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "agent-t1");
+
+  assert.equal(spins(row), true);
+});
+
+test("a background subagent is model work, so a session whose turn ended keeps the spinner while one runs", async () => {
+  reset({
+    agents: [agent("t1", "working")],
+    terminals: [{
+      address: "t1", state: "live", status: "working",
+      report: { app: "claude-code", msg: "Probe started", state: "done" },
+      records: { a42b6cd00bba17704: { app: "claude-code", state: "working", title: "Background record probe" } },
+    }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const row = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "agent-t1");
+
+  assert.equal(spins(row), true);
+});
+
+test("a paneless worker that only watches CI after its turn draws the still mark on its helper row", async () => {
+  reset({
+    agents: [agent("t1", "idle")],
+    terminals: [
+      { address: "t1", state: "live" },
+      {
+        address: "t2", state: "live", parent: "t1", status: "working", name: "ci-handoff", program: claude,
+        report: { app: "claude-code", msg: "Pushed 1a2b3c4; CI running", state: "done" },
+        records: { bk2m9x7qa: { app: "claude-code", state: "working", title: "Watch the CI run for 1a2b3c4" } },
+      },
+    ],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  const helper = rows.find((r) => r.elementId === "helper-t1-t2");
+
+  assert.equal(spins(helper), false);
+  assert.match(text(helper), /Pushed 1a2b3c4; CI running/);
+});
+
+test("by priority, Waiting sits between Working and Idle and counts its own agents", async () => {
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle")],
+    terminals: [
+      { address: "t1", state: "live", status: "working", report: { app: "claude-code", msg: "Running the tests", state: "working" } },
+      { address: "t2", state: "live", status: "working", ...HQ_WAITING },
+      { address: "t3", state: "live" },
+    ],
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+    localStorage: { "idle.open": "true" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.deepEqual(rows.map((r) => r.elementId), [
+    "agent-section-status-working", "agent-t1", "agent-section-status-waiting", "agent-t2", "agent-section-status-idle", "agent-t3",
+  ]);
+  assert.equal(text(rows[2]), "Waiting1");
+});
+
+test("once every session only waits on background commands, nothing in the list spins", async () => {
+  reset({
+    agents: [agent("t1", "working"), agent("t3", "idle")],
+    terminals: [
+      { address: "t1", state: "live", status: "working", ...HQ_WAITING },
+      {
+        address: "t2", state: "live", parent: "t1", status: "working", name: "ci-handoff", program: claude,
+        report: { app: "claude-code", msg: "Pushed 1a2b3c4; CI running", state: "done" },
+        records: { bk2m9x7qa: { app: "claude-code", state: "working", title: "Watch the CI run for 1a2b3c4" } },
+      },
+      { address: "t3", state: "live" },
+    ],
+    spaces: space(["tab-t1", "tab-t3"]),
+    localStorage: { "working.open": "false" },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+
+  assert.equal(rows.some((r) => r.elementId === "agent-section-status-working"), false, "no Working section, folded or open");
+  assert.equal(rows.some(spins), false);
+});
+
+test("a worker that leaves its CI wait and settles gets its badge looked at again", async () => {
+  const asked = [];
+  const waiting = {
+    address: "t2", state: "live", parent: "t1", cwd: WORKER, status: "working", name: "search", program: claude,
+    report: { app: "claude-code", msg: "Pushed 1a2b3c4; CI running", state: "done" },
+    records: { bk2m9x7qa: { app: "claude-code", state: "working", title: "Watch the CI run for 1a2b3c4" } },
+  };
+  reset({
+    agents: [agent("t1", "idle")],
+    terminals: [{ address: "t1", state: "live" }, waiting],
+    spaces: space(["tab-t1"]),
+    exec: async (_command, args) => { asked.push(args[1]); return { code: 0, stdout: JSON.stringify({ branch: "search-endpoint", pr: "#12 CI running" }), stderr: "" }; },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const { cx, settle } = context();
+  const list = new AgentList(cx, true);
+  await settle();
+  list.rows(theme(), false, cx);
+  await settle();
+  const before = asked.length;
+
+  host.state.terminals[1] = { ...waiting, status: "done", report: { app: "claude-code", msg: "CI green on 1a2b3c4", state: "done" }, records: {} };
+  list.rows(theme(), false, cx);
+  await settle();
+
+  assert.equal(asked.length, before + 1, "the settled worker's folder is looked at once more");
+});
+
 test("a row leads with the agent's own name, then its own title, before the program", async () => {
   reset({
     agents: [agent("t1", "idle", { title: "✳ Fix the nav flicker" }), agent("t2", "idle"), agent("t3", "idle", { title: "C:\\Users\\me" })],
