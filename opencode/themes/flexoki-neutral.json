@@ -101,18 +101,18 @@
       },
       "background": {
         "context": "$background.raised.base",
-        "added": "#edeecf",
-        "removed": "#ffe1d5"
+        "added": "#d5e5d5",
+        "removed": "#f7d8db"
       },
       "highlight": {
         "added": "$hue.green.300",
         "removed": "$hue.red.300"
       },
       "lineNumber": {
-        "text": "$text.faint",
+        "text": "#5a5955",
         "background": {
-          "added": "$hue.green.900",
-          "removed": "$hue.red.900"
+          "added": "#c5d5c5",
+          "removed": "#e7c8cb"
         }
       }
     },
@@ -388,13 +388,14 @@
     },
     "diff": {
       "background": {
-        "added": "$hue.green.900",
-        "removed": "$hue.red.900"
+        "added": "#1a2d1a",
+        "removed": "#2d1a1a"
       },
       "lineNumber": {
+        "text": "$text.faint",
         "background": {
-          "added": "#1a1e0c",
-          "removed": "#261312"
+          "added": "#152515",
+          "removed": "#251515"
         }
       }
     },
