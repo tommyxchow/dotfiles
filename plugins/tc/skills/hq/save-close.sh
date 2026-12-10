@@ -43,12 +43,18 @@ printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$
 has_checks=false
 grep -qE '^[[:space:]]*([-*][[:space:]]+)?(\*\*|`)?Checks(\*\*|`)?:' "$tmp" && has_checks=true
 
-# A short reply whose first word is "interim", plain, bold, or in backticks,
-# says the worker is only pausing, so the close saved before it stays. A
-# message with a Checks: line is a close, whatever its first word.
-if [ "$has_checks" = false ] && [ "$(wc -c <"$tmp")" -le 300 ] &&
-  sed '/^[[:space:]]*$/d' "$tmp" | head -n 1 | grep -qiE '^[[:space:]*_`]*interim([^[:alpha:]]|$)'; then
-  exit 0
+# The worker is only pausing, so the close saved before it stays, when a
+# short reply's first word is "interim" or, at any length, its last line is
+# "interim" alone, since workers often say what they're waiting on first.
+# Either may be bold or in backticks. A message with a Checks: line is a
+# close, whatever its first or last line.
+if [ "$has_checks" = false ]; then
+  lines=$(sed '/^[[:space:]]*$/d' "$tmp")
+  if [ "$(wc -c <"$tmp")" -le 300 ] &&
+    printf '%s\n' "$lines" | head -n 1 | grep -qiE '^[[:space:]*_`]*interim([^[:alpha:]]|$)'; then
+    exit 0
+  fi
+  printf '%s\n' "$lines" | tail -n 1 | grep -qiE '^[[:space:]*_`]*interim[[:space:]*_`.]*$' && exit 0
 fi
 
 mv -f "$tmp" "$dir/closes/$name.md" || exit 1

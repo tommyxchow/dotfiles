@@ -101,6 +101,30 @@ long_interim="Interim results look good. $(printf 'More detail on the run. %.0s'
 reset; started research; stop false "$long_interim"
 expect "a long message that starts with Interim is a close, not a pause" block research "$long_interim"
 
+# The three pauses waiting-state sent on 2026-12-09 (transcript lines 938,
+# 1011, and 1294), each a status paragraph then interim alone; the hook asked
+# for a close after every one.
+pause_938=$'The critic and the final review are still running, so I\'m pausing here until they report. Nothing is committed yet. I\'ll apply their findings, commit, and then send the full close.\n\ninterim'
+pause_1011=$'The clock in the brighter grey shows its hands clearly at real size and no longer matches the grey of the age and percent readouts, so I\'m keeping it. That covers the critic\'s two findings about the clock. The final review is still running.\n\ninterim'
+pause_1294=$'HQ\'s own row now shows the clock, with "Wait on both workers" (its background wait\'s description) on its second line, while ci-handoff and this session, both mid-turn, spin. HQ sits under Working because its two helpers are working, and "Working 2" counts those two, not HQ. The CI run is still going.\n\ninterim'
+for pause in "$pause_938" "$pause_1011" "$pause_1294"; do
+  reset; started waiting-state; stop false "$close_plain"; stop false "$pause"
+  expect "a status paragraph ending in interim (${pause:0:30}...) is a pause" quiet waiting-state "$close_plain"
+done
+for last in "**interim**" '`interim`' "interim." "Interim  "; do
+  reset; started research; stop false "$close_plain"; stop false $'Still waiting on the review.\n\n'"$last"$'\n\n'
+  expect "a last line of $last is a pause" quiet research "$close_plain"
+done
+ends_in_word=$'Here is the summary.\n\ninterim results are in the doc.'
+reset; started research; stop false "$ends_in_word"
+expect "a last line that only starts with interim is a close" block research "$ends_in_word"
+mid_interim=$'interim\n\nHere is the full summary of what changed.'
+reset; started research; stop false "$(printf 'Long first line of detail. %.0s' $(seq 1 15))"$'\n'"$mid_interim"
+expect "interim alone on a middle line of a long message is a close" block research "$(printf 'Long first line of detail. %.0s' $(seq 1 15))"$'\n'"$mid_interim"
+checks_then_interim=$'Built the settings page.\n\nChecks: local check ran.\n\ninterim'
+reset; started research; stop false "$checks_then_interim"
+expect "a message with a Checks: line is a close even when it ends in interim" quiet research "$checks_then_interim"
+
 reset; picked_up talk; stop false "$no_checks"
 expect "a picked-up session is saved but never asked" quiet talk "$no_checks"
 reset; started hq; stop false "$no_checks"
