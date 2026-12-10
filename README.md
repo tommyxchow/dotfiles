@@ -153,15 +153,11 @@ linked:
 claude plugin install typescript-lsp@claude-plugins-official --scope user
 claude plugin install frontend-design@claude-plugins-official --scope user
 claude plugin install emil@emilkowalski --scope user
-claude plugin install mobbin@mobbin --scope user
 ```
 
 `emil@emilkowalski` is enabled in `settings.json`, so Emil's design and
 animation skills are there in every session, for a couple thousand tokens of
-descriptions. `mobbin@mobbin` is Mobbin's own plugin: their MCP server plus
-four skills. Its MCP signs in through OAuth in a browser, so after installing,
-run `/mcp` in a session, pick `plugin:mobbin:mobbin`, and sign in with the
-Mobbin account. It needs a paid Mobbin plan.
+descriptions.
 
 Use the CLI over the interactive `/plugin` menu: the menu installs to
 **project** scope, which pins the plugin to one repo while user-scope
@@ -209,7 +205,7 @@ line counts show. When it refreshes and how to debug it are in
 ## Plugins
 
 Personal plugins ship from the `chow` marketplace in this same repo. It and
-Emil Kowalski's `emilkowalski` and Mobbin's `mobbin` marketplaces are declared in
+Emil Kowalski's `emilkowalski` marketplace are declared in
 `.claude/settings.json` under `extraKnownMarketplaces`. Official plugins come
 from `claude-plugins-official`, which needs no declaration.
 
@@ -242,12 +238,6 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
 |--------|--------|
 | `emil@emilkowalski` | Emil's design and animation skills, called as `/emil:animate` and so on. Packaged by Emil, nothing vendored here. Don't also install them through `skills.sh` / `npx skills`, which would load a second copy. |
 
-### `mobbin` ([mobbin/skills](https://github.com/mobbin/skills))
-
-| Plugin | Skills |
-|--------|--------|
-| `mobbin@mobbin` | Mobbin's MCP server (`api.mobbin.com/mcp`, screen, flow, and marketing-section search over real app screenshots) and four skills: `best-practices` routes Mobbin requests, `search` writes the queries, `redesign-screen` redesigns a screen from references with a before and after board, and `plain-writing` is its report style. Packaged by Mobbin, nothing vendored here. |
-
 ### Official marketplace (`claude-plugins-official`)
 
 | Plugin | Notes |
@@ -269,8 +259,8 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
   commit SHA. Pushing is what publishes; no version bump needed.
 - `autoUpdate: true` is set on `chow`, so `tc@chow` refreshes after a push
   (random delay up to 10 min), then Claude Code prompts for `/reload-plugins`.
-  `emilkowalski` and `mobbin` set it to `false`, so their changes wait for
-  resync's Outside updates check, which reads each diff first.
+  `emilkowalski` sets it to `false`, so Emil's changes wait for resync's
+  Outside updates check, which reads each diff first.
   First-party skills on this machine do not wait on that: they are installer
   links.
 

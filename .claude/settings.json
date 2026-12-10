@@ -99,8 +99,7 @@
   "enabledPlugins": {
     "typescript-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true,
-    "emil@emilkowalski": true,
-    "mobbin@mobbin": true
+    "emil@emilkowalski": true
   },
   "extraKnownMarketplaces": {
     "chow": {
@@ -114,13 +113,6 @@
       "source": {
         "source": "github",
         "repo": "emilkowalski/skills"
-      },
-      "autoUpdate": false
-    },
-    "mobbin": {
-      "source": {
-        "source": "github",
-        "repo": "mobbin/skills"
       },
       "autoUpdate": false
     }
