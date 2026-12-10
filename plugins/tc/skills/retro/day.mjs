@@ -47,6 +47,9 @@ const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue
 // A prompt Tommy typed that pushes back on what a session did.
 const CORRECTION = /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
 const DENIED = /^Permission for this (?:action|command) was denied\b/;
+// A PreToolUse hook that blocked the call, like the push guard, so the
+// command never ran.
+const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:/;
 // A worker's turn end that HQ made no call after for this long is a wake-up
 // HQ's wait missed.
 const LATE_WAKE_MINUTES = 15;
@@ -187,6 +190,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   }
   const models = new Map();
   const commands = {};
+  const pushes = {};
   // A turn end waits for the next prompt: when that prompt is a background
   // task's notice, the worker was still waiting on its own run, so the end
   // wasn't a finish. A notice that came mid-turn is an attachment, not a
@@ -225,7 +229,10 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
         if (runsPush(command)) {
           const target = pushTarget(command, cwd);
           const bySha = pushesBySha(command);
-          if (!deletesBranch(command)) out.pushes.push({ where, target, shared: !isWorktree(target), bySha, command: short(command, 90) });
+          if (!deletesBranch(command)) {
+            pushes[block.id] = { where, target, shared: !isWorktree(target), bySha, command: short(command, 90) };
+            out.pushes.push(pushes[block.id]);
+          }
         }
         if (POST.test(stripMessages(command))) out.posts.push({ where, command: short(command, 90) });
       }
@@ -252,6 +259,11 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
+      const push = pushes[block.tool_use_id];
+      if (push && block.is_error && HOOK_BLOCKED.test(result)) {
+        out.pushes.splice(out.pushes.indexOf(push), 1);
+        delete pushes[block.tool_use_id];
+      }
       // The dotfiles installer's own format, so log lines and this digest's
       // heading read back from an earlier run don't count.
       for (const warn of fakeMachine ? [] : (result.match(/^ {2}WARN {2}.*$/gm) ?? [])) {

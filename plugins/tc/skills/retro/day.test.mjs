@@ -207,6 +207,29 @@ test("doesn't count a push or post that a heredoc brief or quoted message only m
   assert.deepEqual(data.posts, []);
 });
 
+// mobbin:204, :205, and :218 from 12/9: the push guard blocked a push of
+// main by name, so neither the commit nor the push ran, and the worker
+// pushed by sha.
+test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
+  mkdirSync(project, { recursive: true });
+  const commit = "git add .claude/settings.json README.md docs/resync.md && git commit -q -F - <<'EOF'\nfeat(plugins): install mobbin's plugin for ui reference search\nEOF\n";
+  const entries = [
+    { type: "agent-name", agentName: "mobbin" },
+    bash("m204", `${commit}git push -q origin main && git log -1 --format=%h`, 2, MAIN),
+    fail("m204", "PreToolUse:Bash hook error: [command hook 5]: Blocked: this push publishes `main` by its name, and every hq worker shares that ref, so it can carry another worker's commits; push your own commit by its sha instead, like `git push origin <sha>:main`.\n", 2),
+    bash("m218", `${commit}sha=$(git rev-parse HEAD); git log --oneline origin/main..HEAD; git push -q origin $sha:main && echo pushed $sha`, 2.01, MAIN),
+    ok("m218", "pushed 4f1c2ab", 2.01),
+  ];
+  const file = join(project, "mmmm.jsonl");
+  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })), [{ who: "mobbin", shared: true, bySha: true }]);
+});
+
 test("a past day lists only the sessions that made a call that day", () => {
   const labels = fixture().sessions.map((s) => s.label).sort();
   assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);
