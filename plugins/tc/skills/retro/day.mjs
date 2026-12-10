@@ -191,6 +191,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   const models = new Map();
   const commands = {};
   const pushes = {};
+  const posts = {};
   // A turn end waits for the next prompt: when that prompt is a background
   // task's notice, the worker was still waiting on its own run, so the end
   // wasn't a finish. A notice that came mid-turn is an attachment, not a
@@ -234,7 +235,10 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
             out.pushes.push(pushes[block.id]);
           }
         }
-        if (POST.test(stripMessages(command))) out.posts.push({ where, command: short(command, 90) });
+        if (POST.test(stripMessages(command))) {
+          posts[block.id] = { where, command: short(command, 90) };
+          out.posts.push(posts[block.id]);
+        }
       }
       return;
     }
@@ -259,10 +263,14 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
-      const push = pushes[block.tool_use_id];
-      if (push && block.is_error && HOOK_BLOCKED.test(result)) {
-        out.pushes.splice(out.pushes.indexOf(push), 1);
-        delete pushes[block.tool_use_id];
+      // A push or post a hook blocked or a permission check denied never ran.
+      if (block.is_error && (HOOK_BLOCKED.test(result) || DENIED.test(result))) {
+        for (const [ran, list] of [[pushes, out.pushes], [posts, out.posts]]) {
+          const call = ran[block.tool_use_id];
+          if (!call) continue;
+          list.splice(list.indexOf(call), 1);
+          delete ran[block.tool_use_id];
+        }
       }
       // The dotfiles installer's own format, so log lines and this digest's
       // heading read back from an earlier run don't count.
@@ -327,7 +335,10 @@ export function readCloses(dirs, window) {
       const stat = fs.statSync(file);
       if (!(stat.mtimeMs >= window.since && stat.mtimeMs < window.until)) continue;
       const text = fs.readFileSync(file, "utf8");
-      const checks = /^\W*Checks:\**\s*(.+)$/im.exec(text)?.[1];
+      // The same forms save-close.sh counts: case-sensitive, after any marks, with
+      // bold, underscores, or backticks around the word, its text on the same
+      // line or the next, like a list under a bold label.
+      const checks = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_`].*)$/mu.exec(text)?.[1];
       // HQ archives a close as <name>-<date>-<time>.md, so that suffix goes
       // to find the worker it belongs to.
       const worker = name.slice(0, -3).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");

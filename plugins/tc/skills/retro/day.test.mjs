@@ -230,6 +230,50 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   assert.deepEqual(data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })), [{ who: "mobbin", shared: true, bySha: true }]);
 });
 
+// A permission check that denies a push or post means it never ran either,
+// which happened 25 times in this machine's transcripts by 12/9.
+test("leaves out a push or post a permission check denied", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
+  mkdirSync(project, { recursive: true });
+  const denied = "Permission for this action was denied by the auto mode classifier. Reason: pushes the shared default branch.";
+  const entries = [
+    { type: "agent-name", agentName: "nav-flicker" },
+    bash("d1", "git push origin main", 2, MAIN),
+    fail("d1", denied, 2),
+    bash("d2", "gh pr comment 12 --body 'Approved.'", 2.1, MAIN),
+    fail("d2", denied, 2.1),
+  ];
+  const file = join(project, "dddd.jsonl");
+  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(data.pushes, []);
+  assert.deepEqual(data.posts, []);
+  assert.equal(data.denials.length, 2);
+});
+
+// save-close.sh counts the same forms, so a close it took isn't flagged here.
+test("counts a **Checks**: line written with the bold around the word", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const closes = join(dir, "closes");
+  mkdirSync(join(dir, "projects"), { recursive: true });
+  mkdirSync(closes);
+  writeFileSync(join(closes, "zeta.md"), "Done.\n\n**Checks**: local check ran.\n");
+  writeFileSync(join(closes, "eta.md"), "Done.\n\n__Checks__: pass ran.\n");
+  // save-close.sh asks about a lowercase one, so it isn't counted here either.
+  writeFileSync(join(closes, "theta.md"), "Done.\n\nchecks: ran.\n");
+  writeFileSync(join(closes, "iota.md"), "Done.\n\n**Checks:**\n- local check ran, pass ran\n");
+  for (const name of ["zeta.md", "eta.md", "theta.md", "iota.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  const lines = render(collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }));
+  rmSync(dir, { recursive: true, force: true });
+  assert.ok(lines.some((l) => l.includes("zeta (closes) · Checks: local check ran.")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("eta (closes) · Checks: pass ran.")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("theta (closes) · NO Checks: LINE")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("iota (closes) · Checks: - local check ran, pass ran")), lines.join("\n"));
+});
+
 test("a past day lists only the sessions that made a call that day", () => {
   const labels = fixture().sessions.map((s) => s.label).sort();
   assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);
