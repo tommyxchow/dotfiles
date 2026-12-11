@@ -314,10 +314,13 @@ never patches, and nothing that names work gets committed here.
   That file isn't in this repo, so the line is added by hand per machine.
 
 - **Cloud sessions get Emil's and frontend-design's skills from the
-  environment's setup script, not as plugins (2026-12-11).** A claude.ai
-  cloud session replaces the user-scope `enabledPlugins` with its own empty
-  list, and the claude.ai plugin sync sent nothing even with
-  `syncClaudeAiPlugins` turned on. So the Default environment's setup script,
+  environment's setup script, not as plugins (2026-12-11).** Cloud sessions
+  don't load user-scope `enabledPlugins`, by design, and the documented
+  route, adding plugins on claude.ai, returns no plugins to cloud sessions
+  ([anthropics/claude-code#92031](https://github.com/anthropics/claude-code/issues/92031)).
+  Once that issue is fixed, setting `syncClaudeAiPlugins` to `true` in the
+  setup script and dropping the links is the cleaner route, and it brings
+  typescript-lsp too. Until then, the Default environment's setup script,
   which lives in claude.ai's environment settings and not in this repo,
   clones `emilkowalski/skills` and `anthropics/claude-plugins-official` and
   links their skill folders into `~/.claude/skills`. typescript-lsp doesn't
