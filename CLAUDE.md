@@ -313,6 +313,18 @@ never patches, and nothing that names work gets committed here.
   keeps, `"skills": ["~/.claude/plugins/marketplaces/emilkowalski/skills"]`.
   That file isn't in this repo, so the line is added by hand per machine.
 
+- **Cloud sessions get Emil's and frontend-design's skills from the
+  environment's setup script, not as plugins (2026-12-11).** A claude.ai
+  cloud session replaces the user-scope `enabledPlugins` with its own empty
+  list, and the claude.ai plugin sync sent nothing even with
+  `syncClaudeAiPlugins` turned on. So the Default environment's setup script,
+  which lives in claude.ai's environment settings and not in this repo,
+  clones `emilkowalski/skills` and `anthropics/claude-plugins-official` and
+  links their skill folders into `~/.claude/skills`. typescript-lsp doesn't
+  load there. A cloud session with this repo attached also loads all three
+  plugins from project scope (see the scope gotcha below), so it lists those
+  skills twice, once plain and once as `emil:` or `frontend-design:`.
+
 - **Two more outside skills are installed globally through `gh skill`:
   Vercel's `react-best-practices` and shadcn's `shadcn`.** Neither repo has
   a plugin. They live in `~/.claude/skills`, which OpenCode 2 reads too, and
