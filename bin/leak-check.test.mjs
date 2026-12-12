@@ -137,7 +137,7 @@ test("commits mode reports a leak in a message and in an added line, with sha an
   writeFileSync(join(dir, "README.md"), "base\nclone https://github.quillfeather-corp.com/x\n");
   git("commit", "-q", "-am", "docs: follow QFP-4821");
   const sha = git("rev-parse", "--short=7", "HEAD").trim();
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: "" } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
   assert.equal(result.status, 1);
   assert.match(result.stdout, new RegExp(`${sha} message:1  ticket id: QFP-4821`));
   assert.match(result.stdout, new RegExp(`${sha} README\\.md:2  git host: github\\.quillfeather-corp\\.com`));
@@ -152,7 +152,7 @@ test("commits mode flags a committed denylist file and ignores removed lines", (
   writeFileSync(join(dir, "denylist.txt"), "nothing\n");
   git("add", ".");
   git("commit", "-q", "-m", "chore: tidy");
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: "" } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /denylist file: denylist\.txt/);
   assert.doesNotMatch(result.stdout, /quillfeather/);
@@ -169,7 +169,7 @@ test("commits mode skips this test file's planted lines and nothing else", () =>
   writeFileSync(join(bin, "other.mjs"), "const host = 'https://github.quillfeather-corp.com';\n");
   git("add", ".");
   git("commit", "-q", "-m", "test: plant");
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: "" } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /bin\/other\.mjs:1/);
   assert.doesNotMatch(result.stdout, /bin\/leak-check\.test\.mjs/);
@@ -216,7 +216,7 @@ test("copy puts a clean note on the clipboard and prints it", () => {
   const note = "UPSTREAM NOTE 2026-12-06\nBased on: 2f115d6\n1. Clean item\n";
   const result = spawnSync(process.execPath, [script, "copy", scratch("note.txt", note)], {
     encoding: "utf8",
-    env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: "" },
+    env: { ...process.env, LEAK_CHECK_CLIPBOARD: env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
   });
   assert.equal(result.status, 0);
   assert.equal(readFileSync(out, "utf8"), note);

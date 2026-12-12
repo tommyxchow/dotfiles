@@ -6,6 +6,9 @@ guard="$(cd "$(dirname "$0")" && pwd)/merge-guard.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+# An exported GH_HOST would reach the stub gh and fail the cases that check
+# no host is passed.
+unset GH_HOST
 
 # The stub serves `gh pr view <pr>` from bodies/<pr>, or bodies/current with no
 # PR. <pr>.fail makes it fail and <pr>.slow makes it stall. It logs its
