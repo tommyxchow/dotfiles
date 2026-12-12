@@ -10,10 +10,6 @@
   },
   "model": "opus",
   "disableClaudeAiConnectors": true,
-  "skillOverrides": {
-    "learning-opportunities": "user-invocable-only",
-    "socratic-tutor": "user-invocable-only"
-  },
   "hooks": {
     "SessionStart": [
       {

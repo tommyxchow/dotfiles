@@ -340,27 +340,11 @@ never patches, and nothing that names work gets committed here.
   the skill's pin covered only its local guide files. Don't reinstall it
   unless it can run from files the update check has read.
 
-- **Two learning skills also come through `gh skill`, and they are
-  manual-only:** DrCatHicks' `learning-opportunities` and Jane Street's
-  `socratic-tutor`, started by typing `/learning-opportunities` or
-  `/socratic-tutor <topic>`. Left alone, both would start themselves: the
-  first offers an exercise after new files or a refactor, a question nobody
-  answers in an unattended `hq` worker, and the second lists "teach me" as a
-  trigger, which `.claude/CLAUDE.md` uses for something else. `skillOverrides`
-  in `.claude/settings.json` sets both to `"user-invocable-only"`, which hides
-  them from Claude without editing their files, so never vendor them to add
-  `disable-model-invocation`. That key doesn't reach plugin skills, which is
-  why `learning-opportunities` comes through `gh skill` and not its author's
-  marketplace; her `-auto` plugin, which nudges after every commit, stays
-  out too. OpenCode 2 has no manual-only setting, only a `deny` that also
-  refuses to load the skill, so each machine's
-  `~/.config/opencode/opencode.jsonc` denies both by hand, like Emil's line,
-  and they run only in Claude Code. The first-party `learn` skill
-  (2026-12-12) is the one for daily use: a paced topic session, a debrief
-  of what agents shipped, or a long `deep` course, with takeaways in
-  `~/learning/log.md` and course progress in `~/learning/deep/`. That folder
-  stays outside this repo on purpose, since the repo syncs to the work fork.
-  The two borrowed skills stay installed and untouched beside it.
+- **`learn` is the learning skill (2026-12-12).** It runs a paced topic
+  session, a debrief of what agents shipped, or a long `deep` course, with
+  takeaways in `~/learning/log.md` and course progress in
+  `~/learning/deep/`. That folder stays outside this repo on purpose, since
+  the repo syncs to the work fork.
 
 - **The `gh`, `hc`, and `herdr-app` skills live in `~/.claude/skills`, not in
   this repo.** `gh` comes from `gh skill install`, and the other two from their

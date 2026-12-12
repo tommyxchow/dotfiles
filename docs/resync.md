@@ -253,29 +253,23 @@ PATH alone.
 
 ## Third-party skills
 
-Seven skills in `~/.claude/skills` come from somewhere other than the
-installer: five through `gh skill`, and `hc` and `herdr-app` from the Herdr
+Five skills in `~/.claude/skills` come from somewhere other than the
+installer: three through `gh skill`, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
 
-Four more come through `gh skill`: `react-best-practices` from
-`vercel-labs/agent-skills`, `shadcn` from `shadcn-ui/ui`,
-`learning-opportunities` from `DrCatHicks/learning-opportunities`, and
-`socratic-tutor` from `janestreet/agent_skills`. The last two are
-manual-only, which the repo's `CLAUDE.md` explains; on a new machine, add
-their two `deny` lines to `~/.config/opencode/opencode.jsonc`.
+Two more come through `gh skill`: `react-best-practices` from
+`vercel-labs/agent-skills` and `shadcn` from `shadcn-ui/ui`.
 `gh skill list` shows what is installed; install any that is missing:
 
 ```bash
 gh skill install cli/cli gh --agent claude-code --scope user
 gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
-gh skill install DrCatHicks/learning-opportunities learning-opportunities/skills/learning-opportunities --agent claude-code --scope user
-gh skill install janestreet/agent_skills socratic-tutor --agent claude-code --scope user
 ```
 
-Update all five through the check in Outside updates, one name at a time,
+Update all three through the check in Outside updates, one name at a time,
 never with a bare `gh skill update --all`.
 
 The desktop app bundles its two: `hc --skill` for herdr-core and
