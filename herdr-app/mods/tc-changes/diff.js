@@ -631,10 +631,53 @@ export function parseNumstat(stdout, stats = {}) {
 
 // The row under the pointer. `y` is window px from the list's top edge, which
 // is in zoomed px, while the scroll offset and row height are written px.
-export function rowAt(y, zoom, scrollTop, rowHeight, count) {
-  if (count <= 0) return -1;
-  const index = Math.floor((y / zoom + scrollTop) / rowHeight);
-  return Math.max(0, Math.min(count - 1, index));
+// Where each diff list row sits once some rows carry inline comments under them. `extras`
+// maps a list row to the height drawn under its line; every row's line is `row` tall.
+// `at(y)` takes a written-px offset from the list's top and names the row there, with
+// `below` set to how far into that row's comment space it is, or null on the line itself.
+export function rowSpans(count, row, extras = new Map()) {
+  const keys = [...extras.keys()].filter(i => i >= 0 && i < count && extras.get(i) > 0).sort((a, b) => a - b);
+  const extraBefore = (i) => keys.reduce((sum, k) => k < i ? sum + extras.get(k) : sum, 0);
+  const total = count * row + extraBefore(count);
+  const top = (i) => i * row + extraBefore(i);
+  const at = (y) => {
+    if (count <= 0) return { index: -1, below: null };
+    let shifted = 0;
+    for (const i of keys) {
+      const lineEnd = (i + 1) * row + shifted;
+      if (y < lineEnd) break;
+      if (y < lineEnd + extras.get(i)) return { index: i, below: y - lineEnd };
+      shifted += extras.get(i);
+    }
+    return { index: Math.max(0, Math.min(count - 1, Math.floor((y - shifted) / row))), below: null };
+  };
+  // One number while nothing sits under a line, so a long diff doesn't pass a size per row.
+  const sizes = keys.length ? Array.from({ length: count }, (_, i) => row + (extras.get(i) ?? 0)) : row;
+  return { top, at, total, sizes };
+}
+
+// A comment's text in lines of at most `width` characters, broken at spaces (a longer word is
+// cut), at most `max` lines, the last ending in "…" when more was left out.
+export function wrapText(text, width, max) {
+  const room = Math.max(8, Math.floor(width)), lines = [];
+  for (const paragraph of String(text).split(/\r?\n/)) {
+    let line = "";
+    for (let word of paragraph.split(/\s+/).filter(Boolean)) {
+      while (word.length > room) {
+        if (line) { lines.push(line); line = ""; }
+        lines.push(word.slice(0, room)); word = word.slice(room);
+      }
+      if (!line) line = word;
+      else if (line.length + 1 + word.length <= room) line += ` ${word}`;
+      else { lines.push(line); line = word; }
+    }
+    lines.push(line);
+  }
+  while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+  if (lines.length <= max) return lines;
+  const kept = lines.slice(0, max);
+  kept[max - 1] = `${kept[max - 1].slice(0, room - 1).trimEnd()}…`;
+  return kept;
 }
 
 // "41" or "41-43" on the new side; a selection of only removed lines uses the old side,
@@ -767,13 +810,19 @@ export function sendFailure(result) {
 export const COMPARE = ["branch", "uncommitted", "last"];
 
 // Saved options, read back; anything missing or unknown falls back to the default.
+// Stored with the options; readOptions says what changed at each version.
+export const OPTIONS_VERSION = 2;
+
 export function readOptions(text) {
   let saved = null;
   try { saved = JSON.parse(text ?? "null"); } catch {}
   if (typeof saved !== "object" || saved === null) saved = {};
   return {
     compare: COMPARE.includes(saved.compare) ? saved.compare : "branch",
-    hideWhitespace: saved.hideWhitespace === true,
+    // Hidden unless turned off: formatters own whitespace, so its changes are mostly noise. Options
+    // saved before version 2 stored every option on any change, so their whitespace value was
+    // rarely a choice and counts as unset.
+    hideWhitespace: saved.v >= OPTIONS_VERSION ? saved.hideWhitespace !== false : true,
     wholeFile: saved.wholeFile === true,
   };
 }

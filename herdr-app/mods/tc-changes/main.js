@@ -42,8 +42,13 @@
 //   the open file, and rereading it unless it is untracked.
 // - Comments: press and drag across diff lines to select them, Shift-click to
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
-//   while the panel has the keyboard; a comment box adds a note on those lines,
-//   and Escape clears the selection; commented lines get an accent bar; pending
+//   while the panel has the keyboard. On release the comment box opens right under the
+//   selected lines, as GitHub's does, with Copy, Cancel and Add, and Escape clears the
+//   selection; each pending comment then shows as a card under the last of its lines
+//   (under its own side's half side by side), with a remove button, and commented lines
+//   get an accent bar. List rows can't hold handlers or a text field, so the cards are
+//   extra height on their line's row with the button found by where it sits, and the box
+//   floats over its place there, moved with each scroll. Pending
 //   comments are listed per repo folder, kept in Herdr's shared state so the side panel
 //   and a Changes tab list the same ones, open their line
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
@@ -51,10 +56,13 @@
 //   (the pinned one, or the focused pane's agent when following focus). In the shown
 //   folder only that session's chip carries the count; Send's tooltip has its full
 //   name, and each comment's remove button is a 24px target. The list starts folded to its
-//   header row ("3 comments", Send) and opens on a click, so it doesn't take the diff's height.
+//   header row ("3 comments", Send) and opens on a click, so it doesn't take the diff's height;
+//   with the cards in the diff it is the Send bar and the way to comments on other files.
 // - View options, kept in localStorage: compare against the branch base (the
 //   default), uncommitted changes (HEAD) or the last commit (HEAD~1); hide
-//   whitespace changes (`git diff -w`); show the whole file around the changes.
+//   whitespace changes (`git diff -w`), on unless saved off, since formatters own
+//   whitespace, so its button reads "Show whitespace changes" and is lit only while
+//   they show; show the whole file around the changes.
 //   The whitespace and whole-file icons are Lucide's (ISC), like Herdr's own.
 // - Review: previous/next change buttons in the file header, wrapping within
 //   the file, drawn as Lucide's double chevrons so they don't read as the find bar's
@@ -167,7 +175,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -272,6 +280,21 @@ const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height)
 // beside the diff, and past the same width of the diff itself it shows before and after side by
 // side, so each side keeps at least half of that.
 const WIDE_AT = 900, COLUMN_WIDTH = 280;
+// Inline comments, in written px. A card is its 1px border, 4px over and 8px under its 24px label
+// row, then 18px a line of text, up to 8; each sits 4px under its line and 6px over the next. The
+// comment box is 74px: a 32px field and a 28px row of buttons in 4px of padding and a border.
+const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 8, INLINE_GAP = 10, BOX_HEIGHT = 74, INLINE_MAX = 720;
+// The least width that fits the box's lines label, Copy lines, Cancel and Add on one row.
+const BOX_MIN_WIDTH = 300;
+const cardHeight = (lines) => INLINE_GAP + CARD_FRAME + lines.length * CARD_LINE;
+// What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
+// sent to the agent keeps its own wording; this is only how the panel shows it.
+const linesText = (label) => {
+  const [, span, note] = /^(\S+)\s*(?:\((.*)\))?$/.exec(label) ?? [null, label, ""];
+  const many = span.includes("-"), old = /old numbering/.test(note ?? "");
+  const words = `${old ? "Old l" : "L"}ine${many ? "s" : ""} ${span.replace("-", "–")}`;
+  return /removed/.test(note ?? "") ? `${words}, removed` : words;
+};
 // A Changes tab's last width, which a new tab starts from, so it draws its layout from the
 // first frame instead of one frame of the one-column stack before its size is known.
 const TAB_WIDTH = "tc-changes.tabWidth";
@@ -361,10 +384,13 @@ export default class Changes extends View {
     }
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
+    // Where the diff's rows sit with the inline comments and the comment box under their lines,
+    // from the last draw, so a press between draws finds the row the pointer is on.
+    this.inline = { cards: new Map(), box: null, spans: rowSpans(0, 1), rows: null };
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
-    this.comment = InputState.new({ placeholder: "Comment on these lines, Enter to add" });
+    this.comment = InputState.new({ placeholder: "Comment on these lines" });
     this.comment.on("change", (_e, cx) => {
       const hadDraft = Boolean(this.draft.trim());
       this.draft = this.comment.value();
@@ -387,7 +413,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); if (this.fadesMoved() || this.strip.fadesMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); if (this.fadesMoved() || this.strip.fadesMoved() || this.boxMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -486,17 +512,27 @@ export default class Changes extends View {
   }
 
   // Diff rows can't hold their own handlers, so the list's frame turns pointer positions into rows.
-  rowUnder(event) {
-    if (!event.local_position) return -1;
-    return rowAt(event.local_position.y, settings().zoom ?? 1, this.diffScroll.offset().y, rowHeight(settings().font_size), this.listCount());
+  // `below` is how far into the comments under that row's line the pointer is, or null on the line.
+  pointAt(event) {
+    if (!event.local_position) return { index: -1, below: null };
+    return this.spans().at(event.local_position.y / (settings().zoom ?? 1) + this.diffScroll.offset().y);
   }
+
+  rowUnder(event) { return this.pointAt(event).index; }
 
   // The diff list's rows: one per diff line, or one per side-by-side cell.
   listCount() { return this.split ? this.cells.length : this.rows.length; }
 
   // Scrolls to a diff line, wherever the current view shows it.
   scrollToRow(index, strategy) {
-    this.diffScroll.scroll_to_item(this.split ? this.cellAt[index] ?? index : index, strategy);
+    this.scrollFloating(this.split ? this.cellAt[index] ?? index : index, strategy);
+  }
+
+  // A scroll asked for in code shows in offset() only once it has run, after the draw that
+  // follows, so while the comment box floats over the list one more draw puts it back in place.
+  scrollFloating(item, strategy) {
+    this.diffScroll.scroll_to_item(item, strategy);
+    if (this.inline.box !== null) this.redrawSoon = true;
   }
 
   // Shows or hides the unchanged lines a hunk header (or the row after the last hunk) stands
@@ -519,14 +555,16 @@ export default class Changes extends View {
   }
 
   pressRow(event, cx) {
-    const index = this.rowUnder(event);
+    const { index, below } = this.pointAt(event);
     if (index < 0 || !this.open) return;
+    if (below !== null) { this.pressInline(index, below, event, cx); return; }
     const hunk = this.split ? this.cells[index].hunk : index;
     if (this.rows[hunk]?.gap) { this.toggleGap(this.rows[hunk].gap); cx.notify(); return; }
     // Side by side, a selection stays on the side it started on.
     const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
     const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
     if (row === undefined || row === null || this.rows[row].number === undefined) return;
+    this.heldBox = this.inline.box ?? this.inline.held ?? null;
     if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel.b = index;
     else this.sel = { path: this.open, a: index, b: index, side };
     this.dragging = true; this.sent = null; this.sendError = null; this.copied = null;
@@ -534,6 +572,8 @@ export default class Changes extends View {
   }
 
   dragRow(event, cx) {
+    // The comment box floats over the list, so a scroll by its bar has to move it too.
+    if (this.inline.box !== null && this.diffScroll.offset().y !== this.inline.drawnAt) cx.notify();
     if (this.thumbDrag) {
       if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
       const { track, thumb } = this.thumbBox(), zoom = settings().zoom ?? 1;
@@ -548,15 +588,22 @@ export default class Changes extends View {
     this.sel.b = index;
     // Keep the moving end on screen while dragging past the edge.
     const top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height, row = rowHeight(settings().font_size);
-    if (index * row < top || (index + 1) * row > top + height) this.diffScroll.scroll_to_item(index);
+    const at = this.spans().top(index);
+    if (at < top || at + row > top + height) this.diffScroll.scroll_to_item(index);
     cx.notify();
   }
 
   releaseRow(cx) {
     if (this.thumbDrag) { this.thumbDrag = null; cx.notify(); return; }
     if (!this.dragging) return;
-    this.dragging = false;
-    if (this.selectedRows().length) this.comment.focus();
+    this.dragging = false; this.heldBox = null;
+    if (this.selectedRows().length) {
+      this.comment.focus();
+      // A selection ending at the view's bottom edge would open the box below it, out of sight.
+      // The row's item now holds the box, so bringing the item into view shows it whole.
+      const { box } = this.layoutInline();
+      if (box !== null) this.scrollFloating(box);
+    }
     else this.sel = null;
     cx.notify();
   }
@@ -603,7 +650,7 @@ export default class Changes extends View {
   // at the panel's foot otherwise. The bar is 6px, inside a 14px strip a pointer can catch.
   sideScrollbar(t, size) {
     const { thumb, left } = this.thumbBox();
-    const below = this.listCount() * rowHeight(size), short = below + 14 <= this.diffScroll.viewport_size().height;
+    const below = this.inline.spans.total, short = below + 14 <= this.diffScroll.viewport_size().height;
     return div().id("changes-diff-track").absolute().left(6).right(6).h(14).when(short, (e) => e.top(below)).when(!short, (e) => e.bottom(0))
       .child(div().id("changes-diff-thumb").absolute().top(0).left(left).w(thumb).h(14).flex().items_center().cursor_pointer()
         .on_mouse_down("left", (event, cx) => { this.thumbDrag = { x: event.position.x, from: this.diffX }; cx.stop_propagation(); cx.notify(); })
@@ -712,8 +759,8 @@ export default class Changes extends View {
 
   // The first and last diff lines on screen, from a scroll offset (the current one by default).
   visibleRows(top = this.diffScroll.offset().y) {
-    const row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
-    const first = Math.floor(top / row), last = Math.floor((top + height - 1) / row);
+    const height = this.diffScroll.viewport_size().height, spans = this.spans();
+    const first = spans.at(top).index, last = spans.at(top + height - 1).index;
     if (!this.split || !this.cells.length) return [first, last];
     const lines = (k) => {
       const cell = this.cells[Math.max(0, Math.min(this.cells.length - 1, k))];
@@ -1041,7 +1088,7 @@ export default class Changes extends View {
   setOption(name, value, cx) {
     if (this.options[name] === value) return;
     this.options = { ...this.options, [name]: value };
-    localStorage.setItem("options", JSON.stringify(this.options));
+    localStorage.setItem("options", JSON.stringify({ ...this.options, v: OPTIONS_VERSION }));
     this.refresh(cx, true);
     cx.notify();
   }
@@ -1223,13 +1270,17 @@ export default class Changes extends View {
           const chunk = marked.slice(i, i + 100), r = await git(["hash-object", "--", ...chunk]);
           if (r.code === 0) r.stdout.trim().split("\n").forEach((sha, k) => { hashes[chunk[k]] = sha; });
         }
+        // -w leaves out files whose only changes are whitespace, so their marks are pruned against
+        // the list git gives without it, and kept for when whitespace shows again.
+        const unhidden = options.hideWhitespace && base && all.length <= LIMITS.maxFiles ? await git(["diff", base.sha, "--name-only", "-z"]) : null;
         if (!this.current(context)) return;
         if (this.options !== options) return;
         // Read again: a Viewed click during the hashing above wrote a newer copy.
-        const kept = applyViewed(files, this.viewedStore(root, on), hashes);
-        // Marks for unlisted files are dropped only from a full list: one past the
-        // cap, or one that -w left out for having only whitespace changes, isn't gone.
-        if (all.length <= LIMITS.maxFiles && !options.hideWhitespace) this.setViewedStore(kept, root, on);
+        const latest = this.viewedStore(root, on), kept = applyViewed(files, latest, hashes);
+        if (unhidden?.code === 0) for (const path of unhidden.stdout.split("\0").filter(Boolean)) if (latest[path] !== undefined) kept[path] ??= latest[path];
+        // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
+        // and with whitespace hidden, only once the list without -w has answered.
+        if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
@@ -1463,7 +1514,7 @@ export default class Changes extends View {
     // counts by kind alone, since its line numbers change when lines are added above.
     const run = this.rows.slice(index, index + 5).map(rowKey);
     const listIndex = (row) => this.split ? this.cellAt[row] ?? row : row;
-    return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index) };
+    return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index), y: this.spans().top(listIndex(index)) };
   }
 
   // A worker editing above the lines you're reading changes how many rows come before
@@ -1483,13 +1534,15 @@ export default class Changes extends View {
     if (best < 0) return;
     // Worked in list rows, which are side-by-side cells in that view.
     const shift = (this.split ? this.cellAt[best] ?? best : best) - anchor.at;
-    if (!shift) return;
-    const row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
-    const want = Math.max(0, anchor.offset + shift * row);
+    // Placed against the new rows, with their comments under them, before the next draw does it.
+    const spans = this.layoutInline().spans, row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
+    const want = Math.max(0, anchor.offset + spans.top(anchor.at + shift) - anchor.y);
+    // A comment above that came or went moves the lines with no change in rows, so it's px that count.
+    if (want === anchor.offset) return;
     // scroll_to_item only brings a row to the nearer edge. Moving down, pick the row whose
     // bottom edge alignment lands closest to the wanted offset; moving up, the new top row.
-    if (shift > 0) this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, Math.round((want + height) / row) - 1));
-    else this.diffScroll.scroll_to_item(Math.floor(want / row));
+    if (want > anchor.offset) this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, spans.at(want + height - row / 2).index));
+    else this.diffScroll.scroll_to_item(spans.at(want).index);
   }
 
   // The list is only five rows while a file is open, so it scrolls to keep that file in view.
@@ -1556,7 +1609,7 @@ export default class Changes extends View {
   // A hunk header, or the row after the last hunk. Its text starts where the code does, so
   // the numbers read as a margin; one that hides lines shows or hides them when clicked.
   hunkRow(row, t, height, inset) {
-    return div().w_full().pl(inset).pr(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim)
+    return div().w_full().pl(inset).pr(12).h(height).flex_none().truncate().font_family(this.codeFont).bg(t.raised).text_color(t.dim)
       .when(Boolean(row.gap), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .child(row.text);
   }
@@ -1565,13 +1618,158 @@ export default class Changes extends View {
   // side shows the old one; old and new in one column) and code.
   lineCell(row, index, t, size, marked, selected, numbers, shift = null) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    return h_flex().h(rowHeight(size)).flex_none().gap(7).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
+    return h_flex().h(rowHeight(size)).flex_none().gap(7).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
       .when(selected, (e) => e.bg(t.selected))
       .when(numbered, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
       .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
       .child(shift === null ? this.rowText(row, index, t) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t).ml(-shift)));
+  }
+
+  // Where the open file's pending comments go: each under the last of its lines that still reads
+  // as quoted (one with no such line left shows only in the list at the panel's foot), stacked in
+  // the order they were added, and the comment box under the selection's last row, after them.
+  // Side by side, each goes under its own side's half. Also places the rows around them.
+  layoutInline(comments = this.pending(), selRows = this.selectedRows()) {
+    const size = settings().font_size, cards = new Map(), extras = new Map();
+    const add = (index, height) => extras.set(index, (extras.get(index) ?? 0) + height);
+    const mine = this.open ? comments.filter(c => this.commentFile(c) === this.open) : [];
+    if (mine.length && this.indexByMark?.rows !== this.rows) {
+      this.indexByMark = { rows: this.rows, map: new Map(this.rows.flatMap((row, i) => row.number === undefined ? [] : [[mark(row), i]])) };
+    }
+    for (const c of mine) {
+      const found = c.marks.map(m => this.indexByMark.map.get(m))
+        .filter((index, i) => index !== undefined && readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i]));
+      if (!found.length) continue;
+      const last = Math.max(...found);
+      // A comment made in one column has no side: a removed line's goes under the before half.
+      const side = this.split ? c.side ?? (this.rows[last].kind === "-" ? "before" : "after") : null;
+      const index = this.split ? this.cellAt[last] ?? last : last;
+      // About 6.25px a character for this 12.5px sans text (measured nearer 5.7), so a line rarely
+      // runs past its card; one that does, like wide CJK text, cuts at its end.
+      const lines = wrapText(c.text, (this.inlineBox(side, size).width - 22) / (12.5 * 0.5), CARD_LINES);
+      cards.set(index, [...(cards.get(index) ?? []), { c, side, lines }]);
+      add(index, cardHeight(lines));
+    }
+    // While a press drags out a new selection, the box that was open keeps its space, empty, so no
+    // line moves under the pointer; the box opens under the new selection on release.
+    const box = selRows.length && !this.dragging ? Math.max(this.sel.a, this.sel.b) : null;
+    const held = this.dragging ? this.heldBox ?? null : null;
+    if (box !== null) add(box, INLINE_GAP + BOX_HEIGHT);
+    else if (held !== null && held < this.listCount()) add(held, INLINE_GAP + BOX_HEIGHT);
+    this.inline = { cards, box, held, side: this.split ? this.sel?.side ?? null : null, spans: rowSpans(this.listCount(), rowHeight(size), extras), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size };
+    return this.inline;
+  }
+
+  // Whether the comment box was drawn before a scroll from code had run (see scrollFloating).
+  // Kept asking until the scroll has run, since a tick can land before it does.
+  boxMoved() {
+    if (!this.redrawSoon) return false;
+    if (this.inline.box === null) { this.redrawSoon = false; return false; }
+    if (this.diffScroll.offset().y === this.inline.drawnAt) return false;
+    this.redrawSoon = false;
+    return true;
+  }
+
+  // The rows' places as last drawn, or placed again when the rows, the view or the font changed
+  // since, as after a reload that hasn't been drawn yet.
+  spans() {
+    const { rows, split, size, spans } = this.inline;
+    return rows === this.rows && split === this.split && size === settings().font_size ? spans : this.layoutInline().spans;
+  }
+
+  // An inline card's or the comment box's left edge and width in the diff's frame: from where the
+  // code starts to the panel's 6px right column, or its side's half side by side, so it
+  // reads as part of those lines; at most INLINE_MAX, since a long line of prose is hard to read.
+  inlineBox(side, size) {
+    if (side) {
+      const frame = this.frameWidth ? this.frameWidth / (settings().zoom ?? 1) : this.diffWidth() || 960;
+      const half = (frame - 1) / 2, inset = this.codeInset(1, size);
+      return { left: (side === "after" ? half + 1 : 0) + inset, width: Math.max(160, Math.min(INLINE_MAX, half - inset - 6)) };
+    }
+    const inset = this.codeInset(this.numberColumns.length, size);
+    return { left: inset, width: Math.max(160, Math.min(INLINE_MAX, (this.diffWidth() || 480) - inset - 6)) };
+  }
+
+  // The comment box's left edge and width: under its side's half, unless that half is too narrow
+  // for its buttons, as side by side in the side panel, where it spans both halves instead.
+  boxRect(size) {
+    const rect = this.inlineBox(this.inline.side, size);
+    if (!this.inline.side || rect.width >= BOX_MIN_WIDTH) return rect;
+    const frame = this.frameWidth ? this.frameWidth / (settings().zoom ?? 1) : this.diffWidth() || 480, inset = this.codeInset(1, size);
+    return { left: inset, width: Math.max(160, Math.min(INLINE_MAX, frame - inset - 6)) };
+  }
+
+  // A press in the space under a line. Diff rows can't hold handlers, so a card's remove button
+  // is found by where it sits; the rest of a card, and the comment box's place (the box floats
+  // over it with handlers of its own), only keep the press from starting a selection.
+  pressInline(index, below, event, cx) {
+    const x = event.local_position.x / (settings().zoom ?? 1);
+    let y = below;
+    for (const card of this.inline.cards.get(index) ?? []) {
+      const height = cardHeight(card.lines);
+      if (y < height) {
+        const { left, width } = this.inlineBox(card.side, settings().font_size);
+        // The 24px button: 4px under the line, past the 1px border and 4px of padding, and 4px in from the right edge.
+        if (y >= 9 && y < 33 && x >= left + width - 29 && x < left + width - 5) this.removeComment(card.c.id, cx);
+        return;
+      }
+      y -= height;
+    }
+  }
+
+  // A line's row, then the comments under it and the comment box's place, in one list item.
+  withInline(line, index, t, size) {
+    const cards = this.inline.cards.get(index) ?? [], box = this.inline.box === index, held = this.inline.held === index;
+    if (!cards.length && !box && !held) return line;
+    return v_flex().w_full().flex_none().child(line)
+      .children(cards.map(card => this.commentCard(card, t, size)))
+      .when(box, (e) => e.child(this.boxPlace(t, size)))
+      .when(held && !box, (e) => e.child(div().w_full().h(INLINE_GAP + BOX_HEIGHT).flex_none()));
+  }
+
+  // A pending comment under its lines, as GitHub draws a review comment: which lines, a remove
+  // button, and its text. Every card is unsent, so none says "Pending". Drawn inside the list, so it holds no handlers.
+  commentCard({ c, side, lines }, t, size) {
+    const { left, width } = this.inlineBox(side, size);
+    return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
+      .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(7).border_1().border_color(t.border).bg(t.background).text_size(12.5).line_height(`${CARD_LINE}px`)
+        .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(11)
+          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
+          // 4px in from the corner, so its hover's radius is the card's 7 less 4.
+          .child(div().size(24).mr(-6).flex_none().flex().items_center().justify_center().rounded(3).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg("mods/workspace-chrome/x.svg").size(12))))
+        .children(lines.map(line => div().h(CARD_LINE).flex_none().truncate().text_color(t.foreground).child(line))));
+  }
+
+  // The comment box's place in the list, drawn like the box, so a frame where the box lags a
+  // scroll still shows it there.
+  boxPlace(t, size) {
+    const { left, width } = this.boxRect(size);
+    return div().w_full().h(INLINE_GAP + BOX_HEIGHT).flex_none().pt(4).pl(left)
+      .child(div().w(width).h(BOX_HEIGHT).rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).bg(t.background));
+  }
+
+  // The comment box, right under the selected lines. A text field can't sit inside a list row,
+  // so it floats over its place there, moved with the list's scroll.
+  commentBox(t, size, selRows, canAdd) {
+    const { left, width } = this.boxRect(size), offset = this.diffScroll.offset().y;
+    this.inline.drawnAt = offset;
+    // Under the line and any comments already on it, where boxPlace leaves its place.
+    const cards = (this.inline.cards.get(this.inline.box) ?? []).reduce((sum, card) => sum + cardHeight(card.lines), 0);
+    const top = this.inline.spans.top(this.inline.box) + rowHeight(size) + cards + 4 - offset;
+    // In the box's 4px padding, so 3px corners, the box's 7 less 4.
+    const quiet = (id, label, act) => div().id(id).h(28).px(10).flex().items_center().rounded(3).cursor_pointer().text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => act(cx)).child(label);
+    return v_flex().id("comment-box").absolute().top(top).left(left).w(width).h(BOX_HEIGHT).p(4).gap(4).rounded(7).border_1()
+      .border_color(this.commenting ? t.accent : t.border).bg(t.background).text_size(12.5).line_height("18px")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(div().id("comment-text").h(32).flex_none().px(6).flex().items_center().cursor_text().child(Input.new(this.comment).h_full().w_full().text_size(12.5).text_color(t.foreground)))
+      .child(h_flex().h(28).flex_none().gap(2).items_center()
+        .child(div().flex_1().min_w(0).pl(6).truncate().text_size(11).text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? linesText(lineLabel(selRows, this.sel.side))))
+        .child(quiet("selection-copy", "Copy lines", (cx) => this.copySelection(cx)))
+        .child(quiet("comment-cancel", "Cancel", (cx) => this.clearSelection(cx)))
+        .child(div().id("comment-add").h(28).px(12).flex().items_center().rounded(3).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")));
   }
 
   diffRow(row, index, t, size, marked) {
@@ -1584,7 +1782,7 @@ export default class Changes extends View {
   splitRow(cell, k, t, size, marked) {
     const height = rowHeight(size);
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, height, this.codeInset(1, size));
-    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().text_color(t.dim).child(this.rows[cell.note].text);
+    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().font_family(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
       const row = this.rows[index];
@@ -1662,8 +1860,7 @@ export default class Changes extends View {
       .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
   }
 
-  // With no files the three diff switches fade, but one that's on stays bright: hidden
-  // whitespace can be what emptied the list, and that switch is the way back.
+  // With no files the diff switches that are off fade, except Show whitespace (below).
   optionsRow(t, empty) {
     const o = this.options;
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
@@ -1673,7 +1870,9 @@ export default class Changes extends View {
       // like the file header's buttons below (6px), so the two rows' icons share columns.
       .child(h_flex().ml_auto().gap(6).items_center()
         .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
-        .child(this.toggleButton("hide-whitespace", "mods/tc-changes/space.svg", o.hideWhitespace, o.hideWhitespace ? "Whitespace changes hidden" : "Hide whitespace changes", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx), empty))
+        // Lit only when whitespace shows, so at rest it reads off like the others. It never fades:
+        // with whitespace hidden it can be what emptied the list, and it is the way back.
+        .child(this.toggleButton("show-whitespace", "mods/tc-changes/space.svg", !o.hideWhitespace, o.hideWhitespace ? "Show whitespace changes" : "Whitespace changes shown", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
         .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty)));
   }
 
@@ -1842,6 +2041,8 @@ export default class Changes extends View {
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
+    this.codeFont = settings().font_family ?? "JetBrains Mono";
+    this.layoutInline(comments, selRows);
     const canAdd = Boolean(selRows.length && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending);
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
@@ -1966,32 +2167,29 @@ export default class Changes extends View {
       settling && layout.header && !this.open && div().h(35).flex_none().border_b(1).border_color(t.border),
       this.open && this.findOpen && this.findBar(t),
       this.hidden && this.open && this.hiddenNotice(t),
-      // The code font goes on the scroll box, so the hint drawn over it keeps the panel's.
-      !(this.hidden && this.open) && div().flex_1().min_h(0).relative()
-        .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar().font_family(settings().font_family ?? "JetBrains Mono").text_size(size).line_height(`${rowHeight(size)}px`)
-          .child(div().id("changes-diff-frame").w_full().min_w(this.split ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
+      // The code font goes on each line's row, so the inline comments and the hint keep the panel's.
+      !(this.hidden && this.open) && div().flex_1().min_h(0).relative().overflow_hidden()
+        .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar().text_size(size).line_height(`${rowHeight(size)}px`)
+          .child(div().id("changes-diff-frame").relative().w_full().min_w(this.split ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
-            .on_scroll_wheel((e, cx) => this.wheelSideways(e, cx))
+            .on_scroll_wheel((e, cx) => {
+              this.wheelSideways(e, cx);
+              // The comment box floats over the list, so it moves with each scroll.
+              if (this.inline.box !== null) cx.notify();
+            })
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
             .on_window_mouse_up("left", (_e, cx) => this.releaseRow(cx))
-            .child(v_virtual_list("changes-diff", this.listCount(), rowHeight(size), (i) => `${this.split ? "s" : "u"}${i}`,
+            .child(v_virtual_list("changes-diff", this.listCount(), this.inline.spans.sizes, (i) => `${this.split ? "s" : "u"}${i}`,
               (range) => this.split
-                ? this.cells.slice(range.start, range.end).map((cell, k) => this.splitRow(cell, range.start + k, t, size, marked))
-                : this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size, marked))).size_full().track_scroll(this.diffScroll))))
+                ? this.cells.slice(range.start, range.end).map((cell, k) => this.withInline(this.splitRow(cell, range.start + k, t, size, marked), range.start + k, t, size))
+                : this.rows.slice(range.start, range.end).map((row, k) => this.withInline(this.diffRow(row, range.start + k, t, size, marked), range.start + k, t, size))).size_full().track_scroll(this.diffScroll))
+            .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd)))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim)))),
       this.truncated && div().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
       this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
-      selRows.length > 0 && !this.dragging && v_flex().flex_none().p(6).gap(6).border_t(1).border_color(t.border)
-        .child(h_flex().gap(4).items_center().text_size(11)
-          .child(div().flex_1().min_w(0).pl(8).truncate().when(!this.copied, (e) => e.text_ellipsis_middle()).text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? `${basename(this.sel.path)}:${lineLabel(selRows, this.sel.side)}`))
-          .child(div().id("selection-copy").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.copySelection(cx)).child("Copy"))
-          .child(div().id("comment-cancel").px(8).h(24).flex().items_center().rounded(7).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.clearSelection(cx)).child("Cancel")))
-        .child(h_flex().gap(8)
-          .child(div().id("comment-text").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.comment).h_full().text_size(12.5).text_color(t.foreground)))
-          .child(div().id("comment-add").h(32).px(14).flex().items_center().rounded(7).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).text_size(12.5).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add"))),
       (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(comments.length > 0, (e) => e
           // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.

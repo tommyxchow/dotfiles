@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { rowPitch } from "./diff.js";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -491,7 +492,21 @@ test("an empty panel hides its zero counts and fades the diff switches that are 
   const totals = findAll(root, (node) => text(node) === "+0−0" && style(node, "gap") === 8)[0];
   assert.equal(style(totals, "opacity"), 0, "\"+0 −0\" too");
   assert.equal(style(find(root, "whole-file"), "opacity"), 0.4);
-  assert.equal(style(find(root, "hide-whitespace"), "opacity"), undefined, "a switch that's on stays bright, since it can be what emptied the list");
+  assert.equal(style(find(root, "show-whitespace"), "opacity"), undefined, "Show whitespace stays bright, since hidden whitespace can be what emptied the list");
+});
+
+test("the whitespace button rests unlit while whitespace is hidden, the default, and lights once it shows", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+
+  const hidden = find(panel.render(cx), "show-whitespace");
+  assert.equal(panel.options.hideWhitespace, true, "hidden with nothing saved");
+  assert.equal(style(hidden, "bg"), undefined, "unlit, like the other switches at rest");
+  assert.equal(hidden.tip, "Show whitespace changes");
+
+  panel.options = { ...panel.options, hideWhitespace: false };
+  const shown = find(panel.render(cx), "show-whitespace");
+  assert.equal(style(shown, "bg"), theme().selected);
+  assert.equal(shown.tip, "Whitespace changes shown");
 });
 
 test("with files, the counts and switches show as usual", async () => {
@@ -751,7 +766,7 @@ test("with no files, the empty line sits where a file row would and no line runs
   const panel = await panelOnRepo([]);
 
   const root = panel.render(cx);
-  const line = stateLine(root, "No uncommitted changes");
+  const line = stateLine(root, "No uncommitted changes (whitespace hidden)");
   const box = findAll(root, (node) => style(node, "min_h") === 28 + 12 + 1)[0];
 
   assert.ok(line, "the empty line is drawn in a 28px row's slot");
@@ -1094,7 +1109,7 @@ test("in a half scrolled sideways, a press still picks its side by where it land
   const panel = await splitPanel();
   wheel(panel, { x: -300, y: 0 });
   const k = changedCell(panel);
-  panel.rowUnder = () => k;
+  panel.pointAt = () => ({ index: k, below: null });
 
   panel.pressRow({ local_position: { x: 1000, y: 0 }, modifiers: {} }, cx);
 
@@ -1617,3 +1632,158 @@ test("a Changes tab names its pane for the checkout it shows, follows it, and ke
 });
 
 
+
+// A panel on src/a.js in the api checkout, with these diff lines drawn and nothing scrolled.
+async function commentPanel(lines, width = 600) {
+  const panel = await panelWithDiff(lines);
+  Object.assign(panel, { root: "C:/repos/api", on: null, open: "src/a.js", width, files: [{ path: "src/a.js", status: "M", add: 2, del: 1 }] });
+  return panel;
+}
+
+const HUNK = ["@@ -1,4 +1,5 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "+const c = b * 2;", " const d = 4;", " const e = 5;"];
+
+test("released over lines, the comment box opens right under the last of them and the lines below make room", async () => {
+  const panel = await commentPanel(HUNK);
+  const row = rowPitch(14);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+
+  const root = panel.render(cx);
+  const box = find(root, "comment-box");
+
+  assert.ok(box, "the box is drawn in the diff");
+  assert.equal(style(box, "top"), 5 * row + 4, "4px under the selection's last line");
+  assert.equal(panel.spans().top(5), 5 * row + 84, "the next line starts under the box");
+  assert.equal(panel.spans().top(4), 4 * row, "lines above the box stay where they were");
+  assert.equal(text(find(root, "comment-box")).includes("Lines 2–3"), true, "it names the lines it's about");
+});
+
+test("while a drag is still selecting, no box opens and no line moves", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  panel.dragging = true;
+
+  const root = panel.render(cx);
+
+  assert.equal(find(root, "comment-box"), null);
+  assert.equal(panel.spans().sizes, rowPitch(14), "every row keeps one height");
+});
+
+test("an added comment shows under its last line with its text, and the box closes", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  panel.draft = "double it in the helper instead";
+  panel.addComment(cx);
+
+  const root = panel.render(cx);
+  const item = panel.withInline(panel.diffRow(panel.rows[4], 4, theme(), 14, new Set()), 4, theme(), 14);
+
+  assert.equal(find(root, "comment-box"), null);
+  assert.ok(text(item).includes("double it in the helper instead"), "the card sits in the last line's row");
+  assert.ok(text(item).includes("Lines 2–3"));
+  assert.equal(text(item).includes("Pending"), false, "every card is unsent, so none says so");
+  assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + 38 + 18, "one line of text: the card's frame and its line, 4px over and 6px under");
+});
+
+test("the remove button on an inline comment removes it, and a press elsewhere on the card selects nothing", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  const row = rowPitch(14), { left, width } = panel.inlineBox(null, 14);
+
+  panel.pressRow({ local_position: { x: left + 40, y: 2 * row + 20 }, modifiers: {} }, cx);
+  assert.equal(panel.sel, null, "a press on the card's text starts no selection");
+  assert.equal(panel.pending().length, 1);
+
+  panel.pressRow({ local_position: { x: left + width - 17, y: 2 * row + 20 }, modifiers: {} }, cx);
+  assert.equal(panel.pending().length, 0, "the button 4px in from the card's top right corner removes it");
+});
+
+test("a press on a line under an inline comment picks that line, not the one the card pushed down", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  const row = rowPitch(14);
+
+  panel.pressRow({ local_position: { x: 200, y: 2 * row + 66 + 2 }, modifiers: {} }, cx);
+
+  assert.equal(panel.sel.a, 2, "the line right under the card");
+});
+
+test("a box opened on a line that already has a comment sits under that comment, not over it", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+
+  const box = find(panel.render(cx), "comment-box");
+
+  assert.equal(style(box, "top"), 2 * rowPitch(14) + 66 + 4, "past the 66px card, 4px under it");
+});
+
+test("a press on a line below the open box keeps that line under the pointer as the drag starts", async () => {
+  const panel = await commentPanel([...HUNK, ...Array.from({ length: 12 }, (_, k) => ` line ${k}`)]);
+  panel.sel = { path: "src/a.js", a: 2, b: 2 };
+  panel.render(cx);
+  const y = panel.spans().top(12) + 2;
+
+  panel.pressRow({ local_position: { x: 200, y }, modifiers: {} }, cx);
+  panel.render(cx);
+  panel.dragRow({ local_position: { x: 200, y: y + 1 }, position: { x: 0, y: 0 }, pressed_button: "left" }, cx);
+
+  assert.deepEqual([panel.sel.a, panel.sel.b], [12, 12], "the old box's space stays while dragging, so nothing shifts");
+  assert.equal(find(panel.render(cx), "comment-box"), null, "and the box itself waits for the release");
+});
+
+test("the panel calls lines the way a person would, and leaves the label sent to the agent alone", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 2, b: 2 };
+
+  const box = find(panel.render(cx), "comment-box");
+
+  assert.ok(text(box).includes("Old line 2, removed"), text(box));
+});
+
+test("side by side, a comment on the new side shows under the right half", async () => {
+  const panel = await splitPanel();
+  Object.assign(panel, { root: "C:/repos/api", on: null, files: [{ path: panel.open, status: "M", add: 1, del: 1 }] });
+  const k = changedCell(panel);
+  panel.sel = { path: panel.open, a: k, b: k, side: "after" };
+  panel.draft = "too long for one line";
+  panel.addComment(cx);
+  panel.render(cx);
+
+  const [card] = panel.inline.cards.get(k);
+  assert.equal(card.side, "after");
+  assert.ok(panel.inlineBox("after", 14).left > panel.frameWidth / 2, "it starts past the middle, under the new lines");
+});
+
+test("a whitespace value saved by the old panel counts as unset once, and a choice made since is kept", async () => {
+  host.reset({ props: { bare: true }, localStorage: { options: JSON.stringify({ compare: "uncommitted", hideWhitespace: false, wholeFile: false }) } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const first = new Panel();
+  first.init({ bare: true }, cx);
+  assert.deepEqual([first.options.compare, first.options.hideWhitespace], ["uncommitted", true], "the old save keeps its compare choice but hides whitespace");
+
+  first.setOption("hideWhitespace", false, cx);
+  const second = new Panel();
+  second.init({ bare: true }, cx);
+  assert.equal(second.options.hideWhitespace, false, "showing whitespace on purpose sticks");
+});
+
+test("side by side in a narrow panel, the box spans both halves so its buttons fit", async () => {
+  const panel = await splitPanel();
+  Object.assign(panel, { width: 440, frameWidth: 440, splitOverride: true });
+  panel.render(cx);
+  const k = changedCell(panel);
+  panel.sel = { path: panel.open, a: k, b: k, side: "after" };
+
+  const box = find(panel.render(cx), "comment-box");
+
+  assert.ok(style(box, "w") >= 300, `wide enough for its buttons (${style(box, "w")}px)`);
+  assert.ok(style(box, "left") + style(box, "w") <= 440, "and inside the panel");
+});

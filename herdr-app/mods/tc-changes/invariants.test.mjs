@@ -13,7 +13,7 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 import {
   LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, thousands, capLine,
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
-  parseNameStatus, parseNumstat, rowAt, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
+  parseNameStatus, parseNumstat, rowSpans, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
   stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
 } from "./diff.js";
@@ -954,7 +954,8 @@ test("a viewed mark shows only while the remembered signature matches, and drops
 
 test("the pointer always lands on a row in range, further down as it moves down", (t) => {
   holds(t, CASES, (r) => ({ y: r.int(2000) - 50, dy: r.int(100), zoom: r.pick([0.5, 1, 1.25, 2]), top: r.int(5000), height: r.between(10, 30), count: r.int(300) }), ({ y, dy, zoom, top, height, count }) => {
-    const here = rowAt(y, zoom, top, height, count), below = rowAt(y + dy, zoom, top, height, count);
+    const spans = rowSpans(count, height, new Map([[Math.floor(count / 2), dy * 3]]));
+    const here = spans.at(y / zoom + top).index, below = spans.at((y + dy) / zoom + top).index;
     if (count <= 0) { assert.equal(here, -1); return; }
     assert.ok(here >= 0 && here < count && here <= below);
   });

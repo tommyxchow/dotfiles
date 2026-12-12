@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowAt, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -140,12 +140,29 @@ test("the file filter needs every term somewhere in the path, case ignored", () 
   assert.deepEqual(filterFiles(files, "zzz"), []);
 });
 
-test("the row under the pointer accounts for zoom and scroll, and stays in range", () => {
-  // 25px rows, zoom 1.5, scrolled 100px: a press 75 window px down is 50 written px, row (50 + 100) / 25 = 6.
-  assert.equal(rowAt(75, 1.5, 100, 25, 40), 6);
-  assert.equal(rowAt(-30, 1, 0, 25, 40), 0);
-  assert.equal(rowAt(99999, 1, 0, 25, 40), 39);
-  assert.equal(rowAt(10, 1, 0, 25, 0), -1);
+test("the row under the pointer stays in range, and counts the comment space under the lines above it", () => {
+  const plain = rowSpans(40, 25);
+  assert.equal(plain.at((75 / 1.5) + 100).index, 6, "zoom 1.5, scrolled 100px: 50 written px down is row 6");
+  assert.equal(plain.at(-30).index, 0);
+  assert.equal(plain.at(99999).index, 39);
+  assert.equal(rowSpans(0, 25).at(10).index, -1);
+  assert.equal(plain.sizes, 25, "with nothing inline the list gets one size");
+
+  // A 90px comment under row 2: rows 0-2 keep their place, row 3 starts at 75 + 90.
+  const spans = rowSpans(10, 25, new Map([[2, 90]]));
+  assert.deepEqual(spans.at(60), { index: 2, below: null });
+  assert.deepEqual(spans.at(80), { index: 2, below: 5 }, "inside the comment under row 2");
+  assert.deepEqual(spans.at(165), { index: 3, below: null });
+  assert.equal(spans.top(3), 165);
+  assert.equal(spans.total, 340);
+  assert.deepEqual(spans.sizes.slice(1, 4), [25, 115, 25]);
+});
+
+test("a comment wraps at spaces, cuts a word too long for a line, and ends in an ellipsis past its last line", () => {
+  assert.deepEqual(wrapText("rename this to fetchUser so it matches the hook", 20, 5), ["rename this to", "fetchUser so it", "matches the hook"]);
+  assert.deepEqual(wrapText("see useSessionStatusWithFallback here", 12, 5), ["see", "useSessionSt", "atusWithFall", "back here"]);
+  assert.deepEqual(wrapText("one two three four five six", 9, 2), ["one two", "three…"]);
+  assert.deepEqual(wrapText("first line\nsecond", 40, 5), ["first line", "second"]);
 });
 
 test("a selection is labelled by new line numbers, or old ones when only removed lines are picked", () => {
@@ -172,12 +189,16 @@ test("a failed send says why in plain words", () => {
 });
 
 test("saved options read back, and anything unreadable falls back to the defaults", () => {
-  const defaults = { compare: "branch", hideWhitespace: false, wholeFile: false };
+  // Whitespace starts hidden; only a saved false shows it.
+  const defaults = { compare: "branch", hideWhitespace: true, wholeFile: false };
   assert.deepEqual(readOptions(null), defaults);
   assert.deepEqual(readOptions("{not json"), defaults);
   assert.deepEqual(readOptions("7"), defaults);
   assert.deepEqual(readOptions('{"compare":"yesterday","hideWhitespace":"yes"}'), defaults);
   assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":true,"wholeFile":true}'), { compare: "last", hideWhitespace: true, wholeFile: true });
+  assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":false,"wholeFile":true}'), { compare: "last", hideWhitespace: true, wholeFile: true },
+    "before version 2 every change saved every option, so a stored false wasn't a choice: whitespace hides, the rest keep");
+  assert.deepEqual(readOptions('{"compare":"branch","hideWhitespace":false,"wholeFile":false,"v":2}'), { ...defaults, hideWhitespace: false }, "a choice to show whitespace made since keeps it shown");
 });
 
 test("the file list's diffs take only the whitespace flag; a file's diff also takes the context flag", () => {
