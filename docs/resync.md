@@ -190,8 +190,9 @@ Delete only what is clearly leftover from an older layout:
   touch `~/.herdr/worktrees`, where the desktop app's worktrees live. The herdr
   binary itself is the user's to uninstall, so report it rather than removing it
 
-Do not delete skills in `~/.claude/skills` that are not from this repo. Do not
-delete the `emil@emilkowalski` cache while that plugin is installed.
+Do not delete skills in `~/.claude/skills` that are not from this repo, except
+a leftover picked under Third-party skills. Do not delete the
+`emil@emilkowalski` cache while that plugin is installed.
 
 ## Stale worktrees and branches
 
@@ -259,7 +260,7 @@ desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
 
-Two more come through `gh skill`: `react-best-practices` from
+Besides `gh` itself, `gh skill` installs `react-best-practices` from
 `vercel-labs/agent-skills` and `shadcn` from `shadcn-ui/ui`.
 `gh skill list` shows what is installed; install any that is missing:
 
@@ -272,11 +273,11 @@ gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 Update all three through the check in Outside updates, one name at a time,
 never with a bare `gh skill update --all`.
 
-Delete `~/.claude/skills/socratic-tutor` and
-`~/.claude/skills/learning-opportunities` if either is there, and say in the
-close which ones you removed. `learn` replaced them, and without the old
-manual-only setting they can start on their own. Each reinstalls with one
-`gh skill install` command from the source the README credits.
+This section is the list of third-party skills. A leftover is one it doesn't
+name that `gh skill list --agent claude-code --scope user --json skillName,sourceURL`
+shows with a source. Name each leftover with its source and ask before
+deleting its folder. Skip one that memory says was installed on purpose on
+this machine, and when the answer is keep, save that to memory.
 
 The desktop app bundles its two: `hc --skill` for herdr-core and
 `herdr-app --skill` for the window. Neither carries frontmatter, so add it
