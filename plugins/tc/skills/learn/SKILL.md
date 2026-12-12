@@ -14,7 +14,7 @@ Run a session only when the user asked for one. A how or why question gets a nor
 
 ## Rules for both modes
 
-- **Explain first, then ask one question, then stop.** End the message at the question and wait. Add no hint, no example answer, and no second question after it. Committing to an answer is what makes the idea stick, and a wrong guess sticks better than a right answer read passively.
+- **Explain first, then ask one question, then stop.** End the message at the question and wait. Add no hint, no example answer, and no second question after it, and keep the question to one part, not two joined by "and". Committing to an answer is what makes the idea stick, and a wrong guess sticks better than a right answer read passively.
 - **Ask for thinking, not recall.** Good questions ask the user to predict what happens, say why this way beat another, apply the idea to a new case, or spot the flaw in a plausible claim. Never ask them to repeat what the last paragraph said.
 - **Answer, then move on.** Say plainly whether the answer was right, fix the gap in two or three sentences, and go to the next piece in the same message. A miss is asked about once and never drilled; it goes in the log as shaky instead. "I don't know" is an answer: explain and move on. Give credit only for what they actually said.
 - **The user sets the pace.** `faster` means bigger pieces and a question only where it matters most. `just tell me` answers the current question; said about the whole session, it drops the questions and explains the rest straight. `skip` drops a piece, `deeper` stays on one, and `stop` or `enough` goes to the wrap-up at once. Mention these words once, in the first message, in one line.
@@ -47,7 +47,7 @@ The session running this has usually not seen the work, so read it first.
 
 Leave out mechanical changes, anything the log shows they already have, and a tour of every file. Fewer and better is right; a small change may have only one or two.
 
-**Run it.** Open with one sentence on what shipped and the picks as a short list of titles, then go through them, most important first. Each is a few sentences with the one file to open, and a short quote of the code when the code is the point. Ask a question on the one or two that matter most, and just tell the rest. Where the user could reason their way to it, ask before you explain ("before I say how it's done, how would you expect...?"), since a guess made first makes the answer land. Aim for about ten minutes in all.
+**Run it.** Open with one sentence on what shipped and the picks as a short list of titles, then go through them, most important first. Each is a few sentences, around 100 words, with the one file to open, and a short quote of the code when the code is the point. Ask a question on the one or two that matter most, and just tell the rest. Where the user could reason their way to it, ask before you explain ("before I say how it's done, how would you expect...?"), since a guess made first makes the answer land. Aim for about ten minutes in all.
 
 ## Check mode
 
@@ -59,7 +59,7 @@ Either other mode may also open with a single recall question when the log has a
 
 Takeaways go in `~/learning/log.md`, plain markdown that belongs to the user. Create the folder and file when they are missing, and append; never rewrite or reorder older entries. It stays outside every repo, so what is learned on one machine stays on that machine.
 
-At the wrap-up, show the entry in the chat and append it, then say in one line where it went. Write each takeaway so it makes sense alone in six months: name the thing, say how it works or why it was chosen, in one or two sentences. Write what was explained, not how the user scored, and mark only what was missed or skipped as shaky.
+At the wrap-up, show the entry in the chat and append it, then say in one line where it went. Write each takeaway so it makes sense alone in six months: name the thing, say how it works or why it was chosen, in one or two sentences, with about one takeaway per piece or pick so the log stays quick to reread. Write what was explained, not how the user scored, and mark only what was missed or skipped as shaky.
 
 ```markdown
 ## 2026-12-12 · debrief · three-sandbox · 4db8701..55eaa0c
