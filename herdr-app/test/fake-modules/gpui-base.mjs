@@ -35,6 +35,13 @@ export class InputState {
 }
 export const Input = { new: (state) => element("input", state) };
 
+export class TextareaState extends InputState {
+  static new(options = {}) { return new TextareaState(options); }
+  set_auto_grow(min, max) { this.grow = [min, max]; }
+  set_selected_range(range) { this.range = range; }
+}
+export const Textarea = { new: (state) => element("textarea", state) };
+
 export class EditorState {
   static new(options = {}) { return new EditorState(options); }
   constructor(options) { this.options = options; }

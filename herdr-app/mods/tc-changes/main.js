@@ -43,12 +43,15 @@
 // - Comments: press and drag across diff lines to select them, Shift-click to
 //   extend; Copy puts the selected lines on the clipboard, as does Ctrl/Cmd+C
 //   while the panel has the keyboard. On release the comment box opens right under the
-//   selected lines, as GitHub's does, with Copy, Cancel and Add, and Escape clears the
-//   selection; each pending comment then shows as a card under the last of its lines
-//   (under its own side's half side by side), with a remove button, and commented lines
-//   get an accent bar. List rows can't hold handlers or a text field, so the cards are
-//   extra height on their line's row with the button found by where it sits, and the box
-//   floats over its place there, moved with each scroll. Pending
+//   selected lines, as GitHub's does, with Copy lines, Cancel and Add comment, and Escape
+//   clears the selection. Its field takes several lines: Enter starts a new one, Ctrl/Cmd+Enter
+//   adds, and it grows to 10 lines before it scrolls. Each pending comment then shows as a card
+//   under the last of its lines (under its own side's half side by side), with Edit and remove
+//   buttons, and commented lines get an accent bar. Edit opens the comment's text in the box in
+//   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
+//   comes back after. List rows can't hold handlers or a text field, so the cards are
+//   extra height on their line's row with the buttons found by where they sit, and the box
+//   floats over its place there, moved with each scroll and measured as it grows. Pending
 //   comments are listed per repo folder, kept in Herdr's shared state so the side panel
 //   and a Changes tab list the same ones, open their line
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
@@ -178,7 +181,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
@@ -286,10 +289,12 @@ const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height)
 // side, so each side keeps at least half of that.
 const WIDE_AT = 900, COLUMN_WIDTH = 280;
 // Inline comments, in written px. A card is its 1px border, 4px over and 8px under its 24px label
-// row, then 18px a line of text, up to 8; each sits 4px under its line and 6px over the next. The
-// comment box is 74px: a 32px field and a 28px row of buttons in 4px of padding and a border.
-const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 8, INLINE_GAP = 10, BOX_HEIGHT = 74, INLINE_MAX = 720;
-// The least width that fits the box's lines label, Copy lines, Cancel and Add on one row.
+// row, then 18px a line of text, up to 12; each sits 4px under its line and 6px over the next.
+// The comment box's field grows with its text from 2 lines to BOX_ROWS, then scrolls. Its height
+// is measured once drawn; BOX_HEIGHT is the empty box's, for the frame before that: 4px, a 24px
+// label row, 2 lines of 18px, 6px, a 28px row of buttons and 10px, in a 1px border.
+const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 12, INLINE_GAP = 10, BOX_HEIGHT = 110, BOX_ROWS = 10, INLINE_MAX = 720;
+// The least width that fits the box's lines label beside Copy lines, and Cancel and Add comment.
 const BOX_MIN_WIDTH = 300;
 const cardHeight = (lines) => INLINE_GAP + CARD_FRAME + lines.length * CARD_LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
@@ -372,6 +377,9 @@ export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
+    // The id of the pending comment open in the box for editing, and the selection and draft the box
+    // held before, which come back once the edit is saved or cancelled.
+    this.editing = null; this.stash = null; this.boxHeight = BOX_HEIGHT;
     this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
     this.options = readOptions(localStorage.getItem("options"));
@@ -395,13 +403,16 @@ export default class Changes extends View {
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
-    this.comment = InputState.new({ placeholder: "Comment on these lines" });
+    this.comment = TextareaState.new({ placeholder: "Comment on these lines" });
+    this.comment.set_auto_grow(2, BOX_ROWS);
     this.comment.on("change", (_e, cx) => {
       const hadDraft = Boolean(this.draft.trim());
       this.draft = this.comment.value();
       if (hadDraft !== Boolean(this.draft.trim())) cx.notify();
     });
-    this.comment.on("submit", (_e, cx) => this.addComment(cx));
+    // The field sends submit on every Enter, after putting in the new line; only Ctrl/Cmd+Enter
+    // (secondary) adds or saves.
+    this.comment.on("submit", (e, cx) => { if (e?.secondary) this.submitBox(cx); });
     this.comment.on("focus", (_e, cx) => { this.commenting = true; cx.notify(); });
     this.comment.on("blur", (_e, cx) => { this.commenting = false; cx.notify(); });
     this.query = ""; this.matches = []; this.matchesByRow = new Map(); this.findAt = -1;
@@ -558,7 +569,7 @@ export default class Changes extends View {
     else { gaps.old = [...gaps.old, gap.old]; gaps.keys.add(gap.key); }
     // Row indices move, so a selection goes, but the view stays where it is, and find keeps
     // its current match by line rather than by its place in the list.
-    this.sel = null; this.changeAt = undefined;
+    this.sel = null; this.changeAt = undefined; this.dropStashedSelection();
     const current = this.matches?.[this.findAt], at = current && { key: mark(this.rows[current.row]), from: current.from };
     this.buildRows(false);
     if (at) {
@@ -570,7 +581,7 @@ export default class Changes extends View {
   pressRow(event, cx) {
     const { index, below } = this.pointAt(event);
     if (index < 0 || !this.open) return;
-    if (below !== null) { this.pressInline(index, below, event, cx); return; }
+    if (below !== null) { this.pressInline(index, below, event); return; }
     const hunk = this.split ? this.cells[index].hunk : index;
     // A gap row lights while pressed and shows or hides its lines on the release over it.
     if (this.rows[hunk]?.gap) { this.pressedHunk = index; cx.notify(); return; }
@@ -578,7 +589,12 @@ export default class Changes extends View {
     const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
     const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
     if (row === undefined || row === null || this.rows[row].number === undefined) return;
-    this.heldBox = this.inline.box ?? this.inline.held ?? null;
+    // Selecting lines ends an open edit and the box follows the selection. Until the release, the edit keeps its place, empty, and its card stays hidden,
+    // so nothing moves under the pointer.
+    this.heldEdit = this.editing; this.heldHeight = this.boxHeight;
+    this.heldBox = this.editing ? null : this.inline.box ?? this.inline.held ?? null;
+    // Only Cancel and Escape throw an edit away; a press elsewhere keeps its text, unless it's empty.
+    if (this.editing) { this.keepEdit(); this.endEdit(); }
     if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel.b = index;
     else this.sel = { path: this.open, a: index, b: index, side };
     this.dragging = true; this.sent = null; this.sendError = null; this.copied = null;
@@ -596,6 +612,7 @@ export default class Changes extends View {
     }
     // A release outside the window sends no mouse-up, so a gap row's press ends on the next move without it.
     if (this.pressedHunk !== undefined && event.pressed_button !== "left") { this.pressedHunk = undefined; cx.notify(); return; }
+    if (this.pressedButton && event.pressed_button !== "left") { this.pressedButton = null; return; }
     if (!this.dragging) return;
     // A release outside the window sends no mouse-up: the next move without the button ends the drag.
     if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
@@ -610,6 +627,15 @@ export default class Changes extends View {
   }
 
   releaseRow(cx, event) {
+    if (this.pressedButton) {
+      const pressed = this.pressedButton, { index, below } = event && this.releasedInside(event) ? this.pointAt(event) : { index: -1, below: null };
+      const at = index >= 0 && below !== null ? this.cardButtonAt(index, below, event) : null;
+      this.pressedButton = null;
+      if (at?.id !== pressed.id || at.action !== pressed.action) return;
+      if (at.action === "edit") this.editComment(at.id, cx);
+      else this.removeComment(at.id, cx);
+      return;
+    }
     if (this.pressedHunk !== undefined) {
       const index = this.pressedHunk, hunk = this.split ? this.cells[index]?.hunk : index;
       this.pressedHunk = undefined;
@@ -619,7 +645,7 @@ export default class Changes extends View {
     }
     if (this.thumbDrag) { this.thumbDrag = null; cx.notify(); return; }
     if (!this.dragging) return;
-    this.dragging = false; this.heldBox = null;
+    this.dragging = false; this.heldBox = null; this.heldEdit = null;
     if (this.selectedRows().length) {
       this.comment.focus();
       // A selection ending at the view's bottom edge would open the box below it, out of sight.
@@ -690,8 +716,74 @@ export default class Changes extends View {
   }
 
   clearSelection(cx) {
-    this.sel = null; this.copied = null; this.draft = ""; this.comment.set_value(""); this.comment.blur();
+    this.sel = null; this.copied = null; this.editing = null; this.stash = null; this.setDraft(""); this.comment.blur();
+    // The next box opens empty, so it starts at the empty box's height rather than the last one's.
+    this.boxHeight = BOX_HEIGHT;
     cx.notify();
+  }
+
+  // The box's text and the field's, with the cursor at its end.
+  setDraft(text) {
+    this.draft = text;
+    this.comment.set_value(text);
+    this.comment.set_selected_range({ start: text.length, end: text.length });
+  }
+
+  // Cancel and Escape: an edit goes back to its card unchanged, a new comment's box closes.
+  cancelBox(cx) {
+    if (!this.editing) { this.clearSelection(cx); return; }
+    this.endEdit();
+    cx.notify();
+  }
+
+  // Add comment, Save, and Ctrl/Cmd+Enter in the field.
+  submitBox(cx) {
+    if (this.editing) this.saveEdit(cx);
+    else this.addComment(cx);
+  }
+
+  // Opens a pending comment in the box in place of its card, as GitHub's Edit does. A comment
+  // being written meanwhile is set aside and comes back when the edit ends; another comment's
+  // edit, if it still has text, is saved first rather than lost.
+  editComment(id, cx) {
+    const c = this.pending().find(c => c.id === id);
+    if (!c || id === this.editing) return;
+    if (this.editing) this.keepEdit();
+    else this.stash = { sel: this.sel, draft: this.draft };
+    this.editing = id; this.sel = null; this.copied = null;
+    this.setDraft(c.text);
+    this.comment.focus();
+    const { box } = this.layoutInline();
+    if (box !== null) this.scrollFloating(box);
+    cx.notify();
+  }
+
+  saveEdit(cx) {
+    if (!this.keepEdit()) return;
+    this.endEdit();
+    cx.notify();
+  }
+
+  // Stores the open edit's text on its comment, unless it's empty. Says whether it did.
+  keepEdit() {
+    const text = this.draft.trim();
+    if (!text) return false;
+    this.setPending(this.pending().map(c => c.id === this.editing ? { ...c, text } : c));
+    return true;
+  }
+
+  // A set-aside selection is row indices, so it goes wherever the live one does when the rows
+  // are renumbered: a reload that changed the diff, an opened gap, a switch to side by side.
+  dropStashedSelection() {
+    if (this.stash) this.stash.sel = null;
+  }
+
+  endEdit() {
+    const { sel = null, draft = "" } = this.stash ?? {};
+    this.editing = null; this.stash = null; this.sel = sel;
+    this.setDraft(draft);
+    this.comment.blur();
+    this.boxHeight = BOX_HEIGHT;
   }
 
   addComment(cx) {
@@ -705,6 +797,7 @@ export default class Changes extends View {
   }
 
   removeComment(id, cx) {
+    if (this.editing === id) this.endEdit();
     this.setPending(this.pending().filter(c => c.id !== id));
     cx.notify();
   }
@@ -737,6 +830,8 @@ export default class Changes extends View {
   send(cx) {
     // The comments belong to the folder on screen; a send before a refresh caught up would reach another repo's agent.
     if (this.context?.key !== this.key()) return;
+    // An open edit goes out as typed, so it's saved first; an emptied one holds the send back.
+    if (this.editing && !this.keepEdit()) return;
     const list = this.pending(), target = this.target(), root = this.root, on = this.on;
     if (!list.length || !target || this.sending) return;
     this.sending = true; this.sent = null; this.sendError = null;
@@ -1215,7 +1310,7 @@ export default class Changes extends View {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
       this.setLines([]); this.error = null; this.note = null; this.limited = false;
-      this.sel = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
+      this.sel = null; this.editing = null; this.stash = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
       this.loading = false;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
@@ -1484,7 +1579,7 @@ export default class Changes extends View {
 
   // The rows drawn: the diff's, plus the lines of each open gap between hunks.
   buildRows(changed) {
-    if (changed) { this.sel = null; this.changeAt = undefined; }
+    if (changed) { this.sel = null; this.changeAt = undefined; this.dropStashedSelection(); }
     // Gaps you opened are kept as the old-side lines they cover, which an edit to the working
     // tree never moves, so a hunk added above can't take an open gap's place. Another compare
     // option or a commit in the Uncommitted view changes the old file itself: for that one
@@ -1667,11 +1762,13 @@ export default class Changes extends View {
 
   // Where the open file's pending comments go: each under the last of its lines that still reads
   // as quoted (one with no such line left shows only in the list at the panel's foot), stacked in
-  // the order they were added, and the comment box under the selection's last row, after them.
-  // Side by side, each goes under its own side's half. Also places the rows around them.
+  // the order they were added, and the comment box under the selection's last row, after them,
+  // or in place of the card it edits. Side by side, each goes under its own side's half. Also
+  // places the rows around them. The box is a { box: true } entry among its row's cards.
   layoutInline(comments = this.pending(), selRows = this.selectedRows()) {
     const size = settings().font_size, cards = new Map(), extras = new Map();
     const add = (index, height) => extras.set(index, (extras.get(index) ?? 0) + height);
+    let box = null, boxSide = null;
     const mine = this.open ? comments.filter(c => this.commentFile(c) === this.open) : [];
     if (mine.length && this.indexByMark?.rows !== this.rows) {
       this.indexByMark = { rows: this.rows, map: new Map(this.rows.flatMap((row, i) => row.number === undefined ? [] : [[mark(row), i]])) };
@@ -1684,19 +1781,33 @@ export default class Changes extends View {
       // A comment made in one column has no side: a removed line's goes under the before half.
       const side = this.split ? c.side ?? (this.rows[last].kind === "-" ? "before" : "after") : null;
       const index = this.split ? this.cellAt[last] ?? last : last;
-      // About 6.25px a character for this 12.5px sans text (measured nearer 5.7), so a line rarely
-      // runs past its card; one that does, like wide CJK text, cuts at its end.
+      if (c.id === this.editing) {
+        cards.set(index, [...(cards.get(index) ?? []), { box: true }]);
+        add(index, INLINE_GAP + this.boxHeight);
+        box = index; boxSide = side;
+        continue;
+      }
+      if (this.dragging && c.id === this.heldEdit) {
+        cards.set(index, [...(cards.get(index) ?? []), { space: true }]);
+        add(index, INLINE_GAP + this.heldHeight);
+        continue;
+      }
+      // About 6.25px a character for this 12.5px sans text, so a line rarely runs past its card
+      // (6px cut prose short at 440px); one that does, like wide CJK text, cuts at its end.
       const lines = wrapText(c.text, (this.inlineBox(side, size).width - 22) / (12.5 * 0.5), CARD_LINES);
       cards.set(index, [...(cards.get(index) ?? []), { c, side, lines }]);
       add(index, cardHeight(lines));
     }
     // While a press drags out a new selection, the box that was open keeps its space, empty, so no
     // line moves under the pointer; the box opens under the new selection on release.
-    const box = selRows.length && !this.dragging ? Math.max(this.sel.a, this.sel.b) : null;
+    if (!this.editing && selRows.length && !this.dragging) {
+      box = Math.max(this.sel.a, this.sel.b); boxSide = this.split ? this.sel.side ?? null : null;
+      cards.set(box, [...(cards.get(box) ?? []), { box: true }]);
+      add(box, INLINE_GAP + this.boxHeight);
+    }
     const held = this.dragging ? this.heldBox ?? null : null;
-    if (box !== null) add(box, INLINE_GAP + BOX_HEIGHT);
-    else if (held !== null && held < this.listCount()) add(held, INLINE_GAP + BOX_HEIGHT);
-    this.inline = { cards, box, held, side: this.split ? this.sel?.side ?? null : null, spans: rowSpans(this.listCount(), rowHeight(size), extras), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size };
+    if (box === null && held !== null && held < this.listCount()) add(held, INLINE_GAP + this.boxHeight);
+    this.inline = { cards, box, held, side: boxSide, spans: rowSpans(this.listCount(), rowHeight(size), extras), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size };
     return this.inline;
   }
 
@@ -1739,44 +1850,62 @@ export default class Changes extends View {
     return { left: inset, width: Math.max(160, Math.min(INLINE_MAX, frame - inset - 6)) };
   }
 
-  // A press in the space under a line. Diff rows can't hold handlers, so a card's remove button
-  // is found by where it sits; the rest of a card, and the comment box's place (the box floats
-  // over it with handlers of its own), only keep the press from starting a selection.
-  pressInline(index, below, event, cx) {
+  // How tall a card, or the comment box's place, is in its line's row.
+  entryHeight(entry) {
+    if (entry.space) return INLINE_GAP + this.heldHeight;
+    return entry.box ? INLINE_GAP + this.boxHeight : cardHeight(entry.lines);
+  }
+
+  // A press in the space under a line. Diff rows can't hold handlers, so a card's Edit and remove
+  // buttons are found by where they sit, and act on the release over the same button, as a button
+  // does; Edit's box can only take the keyboard once the press is over. The rest of a card, and
+  // the comment box's place (the box floats over it with handlers of its own), only keep the press
+  // from starting a selection.
+  pressInline(index, below, event) {
+    this.pressedButton = this.cardButtonAt(index, below, event);
+  }
+
+  // The card button under the pointer, as { id, action }, or null.
+  cardButtonAt(index, below, event) {
     const x = event.local_position.x / (settings().zoom ?? 1);
     let y = below;
-    for (const card of this.inline.cards.get(index) ?? []) {
-      const height = cardHeight(card.lines);
+    for (const entry of this.inline.cards.get(index) ?? []) {
+      const height = this.entryHeight(entry);
       if (y < height) {
-        const { left, width } = this.inlineBox(card.side, settings().font_size);
-        // The 24px button: 4px under the line, past the 1px border and 4px of padding, and 4px in from the right edge.
-        if (y >= 9 && y < 33 && x >= left + width - 29 && x < left + width - 5) this.removeComment(card.c.id, cx);
-        return;
+        if (entry.box || entry.space || y < 9 || y >= 33) return null;
+        // The 24px buttons: 4px under the line, past the 1px border and 4px of padding; remove is 4px
+        // in from the right edge and Edit 2px left of it.
+        const { left, width } = this.inlineBox(entry.side, settings().font_size), right = left + width;
+        if (x >= right - 29 && x < right - 5) return { id: entry.c.id, action: "remove" };
+        if (x >= right - 55 && x < right - 31) return { id: entry.c.id, action: "edit" };
+        return null;
       }
       y -= height;
     }
+    return null;
   }
 
   // A line's row, then the comments under it and the comment box's place, in one list item.
   withInline(line, index, t, size) {
-    const cards = this.inline.cards.get(index) ?? [], box = this.inline.box === index, held = this.inline.held === index;
-    if (!cards.length && !box && !held) return line;
+    const entries = this.inline.cards.get(index) ?? [], held = this.inline.held === index && this.inline.box === null;
+    if (!entries.length && !held) return line;
     return v_flex().w_full().flex_none().child(line)
-      .children(cards.map(card => this.commentCard(card, t, size)))
-      .when(box, (e) => e.child(this.boxPlace(t, size)))
-      .when(held && !box, (e) => e.child(div().w_full().h(INLINE_GAP + BOX_HEIGHT).flex_none()));
+      .children(entries.map(entry => entry.box ? this.boxPlace(t, size) : entry.space ? div().w_full().h(INLINE_GAP + this.heldHeight).flex_none() : this.commentCard(entry, t, size)))
+      .when(held, (e) => e.child(div().w_full().h(INLINE_GAP + this.boxHeight).flex_none()));
   }
 
-  // A pending comment under its lines, as GitHub draws a review comment: which lines, a remove
-  // button, and its text. Every card is unsent, so none says "Pending". Drawn inside the list, so it holds no handlers.
+  // A pending comment under its lines, as GitHub draws a review comment: which lines, Edit and
+  // remove buttons, and its text. Every card is unsent, so none says "Pending". Drawn inside the
+  // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard({ c, side, lines }, t, size) {
     const { left, width } = this.inlineBox(side, size);
+    const button = (icon) => div().size(24).flex_none().flex().items_center().justify_center().rounded(3).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(12));
     return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
       .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(7).border_1().border_color(t.border).bg(t.background).text_size(12.5).line_height(`${CARD_LINE}px`)
         .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(11)
           .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
-          // 4px in from the corner, so its hover's radius is the card's 7 less 4.
-          .child(div().size(24).mr(-6).flex_none().flex().items_center().justify_center().rounded(3).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg("mods/workspace-chrome/x.svg").size(12))))
+          // 4px in from the corner, so their hover's radius is the card's 7 less 4.
+          .child(h_flex().mr(-6).flex_none().gap(2).child(button("mods/tc-changes/pencil.svg")).child(button("mods/workspace-chrome/x.svg"))))
         .children(lines.map(line => div().h(CARD_LINE).flex_none().truncate().text_color(t.foreground).child(line))));
   }
 
@@ -1784,30 +1913,46 @@ export default class Changes extends View {
   // scroll still shows it there.
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
-    return div().w_full().h(INLINE_GAP + BOX_HEIGHT).flex_none().pt(4).pl(left)
-      .child(div().w(width).h(BOX_HEIGHT).rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).bg(t.background));
+    return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(4).pl(left)
+      .child(div().w(width).h(this.boxHeight).rounded(7).border_1().border_color(this.commenting ? t.accent : t.border).bg(t.background));
   }
 
-  // The comment box, right under the selected lines. A text field can't sit inside a list row,
-  // so it floats over its place there, moved with the list's scroll.
+  // The comment box, right under the selected lines or in place of the card it edits. A text
+  // field can't sit inside a list row, so it floats over its place there, moved with the list's
+  // scroll. Its field grows with the text, so its height is measured and its place follows.
   commentBox(t, size, selRows, canAdd) {
     const { left, width } = this.boxRect(size), offset = this.diffScroll.offset().y;
     this.inline.drawnAt = offset;
-    // Under the line and any comments already on it, where boxPlace leaves its place.
-    const cards = (this.inline.cards.get(this.inline.box) ?? []).reduce((sum, card) => sum + cardHeight(card.lines), 0);
-    const top = this.inline.spans.top(this.inline.box) + rowHeight(size) + cards + 4 - offset;
-    // In the box's 4px padding, so 3px corners, the box's 7 less 4.
-    const quiet = (id, label, act) => div().id(id).h(28).px(10).flex().items_center().rounded(3).cursor_pointer().text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => act(cx)).child(label);
-    return v_flex().id("comment-box").absolute().top(top).left(left).w(width).h(BOX_HEIGHT).p(4).gap(4).rounded(7).border_1()
+    const entries = this.inline.cards.get(this.inline.box) ?? [], at = entries.findIndex(entry => entry.box);
+    const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
+    const top = this.inline.spans.top(this.inline.box) + rowHeight(size) + above + 4 - offset;
+    const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
+    const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, this.sel.side));
+    const quiet = (id, text, act) => div().id(id).h(28).px(10).flex().items_center().rounded(5).cursor_pointer().text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => act(cx)).child(text);
+    return v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10).rounded(7).border_1()
       .border_color(this.commenting ? t.accent : t.border).bg(t.background).text_size(12.5).line_height("18px")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(div().id("comment-text").h(32).flex_none().px(6).flex().items_center().cursor_text().child(Input.new(this.comment).h_full().w_full().text_size(12.5).text_color(t.foreground)))
-      .child(h_flex().h(28).flex_none().gap(2).items_center()
-        .child(div().flex_1().min_w(0).pl(6).truncate().text_size(11).text_color(this.copied ? t.ansi2 : t.muted).child(this.copied ?? linesText(lineLabel(selRows, this.sel.side))))
-        .child(quiet("selection-copy", "Copy lines", (cx) => this.copySelection(cx)))
-        .child(quiet("comment-cancel", "Cancel", (cx) => this.clearSelection(cx)))
-        .child(div().id("comment-add").h(28).px(12).flex().items_center().rounded(3).bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.addComment(cx)).child("Add")));
+      .on_size_change((box, cx) => {
+        const height = Math.round(box.height / (settings().zoom ?? 1));
+        if (height === this.boxHeight) return;
+        const grew = height > this.boxHeight;
+        this.boxHeight = height;
+        // A box growing near the diff's foot would run under it; its row's item holds the box, so
+        // bringing the item into view keeps the box whole.
+        if (grew && this.inline.box !== null) this.scrollFloating(this.inline.box);
+        cx.notify();
+      })
+      // Laid out as a card is, its lines label in a 24px row 4px under the border and the text 11px
+      // in, so a card's label and text keep their places as it turns into the box.
+      .child(h_flex().h(24).flex_none().pr(4).gap(4).items_center()
+        .child(div().flex_1().min_w(0).pl(4).truncate().text_size(11).text_color(!edited && this.copied ? t.ansi2 : t.muted).child(label))
+        .when(!edited, (e) => e.child(quiet("selection-copy", "Copy lines", (cx) => this.copySelection(cx)).h(24))))
+      .child(div().id("comment-text").flex_none().px(4).cursor_text().child(Textarea.new(this.comment).w_full().text_size(12.5).text_color(t.foreground)))
+      // 11px in from the box's edges, as the text is.
+      .child(h_flex().h(28).mt(6).flex_none().pr(4).gap(4).items_center().justify_end()
+        .child(quiet("comment-cancel", "Cancel", (cx) => this.cancelBox(cx)))
+        .child(div().id("comment-add").h(28).px(14).flex().items_center().rounded(5).font_medium().bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.submitBox(cx)).child(edited ? "Save" : "Add comment")));
   }
 
   diffRow(row, index, t, size, marked) {
@@ -2067,7 +2212,7 @@ export default class Changes extends View {
     const split = this.splitOverride ?? this.diffWidth() >= WIDE_AT;
     if (split !== this.split) {
       const [top] = this.visibleRows();
-      this.split = split; this.sel = null; this.dragging = false;
+      this.split = split; this.sel = null; this.dragging = false; this.dropStashedSelection();
       if (this.rows.length) this.scrollToRow(top, "top");
     }
     if (!split || this.diffXPath !== this.open) { this.diffX = 0; this.diffXPath = this.open; }
@@ -2078,11 +2223,13 @@ export default class Changes extends View {
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
+    // A comment removed or sent from another copy of the panel while open here ends its edit.
+    if (this.editing && !comments.some(c => c.id === this.editing)) this.endEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     this.codeFont = settings().font_family ?? "JetBrains Mono";
     this.layoutInline(comments, selRows);
-    const canAdd = Boolean(selRows.length && this.draft.trim());
-    const canSend = Boolean(comments.length && target && !this.sending);
+    const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
+    const canSend = Boolean(comments.length && target && !this.sending && !(this.editing && !this.draft.trim()));
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     // While a newly picked session loads, the sections keep the last one's sizes, so the
     // panel changes once when the files arrive instead of collapsing and springing back.
@@ -2140,7 +2287,7 @@ export default class Changes extends View {
         if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open && !planning) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
-        if (this.commenting || this.sel) { this.clearSelection(cx); this.handle.focus(); cx.stop_propagation(); }
+        if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
         else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
       // Herdr's bare panel header: 32px, no line under it, padded 6px like the rows under it so
@@ -2247,7 +2394,7 @@ export default class Changes extends View {
           .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(28).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(11)
             .on_click((_e, cx) => this.openComment(c, cx))
             .child(div().flex_none().max_w(140).truncate().text_ellipsis_middle().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
-            .child(div().flex_1().min_w(0).truncate().child(c.text))
+            .child(div().flex_1().min_w(0).truncate().child(c.text.replace(/\s*\n\s*/g, " ")))
             // 24px, WCAG's least target size, beside a row whose own click jumps the diff.
             .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(12)))))))
           .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))

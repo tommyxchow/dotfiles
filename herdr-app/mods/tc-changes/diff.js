@@ -677,13 +677,16 @@ export function rowSpans(count, row, extras = new Map()) {
 export function wrapText(text, width, max) {
   const room = Math.max(8, Math.floor(width)), lines = [];
   for (const paragraph of String(text).split(/\r?\n/)) {
-    let line = "";
+    // A line's own indent, as in a nested list item or a pasted snippet, stays on its first row.
+    let line = "", indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ").slice(0, room >> 1);
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
+      // A word the indent would push past the edge goes in without it.
+      if (indent.length + word.length > room) indent = "";
       while (word.length > room) {
         if (line) { lines.push(line); line = ""; }
         lines.push(word.slice(0, room)); word = word.slice(room);
       }
-      if (!line) line = word;
+      if (!line) { line = indent + word; indent = ""; }
       else if (line.length + 1 + word.length <= room) line += ` ${word}`;
       else { lines.push(line); line = word; }
     }
@@ -803,7 +806,9 @@ export function reviewMessage(comments, root) {
   const items = comments.map((c, i) => {
     const quote = c.quote.slice(0, QUOTE_LINES).map(line => `   > ${line}`);
     if (c.quote.length > QUOTE_LINES) quote.push(`   > … ${c.quote.length - QUOTE_LINES} more lines`);
-    return [`${i + 1}. ${c.path}:${c.lines}`, ...quote, `   ${c.text}`].join("\n");
+    // Each line of a comment keeps the item's indent, so a second paragraph still reads as part of it.
+    const text = c.text.split(/\r?\n/).map(line => line ? `   ${line}` : "");
+    return [`${i + 1}. ${c.path}:${c.lines}`, ...quote, ...text].join("\n");
   });
   return [
     `My review comments on your changes in ${basename(root)}, sent from Herdr's Changes panel. Check each one against the code, fix what holds up, and tell me which you skipped and why.`,

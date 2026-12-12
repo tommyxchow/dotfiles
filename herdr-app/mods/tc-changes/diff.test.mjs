@@ -182,6 +182,18 @@ test("the review message lists each comment with its place, quoted code, and not
   assert.match(message, /   > … 2 more lines\n   long one$/);
 });
 
+test("a card keeps each line's own indent, as in a nested list or a pasted snippet", () => {
+  assert.deepEqual(wrapText("Steps:\n- one\n  - nested\n\tif (x) {", 40, 12), ["Steps:", "- one", "  - nested", "  if (x) {"]);
+  assert.deepEqual(wrapText("    a long indented line that wraps", 20, 12), ["    a long indented", "line that wraps"]);
+  assert.deepEqual(wrapText("    abcdefgh\nnext", 10, 12), ["abcdefgh", "next"], "a word the indent would push past the edge drops it, with no blank row");
+});
+
+test("a comment of several paragraphs keeps every line indented under its item in the message", () => {
+  const text = "Two things here:\n\n- the guard runs after the fetch\n- and the retry never backs off";
+  const message = reviewMessage([{ path: "src/api.js", lines: "40-44", quote: ["+ await fetch(url);"], text }], "C:/work/api");
+  assert.match(message, /   > \+ await fetch\(url\);\n   Two things here:\n\n   - the guard runs after the fetch\n   - and the retry never backs off$/);
+});
+
 test("a failed send says why in plain words", () => {
   assert.equal(sendFailure({ code: 9, stdout: '{"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}', stderr: "" }), "it's waiting on a prompt. Answer it there, then send again");
   assert.equal(sendFailure({ code: 3, stdout: '{"error":{"kind":"gone","message":"no terminal t9"}}', stderr: "" }), "no terminal t9");

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch } from "./diff.js";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
@@ -1690,7 +1691,7 @@ test("released over lines, the comment box opens right under the last of them an
 
   assert.ok(box, "the box is drawn in the diff");
   assert.equal(style(box, "top"), 5 * row + 4, "4px under the selection's last line");
-  assert.equal(panel.spans().top(5), 5 * row + 84, "the next line starts under the box");
+  assert.equal(panel.spans().top(5), 5 * row + 10 + 110, "the next line starts under the box");
   assert.equal(panel.spans().top(4), 4 * row, "lines above the box stay where they were");
   assert.equal(text(find(root, "comment-box")).includes("Lines 2–3"), true, "it names the lines it's about");
 });
@@ -1722,7 +1723,7 @@ test("an added comment shows under its last line with its text, and the box clos
   assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + 38 + 18, "one line of text: the card's frame and its line, 4px over and 6px under");
 });
 
-test("the remove button on an inline comment removes it, and a press elsewhere on the card selects nothing", async () => {
+test("the remove button on an inline comment removes it on release over it, and a press elsewhere on the card selects nothing", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 1, b: 1 };
   panel.draft = "why a constant?";
@@ -1734,8 +1735,15 @@ test("the remove button on an inline comment removes it, and a press elsewhere o
   assert.equal(panel.sel, null, "a press on the card's text starts no selection");
   assert.equal(panel.pending().length, 1);
 
-  panel.pressRow({ local_position: { x: left + width - 17, y: 2 * row + 20 }, modifiers: {} }, cx);
-  assert.equal(panel.pending().length, 0, "the button 4px in from the card's top right corner removes it");
+  const remove = { local_position: { x: left + width - 17, y: 2 * row + 20 }, modifiers: {} };
+  panel.pressRow(remove, cx);
+  assert.equal(panel.pending().length, 1, "a press alone removes nothing");
+  panel.releaseRow(cx, { ...remove, local_position: { x: left + 40, y: 2 * row + 20 } });
+  assert.equal(panel.pending().length, 1, "nor does a press let go off the button");
+
+  panel.pressRow(remove, cx);
+  panel.releaseRow(cx, remove);
+  assert.equal(panel.pending().length, 0, "the button 4px in from the card's top right corner removes it on release");
 });
 
 test("a press on a line under an inline comment picks that line, not the one the card pushed down", async () => {
@@ -1775,6 +1783,253 @@ test("a press on a line below the open box keeps that line under the pointer as 
 
   assert.deepEqual([panel.sel.a, panel.sel.b], [12, 12], "the old box's space stays while dragging, so nothing shifts");
   assert.equal(find(panel.render(cx), "comment-box"), null, "and the box itself waits for the release");
+});
+
+// A press on a card's Edit button: 2px left of its remove button, in the card's 24px label row.
+const pressEdit = (panel, index) => {
+  const { left, width } = panel.inlineBox(null, 14), y = panel.spans().top(index) + rowPitch(14) + 20;
+  const event = { local_position: { x: left + width - 43, y }, modifiers: {} };
+  panel.pressRow(event, cx);
+  panel.releaseRow(cx, event);
+};
+const click = (root, id) => find(root, id)[RAW].handlers.on_click({}, cx);
+
+test("Edit on an inline comment opens its text in the box in place of the card, and Save keeps the change", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+
+  pressEdit(panel, 1);
+  const root = panel.render(cx), box = find(root, "comment-box");
+  assert.equal(panel.comment.value(), "why a constant?", "the field holds the comment's text");
+  assert.equal(style(box, "top"), 2 * rowPitch(14) + 4, "the box sits where the card was");
+  assert.equal(panel.inline.cards.get(1).some(entry => entry.c), false, "and the card itself is gone while it's edited");
+  assert.ok(text(box).includes("Line 1") && text(box).includes("Save"), text(box));
+  assert.equal(find(root, "selection-copy"), null, "there's no selection to copy");
+
+  panel.draft = "why a constant?\nMove it next to the others.";
+  click(root, "comment-add");
+
+  assert.equal(panel.pending()[0].text, "why a constant?\nMove it next to the others.");
+  assert.equal(panel.pending().length, 1, "the comment changed in place, not added again");
+  assert.equal(find(panel.render(cx), "comment-box"), null, "and the box closes");
+});
+
+test("cancelling an edit leaves the comment as it was and brings back a comment being written", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 4, b: 4 };
+  panel.draft = "half a thought";
+  panel.render(cx);
+
+  pressEdit(panel, 1);
+  panel.draft = "something else entirely";
+  click(panel.render(cx), "comment-cancel");
+
+  assert.equal(panel.pending()[0].text, "why a constant?");
+  assert.deepEqual([panel.sel.a, panel.draft, panel.comment.value()], [4, "half a thought", "half a thought"], "the other box is back with its text");
+  assert.ok(text(find(panel.render(cx), "comment-box")).includes("Add comment"));
+});
+
+test("Escape in an edit leaves the comment as it was", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, 1);
+  panel.draft = "changed my mind";
+  panel.handle = { focus() {} };
+
+  panel.render(cx)[RAW].handlers.on_key_down({ key: "escape", keystroke: "escape" }, cx);
+
+  assert.equal(panel.editing, null);
+  assert.equal(panel.pending()[0].text, "why a constant?");
+  assert.equal(find(panel.render(cx), "comment-box"), null);
+});
+
+test("an edit emptied of text can't be saved, and selecting lines leaves the comment unchanged", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, 1);
+
+  panel.draft = "   ";
+  click(panel.render(cx), "comment-add");
+  assert.equal(panel.pending()[0].text, "why a constant?", "Save does nothing with only spaces");
+  assert.equal(panel.editing, panel.pending()[0].id, "and the edit stays open");
+
+  panel.pressRow({ local_position: { x: 200, y: panel.spans().top(4) + 2 }, modifiers: {} }, cx);
+  assert.equal(panel.editing, null, "a press on a line ends the edit");
+  assert.equal(panel.pending()[0].text, "why a constant?");
+  assert.equal(panel.sel.a, 4, "and starts a selection there");
+});
+
+test("a press on a line below an edited comment keeps every line in place as the drag starts, and keeps the edit", async () => {
+  const panel = await commentPanel([...HUNK, ...Array.from({ length: 12 }, (_, k) => ` line ${k}`)]);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, 1);
+  panel.draft = "why a constant here?";
+  // The edit's box as drawn, grown past the empty box's height.
+  find(panel.render(cx), "comment-box")[RAW].handlers.on_size_change({ width: 400, height: 164 }, cx);
+  panel.render(cx);
+  const y = panel.spans().top(8) + 2;
+
+  panel.pressRow({ local_position: { x: 200, y }, modifiers: {} }, cx);
+  panel.render(cx);
+  assert.equal(panel.spans().top(8) + 2, y, "the edit's place stays, empty, until the release");
+  panel.dragRow({ local_position: { x: 200, y: y + 1 }, position: { x: 0, y: 0 }, pressed_button: "left" }, cx);
+  assert.deepEqual([panel.sel.a, panel.sel.b], [8, 8]);
+  assert.equal(panel.pending()[0].text, "why a constant here?", "only Cancel and Escape throw an edit away");
+
+  panel.releaseRow(cx, { local_position: { x: 200, y: y + 1 } });
+  panel.render(cx);
+  assert.ok(panel.inline.cards.get(1).some(entry => entry.c), "the card is back once the press is over");
+});
+
+test("a comment set aside for an edit comes back without its selection once the rows were renumbered", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "first";
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 4, b: 4 };
+  panel.draft = "half a thought";
+  panel.render(cx);
+  pressEdit(panel, 1);
+
+  // A switch to side by side renumbers the rows, as a changed reload or an opened gap does.
+  panel.splitOverride = true;
+  panel.render(cx);
+  panel.cancelBox(cx);
+
+  assert.equal(panel.sel, null, "the old row numbers could point at other lines now");
+  assert.equal(panel.draft, "half a thought", "the text is kept");
+});
+
+test("Send while an edit is open sends the edited text, and an emptied edit holds Send back", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, 1);
+  panel.target = () => ({ address: "t1", label: "api" });
+  panel.context = { key: panel.key() };
+
+  panel.draft = "";
+  panel.send(cx);
+  assert.equal(panel.sending, undefined, "nothing goes out with an empty edit");
+
+  panel.draft = "why a constant here?";
+  panel.send(cx);
+  assert.equal(panel.pending()[0].text, "why a constant here?", "the edit is saved before the send");
+  assert.equal(panel.sending, true);
+});
+
+test("Edit on another card saves the open edit rather than losing it", async () => {
+  const panel = await commentPanel(HUNK);
+  for (const [line, note] of [[1, "first"], [4, "second"]]) {
+    panel.sel = { path: "src/a.js", a: line, b: line };
+    panel.draft = note;
+    panel.addComment(cx);
+  }
+  panel.render(cx);
+  pressEdit(panel, 1);
+  panel.draft = "first, reworded";
+  panel.render(cx);
+
+  pressEdit(panel, 4);
+
+  assert.deepEqual(panel.pending().map(c => c.text), ["first, reworded", "second"]);
+  assert.equal(panel.comment.value(), "second");
+});
+
+test("after a tall box closes, the next one starts at the empty box's height", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  find(panel.render(cx), "comment-box")[RAW].handlers.on_size_change({ width: 400, height: 236 }, cx);
+  panel.draft = "ten lines of it";
+  panel.addComment(cx);
+
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.render(cx);
+
+  assert.equal(panel.spans().top(2), 2 * rowPitch(14) + 10 + 110);
+});
+
+test("a comment removed while it's being edited closes the box", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "why a constant?";
+  panel.addComment(cx);
+  panel.render(cx);
+  pressEdit(panel, 1);
+
+  panel.setPending([]);
+
+  assert.equal(find(panel.render(cx), "comment-box"), null);
+  assert.equal(panel.editing, null);
+});
+
+test("the box grows with a comment of several lines and the lines below move down with it", async () => {
+  const panel = await commentPanel(HUNK);
+  const row = rowPitch(14);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  const box = find(panel.render(cx), "comment-box");
+
+  box[RAW].handlers.on_size_change({ width: 400, height: 182 }, cx);
+  panel.render(cx);
+
+  assert.equal(panel.spans().top(5), 5 * row + 10 + 182, "the next line starts under the taller box");
+  assert.deepEqual(panel.comment.grow, [2, 10], "the field grows from 2 lines to 10, then scrolls");
+});
+
+test("Enter in the box starts a new line, and only Ctrl or Cmd+Enter adds the comment", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "first line\n";
+  panel.render(cx);
+
+  panel.comment.listeners.submit({ secondary: false, shift: false }, cx);
+  assert.equal(panel.pending().length, 0, "the field already put in the new line; nothing is added");
+
+  panel.comment.listeners.submit({ secondary: true, shift: false }, cx);
+  assert.deepEqual(panel.pending().map(c => c.text), ["first line"]);
+});
+
+test("a comment of several paragraphs shows each line on its card, blank lines kept", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "Two things:\n\none\ntwo";
+  panel.addComment(cx);
+  panel.render(cx);
+
+  assert.deepEqual(panel.inline.cards.get(1)[0].lines, ["Two things:", "", "one", "two"]);
+});
+
+test("side by side, editing a comment on the new side opens the box under the right half", async () => {
+  const panel = await splitPanel();
+  Object.assign(panel, { root: "C:/repos/api", on: null, files: [{ path: panel.open, status: "M", add: 1, del: 1 }] });
+  const k = changedCell(panel);
+  panel.sel = { path: panel.open, a: k, b: k, side: "after" };
+  panel.draft = "too long for one line";
+  panel.addComment(cx);
+  panel.render(cx);
+
+  panel.editComment(panel.pending()[0].id, cx);
+  const box = find(panel.render(cx), "comment-box");
+
+  assert.equal(style(box, "left"), panel.inlineBox("after", 14).left, "under the new lines, where its card was");
+  assert.equal(panel.comment.value(), "too long for one line");
 });
 
 test("the panel calls lines the way a person would, and leaves the label sent to the agent alone", async () => {
