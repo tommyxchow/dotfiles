@@ -188,6 +188,7 @@ import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progre
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
+import { iconButton, toggleButton } from "./shared/buttons.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -205,8 +206,9 @@ const countPx = (text) => figuresPx(text, 11, 0.62);
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", 11);
 // Below this much diff the file header's Viewed is its box alone, with the word as its
-// tooltip: in the side panel's usual 368px the word took room a file name needs more.
-const VIEWED_WORD_AT = 480;
+// tooltip: in a 368px side panel the word took room a file name needs more, while from
+// 420px the name keeps about 150px beside it, and a bare box there read as a stray control.
+const VIEWED_WORD_AT = 420;
 // The least room the file header keeps for a name, about "main.tsx": below it the n/N count
 // gives way at the side panel's narrowest. Low enough that the usual 368px panel keeps the
 // count through "999/999".
@@ -705,7 +707,6 @@ export default class Changes extends View {
         .on_mouse_down("left", (event, cx) => { this.thumbDrag = { x: event.position.x, from: this.diffX }; cx.stop_propagation(); cx.notify(); })
         .child(div().w_full().h(6).rounded(3).bg(this.thumbDrag ? t.muted : t.dim)));
   }
-
 
   copySelection(cx) {
     const rows = this.selectedRows();
@@ -2034,15 +2035,6 @@ export default class Changes extends View {
     return this.pending(s.root, s.on).length;
   }
 
-  // An icon that stays highlighted while its option is on. Faded, it still works: it only
-  // says there's nothing for it to act on right now.
-  toggleButton(id, icon, on, tip, t, onClick, faded = false) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
-      .when(faded && !on, (e) => e.opacity(0.4))
-      .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tip).on_click((_e, cx) => onClick(cx))
-      .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
-  }
-
   // With no files the diff switches that are off fade, except Show whitespace (below).
   optionsRow(t, empty) {
     const o = this.options;
@@ -2052,19 +2044,11 @@ export default class Changes extends View {
       // compare chips, the three buttons stay at the right edge they hold on one line. Spaced
       // like the file header's buttons below (6px), so the two rows' icons share columns.
       .child(h_flex().ml_auto().gap(6).items_center()
-        .child(this.toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
+        .child(toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
         // Lit only when whitespace shows, so at rest it reads off like the others. It never fades:
         // with whitespace hidden it can be what emptied the list, and it is the way back.
-        .child(this.toggleButton("show-whitespace", "mods/tc-changes/space.svg", !o.hideWhitespace, o.hideWhitespace ? "Show whitespace changes" : "Whitespace changes shown", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
-        .child(this.toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty)));
-  }
-
-  // A small square button, like the panel header's controls; the label is text or an svg.
-  iconButton(id, label, enabled, t, onClick, tip) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).text_size(13)
-      .text_color(enabled ? t.dim : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
-      .when(Boolean(tip), (e) => e.tooltip(tip))
-      .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
+        .child(toggleButton("show-whitespace", "mods/tc-changes/space.svg", !o.hideWhitespace, o.hideWhitespace ? "Show whitespace changes" : "Whitespace changes shown", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
+        .child(toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty)));
   }
 
   // GitHub's per-file Viewed checkbox.
@@ -2108,16 +2092,16 @@ export default class Changes extends View {
     const tight = Boolean(this.width) && !folder && room < Math.min(NAME_TIGHT, fullName);
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(h_flex().id("file-steps").flex_none().gap(2).items_center()
-        .child(this.iconButton("file-prev", svg("mods/workspace-chrome/chevron-left.svg").size(14), at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
+        .child(iconButton("file-prev", svg("mods/workspace-chrome/chevron-left.svg").size(14), at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(showCount, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, 11)).justify_center().text_size(11).text_color(t.dim).child(figures(`${thousands(at + 1)}/${thousands(shown.length)}`, 11))))
-        .child(this.iconButton("file-next", svg("mods/workspace-chrome/chevron-right.svg").size(14), at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
+        .child(iconButton("file-next", svg("mods/workspace-chrome/chevron-right.svg").size(14), at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file")))
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
         .child(div().min_w(0).when(nameMax !== null, (e) => e.max_w(nameMax)).truncate().when(tight, (e) => e.text_ellipsis_start()).when(!tight, (e) => e.text_ellipsis_middle()).font_medium().child(name)))
-      .child(this.iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), !gone, t, () => this.openInFiles(), gone ? "This file was deleted" : "Open in Files"))
-      .child(this.iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
-      .child(this.iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
-      .child(this.iconButton("change-next", svg("mods/tc-changes/chevrons-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
+      .child(iconButton("open-files", svg("mods/workspace-chrome/file-text.svg").size(14), !gone, t, () => this.openInFiles(), gone ? "This file was deleted" : "Open in Files"))
+      .child(iconButton("find-open", svg("mods/workspace-chrome/search.svg").size(14), true, t, () => this.openFind(), "Find in this diff (Ctrl+F)"))
+      .child(iconButton("change-prev", svg("mods/tc-changes/chevrons-up.svg").size(14), hasChanges, t, () => this.stepChange(-1), "Previous change"))
+      .child(iconButton("change-next", svg("mods/tc-changes/chevrons-down.svg").size(14), hasChanges, t, () => this.stepChange(1), "Next change"))
       .child(this.viewedToggle(file, t, viewedLabel));
   }
 
@@ -2129,9 +2113,9 @@ export default class Changes extends View {
       // The count's slot fits "No results" and a four-digit "n of N", so the box doesn't move as it ticks.
       .child(h_flex().flex_none().min_w(figuresPx("9,999 of 9,999+", 11)).justify_end().text_size(11).text_color(this.query && !count ? t.ansi1 : t.dim)
         .child(figures(!this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", 11)))
-      .child(this.iconButton("find-prev", svg("mods/tc-changes/chevron-up.svg").size(14), count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
-      .child(this.iconButton("find-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
-      .child(this.iconButton("find-close", svg("mods/workspace-chrome/x.svg").size(14), true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
+      .child(iconButton("find-prev", svg("mods/tc-changes/chevron-up.svg").size(14), count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
+      .child(iconButton("find-next", svg("mods/workspace-chrome/chevron-down.svg").size(14), count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
+      .child(iconButton("find-close", svg("mods/workspace-chrome/x.svg").size(14), true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
   }
 
   hiddenNotice(t) {
@@ -2309,8 +2293,8 @@ export default class Changes extends View {
             .child(div().flex_none().text_size(11).text_color(t.ansi2).child(figures(addLabel, 11)))
             .child(div().flex_none().text_size(11).text_color(t.ansi1).child(figures(delLabel, 11))))))
         .child(reviewTab
-          ? this.iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(14), true, t, () => this.toggleTab(), "Close the Changes tab")
-          : this.iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(14), true, t, () => this.toggleTab(), "Open in a tab")))
+          ? iconButton("close-tab", svg("mods/tc-changes/minimize-2.svg").size(14), true, t, () => this.toggleTab(), "Close the Changes tab")
+          : iconButton("open-tab", svg("mods/tc-changes/maximize-2.svg").size(14), true, t, () => this.toggleTab(), "Open in a tab")))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
     if (planning) return panel.child(this.planView(t));
     // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
@@ -2397,7 +2381,7 @@ export default class Changes extends View {
             .child(div().flex_1().min_w(0).truncate().child(c.text.replace(/\s*\n\s*/g, " ")))
             // 24px, WCAG's least target size, beside a row whose own click jumps the diff.
             .child(div().id(`comment-remove-${c.id}`).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(12)))))))
-          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder, so there's nowhere to send these. Pick a session above."))))
+          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.dim).child("No agent runs in this folder. Pick a session above to send these to."))))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi2).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(11).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);

@@ -75,6 +75,7 @@ import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, edit
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
+import { iconButton, toggleButton } from "./shared/buttons.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -746,21 +747,6 @@ export default class Files extends View {
       .child(h_flex().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
-  // A small square button, like the panel header's controls; the label is text or an svg.
-  iconButton(id, label, enabled, t, onClick, tip) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).text_size(13)
-      .text_color(enabled ? t.dim : t.dim + "80").when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
-      .when(Boolean(tip), (e) => e.tooltip(tip))
-      .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(label);
-  }
-
-  // An icon that stays highlighted while its option is on.
-  toggleButton(id, icon, on, tip, t, onClick) {
-    return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
-      .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tip).on_click((_e, cx) => onClick(cx))
-      .child(svg(icon).size(14).text_color(on ? t.foreground : t.dim));
-  }
-
   // A text box like tc-changes' "Filter files", with a note at its right edge.
   // px(7) inside the 1px border puts the text and the note 14px in, where the rows below
   // start and where their counts end, so a summary and a "Loading files…" line up with them.
@@ -788,7 +774,7 @@ export default class Files extends View {
     const room = this.width - 12 - 24 - 74 - 2 * 6, line = file.line > 1 ? `:${file.line}` : "";
     const folder = !this.width || room - Math.min(220, textPx(name, 12.5)) - textPx(line, 12.5) >= Math.min(FOLDER_MIN, textPx(path, 12.5)) ? path : "";
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
-      .child(this.iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
+      .child(iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
       .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
@@ -897,7 +883,7 @@ export default class Files extends View {
           .child(chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
         .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
-        .child(searching ? div().size(24).flex_none() : this.toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
+        .child(searching ? div().size(24).flex_none() : toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
       .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
   }

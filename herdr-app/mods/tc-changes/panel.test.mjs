@@ -313,10 +313,18 @@ test("at the side panel's usual width Viewed keeps only its box, so the name get
   assert.equal(text(kids(find(header, "file-steps"))[1]), "3/999");
 });
 
-test("from a 480px diff the file header spells out Viewed beside its box", async () => {
-  const panel = await panelShowing("src/huge.txt", 480);
+test("from a 420px diff the file header spells out Viewed beside its box, as in a 440px side panel", async () => {
+  for (const width of [420, 440]) {
+    const panel = await panelShowing("src/huge.txt", width);
 
-  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "Viewed");
+    assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "Viewed", `at ${width}px`);
+  }
+});
+
+test("just under 420px Viewed is its box alone", async () => {
+  const panel = await panelShowing("src/huge.txt", 419);
+
+  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "");
 });
 
 test("a ticked box with no word says Viewed when hovered", async () => {
