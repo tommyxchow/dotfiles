@@ -272,6 +272,12 @@ gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
 Update all three through the check in Outside updates, one name at a time,
 never with a bare `gh skill update --all`.
 
+Delete `~/.claude/skills/socratic-tutor` and
+`~/.claude/skills/learning-opportunities` if either is there, and say in the
+close which ones you removed. `learn` replaced them, and without the old
+manual-only setting they can start on their own. Each reinstalls with one
+`gh skill install` command from the source the README credits.
+
 The desktop app bundles its two: `hc --skill` for herdr-core and
 `herdr-app --skill` for the window. Neither carries frontmatter, so add it
 while writing them. Rewrite both on every resync, since nothing here tells when
