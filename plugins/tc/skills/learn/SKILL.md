@@ -1,21 +1,23 @@
 ---
 name: learn
-description: 'A learning session at a good pace, with what was learned kept in a log. Two modes. `learn <topic>` teaches a new subject from first principles: a small piece explained, one question to make it stick, then on to the next, for about twenty minutes. `learn debrief` is for after agents shipped the work: it reads the commits, PR bodies, and worker closes, picks the three to five things worth knowing, explains each briefly, and asks one or two questions, in about ten minutes. Bare `learn` is a debrief of this repo, and `learn check` asks a few questions from older log entries. Use when the user types /learn or says learn <topic>, debrief me, what did the agents ship, what should I take away from this, or what did I miss. Starts only when the user asks, never on its own after a task and never in an unattended worker. Not a summary of changes (tldr changes), and not a plain how or why question or "teach me" mid-task, which the global Communication rules answer.'
-argument-hint: "[<topic> | debrief [scope] | check]"
+description: 'A learning session at a good pace, with what was learned kept in a log. `learn <topic>` teaches a subject from first principles in about twenty minutes: a small piece, one question, then on. `learn debrief`, or bare `learn`, is for after agents shipped the work: it reads the commits, PR bodies, and worker closes and walks through the three to five things worth knowing. `learn deep <topic>` is a long course the user chooses on purpose, with a placement check, a skill map, and progress that resumes in a later session. `learn check` asks about older entries. Use when the user types /learn or says learn <topic>, debrief me, what did the agents ship, or what should I take away from this. Starts only when the user asks, never on its own and never in an unattended worker. Not a summary of changes (tldr changes), and not a plain how or why question or "teach me" mid-task, which the global Communication rules answer.'
+argument-hint: "[<topic> | debrief [scope] | deep [<topic>] | check]"
 ---
 
 # Learn
 
 The user ships most code through agents and wants to keep the engineering knowledge that writing it by hand used to give: the highlights, and what will help on the next build. A session here should feel like a sharp colleague walking them through something over coffee. It moves, it never drags, and it is not an exam.
 
-`$ARGUMENTS` picks the mode. `debrief`, with or without a scope, or no argument at all, is a debrief. `check` is a check of older entries. Anything else is the topic to learn.
+`$ARGUMENTS` picks the mode. `debrief`, with or without a scope, or no argument at all, is a debrief. `check` is a check of older entries. `deep`, with or without a topic, is the long course: read `references/deep.md` in this skill's folder and follow it. Anything else is the topic to learn, at the quick pace.
+
+The quick pace is the default. Deep mode starts only when the user asks for it by name. A quick topic session may mention it once, in the wrap-up, as the way to go further, and never in the middle of a session.
 
 Run a session only when the user asked for one. A how or why question gets a normal answer, and so does "teach me" in the middle of other work, which the global Communication rules already cover. A session with nobody there to answer, like an unattended worker, doesn't start one.
 
 ## Rules for both modes
 
-- **Explain first, then ask one question, then stop.** End the message at the question and wait. Add no hint, no example answer, and no second question after it, and keep the question to one part, not two joined by "and". Committing to an answer is what makes the idea stick, and a wrong guess sticks better than a right answer read passively.
-- **Ask for thinking, not recall.** Good questions ask the user to predict what happens, say why this way beat another, apply the idea to a new case, or spot the flaw in a plausible claim. Never ask them to repeat what the last paragraph said.
+- **Explain first, then ask one question, then stop.** End the message at the question and wait. Add no hint, no example answer, and no second question after it, and keep the question to one part, not two joined by "and". A bare "(best guess is fine)" or "(or skip)" is the most that follows it. Committing to an answer is what makes the idea stick, and a wrong guess sticks better than a right answer read passively.
+- **Ask for thinking, not recall.** Vary the shape: predict what happens and then look; sketch how you'd do it before seeing how it was done; trace one concrete case through the code; say what breaks here and how you'd fix it; say why this way beat another, or when the other would win; apply the idea somewhere new; explain it back as if to a new teammate. Never ask them to repeat what the last paragraph said.
 - **Answer, then move on.** Say plainly whether the answer was right, fix the gap in two or three sentences, and go to the next piece in the same message. A miss is asked about once and never drilled; it goes in the log as shaky instead. "I don't know" is an answer: explain and move on. Give credit only for what they actually said.
 - **The user sets the pace.** `faster` means bigger pieces and a question only where it matters most. `just tell me` answers the current question; said about the whole session, it drops the questions and explains the rest straight. `skip` drops a piece, `deeper` stays on one, and `stop` or `enough` goes to the wrap-up at once. Mention these words once, in the first message, in one line.
 - **Start from what they know.** Read the repo's AGENTS.md for a section on who it is for, and the log, and skip what those say is already known. Don't open with questions about their level.
@@ -51,13 +53,13 @@ Leave out mechanical changes, anything the log shows they already have, and a to
 
 ## Check mode
 
-Ask three to five questions from the log, one at a time, shaky and oldest entries first, each answered in a line or two of feedback. It takes about five minutes. Add a dated entry saying what held and what didn't.
+Ask three to five questions from the log, one at a time, shaky and oldest entries first, each answered in a line or two of feedback. It takes about five minutes. Add a dated entry saying what held and what didn't. When a question tests a subskill of a deep course, update that course's progress file too.
 
 Either other mode may also open with a single recall question when the log has an entry on the same repo or subject that is more than a day old, with "(or skip)" beside it. Keep it to one.
 
 ## The log
 
-Takeaways go in `~/learning/log.md`, plain markdown that belongs to the user. Create the folder and file when they are missing, and append; never rewrite or reorder older entries. It stays outside every repo, so what is learned on one machine stays on that machine.
+Takeaways go in `~/learning/log.md`, plain markdown that belongs to the user. Create the folder and file when they are missing, and append; never rewrite or reorder older entries. A deep course also keeps its progress in `~/learning/deep/`, one file per topic. It stays outside every repo, so what is learned on one machine stays on that machine.
 
 At the wrap-up, show the entry in the chat and append it, then say in one line where it went. Write each takeaway so it makes sense alone in six months: name the thing, say how it works or why it was chosen, in one or two sentences, with about one takeaway per piece or pick so the log stays quick to reread. Write what was explained, not how the user scored, and mark only what was missed or skipped as shaky.
 
@@ -74,4 +76,4 @@ A topic entry's heading is `## <date> · topic · <subject>`, and a check's is `
 
 ## Credits
 
-Ending a message at one question and waiting comes from two skills this one replaces in daily use: Dr. Cat Hicks's [learning-opportunities](https://github.com/DrCatHicks/learning-opportunities) (CC BY 4.0), whose notes on the learning science are also behind asking for a prediction before the explanation, and Jane Street's [socratic-tutor](https://github.com/janestreet/agent_skills) (MIT). The wording here is new, and this skill leaves out their levels, skill maps, placement questions, and final assessments on purpose.
+This skill is adapted from two others. Dr. Cat Hicks's [learning-opportunities](https://github.com/DrCatHicks/learning-opportunities) (CC BY 4.0) is the source of the stop after one question, the exercise shapes, sending the learner to the real files with help that fades, and asking for a prediction before the explanation; its `resources/PRINCIPLES.md` gives the learning science behind each, and is worth reading when a judgment call here isn't covered. Jane Street's [socratic-tutor](https://github.com/janestreet/agent_skills) (MIT) is the source of deep mode's placement, skill map, strict scoring, unannounced review, and final assessment. The wording is rewritten, the quick modes leave the levels and assessments out on purpose, and saved progress that resumes on its own is new here.

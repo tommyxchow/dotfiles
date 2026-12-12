@@ -356,8 +356,9 @@ never patches, and nothing that names work gets committed here.
   refuses to load the skill, so each machine's
   `~/.config/opencode/opencode.jsonc` denies both by hand, like Emil's line,
   and they run only in Claude Code. The first-party `learn` skill
-  (2026-12-12) is the one for daily use: a paced topic session or a debrief
-  of what agents shipped, with takeaways in `~/learning/log.md`. That log
+  (2026-12-12) is the one for daily use: a paced topic session, a debrief
+  of what agents shipped, or a long `deep` course, with takeaways in
+  `~/learning/log.md` and course progress in `~/learning/deep/`. That folder
   stays outside this repo on purpose, since the repo syncs to the work fork.
   The two borrowed skills stay installed and untouched beside it.
 

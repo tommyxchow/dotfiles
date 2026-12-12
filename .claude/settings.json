@@ -124,6 +124,7 @@
       "learn debrief walks you through what the agents just shipped.",
       "learn plus a topic teaches it from the ground up in about twenty minutes.",
       "Say teach me to go deep on how something works.",
+      "learn deep plus a topic is the long course, and it resumes where you stopped.",
       "vet deep checks a claim against two sources.",
       "tldr pr sums up a PR; tldr session sums up this session.",
       "cleanup lists merged branches and old worktrees that are safe to delete.",
