@@ -39,6 +39,8 @@ export const PUBLIC_HOSTS = [
   "schemastore.org", "fxtwitter.com", "shadcn.com", "ui.shadcn.com", "tailwindcss.com", "zod.dev",
   "parallel.ai", "ghostty.org", "code.visualstudio.com", "microsoft.com", "apple.com",
   "conventionalcommits.org", "cursor.com", "openai.com",
+  // The licence and the citations in the learn skill's copy of PRINCIPLES.md.
+  "creativecommons.org", "doi.org", "fightforthehuman.com",
   // RFC 2606 names reserved for examples.
   "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
 ];
