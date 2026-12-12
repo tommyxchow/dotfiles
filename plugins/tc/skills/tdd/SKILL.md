@@ -36,7 +36,7 @@ Take one case all the way through before starting the next:
 1. **Write one failing test** for one case.
 2. **Run it and read the failure.** It has to fail for the reason the case describes. A failure from a typo, a missing import, or a broken fixture doesn't count as red, so fix it and run again. A test that passes before the code exists usually means the test asserts nothing, so fix the test. If instead the behavior already exists and no other test covers it, keep the test and say so. It is acceptance evidence for that criterion, not a red-green step.
 3. **Write the smallest general code that passes.** It has to work for every valid input the case describes, not only the test's, so don't special-case the test's inputs beyond what the case itself describes, and never return its expected value. The test checks the behavior; it doesn't define it. Don't add extra cases, speculative branches, or handling for a case you haven't written a test for yet.
-4. **Run it again and see green.**
+4. **Run it again and see green.** When the case added a comparison, cap, guard, or mode switch, break it once by hand as `~/.claude/references/testing.md` says, and write the case a break that stays green shows is missing.
 5. **Move to the next case.**
 
 Don't write the implementation first and then backfill the tests around it. If the code for a case already exists and a test already covers it, the loop is over for that case. Don't add a second test that recomputes what the code does. When a later decision replaces a case you already tested, fix or delete that test under the final-behavior rule in `~/.claude/references/testing.md`.

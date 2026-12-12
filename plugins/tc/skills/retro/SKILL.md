@@ -40,11 +40,13 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **The build-first trial in dotfiles, 2026-12-09 through 2026-12-16**, gets one line in the doc's summary: how many of the user's vetoes it has had so far, counted from the `veto:` lines on HQ's board and from the day's user messages that undo or object to a change listed under "Built this way, say if not", each with its pointer, and that the trial has ended at a second veto, or, on 12/16, that whether to keep it is the user's decision.
 
+**Answered choices.** Count the day's choices the user answered, by kind and whether they took the recommended option. A kind always taken as recommended becomes a pick to build it and list it by default, marked `ask`.
+
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing Incidents or queue line. One-off friction with no repeat isn't a pick; leave it out.
 
 **Spend and effort** says what HQ can act on, not the table again. Look for a worker far past its row's budget in hq's `dispatch.md`, a session whose model or effort was above what its job needed (a lookup on the top model, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
-**A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc or the board's Incidents, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
+**A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc or the board's Incidents, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 
 Mark every pick with one of two routes, so HQ never has to judge it again:
 
@@ -54,6 +56,8 @@ Mark every pick with one of two routes, so HQ never has to judge it again:
 ## Write
 
 Write one doc, `~/.claude/plans/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
+
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. On a Friday, show the week's lines under the summary.
 
 The shape, with the reasoning in full sentences:
 
