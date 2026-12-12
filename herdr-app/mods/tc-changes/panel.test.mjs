@@ -786,6 +786,26 @@ test("with no files, the empty line sits where a file row would and no line runs
   assert.equal(style(box, "border_b"), undefined, "nothing sits under it, so no line closes it off");
 });
 
+test("in a wide tab with no files, the empty line sits over the diff instead of wrapping in the file column", async () => {
+  const panel = await panelOnRepo([]);
+  panel.width = 1600;
+
+  const root = panel.render(cx);
+  const line = stateLine(root, "No uncommitted changes (whitespace hidden)");
+
+  assert.ok(line, "the empty line is drawn");
+  assert.equal(findAll(listColumn(root), (node) => node === line).length, 0, "not in the 280px column");
+});
+
+test("a file's status letter is amber for modified, apart from deleted's red and added's green", async () => {
+  const panel = await panelOnRepo([{ path: "a.js", status: "M", add: 1, del: 1 }, { path: "b.js", status: "D", add: 0, del: 2 }, { path: "c.js", status: "A", add: 2, del: 0 }]);
+  const letter = (status) => findAll(panel.render(cx), (node) => style(node, "w") === 14 && text(node) === status)[0];
+
+  assert.equal(style(letter("M"), "text_color"), theme().ansi3);
+  assert.equal(style(letter("D"), "text_color"), theme().ansi1);
+  assert.equal(style(letter("A"), "text_color"), theme().ansi2);
+});
+
 test("a git error reads in the error color, as Files' and the plan's do, not the empty line's gray", async () => {
   const panel = await panelOnRepo([]);
   panel.error = "fatal: unable to read index file";
@@ -1902,6 +1922,27 @@ test("a press on a line below an edited comment keeps every line in place as the
   panel.releaseRow(cx, { local_position: { x: 200, y: y + 1 } });
   panel.render(cx);
   assert.ok(panel.inline.cards.get(1).some(entry => entry.c), "the card is back once the press is over");
+});
+
+test("while an edit holds a half-written comment aside, the box says it is kept; with nothing written it says nothing", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "first";
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 4, b: 4 };
+  panel.draft = "half a thought";
+  panel.render(cx);
+  pressEdit(panel, 1);
+
+  const cue = find(panel.render(cx), "draft-kept");
+  assert.equal(text(cue), "Your new comment is kept");
+  assert.match(cue.tip, /comes back when you save or cancel/);
+
+  panel.cancelBox(cx);
+  panel.sel = null; panel.draft = "";
+  panel.render(cx);
+  pressEdit(panel, 1);
+  assert.equal(find(panel.render(cx), "draft-kept"), null, "an empty box set aside needs no cue");
 });
 
 test("a comment set aside for an edit comes back without its selection once the rows were renumbered", async () => {

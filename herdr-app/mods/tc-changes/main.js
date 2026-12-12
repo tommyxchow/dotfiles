@@ -189,6 +189,7 @@ import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, toggleButton } from "./shared/buttons.js";
+import { statusColor } from "./shared/status.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -1948,7 +1949,10 @@ export default class Changes extends View {
       // in, so a card's label and text keep their places as it turns into the box.
       .child(h_flex().h(24).flex_none().pr(4).gap(4).items_center()
         .child(div().flex_1().min_w(0).pl(4).truncate().text_size(11).text_color(!edited && this.copied ? t.ansi2 : t.muted).child(label))
-        .when(!edited, (e) => e.child(quiet("selection-copy", "Copy lines", (cx) => this.copySelection(cx)).h(24))))
+        .when(!edited, (e) => e.child(quiet("selection-copy", "Copy lines", (cx) => this.copySelection(cx)).h(24)))
+        // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
+        .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pr(1).text_size(11).text_color(t.dim)
+          .tooltip("The comment you were writing comes back when you save or cancel this edit").child("Your new comment is kept"))))
       .child(div().id("comment-text").flex_none().px(4).cursor_text().child(Textarea.new(this.comment).w_full().text_size(12.5).text_color(t.foreground)))
       // 11px in from the box's edges, as the text is.
       .child(h_flex().h(28).mt(6).flex_none().pr(4).gap(4).items_center().justify_end()
@@ -2016,7 +2020,7 @@ export default class Changes extends View {
     // whole folder leaves, never under 260, and alone it takes the row.
     const nameMax = !this.width ? 260 : folder ? Math.max(260, room - prefixWidth) : null;
     return h_flex().h(FILE_ROW).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer().when(this.open === f.path, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).when(Boolean(f.viewed), (e) => e.opacity(0.45))
-      .child(div().w(14).flex_none().text_size(11).text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : f.status === "R" || f.status === "C" ? t.ansi4 : t.blocked)
+      .child(div().w(14).flex_none().text_size(11).text_color(statusColor(f.status, t))
         .when(Boolean(f.onDisk), (e) => e.id(`file-status-${f.path}`).tooltip("Removed from git, still on disk")).child(f.status))
       .child(h_flex().flex_1().min_w(0)
         .when(Boolean(folder), (e) => e.child(div().text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
@@ -2300,6 +2304,10 @@ export default class Changes extends View {
     // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in the side panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned(), slots = this.countSlots(shown);
+    // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
+    // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
+    // the column's 280px.
+    const stateLine = !shown.length && !this.filter.trim() && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText(branchDiff) : "No folder"), this.error ? t.ansi1 : t.dim);
     const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
       // its text and count 14px in, on the rows' inset.
@@ -2327,7 +2335,7 @@ export default class Changes extends View {
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!shown.length && !this.filter.trim(), (e) => e.child(notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText(branchDiff) : "No folder"), this.error ? t.ansi1 : t.dim))),
+        .when(!columned && stateLine, (e) => e.child(stateLine)),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited && div().px(14).py(6).text_size(11).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);
@@ -2356,7 +2364,8 @@ export default class Changes extends View {
             .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd)))))
         .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
         .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim)))),
+        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))))
+        .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
       this.truncated && div().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
       this.note && div().px(14).py(6).text_size(11).text_color(t.ansi1).child(this.note),
       (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)

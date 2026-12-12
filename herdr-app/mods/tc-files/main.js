@@ -76,6 +76,7 @@ import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, ch
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, toggleButton } from "./shared/buttons.js";
+import { statusColor } from "./shared/status.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -655,10 +656,12 @@ export default class Files extends View {
     const open = this.folders.has(row.path), mark = this.marks[row.path];
     return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .when(row.ignored, el => el.opacity(0.45))
-      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+      // A file's git letter goes in the slot a folder's chevron takes, before its name as in
+      // Changes: at the top level that is 14px in, the column Changes' letters sit in.
+      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)
+        : div().w(12).flex_none().text_size(11).when(Boolean(mark), el => el.text_color(statusColor(mark, t)).child(mark)))
       .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name))
-      .when(Boolean(mark), el => el.child(div().w(14).flex_none().text_right().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
+      .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
   // Text with some characters picked out: Go to file's matched letters, or a search hit's query.

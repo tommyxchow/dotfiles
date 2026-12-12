@@ -504,3 +504,20 @@ test("at a 280px panel a search group drops a folder only an ellipsis would fit,
   assert.equal(findAll(row, (n) => text(n) === "src/components/").length, 0);
   assert.equal(text(kids(row).at(-1)), "1");
 });
+
+test("a changed file's letter goes before its icon, 14px in like Changes' letters, amber for modified and red for deleted", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-files/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.marks = { "app.js": "M", "old.js": "D" };
+  const row = (name) => panel.treeRow({ path: name, name, dir: false, depth: 0 }, theme());
+
+  const [letter] = kids(row("app.js"));
+  assert.equal(text(letter), "M");
+  assert.equal(style(letter, "text_color"), theme().ansi3);
+  assert.equal(style(row("app.js"), "pl"), 8, "with the list's 6px padding, 14px in");
+  assert.equal(style(kids(row("old.js"))[0], "text_color"), theme().ansi1);
+  assert.equal(kids(row("app.js")).length, 3, "letter, icon and name, with nothing at the right edge");
+  assert.equal(text(kids(row("readme.md"))[0]), "", "an unchanged file keeps the slot empty, so names line up");
+});
