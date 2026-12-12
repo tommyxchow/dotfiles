@@ -87,13 +87,16 @@ function statusMark(status, t) {
   return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
 }
 
+// Room for a whole 16-character agent name, the longest Herdr's naming gives, with its status mark.
+const CHIP_MAX = 160;
+
 // Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar. The panels'
 // header switches and Changes' compare row use it too. `count`, when above 0, is a number
 // after the label, like a session's pending comments; `tip` is the hover text; `hidden`
-// keeps the chip's width but draws nothing, mark included, since a spinner paints over a fade. At most 120px wide, so a long session title
+// keeps the chip's width but draws nothing, mark included, since a spinner paints over a fade. At most CHIP_MAX wide, so a long session title
 // can't crowd the row.
 export function chip(id, label, selected, status, t, onClick, { count = 0, tip, hidden = false } = {}) {
-  return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(120).flex_none().cursor_pointer()
+  return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(CHIP_MAX).flex_none().cursor_pointer()
     .when(hidden, (e) => e.opacity(0))
     .when(Boolean(tip), (e) => e.tooltip(tip))
     .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
@@ -105,7 +108,7 @@ export function chip(id, label, selected, status, t, onClick, { count = 0, tip, 
 }
 
 // When every chip fits at this width, session chips shrink to share the row instead of
-// scrolling: at 120px each, three sessions overflowed a 368px panel by a few pixels, and the
+// scrolling: at full width, three sessions overflowed a 368px panel by a few pixels, and the
 // cut left the last chip as a lone status ring. When they wouldn't all fit, they keep their
 // width and the row scrolls, since a strip of stubs reads worse than a few whole names.
 const SESSION_MIN = 72;
@@ -150,7 +153,7 @@ export class SessionStrip {
     sessions.forEach((s, i) => {
       // One not measured yet takes the most a chip can, and isn't counted.
       const width = this.widths.get(s.address);
-      if (width === undefined) { x += 120 + 3; return; }
+      if (width === undefined) { x += CHIP_MAX + 3; return; }
       if (x + CHIP_PAD < offset + MARK_FADE) before.push(i);
       else if (x + width - CHIP_PAD > offset + view - MARK_FADE) after.push(i);
       x += width + 3;

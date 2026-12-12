@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayColumns, diffRows, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, hunkLabel, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -399,7 +399,28 @@ test("closed gaps add no lines: each hunk header and a row after the last hunk c
   const rows = withGaps(diffRows(twoHunks), fourteen);
 
   assert.deepEqual(numbered(rows), ["@3", " 4/4", "-5", "+5", " 6/6", "@3", " 10/10", "-11", "+11", " 12/12", "@2"]);
-  assert.equal(rows.at(-1).text, "Show 2 more lines");
+  assert.equal(hunkLabel(rows.at(-1)).action, "Show 2 more lines");
+});
+
+test("a hunk header reads as its hidden lines and enclosing function, not git's @@ numbers", () => {
+  const closed = withGaps(diffRows(twoHunks), fourteen);
+  const opened = withGaps(diffRows(twoHunks), fourteen, new Set([closed[5].gap.key, "end"]));
+
+  assert.deepEqual(hunkLabel(closed[0]), { action: "Show 3 lines", context: "", open: false });
+  assert.deepEqual(hunkLabel(closed[5]), { action: "Show 3 lines", context: "function k()", open: false });
+  assert.deepEqual(hunkLabel(opened[5]), { action: "Hide 3 lines", context: "function k()", open: true });
+  assert.deepEqual(hunkLabel(opened.at(-3)), { action: "Hide 2 lines", context: "", open: true });
+});
+
+test("a hunk header with nothing hidden and no function says which lines it covers", () => {
+  const one = ["@@ -1 +1 @@", "-a", "+b"];
+
+  assert.deepEqual(hunkLabel(diffRows(["@@ -0,0 +1,1200 @@", "+x"])[0]), { action: null, context: "Lines 1–1,200", open: false });
+  assert.deepEqual(hunkLabel(diffRows(["@@ -1,2 +0,0 @@", "-x", "-y"])[0]), { action: null, context: "Lines 1–2", open: false });
+  assert.deepEqual(hunkLabel(diffRows(one)[0]), { action: null, context: "Line 1", open: false });
+  assert.equal(hunkLabel(diffRows(["@@ -1233 +1234 @@", "-a", "+b"])[0]).context, "Line 1,234");
+  assert.deepEqual(hunkLabel(diffRows(["@@ -0,0 +1,0 @@"])[0]), { action: null, context: "", open: false });
+  assert.equal(hunkLabel({ kind: "@", text: "@@ -9,2 +9,2 @@", gap: { count: 1, open: false } }).action, "Show 1 line");
 });
 
 test("opening the gap between two hunks shows its lines right after the header that opened it", () => {
@@ -415,7 +436,8 @@ test("the first gap shows the file from line 1, and the end row shows the file's
   const rows = withGaps(diffRows(twoHunks), fourteen, new Set([closed[0].gap.key, "end"]));
 
   assert.deepEqual(rows.slice(0, 4).map(r => r.text), ["@@ -4,3 +4,3 @@", "a", "b", "c"]);
-  assert.deepEqual(rows.slice(-3).map(r => r.text), ["Hide the 2 lines below", "m", "n"]);
+  assert.deepEqual(rows.slice(-2).map(r => r.text), ["m", "n"]);
+  assert.equal(hunkLabel(rows.at(-3)).action, "Hide 2 lines");
 });
 
 test("a shown line carries its old number too, which differs once lines above were removed", () => {

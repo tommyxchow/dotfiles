@@ -8,7 +8,7 @@
 //   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
 //   else its folder, so a worker's worktree is one click away.
 //   One row that scrolls sideways, chips in the order their sessions started, each at
-//   most 120px with the full name on hover; picking one scrolls it into view. The strip
+//   most 160px with the full name on hover; picking one scrolls it into view. The strip
 //   is shared/sessions.js, which the dotfiles installer copies into each panel.
 // - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button

@@ -198,14 +198,16 @@ async function panelWithDiff(lines) {
 
 // At font size 14 a one-digit number column is 11px wide. Code starts after the 3px bar and
 // a 7px gap, then each column and the 10px after it: 31px with one column, 52px with two.
-test("a new file draws one number column, and its @@ text starts where its code does", async () => {
+// A hunk header's label starts there too, inside its inset band.
+const labelStart = (header) => style(header, "pl") + style(kids(header)[0], "pl");
+test("a new file draws one number column, and its hunk header's label starts where its code does", async () => {
   const panel = await panelWithDiff(["@@ -0,0 +1,3 @@", "+one", "+two", "+three"]);
 
   const header = panel.diffRow(panel.rows[0], 0, theme(), 14, new Set());
   const line = panel.diffRow(panel.rows[1], 1, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(line).map(text), ["1"], "only the new number, with no empty old column before it");
-  assert.equal(style(header, "pl"), 31);
+  assert.equal(labelStart(header), 31);
 });
 
 test("a deleted file draws one number column, with no empty new column between its numbers and code", async () => {
@@ -214,13 +216,13 @@ test("a deleted file draws one number column, with no empty new column between i
   const line = panel.diffRow(panel.rows[2], 2, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(line).map(text), ["2"]);
-  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 31);
+  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 31);
 });
 
-test("an empty new file's @@ header lines up with other new files', with no lines to say so", async () => {
+test("an empty new file's hunk header lines up with other new files', with no lines to say so", async () => {
   const panel = await panelWithDiff(["@@ -0,0 +1,0 @@"]);
 
-  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 31);
+  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 31);
 });
 
 test("a changed file keeps its old and new number columns", async () => {
@@ -229,7 +231,7 @@ test("a changed file keeps its old and new number columns", async () => {
   const added = panel.diffRow(panel.rows[3], 3, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(added).map(text), ["", "2"], "an added line leaves its old column blank");
-  assert.equal(style(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set()), "pl"), 52);
+  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 52);
 });
 
 async function panelShowing(path, width) {
@@ -1178,6 +1180,42 @@ test("at 200% zoom a sideways scroll and the thumb move by written pixels, not w
   find(panel.render(cx), "changes-diff-thumb").handlers.on_mouse_down({ position: { x: 700, y: 900 }, modifiers: {} }, cx);
   frame(panel).handlers.on_window_mouse_move({ position: { x: 800, y: 900 }, pressed_button: "left", modifiers: {} }, cx);
   assert.equal(panel.diffX, Math.round(50 * end / (track - thumb)));
+});
+
+test("a gap row lights while pressed and shows its lines only when released over it", async () => {
+  const lines = Array.from({ length: 30 }, (_, k) => k + 1 === 20 ? "changed 20" : `line ${k + 1}`);
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", "@@ -17,7 +17,7 @@ function load(path) {", " line 17", " line 18", " line 19", "-line 20", "+changed 20", " line 21", " line 22", " line 23", ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => lines.join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  const row = rowPitch(14), header = (index) => panel.diffRow(panel.rows[index], index, theme(), 14, new Set());
+  const at = (index) => ({ local_position: { x: 200, y: index * row + 4 }, modifiers: {} });
+
+  assert.equal(text(header(0)), "Show 16 linesfunction load(path) {");
+  const resting = style(kids(header(0))[0], "bg");
+  panel.pressRow(at(0), cx);
+  assert.notEqual(style(kids(header(0))[0], "bg"), resting, "the pressed band differs from the resting one");
+  assert.equal(panel.rows.length, 10, "nothing opens on the press alone");
+
+  panel.releaseRow(cx, at(3));
+  assert.equal(panel.rows.length, 10, "a release over another row opens nothing");
+  assert.equal(style(kids(header(0))[0], "bg"), resting);
+
+  panel.pressRow(at(0), cx);
+  panel.releaseRow(cx, { local_position: { x: 200, y: -40 }, modifiers: {} });
+  assert.equal(panel.rows.length, 10, "a release above the diff, where the row lookup clamps to row 0, opens nothing");
+
+  panel.pressRow(at(0), cx);
+  panel.releaseRow(cx, at(0));
+  assert.equal(panel.rows.length, 26);
+  assert.equal(text(header(0)), "Hide 16 linesfunction load(path) {");
 });
 
 test("lines you opened above a change stay shown when the agent changes a line among them", async () => {

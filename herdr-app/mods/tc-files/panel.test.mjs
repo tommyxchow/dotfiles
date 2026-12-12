@@ -70,11 +70,11 @@ test("the session chips stay on one row that scrolls sideways, however many sess
   assert.ok(findAll(root, (node) => node.kind === "scrollbar" && node.arg === "session-strip").length, "a scrollbar lets a pointer reach chips past the edge");
 });
 
-test("a long session title is cut at 120px, and hovering its chip shows the whole name", async () => {
+test("a long session title is cut at 160px, and hovering its chip shows the whole name", async () => {
   const root = await render({ bare: true }, agentsIn({ address: "t2", title: "✳ Fix the sign-in redirect loop on Safari and Firefox", started: 1 }));
   const chip = find(root, "session-t2");
 
-  assert.equal(style(chip, "max_w"), 120);
+  assert.equal(style(chip, "max_w"), 160);
   assert.equal(chip.tip, "Fix the sign-in redirect loop on Safari and Firefox");
 });
 
@@ -107,7 +107,7 @@ test("when the chips wouldn't all fit at their floor, they keep their width and 
   const root = panel.render(cx);
 
   assert.equal(style(find(root, "session-t1"), "flex_shrink"), undefined, "a stub of every name reads worse than a few whole ones");
-  assert.equal(style(find(root, "session-t1"), "max_w"), 120);
+  assert.equal(style(find(root, "session-t1"), "max_w"), 160);
 });
 
 test("chips past an end show as a count in its solid band, naming them on hover and scrolling the nearest in on a click", async () => {

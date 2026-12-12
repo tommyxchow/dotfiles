@@ -9,7 +9,7 @@
 //   clock for a session that only waits on a background command), so an hq worker's
 //   worktree is one click away.
 //   One row that scrolls sideways, chips in the order their sessions started, each at
-//   most 120px with the full name on hover; picking one scrolls it into view. The strip
+//   most 160px with the full name on hover; picking one scrolls it into view. The strip
 //   is shared/sessions.js, which the dotfiles installer copies into each panel.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
@@ -97,12 +97,17 @@
 //   repeat a nearby new one; side by side, each side shows its own. A new file has no
 //   old numbers and a deleted one no new numbers, so those draw one column, an empty
 //   one too.
-// - Hunk headers start their text where the code starts, so the numbers read as a
-//   margin. Clicking one shows the unchanged lines between it and the hunk above,
+// - Hunk headers drop git's "@@ -12,7 +12,9 @@" numbers for an inset band whose text starts
+//   where the code starts: "Show 23 lines" in the accent color, with Lucide's chevrons
+//   (pointing in once open) in the number margin, then the function git names. Clicking one shows
+//   the unchanged lines between it and the hunk above,
 //   read from the working tree file every compare option diffs against, right
 //   under the header so a second click there hides them; a row after the last hunk
-//   does the same for the file's end. Open gaps stay open across a reload while
+//   does the same for the file's end. The band lifts on hover and darkens while pressed, and
+//   the lines show on the release over it. Open gaps stay open across a reload while
 //   their hunk is still there, and reset when another file opens.
+// - Changed lines are tinted (added a step more, since the green reads darker), their changed
+//   words stronger; a selected or hovered line keeps its tint under a neutral layer.
 // - Plan view: a Changes | Plan switch in the header shows the shown session's
 //   plan file as Markdown, reloaded when its folder changes, with a count of its
 //   checklist items done. The plan is the one the session names with a
@@ -175,7 +180,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -520,6 +525,14 @@ export default class Changes extends View {
 
   rowUnder(event) { return this.pointAt(event).index; }
 
+  // Whether a window mouse-up landed on the diff itself: its local position runs past the frame's
+  // edges when it didn't, and a row lookup there would clamp to the first or last row.
+  releasedInside(event) {
+    const { x, y } = event.local_position ?? { x: -1, y: -1 };
+    const height = this.diffScroll.viewport_size().height * (settings().zoom ?? 1);
+    return x >= 0 && y >= 0 && (!this.frameWidth || x < this.frameWidth) && (!height || y < height);
+  }
+
   // The diff list's rows: one per diff line, or one per side-by-side cell.
   listCount() { return this.split ? this.cells.length : this.rows.length; }
 
@@ -559,7 +572,8 @@ export default class Changes extends View {
     if (index < 0 || !this.open) return;
     if (below !== null) { this.pressInline(index, below, event, cx); return; }
     const hunk = this.split ? this.cells[index].hunk : index;
-    if (this.rows[hunk]?.gap) { this.toggleGap(this.rows[hunk].gap); cx.notify(); return; }
+    // A gap row lights while pressed and shows or hides its lines on the release over it.
+    if (this.rows[hunk]?.gap) { this.pressedHunk = index; cx.notify(); return; }
     // Side by side, a selection stays on the side it started on.
     const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
     const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
@@ -580,6 +594,8 @@ export default class Changes extends View {
       this.scrollSideways(this.thumbDrag.from + (event.position.x - this.thumbDrag.x) / zoom * this.maxDiffX() / Math.max(1, track - thumb), cx);
       return;
     }
+    // A release outside the window sends no mouse-up, so a gap row's press ends on the next move without it.
+    if (this.pressedHunk !== undefined && event.pressed_button !== "left") { this.pressedHunk = undefined; cx.notify(); return; }
     if (!this.dragging) return;
     // A release outside the window sends no mouse-up: the next move without the button ends the drag.
     if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
@@ -593,7 +609,14 @@ export default class Changes extends View {
     cx.notify();
   }
 
-  releaseRow(cx) {
+  releaseRow(cx, event) {
+    if (this.pressedHunk !== undefined) {
+      const index = this.pressedHunk, hunk = this.split ? this.cells[index]?.hunk : index;
+      this.pressedHunk = undefined;
+      if (event && this.releasedInside(event) && this.rowUnder(event) === index && this.rows[hunk]?.gap) this.toggleGap(this.rows[hunk].gap);
+      cx.notify();
+      return;
+    }
     if (this.thumbDrag) { this.thumbDrag = null; cx.notify(); return; }
     if (!this.dragging) return;
     this.dragging = false; this.heldBox = null;
@@ -1587,7 +1610,7 @@ export default class Changes extends View {
     const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
     const change = changeOf(row);
     if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
-    const strong = row.kind === "+" ? t.ansi2 + "40" : t.ansi1 + "40";
+    const strong = row.kind === "+" ? t.ansi2 + "66" : t.ansi1 + "4d";
     // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
     // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
     const found = { match: t.ansi3 + "55", current: t.ansi3 + "b0" };
@@ -1606,21 +1629,36 @@ export default class Changes extends View {
   // column with the 10px that follows it.
   codeInset(columns, size) { return 10 + columns * (this.gutter(size) + 10); }
 
-  // A hunk header, or the row after the last hunk. Its text starts where the code does, so
-  // the numbers read as a margin; one that hides lines shows or hides them when clicked.
-  hunkRow(row, t, height, inset) {
-    return div().w_full().pl(inset).pr(12).h(height).flex_none().truncate().font_family(this.codeFont).bg(t.raised).text_color(t.dim)
-      .when(Boolean(row.gap), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
-      .child(row.text);
+  // A hunk header, or the row after the last hunk, as a band inset from the rows around it: a
+  // button for the lines hidden there ("Show 23 lines", with chevrons in the number margin)
+  // and the function git names, in place of git's "@@ -12,7 +12,9 @@" numbers. Its text starts
+  // where the code does. A press lights it and the release over it shows or hides the lines.
+  hunkRow(row, t, size, inset, index) {
+    const height = rowHeight(size);
+    const { action, context, open } = hunkLabel(row), pressed = this.pressedHunk === index;
+    // 4px in from the comment bar's edge and 1px off each neighbor, so a commented line's bar
+    // never runs into it; the label keeps the code's start, inside it.
+    const band = h_flex().relative().size_full().rounded(4).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
+    const tinted = action
+      // Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
+      ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.accent + "80" : t.accent + "24").hover((s) => s.bg(pressed ? t.accent + "80" : t.accent + "5c"))
+        // The icon's right edge sits on the numbers' right edge, 10px before the code.
+        // Chevrons rather than the whole-file toggle's unfold icon, since this shows one gap.
+        .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(14).absolute().left(inset - 4 - 10 - 14).top((height - 2 - 14) / 2))
+        .text_size(size - 1.5).child(action)
+      : band.bg(t.hover);
+    return div().w_full().h(height).flex_none().py(1).pl(4).pr(6)
+      .child(tinted.when(Boolean(context), (e) => e.child(div().flex_1().min_w(0).truncate().font_family(this.codeFont).text_size(size - 2).text_color(t.muted).child(context))));
   }
 
   // One diff line: comment bar, its line numbers (one column side by side, where the before
-  // side shows the old one; old and new in one column) and code.
+  // side shows the old one; old and new in one column) and code. Selection and hover are a
+  // layer over the line's green or red, so a selected or hovered change still reads as one.
   lineCell(row, index, t, size, marked, selected, numbers, shift = null) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    return h_flex().h(rowHeight(size)).flex_none().gap(7).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
-      .when(selected, (e) => e.bg(t.selected))
-      .when(numbered, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)))
+    return h_flex().relative().h(rowHeight(size)).flex_none().gap(7).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "2e")).when(kind === "-", (e) => e.bg(t.ansi1 + "24"))
+      .when(numbered, (e) => e.cursor_pointer()
+        .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
       .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
@@ -1773,7 +1811,7 @@ export default class Changes extends View {
   }
 
   diffRow(row, index, t, size, marked) {
-    if (row.kind === "@") return this.hunkRow(row, t, rowHeight(size), this.codeInset(this.numberColumns.length, size));
+    if (row.kind === "@") return this.hunkRow(row, t, size, this.codeInset(this.numberColumns.length, size), index);
     const numbers = this.numberColumns.map(column => column === "old" ? (row.kind === "+" ? undefined : oldNumber(row)) : (row.kind === "-" ? undefined : row.number));
     return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers).w_full();
   }
@@ -1781,7 +1819,7 @@ export default class Changes extends View {
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
   splitRow(cell, k, t, size, marked) {
     const height = rowHeight(size);
-    if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, height, this.codeInset(1, size));
+    if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
     if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().font_family(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
@@ -2179,7 +2217,7 @@ export default class Changes extends View {
             })
             .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
             .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
-            .on_window_mouse_up("left", (_e, cx) => this.releaseRow(cx))
+            .on_window_mouse_up("left", (e, cx) => this.releaseRow(cx, e))
             .child(v_virtual_list("changes-diff", this.listCount(), this.inline.spans.sizes, (i) => `${this.split ? "s" : "u"}${i}`,
               (range) => this.split
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.withInline(this.splitRow(cell, range.start + k, t, size, marked), range.start + k, t, size))

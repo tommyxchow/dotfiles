@@ -134,9 +134,25 @@ export function withGaps(rows, fileLines, open = new Set()) {
     lastOld = range.old.last; lastNew = range.new.last;
   });
   const { gap, shown } = reveal("end", lastNew + 1, fileLines.length);
-  if (gap) out.push({ kind: "@", text: gap.open ? (gap.count === 1 ? "Hide the line below" : `Hide the ${thousands(gap.count)} lines below`) : gap.count === 1 ? "Show 1 more line" : `Show ${thousands(gap.count)} more lines`, gap });
+  if (gap) out.push({ kind: "@", text: "", end: true, gap });
   for (const line of shown) out.push(line);
   return out;
+}
+
+// What a hunk header row says in place of git's "@@ -12,7 +12,9 @@ name": the button for the
+// lines hidden above it (or, on the row after the last hunk, below it) and the enclosing
+// function git names. A header with neither, like a new file's, says which lines it covers.
+export function hunkLabel(row) {
+  const { gap } = row;
+  const lines = gap?.count === 1 ? "line" : "lines";
+  const count = gap ? thousands(gap.count) : "";
+  const action = !gap ? null : gap.open ? `Hide ${count} ${lines}` : row.end ? `Show ${count} more ${lines}` : `Show ${count} ${lines}`;
+  const context = row.end ? "" : row.text.replace(/^@@[^@]*@@/, "").trim();
+  if (action || context) return { action, context, open: Boolean(gap?.open) };
+  const range = hunkRange(row.text);
+  const side = range && (range.new.last >= range.new.first ? range.new : range.old);
+  const where = !side || side.last < side.first ? "" : side.first === side.last ? `Line ${thousands(side.first)}` : `Lines ${thousands(side.first)}–${thousands(side.last)}`;
+  return { action: null, context: where, open: false };
 }
 
 // Old-side ranges left open once a gap covering `[first, last]` closes. Only its own lines go, so
