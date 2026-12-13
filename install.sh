@@ -225,6 +225,13 @@ check_skill_descriptions() {
 }
 check_skill_descriptions
 
+frontmatter_warnings="$(check_skill_frontmatter "$DOTFILES"/plugins/tc/skills/*/SKILL.md)"
+if [ -n "$frontmatter_warnings" ]; then
+  printf "%s\n" "$frontmatter_warnings"
+else
+  printf "  OK    skill frontmatter parses, and every skill has a description\n"
+fi
+
 # grok.com's Customize Grok box holds 4000 characters and truncates silently
 # past that. Nothing loads this file, so an over-length paste is only found by
 # pasting it. Both counts here are bytes, not characters: `wc -m` counts

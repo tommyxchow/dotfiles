@@ -86,5 +86,46 @@ mkdir -p "$HOME/.claude/hooks" && printf 'x\n' > "$HOME/.claude/hooks/old-guard.
 warned="$(check_hook_files "$tmp/settings.json")"
 [ -z "$warned" ] || { echo "FAIL  no warning when every hook script is there, got: $warned"; failed=1; }
 
+# skill <name> <frontmatter line>...: a SKILL.md with those lines between ---.
+skill() {
+  local name="$1"; shift
+  mkdir -p "$tmp/skills/$name"
+  { echo "---"; printf '%s\n' "$@"; echo "---"; echo "# ${name}"; } > "$tmp/skills/$name/SKILL.md"
+}
+# uat's description as 6a75bd2 left it: the apostrophe in "session's" ended
+# the quoted string, so Claude Code listed uat as just its heading.
+skill uat "name: uat" "description: 'Checks a finished change in a real browser. A session's own browser drive that runs the UI reference's checks and its critic is the browser check without this skill.'" 'argument-hint: "[<what to check>]"'
+warned="$(check_skill_frontmatter "$tmp/skills/uat/SKILL.md")"
+expected="  WARN  uat skill frontmatter line 3 has a bare ' inside its single-quoted description or no closing '; write one inside as ''"
+[ "$warned" = "$expected" ] || { echo "FAIL  a bare apostrophe in a single-quoted description warns, got: $warned"; failed=1; }
+
+skill fixed "name: fixed" "description: 'Checks a finished change. A session''s own browser drive is the browser check.'" "disable-model-invocation: true" 'argument-hint: "[<what to check>]"'
+warned="$(check_skill_frontmatter "$tmp/skills/fixed/SKILL.md")"
+[ -z "$warned" ] || { echo "FAIL  a doubled apostrophe, a plain value, and a double-quoted value are quiet, got: $warned"; failed=1; }
+
+skill nodesc "name: nodesc" 'argument-hint: "[quick]"'
+skill emptydesc "name: emptydesc" "description: ''"
+warned="$(check_skill_frontmatter "$tmp/skills/nodesc/SKILL.md" "$tmp/skills/emptydesc/SKILL.md")"
+expected='  WARN  nodesc skill has no description, so it lists with no trigger words and nothing picks it by meaning
+  WARN  emptydesc skill has no description, so it lists with no trigger words and nothing picks it by meaning'
+[ "$warned" = "$expected" ] || { echo "FAIL  a missing or empty description warns, got: $warned"; failed=1; }
+
+skill colon "name: colon" "description: Use when: the user says go"
+warned="$(check_skill_frontmatter "$tmp/skills/colon/SKILL.md")"
+expected='  WARN  colon skill frontmatter line 3 has ": " in its unquoted description; put the value in quotes'
+[ "$warned" = "$expected" ] || { echo "FAIL  an unquoted value holding \": \" warns, got: $warned"; failed=1; }
+
+mkdir -p "$tmp/skills/open"
+printf 'name: open\ndescription: no fence\n' > "$tmp/skills/open/SKILL.md"
+mkdir -p "$tmp/skills/unclosed"
+printf -- '---\nname: unclosed\ndescription: never closed\n# unclosed\n' > "$tmp/skills/unclosed/SKILL.md"
+warned="$(check_skill_frontmatter "$tmp/skills/open/SKILL.md" "$tmp/skills/unclosed/SKILL.md")"
+expected='  WARN  open skill frontmatter is missing; SKILL.md has to open with a --- line
+  WARN  unclosed skill frontmatter line 4 is not a key: value line on its own'
+[ "$warned" = "$expected" ] || { echo "FAIL  a missing or unclosed frontmatter fence warns, got: $warned"; failed=1; }
+
+warned="$(check_skill_frontmatter "$here"/plugins/tc/skills/*/SKILL.md)"
+[ -z "$warned" ] || { echo "FAIL  every first-party skill's frontmatter parses, got: $warned"; failed=1; }
+
 [ "$failed" = 0 ] && echo "PASS  install-sweep"
 exit "$failed"
