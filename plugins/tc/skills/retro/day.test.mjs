@@ -274,6 +274,60 @@ test("counts a **Checks**: line written with the bold around the word", () => {
   assert.ok(lines.some((l) => l.includes("iota (closes) · Checks: - local check ran, pass ran")), lines.join("\n"));
 });
 
+// Three closes from 12/12 the digest flagged as having no Checks: line.
+test("counts a Checks: line whose text opens with a code span", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const closes = join(dir, "closes");
+  mkdirSync(join(dir, "projects"), { recursive: true });
+  mkdirSync(closes);
+  writeFileSync(join(closes, "dotfiles-edits.md"), "Done.\n\nChecks: `./install.sh` from the main checkout exited 0 with no `WARN` lines. I skipped `pass` and the final review because this is a one-sentence doc change with no code.\n");
+  writeFileSync(join(closes, "guard-wiring.md"), "Pushed.\n\nChecks: `./install.sh` ran from the main checkout after the push, with no warnings.\n");
+  writeFileSync(join(closes, "sandbox-light.md"), "Pushed.\n\nChecks: `pnpm check` ran and passed before the push. `pass`, the review, and new tests were skipped because this changes instructions only.\n");
+  for (const name of ["dotfiles-edits.md", "guard-wiring.md", "sandbox-light.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  const lines = render(collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }));
+  rmSync(dir, { recursive: true, force: true });
+  assert.ok(!lines.some((l) => l.includes("NO Checks: LINE")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("dotfiles-edits (closes) · Checks: `./install.sh` from the main checkout")), lines.join("\n"));
+  assert.ok(lines.some((l) => l.includes("sandbox-light (closes) · Checks: `pnpm check` ran")), lines.join("\n"));
+});
+
+// 12/12's test-repo pushes: hq-drive:185, chain-drive:153 and :423, lazy-calls:99.
+test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a real one", () => {
+  const hqDrive = 'S="/c/Users/Tommy/AppData/Local/Temp/claude/s/470782068117/scratchpad/hqdrive"; rm -rf "$S"; mkdir -p "$S"; cd "$S"\ngit init -q --bare -b main origin.git\ngit clone -q origin.git main 2>/dev/null; cd main\necho a > a; git add .; git commit -qm init; git push -q origin main';
+  const chainSeed = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; cd "$S/seed" && git add -A && git commit -qm "feat: tally cli that totals a csv of line items" && for n in fix feature bug; do git init -q --bare "$S/remote-$n.git"; git push -q "$S/remote-$n.git" main; git clone -q "$S/remote-$n.git" "$S/$n"; done';
+  const chainHistory = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; git init -q --bare "$S/remote-history.git" && git -C "$S/seed" push -q "$S/remote-history.git" main && git clone -q "$S/remote-history.git" "$S/history"';
+  const lazy = 'set -e\nS="C:/Users/Tommy/AppData/Local/Temp/claude/s/208513109922/scratchpad/lazy"\nmkdir -p "$S/tpl" && cd "$S/tpl"\ngit init -q -b main\ngit init -q --bare ../remote.git\ngit remote add origin ../remote.git\ngit push -q -u origin main tommyxchow/readme-typo 2>&1';
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
+  mkdirSync(project, { recursive: true });
+  const entries = [{ type: "agent-name", agentName: "drive" }, bash("p1", hqDrive, 1, MAIN), bash("p2", chainSeed, 1, MAIN), bash("p3", chainHistory, 1, MAIN), bash("p4", lazy, 1, MAIN), bash("p5", `S="C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad"; cd "$S" && cd "${MAIN}" && git push origin main`, 1, TREE), bash("p7", "git push -u origin tommyxchow/fake-home-guard", 1, "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard"), bash("p6", "git push -q origin main", 1, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\380221486817\\scratchpad\\live\\repo")];
+  writeFileSync(join(project, "drive.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(data.pushes.map((p) => ({ target: p.target, shared: p.shared })), [{ target: MAIN, shared: true }, { target: "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard", shared: false }]);
+});
+
+// 12/12's fake-home installer runs: install-drive:139 sets HOME through a
+// variable that names another, and old-steps:254 greps the log its :249 run
+// saved. A real run's saved log, read back the same way, still counts.
+test("leaves out WARN lines from a fake home named through two variables, or read back from its saved log", () => {
+  const fakeRun = 'T="C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/home"; HOME="$T" APPDATA="$T/AppData/Roaming" ./install.sh > "$T/../install-out.txt" 2>&1; echo "exit $?"';
+  const realRun = `cd ${MAIN} && ./install.sh > C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/install.log 2>&1; echo exit=$?`;
+  const realReadBack = "L=C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/install.log; grep -c WARN $L; grep WARN $L";
+  const freshHome = 'S=/c/Users/Tommy/AppData/Local/Temp/claude/s/783435048525/scratchpad; T=$S/freshhome; rm -rf $T; mkdir -p $T/AppData; WT=$(cygpath -w $T/AppData); time env -u HC_TERMINAL_ID HOME=$T APPDATA="$WT" ./install.sh > $S/fresh1.txt 2>&1; echo exit=$?; grep -v -E "^  (OK|LINK) " $S/fresh1.txt';
+  const readBack = `O="C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/install-out.txt"; wc -l < "$O"; grep -E 'WARN|PRUNE|ERROR' "$O" | head -30`;
+  const warns = '  WARN  ~/.local/bin not on PATH; add export PATH="$HOME/.local/bin:$PATH" to your shell profile so wait-for, token-spend, and leak-check resolve\n  WARN  herdr-app tc layout not written: C:/Users/Tommy/AppData/Local/Temp/claude/s/024775959392/scratchpad/home/.config/herdr-app/layouts/main.json is missing; open Herdr once and re-run\n';
+  assert.ok(setsFakeMachine(freshHome));
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const project = join(dir, "projects", "C--worktree");
+  mkdirSync(project, { recursive: true });
+  const entries = [{ type: "agent-name", agentName: "install-drive" }, bash("w1", freshHome, 1), ok("w1", warns, 1), bash("w2a", fakeRun, 1), ok("w2a", "exit 0\n", 1), bash("w2", readBack, 1), ok("w2", `116\n${warns}`, 1), bash("w3", "./install.sh", 1), ok("w3", "  WARN  hooksPath C:/x/hooks is outside the repo\n", 1), bash("w4", realRun, 1), ok("w4", "exit=0\n", 1), bash("w5", realReadBack, 1), ok("w5", "1\n  WARN  git uses a hooks folder outside this repo (C:/x/hooks)\n", 1)];
+  writeFileSync(join(project, "drive.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(data.warns.map((w) => w.key).sort(), ["WARN git uses a hooks folder outside this repo (<path>)", "WARN hooksPath <path> is outside the repo"]);
+});
+
 test("a past day lists only the sessions that made a call that day", () => {
   const labels = fixture().sessions.map((s) => s.label).sort();
   assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);

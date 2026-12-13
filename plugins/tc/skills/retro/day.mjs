@@ -41,6 +41,9 @@ const SETS_MACHINE = /(?:^|[\s;&|(])(?:HOME|PATH|USERPROFILE|APPDATA)=("[^"]*"|'
 // PowerShell sets one as `$env:HOME = "..."`, reading the name in any case.
 const SETS_MACHINE_PS = /\$env:(?:HOME|PATH|USERPROFILE|APPDATA)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|)]+)/gi;
 const FAKE_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]|fake|nonexistent|mktemp/i;
+// Where a throwaway test repo lives. Narrower than FAKE_FOLDER, which is for
+// HOME values, so a real worktree named like `fake-home-guard` still counts.
+const TEST_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]/i;
 // HQ's one-command probes, like push-probe or bgprobe, owe no Checks: line.
 const PROBE = /probe$/;
 const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
@@ -129,7 +132,17 @@ function valuesBefore(command, at) {
   return values;
 }
 
-const expand = (text, values) => text.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (whole, name) => values.get(name) ?? whole);
+// A value can name another, like `S=<scratchpad>; T=$S/home`, so this expands
+// a few rounds; the cap stops a variable that names itself.
+function expand(text, values) {
+  let result = text;
+  for (let round = 0; round < 5; round += 1) {
+    const next = result.replace(/\$\{?([A-Za-z_]\w*)\}?/g, (whole, name) => values.get(name) ?? whole);
+    if (next === result) break;
+    result = next;
+  }
+  return result;
+}
 
 // True when every push in the command that publishes something sends a sha
 // rather than a branch by name.
@@ -163,6 +176,49 @@ export function setsFakeMachine(command) {
   return [...command.matchAll(SETS_MACHINE), ...command.matchAll(SETS_MACHINE_PS)].some((set) => FAKE_FOLDER.test(expand(set[1], valuesBefore(command, set.index))));
 }
 
+// One spelling for a path, so `/c/Users/x`, `C:\Users\x`, and `C:/Users/y/../x`
+// compare equal.
+function samePath(text) {
+  return path.posix.normalize(text.replace(/\\/g, "/").replace(/(^|[\s"'=])\/([A-Za-z])\//g, "$1$2:/")).toLowerCase();
+}
+
+// The files a fake-home or fake-PATH run wrote its output to, like
+// `HOME="$T" ./install.sh > "$T/../install-out.txt"`.
+export function fakeRunOutputs(command) {
+  if (!setsFakeMachine(command)) return [];
+  return [...command.matchAll(/(?:>{1,2}|\btee\s+(?:-a\s+)?)\s*("[^"]+"|'[^']+'|[^\s;&|)]+)/g)]
+    .map((out) => samePath(expand(unquote(out[1]), valuesBefore(command, out.index))))
+    .filter((out) => !/^&?\d$|^\/dev\//.test(out));
+}
+
+// True when a command that doesn't run the installer reads back a file a
+// fake run in the same session wrote, so the WARN lines it prints came from
+// that run, not this machine. A real run's saved log still counts.
+export function readsBackFakeRun(command, fakeOutputs) {
+  if (/install\.sh/.test(command) || !fakeOutputs.size) return false;
+  const text = samePath(expand(command, valuesBefore(command, command.length)));
+  return [...fakeOutputs].some((out) => text.includes(out));
+}
+
+// True when the first push runs inside a made-up folder, like a throwaway
+// repo a test set up with `S=<scratchpad>; cd "$S"`. A later relative cd, like
+// `cd ../wt`, stays inside it; an absolute one decides again. With no cd, the
+// session's own folder decides, as for a test session started in that repo.
+export function pushesInFakeFolder(command, cwd = "") {
+  const bare = stripMessages(command);
+  const at = Math.max(0, bare.search(RUNS_PUSH));
+  const values = valuesBefore(bare, at);
+  const fake = (target) => TEST_FOLDER.test(expand(target.replace(/^["']|["']$/g, ""), values));
+  const absolute = (target) => /^["']?(?:[A-Za-z]:|[\\/~]|\$)/.test(target);
+  const flag = /\bgit\s+-C\s+("[^"]+"|'[^']+'|\S+)(?:\s+-[Cc]\s+\S+)*\s+push\b/.exec(bare.slice(at))?.[1];
+  if (flag && absolute(flag)) return fake(flag);
+  let inFake = TEST_FOLDER.test(cwd);
+  for (const cd of bare.slice(0, at).matchAll(/(?:^|[;&|\n]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|]+)/g)) {
+    if (absolute(cd[1])) inFake = fake(cd[1]);
+  }
+  return inFake;
+}
+
 // Where a push runs: its own -C folder, else the last cd before it, else the
 // session's folder. A worker in a worktree that cds into the main checkout to
 // push is pushing from the shared checkout.
@@ -190,6 +246,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   }
   const models = new Map();
   const commands = {};
+  const fakeOutputs = new Set();
   const pushes = {};
   const posts = {};
   // A turn end waits for the next prompt: when that prompt is a background
@@ -226,11 +283,12 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
         if (block.type !== "tool_use" || typeof block.input?.command !== "string") continue;
         const { command } = block.input;
         commands[block.id] = command;
+        for (const out of fakeRunOutputs(command)) fakeOutputs.add(out);
         const cwd = entry.cwd ?? "";
         if (runsPush(command)) {
           const target = pushTarget(command, cwd);
           const bySha = pushesBySha(command);
-          if (!deletesBranch(command)) {
+          if (!deletesBranch(command) && !pushesInFakeFolder(command, cwd)) {
             pushes[block.id] = { where, target, shared: !isWorktree(target), bySha, command: short(command, 90) };
             out.pushes.push(pushes[block.id]);
           }
@@ -261,7 +319,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const result = textOf(block.content);
       const full = commands[block.tool_use_id] ?? "";
       const command = full ? short(full, 70) : "";
-      const fakeMachine = setsFakeMachine(full);
+      const fakeMachine = setsFakeMachine(full) || readsBackFakeRun(full, fakeOutputs);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
       // A push or post a hook blocked or a permission check denied never ran.
       if (block.is_error && (HOOK_BLOCKED.test(result) || DENIED.test(result))) {
@@ -337,8 +395,9 @@ export function readCloses(dirs, window) {
       const text = fs.readFileSync(file, "utf8");
       // The same forms save-close.sh counts: case-sensitive, after any marks, with
       // bold, underscores, or backticks around the word, its text on the same
-      // line or the next, like a list under a bold label.
-      const checks = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_`].*)$/mu.exec(text)?.[1];
+      // line or the next, like a list under a bold label. The text itself may
+      // open with a code span, as in "Checks: `./install.sh` ran".
+      const checks = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_].*)$/mu.exec(text)?.[1];
       // HQ archives a close as <name>-<date>-<time>.md, so that suffix goes
       // to find the worker it belongs to.
       const worker = name.slice(0, -3).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");
