@@ -1,6 +1,6 @@
 ---
 name: refresh
-description: 'Catches a repo up: bumps packages to the latest versions this stack can take, applies migrations, flags required upgrades and security advisories, and vets AGENTS.md against current vendor docs. Use when the user types /refresh or says "refresh this repo", "refresh the packages", "upgrade everything", "any packages we can upgrade", "catch this repo up", "outdated packages", "security audit", "dependabot", or asks to migrate to the latest stack. It is distinct from the dotfiles machine playbook (docs/resync.md), polish (shape of working code), vet (claim checking), and pass (commits a finished slice).'
+description: 'Catches a repo up: bumps packages to the latest versions this stack can take, applies migrations, flags required upgrades and security advisories, and vets AGENTS.md against current vendor docs. Use when the user types /refresh or says "refresh this repo", "refresh the packages", "upgrade everything", "any packages we can upgrade", "catch this repo up", "outdated packages", "security audit", "dependabot", asks to migrate to the latest stack, or names one package and a major in a plain sentence, like "move us to zod 4" or "bump next to the new major". It is distinct from the dotfiles machine playbook (docs/resync.md), polish (shape of working code), vet (claim checking), and pass (commits a finished slice).'
 argument-hint: "[optimal | full | minimal | audit | packages | docs] [custom instructions]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[optimal | full | minimal | audit | packages | docs] [custom ins
 
 This skill catches a repo up. It moves packages to the latest versions this stack can take, applies the migrations they need, and prominently calls out must-upgrades, vulnerabilities, deprecations, and packages that are severely behind.
 
-`$ARGUMENTS` holds an optional **mode** as its first token, followed by **custom instructions**. When it is empty, the mode is `optimal`. If the first token is not one of the modes below, treat the whole argument as custom instructions on `optimal`. A security-audit, Dependabot, or outdated request with no upgrade language means `audit`, which only reports.
+`$ARGUMENTS` holds an optional **mode** as its first token, followed by **custom instructions**. When it is empty, the mode is `optimal`. If the first token is not one of the modes below, treat the whole argument as custom instructions on `optimal`. A security-audit, Dependabot, or outdated request with no upgrade language means `audit`, which only reports. A request that names one package and its major, like "move us to zod 4", means `full` for that package alone, and its migration guide is read for the APIs the repo calls before the bump, since tests the session writes itself only cover what it thought to check.
 
 Honor the `AGENTS.md` holds, the versions the repo deliberately keeps back. `audit` reports and changes nothing. Modes that change code close through `pass`, like any other slice.
 
