@@ -286,8 +286,8 @@ test("the place keeps the width of its longest value, thousands separators and a
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" at 11px: eight tabular digits at 6.6px and three other characters at 0.55em: 71px.
-  assert.equal(style(place, "min_w"), 71);
+  // "1,200/1,200" at 11px: eight tabular digits at 7.26px and three other characters at 0.55em: 77px.
+  assert.equal(style(place, "min_w"), 77);
 });
 
 test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
@@ -640,13 +640,13 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
 
-  // At 11px a tabular digit is 6.6px and a sign or comma 0.62em: "+1,204" 41px and "−30" 21px.
-  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[41, 21], [41, 21], [41, 21]]);
+  // At 11px a tabular digit is 7.26px and a sign or comma 0.62em: "+1,204" 43px and "−30" 22px.
+  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[43, 22], [43, 22], [43, 22]]);
   assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
   const digitWidths = (node) => findAll(node, (n) => /^\d$/.test(text(n)) && style(n, "w") !== undefined).map((n) => style(n, "w"));
-  assert.deepEqual(digitWidths(counts[1][0]), [6.6, 6.6, 6.6, 6.6], "each digit of +1,204 in a 6.6px box");
+  assert.deepEqual(digitWidths(counts[1][0]), Array(4).fill(11 * 0.66), "each digit of +1,204 in a 7.26px box");
 });
 
 test("the comment count shows only on the chip of the session a send would reach", async () => {

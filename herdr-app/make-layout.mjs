@@ -10,9 +10,16 @@
 // ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
+//
+// The root also sets `ui_font` to Allo, whose files the installer copies into the
+// home's fonts/ folder. A layout's own look wins over settings.json, so the mods
+// draw in Allo; the terminals keep settings.json's font.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
+// The family name of the Allo files in herdr-app/fonts.
+export const UI_FONT = "Allo";
 
 const OURS = {
   files: () => "tc-files",
@@ -31,7 +38,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.map(swap) } : {}),
     };
   };
-  return { ...swap(main), cloned_from: { name: "main", version } };
+  return { ...swap(main), ui_font: UI_FONT, cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

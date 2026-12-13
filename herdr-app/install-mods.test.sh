@@ -18,6 +18,9 @@ printf '{ "name": "demo", "version": "0.1.21" }\n' > "$mod/mod.json"
 printf 'export default {};\n' > "$mod/main.js"
 printf 'test\n' > "$mod/main.test.mjs"
 printf '{}\n' > "$DOTFILES/herdr-app/themes/demo.json"
+mkdir -p "$DOTFILES/herdr-app/fonts"
+printf 'font\n' > "$DOTFILES/herdr-app/fonts/Demo-Regular.otf"
+printf 'license\n' > "$DOTFILES/herdr-app/fonts/OFL.txt"
 # What an older Herdr's check left in the repo's mod folder, which git ignores.
 printf '// gpui-shell 0.7.0\n' > "$mod/gpui-kit.d.ts"
 printf '{ "old": true }\n' > "$mod/jsconfig.json"
@@ -61,6 +64,18 @@ if printf '%s\n' "$second" | grep -E 'COPY .*/mods/'; then
 fi
 if [ -e "$HERDR_APP_DIR/mods/demo/main.test.mjs" ]; then
   echo "FAIL  a mod's Node tests stay in the repo"
+  failed=1
+fi
+if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Demo-Regular.otf"; then
+  echo "FAIL  the first run copies the UI font into the app's fonts/ folder"
+  failed=1
+fi
+if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then
+  echo "FAIL  only font files go into the app's fonts/ folder"
+  failed=1
+fi
+if printf '%s\n' "$second" | grep -E 'COPY .*/fonts/'; then
+  echo "FAIL  a second run with nothing changed copies the fonts again"
   failed=1
 fi
 

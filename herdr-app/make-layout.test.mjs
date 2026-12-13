@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { tcLayout } from "./make-layout.mjs";
 
 // The shape of Herdr 0.1.20's layouts/main.json, trimmed to the nodes the script
@@ -75,6 +76,14 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
   assert.deepEqual(at(tc, 1, 0).content, { mod: "sheet-tabs" });
   assert.deepEqual(at(tc, 1, 1).content, { kind: "workspace" });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
+});
+
+test("the mods draw in Allo, the font the installer copies into the home's fonts/", () => {
+  const tc = tcLayout(main(), "0.1.20");
+
+  assert.equal(tc.ui_font, "Allo");
+  assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
+  assert.ok(readdirSync(new URL("./fonts/", import.meta.url)).includes("Allo-Regular.otf"));
 });
 
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {

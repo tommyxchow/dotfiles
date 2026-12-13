@@ -117,8 +117,8 @@ test("chips past an end show as a count in its solid band, naming them on hover 
   const panel = new Panel();
   panel.init({ bare: true }, cx);
   // Follow focus 96px, then 100px session chips 3px apart from x 105, in a 356px row scrolled
-  // 320px: t1 to t3 reach into the left end's 48px fade (t3 draws from 319, before 368), t6
-  // to t8 into the right's (t6 draws to 712, past 628), and t4 and t5 show whole.
+  // 320px: t1 to t3 reach into the left end's 49px fade (t3 draws from 319, before 369), t6
+  // to t8 into the right's (t6 draws to 712, past 627), and t4 and t5 show whole.
   const strip = () => find(panel.render(cx), "session-strip");
   const scroll = style(strip(), "track_scroll");
   for (const chip of kids(strip()).filter((node) => node.elementId?.startsWith("session-t"))) chip.handlers.on_size_change({ width: 100, height: 24 }, cx);
@@ -128,9 +128,9 @@ test("chips past an end show as a count in its solid band, naming them on hover 
   const left = find(root, "session-more-left"), right = find(root, "session-more-right");
 
   assert.deepEqual([text(left), text(right)], ["+3", "+3"]);
-  // An end with a count stays solid for 36px, so the last chip showing ends clear of "+3".
+  // An end with a count stays solid for 37px, so the last chip showing ends clear of "+3".
   const bands = findAll(root, (node) => node.kind === "paint_path").map((node) => node.arg.stops[0].position);
-  assert.deepEqual(bands, [36 / 48, 36 / 48]);
+  assert.deepEqual(bands, [37 / 49, 37 / 49]);
   // A chip past an end keeps its width but draws nothing, its mark included, since a working
   // spinner paints over the fade.
   const slot = (id) => kids(find(root, id))[0];
@@ -207,7 +207,7 @@ test("picking a session scrolls its chip into view", async () => {
   const revealed = kids(strip())[scroll.scrolledTo.at(-1)];
   assert.ok(find(revealed, "session-t2"));
   // A fade's width of room each side, so neither end's fade covers it, that takes no space.
-  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [48, -48]);
+  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [49, -49]);
 
   // The first and last chips bring the row's end margin with them.
   panel.pin("t3", cx);
