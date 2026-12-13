@@ -384,5 +384,180 @@ expect "a second stop replaces the notice and keeps the unread close" quiet nav-
 reset; started nav-flicker; ended "$rate_limit"; stop false "$close_plain"
 expect "a real close after a stop replaces the notice" quiet nav-flicker "$close_plain"
 
+# A turn that took a screenshot is a screen task, so its close has to name the
+# critic and both sizes, 1920 by 2160 and 1920 by 1080, as run or skipped with
+# a reason. The transcript lines are the shapes Claude Code 2.1.346 wrote on
+# 2026-12-12, trimmed to the fields screen-checks.sh reads.
+prompt() { jq -cn --arg t "$1" '{type: "user", message: {role: "user", content: $t}, origin: {kind: "human"}}'; }
+peer() { jq -cn --arg t "$1" --arg n "$2" '{type: "user", message: {role: "user", content: $t}, isMeta: true, origin: {kind: "peer", name: $n}}'; }
+hq_message() { peer $'Another Claude session sent a message:\n<cross-session-message from="uds:cc-msg-113d" from-name="hq">\n'"$1" hq; }
+handback() { peer $'Another Claude session sent a message:\n<agent-message from="a0fadd9a">\n[Subagent hand-back] Critic: 5 findings.' critic; }
+task_notice() { jq -cn '{type: "user", message: {role: "user", content: "<task-notification>\n<task-id>b82b9tonk</task-id>\n<status>completed</status>\n</task-notification>"}, origin: {kind: "task-notification"}}'; }
+hook_feedback() { jq -cn '{type: "user", message: {role: "user", content: "Stop hook feedback:\nYour last message has no `Checks:` line."}, isMeta: true}'; }
+tool() { jq -cn --arg n "$1" --argjson i "$2" '{type: "assistant", message: {role: "assistant", content: [{type: "tool_use", id: "toolu_1", name: $n, input: $i}]}}'; }
+result() { jq -cn '{type: "user", message: {role: "user", content: [{type: "tool_result", tool_use_id: "toolu_1", content: "ok"}]}}'; }
+# A turn is a screen task only when it also edited a file outside the temp
+# folders, and a plain shot of the main Herdr window counts only when that
+# edit is under herdr-app/, since herdr.md has every session take one to
+# check where a terminal landed.
+edit_mod() { tool Edit '{"file_path": "C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-diff-dividers\\herdr-app\\mods\\tc-changes\\main.js", "old_string": "a", "new_string": "b"}'; }
+edit_app() { tool Edit '{"file_path": "C:/Users/Tommy/Developer/three-sandbox/src/app.tsx", "old_string": "a", "new_string": "b"}'; }
+edit_server() { tool Edit '{"file_path": "C:/Users/Tommy/Developer/ledgerline/src/server.ts", "old_string": "a", "new_string": "b"}'; }
+herdr_shot() { tool Bash '{"command": "S=/tmp/s; timeout 2 tail -f /dev/null; herdr-app shot \"$S/l1.png\" >/dev/null"}'; }
+try_shot() { tool Bash '{"command": "bash herdr-app/try.sh shot \"$S/try\" \"$S/wide.png\""}'; }
+home_shot() { tool Bash '{"command": "HERDR_APP_HOME=\"$S/try/home\" timeout 10 herdr-app shot \"$S/narrow.png\""}'; }
+chrome_shot() { tool mcp__claude-in-chrome__computer '{"action": "screenshot", "tabId": 16349847, "save_to_disk": true}'; }
+batch_shot() { tool mcp__claude-in-chrome__browser_batch '{"actions": [{"name": "resize_window", "input": {"width": 1920, "height": 2160}}, {"name": "computer", "input": {"action": "screenshot", "tabId": 16349847}}]}'; }
+inline_shot() { tool Bash "$(jq -cn '{command: "cat > ../drive/drive.mjs <<'"'"'EOF'"'"'\nawait page.screenshot({ path: \"wide.png\" });\nEOF\nnode ../drive/drive.mjs"}')"; }
+written_shot() {
+  tool Write '{"file_path": "C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/drive.mjs", "content": "import { chromium } from \"playwright\";\nawait page.screenshot({ path: \"narrow.png\" });"}'
+  result
+  tool Bash '{"command": "node C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/drive.mjs"}'
+}
+transcript="$tmp/transcript.jsonl"
+# screen_stop <stop_hook_active> <message> [background_tasks JSON]: like stop,
+# with $transcript as the payload's transcript_path.
+screen_stop() {
+  out=$(jq -n --argjson a "$1" --arg m "$2" --arg t "$transcript" --argjson bg "${3:-null}" \
+    '{stop_hook_active: $a, last_assistant_message: $m, transcript_path: $t} + (if $bg == null then {} else {background_tasks: $bg} end)' |
+    bash "$here/save-close.sh" 2>"$tmp/err")
+  code=$?
+}
+# expect_screen <case> <the checks the ask should name, comma-separated, or "quiet">
+expect_screen() {
+  local what="$1" want="$2" names
+  if [ "$code" != 0 ]; then
+    fail "$what: exit $code ($(cat "$tmp/err"))"
+    return
+  fi
+  if [ "$want" = quiet ]; then
+    [ -z "$out" ] && pass "$what" || fail "$what: wanted no ask, got '$out'"
+    return
+  fi
+  names=$(printf '%s' "$out" | jq -r 'select(.decision == "block") | .reason | capture("whether these ran: (?<n>[^.]*)\\.").n' 2>/dev/null | tr -d '\r')
+  [ "$names" = "$want" ] && pass "$what" || fail "$what: wanted an ask naming '$want', got '$out'"
+}
+all_three="the critic, the 1920 by 2160 size, the 1920 by 1080 size"
+
+# The close diff-dividers sent on 2026-12-12, which skipped one size with no reason.
+dividers_close=$'Built the show/hide bands.\n\nChecks: all 510 Node tests pass. Screen: 1920x1080 window, side panel at 830 and 440px, in light and dark; 1920x2160 and the MacBook size not shot; label alignment measured. Critic: 13 findings, 6 fixed.'
+# The close three-sandbox sent on 2026-12-12, which named neither the critic nor a size.
+sandbox_close=$'The starter is built and committed on `main` as `7bad17d`.\n\nChecks: local check ran and passed (typecheck, lint, format, 11 tests, build, exit 0). In-browser check ran on both backends, every effect, and the production build with and without `?debug`, with no console errors.'
+# Its resend after HQ sent it back.
+sandbox_resend=$'The starter is pushed.\n\nChecks: the local check ran green with 14 tests. The size screenshots ran on WebGPU at both sizes. The critic ran once, and I fixed its in-scope findings.'
+full_close=$'Built the panel.\n\nChecks: screen at 1920x2160 and 1920x1080 in light and dark, alignment measured; critic ran, 4 findings, 4 fixed.'
+
+{ prompt "Intent: widen the side panel."; edit_mod; herdr_shot; result; } >"$transcript"
+reset; started panel-pass; screen_stop false "$full_close"
+expect_screen "a screen close naming the critic and both sizes isn't asked" quiet
+reset; started diff-dividers; screen_stop false "$dividers_close"
+expect_screen "diff-dividers' close, one size not shot and no reason, is asked for that size" "the 1920 by 2160 size"
+if [ "$(cat "$closes/diff-dividers.md")" = "$dividers_close" ]; then
+  pass "an asked screen close is still saved"
+else
+  fail "an asked screen close: saved '$(cat "$closes/diff-dividers.md" 2>&1)'"
+fi
+reset; started diff-dividers; screen_stop true "$dividers_close"
+expect_screen "the resent screen close is never asked again" quiet
+
+{ prompt "Intent: set up three-sandbox."; edit_app; chrome_shot; result; } >"$transcript"
+reset; started three-sandbox; screen_stop false "$sandbox_close"
+expect_screen "three-sandbox's close after a Chrome screenshot is asked for the critic and both sizes" "$all_three"
+reset; started three-sandbox; screen_stop false "$sandbox_resend"
+expect_screen "its resend saying both sizes and the critic ran isn't asked" quiet
+for kind in batch_shot inline_shot written_shot try_shot home_shot; do
+  { prompt "Intent: build the cart page."; edit_app; "$kind"; result; } >"$transcript"
+  reset; started cart; screen_stop false "$sandbox_close"
+  expect_screen "a $kind screenshot makes it a screen task" "$all_three"
+done
+
+{ prompt "Intent: set up three-sandbox."; edit_app; chrome_shot; result; } >"$transcript"
+lighter=$'Changed the fog color.\n\nChecks: local check ran. Critic and sizes skipped under the repo\'s lighter route for changes judged by eye.'
+reset; started sandbox-light; screen_stop false "$lighter"
+expect_screen "a skip under the repo's lighter route counts as a reason" quiet
+no_visible=$'Fixed the hover handler.\n\nChecks: local check ran; screen checks skipped, since there is no visible change.'
+reset; started sandbox-light; screen_stop false "$no_visible"
+expect_screen "a blanket screen-checks skip with a reason counts for all three" quiet
+each_reason=$'Tuned the bands.\n\nChecks: 1920x1080 checked in both themes; 1920x2160 not shot: the window can\'t reach that height on this machine; critic skipped because the change is one color.'
+reset; started sandbox-light; screen_stop false "$each_reason"
+expect_screen "each skip with its own reason counts" quiet
+bare_skip=$'Tuned the bands.\n\nChecks: 1920x1080 and 1920x2160 checked; critic skipped.'
+reset; started sandbox-light; screen_stop false "$bare_skip"
+expect_screen "a critic skipped with no reason is asked for the critic" "the critic"
+other_skip=$'Tuned the bands.\n\nChecks: screen at 1920x2160 and 1920x1080 in light and dark, phone width not checked, pass skipped. Critic ran with 13 findings, 6 fixed and 7 skipped.'
+reset; started sandbox-light; screen_stop false "$other_skip"
+expect_screen "a skip elsewhere in the sentence doesn't count against checks that ran" quiet
+comma_reason=$'Tuned the footer.\n\nChecks: critic ran; 1920x1080 checked; 1920x2160 skipped, the change only touches the footer.'
+reset; started sandbox-light; screen_stop false "$comma_reason"
+expect_screen "a reason after a comma counts" quiet
+ui_words=$'Tuned the bands.\n\nChecks: checked the left half and quarter-screen windows; design critique ran.'
+reset; started sandbox-light; screen_stop false "$ui_words"
+expect_screen "ui.md's own words for the sizes, and a design critique, count" quiet
+comma_list=$'Tuned the bands.\n\nChecks: local check ran, pass ran, final review ran with 2 fixes, 1920x2160 not shot, 1920x1080 shot, critic ran.'
+reset; started sandbox-light; screen_stop false "$comma_list"
+expect_screen "a bare skip in a comma list, followed by another check, is asked" "the 1920 by 2160 size"
+done_beside_skip=$'Tuned the bands.\n\nChecks: the critic found 5 issues and I skipped 2 as taste calls; 1920x1080 checked and phone width skipped; 1920x2160 checked but WebKit not checked.'
+reset; started sandbox-light; screen_stop false "$done_beside_skip"
+expect_screen "a check reported done beside a skip of something else counts" quiet
+lookalikes=$'Tuned the font sizes.\n\nChecks: local check ran, no critical console errors.'
+reset; started sandbox-light; screen_stop false "$lookalikes"
+expect_screen "critical and font sizes don't count as the critic and the sizes" "$all_three"
+
+# diff-dividers' push close on 2026-12-12 re-shot only the size HQ sent it
+# back for; its build close had named the critic and the other size.
+said() { jq -cn --arg t "$1" '{type: "assistant", message: {role: "assistant", content: [{type: "text", text: $t}]}}'; }
+push_close=$'`29d8106` is on `main`.\n\nChecks: tests ran, and the comment bar plus the 1920 by 2160 size were checked in light and dark.'
+{ prompt "Intent: add show/hide bands."; edit_mod; herdr_shot; result; said "$dividers_close"; hq_message "HQ: shoot 1920 by 2160, then push."; edit_mod; herdr_shot; result; said "$push_close"; } >"$transcript"
+reset; started diff-dividers; screen_stop false "$push_close"
+expect_screen "a follow-up close leans on what an earlier close in the session named" quiet
+{ prompt "Intent: add show/hide bands."; edit_mod; herdr_shot; result; said "$dividers_close"; hq_message "HQ: push it."; edit_mod; herdr_shot; result; } >"$transcript"
+reset; started diff-dividers; screen_stop false "$close_plain"
+expect_screen "an earlier close's skip with no reason still leaves that size asked for" "the 1920 by 2160 size"
+design_check=$'Built the inline comments.\n\nChecks: Screen: sizes, light and dark, and alignment checked. The design check found 18 issues, 5 fixed.'
+{ prompt "Intent: add inline comments."; edit_mod; herdr_shot; result; } >"$transcript"
+reset; started inline-comment; screen_stop false "$design_check"
+expect_screen "the critic named as the design check counts" quiet
+
+{ prompt "Intent: document the screenshot steps."; tool Edit '{"file_path": "README.md", "old_string": "a", "new_string": "or a Playwright-style `.screenshot(`"}'; result
+  tool Bash '{"command": "grep -rn \"page.screenshot(\" tests/; grep -nE '"'"'(herdr-app shot)'"'"' docs/*.md"}'; result; } >"$transcript"
+reset; started screenshot-docs; screen_stop false "$close_plain"
+expect_screen "editing or searching for screenshot code isn't taking a screenshot" quiet
+{ prompt "Intent: add a retry to the payments server."; edit_server; herdr_shot; result; } >"$transcript"
+reset; started payments-retry; screen_stop false "$close_plain"
+expect_screen "a main-window shot to check a parked terminal doesn't make a backend task a screen task" quiet
+memory_note() { tool Write '{"file_path": "C:\\Users\\Tommy\\.claude\\projects\\C--Users-Tommy-Developer-dotfiles\\memory\\project_allo.md", "content": "Allo renders."}'; }
+{ prompt "Intent: check that Allo renders in the tc layout."; chrome_shot; result; try_shot; result; memory_note; result; } >"$transcript"
+reset; started font-check; screen_stop false "$close_plain"
+expect_screen "a session that only looks, and saves a memory note, isn't asked" quiet
+ci_page() { tool mcp__claude-in-chrome__navigate '{"url": "https://github.com/tommyxchow/ledgerline/actions/runs/1", "tabId": 16349847}'; }
+{ prompt "Intent: add a retry to the payments server."; edit_server; ci_page; result; chrome_shot; result; } >"$transcript"
+reset; started payments-retry; screen_stop false "$close_plain"
+expect_screen "a Chrome screenshot of a CI page doesn't make a backend task a screen task" quiet
+{ prompt "Intent: widen the side panel."; edit_mod; herdr_shot; result; hq_message "HQ: go, push it."; } >"$transcript"
+rm -rf "$ci"; reset; in_repo panel-pass; screen_stop false "$(pushed "${first:0:7}")"
+expect_screen "a screenshot from before hq's last message doesn't make the push close a screen task" quiet
+{ prompt "Intent: widen the side panel."; edit_mod; herdr_shot; result; prompt "Use the darker grey."; } >"$transcript"
+reset; started panel-pass; screen_stop false "$sandbox_close"
+expect_screen "a screenshot from before a person's last prompt doesn't count either" quiet
+compaction() { jq -cn '{type: "user", message: {role: "user", content: "This session is being continued from a previous conversation that ran out of context."}}'; }
+interrupted() { jq -cn '{type: "user", message: {role: "user", content: [{type: "text", text: "[Request interrupted by user for tool use]"}]}}'; }
+{ hq_message "Intent: widen the side panel."; edit_mod; herdr_shot; result; handback; task_notice; hook_feedback; compaction; interrupted; } >"$transcript"
+reset; started panel-pass; screen_stop false "$sandbox_close"
+expect_screen "screenshots before a hand-back, a task notice, hook feedback, a compaction, or an interrupt still count" "$all_three"
+{ prompt "Intent: widen the side panel."; edit_mod; herdr_shot; result; } >"$transcript"
+reset; started panel-pass; screen_stop false "$sandbox_close" "$in_flight"
+expect_screen "a turn ending with background work still running isn't asked for screen checks" quiet
+reset; picked_up talk; screen_stop false "$sandbox_close"
+expect_screen "a picked-up screen session isn't asked" quiet
+rm -f "$transcript"; reset; started panel-pass; screen_stop false "$sandbox_close"
+expect_screen "a transcript that isn't there asks nothing" quiet
+{ prompt "Intent: widen the side panel."; edit_mod; herdr_shot; result; } >"$transcript"
+reset; started panel-pass; screen_stop false $'Widened the panel.'
+if printf '%s' "$out" | jq -e '.reason | test("no `Checks:` line") and test("whether these ran: the critic")' >/dev/null 2>&1; then
+  pass "a screen close with no Checks: line gets one ask naming both"
+else
+  fail "a screen close with no Checks: line: output '$out'"
+fi
+
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

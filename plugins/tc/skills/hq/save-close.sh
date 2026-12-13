@@ -6,8 +6,11 @@
 # line otherwise goes unnoticed until the retro. It also records the commits
 # such a worker names after "CI pending", so hq's wait watches the run, and
 # asks once when the close says CI is pending but names no commit it can
-# find, since that run would go unwatched. A turn that ends with background
-# work still running is saved but never asked for a Checks: line. On a turn
+# find, since that run would go unwatched. When the turn edited a file and
+# took a screenshot of it, it asks once for a close that names the critic and
+# both screen sizes as run
+# or skipped with a reason (screen-checks.sh). A turn that ends with background
+# work still running is saved but never asked for either. On a turn
 # that an API error or an interrupt ends, it saves a one-line notice instead.
 # settings.json runs it on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on Windows and
 # bash 3.2 on macOS.
@@ -138,11 +141,24 @@ ask_checks=false
 [ "$has_checks" = false ] && ask_checks=true
 in_flight=$(printf '%s' "$input" | jq -r '.background_tasks // [] | length' 2>/dev/null | tr -d '\r')
 [ "${in_flight:-0}" -gt 0 ] 2>/dev/null && ask_checks=false
-[ "$ask_checks" = false ] && [ "$unwatched" = false ] && exit 0
+# A turn that edited a file and took a screenshot of it is a screen task
+# (screen-checks.sh says which count), and twice a worker closed
+# one without the critic or a size and no reason, so the close is asked for
+# those too. Only a close is: the same background-work wait skips it.
+missing_screen=""
+if ! [ "${in_flight:-0}" -gt 0 ] 2>/dev/null; then
+  transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null | tr -d '\r')
+  [ -n "$transcript" ] &&
+    missing_screen=$(bash "$(dirname "$0")/screen-checks.sh" "$transcript" "$dir/closes/$name.md" |
+      awk 'NR > 1 { printf ", " } { printf "%s", $0 }')
+fi
+[ "$ask_checks" = false ] && [ "$unwatched" = false ] && [ -z "$missing_screen" ] && exit 0
 
 reason=""
 [ "$ask_checks" = true ] &&
   reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
+[ -n "$missing_screen" ] &&
+  reason="${reason:+$reason }You took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: $missing_screen. Send the close again in full, with its \`Checks:\` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just \`interim\`."
 [ "$unwatched" = true ] &&
   reason="${reason:+$reason }Your close says CI pending, but names no commit hq can find in ${cwd:-your folder}, so nobody would watch that run. Send the close again with the pushed commit's sha right after \`CI pending:\`, or, if you pushed from another folder, watch that run yourself in the background and close once it is green."
 jq -n --arg r "$reason" '{decision: "block", reason: $r}' | tr -d '\r'
