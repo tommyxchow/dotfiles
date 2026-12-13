@@ -46,11 +46,6 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/foreground-wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/merge-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 30
           }
         ]
       },
@@ -66,6 +61,11 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/push-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/merge-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "timeout": 30
           }
         ]
       }
@@ -151,5 +151,10 @@
       "Linked git worktrees of the working repo, including the ones under ~/.herdr/worktrees, are part of that repo"
     ]
   },
-  "cleanupPeriodDays": 365
+  "cleanupPeriodDays": 365,
+  "skillOverrides": {
+    "code-review": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "security-review": "user-invocable-only"
+  }
 }

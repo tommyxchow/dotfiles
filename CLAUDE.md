@@ -274,6 +274,12 @@ never patches, and nothing that names work gets committed here.
   both harnesses and read a repo's own rules first. The cloud review can
   be started from a script, but it bills per run, so no session starts it
   unasked.
+  The one place such names appear is `skillOverrides` in
+  `.claude/settings.json` (2026-12-12), which sets the bundled
+  `code-review`, `simplify`, and `security-review` to `user-invocable-only`:
+  the model no longer sees them, so it can't pick one over ours, and I can
+  still type them. It matches by name, so a rename quietly undoes it; an
+  audit checks those names still exist.
 
 - **`tc` stays in the marketplace catalog; do not install it on claude.ai.**
   The catalog entry serves machines that install the plugin instead of running
@@ -360,13 +366,14 @@ never patches, and nothing that names work gets committed here.
   shell other than zsh, it lets everything run, so it only works on a Mac; a
   `bash -n` branch for Git Bash is a follow-up with no replay behind it yet.
   Its test is `bash .claude/hooks/shell-parse-guard.test.sh`. The same entry
-  runs two more. `foreground-wait-guard.sh` blocks a foreground
+  runs `foreground-wait-guard.sh`, which blocks a foreground
   `gh run watch`, `gh pr checks --watch`, or `sleep` loop that can wait past
   60 seconds and says to rerun it in the background, which is the global
   "wait on a signal" rule as a check. It also blocks an `until` loop with
   `sleep` under a `timeout` of 30 to 60 seconds (2026-12-09), the one shape
   sessions used on 12/7 and 12/9 to chunk a long wait under the line; a
-  `while` under the same timeout stays allowed until it shows up twice. `merge-guard.sh` reads the PR body
+  `while` under the same timeout stays allowed until it shows up twice. `merge-guard.sh`, which sits in the
+  second entry below so it covers PowerShell too, reads the PR body
   before each `gh pr merge` and asks, never denies, when it names a
   migration, release step, data load, or Risk and rollback section, or when
   `gh` can't answer within 10 seconds. Both read their `jq` programs from

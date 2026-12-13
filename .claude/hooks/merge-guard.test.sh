@@ -55,9 +55,10 @@ touch "$tmp/bodies/8.fail" "$tmp/bodies/9.slow"
 body 9 '## Migration'
 
 # run <command> [folder]: prints the guard's stdout, and its exit code last.
+# TOOL names the tool, Bash unless it says PowerShell.
 run() {
-  jq -n --arg cwd "${2:-$tmp/repo}" --arg command "$1" \
-    '{tool_name: "Bash", cwd: $cwd, tool_input: {command: $command}}' |
+  jq -n --arg cwd "${2:-$tmp/repo}" --arg command "$1" --arg tool "${TOOL:-Bash}" \
+    '{tool_name: $tool, cwd: $cwd, tool_input: {command: $command}}' |
     MERGE_GUARD_TIMEOUT=1 bash "$guard" 2>/dev/null
   echo "exit=$?"
 }
@@ -95,6 +96,8 @@ expect_ask 'git push && gh pr merge 7 && gh pr merge 1'      'PR 1'             
 expect_ask "bash -c 'gh pr merge 1 --squash'"                'PR 1'                     "a merge inside bash -c is checked"
 expect_ask 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh asks and says why"
 expect_ask 'gh pr merge "$pr" --squash'                      'variable'                 "a PR in a variable asks"
+TOOL=PowerShell expect_ask 'gh pr merge 1 --squash'           '## Migration'             "PowerShell: a Migration heading asks"
+TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash'         "PowerShell: a clean body runs"
 expect_quiet 'gh pr merge 2 --squash'                        "headings in fences and words in prose don't count"
 expect_quiet 'gh pr merge 7 --squash'                        "a clean body runs"
 expect_quiet 'gh pr merge 1 --disable-auto'                  "turning auto-merge off isn't a merge"

@@ -180,25 +180,9 @@ HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 . "$DOTFILES/herdr-app/install-mods.sh"
 copy_herdr_app_mods
 
-# Links from older layouts: in the folders this installer manages, anything
-# that points into this repo but was not linked above, plus dangling links
-# left by a deleted dotfiles checkout. Links to anything else are not ours.
-sweep() {
-  local path t
-  for path in "$@"; do
-    [ -L "$path" ] || continue
-    case "$LINKED" in *"|$path|"*) continue ;; esac
-    t="$(readlink "$path")"
-    if [ "${t#"$DOTFILES"}" != "$t" ] || { [ ! -e "$path" ] && [ "${t#*dotfiles}" != "$t" ]; }; then
-      rm -f "$path"
-      printf "  PRUNE %s\n" "$path"
-    fi
-  done
-}
-sweep "$HOME"/.claude/* "$HOME"/.claude/skills/* "$HOME"/.claude/agents/* "$HOME"/.agents/skills/* \
-  "$HOME"/.config/opencode/* "$HOME"/.config/opencode/skills/* "$HOME"/.config/opencode/commands/* \
-  "$HOME"/.config/opencode/themes/* \
-  "$HOME"/.codex/* "$HERDR_APP_DIR"/mods/*/*
+# Links from older layouts, in every folder this installer manages.
+. "$DOTFILES/install-sweep.sh"
+sweep_managed
 for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills" "$HOME/.config/opencode/commands"; do
   rmdir "$dir" 2>/dev/null || true
 done
