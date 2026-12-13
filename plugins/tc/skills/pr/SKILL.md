@@ -47,7 +47,9 @@ Include the relevant UI states, keyboard path, and mutation failure paths from t
 
 ## 2. Open
 
-With no GitHub remote there is no PR to open: run steps 1 to 5, skipping the push when there is no remote at all, and put the ledger and the decisions in the close instead of a PR body.
+A PR request is a request for a branch, so a run that starts on the default branch first creates the task branch, named by the global Git rules, and commits only there. The branch starts from the current commit, so unpushed commits already on the default branch come along with it; the report names them so the user sees what the branch carries.
+
+With no GitHub remote there is no PR to open: run steps 1 to 5 on that task branch, skipping the push when there is no remote at all, put the ledger and the decisions in the close instead of a PR body, and offer to land the branch on the default branch as the Next choice. Never push the default branch in its place.
 
 In order:
 

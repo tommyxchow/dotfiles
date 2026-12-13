@@ -11,13 +11,13 @@ background: false
 
 vet checks claims against **version-matched local documentation or current primary sources**, cites what settled them, and names what remains uncertain. It is a bounded lookup, not a research project.
 
-Bare `vet` and `research` are the same. `$ARGUMENTS` is an optional `quick` or `deep` first, then the claim, topic, or forward task.
+Bare `vet` and `research` are the same. The request, quoted on the last line of this file, starts with an optional `quick` or `deep`, followed by the claim, topic, or forward task to check. Take that text as the thing to vet, even when it is loosely worded, like "zod 3 still ok or nah", which asks whether zod 3 is still current and supported. When it is empty, the call was bare.
 
 ## Isolate
 
 Page fetches stay in child windows, and the coordinator keeps only the section 4 answer.
 
-- **Leaf** (your prompt says you are a leaf, or you were given a single claim outside `deep`): do the work in this window and don't spawn workers. `$ARGUMENTS` plus your prompt is the claim. If both are empty, ask rather than guess. Then go to section 1.
+- **Leaf** (your prompt says you are a leaf, or you were given a single claim outside `deep`): do the work in this window and don't spawn workers. The request on the last line plus your prompt is the claim. If both are empty, ask rather than guess. Then go to section 1.
 - **Coordinator** (the parent chat, or a forked skill that received the full topic): don't search or fetch in this window. On `quick`, spawn no leaves, and take its claims through section 3 in this window, in the same turn. On `deep`, spawn leaves even for a single claim, one per angle from section 1, each covering every claim from its angle. Otherwise, split the work by independent claim, or by vendor when several claims share one canonical page, and spawn those leaves in the same turn. Outside `deep`, one claim stays with one worker. Spawn leaves on the cheaper same-family model where the harness lets you choose, since a leaf only fetches and reports. Wait for every leaf rather than backgrounding them, then reconcile their results into one section-4 answer.
 - Give each leaf its quoted claim, this file's path plus "you are a leaf", and the repo cwd. On `deep`, also give it its angle and say the vet is deep. A forward task also needs any decision from this chat that it depends on. Don't spawn an empty worker.
 - Don't use a read-only or search-only agent type for a leaf.
@@ -87,3 +87,5 @@ Start with a one-line verdict, then give only what was wrong, in the global Comm
 - vet **reports or answers; it doesn't apply changes.** After an audit, wait for approval before editing. On a branch with a PR, "final review" goes to `pr`.
 - Open-ended exploratory research is a standalone deep-research round, not a vet.
 - Confirming a code change works means running it locally, so don't web-search a local correctness check.
+
+The request: $ARGUMENTS

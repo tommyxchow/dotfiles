@@ -33,11 +33,12 @@ For example: `/refresh full don't touch wrangler`, `/refresh minimal skip shadcn
 
 Follow the global Session flow rules for question tools and the text fallback, including a clearly marked recommendation. **Don't ask** on a clean Optimal run with no majors and no must-upgrades.
 
-Ask once in these cases:
+With no mode given, a bare `/refresh` or a loose "stuff's prob old" never asks before bumping. It runs Optimal through verify and the commit, then asks about the majors once at the end of the report: each available major, or must-upgrade that needs one, with what it fixes and what it would break, and a recommendation on whether to take it next.
 
-1. No mode was given **and** a real major, or a must-upgrade that needs a major, is available. Offer to stay on Optimal, to include that major, or to do Minimal only.
-2. **full** would break an `AGENTS.md` hold. Give the options and a recommendation, and don't silently undo the pin.
-3. A **high/critical** GHSA can only be fixed by breaking a hold or adding an override. Show the [advisory](https://github.com/advisories), say whether its vulnerable path is reachable in this app (the affected function, server or client side, the version range), and wait.
+Ask before applying only in these cases:
+
+1. **full** would break an `AGENTS.md` hold. Give the options and a recommendation, and don't silently undo the pin.
+2. A **high/critical** GHSA can only be fixed by breaking a hold or adding an override. Show the [advisory](https://github.com/advisories), say whether its vulnerable path is reachable in this app (the affected function, server or client side, the version range), and wait.
 
 A mode or custom instruction passed in the arguments is the answer, so don't prompt on top of it.
 
