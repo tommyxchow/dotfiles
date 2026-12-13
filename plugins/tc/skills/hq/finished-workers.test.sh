@@ -26,7 +26,9 @@ mkdir -p "$stub/bin" "$state/closes"
 # get, since get marks a worker's news seen. A terminal listed in $stub/moved
 # shows a later turn from the second ls of a run on, as if it got new work
 # after the listing, and one listed in $stub/busy has a background job still
-# working. A terminal's agent pid is 1000 plus its number.
+# working. A terminal's agent pid is 1000 plus its number. keys are logged
+# too. A terminal that got /exit and enter shows as finished in hc get's
+# state, which quit.sh waits for, unless $stub/stuck lists it.
 cat >"$stub/bin/hc" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
@@ -43,10 +45,14 @@ case "$1" in
     echo "$2" >>"$STUB/gets"
     busy=false
     grep -qx "$2" "$STUB/busy" 2>/dev/null && busy=true
-    jq --arg t "$2" --argjson busy "$busy" '.terminals[] | select(.address == $t)
-      | {address, status: {state: .status}, turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
+    quit=false
+    grep -qx "keys $2 enter" "$STUB/log" 2>/dev/null && ! grep -qx "$2" "$STUB/stuck" 2>/dev/null && quit=true
+    jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" '.terminals[] | select(.address == $t)
+      | {address, status: {state: .status, app: .agent}, turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
+         state: (if $quit then "finished" else "live" end),
          records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
+  keys) shift; echo "keys $*" >>"$STUB/log" ;;
 esac
 EOF
 # A stubbed Mac process table for the orphan sweep: ps and lsof answer from
@@ -463,8 +469,10 @@ fi
 [ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
 printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
 
-# --apply, with the junk worker given new work between the listing and its end.
+# --apply, with the junk worker given new work between the listing and its end,
+# and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
+echo t91 >"$stub/stuck"
 rm -f "$stub/ls-calls"
 out=$(bash "$script" --apply)
 log=$(cat "$stub/log")
@@ -488,6 +496,19 @@ done
 for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
   t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t80 t81 t90; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
+done
+# A Claude Code worker gets /exit and is killed only when it doesn't quit, so
+# it archives its Remote Control session; OpenCode and servers are killed.
+printf '%s\n' "$log" | grep -qx "keys t10 enter" || { echo "FAIL  --apply types /exit into a Claude Code worker"; failed=1; }
+printf '%s\n' "$log" | grep -qx "kill t10" && { echo "FAIL  --apply doesn't kill a worker that quit on /exit"; failed=1; }
+printf '%s\n' "$log" | grep -qx "kill t91" || { echo "FAIL  --apply kills a worker that didn't quit on /exit"; failed=1; }
+printf '%s\n' "$out" | grep -A2 '^      ended turn-ok (t91)' | grep -q "didn't quit on /exit, so it was killed" ||
+  { echo "FAIL  --apply says when a Claude Code worker had to be killed"; failed=1; }
+printf '%s\n' "$out" | grep -A2 '^      ended clean (t10)' | grep -q "didn't quit" &&
+  { echo "FAIL  --apply says nothing extra for a worker that quit"; failed=1; }
+for t in t12 t30; do
+  printf '%s\n' "$log" | grep -q "^keys $t " && { echo "FAIL  --apply types nothing into $t, which isn't Claude Code"; failed=1; }
+  printf '%s\n' "$log" | grep -qx "kill $t" || { echo "FAIL  --apply kills $t"; failed=1; }
 done
 # What it ends is noted first, so HQ's wait doesn't wake for the exit.
 for t in t10 t30 t91; do

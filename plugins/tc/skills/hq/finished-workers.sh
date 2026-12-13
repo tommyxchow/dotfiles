@@ -5,8 +5,8 @@
 # listing: it stops the worker's child terminals and any server left in its
 # worktree, then what it started outside hc there (orphans.sh --end, or in a
 # shared checkout --end-shared, which stops only what its agent started), ends it
-# with hc kill and hc rm, and moves its close to closes-archive/. Either run
-# ends by listing what workers left running outside hc (orphans.sh), which it
+# with quit.sh (/exit, with hc kill as the fallback) and hc rm, and moves its
+# close to closes-archive/. Either run ends by listing what workers left running outside hc (orphans.sh), which it
 # never stops. It never deletes a worktree or branch, edits the board, or
 # fetches. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
@@ -292,9 +292,14 @@ close_is_stop_notice() {
   head -n 1 "$close" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
 }
 
+# How long quit.sh waits for a session to exit on /exit, which took a second
+# or two when tried. The startup hook runs --apply under a 60-second limit, so
+# a stuck session can't hold it for quit.sh's own 15.
+quit_seconds=5
+
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local now info pid extra t archive ended="" swept=""
+  local now info pid extra t archive how ended="" swept=""
   # hc ls first, so a worker that moved keeps its news for hq's wait.
   now=$(hc ls --json | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
     | "\(.status // "") \(.turn)"' | tr -d '\r') || now=""
@@ -326,7 +331,7 @@ end_worker() {
     | .address' | tr -d '\r')
   for t in $extra; do
     forget "$t"
-    hc kill "$t" >/dev/null 2>&1
+    bash "$here/quit.sh" "$t" "$quit_seconds" >/dev/null
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
   # What it started outside hc, like a dev server, a test run holding a lock,
@@ -340,7 +345,8 @@ end_worker() {
     swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $extra)
   fi
   forget "$address"
-  hc kill "$address" >/dev/null 2>&1
+  # /exit first, so a Claude Code worker archives its Remote Control session.
+  how=$(bash "$here/quit.sh" "$address" "$quit_seconds")
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
     [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
@@ -354,6 +360,9 @@ end_worker() {
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
   [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+  if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
+    echo "        it didn't quit on /exit, so it was killed and stays on the claude.ai session list as offline"
+  fi
 }
 
 # The list comes in on its own descriptor so no command in the loop can read it.
