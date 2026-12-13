@@ -64,6 +64,7 @@ dotfiles checkout.
 | `herdr-app/fonts/*.otf` | copied into `~/.config/herdr-app/fonts` (Allo's Regular, Medium, SemiBold and Bold, the `tc` layout's UI font; Herdr loads that folder itself, so nothing is installed system-wide) |
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
 | `herdr-app/check-themes.mjs` | run by the installer after the theme copy: warns when a theme is missing a panel color the installed Herdr lists in `herdr.d.ts`, or sets one it no longer lists |
+| `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `.claude/references/herdr.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: `bash herdr-app/try.test.sh` and `node --test herdr-app/settle.test.mjs` |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Ghostty is macOS/Linux only, so the installer skips it on Windows.
