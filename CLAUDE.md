@@ -360,72 +360,16 @@ never patches, and nothing that names work gets committed here.
   frontmatter, so resync adds it. Do not vendor any of them into
   `plugins/tc/skills`, and do not also install them for opencode.
 
-- **The hooks in `.claude/settings.json` are ours and stay.** The first
-  `PreToolUse` entry, Bash only, runs `.claude/hooks/shell-parse-guard.sh`:
-  it parses the command with `zsh -n` under Claude Code's shell options and
-  blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code
-  shell other than zsh, it lets everything run, so it only works on a Mac; a
-  `bash -n` branch for Git Bash is a follow-up with no replay behind it yet.
-  Its test is `bash .claude/hooks/shell-parse-guard.test.sh`. The same entry
-  runs `foreground-wait-guard.sh`, which blocks a foreground
-  `gh run watch`, `gh pr checks --watch`, or `sleep` loop that can wait past
-  60 seconds and says to rerun it in the background, which is the global
-  "wait on a signal" rule as a check. It also blocks an `until` loop with
-  `sleep` under a `timeout` of 30 to 60 seconds (2026-12-09), the one shape
-  sessions used on 12/7 and 12/9 to chunk a long wait under the line; a
-  `while` under the same timeout stays allowed until it shows up twice. `merge-guard.sh`, which sits in the
-  second entry below so it covers PowerShell too, reads the PR body
-  before each `gh pr merge` and asks, never denies, when it names a
-  migration, release step, data load, or Risk and rollback section, or when
-  `gh` can't answer within 10 seconds. Both read their `jq` programs from
-  `.jq` files beside them, with the shell parsing they share in
-  `shell-words.jq`, because handing a long program to `jq` as an argument
-  costs about 300ms in Git Bash. A false block sends a session into a retry
-  loop, so a change to the wait guard reruns the replay over this machine's
-  transcripts that it was tuned on (2026-12-09: 38 blocks in 13,558 distinct
-  commands, 22 of them chunked `until` waits, all real waits but one
-  self-contained 60-second repro), with `foreground-wait-guard.test.sh replay`.
-  Their tests are the matching `.test.sh` files. The second entry runs `.claude/hooks/pnpm-guard.sh` before each Bash or
-  PowerShell command: it blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile
-  is `pnpm-lock.yaml` and allows `npm view`. The global pnpm line keeps the
-  rule in words for OpenCode, which runs no such hook. Its test is
-  `bash .claude/hooks/pnpm-guard.test.sh`. The same entry runs
-  `.claude/hooks/push-guard.sh`, which blocks a `git push` that publishes
-  the default branch by name from any terminal with an ancestor labeled
-  `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a
-  worker's news seen) and says to push `<sha>:<dest>`. Every guard reads its
-  input with `cat`, since Git Bash has no `/dev/stdin` when Claude Code
-  pipes it, and `stdin.test.mjs` feeds each one from node to check it blocks
-  or asks. Its test is `bash .claude/hooks/push-guard.test.sh`. The
-  `SessionStart` entry prints one line saying the session is in the Herdr
-  desktop app when `HC_TERMINAL_ID` is set, which is how the first-turn rule
-  fires (see the rejected list below). Its next two entries run
-  `plugins/tc/skills/hq/session-start.sh`, which acts only in the terminal
-  labeled `hq`. The fast one, with `notice`, tells HQ to Read its core after
-  a compaction or resume, so a slow `--apply` can't time it out. The other
-  runs `finished-workers.sh --apply` to end finished workers, unless the
-  session isn't the one HQ recorded in its state folder, and warns about
-  HQ's waits, unread closes, and board. The `Stop` entry saves each named
-  desktop agent's last message for `hq` through `save-close.sh`, which
-  also asks a worker HQ started, once, to resend a close that has no
-  `Checks:` line or reply `interim`, never while the turn's own background
-  commands or subagents still run, and records the commit such a worker's
-  close names after `CI pending:` through `ci-pending.sh`, so HQ's wait
-  watches that run instead of the worker, asking once when the close says CI
-  is pending but names no commit in its folder; its test is
-  `save-close.test.sh`. And
-  `wait-guard.sh` tells HQ, and only HQ, to start its `hc wait --children`
-  when a worker is working or a pushed commit's CI run is pending with none
-  running, and names any unread close. It says nothing while every worker is
-  idle and no run is pending, since the agents list shows a session holding
-  a background command as waiting, and an idle HQ should read idle
-  (2026-12-07). Both hq hooks always exit 0. Their tests are
-  `finished-workers.test.sh` and `hooks.test.sh` in the same folder. The desktop app needs no hook of its
-  own, since it reads Claude Code's status by itself. In `opencode/cli.json`,
-  keep `"plugins": ["./tc-context"]`: it's ours, linked from
-  `opencode/tc-context`, sets the desktop app's context labels for
-  OpenCode 2, and saves an OpenCode worker's last reply for `hq`, which has
-  no hooks there.
+- **The hooks in `.claude/settings.json` are ours and stay.** What each one
+  does and its test are in the README's Hooks table. A false block sends a
+  session into a retry loop, so a change to `foreground-wait-guard.sh` reruns
+  `foreground-wait-guard.test.sh replay` over the transcripts it was tuned on.
+  Every guard reads its input with `cat`, since Git Bash has no `/dev/stdin`
+  when Claude Code pipes it. A guard keeps a long `jq` program in a `.jq` file
+  beside it, because passing one as an argument costs about 300ms in Git Bash.
+  Both hq hooks always exit 0. In `opencode/cli.json`, keep
+  `"plugins": ["./tc-context"]`, which is ours: OpenCode 2 runs none of these
+  hooks, and that plugin does their desktop-app and `hq` jobs there.
 
 - **`herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
@@ -498,63 +442,9 @@ never patches, and nothing that names work gets committed here.
   hq worker waiting on me, re-caches the whole conversation. A subscription
   already gets the hour, so the key only matters for paid usage there.
 
-- **Rejected, don't propose again.** Loading the herdr rules only inside the
-  Herdr desktop app through a hook: hooks are Claude Code-only, so OpenCode 2
-  would lose them. They now live in `.claude/references/herdr.md`, which an
-  always-loaded line tells the agent to read on its first turn in the desktop
-  app, and that works in every harness.
-  The one `SessionStart` hook that stays only says the session is in the desktop
-  app, because no harness shows `HC_TERMINAL_ID` in context; a live trial showed
-  the first-turn rule never fired without it, and the other harnesses check the
-  variable with a command instead. An OpenCode 2 plugin that adds the same note
-  (2026-09-27): too much machinery for one first-turn read, and OpenCode on Grok 4.6
-  skipping the check is accepted. Moving the whole coding workflow into an
-  on-demand skill (2026-09-27): coding is most sessions, so they'd save nothing,
-  and the always-loaded file is the only text every harness re-injects after
-  compaction, while Claude Code keeps 5K tokens of a loaded skill and the others
-  drop it. Moving the handoff and mechanical-loop rules into a reference file:
-  it saved about 1.4KB, and its trigger fires late in a long session, which is
-  when rules are followed worst. Generating `.claude/CLAUDE.web.md` from a
-  shared block: it would squeeze the most-tuned rules into about 3KB for a chat
-  file that rarely changes. A `gh`-based scoreboard script: the audit's PR retro
-  asks the same question in words, and a script here goes stale. A plan-time
-  check of open branches for file overlap: one branch and worktree per ticket,
-  phases stacked on top, so overlap is rare and resolved at merge by hand. The
-  `tc/` branch prefix stays dropped. It was a sidebar grouping trick; the global
-  Git section uses the ticket id in the tracker's own case, or
-  `<github-login>/kebab-phrase` with no ticket. A rule naming a model's
-  early-stop habits, like the list in Anthropic's prompting guides (a summary
-  that announces the next step, an offer to continue, and the rest), globally or
-  under `ship it`, and any rule setting how often to post progress updates: how
-  often a model reports and where it ends a turn is left to each model's
-  default. A watcher like herd-orchestrator-cli on top of `hq`: HQ already
-  collects the decisions that need me, so revisit it only if HQ misses them. Two
-  `review` lens lines from the 2026-09-23 audit: a new-dependency check (the
-  package is the intended one, not a hallucinated or typosquatted name) and
-  prompt injection into a model that can call tools. Neither mistake has
-  happened, and none of my repos gives a model tools. Revisit the first if an
-  agent ever adds a wrong package, the second once an app calls a model with
-  tools. From the 2026-09-27 hq review: renaming `hq`, which stays. Making the
-  fresh-context final review a judgment call like the other steps: it stays
-  fixed, since on a small diff it is one read and it is the step most likely
-  to catch something. A plain "go" opening the draft PR in a repo that is new
-  to me or belongs to someone outside: there it commits on a branch and
-  offers the PR, and `ship it` opens it. Where I work regularly the draft
-  opens on its own, which I changed on 2026-11-15, since I act freely on
-  familiar ground and want a brief check anywhere else. From
-  the 2026-09-27 audit: cutting the global file's second good/bad example
-  pair, since the two show different shapes, a close and a why answer; and
-  `maxProseWidth`, a matter of taste that settings leave at the default.
-  From the 2026-10-04 audit: dropping the UI lines on contrast and tap
-  targets and on showing success only after it succeeds, the
-  half-finished-work flag line, and expand, migrate, contract, for lack of a
-  recorded mistake. Each guards a mistake that costs a lot when it happens,
-  so they stay. From the 2026-10-31 audit: setting `notes = false` in
-  herdr-core's config so `hq` could type slash commands and approvals into
-  desktop workers. It is machine-wide and strips the tag that marks every
-  `hc` message as another agent's, so approvals stay with me. Slash commands
-  no longer do (2026-11-09): `hq` types them with `hc keys`, which needs no
-  setting.
+- **Ideas already rejected are listed in `docs/audit.md`**, under "Rejected,
+  don't propose again". Read that section before proposing a change to this
+  setup, whether in an audit, a retro, or a one-off suggestion.
 
 - **Where the global file differs from Anthropic's prompting advice, it does so on purpose.**
   Anthropic leans toward prose with little bold, calm emphasis, and saying what

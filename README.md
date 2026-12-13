@@ -168,6 +168,33 @@ missing" in every other repo. Check the `/plugin`
 $PATH` until `typescript-language-server` is installed. Saying **resync** in
 this repo does all of this.
 
+#### Hooks
+
+`.claude/settings.json` runs these, all ours. The repo's `CLAUDE.md` says what
+a session must not change about them.
+
+| Event | Script | What it does | Test |
+|---|---|---|---|
+| `PreToolUse`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
+| `PreToolUse`, Bash | `.claude/hooks/foreground-wait-guard.sh` | The global "wait on a signal" rule as a check: blocks a foreground `gh run watch`, `gh pr checks --watch`, or `sleep` loop that can wait past 60 seconds and says to rerun it in the background. It also blocks an `until` loop with `sleep` under a `timeout` of 30 to 60 seconds (2026-12-09), the one shape sessions used on 12/7 and 12/9 to chunk a long wait under the line; a `while` under the same timeout stays allowed until it shows up twice. Its replay was tuned on 2026-12-09: 38 blocks in 13,558 distinct commands, 22 of them chunked `until` waits, all real waits but one self-contained 60-second repro. | `foreground-wait-guard.test.sh`, and `foreground-wait-guard.test.sh replay` |
+| `PreToolUse`, Bash and PowerShell | `.claude/hooks/pnpm-guard.sh` | Blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile is `pnpm-lock.yaml`, and allows `npm view`. The global pnpm line keeps the rule in words for OpenCode, which runs no such hook. | `pnpm-guard.test.sh` |
+| `PreToolUse`, Bash and PowerShell | `.claude/hooks/push-guard.sh` | Blocks a `git push` that publishes the default branch by name from any terminal with an ancestor labeled `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a worker's news seen), and says to push `<sha>:<dest>`. | `push-guard.test.sh` |
+| `PreToolUse`, Bash and PowerShell | `.claude/hooks/merge-guard.sh` | Reads the PR body before each `gh pr merge` and asks, never denies, when it names a migration, release step, data load, or Risk and rollback section, or when `gh` can't answer within 10 seconds. | `merge-guard.test.sh` |
+| `SessionStart` | inline | Prints one line saying the session is in the Herdr desktop app when `HC_TERMINAL_ID` is set, which is how the global first-turn rule fires. | |
+| `SessionStart` | `plugins/tc/skills/hq/session-start.sh notice` | Acts only in the terminal labeled `hq`: tells HQ to Read its core after a compaction or resume. It is the fast entry, so a slow `--apply` can't time it out. | `hooks.test.sh` |
+| `SessionStart` | `plugins/tc/skills/hq/session-start.sh` | Also only in `hq`: runs `finished-workers.sh --apply` to end finished workers, unless the session isn't the one HQ recorded in its state folder, and warns about HQ's waits, unread closes, and board. | `finished-workers.test.sh` |
+| `Stop` | `plugins/tc/skills/hq/save-close.sh` | Saves each named desktop agent's last message for `hq`. It asks a worker HQ started, once, to resend a close that has no `Checks:` line or reply `interim`, never while the turn's own background commands or subagents still run. Through `ci-pending.sh` it records the commit a worker's close names after `CI pending:`, so HQ's wait watches that run instead of the worker, and asks once when the close says CI is pending but names no commit in its folder. | `save-close.test.sh` |
+| `Stop` | `plugins/tc/skills/hq/wait-guard.sh` | Tells HQ, and only HQ, to start its `hc wait --children` when a worker is working or a pushed commit's CI run is pending with none running, and names any unread close. It says nothing while every worker is idle and no run is pending, since the agents list shows a session holding a background command as waiting, and an idle HQ should read idle (2026-12-07). | `hooks.test.sh` |
+
+The guards' tests sit beside them in `.claude/hooks/`, and the hq hooks' tests
+in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
+check it blocks or asks. `foreground-wait-guard.sh`, `merge-guard.sh`, and
+`push-guard.sh` read their `jq` programs from `.jq` files beside them, with
+the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
+Claude Code's status by itself. OpenCode 2 runs none of these; there,
+`opencode/tc-context` sets the desktop app's context labels and saves an
+OpenCode worker's last reply for `hq`.
+
 ### OpenCode 2
 
 This setup is OpenCode 2 ([V2 docs](https://opencode.ai/v2/docs/)). The binary

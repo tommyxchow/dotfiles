@@ -113,7 +113,7 @@ every change.
 
 Skip `tc@chow`. First-party skills are installer links into `~/.claude/skills`.
 Enabling the plugin loads a second cached copy. A copy installed on claude.ai
-no longer reaches terminal sessions, since `syncClaudeAiPlugins` is `false`.
+doesn't reach terminal sessions, since `syncClaudeAiPlugins` is `false`.
 
 Official plugins (`typescript-lsp`, `frontend-design`) have no `autoUpdate`.
 Install if missing; do not invent extra official plugins.
@@ -128,7 +128,7 @@ If `claude` is missing, say so in the report and continue.
 symlink in `~/.claude/skills`. If `tc@chow` is installed or enabled, uninstall
 it `--scope user` (needs `claude`). Snapshot `enabledPlugins` first; restore any
 key the uninstall punched (it must not resurrect `tc@chow`). Neither claude.ai
-plugins nor claude.ai's own skills sync any more, since `syncClaudeAiPlugins`
+plugins nor claude.ai's own skills sync to this machine, since `syncClaudeAiPlugins`
 and `syncClaudeAiSkills` are `false` in the settings file. So a
 `~/.claude/plugins/synced/*/tc` folder, or a `~/.claude/skills/synced` folder
 with skills in it, means that key was lost: report it and put the key back.

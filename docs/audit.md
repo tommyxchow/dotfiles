@@ -164,4 +164,26 @@ I couldn't confirm OpenCode 2's current plan-mode behavior from its docs; the ch
 
 Do not edit until the user picks. Do not push.
 
-When applying the accepted proposals, add each rejected one and its why as a gotcha in the repo `CLAUDE.md`, so the next audit does not raise it again.
+When applying the accepted proposals, add each rejected one and its why to the Rejected section below, so the next audit does not raise it again. A rejection that guards something a session would otherwise change in passing, like a setting or a line it might tidy away, goes in the repo `CLAUDE.md` as a gotcha instead.
+
+## Rejected, don't propose again
+
+Every session in this repo is told to read this section before proposing a change to the setup. A new rejection goes in with its date and its why.
+
+- Loading the herdr rules only inside the Herdr desktop app through a hook: hooks are Claude Code-only, so OpenCode 2 would lose them. They now live in `.claude/references/herdr.md`, which an always-loaded line tells the agent to read on its first turn in the desktop app, and that works in every harness. The one `SessionStart` hook that stays only says the session is in the desktop app, because no harness shows `HC_TERMINAL_ID` in context; a live trial showed the first-turn rule never fired without it, and the other harnesses check the variable with a command instead.
+- An OpenCode 2 plugin that adds the same note (2026-09-27): too much machinery for one first-turn read, and OpenCode on Grok 4.6 skipping the check is accepted.
+- Moving the whole coding workflow into an on-demand skill (2026-09-27): coding is most sessions, so they'd save nothing, and the always-loaded file is the only text every harness re-injects after compaction, while Claude Code keeps 5K tokens of a loaded skill and the others drop it.
+- Moving the handoff and mechanical-loop rules into a reference file: it saved about 1.4KB, and its trigger fires late in a long session, which is when rules are followed worst.
+- Generating `.claude/CLAUDE.web.md` from a shared block: it would squeeze the most-tuned rules into about 3KB for a chat file that rarely changes.
+- A `gh`-based scoreboard script: the audit's PR retro asks the same question in words, and a script here goes stale.
+- A plan-time check of open branches for file overlap: one branch and worktree per ticket, phases stacked on top, so overlap is rare and resolved at merge by hand.
+- The `tc/` branch prefix stays dropped. It was a sidebar grouping trick; the global Git section uses the ticket id in the tracker's own case, or `<github-login>/kebab-phrase` with no ticket.
+- A rule naming a model's early-stop habits, like the list in Anthropic's prompting guides (a summary that announces the next step, an offer to continue, and the rest), globally or under `ship it`, and any rule setting how often to post progress updates: how often a model reports and where it ends a turn is left to each model's default.
+- A watcher like herd-orchestrator-cli on top of `hq`: HQ already collects the decisions that need me, so revisit it only if HQ misses them.
+- Two `review` lens lines from the 2026-09-23 audit: a new-dependency check (the package is the intended one, not a hallucinated or typosquatted name) and prompt injection into a model that can call tools. Neither mistake has happened, and none of my repos gives a model tools. Revisit the first if an agent ever adds a wrong package, the second once an app calls a model with tools.
+- From the 2026-09-27 hq review: renaming `hq`, which stays.
+- Making the fresh-context final review a judgment call like the other steps: it stays fixed, since on a small diff it is one read and it is the step most likely to catch something.
+- A plain "go" opening the draft PR in a repo that is new to me or belongs to someone outside: there it commits on a branch and offers the PR, and `ship it` opens it. Where I work regularly the draft opens on its own, which I changed on 2026-11-15, since I act freely on familiar ground and want a brief check anywhere else.
+- From the 2026-09-27 audit: cutting the global file's second good/bad example pair, since the two show different shapes, a close and a why answer; and `maxProseWidth`, a matter of taste that settings leave at the default.
+- From the 2026-10-04 audit: dropping the UI lines on contrast and tap targets and on showing success only after it succeeds, the half-finished-work flag line, and expand, migrate, contract, for lack of a recorded mistake. Each guards a mistake that costs a lot when it happens, so they stay.
+- From the 2026-10-31 audit: setting `notes = false` in herdr-core's config so `hq` could type slash commands and approvals into desktop workers. It is machine-wide and strips the tag that marks every `hc` message as another agent's, so approvals stay with me. Slash commands no longer do (2026-11-09): `hq` types them with `hc keys`, which needs no setting.
