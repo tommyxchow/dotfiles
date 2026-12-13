@@ -290,6 +290,11 @@ turn_ended t90 "$(date +%s)"
 worktree turn-ok;   worker t91 turn-ok   "$tmp/wt/turn-ok"   claude-code done
 close turn-ok "Done, and pushed."
 turn_ended t91 "$(date +%s)"
+# save-close.sh saves a notice for such a stop, which hq reads and moves into
+# seen/ like any close, so it is as new as the turn and only its text tells.
+worktree stopped;   worker t92 stopped   "$tmp/wt/stopped"   claude-code done
+close stopped "Turn stopped on rate_limit, with no close: API Error: Rate limit reached"
+turn_ended t92 "$(date +%s)"
 
 # Two workers in the shared main checkout, which also holds someone else's
 # uncommitted file.
@@ -430,6 +435,7 @@ expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
 expect check limit      "a close older than its last turn, like one a usage limit stopped, isn't judged"
 expect end   turn-ok    "a close saved as its last turn ended is"
+expect check stopped    "a read notice that its turn stopped on an error isn't judged as a close"
 expect end   pair-a     "a finished handoff doesn't block its finished successor"
 expect end   pair-b     "nor the other way round"
 expect end   shared-ok  "a shared checkout is judged by the commits its close names"

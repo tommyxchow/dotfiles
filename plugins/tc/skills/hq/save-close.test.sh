@@ -306,5 +306,83 @@ for form in '> Checks: ran.' '### Checks: ran.' '__Checks__: ran.'; do
   expect "'$form' counts as a Checks: line" quiet nav-flicker "$form_text"
 done
 
+# A turn an API error or an interrupt ends runs StopFailure or Interrupt
+# instead of Stop. These payloads are the shapes Claude Code 2.1.346 sent in a
+# live run, trimmed to the fields the hook reads.
+# ended <payload JSON>: runs the hook on that payload, like stop does.
+ended() {
+  out=$(printf '%s' "$1" | bash "$here/save-close.sh" 2>"$tmp/err")
+  code=$?
+}
+rate_limit='{"hook_event_name": "StopFailure", "error": "rate_limit", "error_details": "429 Too Many Requests", "last_assistant_message": "API Error: Rate limit reached"}'
+no_model='{"hook_event_name": "StopFailure", "error": "model_not_found", "last_assistant_message": "There'"'"'s an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it."}'
+esc='{"hook_event_name": "Interrupt", "source": "user", "reason": "stop", "via": "terminal"}'
+
+reset; started nav-flicker; ended "$rate_limit"
+expect "a usage limit saves a notice with the error type and text" quiet nav-flicker \
+  'Turn stopped on rate_limit, with no close: API Error: Rate limit reached (429 Too Many Requests)'
+reset; started nav-flicker; ended "$no_model"
+expect "an error with no details saves the text alone" quiet nav-flicker \
+  "Turn stopped on model_not_found, with no close: There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it."
+reset; started nav-flicker; ended '{"hook_event_name": "StopFailure", "error": "quota-exceeded!", "last_assistant_message": "API Error: 500\nInternal error"}'
+expect "an error type outside the known shape reads unknown, on one line" quiet nav-flicker \
+  'Turn stopped on unknown, with no close: API Error: 500 Internal error'
+reset; started nav-flicker; ended "$esc"
+expect "an Esc saves a notice that says it isn't a crash" quiet nav-flicker \
+  "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash."
+reset; started nav-flicker; ended '{"hook_event_name": "Interrupt", "source": "system", "reason": "permission_denied", "via": "terminal"}'
+expect "a permission denial's notice says the worker may be blocked" quiet nav-flicker \
+  "Turn interrupted (system, permission_denied), with no close. A permission denial, a hook, or a service stopped it, so it may be blocked: read its screen."
+reset; started nav-flicker; ended '{"hook_event_name": "StopFailure", "error": "server_error", "error_details": "529 [overloaded]*", "last_assistant_message": "API Error: 529 [overloaded]* from the API"}'
+expect "details already in the error text, glob characters and all, aren't repeated" quiet nav-flicker \
+  'Turn stopped on server_error, with no close: API Error: 529 [overloaded]* from the API'
+# finished-workers.sh keeps a worker whose close is a notice by matching its
+# first line, so every notice shape must match that script's pattern.
+pattern=$(grep -o "grep -qE '[^']*'" "$here/finished-workers.sh" | grep 'with no close' | sed "s/^grep -qE '//; s/'\$//")
+unmatched=""
+for payload in "$rate_limit" "$esc" '{"hook_event_name": "Interrupt", "source": "system", "reason": "other"}' '{"hook_event_name": "StopFailure"}'; do
+  reset; started nav-flicker; ended "$payload"
+  head -n 1 "$closes/nav-flicker.md" | grep -qE "$pattern" || unmatched="$unmatched $(head -n 1 "$closes/nav-flicker.md")"
+done
+if [ -n "$pattern" ] && [ -z "$unmatched" ]; then
+  pass "every notice shape matches finished-workers.sh's notice pattern"
+else
+  fail "notices finished-workers.sh wouldn't recognize (pattern '$pattern'):$unmatched"
+fi
+reset; started nav-flicker; ended '{"hook_event_name": "Interrupt", "source": "user", "reason": "rewind", "via": "terminal"}'
+expect "a rewind saves nothing, since the next turn starts at once" quiet nav-flicker none
+reset; picked_up nav-flicker; ended "$rate_limit"
+expect "a picked-up session's notice is saved under its label" quiet nav-flicker \
+  'Turn stopped on rate_limit, with no close: API Error: Rate limit reached (429 Too Many Requests)'
+reset; jq -n '{address: "t2", name: null, labels: {}}' >"$stub/me.json"; ended "$rate_limit"
+if [ "$code" = 0 ] && [ ! -e "$closes" ]; then
+  pass "a terminal with no name saves no notice"
+else
+  fail "no name: exit $code, closes holds '$(ls "$closes" 2>&1)'"
+fi
+reset; started hq; ended "$rate_limit"
+expect "hq's own stop saves no notice" quiet hq none
+H=$(mktemp -d)
+started nav-flicker
+printf '%s' "$rate_limit" | HOME="$H" bash "$here/save-close.sh" 2>"$tmp/err"
+if [ $? = 0 ] && [ ! -e "$H/.local" ]; then
+  pass "with no hq state folder, a stop writes nothing"
+else
+  fail "no state folder: wrote $(find "$H" -type f 2>&1)"
+fi
+rm -rf "$H"
+
+# An unread close stays below the notice, so the notice never costs hq a
+# real close, and a second stop replaces the first notice rather than piling
+# up. A real close afterwards replaces the notice as usual.
+reset; started nav-flicker; stop false "$close_plain"; ended "$rate_limit"
+expect "an unread close is kept below the notice" quiet nav-flicker \
+  "$(printf 'Turn stopped on rate_limit, with no close: API Error: Rate limit reached (429 Too Many Requests)\n\nThe close before it, still unread:\n%s' "$close_plain")"
+ended "$esc"
+expect "a second stop replaces the notice and keeps the unread close" quiet nav-flicker \
+  "$(printf "Turn interrupted (user, stop), with no close. An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash.\n\nThe close before it, still unread:\n%s" "$close_plain")"
+reset; started nav-flicker; ended "$rate_limit"; stop false "$close_plain"
+expect "a real close after a stop replaces the notice" quiet nav-flicker "$close_plain"
+
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

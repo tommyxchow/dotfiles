@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code Stop hook for hq. Saves a named Herdr desktop agent's last message to
+# Claude Code end-of-turn hook for hq. Saves a named Herdr desktop agent's last message to
 # ~/.local/state/hq/closes/<name>.md, so hq reads the whole close instead of a
 # screen that cuts long ones off. When a worker hq started ends a turn without
 # a Checks: line, it asks once for the close again, since a close missing that
@@ -7,8 +7,9 @@
 # such a worker names after "CI pending", so hq's wait watches the run, and
 # asks once when the close says CI is pending but names no commit it can
 # find, since that run would go unwatched. A turn that ends with background
-# work still running is saved but never asked for a Checks: line.
-# settings.json runs it; it must stay portable to Git Bash on Windows and
+# work still running is saved but never asked for a Checks: line. On a turn
+# that an API error or an interrupt ends, it saves a one-line notice instead.
+# settings.json runs it on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on Windows and
 # bash 3.2 on macOS.
 
 dir="$HOME/.local/state/hq"
@@ -30,6 +31,61 @@ name=$hc_name
 # No dots or slashes, so the name can't point outside closes/.
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || exit 0
 [ "$name" = hq ] && exit 0 # hq reads its workers' closes, never its own
+
+# A turn that ends on an API error, like a usage limit, runs StopFailure
+# instead of Stop, and one an interrupt ends runs Interrupt, so neither leaves
+# a close. A one-line notice becomes the unread close instead, so hq hears why
+# the worker went quiet. finished-workers.sh reads that first line, in the
+# shape notice_line matches, to keep such a worker from being ended.
+notice_line='^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
+event=$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null | tr -d '\r')
+if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
+  # Claude Code ignores these events' exit codes, so nothing here can keep the
+  # worker going; a failure only loses the notice.
+  field() { printf '%s' "$input" | jq -r --arg k "$1" '.[$k] // empty | tostring' 2>/dev/null | tr -d '\r'; }
+  word() { case "$1" in *[!a-z_]* | '') echo unknown ;; *) echo "$1" ;; esac; }
+  if [ "$event" = StopFailure ]; then
+    # last_assistant_message holds the error text here, not Claude's words.
+    text=$(field last_assistant_message)
+    details=$(field error_details)
+    case "$text" in *"$details"*) ;; *) text="${text:+$text }($details)" ;; esac
+    text=$(printf '%s' "$text" | tr -s '\r\n\t ' ' ' | cut -c1-300)
+    notice="Turn stopped on $(word "$(field error)"), with no close: ${text:-no error text}"
+  else
+    reason=$(word "$(field reason)")
+    source=$(word "$(field source)")
+    # A rewind or an edited prompt starts the next turn at once.
+    [ "$reason" = rewind ] && exit 0
+    notice="Turn interrupted ($source, $reason), with no close."
+    # Only a person's or another session's stop request is an Esc, like hq's
+    # own to redirect a worker. A denial or a system stop leaves it blocked.
+    if [ "$reason" = stop ] && [ "$source" != system ]; then
+      notice="$notice An Esc or another stop request ends a turn this way, like hq's own to redirect a worker, so it isn't a crash."
+    else
+      notice="$notice A permission denial, a hook, or a service stopped it, so it may be blocked: read its screen."
+    fi
+  fi
+  file="$dir/closes/$name.md"
+  # A close hq hasn't read yet stays below the notice, so the notice never
+  # costs hq a real close. An earlier notice is replaced by the new one.
+  earlier=""
+  if [ -s "$file" ]; then
+    if head -n 1 "$file" | grep -qE "$notice_line"; then
+      earlier=$(sed -n '/^The close before it, still unread:$/,$p' "$file" | sed 1d)
+    else
+      earlier=$(cat "$file")
+    fi
+  fi
+  mkdir -p "$dir/closes" || exit 1
+  tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
+  trap 'rm -f "$tmp"' EXIT
+  {
+    printf '%s\n' "$notice"
+    if [ -n "$earlier" ]; then printf '\nThe close before it, still unread:\n%s\n' "$earlier"; fi
+  } >"$tmp" || exit 1
+  mv -f "$tmp" "$file" || exit 1
+  exit 0
+fi
 
 # A Stop hook that exits 2 keeps Claude working, and jq can exit 2, so every
 # failure from here exits 1, which Claude Code shows as a hook error.

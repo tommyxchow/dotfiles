@@ -285,6 +285,13 @@ close_predates_turn() {
   [ $((changed / 1000 - saved)) -gt 60 ]
 }
 
+# close_is_stop_notice: whether the close is the one-line notice save-close.sh
+# writes for such a turn, matching its notice_line, so it says what stopped
+# the worker and never that the work is finished.
+close_is_stop_notice() {
+  head -n 1 "$close" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
+}
+
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
   local now info pid extra t archive ended="" swept=""
@@ -374,6 +381,8 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
     if close_predates_turn; then
       stale=1
+    elif close_is_stop_notice; then
+      stale=notice
     elif [ "$busy" = 0 ]; then
       finished=1
     fi
@@ -457,6 +466,8 @@ EOF
     hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$unseen" ]; then
     hint=check why="no close file, so its result can't be judged"
+  elif [ "$stale" = notice ]; then
+    hint=check why="its last turn left a notice, not a close: $(head -n 1 "$close" | sed 's/, with no close.*//')"
   elif [ -n "$stale" ]; then
     hint=check why="its last turn left no close, like one a usage limit stopped, so its close is from an earlier turn"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
