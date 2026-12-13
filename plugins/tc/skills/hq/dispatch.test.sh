@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the worker start command in references/dispatch.md step 4. Run:
+# Checks the worker start command and the folder-trust lookup in references/dispatch.md step 4. Run:
 # bash plugins/tc/skills/hq/dispatch.test.sh
 # A claude flag that takes a list reads every word after it up to the next
 # flag, so a prompt right after one becomes more of that list and the worker
@@ -44,5 +44,30 @@ flags_ok 'claude --name n --model opus --effort high --disallowedTools "mcp__cla
 flags_ok 'claude --name n --disallowedTools "mcp__claude-artifacts" --model opus --effort high "$msg"' >/dev/null ||
   { echo "FAIL  a prompt after a single-value flag should pass"; failed=1; }
 
-[ "$failed" = 0 ] && echo "dispatch.md start command: all passed"
+# Step 4's folder-trust lookup, run as written against a made-up
+# ~/.claude.json. Claude Code's auto mode denied HQ's key press into a trust
+# prompt twice on 12/12, so the prompt is Tommy's and HQ only looks.
+lookup=$(awk '/^ *```sh$/ { on = 1; block = ""; next } /^ *```$/ { if (on && block ~ /hasTrustDialogAccepted/) print block; on = 0 } on { block = block $0 "\n" }' "$here/references/dispatch.md")
+if [ -z "$lookup" ]; then
+  echo "FAIL  no hasTrustDialogAccepted lookup in dispatch.md's start step"
+  failed=1
+else
+  home=$(mktemp -d)
+  printf '%s' '{"projects":{"C:\\Users\\Tommy\\Developer\\frosty":{"hasTrustDialogAccepted":true},"c:/Users/Tommy/Developer/maple":{"hasTrustDialogAccepted":true},"C:/Users/Tommy":{"hasTrustDialogAccepted":false}}}' > "$home/.claude.json"
+  trusted() {
+    HOME="$home" bash -c "${lookup//<main checkout>/$1}"
+  }
+  for case in "C:/Users/Tommy/Developer/frosty=true" "C:/Users/Tommy/Developer/maple/=true" "C:/Users/Tommy=false" "C:/Users/Tommy/Developer/frosty-two=false" "C:/Users/Tommy/Developer=false"; do
+    folder=${case%=*} want=${case##*=}
+    got=$(trusted "$folder")
+    [ "$got" = "$want" ] || { echo "FAIL  trust lookup for $folder printed '$got', expected $want"; failed=1; }
+  done
+  rm -r "$home"
+fi
+if grep -n 'hc keys' "$here/references/dispatch.md" | grep -qi 'trust'; then
+  echo "FAIL  dispatch.md answers a folder-trust prompt with hc keys; that prompt is Tommy's"
+  failed=1
+fi
+
+[ "$failed" = 0 ] && echo "dispatch.md start command and trust lookup: all passed"
 exit "$failed"
