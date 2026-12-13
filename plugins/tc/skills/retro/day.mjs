@@ -6,7 +6,7 @@
 //   node day.mjs              today, from local midnight to now
 //   node day.mjs 2026-12-06   that local day
 //
-// It prints the sessions with their time, tokens, budget, and review rounds;
+// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, budget, and review rounds;
 // subagents by model, with any gathering job on the top model; tool errors
 // and hook blocks seen in more than one session or three times; the user's
 // interrupts and corrections; pushes and posts; the watcher's flags; the
@@ -44,6 +44,10 @@ const FAKE_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]|fake|nonexistent|mktemp/i
 // Where a throwaway test repo lives. Narrower than FAKE_FOLDER, which is for
 // HOME values, so a real worktree named like `fake-home-guard` still counts.
 const TEST_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]/i;
+// Where a throwaway test session starts: a scratchpad or temp folder, a cache
+// folder like ~/.cache/screen-try, or a folder inside a worktree, like a
+// worktree's plugins/tc/skills/hq, which no real task starts in.
+const TEST_START = /scratchpad|[\\/](?:Temp|tmp)[\\/]|[\\/]\.cache[\\/]|[\\/]\.herdr[\\/]worktrees[\\/][^\\/]+[\\/][^\\/]+[\\/]|[\\/]\.claude[\\/]worktrees[\\/][^\\/]+[\\/]/i;
 // HQ's one-command probes, like push-probe or bgprobe, owe no Checks: line.
 const PROBE = /probe$/;
 const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
@@ -309,7 +313,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       lastEnd = null;
       if (/^\[Request interrupted by user/.test(prompt)) {
         out.interrupts.push({ where, text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120) });
-      } else if (!prompt.startsWith("<") && prompt.length < 600 && CORRECTION.test(prompt)) {
+      } else if (!prompt.startsWith("<") && !prompt.startsWith("Stop hook feedback:") && prompt.length < 600 && CORRECTION.test(prompt)) {
         out.corrections.push({ where, text: short(prompt, 140) });
       }
       return;
@@ -351,6 +355,16 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   });
   if (lastEnd) out.turnEnds.push(lastEnd);
   return [...models].sort((a, b) => b[1] - a[1]).map(([model]) => model.replace(/^claude-/, ""));
+}
+
+// True for a throwaway session a test started: one whose first folder is a
+// TEST_START folder, or one with no budget line that a worker messaged over
+// hc, like `<hc from="t141 clean-exit">reply with the single word ok</hc>`.
+export function isTestSession(text, budget, workers) {
+  const start = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
+  if (start !== undefined && TEST_START.test(JSON.parse(`"${start}"`))) return true;
+  if (budget) return false;
+  return [...text.matchAll(/"content":"<hc from=\\"\S+ ([^"\\]+)\\">/g)].some((from) => workers.has(from[1]));
 }
 
 // A subagent counts only when it made a call inside the window, since a
@@ -533,17 +547,32 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     .filter((event) => event.ts >= window.since && event.ts < window.until);
   const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
   const sessions = [];
-  for (const { file, id, main } of listTranscripts(projectsDir, window.since)) {
+  // HQ's workers, each of which carries a budget line.
+  const workers = new Set(Object.entries(state.sessions).filter(([, s]) => s.budget).map(([id, s]) => sessionLabel(s, id)));
+  const transcripts = listTranscripts(projectsDir, window.since).filter(({ id }) => state.sessions[id]);
+  // A test session, and its subagents, aren't the day's work.
+  const testIds = new Set();
+  for (const { file, id, main } of transcripts) {
+    if (!main) continue;
+    let text = "";
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {}
+    if (isTestSession(text, state.sessions[id].budget, workers)) testIds.add(id);
+  }
+  const leftOut = [];
+  for (const { file, id, main } of transcripts) {
     const session = state.sessions[id];
-    if (!session) continue;
     const label = sessionLabel(session, id);
+    if (testIds.has(id)) {
+      if (main && ranInWindow(file, window)) leftOut.push(label);
+      continue;
+    }
     if (!main) {
       readSubagent(file, label, window, out);
       continue;
     }
-    // A trial transcript named hq in a temp folder isn't the HQ that runs the day.
-    const isHq = label === "hq" && !/[\\/](?:Temp|tmp)[\\/]/i.test(session.cwd);
-    const models = readMain(file, label, window, out, { isHq }) ?? [];
+    const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
     sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews, budget: session.budget });
@@ -552,9 +581,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   const { turnEnds, hqCalls, ...rest } = out;
   hqCalls.sort((a, b) => a - b);
   // The worst late wake-up per session, with how many it had.
-  // Only HQ's workers count, and every one carries a budget line; a session a
-  // worker started for itself owes HQ nothing.
-  const workers = new Set(Object.entries(state.sessions).filter(([, s]) => s.budget).map(([id, s]) => sessionLabel(s, id)));
+  // Only HQ's workers count; a session a worker started for itself owes HQ nothing.
   const late = new Map();
   for (const end of turnEnds) {
     if (!workers.has(end.label)) continue;
@@ -570,6 +597,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
   return {
     window,
     sessions,
+    leftOut,
     flags,
     ...rest,
     lateWakes,
@@ -617,6 +645,10 @@ export function render(data) {
     lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.reviews > REVIEW_CAP ? " PAST CAP" : ""}  ${budgetCell(s)}${hq}`);
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
+  if (data.leftOut?.length) {
+    const more = data.leftOut.length > 8 ? `, and ${data.leftOut.length - 8} more` : "";
+    lines.push(`  Left out ${data.leftOut.length} test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: ${data.leftOut.slice(0, 8).join(", ")}${more}`);
+  }
   // Flagged rows always print, first; the rest fill up to the row cap.
   const section = (title, items, format, flagged = () => false) => {
     lines.push("", `${title} (${items.length})`);

@@ -328,6 +328,66 @@ test("leaves out WARN lines from a fake home named through two variables, or rea
   assert.deepEqual(data.warns.map((w) => w.key).sort(), ["WARN git uses a hooks folder outside this repo (<path>)", "WARN hooksPath <path> is outside the repo"]);
 });
 
+// 12/13's false flags: the close hook's feedback to five test sessions read
+// as Tommy's corrections, and the sessions as the day's work. screen-try
+// d39345:52 started in ~/.cache, work 2ad19b:44 in a scratchpad, hq a8d33f:57
+// in a worktree's plugins/tc/skills/hq, and clean-exit 263d41:56 and
+// 2fc76f:57 in clean-exit's own worktree, messaged by that worker over hc.
+const STOP_CHECKS = "Stop hook feedback:\nYour last message has no `Checks:` line, and hq reads it as your close. If it is your close, send it again in full with the `Checks:` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just `interim`.";
+const STOP_SCREEN = "Stop hook feedback:\nYou took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: the critic, the 1920 by 2160 size, the 1920 by 1080 size. Send the close again in full, with its `Checks:` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just `interim`.";
+const hookFeedback = (text, hour) => ({ ...prompt(text, hour), isMeta: true });
+const CLEAN_EXIT = "C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-clean-exit";
+
+function testDay() {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const write = (folder, id, entries) => {
+    mkdirSync(join(dir, "projects", folder), { recursive: true });
+    writeFileSync(join(dir, "projects", folder, `${id}.jsonl`), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  };
+  const testRun = (cwd, first) => [prompt(first, 1), bash("x", "ls", 1, cwd), hookFeedback(cwd.includes("clean-exit") ? STOP_CHECKS : STOP_SCREEN, 1.1)];
+  write("C--Users-Tommy--cache-screen-try", "d3934561", testRun("C:\\Users\\Tommy\\.cache\\screen-try", "This is a test of a Stop hook, in a throwaway folder. Do exactly this:"));
+  write("C--Users-Tommy-AppData-Local-Temp-claude-s-689929545782-scratchpad-live-work", "2ad19bc7", testRun("C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\689929545782\\scratchpad\\live\\work", "This is a test of a Stop hook, in a throwaway folder. Do exactly this:"));
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit-plugins-tc-skills-hq", "a8d33f84", [{ type: "agent-name", agentName: "hq" }, ...testRun(`${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`, '<hc from="t141 clean-exit">reply with the single word ok</hc>')]);
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "263d411f", testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'));
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "2fc76f4b", testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'));
+  // The worker itself, which the close hook also nudged, and which later
+  // moved into a subfolder; Tommy's own session in the main checkout, with a
+  // real correction; and a session another session messaged that isn't a worker.
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [{ type: "agent-name", agentName: "clean-exit" }, prompt("Budget: 45 minutes and 60M tokens.", 0.5), bash("c1", "ls", 1, CLEAN_EXIT), hookFeedback(STOP_CHECKS, 1.2), bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`)]);
+  write("C--Users-Tommy-Developer-dotfiles", "tttt", [prompt("hi", 0.5), bash("t1", "ls", 1, MAIN), prompt("stop, that's the wrong file", 1.5)]);
+  write("C--Users-Tommy-Developer-other", "oooo", [prompt('<hc from="t9 hq">reply with ok</hc>', 0.5), bash("o1", "ls", 1, "C:/Users/Tommy/Developer/other")]);
+  // A test session's subagent, which isn't the day's work either.
+  mkdirSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents"), { recursive: true });
+  writeFileSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.jsonl"), JSON.stringify(bash("s1", "ls", 1)) + "\n");
+  writeFileSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.meta.json"), JSON.stringify({ agentType: "critic", description: "Look at the screen", model: "claude-sonnet-5-5" }));
+  // 12/12's hq be392e, started in a worktree's subfolder with no hc line, and
+  // the same in a Claude Code worktree, whose own root stays listed.
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-hq-fixes-plugins-tc-skills-hq", "be392e00", testRun("C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-hq-fixes\\plugins\\tc\\skills\\hq", "This is a test of quit.sh, in a throwaway session."));
+  write("C--Users-Tommy-Developer-app--claude-worktrees-tidy-src", "ssss", testRun("C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy\\src", "test"));
+  write("C--Users-Tommy-Developer-app--claude-worktrees-tidy", "rrrr", [prompt("tidy the app", 0.5), bash("r1", "ls", 1, "C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy")]);
+  // A test session from the day before isn't one of today's.
+  write("C--Users-Tommy-AppData-Local-Temp-claude-s-1-scratchpad-repo", "yyyy", [prompt("test", -2), bash("y1", "ls", -2, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad\\repo")]);
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  return data;
+}
+
+test("doesn't count the close hook's feedback as a correction, and keeps a real one", () => {
+  assert.deepEqual(testDay().corrections.map((c) => c.text), ["stop, that's the wrong file"]);
+});
+
+test("leaves out test sessions started in a scratchpad, cache, or worktree subfolder, or by a worker, and names them", () => {
+  const data = testDay();
+  assert.deepEqual(data.sessions.map((s) => s.label).sort(), ["clean-exit", "dotfiles (tttt)", "other (oooo)", "tidy (rrrr)"]);
+  assert.deepEqual(data.leftOut.sort(), ["hq", "hq (be392e)", "screen-try (d39345)", "src (ssss)", "tommyxchow-clean-exit (263d41)", "tommyxchow-clean-exit (2fc76f)", "work (2ad19b)"]);
+  assert.deepEqual([...data.subagents.keys()], []);
+  const lines = render(data);
+  assert.ok(lines.includes("  Left out 7 test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: " + data.leftOut.join(", ")), lines.join("\n"));
+  // 12/12 had 123, so past eight the line names eight and counts the rest.
+  const many = render({ ...data, leftOut: Array.from({ length: 11 }, (_, i) => `repo (${i})`) });
+  assert.ok(many.some((l) => l.endsWith("repo (6), repo (7), and 3 more")), many.join("\n"));
+});
+
 test("a past day lists only the sessions that made a call that day", () => {
   const labels = fixture().sessions.map((s) => s.label).sort();
   assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);
