@@ -1,14 +1,12 @@
 ---
 name: uat
-description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Runs on its own, with no question, once a task that changes a screen is built and verified, before pr or the push that finishes it. Also use when the user says uat on its own, uat with a task or worker name, or a sentence whose point is to run that check. A mention of uat while discussing the step does not start a visible device, and "UAT feedback" is notes pasted after the user''s own testing, which go to pr. Not a code review (review) or a PR readiness check (pr).'
+description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat on its own, uat with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session's own browser drive that runs the UI reference's checks and its critic is the browser check without this skill. A mention of uat while discussing the step does not start a visible device, and "UAT feedback" is notes pasted after the user''s own testing, which go to pr. Not a code review (review) or a PR readiness check (pr).'
 argument-hint: "[<what to check>]"
 ---
 
 # UAT
 
-This is the formal browser and device check the global UI rules name. Only it marks a criterion as checked in a browser or on a device, and its evidence is what a PR cites, so the session's own look while building doesn't replace it.
-
-It is the agent's own verification, so it runs without asking once a task that changes a screen is built and verified, and again whenever I say `uat`. A visible simulator or emulator, or a plugged-in phone, starts only when I ask for one, since it takes over my screen. The global rules for a browser still apply: my tabs left alone, and nothing printed from a signed-in page beyond the one thing you need.
+This is the full browser and device check. A session's own drive that runs the UI reference's "Before a screen is done" checks and its critic also counts as the browser check, as the global UI rules say, so this skill runs when I say `uat` and when a change needs a device. A visible simulator or emulator, or a plugged-in phone, starts only when I ask for one, since it takes over my screen. The global rules for a browser still apply: my tabs left alone, and nothing printed from a signed-in page beyond the one thing you need.
 
 ## Tool and isolation
 

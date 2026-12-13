@@ -6,7 +6,7 @@ Read this before writing a plan or starting `ship it`, as the global instruction
 
 - **The code it builds on.** The plan names the existing code it builds on and where new code goes, so reuse and placement are settled before the first edit, along with whether a newer version of a package the repo uses, or a widely used, well-maintained one, would make the work simpler.
 - **A third copy or a second path.** It flags a third copy of a pattern, or a second path doing a job an existing one already does, with the tradeoff and your pick.
-- **A Decisions table on a feature plan**, listing each decision, its source, and its status. The check before `uat` or `pr ready` confirms each row is built and still sourced.
+- **A Decisions table on a feature plan**, listing each decision, its source, and its status. The check before the browser check or `pr ready` confirms each row is built and still sourced.
 - **Likely new dependencies**, named so the build doesn't stop for one. Only an unforeseen one needs an ask mid-build.
 - **What a builder needs when work moves.** Planning and building stay in one session on one model by default. When work does move to another model or session, the plan carries everything the builder needs: approved scope, decisions, constraints, code entry points, checks, and current progress. The builder owns the implementation details.
 - **Its stop conditions**: the code no longer matches the plan, the debugging budget runs out, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
