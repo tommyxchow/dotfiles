@@ -38,8 +38,6 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - A worker finish HQ noticed late. Before calling it a missed wake-up, read the worker's transcript around that line for a background shell still running; the digest already skips turns that end with a background agent running.
 - HQ editing a worker's code or deciding a question that was the user's.
 
-**The build-first trial in dotfiles, 2026-12-09 through 2026-12-16**, gets one line in the doc's summary: how many of the user's vetoes it has had so far, counted from the `veto:` lines on HQ's board and from the day's user messages that undo or object to a change listed under "Built this way, say if not", each with its pointer, and that the trial has ended at a second veto, or, on 12/16, that whether to keep it is the user's decision.
-
 **Answered choices.** Count the day's choices the user answered, by kind and whether they took the recommended option. A kind always taken as recommended becomes a pick to build it and list it by default, marked `ask`.
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing Incidents or queue line. One-off friction with no repeat isn't a pick; leave it out.
