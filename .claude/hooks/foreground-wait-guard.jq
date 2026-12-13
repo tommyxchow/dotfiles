@@ -154,7 +154,9 @@ def reason:
 # block, for the test file's replay over real transcripts.
 if $ARGS.named.mode == "replay" then
   .[] | . as $command | first(reason) | {reason: ., command: $command}
-# Claude Code also runs Bash hooks for tools like Monitor, whose scripts always
-# run in the background, so only the Bash tool itself is checked.
+# A Monitor script always runs in the background, so it is let through. A hook
+# group matched only as "Bash" gets a Monitor call renamed to Bash with
+# timeout_ms dropped, which looks like a foreground loop, so settings.json runs
+# this guard under "Bash|Monitor" to see the real name.
 elif .tool_input.run_in_background == true or (.tool_name // "Bash") != "Bash" then empty
 else .tool_input.command // "" | reason end

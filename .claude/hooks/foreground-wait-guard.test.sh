@@ -161,11 +161,23 @@ ls'                                                         "a comment is not co
 printf 'not json, but it says while true; do sleep 5; done' | bash "$guard" 2>/dev/null
 if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
 
-# Claude Code runs the Bash hooks for Monitor too, whose script always runs in
-# the background and whose input has no run_in_background.
-jq -n '{tool_name: "Monitor", tool_input: {command: "until [ -f done ]; do sleep 2; done", description: "wait", timeout_ms: 600000}}' |
-  bash "$guard" 2>/dev/null
-if [ $? != 0 ]; then echo "FAIL  a Monitor script is let through"; failed=1; fi
+# A Monitor until-loop, as Claude Code 2.1.346 sent it on 2026-12-12, with the
+# machine paths and session ids neutralised. The first fixture is what a hook
+# group matching "Bash|Monitor" gets; the second is what a group matching only
+# "Bash" gets for the same call, renamed to Bash with no timeout_ms, which
+# nothing can tell from a foreground loop.
+fixtures="$(dirname "$guard")/fixtures"
+bash "$guard" <"$fixtures/monitor-pretooluse.json" 2>/dev/null
+if [ $? != 0 ]; then echo "FAIL  a captured Monitor script is let through"; failed=1; fi
+bash "$guard" <"$fixtures/monitor-seen-as-bash-pretooluse.json" 2>/dev/null
+if [ $? != 2 ]; then echo "FAIL  the same Monitor call seen through a Bash-only matcher is blocked"; failed=1; fi
+
+# So the guard must run only from groups whose matcher takes Monitor by name,
+# which matchers do as an anchored regex.
+settings="$(dirname "$guard")/../settings.json"
+wiring=$(jq '[.hooks.PreToolUse[] | select(any(.hooks[]; .command | contains("foreground-wait-guard.sh"))) | .matcher]
+  | length > 0 and all(.[]; . as $m | all("Bash", "Monitor"; test("^(" + $m + ")$")))' "$settings")
+if [ "$wiring" != true ]; then echo "FAIL  settings.json runs the guard only under matchers that take both Bash and Monitor"; failed=1; fi
 
 blocked_message=$(jq -n '{tool_input: {command: "gh run watch 1"}}' | bash "$guard" 2>&1 >/dev/null)
 case "$blocked_message" in

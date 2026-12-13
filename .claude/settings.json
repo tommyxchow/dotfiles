@@ -41,7 +41,12 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/shell-parse-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 5
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
           {
             "type": "command",
             "command": "s=\"$HOME/.claude/hooks/foreground-wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
