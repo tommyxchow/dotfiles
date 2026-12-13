@@ -1,6 +1,6 @@
 ---
 name: uat
-description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat on its own, uat with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session's own browser drive that runs the UI reference's checks and its critic is the browser check without this skill. A mention of uat while discussing the step does not start a visible device, and "UAT feedback" is notes pasted after the user''s own testing, which go to pr. Not a code review (review) or a PR readiness check (pr).'
+description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat on its own, uat with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session''s own browser drive that runs the UI reference''s checks and its critic is the browser check without this skill. A mention of uat while discussing the step does not start a visible device, and "UAT feedback" is notes pasted after the user''s own testing, which go to pr. Not a code review (review) or a PR readiness check (pr).'
 argument-hint: "[<what to check>]"
 ---
 
