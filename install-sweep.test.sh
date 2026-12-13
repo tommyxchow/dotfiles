@@ -61,5 +61,30 @@ expect_kept   "$HOME/.local/bin/wait-for"         "a helper this run linked stay
 expect_kept   "$HOME/.claude/hooks/my-hook.sh"    "a hook made on this machine stays"
 expect_kept   "$HOME/.local/bin/other-missing"    "a dead link into something else stays"
 
+# Settings name a hook that's linked, one whose link the sweep just pruned,
+# and the same missing script twice, the way two entries can share one.
+mkdir -p "$HOME/.claude/skills/hq"
+printf 'x\n' > "$HOME/.claude/skills/hq/save-close.sh"
+cat > "$tmp/settings.json" <<'JSON'
+{
+  "hooks": {
+    "Stop": [{ "hooks": [{ "command": "s=\"$HOME/.claude/skills/hq/save-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi" }] }],
+    "PreToolUse": [
+      { "hooks": [{ "command": "s=\"$HOME/.claude/hooks/old-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi" }] },
+      { "hooks": [{ "command": "s=\"$HOME/.claude/hooks/old-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\" notice; fi" }] }
+    ]
+  },
+  "statusLine": { "command": "bash \"$HOME/.claude/statusline-command.sh\"" }
+}
+JSON
+warned="$(check_hook_files "$tmp/settings.json")"
+expected='  WARN  settings run ~/.claude/hooks/old-guard.sh, which is missing, so it does nothing; link it again or drop it from .claude/settings.json
+  WARN  settings run ~/.claude/statusline-command.sh, which is missing, so it does nothing; link it again or drop it from .claude/settings.json'
+[ "$warned" = "$expected" ] || { echo "FAIL  each missing hook script warns once and a present one is quiet, got: $warned"; failed=1; }
+printf 'x\n' > "$HOME/.claude/statusline-command.sh"
+mkdir -p "$HOME/.claude/hooks" && printf 'x\n' > "$HOME/.claude/hooks/old-guard.sh"
+warned="$(check_hook_files "$tmp/settings.json")"
+[ -z "$warned" ] || { echo "FAIL  no warning when every hook script is there, got: $warned"; failed=1; }
+
 [ "$failed" = 0 ] && echo "PASS  install-sweep"
 exit "$failed"

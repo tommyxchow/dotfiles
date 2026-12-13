@@ -183,6 +183,7 @@ copy_herdr_app_mods
 # Links from older layouts, in every folder this installer manages.
 . "$DOTFILES/install-sweep.sh"
 sweep_managed
+check_hook_files "$DOTFILES/.claude/settings.json"
 for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills" "$HOME/.config/opencode/commands"; do
   rmdir "$dir" 2>/dev/null || true
 done

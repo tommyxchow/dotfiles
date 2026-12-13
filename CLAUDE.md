@@ -13,8 +13,9 @@ byte budget, and reports every link target. It also warns when a
 command-line tool the repo calls is missing, with the line that installs it
 (the list is `machine-tools.sh`), when this machine's provider needs the
 small models pinned, when its Herdr is older than the sidebar mods, when
-Herdr's own check fails or warns on an installed mod, and when an edit has
-joined a bullet or list step onto the line before it. A `WARN` line is a
+Herdr's own check fails or warns on an installed mod, when
+`.claude/settings.json` runs a script under `$HOME` that isn't there, and
+when an edit has joined a bullet or list step onto the line before it. A `WARN` line is a
 failing check. A missing optional tool prints a `NOTE` instead, which only
 says what this machine goes without.
 
