@@ -49,7 +49,7 @@ Some changes look like taste and aren't, so they're still fixed: anything with a
 Taste calls reach a pass from review's "Your call" tail, from polish's summary, and from step 1's findings. The code as written stands, and the slice still commits.
 ## Report
 
-Follow the global Communication and Session flow rules. Open with `✅ Ready to commit.` or `❌ Not yet.` and what the slice does in app terms. A quick run says "quick" in that line. Mention meaningful fixes, verification results, and anything outstanding or unverified that affects confidence. Include the commit hash when you committed.
+Follow the global Communication and Session flow rules. Open with `✅ Ready to commit.` or `❌ Not yet.` and what the slice does in app terms. A quick run says "quick" in that line. Mention meaningful fixes, verification results, and anything outstanding or unverified that affects confidence. Include the commit hash when you committed. When the task has an acceptance checklist and no PR body will carry it, the task's close lists it, one line per item with its evidence or "unverified" and why.
 
 ```
 ✅ Ready to commit. The settings page now saves the theme choice and remembers it on reload.

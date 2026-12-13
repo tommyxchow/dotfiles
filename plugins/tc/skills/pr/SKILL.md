@@ -47,6 +47,8 @@ Include the relevant UI states, keyboard path, and mutation failure paths from t
 
 ## 2. Open
 
+With no GitHub remote there is no PR to open: run steps 1 to 5, skipping the push when there is no remote at all, and put the ledger and the decisions in the close instead of a PR body.
+
 In order:
 
 1. **Ledger.** Run section 1 on the whole checklist. Settle now anything unverified that a process-local test or run could settle cheaply. The browser or device check that counts as evidence comes from `uat`.
