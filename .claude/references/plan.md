@@ -1,0 +1,26 @@
+# Writing a plan
+
+Read this before writing a plan or starting `ship it`, as the global instructions say. The global file keeps when to plan, the ask list, the acceptance checklist with its ticket rule, when a plan waits for my approval, and the first step of preflight. This file holds the rest of what a plan carries and how it is kept.
+
+## What a plan carries
+
+- **The code it builds on.** The plan names the existing code it builds on and where new code goes, so reuse and placement are settled before the first edit, along with whether a newer version of a package the repo uses, or a widely used, well-maintained one, would make the work simpler.
+- **A third copy or a second path.** It flags a third copy of a pattern, or a second path doing a job an existing one already does, with the tradeoff and your pick.
+- **A Decisions table on a feature plan**, listing each decision, its source, and its status. The check before `uat` or `pr ready` confirms each row is built and still sourced.
+- **Likely new dependencies**, named so the build doesn't stop for one. Only an unforeseen one needs an ask mid-build.
+- **What a builder needs when work moves.** Planning and building stay in one session on one model by default. When work does move to another model or session, the plan carries everything the builder needs: approved scope, decisions, constraints, code entry points, checks, and current progress. The builder owns the implementation details.
+- **Its stop conditions**: the code no longer matches the plan, the debugging budget runs out, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
+
+## Where it lives
+
+Keep it in a plan file that opens with where the work stands (decisions, done, left) and keeps history below, in the harness's plans folder where it has one, otherwise in a temp folder outside the repo, even when you skip plan mode. Name its path in the close so a resumed session still has it.
+
+## While the work runs
+
+- **Ask for approval with a summary, not the plan.** When the plan needs me, say in a few sentences the goal, each decision with your pick, anything hard to undo, and how many checklist items there are, with the plan file's path for the rest.
+- **Update the checklist when scope changes**, including after UAT feedback, and keep dropped items in it marked as dropped.
+- **`ship it` survives a fresh-session split.** The plan records that `ship it` is in progress, so the next session resumes the loop without asking again.
+
+## Preflight
+
+After recording the starting commit and its CI result, as the global file says, read the default CI workflow once, so you know which of its jobs the local check leaves to CI. Then start what the checklist's checks need that stays process-local: the dev server on its own port, an MCP client for a server this task is building, `gh`.

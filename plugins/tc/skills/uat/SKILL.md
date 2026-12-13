@@ -6,7 +6,7 @@ argument-hint: "[<what to check>]"
 
 # UAT
 
-This is the formal browser and device check the global UI rules name, and they say what counts as its evidence.
+This is the formal browser and device check the global UI rules name. Only it marks a criterion as checked in a browser or on a device, and its evidence is what a PR cites, so the session's own look while building doesn't replace it.
 
 It is the agent's own verification, so it runs without asking once a task that changes a screen is built and verified, and again whenever I say `uat`. A visible simulator or emulator, or a plugged-in phone, starts only when I ask for one, since it takes over my screen. The global rules for a browser still apply: my tabs left alone, and nothing printed from a signed-in page beyond the one thing you need.
 
