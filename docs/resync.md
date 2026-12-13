@@ -169,8 +169,6 @@ Delete only what is clearly leftover from an older layout:
 
 - Dangling symlinks under `~/.claude`, `~/.agents`, `~/.config/opencode` that
   pointed at this repo
-- The leftover `~/.codex/AGENTS.md` symlink (we no longer manage Codex; leave
-  the rest of `~/.codex` alone)
 - Any installer target that is a link whose target no longer exists. Check every
   path the installer prints, not only the roots above (Windows can produce dead
   links when Developer Mode is off)
@@ -182,13 +180,6 @@ Delete only what is clearly leftover from an older layout:
   `installed_plugins.json` (skip this if there is no Claude plugin cache)
 - Empty `~/.agents` / `~/.agents/skills` / `~/.config/opencode/skills` after
   pruning
-- What the retired herdr CLI left behind: `~/.claude/skills/herdr`,
-  `~/.claude/hooks/herdr-agent-state.*`, `~/.config/opencode/herdr-opencode/`,
-  `~/.config/opencode/herdr-tui-session.js`,
-  `~/.config/opencode/plugins/herdr-agent-state.js`,
-  and `~/.config/opencode/tui.jsonc` when it lists only herdr's plugin. Never
-  touch `~/.herdr/worktrees`, where the desktop app's worktrees live. The herdr
-  binary itself is the user's to uninstall, so report it rather than removing it
 
 Do not delete skills in `~/.claude/skills` that are not from this repo, except
 a leftover picked under Third-party skills. Do not delete the

@@ -188,20 +188,6 @@ for dir in "$HOME/.agents/skills" "$HOME/.agents" "$HOME/.config/opencode/skills
   rmdir "$dir" 2>/dev/null || true
 done
 
-# An earlier installer generated this folder for Cursor. Remove it only when
-# its manifest is exactly the one that installer wrote.
-prune_cursor_plugin() {
-  local dest="$HOME/.cursor/plugins/local/tc"
-  local manifest="$dest/.cursor-plugin/plugin.json"
-  local generated='{"name":"tc","description":"Personal global instructions from dotfiles"}'
-  [ -f "$manifest" ] || return 0
-  if [ "$(tr -d '\r\n' < "$manifest")" = "$generated" ]; then
-    rm -rf "$dest"
-    printf "  PRUNE %s\n" "$dest"
-  fi
-}
-prune_cursor_plugin
-
 # Outside tools the repo calls. The list, and the install line for each
 # platform, is in machine-tools.sh, so adding a tool is one line there.
 . "$DOTFILES/machine-tools.sh"
