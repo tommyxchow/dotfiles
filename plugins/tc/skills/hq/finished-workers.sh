@@ -26,8 +26,8 @@
 #          shared checkout. --apply ends it like end, and hq restarts it from
 #          its archived close when the wait ends.
 #   check  anything this script can't judge, like a worker that hasn't
-#          finished a turn, background work still running, no close, a
-#          failed lookup, or unpushed work
+#          finished a turn, background work still running, no close or one
+#          older than its last turn, a failed lookup, or unpushed work
 #
 # Finished means hc shows it done with no background work still running.
 # OpenCode reports idle and never done, so an idle OpenCode worker with a
@@ -260,6 +260,31 @@ unpushed_in() {
   done
 }
 
+# forget <address...>: notes terminals as ended on purpose just before hc kill,
+# so hq-wait.sh doesn't wake HQ for their exit. Entries past the three hours
+# the wait reads are dropped here, so the file stays short.
+forget() {
+  local t now
+  now=$(date +%s)
+  if [ -f "$state/ended" ]; then
+    awk -v now="$now" '$2 ~ /^[0-9]+$/ && now - $2 < 10800' "$state/ended" >"$state/ended.$$" &&
+      mv -f "$state/ended.$$" "$state/ended"
+  fi
+  for t in "$@"; do printf '%s %s\n' "$t" "$(date +%s)" >>"$state/ended"; done
+}
+
+# close_predates_turn: whether the close is more than a minute older than the
+# worker's last status change, which hc get gives as status_ms. A turn that
+# ends on a usage limit or another API error runs no Stop hook, so the close
+# left in place is from an earlier turn and can't say the work is finished.
+close_predates_turn() {
+  local changed saved
+  changed=$(printf '%s' "$info" | jq -r '.status_ms // empty' | tr -d '\r')
+  [ -n "$changed" ] || return 1
+  saved=$(stat -c %Y "$close" 2>/dev/null || stat -f %m "$close" 2>/dev/null) || return 1
+  [ $((changed / 1000 - saved)) -gt 60 ]
+}
+
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
   local now info pid extra t archive ended="" swept=""
@@ -293,6 +318,7 @@ end_worker() {
             and ($at == $cwd or ($at | startswith($cwd + "/")))))
     | .address' | tr -d '\r')
   for t in $extra; do
+    forget "$t"
     hc kill "$t" >/dev/null 2>&1
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
@@ -306,6 +332,7 @@ end_worker() {
   else
     swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $extra)
   fi
+  forget "$address"
   hc kill "$address" >/dev/null 2>&1
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
@@ -337,6 +364,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   busy=""
   unseen=""
   pid=""
+  stale=""
   if [ "$status" = done ] && { [ -n "$unread" ] || [ ! -f "$close" ]; }; then
     # Its news hasn't reached hq, so it isn't read through hc get.
     unseen=1
@@ -344,7 +372,11 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     info=$(hc get "$address" --json)
     busy=$(printf '%s' "$info" | background_jobs)
     pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
-    [ "$busy" = 0 ] && finished=1
+    if close_predates_turn; then
+      stale=1
+    elif [ "$busy" = 0 ]; then
+      finished=1
+    fi
   elif [ "$agent" = opencode ] && [ -f "$close" ] && ! board_says_waiting; then
     finished=1
   fi
@@ -425,6 +457,8 @@ EOF
     hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$unseen" ]; then
     hint=check why="no close file, so its result can't be judged"
+  elif [ -n "$stale" ]; then
+    hint=check why="its last turn left no close, like one a usage limit stopped, so its close is from an earlier turn"
   elif [ -z "$finished" ] && [ "$status" = done ]; then
     hint=check why="its turn is over, but ${busy:-some} background job(s) still run"
   elif [ -z "$finished" ] && [ "$agent" = opencode ]; then

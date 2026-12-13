@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hq's pick-up snapshot: the read-only checks pickup.md needs, in one run of
-# about 30 lines, in place of a tool call per check. It reads only. Written for
+# about 30 lines plus the board's handoff note, in place of a tool call per
+# check. It reads only. Written for
 # Tommy's machines: Windows Git Bash first, with macOS and Linux where cheap.
 [ -n "$HC_TERMINAL_ID" ] || { echo "pickup: HC_TERMINAL_ID is not set, so there is no hq" >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -33,6 +34,10 @@ if [ -f "$board" ]; then
   needs=$(awk '/^## / { on = ($0 == "## Needs you") } on && /^- / && !/Nothing open/' "$board" | wc -l | tr -d ' ')
   workers=$(awk '/^## / { on = ($0 == "## Workers") } on && /^- /' "$board" | wc -l | tr -d ' ')
   printf '%s lines, %s under Needs you, %s worker lines\n' "$(wc -l <"$board" | tr -d ' ')" "$needs" "$workers"
+  # The handoff note a cleared HQ left, so the first turn needs no read of
+  # the board to act on it.
+  handoff=$(tr -d '\r' <"$board" | awk '/^## / { on = ($0 ~ /^## Handoff/) } on')
+  [ -n "$handoff" ] && printf '%s\n' "$handoff"
 else
   echo "no board yet"
 fi
@@ -67,7 +72,11 @@ while IFS=$'\t' read -r address name agent status owner cwd; do
   count=$((count + 1))
   cwd=$(printf '%s' "$cwd" | tr '\\' '/')
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-  printf '%s %s, tc.agent=%s, %s %s, %s, %s%s\n' "$address" "$name" "$(label "$address" tc.agent)" \
+  # hc get marks a child's news seen, which would keep a worker that finished
+  # around a /clear from waking the new HQ's wait, so a child, which carries
+  # the hc name HQ gave it, isn't asked for its label.
+  if [ "$owner" = child ]; then tag="(child)"; else tag=$(label "$address" tc.agent); fi
+  printf '%s %s, tc.agent=%s, %s %s, %s, %s%s\n' "$address" "$name" "$tag" \
     "$agent" "$status" "$owner" "${cwd##*/}" "${branch:+@$branch}"
 done <<EOF
 $agents

@@ -30,7 +30,7 @@ When a worktree's branch has landed but its tree is dirty, keep the worktree and
 
 List the folder and its branch as one item, to be removed in that order. State the side effect: ignored files such as env copies, dependencies, and build output go with the folder. Name any ignored env file that differs from the main checkout's copy, since that edit exists nowhere else.
 
-After approval, run `git worktree remove <path>` without `--force`. If git refuses, which it does for modified files, untracked files, or submodules, keep the worktree and report why.
+After approval, run `git -c core.longpaths=true worktree remove <path>` without `--force`, since on Windows a plain remove fails with "Filename too long" on a folder that holds dependencies or a build. If git refuses, which it does for modified files, untracked files, or submodules, keep the worktree and report why. When the remove errors any other way, check `git worktree list` before retrying: a failed remove can already have dropped the registration, so a retry only says it is not a working tree, and the folder left behind is removed by hand and reported.
 
 **Dead registrations.** Propose removing only the registrations of worktrees that were actually deleted. A missing path can mean a moved folder, or network or removable storage that is currently unavailable. Keep uncertain or locked entries, and explain `repair` or `lock` where appropriate.
 
@@ -40,7 +40,7 @@ Pruning removes administrative files, not just a display entry. It is also a bat
 
 Never propose deleting the default branch, the current branch, a branch checked out in a worktree that is staying, or a branch the user asked to keep. Classify a branch whose worktree is a section 2 candidate the same way. Classify each branch by its evidence:
 
-- **Ancestor of the default ref.** Establish this explicitly with `git merge-base --is-ancestor <tip> <default-ref>`. Use `git branch -d` only after approval. Its own check uses the branch's upstream, or HEAD when there is no upstream, which is not necessarily the default. If it refuses, keep the branch and report why. Don't escalate to `-D` automatically.
+- **Ancestor of the default ref.** Establish this explicitly with `git merge-base --is-ancestor <tip> <default-ref>`. Use `git branch -d` only after approval. Its own check uses the branch's upstream, or HEAD when there is no upstream, which is not necessarily the default: a branch pushed by sha straight to the default branch has no upstream, and a main checkout behind its remote then refuses it. So once the ancestor check passes, run `git branch --set-upstream-to=<default-ref> <branch>` before `git branch -d`, which stays a plain delete. If it refuses, keep the branch and report why. Don't escalate to `-D` automatically.
 - **Upstream gone, but not an ancestor.** A squash merge is one possible explanation, not proof. Use the repo's forge tool to verify the source repository and branch, the merged state, a PR head SHA equal to the current local tip, and a merge-result commit reachable from the intended default ref. A merged PR with the same name is not enough, because the branch may have new commits or its name may have been reused. Only exact, complete evidence makes the branch a candidate for `-D`, and only with explicit approval.
 - **Missing or mismatched evidence.** Keep the branch. A closed, unmerged PR, unavailable historical head evidence, no PR tool, or a failed network lookup does not justify force-deletion.
 

@@ -44,7 +44,7 @@ case "$1" in
     busy=false
     grep -qx "$2" "$STUB/busy" 2>/dev/null && busy=true
     jq --arg t "$2" --argjson busy "$busy" '.terminals[] | select(.address == $t)
-      | {address, status: {state: .status}, turn, pid: (1000 + (.address[1:] | tonumber)),
+      | {address, status: {state: .status}, turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
          records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
 esac
@@ -276,6 +276,21 @@ worktree handed;    worker t33 handed    "$tmp/wt/handed"    claude-code done
 close handed "Handed off to handed-test."
 worker t34 handed-test "$tmp/wt/handed" claude-code working
 
+# turn_ended <address> <seconds since the epoch>: when hc saw its last status
+# change, which hc get gives as status_ms.
+turn_ended() {
+  terminals=$(jq -c --arg a "$1" --argjson ms "$(($2 * 1000))" 'map(if .address == $a then .status_ms = $ms else . end)' <<<"$terminals")
+}
+# A turn that ended on a usage limit runs no Stop hook, so the close in
+# seen/ is from an earlier turn, long before hc's last status change.
+worktree limit;     worker t90 limit     "$tmp/wt/limit"     claude-code done
+old_close limit "Done, and pushed."
+turn_ended t90 "$(date +%s)"
+# One whose close was saved as its turn ended still ends.
+worktree turn-ok;   worker t91 turn-ok   "$tmp/wt/turn-ok"   claude-code done
+close turn-ok "Done, and pushed."
+turn_ended t91 "$(date +%s)"
+
 # Two workers in the shared main checkout, which also holds someone else's
 # uncommitted file.
 touch "$tmp/main/someone-elses.txt"
@@ -413,6 +428,8 @@ expect keep  outside    "a close that leaves up a server started outside hc keep
 expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
 expect keep  queued     "an OpenCode worker with a queued message stays"
 expect end   queued-jobs "a worker whose name holds queued still ends"
+expect check limit      "a close older than its last turn, like one a usage limit stopped, isn't judged"
+expect end   turn-ok    "a close saved as its last turn ended is"
 expect end   pair-a     "a finished handoff doesn't block its finished successor"
 expect end   pair-b     "nor the other way round"
 expect end   shared-ok  "a shared checkout is judged by the commits its close names"
@@ -459,13 +476,18 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t82; do
+for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t82 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
 for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
-  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t80 t81; do
+  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t80 t81 t90; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
+# What it ends is noted first, so HQ's wait doesn't wake for the exit.
+for t in t10 t30 t91; do
+  grep -q "^$t [0-9]*$" "$state/ended" 2>/dev/null || { echo "FAIL  --apply notes $t as ended on purpose for hq's wait"; failed=1; }
+done
+grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
 printf '%s\n' "$out" | grep -q "not ended: junk" || { echo "FAIL  --apply says why it skipped a worker that moved"; failed=1; }
 printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends.*closes-archive/paused-.*\.md$" ||
   { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }

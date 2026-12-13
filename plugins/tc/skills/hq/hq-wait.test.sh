@@ -52,6 +52,8 @@ fi
 while [ "$SECONDS" -lt "$timeout" ]; do
   if [ -f "$STUB/news" ]; then
     cat "$STUB/news"
+    # Real hc hands each piece of news out once.
+    [ -f "$STUB/news-once" ] && rm -f "$STUB/news" "$STUB/news-once"
     exit "$(cat "$STUB/code" 2>/dev/null || echo 0)"
   fi
   sleep 0.1
@@ -64,7 +66,7 @@ handoff="$HOME/.local/state/hq/wait-children"
 mkdir -p "${handoff%/*}"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/flags "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/slow "$stub"/watching "$stub"/ls "$stub"/ls-fails "$stub"/idle "$handoff"
+  rm -f "$stub"/news "$stub"/code "$stub"/flags "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/slow "$stub"/watching "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -150,6 +152,48 @@ children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 (within 30 started; children t7g stuck-watch 1 working >"$stub/ls") &
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a child that exits ends it" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
+
+# end_on_purpose <address> [<seconds ago>]: what finished-workers.sh, or HQ
+# by hand, writes just before it ends a terminal.
+end_on_purpose() { printf '%s %s\n' "$1" "$(($(date +%s) - ${2:-0}))" >>"$HOME/.local/state/hq/ended"; }
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+bash "$hq/hq-wait.sh" >"$stub/ended.out" &
+wrapper=$!
+within 30 started
+end_on_purpose t7n
+echo '{"terminals":[{"address":"t7g","name":"stuck-watch","parent":"t4r","state":"live","status":"working","turn":1},{"address":"t7n","name":"dotfiles-edits","parent":"t4r","state":"finished","status":"done","turn":1}]}' >"$stub/ls"
+sleep 2
+children t7g stuck-watch 1 working >"$stub/ls"
+sleep 2
+alive "$wrapper" || { echo "FAIL  a child HQ ended on purpose woke the wait: $(cat "$stub/ended.out")"; failed=1; }
+kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+end_on_purpose t7n 20000
+(within 30 started; children t7g stuck-watch 1 working >"$stub/ls") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an end recorded hours ago doesn't hide the same address exiting now" 0 "^t7n dotfiles-edits: exited$" "$code" "$out"
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+end_on_purpose t7n
+touch "$stub/news-once"
+echo '{"children":[{"ended":true,"exit_code":1,"reason":"exit","signal":null,"terminal":"t7n","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+bash "$hq/hq-wait.sh" >"$stub/ended.out" &
+wrapper=$!
+within 30 started_at_least 2 || { echo "FAIL  the wait didn't go on after the exit of a child HQ ended"; failed=1; }
+alive "$wrapper" || { echo "FAIL  the exit news of a child HQ ended woke the wait: $(cat "$stub/ended.out")"; failed=1; }
+kill "$wrapper" 2>/dev/null; wait "$wrapper" 2>/dev/null
+
+reset
+children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
+end_on_purpose t7g
+echo '{"children":[{"ended":true,"exit_code":1,"reason":"exit","signal":null,"terminal":"t7n","turn":1}],"ended":true,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "the exit of a child nobody ended still comes back as news" 0 '"terminal":"t7n"' "$code" "$out"
 
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
@@ -556,6 +600,20 @@ ci_reset
 mkdir -p "$ci" && printf 'nav-flicker\t%s\t1\n' "$repo" >"$ci/$first.red"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a red commit HQ was already told about doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+
+ci_reset
+rm -f "$stub/idle"
+children t7g nav-flicker 1 working >"$stub/ls"
+mkdir -p "$ci" && printf 'nav-flicker\t%s\t%s\n' "$repo" "$(($(date +%s) - 600))" >"$ci/$first.red"
+echo "$red" >"$stub/runs-$first"
+bash "$hq/hq-wait.sh" >"$stub/ci.out" &
+wrapper=$!
+within 30 asked_twice || { echo "FAIL  the wait never asked GitHub about a red commit's rerun"; failed=1; }
+alive "$wrapper" || { echo "FAIL  a red commit that is still red was told again: $(cat "$stub/ci.out")"; failed=1; }
+echo "$green" >"$stub/runs-$first"
+within 30 gone "$wrapper" || { echo "FAIL  a rerun that went green didn't end the wait"; kill "$wrapper"; failed=1; }
+grep -q "^${first:0:7} nav-flicker: green on rerun$" "$stub/ci.out" || { echo "FAIL  the green rerun wasn't told: $(cat "$stub/ci.out")"; failed=1; }
+[ -e "$ci/$first.red" ] && { echo "FAIL  a red commit that passed on rerun should leave the list"; failed=1; }
 
 # Windows jq ends each line with CRLF, which must not reach a verdict or a
 # file name.

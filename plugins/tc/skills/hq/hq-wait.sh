@@ -66,12 +66,23 @@ step=$(mktemp) # the pid of the loop's running hc wait or pause
 halt=$(mktemp -u)
 idle=$(mktemp -u) # made when no child is working, blocked, or starting
 cires=$(mktemp) # CI results the checker found, "<sha>\t<name>\t<verdict>"
-cleanup() { rm -f "$cires" "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
+gone=$(mktemp) # addresses HQ ended on purpose lately, one a line
+cleanup() { rm -f "$cires" "$gone" "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # Commits workers pushed and left for HQ to watch, one <full sha>.pending
 # each, written by ci-pending.sh from a worker's "CI pending:" close line.
 ci="$HOME/.local/state/hq/ci"
+# Terminals HQ or finished-workers.sh ended on purpose, one "<address>
+# <seconds>" each, written just before hc kill. Their exit is no news, so
+# neither a moved line nor a wait entry for one wakes HQ, while a child that
+# exits with no entry, like a crash, still does. Entries count for three
+# hours, well past any wait, and hc doesn't reuse an address that soon.
+ended="$HOME/.local/state/hq/ended"
+ended_recently() {
+  [ -f "$ended" ] || return 0
+  tr -d '\r' <"$ended" | awk -v now="$(date +%s)" '$2 ~ /^[0-9]+$/ && now - $2 < 10800 { print $1 }'
+}
 
 # HQ's children as "<address> <name> <turn> <status>". hc ls marks no news
 # seen, unlike hc get on a child, so reading it leaves the wait its news. An
@@ -110,12 +121,15 @@ quiet_twice() {
 }
 # The children whose turn moved, that blocked, hit an error, or ended, or that
 # are gone, between two lists; a child new since the first counts from turn 0.
+# One HQ ended on purpose is left out once it has ended or gone.
 changed() {
+  ended_recently >"$gone"
   awk 'FILENAME == ARGV[1] { turn[$1] = $3; status[$1] = $4; name[$1] = $2; next }
     { seen[$1] = 1; was = ($1 in turn) ? turn[$1] : 0 }
     $3 != was { print $1 " " $2 ": turn " was " to " $3 ", " $4; next }
     ($4 == "blocked" || $4 == "error" || $4 == "ended") && status[$1] != $4 { print $1 " " $2 ": " $4 }
-    END { for (a in turn) if (!(a in seen)) print a " " name[a] ": exited" }' "$1" "$2"
+    END { for (a in turn) if (!(a in seen)) print a " " name[a] ": exited" }' "$1" "$2" |
+    awk 'FILENAME == ARGV[1] { gone[$1] = 1; next } !(($1 in gone) && / (ended|exited)$/)' "$gone" -
 }
 # Whether a pushed commit still waits on its CI run. While one does, the wait
 # never returns idle, since the run's result is news HQ has to act on.
@@ -160,7 +174,7 @@ ci_verdict() {
 # entries change only once HQ is told, at the end, so a wait stopped first
 # leaves them for the next one.
 ci_check() {
-  local entry sha name cwd since verdict
+  local entry sha name cwd since verdict age
   for entry in "$ci"/*.pending; do
     [ -f "$entry" ] || continue
     sha=$(basename "$entry" .pending)
@@ -168,6 +182,19 @@ ci_check() {
     since=$(printf '%s' "$since" | tr -dc '0-9')
     verdict=$(ci_verdict "$sha" "$cwd" $(($(date +%s) - ${since:-0})))
     [ -n "$verdict" ] && printf '%s\t%s\t%s\n' "$sha" "$name" "$verdict" >>"$cires"
+  done
+  # A red commit HQ was told about stays red until its worker pushes again, so
+  # a rerun of that same commit that passes is asked about here, until the
+  # cap, without holding the wait the way a pending one does.
+  for entry in "$ci"/*.red; do
+    [ -f "$entry" ] || continue
+    sha=$(basename "$entry" .red)
+    IFS=$'\t' read -r name cwd since <"$entry" || continue
+    since=$(printf '%s' "$since" | tr -dc '0-9')
+    age=$(($(date +%s) - ${since:-0}))
+    [ "$age" -lt "$give_up" ] || continue
+    verdict=$(ci_verdict "$sha" "$cwd" "$age")
+    [ "$verdict" = green ] && printf '%s\t%s\t%s\n' "$sha" "$name" "green on rerun" >>"$cires"
   done
 }
 # Ends the loop from the checker. The loop reads $halt after it records each
@@ -177,13 +204,19 @@ end_loop() {
   kill "$(cat "$step" 2>/dev/null)" 2>/dev/null
 }
 # What a finished wait printed: timeout, idle (the empty list a newer hc
-# gives when no child is working), none, or news, which covers a message, a
-# failure, and anything this doesn't recognize, so nothing unknown loops.
+# gives when no child is working), ended (only the exits of children HQ
+# ended on purpose), none, or news, which covers a message, a failure, and
+# anything this doesn't recognize, so nothing unknown loops.
 kind() {
   [ -n "$(tr -d ' \r\n' <"$out")" ] || { echo none; return; }
-  { tr -d '\r' <"$out" | jq -r '
-    if .reason == "timeout" then "timeout"
+  ended_recently >"$gone"
+  { tr -d '\r' <"$out" | jq -r --rawfile gone "$gone" '
+    ($gone | split("\n") | map(select(. != ""))) as $gone
+    | if .reason == "timeout" then "timeout"
     elif .reason == "children" and .children == [] then "idle"
+    elif .reason == "children" and all(.children[];
+      (.terminal as $t | $gone | index([$t]) != null)
+      and (.reason == "exit" or .exit_code != null or .signal != null)) then "ended"
     else "news" end' 2>/dev/null || echo news; } | tr -d '\r'
 }
 news=""
@@ -357,6 +390,7 @@ while [ ! -e "$halt" ]; do
   fi
   case "$what" in
     timeout) [ "$SECONDS" -ge "$deadline" ] && { news=1; break; } ;;
+    ended) ;;
     idle)
       # hc says nothing works; a child that moved is still told as moved,
       # and with none working the wait returns idle.
@@ -406,14 +440,14 @@ if [ -s "$flags" ]; then
   code=0
 fi
 # Each CI result once: every result but red leaves the list, and a red commit
-# stays as .red, which keeps its worker from being ended until HQ sends it
-# back and its fix is pushed.
+# stays as .red, which keeps its worker from being ended until its fix is
+# pushed or a rerun of the same commit passes.
 if [ -s "$cires" ]; then
   echo "reason: ci"
   while IFS=$'\t' read -r sha name verdict; do
     case "$verdict" in
       red*) mv -f "$ci/$sha.pending" "$ci/$sha.red" ;;
-      *) rm -f "$ci/$sha.pending" ;;
+      *) rm -f "$ci/$sha.pending" "$ci/$sha.red" ;;
     esac
     echo "$(printf '%s' "$sha" | cut -c1-7) $name: $verdict"
   done <"$cires"
