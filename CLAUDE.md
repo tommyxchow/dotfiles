@@ -146,9 +146,10 @@ never patches, and nothing that names work gets committed here.
   reports, doesn't wait on a question: it is built, pushed to `main`, and
   quoted word for word in the close under "Built this way, say if not", and
   I veto after reading it.
-  Still asked first: anything hard to undo or outside the repo, money,
-  deletions, posts, reversing something I chose, a change to how I use
-  something daily, a new dependency, and a new hook, script, or
+  Still asked first: anything hard to undo or outside the repo, spending,
+  billing, or a paid resource, deletions, posts, reversing something I
+  chose, a change to how I use something daily, a new dependency, and a
+  new hook, script, or
   always-loaded rule, which waits until its problem has shown up twice. My
   second veto ends the trial early; otherwise the 12/16 retro reports the
   count and I decide whether to keep it. Once it ends without my keeping it,
