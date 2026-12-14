@@ -32,7 +32,7 @@ Follow the global Session flow rules for question tools and the text fallback. G
 
 Either way, the message that carries the round also names the decisions you took yourself and why, in a short paragraph. That lets the user veto any of them in the same reply as their answers.
 
-When the interview runs past one round, start the plan file after the first, as the global rule on plan files says, and update it after each with the decisions so far and the branches still open, so a compaction or a closed session loses nothing.
+When the interview runs past one round, start the plan file after the first, as `~/.claude/references/plan.md` says, and update it after each with the decisions so far and the branches still open, so a compaction or a closed session loses nothing.
 
 ## Find your own facts
 

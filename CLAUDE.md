@@ -256,9 +256,10 @@ never patches, and nothing that names work gets committed here.
 - **Don't list harness-shipped review, cleanup, or audit skills** here or in a
   skill body; they arrive and get renamed release to release. Two cases cover
   it. A **name collision**, like the built-in `review` in Claude Code and
-  OpenCode 2: Claude Code keeps `/review` as an alias of its bundled
-  `/code-review`, and OpenCode 2 runs its own command before a same-named
-  skill, so asking in words or `finalize` still reaches ours while typing `/review` is theirs or ambiguous. The name
+  OpenCode 2: OpenCode 2 runs its own command before a same-named skill, so
+  typing `/review` there is theirs, while asking in words or `finalize`
+  reaches ours in both. In Claude Code 2.1.346 a piped `/review` loaded ours
+  (checked 2026-12-14). The name
   stays on purpose; renaming would touch every rule and phrase that routes to
   it. A **different name for stronger tooling**, like a paid cloud review:
   `.claude/CLAUDE.md` says ours run unless I name the built-in or it does

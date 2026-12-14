@@ -44,7 +44,7 @@ A mode or custom instruction passed in the arguments is the answer, so don't pro
 
 ## Hard rules
 
-- Use **pnpm / pnx** for JS. Never use `npm` / `npx` / `yarn` / `npm audit`. For Flutter, use `flutter` / `dart`.
+- JS commands here are pnpm's. In a repo whose lockfile belongs to another manager, use its equivalents, as the global rule allows, and say which steps had none. For Flutter, use `flutter` / `dart`.
 - Don't add a dependency, linter, formatter, CI gate, or scanner (Snyk, Socket, osv-scanner, Dependabot config) unless the user asks.
 - Never run a blanket `pnpm update --latest`. Target the Apply packages with `pnpm update <pkg…>` ([pnpm update](https://pnpm.io/cli/update)), which keeps the range operator and writes the resolved version. Exclude holds (`\!typescript`). For an approved major, use `pnpm update foo@2`.
 - `catalog:` dependencies change in `pnpm-workspace.yaml`.
@@ -105,7 +105,7 @@ Apply the Must items first, then the rest. The official order is to update first
 6. For generated UI, inspect what an overwrite would change and take only the real supersedes.
 7. Update AGENTS.md / README: add new gotchas, prune stale ones, and record new holds.
 
-Finish what a bump starts by removing the APIs, config keys, and docs it superseded. Don't leave old and new paths side by side, shims, or eslint-disables behind. Don't delete unused starter dependencies or hunt for dead files; that is out of scope here, so list any you noticed under Skip.
+Don't delete unused starter dependencies or hunt for dead files; that is out of scope here, so list any you noticed under Skip.
 
 ### 5. Verify
 

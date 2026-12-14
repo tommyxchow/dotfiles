@@ -156,7 +156,7 @@ fi
 
 reason=""
 [ "$ask_checks" = true ] &&
-  reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
+  reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line closing the report, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
 [ -n "$missing_screen" ] &&
   reason="${reason:+$reason }You took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: $missing_screen. Send the close again in full, with its \`Checks:\` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just \`interim\`."
 [ "$unwatched" = true ] &&

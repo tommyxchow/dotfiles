@@ -48,8 +48,8 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 Mark every pick with one of two routes, so HQ never has to judge it again:
 
-- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, or a false flag in a check. HQ sends it to a worker without asking and tells the user after.
-- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, anything outside the repo), a new hook or other gate that could block the user's own sessions, wording for the global instruction file, or a real taste call. HQ brings it to the user as a numbered question.
+- **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. HQ sends it to a worker without asking and tells the user after.
+- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, anything outside the repo), a new hook or other gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
 
 ## Write
 

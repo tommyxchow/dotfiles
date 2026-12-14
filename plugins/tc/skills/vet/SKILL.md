@@ -82,7 +82,6 @@ Start with a one-line verdict, then give only what was wrong, in the global Comm
 ## 5. Boundaries
 
 - vet **reports or answers; it doesn't apply changes.** After an audit, wait for approval before editing. On a branch with a PR, "final review" goes to `pr`.
-- Open-ended exploratory research is a standalone deep-research round, not a vet.
 - Confirming a code change works means running it locally, so don't web-search a local correctness check.
 
 The request: $ARGUMENTS
