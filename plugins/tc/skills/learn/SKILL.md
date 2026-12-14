@@ -37,7 +37,7 @@ Run a session only when the user asked for one. A how or why question gets a nor
 - **Start from what they know.** Read the repo's AGENTS.md for a section on who it is for, and the log, and skip what those say is already known. Don't open with questions about their level.
 - **Use the real thing.** In a repo, teach from its own code: name the one file to open and quote the few lines that carry the idea.
 - **Check what moves before teaching it.** For a subject that is version-sensitive, recent, or past what a model reliably remembers, read the installed versions and anything the repo's instructions flag as out of date, then the current official docs, before the first piece. Search with a connected search tool first, as the global rules say. End the first message with one line naming the pages you leaned on. A confident wrong fact is worse here than anywhere. Stable fundamentals, like how a hash map or a rasterizer works, need no search: just teach.
-- **Keep the voice plain.** No praise for answering, no lecture on how learning works, no "great question". A small diagram or a before and after beats a paragraph.
+- **Keep the voice plain.** No praise for answering, no lecture on how learning works, no "great question". A small diagram or a before and after beats a paragraph. For a system with three or more moving parts, draw it as a short series across the pieces rather than one full diagram: each one redraws the last and adds a single part, so they watch it come together.
 
 ## Topic mode
 
