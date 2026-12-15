@@ -17,6 +17,7 @@ The global file goes to both harnesses (Claude Code and OpenCode 2) and to which
 - Write a rule in the most general file it holds for. In a fork or an overlay, a rule found there that holds everywhere goes in the shared file, or is queued for it the way `docs/upstream.md` says, never into a fork-only file by default.
 - Multi-step playbooks that only run in one repo live as `docs/` in that repo, not as global skills.
 - Repo-specific numbers, like a slow first compile or the usual CI time, belong in that repo's AGENTS.md.
+- A product repo's AGENTS.md can carry a short vocabulary: the domain's own words for its parts, like coyote time or hitstop in a platformer, each with one plain line, so my feedback, the code, and the closes use the same names. Add a term when one gets mixed up or I name something new.
 - A rule only fires from a file that is always loaded, or from a file an always-loaded line tells the agent to read at an observable moment, like these reference files. Anything else in a `docs/` playbook or a skill body is a note until an agent goes looking for it, so a gate that has to hold every session belongs in the global file.
 - Skills take their arguments as plain words, never `--flags`. Scope keywords like `branch`, `all`, or `pr <number>` are right; a `--fix` switch is not.
 
