@@ -5,6 +5,7 @@ Read this before building or changing a screen, as the global instructions say. 
 The accessibility lines here (contrast ratios, focus, accessible names, screen readers) are requirements in a repo that isn't mine or one whose instructions ask for them. In my personal apps and mods, looks lead: they're defaults, text only has to read easily, and nothing changes just to reach a ratio.
 
 - Style from theme tokens, and don't apply a muted style to a role that is already secondary, like `text-muted-foreground/60` or `onSurfaceVariant` at 60% alpha. Prefer deleting a decorative border over restyling it.
+- Text softened over a dark or colored background uses `mix-blend-mode: plus-lighter` rather than lowered opacity, since opacity blends text and background into a muddy color while plus-lighter adds the text color like light. It only brightens, so on a light background it washes toward white; use a muted token there instead.
 - Where contrast is a requirement, it follows WCAG 2.2: 4.5:1 for text, and 3:1 for large text, icons, marks, and control boundaries. Tap targets are at least 24×24, grown with padding or an expanded hit area rather than a bigger visual, and errors are described in text.
 - Scroll areas run flush to their edges: no padding outside the scroll that leaves a dead strip at the start or end, and content that clips at an edge meets the border or fades out.
 - No control touches text or an edge, and things that belong together sit closer to each other than to the next group.
