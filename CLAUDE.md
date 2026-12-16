@@ -150,6 +150,12 @@ never patches, and nothing that names work gets committed here.
   a new dependency, and a new hook, script, or always-loaded rule, which waits
   until its problem has shown up twice.
 
+- **Flexible over strict (2026-12-15).** Prefer a default with room to bend
+  over a freeze, a cap, or a hard gate, and don't propose slowing harness
+  work: weekday sessions here are for tinkering with this setup by choice,
+  and product work happens on weekends and holidays. The checks that already
+  exist stay.
+
 - **Keep the Herdr desktop app near its defaults.** Don't add config or a mod
   for something I can toggle in the UI. Propose one only when it shows
   information I can't get otherwise, like CI in the sidebar badge.
