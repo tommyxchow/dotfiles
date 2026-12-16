@@ -161,7 +161,15 @@
       "cleanup lists merged branches and old worktrees that are safe to delete.",
       "refresh catches a repo's packages up.",
       "retro shows what went wrong today and what it cost.",
-      "ship it takes a task to a tested draft PR with no check-ins."
+      "ship it takes a task to a tested draft PR with no check-ins.",
+      "tdd plus a behavior builds it one failing test at a time.",
+      "/interfaces:state-machine shows every state of a component on one page.",
+      "/interfaces:variant builds a few versions of a component so you can pick one.",
+      "/interfaces:viewport-audit checks the app at every width and fixes what breaks.",
+      "/interfaces:interface-review checks a branch or PR for UI problems it introduced.",
+      "/interfaces:explain-interface plus a URL shows how a site or effect was built.",
+      "/emil:review-animations reviews motion code and ends in approve or block.",
+      "/emil:learn-taste turns this session's design corrections into saved rules."
     ]
   },
   "promptCacheTtl": "1h",
