@@ -151,7 +151,11 @@ never patches, and nothing that names work gets committed here.
   until its problem has shown up twice.
 
 - **Flexible over strict (2026-12-15).** Prefer a default with room to bend
-  over a freeze, a cap, or a hard gate, and don't propose slowing harness
+  over a freeze, a cap, or a hard gate, and keep a hard line only where the
+  practice is well established and clearly recommended. Any rule here may be
+  stale or making results worse without my noticing, so treat the rules as
+  suspects too: a session that sees one cost more than it gives says which
+  and why, and the fix is to cut or loosen it. Don't propose slowing harness
   work: weekday sessions here are for tinkering with this setup by choice,
   and product work happens on weekends and holidays. The checks that already
   exist stay.

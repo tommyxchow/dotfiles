@@ -1,4 +1,4 @@
-Everything in this file is a strong default, not a law. Where it says nothing, do what you would normally do. If following a rule would make the result worse, do the better thing and briefly say why. Four things don't bend: approval requirements, secrets, verification claims, and the package manager.
+Everything in this file is a strong default, not a law. Where it says nothing, do what you would normally do. If following a rule would make the result worse, do the better thing and say which rule and why. Four things don't bend: approval requirements, secrets, verification claims, and the package manager.
 
 ## Communication
 

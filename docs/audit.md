@@ -32,7 +32,7 @@ Say what you checked and the version or date it was current as of.
 
 ## 2. Removal side
 
-Lines that no longer earn their place:
+Lines that no longer earn their place. A new daily-driver or top model is reason enough to run this section by itself, since rules written to correct an older model are the first to go stale: try each without its line, and propose cutting the ones whose result holds.
 
 - A step written as always-run that should be sized to the task. How a task runs treats every step as a default the agent sizes, so a rule that forces a full step on work too small for it is a candidate, unless the repo `CLAUDE.md` records it as fixed on purpose.
 - A rule a current model follows without being told. If you can't name the mistake that happened twice to earn it, it is a candidate.
