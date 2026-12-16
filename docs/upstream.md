@@ -61,8 +61,11 @@ fork, or send anything anywhere.
    An import's bodies account for every item of an earlier note by its
    number, so anything they call applied, adapted, or skipped is already
    answered and stays out of this note. An item they call held goes into this
-   note again as a short spec: the commands, conditions, and numbers a rebuild
-   can't guess, about five lines, never file text.
+   note again only when it has something new: a second occurrence, the answer
+   to the question it was held on, or the short spec the hold asked for (the
+   commands, conditions, and numbers a rebuild can't guess, about five lines,
+   never file text). A held item with nothing new stays in the fork's queue
+   and out of the note, since resending it unchanged only gets it held again.
 3. Find candidates from the work side only: the fork's own commits to shared
    files since that sync, commits with an `Upstream: yes` trailer, any
    remaining difference in the shared files, and the `retro` skill's daily
@@ -129,8 +132,8 @@ only when the problem has shown up twice, here or at work; a first
 occurrence gets a one-line note, and what it costs every session is named
 beside it. So an item that adds one and rests on a single incident is a skip
 or a hold, with that note as its reason in the commit body, unless the note
-says it happened more than once. A held item comes back in the next note,
-which is where a second occurrence shows up. Then act on the picks the way
+says it happened more than once. A held item comes back in a later note
+once it has something new, like that second occurrence. Then act on the picks the way
 the global file's "Ask only about what should pass by me" rule says:
 
 - An item that is generic, easy to undo, and clearly wanted is built on the
@@ -178,8 +181,8 @@ ever pushed to this repo.
 4. Settle the queue, meaning the fork's own edits to shared files. An idea
    the bodies account for is cleared, so this repo's text replaces the fork's
    edit. An idea this repo skipped stays only as a work-only rule in a file
-   of its own. An idea this repo held stays in the fork as it is, queued for
-   the next note. An edit no note has carried yet is kept on top of the new
+   of its own. An idea this repo held stays in the fork as it is, queued until
+   it has something new to send. An edit no note has carried yet is kept on top of the new
    text, so the next `upstream note` still finds it.
 5. Run `./install.sh` from the permanent checkout and read its output, since
    new links and copies exist only after it runs. A `WARN` about this machine,
