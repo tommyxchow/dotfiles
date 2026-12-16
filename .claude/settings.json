@@ -122,7 +122,8 @@
   "enabledPlugins": {
     "typescript-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true,
-    "emil@emilkowalski": true
+    "emil@emilkowalski": true,
+    "interfaces@interfaces": true
   },
   "extraKnownMarketplaces": {
     "chow": {
@@ -136,6 +137,13 @@
       "source": {
         "source": "github",
         "repo": "emilkowalski/skills"
+      },
+      "autoUpdate": false
+    },
+    "interfaces": {
+      "source": {
+        "source": "github",
+        "repo": "jakubkrehel/skills"
       },
       "autoUpdate": false
     }

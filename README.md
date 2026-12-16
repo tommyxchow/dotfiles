@@ -156,11 +156,12 @@ linked:
 claude plugin install typescript-lsp@claude-plugins-official --scope user
 claude plugin install frontend-design@claude-plugins-official --scope user
 claude plugin install emil@emilkowalski --scope user
+claude plugin install interfaces@interfaces --scope user
 ```
 
-`emil@emilkowalski` is enabled in `settings.json`, so Emil's design and
-animation skills are there in every session, for a couple thousand tokens of
-descriptions.
+`emil@emilkowalski` and `interfaces@interfaces` are enabled in `settings.json`,
+so Emil's design and animation skills and Jakub Krehel's interface skills are
+there in every session, for a few thousand tokens of descriptions.
 
 Use the CLI over the interactive `/plugin` menu: the menu installs to
 **project** scope, which pins the plugin to one repo while user-scope
@@ -207,7 +208,8 @@ It reads user-global instructions from `~/.config/opencode/AGENTS.md` and
 project `AGENTS.md` walking up from the working directory; the installer links
 those to the shared `.claude/CLAUDE.md` and this repo's `CLAUDE.md`. Skills
 come from `~/.claude/skills`. OpenCode 2 does not load Claude marketplace
-plugins, so Emil's skills are Claude Code-only.
+plugins, so Emil's and Jakub's skills reach it only where that machine's own
+`opencode.jsonc` lists their `skills` folders.
 
 ### Herdr
 
@@ -237,8 +239,8 @@ line counts show. When it refreshes and how to debug it are in
 ## Plugins
 
 Personal plugins ship from the `chow` marketplace in this same repo. It and
-Emil Kowalski's `emilkowalski` marketplace are declared in
-`.claude/settings.json` under `extraKnownMarketplaces`. Official plugins come
+Emil Kowalski's `emilkowalski` and Jakub Krehel's `interfaces` marketplaces are
+declared in `.claude/settings.json` under `extraKnownMarketplaces`. Official plugins come
 from `claude-plugins-official`, which needs no declaration.
 
 | Path | Purpose |
@@ -270,6 +272,12 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
 |--------|--------|
 | `emil@emilkowalski` | Emil's design and animation skills, called as `/emil:animate` and so on. Packaged by Emil, nothing vendored here. Don't also install them through `skills.sh` / `npx skills`, which would load a second copy. |
 
+### `interfaces` ([jakubkrehel/skills](https://github.com/jakubkrehel/skills))
+
+| Plugin | Skills |
+|--------|--------|
+| `interfaces@interfaces` | Jakub Krehel's interface skills for layout, color, typography, accessibility, and review, called as `/interfaces:better-layout` and so on. Packaged by Jakub, nothing vendored here. `afk`, `upskill`, and six others start only when typed. Read at `f8457b0` (v1.26.1) on 2026-12-15 before it was enabled. |
+
 ### Official marketplace (`claude-plugins-official`)
 
 | Plugin | Notes |
@@ -286,19 +294,23 @@ dupes). `/plugin marketplace add` *does* have the HTTPS fallback, which is why
   `claude plugin list` shows the truth.
 - `/plugin marketplace update` refreshes the catalog only;
   `/plugin update <plugin>@<marketplace>` is what updates an installed plugin.
-  To refresh Emil's skills: `/plugin update emil@emilkowalski`.
-- No plugin here pins a `version`, so each resolves to its source's latest
-  commit SHA. Pushing is what publishes; no version bump needed.
+  To refresh Emil's skills: `/plugin update emil@emilkowalski`, and the same
+  for `interfaces@interfaces`.
+- `tc` and `emil` pin no `version`, so each resolves to its source's latest
+  commit SHA. Pushing is what publishes; no version bump needed. `interfaces`
+  sets one in its `plugin.json`, so an update replaces the installed copy only
+  when Jakub changes that string.
 - `autoUpdate: true` is set on `chow`, so `tc@chow` refreshes after a push
   (random delay up to 10 min), then Claude Code prompts for `/reload-plugins`.
-  `emilkowalski` sets it to `false`, so Emil's changes wait for resync's
-  Outside updates check, which reads each diff first.
+  `emilkowalski` and `interfaces` set it to `false`, so their changes wait for
+  resync's Outside updates check, which reads each diff first.
   First-party skills on this machine do not wait on that: they are installer
   links.
 
 ## Credits
 
 - [emilkowalski/skills](https://github.com/emilkowalski/skills) - © Emil Kowalski, MIT. Installed as `emil@emilkowalski`; not modified in this repo.
+- [jakubkrehel/skills](https://github.com/jakubkrehel/skills) - © Jakub Krehel, MIT. Installed as `interfaces@interfaces`; not modified in this repo.
 - [kepano/flexoki](https://github.com/kepano/flexoki) - © Steph Ango, MIT. The two Herdr themes use its palette and started from the Ghostty versions in iTerm2-Color-Schemes. They differ from stock Flexoki: the light background and grays are near-neutral instead of cream, each bright color is the next shade away from the background (300 on dark, 700 on light), bright black is a readable gray, and bright white on light is the text color. Their panel colors are Flexoki's base and accent tones, the light grays de-tinted the same way, with secondary text at Flexoki's muted tone rather than its faint one and a near-black sidebar on dark.
 - [joshpuckett/allo](https://github.com/joshpuckett/allo) - © 2026 Josh Puckett, SIL Open Font License 1.1 (`herdr-app/fonts/OFL.txt`). `herdr-app/fonts` holds four unmodified OTFs from the 1.2.5 release.
 - [DrCatHicks/learning-opportunities](https://github.com/DrCatHicks/learning-opportunities) - © Dr. Cat Hicks, CC BY 4.0, and [janestreet/agent_skills](https://github.com/janestreet/agent_skills) - © Jane Street, MIT. `learn` rewrites and combines them: the stop after one question, the first one's exercise shapes and find-it-in-the-file prompts, and the second one's placement, skill map, and strict scoring in its deep mode. The first one's `PRINCIPLES.md` is copied unchanged, with its credit, as `plugins/tc/skills/learn/references/principles.md`.

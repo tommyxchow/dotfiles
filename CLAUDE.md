@@ -313,6 +313,17 @@ never patches, and nothing that names work gets committed here.
   keeps, `"skills": ["~/.claude/plugins/marketplaces/emilkowalski/skills"]`.
   That file isn't in this repo, so the line is added by hand per machine.
 
+- **Jakub Krehel's skills come from his marketplace as `interfaces@interfaces`
+  (2026-12-15, my pick from the work note).** The same rules as Emil's: never
+  vendored, on for the machines that do UI work, updated only through
+  resync's Outside updates check. Its `afk` and `upskill` build and write
+  hooks on their own, and both already start only when typed, so there is no
+  `permissions.deny` layer for them, which I turned down. `ui.md` routes
+  screen work to four of its skills. OpenCode 2 gets them only once a
+  machine's `opencode.jsonc` lists
+  `~/.claude/plugins/marketplaces/interfaces/skills` beside Emil's folder,
+  added by hand like his.
+
 - **Cloud sessions get Emil's and frontend-design's skills from the
   environment's setup script, not as plugins (2026-12-11).** Cloud sessions
   don't load user-scope `enabledPlugins`, by design, and the documented
@@ -324,15 +335,17 @@ never patches, and nothing that names work gets committed here.
   which lives in claude.ai's environment settings and not in this repo,
   clones `emilkowalski/skills` and `anthropics/claude-plugins-official` and
   links their skill folders into `~/.claude/skills`. typescript-lsp doesn't
-  load there. A cloud session with this repo attached also loads all three
-  plugins from project scope (see the scope gotcha below), so it lists those
-  skills twice, once plain and once as `emil:` or `frontend-design:`.
+  load there. A cloud session with this repo attached also loads all four
+  plugins from project scope (see the scope gotcha below), so it lists Emil's
+  and frontend-design's skills twice, once plain and once as `emil:` or
+  `frontend-design:`.
 
 - **Two more outside skills are installed globally through `gh skill`:
   Vercel's `react-best-practices` and shadcn's `shadcn`.** Neither repo has
   a plugin. They live in `~/.claude/skills`, which OpenCode 2 reads too, and
   update on resync only after its Outside updates check, which also covers
-  Emil's plugin; that's why his marketplace doesn't update itself. Never
+  Emil's and Jakub's plugins; that's why their marketplaces don't update
+  themselves. Never
   vendor them here. Chrome's `modern-web-guidance` was dropped on 2026-12-02,
   on my pick: its steps run `npx -y modern-web-guidance@latest` on nearly
   every HTML, CSS, or client-side JS task, so each use runs whatever npm
