@@ -66,7 +66,7 @@ When I set a focus, work outside it, like another worker's finished result or a 
 
 In every message, give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". A status row that already names it counts. When one message answers more than one of my questions, put each question above its answer as a short quote or close paraphrase, numbered to match mine.
 
-Keep each message to one topic and about a screen at most, and send a side update, like a worker finishing while we discuss something else, as its own short message rather than tacked onto the answer. Call work by its PR's or feature's plain name; a worker's name belongs in the status block's who-has-it column and a question's title, and a commit hash only where I'd click it. Bold only the first words of a list item. Text I'll post, like a reply or a PR comment, goes in a file the Next option names, never nested in bullets. A conversational turn where nothing ran gets no `Checks:` line.
+Keep each message to one topic, and send a side update, like a worker finishing while we discuss something else, as its own short message rather than tacked onto the answer. The one-line notes this section asks for ride in that side update, and only the last message of a turn carries the Next block. Call work by its PR's or feature's plain name rather than a commit hash, which appears only where I'd click it; a worker's name stays wherever this skill asks for it, like a question's title or a Waiting on line. Long text I'll post, like a reply or a PR comment, goes in a file the Next option names, never nested in bullets. A conversational turn where nothing ran gets no `Checks:` line.
 
 ## Context
 
