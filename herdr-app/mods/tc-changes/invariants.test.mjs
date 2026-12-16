@@ -13,7 +13,7 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 import {
   LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, thousands, capLine,
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
-  parseNameStatus, parseNumstat, rowSpans, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
+  parseNameStatus, parseNumstat, rowSpans, wrapBreaks, wrapWidth, wrapIndent, breakPieces, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
   stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
 } from "./diff.js";
@@ -798,6 +798,51 @@ test("pieces put back together are the line, cut exactly at the word mark and th
       const hit = marks.find(m => from >= m.from && to <= m.to);
       assert.equal(piece.match, hit ? (hit.current ? "current" : "match") : null, `piece ${from}-${to} match`);
     }
+  });
+});
+
+test("a wrapped line's lines put back together are the line, each within its columns, never splitting a glyph", (t) => {
+  holds(t, CASES, (r) => ({ text: codeText(r, 120), columns: 1 + r.int(40) }), ({ text, columns }) => {
+    const drawn = untab(text), breaks = wrapBreaks(drawn, columns);
+    // No room yet, as before the panel is measured, means no wrapping at all.
+    if (columns < 1) { assert.deepEqual(breaks, []); return; }
+    const starts = [0, ...breaks], lines = starts.map((at, k) => drawn.slice(at, starts[k + 1] ?? drawn.length));
+    assert.equal(lines.join(""), drawn);
+    if (displayColumns(drawn) <= columns) assert.deepEqual(breaks, [], "a line that fits doesn't break");
+    for (const [k, at] of breaks.entries()) {
+      assert.ok(at > starts[k] && at < drawn.length, `break ${at} moves forward and leaves a line after it`);
+      assert.ok(!/[\ud800-\udbff]/.test(drawn[at - 1]), `break ${at} splits a surrogate pair`);
+    }
+    const indent = wrapIndent(drawn, columns);
+    for (const [k, line] of lines.entries()) {
+      // Lines after the first have the indent less room. A glyph wider than that gets a line of its
+      // own, and one break point (a space or closing punctuation) may hang past the edge.
+      const glyphs = [...line], body = /^[ ,;)\]}]$/.test(glyphs.at(-1) ?? "") ? glyphs.slice(0, -1).join("") : line;
+      const room = k ? columns - indent : columns, width = wrapWidth(body);
+      assert.ok(width <= room + 1e-9 || [...body].length <= 1, `"${line}" is ${width} columns of ${room}`);
+    }
+    // Breaking the drawn pieces there gives the same lines, piece for piece, less the spaces each
+    // line ends with at a break.
+    const pieces = segments(tokenize(drawn, "slash").tokens, null, []);
+    assert.deepEqual(breakPieces(pieces, breaks).map(line => line.map(p => p.text).join("")), lines.map((line, k) => k < lines.length - 1 ? line.replace(/ +$/, "") : line));
+  });
+});
+
+test("with wrapped lines and comments, every row's lines and comment space lead back to that row", (t) => {
+  holds(t, CASES / 4, (r) => {
+    const count = r.int(60), row = r.between(10, 30);
+    return { count, row, tall: Array.from({ length: r.int(8) }, () => [r.int(count + 2) - 1, 1 + r.int(5)]), extra: Array.from({ length: r.int(4) }, () => [r.int(count + 2) - 1, r.int(120)]) };
+  }, ({ count, row, tall, extra }) => {
+    const spans = rowSpans(count, row, new Map(extra), new Map(tall));
+    if (count <= 0) { assert.equal(spans.at(0).index, -1); return; }
+    for (let i = 0; i < count; i++) {
+      const top = spans.top(i), line = spans.line(i), size = Array.isArray(spans.sizes) ? spans.sizes[i] : spans.sizes;
+      assert.deepEqual(spans.at(top), { index: i, below: null }, `row ${i}'s first line`);
+      assert.deepEqual(spans.at(top + line - 1), { index: i, below: null }, `row ${i}'s last line`);
+      if (size > line) assert.deepEqual(spans.at(top + line), { index: i, below: 0 }, `row ${i}'s comment space`);
+      assert.equal(spans.top(i + 1), top + size, `row ${i + 1} starts where row ${i} ends`);
+    }
+    assert.equal(spans.total, spans.top(count));
   });
 });
 

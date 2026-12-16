@@ -87,6 +87,16 @@
 //   sideways swipe, shift with the wheel, or the thumb under the diff scrolls both halves'
 //   code together while the line numbers stay, and find and the change arrows scroll to
 //   what they land on.
+// - Wrap lines: a toggle beside side by side, on unless turned off, wraps a line too long for
+//   the diff's width (each half's side by side) onto more lines of the same row, breaking after
+//   a space, comma, semicolon or closing bracket where one leaves the line half full, else at the
+//   edge; later lines keep the line's indent, its numbers stay on the first line, and nothing
+//   scrolls sideways. One setting for this panel, tc-files' preview and every
+//   copy of each, kept in Herdr's shared state. The rows are broken in the panel (wrapBreaks in
+//   diff.js) rather than by the text layout, so selection, comments, find and the change arrows
+//   keep counting rows; a wrapped row is that many terminal rows tall, and the row at the top of
+//   the view stays there when wrapping or the width changes. A find match or change deep in a
+//   line taller than the view scrolls to the line's start, since the list scrolls by whole rows.
 // - Open in tab: a header button opens the same panel as a tab of its own, on
 //   the shown session and file (handed over through shared state, since a copy
 //   with props would get its own localStorage); in a tab holding only this
@@ -152,10 +162,10 @@
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
-//   toggle-whitespace, toggle-whole-file, toggle-split, open-tab, show-changes,
-//   show-plan, toggle-plan, open-files, toggle-gap=<n> (the nth row that shows or
-//   hides lines, counting the end row; the click's keyboard path).
-//   The split and tab icons are Lucide's (ISC) too.
+//   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, open-tab,
+//   show-changes, show-plan, toggle-plan, open-files, toggle-gap=<n> (the nth row that
+//   shows or hides lines, counting the end row; the click's keyboard path).
+//   The split, wrap and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state); its
 //   "Back to changes" hands the session and file back the same way. From a Changes
@@ -183,7 +193,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, wrapIndent, breakPieces, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, sendFailure, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { PLAN_LABEL, GUESS_FILES, labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -291,6 +301,8 @@ const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height)
 // beside the diff, and past the same width of the diff itself it shows before and after side by
 // side, so each side keeps at least half of that.
 const WIDE_AT = 900, COLUMN_WIDTH = 280;
+// Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
+const WRAP_MARGIN = 10;
 // Inline comments, in written px. A card is its 1px border, 4px over and 8px under its 24px label
 // row, then 18px a line of text, up to 12; each sits 4px under its line and 6px over the next.
 // The comment box's field grows with its text from 2 lines to BOX_ROWS, then scrolls. Its height
@@ -450,6 +462,7 @@ export default class Changes extends View {
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
         else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
         else if (command === "toggle-split") this.toggleSplit();
+        else if (command === "toggle-wrap") this.toggleWrap();
         else if (command === "open-tab") this.toggleTab();
         else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
         else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
@@ -623,9 +636,11 @@ export default class Changes extends View {
     if (index < 0 || index === this.sel?.b) return;
     this.sel.b = index;
     // Keep the moving end on screen while dragging past the edge.
-    const top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height, row = rowHeight(settings().font_size);
-    const at = this.spans().top(index);
-    if (at < top || at + row > top + height) this.diffScroll.scroll_to_item(index);
+    const top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height, spans = this.spans();
+    // A wrapped row taller than the view can't fit, so it scrolls only once it is out of sight;
+    // otherwise each move into it would snap the view to its edge under the pointer.
+    const at = spans.top(index), line = spans.line(index), seen = at < top + height && at + line > top;
+    if (line >= height ? !seen : at < top || at + line > top + height) this.diffScroll.scroll_to_item(index);
     cx.notify();
   }
 
@@ -669,7 +684,7 @@ export default class Changes extends View {
   }
 
   maxDiffX() {
-    if (!this.frameWidth) return 0;
+    if (!this.frameWidth || this.wrapping()) return 0;
     return Math.max(0, Math.ceil(this.longestCode * charWidth(settings().font_size)) + 10 - Math.floor(this.codeWidth()));
   }
 
@@ -877,9 +892,10 @@ export default class Changes extends View {
     else this.fileScroll.scroll_to_item(next);
   }
 
-  // The first and last diff lines on screen, from a scroll offset (the current one by default).
-  visibleRows(top = this.diffScroll.offset().y) {
-    const height = this.diffScroll.viewport_size().height, spans = this.spans();
+  // The first and last diff lines on screen, from a scroll offset (the current one by default),
+  // against the rows' places as placed now unless given others.
+  visibleRows(top = this.diffScroll.offset().y, spans = this.spans()) {
+    const height = this.diffScroll.viewport_size().height;
     const first = spans.at(top).index, last = spans.at(top + height - 1).index;
     if (!this.split || !this.cells.length) return [first, last];
     const lines = (k) => {
@@ -933,7 +949,7 @@ export default class Changes extends View {
   // with some of the line around them; render clamps it to the longest line.
   revealSpan(index, from, to) {
     const row = this.rows[index];
-    if (!this.split || !row) return;
+    if (!this.split || !row || this.wrapping()) return;
     const cw = charWidth(settings().font_size), view = this.codeWidth(), margin = 40;
     const start = displayColumns(row.text.slice(0, from)) * cw, end = displayColumns(row.text.slice(0, to)) * cw;
     if (start < this.diffX) this.diffX = Math.max(0, Math.floor(start - margin));
@@ -1015,11 +1031,45 @@ export default class Changes extends View {
   // The diff's width: the panel's, less the file list's column beside it.
   diffWidth() { return this.columned() ? this.width - COLUMN_WIDTH : this.width; }
 
+  wrapping() { return readWrap(shared(WRAP_KEY)); }
+
+  // How many columns of code fit beside the numbers while wrapping, each half's side by side, with
+  // WRAP_MARGIN clear at the right under the scrollbar; 0, so nothing wraps, while off or before
+  // the panel is measured.
+  wrapColumns(size) {
+    if (!this.wrapping() || !this.width) return 0;
+    const code = this.split ? (this.diffWidth() - 1) / 2 - this.codeInset(1, size) : this.diffWidth() - this.codeInset(this.numberColumns.length, size);
+    return Math.max(8, Math.floor((code - WRAP_MARGIN) / charWidth(size)));
+  }
+
+  // Where each long line breaks, by row, and how many lines each list row draws (a side-by-side
+  // cell as many as its taller half). Kept until the rows, the view or the width change, since a
+  // long diff takes a while to measure.
+  wrapped(size) {
+    const columns = this.wrapColumns(size), kept = this.wraps;
+    if (kept && kept.rows === this.rows && kept.split === this.split && kept.columns === columns) return kept;
+    const breaks = new Map(), lines = new Map();
+    if (columns) this.rows.forEach((row, i) => {
+      if (row.number === undefined || row.columns <= columns) return;
+      const at = wrapBreaks(row.text, columns);
+      if (at.length) breaks.set(i, at);
+    });
+    for (const [i, at] of breaks) {
+      const k = this.split ? this.cellAt[i] ?? i : i;
+      lines.set(k, Math.max(lines.get(k) ?? 1, at.length + 1));
+    }
+    this.wraps = { rows: this.rows, split: this.split, columns, breaks, lines };
+    return this.wraps;
+  }
+
   // Flips the view from what the width picked; once the width would pick the same, it follows the width again.
   toggleSplit() {
     const next = !this.split;
     this.splitOverride = next === (this.diffWidth() >= WIDE_AT) ? null : next;
   }
+
+  // One setting for this panel, Files and every copy of each: setShared redraws them all.
+  toggleWrap() { setShared(WRAP_KEY, !this.wrapping()); }
 
   // The tab on screen when it holds only copies of this panel, so closing it ends no terminal.
   reviewTab() {
@@ -1615,6 +1665,7 @@ export default class Changes extends View {
     this.longest = 0; this.longestCode = 0;
     for (const row of this.rows) {
       const columns = displayColumns(row.text);
+      row.columns = columns;
       this.longest = Math.max(this.longest, columns);
       if (row.number !== undefined) this.longestCode = Math.max(this.longestCode, columns);
     }
@@ -1627,14 +1678,15 @@ export default class Changes extends View {
   // The lines at the top of a file's diff on screen, so a reload can put them back there.
   topLine() {
     if (this.newFile || !this.rows.length) return null;
-    const [first] = this.visibleRows();
+    // The offset belongs to the rows as drawn, before a width change since rewrapped them.
+    const spans = this.drawnSpans(), [first] = this.visibleRows(undefined, spans);
     const index = this.rows.findIndex((row, i) => i >= first && row.number !== undefined);
     if (index < 0) return null;
     // A run of lines, since one blank line or "}" matches too many places. A hunk header
     // counts by kind alone, since its line numbers change when lines are added above.
     const run = this.rows.slice(index, index + 5).map(rowKey);
     const listIndex = (row) => this.split ? this.cellAt[row] ?? row : row;
-    return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index), y: this.spans().top(listIndex(index)) };
+    return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index), y: spans.top(listIndex(index)) };
   }
 
   // A worker editing above the lines you're reading changes how many rows come before
@@ -1702,18 +1754,30 @@ export default class Changes extends View {
     return { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground;
   }
 
-  rowText(row, index, t) {
+  // A wrapped row draws each of its lines (`breaks`, from wrapped()) as a line of its own, cut
+  // and colored as one line would be, the later ones after the line's own indent, drawn as spaces
+  // so it lines up in any font.
+  rowText(row, index, t, breaks = null) {
     const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }];
     const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
-    const change = changeOf(row);
-    if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) return div().flex_1().min_w(0).truncate().child(row.text);
+    const change = changeOf(row), height = rowHeight(settings().font_size);
+    if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
+      if (!breaks) return div().flex_1().min_w(0).truncate().child(row.text);
+      const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, this.wraps.columns));
+      return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
+    }
     const strong = row.kind === "+" ? t.ansi2 + "66" : t.ansi1 + "4d";
     // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
     // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
     const found = { match: t.ansi3 + "55", current: t.ansi3 + "b0" };
-    return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(segments(tokens, change, marks).map(piece =>
-      div().flex_none().text_color(piece.match === "current" ? t.ansi0 : this.tokenColor(piece.kind, t))
-        .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text)));
+    const draw = (piece) => div().flex_none().text_color(piece.match === "current" ? t.ansi0 : this.tokenColor(piece.kind, t))
+      .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text);
+    const pieces = segments(tokens, change, marks);
+    if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
+    const indent = " ".repeat(wrapIndent(row.text, this.wraps.columns));
+    return v_flex().flex_1().min_w(0).children(breakPieces(pieces, breaks).map((line, k) =>
+      h_flex().h(height).flex_none().overflow_hidden().whitespace_nowrap()
+        .when(k > 0 && Boolean(indent), (e) => e.child(div().flex_none().child(indent))).children(line.map(draw))));
   }
 
   // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
@@ -1751,15 +1815,17 @@ export default class Changes extends View {
   // One diff line: comment bar, its line numbers (one column side by side, where the before
   // side shows the old one; old and new in one column) and code. Selection and hover are a
   // layer over the line's green or red, so a selected or hovered change still reads as one.
-  lineCell(row, index, t, size, marked, selected, numbers, shift = null) {
+  // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
+  lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    return h_flex().relative().h(rowHeight(size)).flex_none().gap(7).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "2e")).when(kind === "-", (e) => e.bg(t.ansi1 + "24"))
+    const breaks = this.wrapped(size).breaks.get(index) ?? null;
+    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "2e")).when(kind === "-", (e) => e.bg(t.ansi1 + "24"))
       .when(numbered, (e) => e.cursor_pointer()
         .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
       .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
-      .child(shift === null ? this.rowText(row, index, t) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t).ml(-shift)));
+      .child(shift === null ? this.rowText(row, index, t, breaks) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t, breaks).ml(-shift)));
   }
 
   // Where the open file's pending comments go: each under the last of its lines that still reads
@@ -1809,7 +1875,8 @@ export default class Changes extends View {
     }
     const held = this.dragging ? this.heldBox ?? null : null;
     if (box === null && held !== null && held < this.listCount()) add(held, INLINE_GAP + this.boxHeight);
-    this.inline = { cards, box, held, side: boxSide, spans: rowSpans(this.listCount(), rowHeight(size), extras), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size };
+    const { lines, columns } = this.wrapped(size);
+    this.inline = { cards, box, held, side: boxSide, spans: rowSpans(this.listCount(), rowHeight(size), extras, lines), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size, columns };
     return this.inline;
   }
 
@@ -1823,11 +1890,18 @@ export default class Changes extends View {
     return true;
   }
 
-  // The rows' places as last drawn, or placed again when the rows, the view or the font changed
-  // since, as after a reload that hasn't been drawn yet.
-  spans() {
+  // The rows' places as drawn on screen, which the scroll offset belongs to, even when a new width
+  // has changed how they wrap since; placed again only for other rows, view or font.
+  drawnSpans() {
     const { rows, split, size, spans } = this.inline;
-    return rows === this.rows && split === this.split && size === settings().font_size ? spans : this.layoutInline().spans;
+    return rows === this.rows && split === this.split && size === settings().font_size ? spans : this.spans();
+  }
+
+  // The rows' places as last drawn, or placed again when the rows, the view, the font or the wrap
+  // width changed since, as after a reload that hasn't been drawn yet.
+  spans() {
+    const { rows, split, size, spans, columns } = this.inline;
+    return rows === this.rows && split === this.split && size === settings().font_size && columns === this.wrapColumns(size) ? spans : this.layoutInline().spans;
   }
 
   // An inline card's or the comment box's left edge and width in the diff's frame: from where the
@@ -1927,7 +2001,7 @@ export default class Changes extends View {
     this.inline.drawnAt = offset;
     const entries = this.inline.cards.get(this.inline.box) ?? [], at = entries.findIndex(entry => entry.box);
     const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
-    const top = this.inline.spans.top(this.inline.box) + rowHeight(size) + above + 4 - offset;
+    const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + 4 - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, this.sel.side));
     const quiet = (id, text, act) => div().id(id).h(28).px(10).flex().items_center().rounded(5).cursor_pointer().text_color(t.dim)
@@ -1963,18 +2037,18 @@ export default class Changes extends View {
   diffRow(row, index, t, size, marked) {
     if (row.kind === "@") return this.hunkRow(row, t, size, this.codeInset(this.numberColumns.length, size), index);
     const numbers = this.numberColumns.map(column => column === "old" ? (row.kind === "+" ? undefined : oldNumber(row)) : (row.kind === "-" ? undefined : row.number));
-    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers).w_full();
+    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers, null, this.wrapped(size).lines.get(index) ?? 1).w_full();
   }
 
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
   splitRow(cell, k, t, size, marked) {
-    const height = rowHeight(size);
+    const lines = this.wrapped(size).lines.get(k) ?? 1, height = rowHeight(size) * lines;
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
     if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().font_family(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
       const row = this.rows[index];
-      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number], this.diffX).flex_1().min_w(0);
+      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number], this.diffX, lines).flex_1().min_w(0);
     };
     return h_flex().w_full().h(height).flex_none()
       .child(half(cell.left, "before"))
@@ -2045,10 +2119,11 @@ export default class Changes extends View {
     return h_flex().flex_none().flex_wrap().gap(3).px(6).py(5).items_center().border_b(1).border_color(t.border)
       .children(Object.entries(COMPARE_LABELS).map(([value, label]) => chip(`compare-${value}`, label, o.compare === value, null, t, (cx) => this.setOption("compare", value, cx))))
       // One group pushed right, so at the side panel's narrowest, where it wraps under the
-      // compare chips, the three buttons stay at the right edge they hold on one line. Spaced
+      // compare chips, the four buttons stay at the right edge they hold on one line. Spaced
       // like the file header's buttons below (6px), so the two rows' icons share columns.
       .child(h_flex().ml_auto().gap(6).items_center()
         .child(toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
+        .child(toggleButton("wrap-lines", "mods/tc-changes/wrap-text.svg", this.wrapping(), this.wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { this.toggleWrap(); cx.notify(); }, empty))
         // Lit only when whitespace shows, so at rest it reads off like the others. It never fades:
         // with whitespace hidden it can be what emptied the list, and it is the way back.
         .child(toggleButton("show-whitespace", "mods/tc-changes/space.svg", !o.hideWhitespace, o.hideWhitespace ? "Show whitespace changes" : "Whitespace changes shown", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
@@ -2199,7 +2274,7 @@ export default class Changes extends View {
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
     const split = this.splitOverride ?? this.diffWidth() >= WIDE_AT;
     if (split !== this.split) {
-      const [top] = this.visibleRows();
+      const [top] = this.visibleRows(undefined, this.drawnSpans());
       this.split = split; this.sel = null; this.dragging = false; this.dropStashedSelection();
       if (this.rows.length) this.scrollToRow(top, "top");
     }
@@ -2215,6 +2290,14 @@ export default class Changes extends View {
     if (this.editing && !comments.some(c => c.id === this.editing)) this.endEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
     this.codeFont = settings().font_family ?? "JetBrains Mono";
+    // Wrapping turned on or off, here or in another copy, or a new width while wrapping, changes
+    // how tall the rows above the view are: keep the row at the view's top there, as a switch to
+    // side by side does. Only for the rows last drawn, since a new file starts at its own top.
+    const { rows: drawnRows, split: drawnSplit, spans: drawnSpans, columns: drawnColumns } = this.inline;
+    if (drawnRows === this.rows && drawnSplit === this.split && drawnColumns !== this.wrapColumns(size) && this.rows.length) {
+      const top = drawnSpans.at(this.diffScroll.offset().y).index;
+      if (top > 0) this.scrollFloating(top, "top");
+    }
     this.layoutInline(comments, selRows);
     const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
     const canSend = Boolean(comments.length && target && !this.sending && !(this.editing && !this.draft.trim()));
@@ -2347,7 +2430,7 @@ export default class Changes extends View {
       // The code font goes on each line's row, so the inline comments and the hint keep the panel's.
       !(this.hidden && this.open) && div().flex_1().min_h(0).relative().overflow_hidden()
         .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar().text_size(size).line_height(`${rowHeight(size)}px`)
-          .child(div().id("changes-diff-frame").relative().w_full().min_w(this.split ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
+          .child(div().id("changes-diff-frame").relative().w_full().min_w(this.split || this.wrapping() ? 300 : Math.max(300, this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
             .on_size_change((size) => { this.frameWidth = size.width; })
             .on_scroll_wheel((e, cx) => {
               this.wheelSideways(e, cx);

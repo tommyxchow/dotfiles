@@ -45,6 +45,9 @@ export const Textarea = { new: (state) => element("textarea", state) };
 export class EditorState {
   static new(options = {}) { return new EditorState(options); }
   constructor(options) { this.options = options; }
+  set_soft_wrap(wrap) { this.options.soft_wrap = wrap; }
+  set_selected_range(range) { this.range = range; }
+  release() { this.released = true; }
 }
 export const Editor = { new: (state) => element("editor", state) };
 export const TextView = { markdown: (id, text) => element("text_view", { id, text }) };

@@ -521,3 +521,39 @@ test("a changed file's letter goes before its icon, 14px in like Changes' letter
   assert.equal(kids(row("app.js")).length, 3, "letter, icon and name, with nothing at the right edge");
   assert.equal(text(kids(row("readme.md"))[0]), "", "an unchanged file keeps the slot empty, so names line up");
 });
+
+// Opens src/app.min.js in the preview, running the read that show() starts.
+async function previewPanel(state = {}) {
+  const panel = await panelOnRepo({ readTextFile: async () => `export const a=1;${"function f(n){return n*2}".repeat(40)}\n`, ...state });
+  panel.width = 440;
+  let read;
+  panel.show({ path: "src/app.min.js" }, { ...cx, spawn: (task) => { read = task({ ...cx, sleep: async () => {} }); } });
+  await read;
+  return panel;
+}
+
+test("the preview wraps long lines by default, and the file header's wrap button turns it off for every panel", async () => {
+  const panel = await previewPanel();
+  const button = () => find(panel.render(cx), "wrap-lines");
+
+  assert.equal(panel.code.options.soft_wrap, true, "a new preview starts wrapped");
+  assert.equal(style(button(), "bg"), theme().selected);
+  assert.equal(button().tip, "Wrapping long lines");
+
+  button().handlers.on_click({}, cx);
+
+  assert.equal(host.state.shared["tc.wrapLines"], false, "the setting Changes reads too");
+  assert.equal(button().tip, "Wrap long lines");
+  assert.equal(panel.code.options.soft_wrap, false, "the open preview stops wrapping on the draw a shared change brings");
+});
+
+test("with wrapping turned off in Changes, a preview opens unwrapped and follows when it's turned back on", async () => {
+  const panel = await previewPanel({ shared: { "tc.wrapLines": false } });
+  assert.equal(panel.code.options.soft_wrap, false);
+  assert.equal(style(find(panel.render(cx), "wrap-lines"), "bg"), undefined);
+
+  host.state.shared["tc.wrapLines"] = true;
+  panel.render(cx);
+
+  assert.equal(panel.code.options.soft_wrap, true, "the open preview wraps again on the next draw");
+});

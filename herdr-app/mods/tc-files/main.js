@@ -28,6 +28,10 @@
 //   the panel's edge, as in tc-changes' diff. A switch between light and dark opens the
 //   file again at its selected line, since an editor keeps the code colors it was made
 //   with.
+// - Wrap lines: a toggle in the file header wraps lines too long for the preview instead of
+//   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
+//   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
+//   state, and on unless turned off. Its icon is Lucide's (ISC).
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
@@ -56,7 +60,7 @@
 //   doesn't jump when git answers.
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
-//   toggle-ignored, open=<path>[:line], back, open-editor,
+//   toggle-ignored, toggle-wrap, open=<path>[:line], back, open-editor,
 //   next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
@@ -135,6 +139,11 @@ const onWindows = () => window()?.platform === "windows" || /^[a-z]:[\\/]/i.test
 // Code lines sit as close as the terminal's rows and tc-changes' diff rows: 18px for 14px
 // text at terminal_line_height 1 (the pitch tc-changes measured).
 const codePitch = () => Math.round(settings().font_size * (18 / 14) * (Number(settings().terminal_line_height) || 1));
+
+// Wrapping long lines is one setting with tc-changes' diff, kept in Herdr's shared state so every
+// copy of both panels follows it; on unless turned off, as there (WRAP_KEY in its diff.js).
+const WRAP_KEY = "tc.wrapLines";
+const wrapping = () => shared(WRAP_KEY) !== false;
 
 // Highlighting runs on the UI thread at about 6 ms per KB of code (an 85 KB file held the
 // window for half a second, a 400 KB one for five), so longer files show as plain text.
@@ -228,6 +237,7 @@ export default class Files extends View {
     else if (command.startsWith("search=")) this.openSearch(command.slice(7), cx);
     else if (command === "show-files" || command === "show-search") this.setView(command.slice(5), cx);
     else if (command === "toggle-ignored") this.toggleIgnored();
+    else if (command === "toggle-wrap") setShared(WRAP_KEY, !wrapping());
     else if (command.startsWith("open=")) {
       const [, path, line] = command.slice(5).match(/^(.*?)(?::(\d+))?$/);
       this.show({ path, line: line ? Number(line) : null }, cx);
@@ -582,7 +592,8 @@ export default class Files extends View {
         this.codeColors = JSON.stringify(syntax); this.codeText = value;
         // No fold column: in a read-only preview it only put three characters of gap
         // between the line numbers and the code.
-        this.code = EditorState.new({ language, readonly: true, folding: false, value, font_family: font.font_family, font_size: font.font_size, syntax });
+        this.codeWrap = wrapping();
+        this.code = EditorState.new({ language, readonly: true, folding: false, value, font_family: font.font_family, font_size: font.font_size, syntax, soft_wrap: this.codeWrap });
         // The editor scrolls a selection only to the nearer edge, which would leave the line on
         // the bottom row: select a line further down first, then this one, now already in view.
         if (file.line) {
@@ -772,9 +783,9 @@ export default class Files extends View {
 
   fileHeader(t) {
     const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
-    // The path's room: the row less its padding, the back button, the VS Code button and the
-    // gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
-    const room = this.width - 12 - 24 - 74 - 2 * 6, line = file.line > 1 ? `:${file.line}` : "";
+    // The path's room: the row less its padding, the back and wrap buttons, the VS Code button and
+    // the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
+    const room = this.width - 12 - 2 * 24 - 74 - 3 * 6, line = file.line > 1 ? `:${file.line}` : "";
     const folder = !this.width || room - Math.min(220, textPx(name, 12.5)) - textPx(line, 12.5) >= Math.min(FOLDER_MIN, textPx(path, 12.5)) ? path : "";
     return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
       .child(iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
@@ -785,6 +796,7 @@ export default class Files extends View {
         // Beside a folder the name is capped so both show; alone it takes the row.
         .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
+      .child(toggleButton("wrap-lines", "mods/tc-files/wrap-text.svg", wrapping(), wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { setShared(WRAP_KEY, !wrapping()); cx.notify(); }))
       .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
@@ -794,6 +806,8 @@ export default class Files extends View {
 
   preview(t) {
     const font = settings();
+    // The setting may have changed in tc-changes or another copy since the editor was made.
+    if (this.code && this.codeWrap !== wrapping()) { this.codeWrap = wrapping(); this.code.set_soft_wrap(this.codeWrap); }
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
       .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))

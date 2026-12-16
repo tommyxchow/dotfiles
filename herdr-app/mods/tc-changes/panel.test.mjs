@@ -1009,11 +1009,12 @@ test("a file picked while an untracked file's hash is out stays open when the ha
 });
 
 // A Changes tab in the left half of a 4K screen: 1,640px wide, so a 1,360px diff beside the
-// file column, side by side, with one line far longer than half of that.
+// file column, side by side, with one line far longer than half of that. Long lines scroll
+// sideways only with wrapping off, so these panels turn it off; wrapPanel below leaves it on.
 const wideLine = `const message = "${"a much longer replacement line that runs well past the edge ".repeat(3)}";`;
-async function splitPanel(lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"]) {
+async function splitPanel(lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"], wrap = false) {
   const file = { path: "src/a.js", status: "M", add: 1, del: 1 };
-  const panel = await panelOnRepo([file]);
+  const panel = await panelOnRepo([file], { shared: { "tc.wrapLines": wrap } });
   panel.open = file.path;
   panel.setLines(lines);
   panel.width = 1640;
@@ -2128,4 +2129,139 @@ test("side by side in a narrow panel, the box spans both halves so its buttons f
 
   assert.ok(style(box, "w") >= 300, `wide enough for its buttons (${style(box, "w")}px)`);
   assert.ok(style(box, "left") + style(box, "w") <= 440, "and inside the panel");
+});
+
+// Wrapping long lines, on unless turned off. At font size 14 a column is 8.96px; in a 600px panel
+// with two one-digit number columns the code starts 52px in and keeps 10px clear at the right,
+// so 60 columns fit.
+const LONG = "  const message = `Hello ${user.firstName}, your order #${order.id} shipped on ${formatDate(order.shippedAt)} and arrives ${eta}.`;";
+const WRAP_HUNK = ["@@ -1,4 +1,4 @@", " const a = 1;", "-const b = 2;", `+${LONG}`, " const d = 4;", " const e = 5;"];
+// A row's code: the last child of its line, past the bar and the number cells.
+const codeOf = (line) => kids(line).at(-1);
+
+test("with wrapping on, a long line wraps at the panel's width with its numbers on its first line, and nothing scrolls sideways", async () => {
+  const panel = await commentPanel(WRAP_HUNK);
+  const root = panel.render(cx), row = rowPitch(14), at = 3;
+  const lines = panel.wrapped(14).lines.get(at);
+
+  assert.equal(panel.wrapColumns(14), 60);
+  assert.equal(lines, 3, `${LONG.length} characters wrap to three lines of at most 60`);
+  const line = panel.diffRow(panel.rows[at], at, theme(), 14, new Set());
+  assert.equal(style(line, "h"), lines * row, "the row is as tall as its lines");
+  assert.equal(style(line, "items_start"), true, "its numbers sit on the first line, not centered");
+  assert.deepEqual(numberCells(line).map(text), ["", "2"], "one set of numbers for the whole line");
+  const drawn = kids(codeOf(line)), words = (s) => s.trim().split(/\s+/);
+  assert.equal(drawn.length, lines);
+  assert.deepEqual(words(drawn.map(text).join(" ")), words(panel.rows[at].text), "the lines put back together are the line");
+  assert.ok(drawn.slice(1).every((piece) => text(piece).startsWith("  ") && !text(piece).startsWith("   ")), "later lines keep the line's 2-space indent");
+  assert.ok(drawn.every((piece) => style(piece, "h") === row), "each line keeps the terminal's pitch");
+  assert.equal(panel.spans().top(at + 1), panel.spans().top(at) + lines * row, "the next line starts under all of them");
+  assert.equal(style(find(root, "changes-diff-frame"), "min_w"), 300, "the frame is no wider than the view");
+  const short = panel.diffRow(panel.rows[1], 1, theme(), 14, new Set());
+  assert.equal(style(short, "h"), row, "a line that fits keeps one row");
+  assert.equal(style(short, "items_start"), undefined);
+});
+
+test("a press on a wrapped line's last line picks that line, the next press below picks the next, and the box opens under all of it", async () => {
+  const panel = await commentPanel(WRAP_HUNK);
+  panel.render(cx);
+  const row = rowPitch(14), top = panel.spans().top(3);
+
+  panel.pressRow({ local_position: { x: 200, y: top + 3 * row - 2 }, modifiers: {} }, cx);
+  assert.equal(panel.sel.a, 3, "the third line of row 3 is still row 3");
+  panel.pressRow({ local_position: { x: 200, y: top + 3 * row + 2 }, modifiers: {} }, cx);
+  assert.equal(panel.sel.a, 4, "just under it is the next line");
+
+  panel.pressRow({ local_position: { x: 200, y: top + row + 2 }, modifiers: {} }, cx);
+  panel.releaseRow(cx, { local_position: { x: 200, y: top + row + 2 }, modifiers: {} });
+  const box = find(panel.render(cx), "comment-box");
+  assert.equal(style(box, "top"), top + 3 * row + 4, "4px under the line's last wrapped line");
+});
+
+test("a find match on a wrapped line's second line is tinted on that line", async () => {
+  const panel = await commentPanel(WRAP_HUNK);
+  panel.render(cx);
+  panel.query = "formatDate";
+  panel.findMatchesNow();
+
+  const drawn = kids(codeOf(panel.diffRow(panel.rows[3], 3, theme(), 14, new Set())));
+  const tinted = drawn.map((line) => kids(line).filter((piece) => style(piece, "bg")).map(text).join(""));
+  assert.deepEqual(tinted, ["", "formatDate", ""]);
+});
+
+test("side by side, each half wraps in its own width and the taller half sets the row's height, with no thumb", async () => {
+  const panel = await splitPanel(undefined, true);
+  const root = panel.render(cx), k = changedCell(panel), row = rowPitch(14);
+  const lines = panel.wrapped(14).lines.get(k);
+
+  assert.ok(lines >= 2, "the long new line wraps in its half");
+  const cell = panel.splitRow(panel.cells[k], k, theme(), 14, new Set());
+  assert.equal(style(cell, "h"), lines * row);
+  const [left, right] = codeBoxes(panel, k);
+  assert.equal(kids(left)[0].kind, "h_flex", "the short old line draws as one line, as with wrapping off");
+  assert.equal(kids(kids(right)[0]).length, lines, "the new line draws each of its lines");
+  assert.equal(find(root, "changes-diff-thumb"), null);
+  assert.equal(wheel(panel, { x: -120, y: 0 }), false, "nothing to scroll sideways");
+  assert.equal(panel.diffX, 0);
+});
+
+test("the wrap button is lit while wrapping, the default, and turning it off goes back to one row a line, in every copy", async () => {
+  const panel = await commentPanel(WRAP_HUNK);
+  panel.hasHead = true;
+  const button = () => find(panel.render(cx), "wrap-lines");
+  assert.equal(style(button(), "bg"), theme().selected);
+  assert.equal(button().tip, "Wrapping long lines");
+
+  button().handlers.on_click({}, cx);
+
+  assert.equal(host.state.shared["tc.wrapLines"], false, "kept in shared state, which every copy reads and Herdr saves");
+  assert.equal(style(button(), "bg"), undefined);
+  assert.equal(button().tip, "Wrap long lines");
+  assert.equal(panel.wrapped(14).lines.size, 0);
+  assert.equal(style(panel.diffRow(panel.rows[3], 3, theme(), 14, new Set()), "h"), rowPitch(14));
+  assert.ok(style(find(panel.render(cx), "changes-diff-frame"), "min_w") > 600, "the long line scrolls sideways again");
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const tab = new Panel();
+  tab.init({}, cx);
+  assert.equal(tab.wrapping(), false, "a Changes tab, with its own storage, follows the same setting");
+});
+
+test("turning wrapping on or off keeps the row at the top of the view there", async () => {
+  const panel = await commentPanel([...WRAP_HUNK.slice(0, 4), `+${LONG}`, `+${LONG}`, ...Array.from({ length: 40 }, (_, i) => ` const n${i} = ${i};`)]);
+  panel.render(cx);
+  panel.diffScroll.y = panel.spans().top(8);
+
+  panel.toggleWrap();
+  panel.render(cx);
+
+  assert.deepEqual(panel.diffScroll.scrolledTo, [8], "brought back to the top after the lines above got shorter");
+});
+
+test("widening the panel into side by side while wrapping keeps the row at the top of the view", async () => {
+  const lines = ["@@ -1,60 +1,60 @@", ...Array.from({ length: 60 }, (_, i) => ` const row${i} = compute(alpha, beta, gamma) + format(\`\${user.name} ordered \${order.items.length} items\`);`)];
+  const panel = await commentPanel(lines, 700);
+  panel.render(cx);
+  panel.diffScroll.y = panel.spans().top(30);
+
+  panel.width = 1300;
+  panel.render(cx);
+
+  assert.equal(panel.split, true);
+  assert.deepEqual(panel.diffScroll.scrolledTo, [panel.cellAt[30]], "the same line, not the one the new width's layout puts at that offset");
+});
+
+test("dragging a selection into a wrapped line taller than the view doesn't snap the view to its edge", async () => {
+  const minified = Array.from({ length: 60 }, (_, i) => `function f${i}(n){return n*${i}}`).join("");
+  const panel = await commentPanel(["@@ -1,3 +1,3 @@", " const a = 1;", `-${minified}`, `+${minified}x`, " const d = 4;"]);
+  panel.render(cx);
+  panel.diffScroll.viewport = 200;
+  const spans = panel.spans();
+  assert.ok(spans.line(3) > 200, "the added line wraps taller than the 200px view");
+  panel.pressRow({ local_position: { x: 200, y: spans.top(2) + 2 }, modifiers: {} }, cx);
+  panel.diffScroll.y = spans.top(3) - 40;
+
+  panel.dragRow({ local_position: { x: 200, y: 60 }, pressed_button: "left", modifiers: {} }, cx);
+
+  assert.equal(panel.sel.b, 3);
+  assert.deepEqual(panel.diffScroll.scrolledTo, [], "the row is already on screen");
 });

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { displayColumns, diffRows, hunkLabel, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapText, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
+import { displayColumns, diffRows, hunkLabel, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, breakPieces, readWrap, wrapText, lineLabel, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -156,6 +156,59 @@ test("the row under the pointer stays in range, and counts the comment space und
   assert.equal(spans.top(3), 165);
   assert.equal(spans.total, 340);
   assert.deepEqual(spans.sizes.slice(1, 4), [25, 115, 25]);
+});
+
+test("a wrapped line is as tall as its lines, and the pointer finds it on any of them", () => {
+  // Row 1 wraps to 3 lines and has a 40px comment under it; row 4 wraps to 2.
+  const spans = rowSpans(8, 20, new Map([[1, 40]]), new Map([[1, 3], [4, 2]]));
+  assert.equal(spans.line(1), 60);
+  assert.equal(spans.line(0), 20);
+  assert.equal(spans.top(2), 20 + 60 + 40);
+  assert.deepEqual(spans.at(75), { index: 1, below: null }, "the third line of row 1");
+  assert.deepEqual(spans.at(85), { index: 1, below: 5 }, "inside its comment");
+  assert.deepEqual(spans.at(120), { index: 2, below: null });
+  assert.equal(spans.top(4), 160);
+  assert.deepEqual(spans.at(199), { index: 4, below: null }, "row 4's second line");
+  assert.deepEqual(spans.at(200), { index: 5, below: null });
+  assert.equal(spans.total, 8 * 20 + 40 + 40 + 20);
+  assert.deepEqual(spans.sizes.slice(0, 5), [20, 100, 20, 20, 40]);
+});
+
+test("a long line breaks after a space that leaves its line at least half full, else at the column", () => {
+  assert.deepEqual(wrapBreaks("const total = items.reduce(add, 0);", 40), [], "a line that fits doesn't break");
+  // "const total = " is 14 columns of 20, so it breaks before "items"; the ";" past the edge hangs
+  // there rather than starting a line alone.
+  assert.deepEqual(wrapBreaks("const total = items.reduce(add, 0);", 20), [14]);
+  // Minified code breaks after a closing brace or a comma, not mid-word.
+  assert.deepEqual(wrapBreaks("function f(n){return n}function g(n){return m}", 30), [23]);
+  // Later lines keep the line's indent, so they have that much less room.
+  assert.deepEqual(wrapBreaks("    return aaaa bbbb cccc dddd", 16), [16, 26], "12 columns after the first line: \"bbbb cccc \" fits, \"dddd\" doesn't");
+  // Minified code with no space breaks at the column.
+  assert.deepEqual(wrapBreaks("a".repeat(25), 10), [10, 20]);
+  // "x " fills too little of the line, so it cuts at the column instead.
+  assert.deepEqual(wrapBreaks("x " + "b".repeat(20), 10), [10, 20]);
+  // A space at the edge hangs there rather than starting the next line.
+  assert.deepEqual(wrapBreaks("abcde fghij klmno", 11), [12]);
+  // A CJK glyph counts 1.6 columns, nearer its drawn width than two; an emoji's two halves stay together.
+  assert.deepEqual(wrapBreaks("漢字漢字漢字", 5), [3]);
+  assert.deepEqual(wrapBreaks("ab😀😀", 3), [2, 4]);
+  assert.deepEqual(wrapBreaks("anything", 0), [], "before the panel is measured, nothing breaks");
+});
+
+test("a wrapped row's pieces split at its breaks, keeping each piece's color and marks", () => {
+  const pieces = [{ text: "const ", kind: "keyword", match: null }, { text: "value", kind: "plain", match: "current" }, { text: " = 1;", kind: "plain", match: null }];
+  assert.deepEqual(breakPieces(pieces, [8]).map(line => line.map(p => [p.text, p.kind, p.match])), [
+    [["const ", "keyword", null], ["va", "plain", "current"]],
+    [["lue", "plain", "current"], [" = 1;", "plain", null]],
+  ]);
+  assert.deepEqual(breakPieces(pieces, [6]).map(line => line.map(p => p.text)), [["const"], ["value", " = 1;"]], "a break between pieces, the space it ends with not drawn");
+  assert.deepEqual(breakPieces(pieces, []).map(line => line.length), [3]);
+});
+
+test("wrapping is on unless turned off", () => {
+  assert.equal(readWrap(undefined), true);
+  assert.equal(readWrap(true), true);
+  assert.equal(readWrap(false), false);
 });
 
 test("a comment wraps at spaces, cuts a word too long for a line, and ends in an ellipsis past its last line", () => {

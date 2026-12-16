@@ -648,28 +648,133 @@ export function parseNumstat(stdout, stats = {}) {
 // The row under the pointer. `y` is window px from the list's top edge, which
 // is in zoomed px, while the scroll offset and row height are written px.
 // Where each diff list row sits once some rows carry inline comments under them. `extras`
-// maps a list row to the height drawn under its line; every row's line is `row` tall.
+// maps a list row to the height drawn under its line, and `lines` maps a row whose text wraps to
+// how many lines it draws; every other row's line is `row` tall, and `line(i)` says how tall.
 // `at(y)` takes a written-px offset from the list's top and names the row there, with
 // `below` set to how far into that row's comment space it is, or null on the line itself.
-export function rowSpans(count, row, extras = new Map()) {
-  const keys = [...extras.keys()].filter(i => i >= 0 && i < count && extras.get(i) > 0).sort((a, b) => a - b);
-  const extraBefore = (i) => keys.reduce((sum, k) => k < i ? sum + extras.get(k) : sum, 0);
-  const total = count * row + extraBefore(count);
-  const top = (i) => i * row + extraBefore(i);
+// Rows past each taller one are found by binary search, since a wrapped minified file can
+// make every row a taller one.
+export function rowSpans(count, row, extras = new Map(), lines = new Map()) {
+  const lineOf = (i) => row * Math.max(1, lines.get(i) ?? 1);
+  const keys = [...new Set([...extras.keys(), ...lines.keys()])]
+    .filter(i => i >= 0 && i < count && ((extras.get(i) ?? 0) > 0 || lineOf(i) > row)).sort((a, b) => a - b);
+  // added[j]: how much taller than plain rows the first j of those rows are, together.
+  const added = [0];
+  for (const k of keys) added.push(added[added.length - 1] + lineOf(k) - row + (extras.get(k) ?? 0));
+  // How many of those rows come before row i.
+  const before = (i) => {
+    let lo = 0, hi = keys.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (keys[mid] < i) lo = mid + 1; else hi = mid; }
+    return lo;
+  };
+  const top = (i) => i * row + added[before(i)];
+  const total = top(count);
   const at = (y) => {
     if (count <= 0) return { index: -1, below: null };
-    let shifted = 0;
-    for (const i of keys) {
-      const lineEnd = (i + 1) * row + shifted;
-      if (y < lineEnd) break;
-      if (y < lineEnd + extras.get(i)) return { index: i, below: y - lineEnd };
-      shifted += extras.get(i);
+    // The last taller row starting at or above y; any row between it and the next is plain.
+    let lo = 0, hi = keys.length - 1, found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (keys[mid] * row + added[mid] <= y) { found = mid; lo = mid + 1; } else hi = mid - 1;
     }
-    return { index: Math.max(0, Math.min(count - 1, Math.floor((y - shifted) / row))), below: null };
+    if (found < 0) return { index: Math.max(0, Math.min(count - 1, Math.floor(y / row))), below: null };
+    const k = keys[found], lineEnd = k * row + added[found] + lineOf(k), extra = extras.get(k) ?? 0;
+    if (y < lineEnd) return { index: k, below: null };
+    if (y < lineEnd + extra) return { index: k, below: y - lineEnd };
+    return { index: Math.min(count - 1, k + 1 + Math.floor((y - lineEnd - extra) / row)), below: null };
   };
   // One number while nothing sits under a line, so a long diff doesn't pass a size per row.
-  const sizes = keys.length ? Array.from({ length: count }, (_, i) => row + (extras.get(i) ?? 0)) : row;
-  return { top, at, total, sizes };
+  const sizes = keys.length ? Array.from({ length: count }, (_, i) => lineOf(i) + (extras.get(i) ?? 0)) : row;
+  return { top, at, total, sizes, line: lineOf };
+}
+
+// The columns a glyph takes when wrapping. A wide glyph drawn from a fallback font is narrower than
+// two of the code font's cells (Japanese drew 12.4px a character at 14px on Windows, where two
+// cells are about 17px), so it counts 1.6, which still leaves room for a 1em-wide CJK font. Emoji
+// and other astral glyphs keep two, since they draw wider than CJK.
+const WIDE_WRAP = 1.6;
+const pictographic = /\p{Extended_Pictographic}/u;
+const glyphWidth = (glyph) => {
+  if (glyph.length === 1 && glyph < "\x80") return 1;
+  if (glyph.length === 2 || pictographic.test(glyph)) return 2;
+  return displayColumns(glyph) === 2 ? WIDE_WRAP : 1;
+};
+export function wrapWidth(text) {
+  let width = 0;
+  for (const glyph of text) width += glyphWidth(glyph);
+  return width;
+}
+
+// Where a line may break: after a space, or after punctuation that ends a part of the code, so
+// minified code breaks between statements rather than mid-word.
+const BREAK_AFTER = new Set([" ", ",", ";", ")", "]", "}"]);
+// The break points that may also hang past the edge.
+const HANGS = BREAK_AFTER;
+
+// The indent a wrapped line's later lines keep, as an editor's "same" wrap indent does: the line's
+// own leading spaces (its tabs are already spaces), unless they'd take more than half the room.
+export function wrapIndent(text, columns) {
+  const indent = /^ */.exec(text)[0].length;
+  return indent * 2 <= columns ? indent : 0;
+}
+
+// Where a line breaks when wrapped to `columns`: the offsets in its drawn text where each line
+// after the first starts, empty when it fits. Lines after the first have the indent's columns less
+// room. A break goes after the last break point (BREAK_AFTER) that leaves the line at least half
+// full, else at the column itself. A space or closing punctuation at the edge hangs past it rather
+// than starting a line alone (a space draws nothing, and one glyph fits in WRAP_MARGIN), and a
+// surrogate pair never splits.
+export function wrapBreaks(text, columns) {
+  const breaks = [];
+  if (!(columns >= 1) || displayColumns(text) <= columns) return breaks;
+  const indent = wrapIndent(text, columns);
+  let room = columns, at = 0, start = 0, used = 0, soft = -1, softUsed = 0;
+  const breakAt = (cut) => { breaks.push(cut); start = cut; soft = -1; room = columns - indent; };
+  for (const glyph of text) {
+    const width = glyphWidth(glyph);
+    // A second pass when what carried past a break point still leaves no room for this glyph.
+    while (used + width > room && at > start && !HANGS.has(glyph)) {
+      const bySoft = soft > start && softUsed * 2 >= room;
+      const cut = bySoft ? soft : at;
+      used = bySoft ? used - softUsed : 0;
+      breakAt(cut);
+    }
+    if (HANGS.has(glyph) && used + width > room && at > start) { at += 1; breakAt(at); used = 0; continue; }
+    used += width; at += glyph.length;
+    if (BREAK_AFTER.has(glyph)) { soft = at; softUsed = used; }
+  }
+  // A break at the very end, from a space hung there, leaves nothing to start a line.
+  if (breaks[breaks.length - 1] === text.length) breaks.pop();
+  return breaks;
+}
+
+// A row's drawn pieces (segments) cut into its wrapped lines at `breaks`, one array per line.
+export function breakPieces(pieces, breaks) {
+  const lines = [[]];
+  let at = 0, next = 0;
+  for (const piece of pieces) {
+    let text = piece.text, from = at;
+    at += text.length;
+    while (next < breaks.length && breaks[next] < at) {
+      const cut = breaks[next] - from;
+      if (cut > 0) lines[lines.length - 1].push({ ...piece, text: text.slice(0, cut) });
+      lines.push([]);
+      text = text.slice(cut); from = breaks[next]; next++;
+    }
+    if (text) lines[lines.length - 1].push({ ...piece, text });
+  }
+  // A break exactly at a piece's end opens its line before the next piece arrives.
+  while (lines.length <= breaks.length) lines.push([]);
+  // A line that ends at a break drops its trailing spaces: they draw nothing, and a word mark
+  // across them would end the line in a tinted stub.
+  for (const line of lines.slice(0, -1)) {
+    while (line.length) {
+      const last = line[line.length - 1], kept = last.text.replace(/ +$/, "");
+      if (kept) { line[line.length - 1] = { ...last, text: kept }; break; }
+      line.pop();
+    }
+  }
+  return lines;
 }
 
 // A comment's text in lines of at most `width` characters, broken at spaces (a longer word is
@@ -847,6 +952,13 @@ export function readOptions(text) {
     wholeFile: saved.wholeFile === true,
   };
 }
+
+// Wrapping long lines is one setting for the Changes panel's diff and the Files panel's preview,
+// in every copy of each, so it lives in Herdr's shared state: a Changes tab has its own
+// localStorage. On unless turned off, since the side panel is narrow and a sideways scroll there
+// hides most of a long line. tc-files reads the same key.
+export const WRAP_KEY = "tc.wrapLines";
+export const readWrap = (value) => value !== false;
 
 // Enough context lines that a diff carries the whole file in one hunk.
 const WHOLE_FILE_CONTEXT = 1000000;
