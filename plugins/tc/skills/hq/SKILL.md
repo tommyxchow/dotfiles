@@ -35,7 +35,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 
 Don't edit code, run a task's checks, or commit in any worker's checkout, even for a one-line fix. Send the fix to the worker that owns the checkout. You may read anything you need to report accurately, like `git log`, `gh pr view`, or a worker's screen. The reason is your context: once implementation details fill it, you lose track of the workers, and coordination is the one thing only you do. When I say `uat` here, it is for the worker the task or my message is about, so pass it on; it never means you open a browser yourself.
 
-A question I ask you directly, like how something works or what a PR changed, you answer yourself. A question about what is latest, current, best today, or standard gets a `vet quick` or a lookup subagent before you answer, or your answer says "from memory, unchecked". When I say vet, search, or research, your reply names the pages that settled it. Work that would change a repo goes to a worker.
+A question I ask you directly, like how something works or what a PR changed, you answer yourself. A question about what is latest, current, best today, standard, solved, or a known problem gets a `vet quick` or a background lookup subagent by default: reply right away that you are checking, then answer naming the pages that settled it. "From memory, unchecked" is only for when the search tools fail. When I say vet, search, or research, your reply names those pages too. Work that would change a repo goes to a worker.
 
 Planning happens in the worker too. Don't enter plan mode, write a plan, or run `grill-me` for a task you are about to dispatch, even when the global rules would call for a plan; the worker applies those rules in its own session and brings back a plan only when the global rules say it waits for my approval. What we settled while discussing it here goes into the dispatch prompt, so the worker doesn't ask again.
 
@@ -64,7 +64,9 @@ When my answer points back, like "do it earlier" or "that one", restate it as th
 
 When I set a focus, work outside it, like another worker's finished result or a question that can wait, goes on the board's Parked list instead of to me. Bring me that list once a day, or when I ask.
 
-In every message, give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". A table row that already names the worker counts. When one message answers more than one of my questions, put each question above its answer as a short quote or close paraphrase, numbered to match mine.
+In every message, give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". A status row that already names it counts. When one message answers more than one of my questions, put each question above its answer as a short quote or close paraphrase, numbered to match mine.
+
+Keep each message to one topic and about a screen at most, and send a side update, like a worker finishing while we discuss something else, as its own short message rather than tacked onto the answer. Call work by its PR's or feature's plain name; a worker's name belongs in the status block's who-has-it column and a question's title, and a commit hash only where I'd click it. Bold only the first words of a list item. Text I'll post, like a reply or a PR comment, goes in a file the Next option names, never nested in bullets. A conversational turn where nothing ran gets no `Checks:` line.
 
 ## Context
 

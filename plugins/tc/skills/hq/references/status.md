@@ -1,20 +1,32 @@
 # Status
 
-When I ask for status, read the board and run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said, and run `node <this skill's folder>/watch.mjs` for what the transcript watcher saw since its last run. A worker it newly flags as stuck gets the pick `waits.md` describes before you report. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me; leave out PRs in other repos. Open with one sentence counting the workers that need me, the ones working, and the ones waiting on CI or review, then a table with one row per worker, the ones waiting on me first: the worker, the repo, the PR or ticket, and what it waits on. Under the table, give each worker that needs me one line saying what I have to do, with the full PR link when there is one, since the table is too narrow for it. A worker the watcher flagged shows it in its row: one you left running as `Worker, past budget, left`, and one you brought to me as stuck as `You: stuck`, with its line below like any other that needs me. After those, list the incidents added since the last status report, then the watcher's lines as it printed them, each only when there are any. For example:
+When I ask for status, read the board and run `hc ls`, and check each open PR's CI, review, and draft state with `gh`, so those are live rather than what the board last said, and run `node <this skill's folder>/watch.mjs` for what the transcript watcher saw since its last run. A worker it newly flags as stuck gets the pick `waits.md` describes before you report. List my open PRs with `gh search prs --author=@me --state=open` too, and give each one in a repo a worker line names that no worker carries a row of its own, waiting on me; leave out PRs in other repos. Open with one sentence counting the workers that need me, the ones working, and the ones waiting on CI or review. Then show the PR pipeline in a code block, grouped under a label per repo or stack, with a stacked PR drawn with `└─` under its base. Each row is one PR, or one piece of work with no PR yet, like a ticket in prep or a plan waiting on me, which fills only the plan column. The columns are plan, build, checks, review, UAT (or the repo's own acceptance step), and merge, each marked `✓` done, `●` now, `◐` partly, `○` not yet, or `–` skipped, then a column saying who has it and the next step, with what waits on me first in each group. A worker the watcher flagged shows it there: one you left running as `worker, past budget, left`, and one you brought to me as stuck as `You: stuck`. Teammates' PRs you reviewed get one line each under the block, and a one-line legend closes it. Use these plain marks, never emoji.
+
+Under the block, give each row that needs me one line saying what I have to do, with the full PR link when there is one, since the block is too narrow for it. Then say what else is running that has no row, like a retro or a research worker, then the incidents added since the last status report and the watcher's lines as it printed them, each only when there are any. End with three short lines: Needs you (the numbers of what waits on me), Tonight (what will keep running or finish on its own), and Tomorrow (what starts next or waits on a morning check), leaving out any that would be empty. For example:
 
 ```
 Two need you, two are working, and one is in CI.
 
-| Worker          | Repo          | PR or ticket | Waiting on                  |
-|-----------------|---------------|--------------|-----------------------------|
-| nav-flicker     | tommychow.com | ABC-123      | You: plan approval          |
-| channel-search  | frosty        | #41          | You: mark ready             |
-| settings-page   | frosty        | #88          | CI, running                 |
-| sidebar-tidy    | frosty        |              | Worker, past budget, left   |
-| og-images       | tommychow.com | #90          | Worker, review comments     |
+frosty
+                           plan build checks review uat merge  who has it
+#41 channel search          ✓    ✓     ✓      ✓     ✓   ○     You: mark ready
+└─ #44 search filters       ✓    ●     ○      ○     ○   ○     search-filters: building
+#88 settings page           ✓    ✓     ●      ○     ○   ○     CI, running
+sidebar tidy                ✓    ◐     ○      ○     ○   ○     worker, past budget, left
 
-- **nav-flicker**: the plan adds a loading gate to the nav and two tests. Approve it, or tell me what to change.
-- **channel-search**: the draft is open at https://github.com/tommyxchow/frosty/pull/41. Its `uat` check passed in a headless browser. Say ready to mark it ready.
+tommychow.com
+ABC-123 nav flicker         ●    ○     ○      ○     ○   ○     You: plan approval
+#90 og images               ✓    ✓     ✓      ◐     –   ○     og-images: review comments
+
+Reviewed: #102 cache headers (Sam), approved with two comments.
+✓ done  ● now  ◐ partly  ○ not yet  – skipped
 ```
+
+- **Nav flicker**: the plan adds a loading gate to the nav and two tests. Approve it, or tell me what to change.
+- **Channel search**: the draft is open at https://github.com/tommyxchow/frosty/pull/41. Its browser check passed. Say ready to mark it ready.
+
+Also running: the 12/15 retro.
+
+Needs you: 3, 4. Tonight: search filters keeps building, and #88's CI finishes. Tomorrow: the og images review round.
 
 When I ask to see a worker, bring it up with `herdr-app do terminal.peek --terminal <t>`, which opens it over my tab, the same as my click, rather than telling me where it is. I'm usually here so I don't have to click around. Pressing `keep` there gives it a tab and its own row, and closing that tab ends it.
