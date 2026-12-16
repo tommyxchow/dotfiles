@@ -33,8 +33,10 @@ suite on a macOS and a Windows runner on each push to `main`, and on demand
 from the Actions tab. It is where a change first meets bash 3.2 and zsh, so
 it stands in for my work Mac. It doesn't run the installer, so the check
 above still gates a change. A push here is watched like any other, as the
-global push rule says. A run takes about a minute on macOS and five on
-Windows, where `finished-workers.test.sh` alone takes three. A suite that
+global push rule says. A run takes about four minutes on macOS and eleven to
+fifteen on Windows (measured 2026-12-15), where four `hq` suites,
+`finished-workers`, `hq-wait`, `save-close`, and `hooks`, take about ten of
+them, so a watch on a push needs a deadline past fifteen minutes. A suite that
 fails on one runner only is a platform bug, not a flake, so fix it. A Node
 test that can't be fixed yet is marked `todo` with its reason, as
 `invariants.test.mjs` does. The shell suites have no such marker, so a shell
