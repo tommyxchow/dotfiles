@@ -66,6 +66,12 @@ fork, or send anything anywhere.
    commands, conditions, and numbers a rebuild can't guess, about five lines,
    never file text). A held item with nothing new stays in the fork's queue
    and out of the note, since resending it unchanged only gets it held again.
+   Before listing anything, try to answer each held item's open question
+   from the fork's own history, like its retro docs, commits, and
+   transcripts, and ask me once for the ones only I know. An item whose
+   question is still open is only counted, on the note's last line. An item
+   the bodies mark as its own task never goes into a note again; it waits
+   for a commit here that says it was built.
 3. Find candidates from the work side only: the fork's own commits to shared
    files since that sync, commits with an `Upstream: yes` trailer, any
    remaining difference in the shared files, and the `retro` skill's daily
@@ -108,6 +114,7 @@ Based on: <short hash of the commit here that the fork last synced>
    Why: <the problem it solves, one sentence>
 2. ...
 Left out: <count> work-specific ideas
+Still held, nothing new: <item numbers>
 ```
 
 After the note, say in a sentence or two whether the copy worked, what the
@@ -161,7 +168,13 @@ may already cover it.
 The import's commit bodies are the reply to the note. Between them they
 account for every item by its number: applied as written, adapted and how, or
 skipped and why. An item is held instead when the idea is wanted but the note
-didn't carry enough to rebuild it the way it works in the fork. Nothing else
+didn't carry enough to rebuild it the way it works in the fork. A hold says
+which kind it is, so the fork knows whose move it is: it needs a second
+occurrence, it needs a question answered (written out), or it needs the short
+spec. An idea that is wanted but too big for a note, like a new screen or a
+feature, isn't one of those: the body marks it as its own task, and it is
+queued here as a follow-up to build, since nothing the fork sends would make
+it fit an import. Nothing else
 carries the outcome back.
 
 ## 3. At work: `sync from personal`
@@ -182,7 +195,8 @@ ever pushed to this repo.
    the bodies account for is cleared, so this repo's text replaces the fork's
    edit. An idea this repo skipped stays only as a work-only rule in a file
    of its own. An idea this repo held stays in the fork as it is, queued until
-   it has something new to send. An edit no note has carried yet is kept on top of the new
+   it has something new to send. An idea marked as its own task stays in the
+   fork as it is and out of later notes. An edit no note has carried yet is kept on top of the new
    text, so the next `upstream note` still finds it.
 5. Run `./install.sh` from the permanent checkout and read its output, since
    new links and copies exist only after it runs. A `WARN` about this machine,
