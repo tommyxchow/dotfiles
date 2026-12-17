@@ -19,6 +19,8 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 3. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's watcher section looks thin; `day.mjs` already runs the same scan over the day.
 4. **HQ's board**, `~/.local/state/hq/board.md`: its Incidents, Needs you, and Parked lines, so nothing already handled or already asked is proposed twice. **The queues**: the newest `Retro *.md` in `~/.claude/plans/` from the last few days, open follow-ups in the memory index, and any plan file a close names.
 5. **`/insights` facets**, `~/.claude/usage-data/facets/*.json`, when that folder exists: `friction_counts` and `friction_detail`, matched to the day's sessions by `session_id`, since a facet file's date says nothing. When it doesn't exist, say so in one line of the doc and move on.
+6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
+7. **The last seven days**: the board's Incidents lines with their repeat counts, the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
 
 Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text. OpenCode sessions aren't covered yet; say so when the day had any.
 
@@ -32,7 +34,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 - A close with CI pending from a session `hq` didn't start, since only `hq` watches a run for the session that pushed, a close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on the top model.
 - A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
-- A worker past its `Budget:` line, or a fourth review round on one task.
+- A worker past its `Budget:` line, or a fourth review round on one task, counted across every session that worked on it.
 - A `WARN` line from the dotfiles installer that nobody fixed, since dotfiles counts one as a failing check.
 - A command a safety check denied, and what it cost to get around it.
 - A worker finish HQ noticed late. Before calling it a missed wake-up, read the worker's transcript around that line for a background shell still running; the digest already skips turns that end with a background agent running.
@@ -41,6 +43,8 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 **A rule that costs more than it gives** is the other direction, and it gets the same attention as a break. Look for a session that said it set a rule aside and why, a step or check that sent sessions into extra work and found nothing, two rules that pulled against each other, a rule broken the same sensible way more than once, which is evidence against the rule before it is a red flag, and a workaround whose named retire condition has come true, like its bug closed or its release out, checked with one lookup each. The pick for one of these cuts, loosens, or rewords the rule, naming its file and line, and never adds a check to hold it in place.
 
 **Answered choices.** Count the day's choices the user answered, by kind and whether they took the recommended option. A kind always taken as recommended becomes a pick to build it and list it by default, marked `ask`.
+
+**Review and tester findings.** Each real finding from the day's PRs gets a line naming the check or rule that should have caught it, and becomes a pick on a repeat, under the same bar as other friction.
 
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing Incidents or queue line. One-off friction with no repeat isn't a pick; leave it out.
 
@@ -57,14 +61,20 @@ Mark every pick with one of two routes, so HQ never has to judge it again:
 
 Write one doc, `~/.claude/plans/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
 
-Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. On a Friday, show the week's lines under the summary.
+Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), replacing that day's line on a rerun. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
 
 The shape, with the reasoning in full sentences:
 
 ```markdown
 # Retro 2026-12-06
 
+Verdict: needs you: R1 is a question.
+
 Two or three sentences on the day: how many sessions and what they shipped, the worst thing that went wrong, and what it cost.
+
+## Scorecard
+
+One line per fix shipped in the last seven days: its pattern dropped, stayed, or came back.
 
 ## Picks
 
@@ -92,7 +102,7 @@ A few lines HQ can act on, each with its number.
 What landed today or sits in a queue already, so nobody proposes it again.
 ```
 
-Picks go worst first and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Red flags use the table above. Keep the doc under about 120 lines; past that, cut the weakest picks.
+Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Red flags use the table above. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
 ## Close
 
