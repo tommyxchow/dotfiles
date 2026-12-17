@@ -241,7 +241,7 @@ Compare each with its latest release: `gh --version` against
 the newest release on the same major in `https://nodejs.org/dist/index.json`,
 and `pnpm --version` against `npm view pnpm version`. Update a minor or patch
 release with whatever installed that copy, such as winget or Homebrew for gh
-and `pnpm self-update` for pnpm. A new major waits for the user.
+and `pnpm self-update` for pnpm. Refresh the package manager's catalog first (`winget source update`, `brew update`), since a stale local copy offers an old version as the newest. When the catalog is still behind the vendor's latest after that, take what it has and say how far behind it is, rather than installing around the package manager. A new major waits for the user.
 
 Check the result from a new terminal, since a machine can hold several copies
 and the first one on PATH wins. When a new terminal still shows the old
