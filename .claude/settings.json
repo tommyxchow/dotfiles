@@ -169,7 +169,8 @@
       "/interfaces:interface-review checks a branch or PR for UI problems it introduced.",
       "/interfaces:explain-interface plus a URL shows how a site or effect was built.",
       "/emil:review-animations reviews motion code and ends in approve or block.",
-      "/emil:learn-taste turns this session's design corrections into saved rules."
+      "/emil:learn-taste turns this session's design corrections into saved rules.",
+      "/emil:ui-research studies how the best apps solve a UI problem before you build."
     ]
   },
   "promptCacheTtl": "1h",
