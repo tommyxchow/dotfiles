@@ -360,10 +360,12 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
 // True for a throwaway session a test started: one whose first folder is a
 // TEST_START folder, or one with no budget line that a worker messaged over
 // hc, like `<hc from="t141 clean-exit">reply with the single word ok</hc>`.
-export function isTestSession(text, budget, workers) {
+// HQ itself has no budget line and hears from every worker over hc, so the
+// second rule never applies to the session labelled hq.
+export function isTestSession(text, budget, workers, label) {
   const start = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
   if (start !== undefined && TEST_START.test(JSON.parse(`"${start}"`))) return true;
-  if (budget) return false;
+  if (budget || label === "hq") return false;
   return [...text.matchAll(/"content":"<hc from=\\"\S+ ([^"\\]+)\\">/g)].some((from) => workers.has(from[1]));
 }
 
@@ -558,7 +560,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     try {
       text = fs.readFileSync(file, "utf8");
     } catch {}
-    if (isTestSession(text, state.sessions[id].budget, workers)) testIds.add(id);
+    if (isTestSession(text, state.sessions[id].budget, workers, sessionLabel(state.sessions[id], id))) testIds.add(id);
   }
   const leftOut = [];
   for (const { file, id, main } of transcripts) {

@@ -356,6 +356,9 @@ function testDay() {
   write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [{ type: "agent-name", agentName: "clean-exit" }, prompt("Budget: 45 minutes and 60M tokens.", 0.5), bash("c1", "ls", 1, CLEAN_EXIT), hookFeedback(STOP_CHECKS, 1.2), bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`)]);
   write("C--Users-Tommy-Developer-dotfiles", "tttt", [prompt("hi", 0.5), bash("t1", "ls", 1, MAIN), prompt("stop, that's the wrong file", 1.5)]);
   write("C--Users-Tommy-Developer-other", "oooo", [prompt('<hc from="t9 hq">reply with ok</hc>', 0.5), bash("o1", "ls", 1, "C:/Users/Tommy/Developer/other")]);
+  // The real HQ has no budget line and every worker messages it over hc, so
+  // the worker-message rule must not read it as a test.
+  write("C--Users-Tommy-Developer-dotfiles", "hhhh", [{ type: "agent-name", agentName: "hq" }, prompt('<hc from="t141 clean-exit">done, the close is saved</hc>', 0.6), bash("h1", "hc ls", 1, MAIN)]);
   // A test session's subagent, which isn't the day's work either.
   mkdirSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents"), { recursive: true });
   writeFileSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.jsonl"), JSON.stringify(bash("s1", "ls", 1)) + "\n");
@@ -378,7 +381,7 @@ test("doesn't count the close hook's feedback as a correction, and keeps a real 
 
 test("leaves out test sessions started in a scratchpad, cache, or worktree subfolder, or by a worker, and names them", () => {
   const data = testDay();
-  assert.deepEqual(data.sessions.map((s) => s.label).sort(), ["clean-exit", "dotfiles (tttt)", "other (oooo)", "tidy (rrrr)"]);
+  assert.deepEqual(data.sessions.map((s) => s.label).sort(), ["clean-exit", "dotfiles (tttt)", "hq", "other (oooo)", "tidy (rrrr)"]);
   assert.deepEqual(data.leftOut.sort(), ["hq", "hq (be392e)", "screen-try (d39345)", "src (ssss)", "tommyxchow-clean-exit (263d41)", "tommyxchow-clean-exit (2fc76f)", "work (2ad19b)"]);
   assert.deepEqual([...data.subagents.keys()], []);
   const lines = render(data);
