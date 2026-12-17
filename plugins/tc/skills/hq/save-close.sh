@@ -34,6 +34,9 @@ name=$hc_name
 # No dots or slashes, so the name can't point outside closes/.
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || exit 0
 [ "$name" = hq ] && exit 0 # hq reads its workers' closes, never its own
+# A session started only to try something is named test-<what it tries>, and
+# its last message is nobody's close.
+case "$name" in test-*) exit 0 ;; esac
 
 # A turn that ends on an API error, like a usage limit, runs StopFailure
 # instead of Stop, and one an interrupt ends runs Interrupt, so neither leaves

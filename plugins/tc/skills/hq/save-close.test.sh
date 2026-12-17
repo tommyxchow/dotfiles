@@ -90,6 +90,13 @@ expect "Checks: in the middle of a sentence doesn't count" block research "$mid_
 reset; started research; stop true "$no_checks"
 expect "the resent turn never blocks again" quiet research "$no_checks"
 
+# A session started only to try something is named test-<what it tries>, and
+# on 2026-12-16 one wrote test-oc-build.md into hq's closes.
+reset; started test-oc-build; stop false "$no_checks"
+expect "a test-… session saves no close and isn't asked for one" quiet test-oc-build none
+reset; picked_up test-quit; stop false "$close_plain"
+expect "a test-… label saves no close either" quiet test-quit none
+
 reset; started research; stop false "$close_plain"
 for reply in "interim" "**interim**" '`interim`' "Interim: waiting on the test run to finish."; do
   stop true "$reply"

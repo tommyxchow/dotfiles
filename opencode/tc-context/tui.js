@@ -101,6 +101,9 @@ async function saveClose(terminal, sessionID) {
   }
   const name = await closeName(terminal);
   if (!name || !CLOSE_NAME.test(name) || name === "hq") return; // hq reads closes, never writes its own
+  // A session started only to try something is named test-<what it tries>,
+  // and its last message is nobody's close.
+  if (name.startsWith("test-")) return;
   const [last] = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
     "--param", "order=desc", "--param", "type=assistant", "--param", "limit=1")) ?? [];
   // Text only: reasoning and tool output would flood hq's context.
