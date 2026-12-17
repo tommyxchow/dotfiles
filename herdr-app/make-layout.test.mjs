@@ -83,7 +83,7 @@ test("the mods draw in Allo, the font the installer copies into the home's fonts
 
   assert.equal(tc.ui_font, "Allo");
   assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
-  assert.ok(readdirSync(new URL("./fonts/", import.meta.url)).includes("Allo-Regular.otf"));
+  assert.ok(readdirSync(new URL("../fonts/allo/", import.meta.url)).includes("Allo-Regular.otf"));
 });
 
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {

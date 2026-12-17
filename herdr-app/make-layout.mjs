@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// The family name of the Allo files in herdr-app/fonts.
+// The family name of the Allo files in fonts/allo.
 export const UI_FONT = "Allo";
 
 const OURS = {

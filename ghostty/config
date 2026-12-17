@@ -2,3 +2,7 @@
 theme = light:Monokai Pro Light,dark:Monokai Pro
 background-opacity = 0.8
 background-blur = 60
+# Nordwand Mono with its classic l, m, r, and f (ss01). Ghostty carries the
+# Nerd Font icons itself, so it needs no fallback font.
+font-family = Nordwand Mono
+font-feature = ss01

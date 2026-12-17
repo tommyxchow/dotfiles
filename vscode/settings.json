@@ -1,8 +1,8 @@
 {
-  "editor.fontFamily": "'Lilex', 'Symbols Nerd Font', monospace",
+  "editor.fontFamily": "'Nordwand Mono', 'Symbols Nerd Font', monospace",
   "editor.fontSize": 12,
   "editor.lineHeight": 1.2,
-  "editor.fontLigatures": true,
+  "editor.fontLigatures": "'liga', 'calt', 'ss01'",
   "editor.linkedEditing": true,
   "editor.guides.bracketPairs": "active",
   "editor.suggest.preview": true,
@@ -57,11 +57,12 @@
     "editor.wordWrap": "on"
   },
 
-  "debug.console.fontFamily": "'Lilex', 'Symbols Nerd Font', monospace",
+  "debug.console.fontFamily": "'Nordwand Mono', 'Symbols Nerd Font', monospace",
   "debug.console.fontSize": 12,
 
   "terminal.integrated.scrollback": 10000,
   "terminal.integrated.fontLigatures.enabled": true,
+  "terminal.integrated.fontLigatures.featureSettings": "\"calt\" on, \"ss01\" on",
   "terminal.integrated.fontSize": 12,
   "terminal.integrated.hideOnLastClosed": false,
   "terminal.integrated.macOptionIsMeta": true,
