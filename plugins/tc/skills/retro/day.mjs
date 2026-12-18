@@ -94,6 +94,39 @@ export function errorKey(text) {
     .slice(0, 110);
 }
 
+// A delete's "is it gone?" check, like `rm -rf <path>; ls -d <path>`: ls
+// exits 2 because the rm worked. True only when the command exited 2, no
+// line but an ls miss reads as a failure, and each missed path is one an
+// earlier rm in the command named exactly, with only echo-like commands or
+// tail and head between them, so a build that should have recreated it still counts.
+const LS_MISSING = /^ls: cannot access '?(.+?)'?: No such file or directory$/;
+const FAILURE = /error|fatal|failed|cannot|denied|not found|no such|invalid|refus|abort/i;
+const HARMLESS = new Set(["echo", "printf", "true", "ls", "tail", "head"]);
+function words(segment) {
+  return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)]
+    .map((m) => m[1] ?? m[2] ?? m[3])
+    .filter((word) => !word.startsWith("-") && !/^\d?>/.test(word))
+    .map((word) => (word.length > 1 ? word.replace(/[\\/]+$/, "") : word));
+}
+function isGoneCheck(command, result) {
+  const lines = String(result).split("\n").map((line) => line.trim()).filter(Boolean);
+  const exit = lines.find((line) => /^Exit code \d+$/.test(line));
+  if (exit && exit !== "Exit code 2") return false;
+  const output = lines.filter((line) => line !== exit);
+  const missing = output.map((line) => line.match(LS_MISSING)?.[1]).filter(Boolean);
+  if (!missing.length || output.some((line) => !LS_MISSING.test(line) && FAILURE.test(line))) return false;
+  let removed = new Set();
+  const cleared = new Set();
+  for (const segment of String(command).split(/;|&&|\|\||\||\n/)) {
+    const [name, ...args] = words(segment);
+    if (name === "rm") args.forEach((arg) => removed.add(arg));
+    else if (name === "ls") args.filter((arg) => removed.has(arg)).forEach((arg) => cleared.add(arg));
+    // A command substitution runs a command even inside an echo.
+    else if (name && (!HARMLESS.has(name) || /\$\(|`/.test(segment))) removed = new Set();
+  }
+  return missing.every((path) => cleared.has(path.length > 1 ? path.replace(/[\\/]+$/, "") : path));
+}
+
 function textOf(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -343,7 +376,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
         group.sessions.add(label);
         out.warns.set(key, group);
       }
-      if (!block.is_error || DENIED.test(result)) continue;
+      if (!block.is_error || DENIED.test(result) || isGoneCheck(full, result)) continue;
       const key = errorKey(result);
       if (!key) continue;
       const group = out.errors.get(key) ?? { key, count: 0, sessions: new Set(), where, command: "" };

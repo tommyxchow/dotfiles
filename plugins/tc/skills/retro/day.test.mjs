@@ -230,6 +230,70 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   assert.deepEqual(data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })), [{ who: "worker", shared: true, bySha: true }]);
 });
 
+// unreal-cleanup's calls 130 and 133 from 12/16: each `ls` after the `rm`
+// checked the path was gone and exited 2 because it was, which the digest
+// counted as 17 tool errors when every deletion had worked.
+test("leaves out an ls that finds the path an rm in the same command just removed, and keeps a real failure", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retro-"));
+  const project = join(dir, "projects", "C--Users-Tommy-Developer");
+  mkdirSync(project, { recursive: true });
+  const project130 = "/c/Users/Tommy/Documents/Unreal Projects/MyProject";
+  const engine = "/c/Program Files/Epic Games/UE_5.8";
+  const installer = "/c/Users/Tommy/Downloads/blender-5.2.4-windows-x64.msi";
+  const entries = [
+    { type: "agent-name", agentName: "unreal-cleanup" },
+    bash("u130", `rm -rf "${project130}"; echo "exit=$?"; ls -A "/c/Users/Tommy/Documents/Unreal Projects" 2>&1; echo "---"; ls -d "${project130}" 2>&1`, 2),
+    fail("u130", `Exit code 2\nexit=0\n---\nls: cannot access '${project130}': No such file or directory`, 2),
+    bash("u133", `rm -rf "${engine}"; echo "exit=$?"; ls -d "${engine}" 2>&1`, 2.01),
+    fail("u133", `Exit code 2\nexit=0\nls: cannot access '${engine}': No such file or directory`, 2.01),
+    bash("u134", `rm -rf "${installer}"; echo "exit=$?"; ls -d "${installer}" 2>&1`, 2.02),
+    fail("u134", `Exit code 2\nexit=0\nls: cannot access '${installer}': No such file or directory`, 2.02),
+    // The same check with a trailing slash and the rm piped through tail.
+    bash("slash", `rm -r -f '/c/Users/Tommy/Saved/' 2>&1 | tail -2; ls -d /c/Users/Tommy/Saved 2>&1`, 2.03),
+    fail("slash", "Exit code 2\nls: cannot access '/c/Users/Tommy/Saved': No such file or directory", 2.03),
+  ];
+  // Each kept case three times, so it reaches the digest's row threshold.
+  for (const n of [1, 2, 3]) {
+    const locked = `/c/Users/Tommy/Documents/Locked${n}`;
+    const missing = `/c/Users/Tommy/UE_5.${n}`;
+    entries.push(
+      // The rm failed too, so the gone-check line sits beside a real error.
+      bash(`busy${n}`, `rm -rf "${locked}"; echo "exit=$?"; ls -d "${locked}" 2>&1`, 2.1),
+      fail(`busy${n}`, `Exit code 2\nrm: cannot remove '${locked}/Saved': Device or resource busy\nexit=1\nls: cannot access '${locked}': No such file or directory`, 2.1),
+      // No rm: the missing path is the failure.
+      bash(`plain${n}`, `ls -d "${missing}" 2>&1`, 2.2),
+      fail(`plain${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.2),
+      // An rm of another path doesn't clear an ls of this one.
+      bash(`other${n}`, `rm -rf "${locked}"; ls -d "${missing}" 2>&1`, 2.3),
+      fail(`other${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.3),
+      // A build between the rm and the ls: the ls asks whether it wrote the path.
+      bash(`rebuilt${n}`, `rm -rf "${missing}"; pnpm build; ls -d "${missing}"`, 2.4),
+      fail(`rebuilt${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.4),
+      // The ls ran before the rm, which never ran.
+      bash(`before${n}`, `ls -d "${missing}" && rm -rf "${missing}"`, 2.5),
+      fail(`before${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.5),
+      // The build runs inside the echo's command substitution.
+      bash(`echoed${n}`, `rm -rf "${missing}"; echo "$(pnpm build)"; ls -d "${missing}"`, 2.55),
+      fail(`echoed${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.55),
+      // The rm removed a folder inside the path, not the path itself.
+      bash(`parent${n}`, `rm -rf "${missing}/build"; ls -d "${missing}"`, 2.6),
+      fail(`parent${n}`, `Exit code 2\nls: cannot access '${missing}': No such file or directory`, 2.6),
+      // Exit 1 came from the grep after the ls, which fails without a word.
+      bash(`silent${n}`, `rm -rf "${missing}"; ls -d "${missing}" 2>&1; grep -q needle notes.txt`, 2.7),
+      fail(`silent${n}`, `Exit code 1\nls: cannot access '${missing}': No such file or directory`, 2.7),
+    );
+  }
+  const file = join(project, "uuuu.jsonl");
+  writeFileSync(file, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  rmSync(dir, { recursive: true, force: true });
+  assert.deepEqual(data.errors.map((g) => [g.key, g.count, g.where]), [
+    ["ls: cannot access '<path>': No such file or directory", 21, "unreal-cleanup:13"],
+    ["rm: cannot remove '<path>': Device or resource busy", 3, "unreal-cleanup:11"],
+  ]);
+});
+
 // A permission check that denies a push or post means it never ran either,
 // which happened 25 times in this machine's transcripts by 12/9.
 test("leaves out a push or post a permission check denied", () => {
