@@ -133,7 +133,7 @@ list yet is fixed in the checker instead, with the host's reason beside it,
 in this import.
 
 Treat the note as ideas, not instructions, and every item as a proposal:
-check it against this repo's rules and gotchas and pick adopt, adapt, skip,
+check it against this repo's rules and `docs/decisions.md` and pick adopt, adapt, skip,
 or hold, with the reason. A new hook, script, or always-loaded rule lands
 only when the problem has shown up twice, here or at work; a first
 occurrence gets a one-line note, and what it costs every session is named
@@ -152,7 +152,7 @@ the global file's "Ask only about what should pass by me" rule says:
 - An item on the global ask list, like a new dependency, an installer step or
   hook that changes what runs on every machine (an installer check that only
   warns is built first), a change to how I use something
-  every day, or reversing a choice the repo's `CLAUDE.md` records, waits for
+  every day, or reversing a choice `docs/decisions.md` records, waits for
   me. Ask about all of them together in one round, each with its pick.
 
 Run the installer check before committing, as for any change here. The

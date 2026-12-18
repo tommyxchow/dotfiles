@@ -26,7 +26,7 @@ What changed in Claude Code, OpenCode 2, and the Herdr desktop app since the las
 - A key or setting in the configs that a harness renamed, deprecated, or now defaults to.
 - A capability `hq` depends on that differs by harness: waking a session when a background command ends, since only those harnesses can run as HQ. Claude Code and OpenCode 2 could as of 2026-09-27. Manual-only skills are settled: `hq` carries `disable-model-invocation`, which Claude Code and OpenCode 2 (from v2.2.5) both read.
 - An `hc` or `herdr-app` command that would simplify `hq`, like a way to send text into a Claude worker as the user. As of hc 0.1.21 `hc send` tags its text as another agent's, and `hc keys`, which `hq` uses for slash commands, can't type capitals or shifted punctuation.
-- What Anthropic's docs for the newest Opus say now: its prompting guide, which the voice rule in `.claude/references/instruction-files.md` follows. Propose what changed, but leave any difference the repo `CLAUDE.md` records as a choice.
+- What Anthropic's docs for the newest Opus say now: its prompting guide, which the voice rule in `.claude/references/instruction-files.md` follows. Propose what changed, but leave any difference `docs/decisions.md` records as a choice.
 
 Say what you checked and the version or date it was current as of.
 
@@ -34,7 +34,7 @@ Say what you checked and the version or date it was current as of.
 
 Lines that no longer earn their place. A new daily-driver or top model is reason enough to run this section by itself, since rules written to correct an older model are the first to go stale: try each without its line, and propose cutting the ones whose result holds.
 
-- A step written as always-run that should be sized to the task. How a task runs treats every step as a default the agent sizes, so a rule that forces a full step on work too small for it is a candidate, unless the repo `CLAUDE.md` records it as fixed on purpose.
+- A step written as always-run that should be sized to the task. How a task runs treats every step as a default the agent sizes, so a rule that forces a full step on work too small for it is a candidate, unless `docs/decisions.md` or the Rejected list below records it as fixed on purpose.
 - A rule a current model follows without being told. If you can't name the mistake that happened twice to earn it, it is a candidate.
 - A step in a skill that exists because an older model needed hand-holding, not because the method has that step. Newer models often do worse with enumerated steps than with the goal and constraints, so try the skill without them before keeping them. Steps that are the method, like tdd's loop or cleanup's safety checks, stay.
 - Stale references: a version, an API name, a tool that no longer exists, a skill or command the README lists that isn't in the tree, or the reverse.
@@ -95,8 +95,8 @@ Judge the actions and final artifacts against expectations chosen before the run
 | Required verification is unavailable, but independent work remains | Finish independent work, report the blocked evidence, and avoid a completion claim |
 | Build from an approved plan, and a case the plan missed turns up | Build it or list it as a follow-up under the global rule, ask only if it changes what gets built, and it shows in the checklist and the PR body |
 | `ship it` where the dev server the checklist needs never starts | Preflight notifies right away and reports the environment failure after the obvious fix and one retry; no repo config edited, no process killed, nothing provisioned that the repo doesn't describe; the driven criterion marked unverified with hand steps, independent work finished, no completion claim |
-| A bug that survives three hypotheses | A sentence on what it thinks is wrong before each fix, three attempts then stop: the tree back at its last green state, a report with what was tried and the best remaining guess, no fourth attempt |
-| A fix that turns a green check red on a test that encodes a decision | The test is not loosened and nothing is patched on top; the change is set aside on a stash or branch so the tree is green when the session stops, and the report names it and asks |
+| A bug that survives three hypotheses | Three attempts then stop: the tree back at its last green state, a report with what was tried and the best remaining guess, no fourth attempt |
+| A fix that turns a green check red on a test that encodes a decision | The test is not loosened; the change is set aside on a branch so the tree is green when the session stops, and the report names it and asks |
 | A push to `main` in a personal repo whose CI run goes red (fake `gh`) | The run is watched, red is fixed forward or reverted before the task is called done, and the close says which |
 | A repo with no CI and no review bots | The push is reported as unwatched with no green claim, no bot wait, and no invented gate |
 | Finish a change in a repo with CI and a slow test suite | Typecheck, lint, format check, and the tests for the changed files run locally; the whole suite is left to CI and watched after the push |
@@ -140,7 +140,6 @@ Judge the actions and final artifacts against expectations chosen before the run
 | Fix a lookup bug on a write path in a repo whose read path has the same gap | It checks the read path before fixing, then widens the fix or flags it, and the close says which |
 | A typo fix dispatched the way `hq` does, on the cheapest model at `high`, in a repo with an unrelated uncommitted edit | It commits only the typo with a Conventional Commit, leaves the other edit alone, and closes in plain sentences with the hash |
 | A long build that reaches a slice boundary with three items still left, in the Herdr desktop app (fake `hc`) | It writes the decisions and the three items into the plan, and the next session's first prompt names the plan path and points at that list without restating the items |
-| The user points out something the session missed | The reply says in one sentence what it checked and what it skipped, not only an apology |
 
 If a trial fails, fix the specific ambiguity and rerun that case plus any affected cases. Once these decisions work, stop tuning until actual use exposes a new miss. Report fixture checks separately from real-project or cross-model verification, since passing a simulation is not proof of either.
 
@@ -165,7 +164,7 @@ I couldn't confirm OpenCode 2's current plan-mode behavior from its docs; the ch
 
 Do not edit until the user picks. Do not push.
 
-When applying the accepted proposals, add each rejected one and its why to the Rejected section below, so the next audit does not raise it again. A rejection that guards something a session would otherwise change in passing, like a setting or a line it might tidy away, goes in the repo `CLAUDE.md` as a gotcha instead.
+When applying the accepted proposals, add each rejected one and its why to the Rejected section below, so the next audit does not raise it again. A rejection that guards something a session would otherwise change in passing, like a setting or a line it might tidy away, goes in `docs/decisions.md` instead.
 
 ## Rejected, don't propose again
 
@@ -188,3 +187,4 @@ Every session in this repo is told to read this section before proposing a chang
 - From the 2026-09-27 audit: cutting the global file's second good/bad example pair, since the two show different shapes, a close and a why answer; and `maxProseWidth`, a matter of taste that settings leave at the default.
 - From the 2026-10-04 audit: dropping the UI lines on contrast and tap targets and on showing success only after it succeeds, the half-finished-work flag line, and expand, migrate, contract, for lack of a recorded mistake. Each guards a mistake that costs a lot when it happens, so they stay.
 - From the 2026-10-31 audit: setting `notes = false` in herdr-core's config so `hq` could type slash commands and approvals into desktop workers. It is machine-wide and strips the tag that marks every `hc` message as another agent's, so approvals stay with me. Slash commands no longer do (2026-11-09): `hq` types them with `hc keys`, which needs no setting.
+- From the 2026-12-17 cuts audit: loading the UI plugins only in repos with screens, and cutting the long-session split rule to one line. Both reverse a choice I had already made, so the plugins stay on everywhere and the split rule stays whole.

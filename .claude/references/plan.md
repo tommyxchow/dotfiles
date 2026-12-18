@@ -4,13 +4,12 @@ Read this before writing a plan or starting `ship it`, as the global instruction
 
 ## What a plan carries
 
-- **The code it builds on.** The plan names the existing code it builds on and where new code goes, so reuse and placement are settled before the first edit, along with whether a newer version of a package the repo uses, or a widely used, well-maintained one, would make the work simpler.
+- **The code it builds on**, and where new code goes, so reuse and placement are settled before the first edit. It also names any new dependency the build is likely to need, so the build doesn't stop for one.
 - **The ticket's criteria, matched.** When a ticket names acceptance criteria, the plan marks each one matches or differs, with what it will build, and asks about every differs row at plan time with a pick, since a criterion someone else wrote is their decision, and a "to confirm" note inside a plan never reaches them.
-- **A third copy or a second path.** It flags a third copy of a pattern, or a second path doing a job an existing one already does, with the tradeoff and your pick.
+- **A third copy of a pattern, or a second path** doing a job an existing one already does, with your pick.
 - **A Decisions table on a feature plan**, listing each decision, its source (who decided and when), what lost, and its status. The check before the browser check or `pr ready` confirms each row is built and still sourced.
-- **Likely new dependencies**, named so the build doesn't stop for one. Only an unforeseen one needs an ask mid-build.
-- **What a builder needs when work moves.** Planning and building stay in one session on one model by default. When work does move to another model or session, the plan carries everything the builder needs: approved scope, decisions, constraints, code entry points, checks, and current progress. The builder owns the implementation details.
-- **Its stop conditions**: the code no longer matches the plan, the debugging budget runs out, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
+- **What a builder needs when work moves.** Planning and building stay in one session by default. When work does move, the plan carries everything the next session needs, and the builder owns the implementation details.
+- **Its stop conditions**: the code no longer matches the plan, three attempts on one blocker have failed, or the fix needs a file the plan put out of scope. On any of those, the builder stops and reports instead of improvising.
 
 ## Where it lives
 
