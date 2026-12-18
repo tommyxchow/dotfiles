@@ -57,7 +57,9 @@ cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  a broken file 
 printf '%s\n' "$made_up_config" > "$HOME/.claude.json"
 cp "$HOME/.claude.json" "$tmp/expected.json"
 mkdir -p "$tmp/no-jq"
-out="$(PATH="$tmp/no-jq" set_claude_global_config leftArrowOpensAgents false)"
+# bash 3.2 keeps jq's hashed path through a PATH prefix on a function call, so
+# set PATH in the subshell and drop the hash table.
+out="$(PATH="$tmp/no-jq"; hash -r; set_claude_global_config leftArrowOpensAgents false)"
 [ "$out" = "  WARN  jq is missing, so leftArrowOpensAgents isn't set in ~/.claude.json; install jq and rerun" ] || { echo "FAIL  missing jq warns, got: $out"; failed=1; }
 cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  missing jq leaves the file untouched"; failed=1; }
 
