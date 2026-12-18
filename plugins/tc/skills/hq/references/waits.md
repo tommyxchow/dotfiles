@@ -20,9 +20,9 @@ A Stop hook saves a Claude worker's whole last message to `~/.local/state/hq/clo
 2. **Move it and end the worker** in one command: `mv ~/.local/state/hq/closes/<name>.md ~/.local/state/hq/closes/seen/ && bash <this skill's folder>/finished-workers.sh --apply`. It ends each worker whose job is over and prints why it kept any other; `finishing.md` covers those. Leave the move out when you can't relay the close in this same turn.
 3. **Edit the board once**, for the result and for each worker that ended.
 
-Start the next wait in the same turn while another child still works. Then tell me what happened in a sentence or two, ending with how many workers need me and how many are working, counted from the board.
+Start the next wait in the same turn while another child still works. Then tell me what happened, laid out as Messages to me in `SKILL.md` says.
 
-The worker's own review already judged the work, so pass its result on as it stands, and name anything its close calls unproven, skipped, or left out. An open PR isn't a finished task. These go to me word for word, since a summary drops exactly those details: anything I have to do by hand, like a URL to try, and new copy it quotes. Its "Built this way" or "Your call" list goes once into yours, and a follow-up it lists is mine to pick, not yours to start.
+The worker's own review already judged the work, so pass its result on as it stands, and name anything its close calls unproven, skipped, or left out. An open PR isn't a finished task. These go to me word for word, since a summary drops exactly those details: anything I have to do by hand, like a URL to try, and new copy it quotes, which goes under "Built this way". Its "Built this way" or "Your call" list goes once into yours, under your own letters, and a follow-up it lists is mine to pick, not yours to start.
 
 **A worker that reports before pushing** gets your go, without asking me, when its close says its check passed and its review is clean; then tell me in a line what it pushed. The push comes to me as a numbered question when a check failed or is missing, when a criterion is unverified for any reason but needing a real pointer or device, or when it would go past the task's own branch in a repo that isn't mine. The worker watches its own CI run and fixes a red one, so a green run needs nothing from you.
 

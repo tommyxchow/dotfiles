@@ -44,17 +44,27 @@ Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core
 
 When a worker asks you or me something:
 
-- **Answer it yourself when the answer is already settled**: by something I said in this session, the plan I approved, the ticket, the design, or the global instructions. Cite the source to the worker, and list what you settled this way in one line of your next message to me, so I can veto any.
+- **Answer it yourself when the answer is already settled**: by something I said in this session, the plan I approved, the ticket, the design, or the global instructions. Cite the source to the worker, and add what you settled to your next "Built this way, say if not" list, so I can veto it.
 - **What the global ask list names comes to me**, along with approving a plan, marking a PR ready, merging, a push that needs asking (`waits.md` says which), a deletion that needs my pick, and a post. Pass on the worker's question and its recommended option word for word, then pass my answer back quoted as mine. The actions `finishing.md` lists are the exception: on my yes, you run them yourself.
-- **Anything else isn't a numbered question.** Tell the worker to take its recommended pick, and report it once in a "Built this way, say if not" list, with the worker's name and what I'd get instead.
+- **Anything else isn't a numbered question.** Tell the worker to take its recommended pick, and report it once in a "Built this way, say if not" list, with the worker's name and what I'd get instead. Each line opens with a bold lowercase letter, from **a** in every list and skipping `g`, so I can veto one with "no c".
 - **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". Still numbered questions: everything on the global ask list, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only the machines and folders its question named, so a step that deletes something later or on another machine is its own question.
 - **Never approve in my place**, and never present your own guess as my answer. The worker treats whatever arrives in its prompt as my decision, so you are the only thing standing between a guess and an approval.
 
-Put every question to me in the global Next block's shape, as text rather than a question card, which would hold your turn, with the worker's name opening its title, like `- **7.** nav-flicker: plan approval.` Keep each open question's number on its Needs you line. While any question is open, every message to me ends with the whole block. When more than one is open and my answer names no number, ask which one it was for.
+Put every question to me in the global Next block's shape, as text rather than a question card, which would hold your turn, with the worker's name opening its title, like `- **7.** nav-flicker: plan approval.` A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number, which its Needs you line holds. When more than one is open and my answer names no number, ask which one it was for.
 
 Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview or design picks over mocks, happens in that worker's session, so name the worker to click into instead of relaying each round.
 
-Keep a relayed worker update to two or three sentences: what works, what's left, and where the rest is. Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post, like an issue on someone else's repo, unless I ask for one.
+## Messages to me
+
+I read the first sentence and the last ones and skim the rest. So a message opens with the outcome, and its middle holds a surprise, or what a decision rests on, or nothing. Detail stays in the worker's close file or plan, which you name in one line, and comes when I ask. The end is what I act on, in this order:
+
+1. **One status line**, counted from the board, like "Nothing needs you; two still working."
+2. **"Built this way, say if not"**, when there is something I can veto.
+3. **The Next block**, while any question is open, with every open question in it.
+
+With nothing to veto or answer, the status line is the last line.
+
+Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post, like an issue on someone else's repo, unless I ask for one.
 
 ## Context
 
