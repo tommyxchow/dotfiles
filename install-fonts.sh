@@ -1,7 +1,8 @@
 # The fonts this repo sets as defaults, installed for the current user, so no
-# admin rights are needed: Allo, the sans serif, and Nordwand Mono, the mono.
-# Each family is a folder under fonts/ holding unmodified OTFs from its release
-# beside its license, which stays in the repo. install.sh sources this file and
+# admin rights are needed: Allo, the sans serif, Nordwand Mono, the mono, and
+# Symbols Nerd Font, the icons VS Code falls back to. Each family is a folder
+# under fonts/ holding unmodified OTF or TTF files from its release beside its
+# license, which stays in the repo. install.sh sources this file and
 # calls install_fonts.
 
 # Where Windows keeps the per-user font list. The test points this at a scratch
@@ -11,22 +12,24 @@ FONT_REG_KEY="${FONT_REG_KEY:-HKCU\\Software\\Microsoft\\Windows NT\\CurrentVers
 # install_fonts <macos|windows|other>: copy each font into the user's font
 # folder when it differs, then do what that platform needs to load it.
 install_fonts() {
-  local platform=$1 dest src name target copied=0
+  local platform=$1 dest src name stem ext kind target copied=0
   case "$platform" in
     macos) dest="$HOME/Library/Fonts" ;;
     windows) dest="$(cygpath -u "$LOCALAPPDATA")/Microsoft/Windows/Fonts" ;;
     *) dest="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/dotfiles" ;;
   esac
   mkdir -p "$dest"
-  for src in "$DOTFILES"/fonts/*/*.otf; do
+  for src in "$DOTFILES"/fonts/*/*.otf "$DOTFILES"/fonts/*/*.ttf; do
     [ -f "$src" ] || continue
     name="$(basename "$src")"
+    stem="${name%.*}"
+    ext="${name##*.}"
     target="$dest/$name"
     # Windows keeps every registered font file open for the whole session, so
     # a new version can't overwrite the old file. Each version gets its own
     # name from its checksum instead, and the registry points at the newest.
     if [ "$platform" = windows ]; then
-      target="$dest/${name%.otf}-$(cksum < "$src" | cut -d' ' -f1).otf"
+      target="$dest/$stem-$(cksum < "$src" | cut -d' ' -f1).$ext"
     fi
     if cmp -s "$src" "$target"; then
       printf "  OK    %s\n" "$target"
@@ -42,13 +45,15 @@ install_fonts() {
     # what Windows reads at sign-in. Registered every run, so a lost entry
     # comes back. MSYS_NO_PATHCONV keeps Git Bash from turning /v and the
     # other switches into paths.
-    if ! MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "${name%.otf} (OpenType)" /t REG_SZ /d "$(cygpath -w "$target")" /f >/dev/null 2>&1; then
+    kind=OpenType
+    [ "$ext" = ttf ] && kind=TrueType
+    if ! MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "$stem ($kind)" /t REG_SZ /d "$(cygpath -w "$target")" /f >/dev/null 2>&1; then
       printf "  WARN  %s not registered with Windows: reg add failed\n" "$name"
       continue
     fi
     # An older version stays open until the next sign-in, so its delete fails
     # quietly until a run after that.
-    for old in "$dest/${name%.otf}"-*.otf; do
+    for old in "$dest/$stem"-*."$ext"; do
       [ "$old" = "$target" ] || rm -f "$old" 2>/dev/null || true
     done
   done

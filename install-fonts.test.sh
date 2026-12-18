@@ -22,10 +22,11 @@ case "$(uname -s)" in
 esac
 
 DOTFILES="$tmp/repo"
-mkdir -p "$DOTFILES/fonts/sans" "$DOTFILES/fonts/mono" "$tmp/bin"
+mkdir -p "$DOTFILES/fonts/sans" "$DOTFILES/fonts/mono" "$DOTFILES/fonts/icons" "$tmp/bin"
 printf 'sans\n' > "$DOTFILES/fonts/sans/Demo-Regular.otf"
 printf 'license\n' > "$DOTFILES/fonts/sans/OFL.txt"
 printf 'mono\n' > "$DOTFILES/fonts/mono/DemoMono-Regular.otf"
+printf 'icons\n' > "$DOTFILES/fonts/icons/DemoIcons-Regular.ttf"
 printf '#!/bin/sh\necho "$@" >> "%s"\n' "$tmp/fc-cache.log" > "$tmp/bin/fc-cache"
 chmod +x "$tmp/bin/fc-cache"
 
@@ -59,6 +60,8 @@ printf '%s\n' "$first" | grep -qF "COPY  $linux_dir/Demo-Regular.otf -> fonts/sa
 check $? "the first run copies each font into the user's font folder" "$first"
 [ -f "$linux_dir/DemoMono-Regular.otf" ]
 check $? "every family folder under fonts/ is installed" "$first"
+printf '%s\n' "$first" | grep -qF "COPY  $linux_dir/DemoIcons-Regular.ttf -> fonts/icons/DemoIcons-Regular.ttf"
+check $? "a TrueType font is installed like an OpenType one" "$first"
 [ ! -e "$linux_dir/OFL.txt" ]
 check $? "only font files are copied, not the license beside them" "$first"
 [ "$(grep -c . "$tmp/fc-cache.log" 2>/dev/null)" = 1 ]
@@ -93,8 +96,8 @@ check $? "macOS installs into the user's Library/Fonts" "$mac"
 if [ "$platform" = windows ]; then
   win_dir="$tmp/local/Microsoft/Windows/Fonts"
   # The file name Windows gets for the repo's current version of a font.
-  versioned() { printf '%s/%s-%s.otf' "$win_dir" "$1" "$(cksum < "$DOTFILES/fonts/$2/$1.otf" | cut -d' ' -f1)"; }
-  registered() { MSYS_NO_PATHCONV=1 reg query "$FONT_REG_KEY" /v "$1 (OpenType)" 2>&1; }
+  versioned() { printf '%s/%s-%s.%s' "$win_dir" "$1" "$(cksum < "$DOTFILES/fonts/$2/$1.${3:-otf}" | cut -d' ' -f1)" "${3:-otf}"; }
+  registered() { MSYS_NO_PATHCONV=1 reg query "$FONT_REG_KEY" /v "$1 (${2:-OpenType})" 2>&1; }
 
   win="$(run windows)"
   v1="$(versioned Demo-Regular sans)"
@@ -103,12 +106,17 @@ if [ "$platform" = windows ]; then
   value="$(registered Demo-Regular)"
   printf '%s\n' "$value" | grep -qF "$(cygpath -w "$v1")"
   check $? "each font is registered with its Windows path" "$value"
+  value="$(registered DemoIcons-Regular TrueType)"
+  printf '%s\n' "$value" | grep -qF "$(cygpath -w "$(versioned DemoIcons-Regular icons ttf)")"
+  check $? "a TrueType font is registered as TrueType, keeping its extension" "$value"
+  t1="$(versioned DemoIcons-Regular icons ttf)"
   printf '%s\n' "$win" | grep -qxF "  NOTE  apps may not list a new font until the next sign-in"
   check $? "a Windows run that copied a font says when apps see it" "$win"
   ! printf '%s\n' "$win" | grep -q 'WARN'
   check $? "a Windows run with nothing failing has no WARN" "$win"
 
   printf 'sans v4\n' > "$DOTFILES/fonts/sans/Demo-Regular.otf"
+  printf 'icons v2\n' > "$DOTFILES/fonts/icons/DemoIcons-Regular.ttf"
   win2="$(run windows)"
   v2="$(versioned Demo-Regular sans)"
   [ "$v1" != "$v2" ] && [ -f "$v2" ]
@@ -118,6 +126,10 @@ if [ "$platform" = windows ]; then
   check $? "the registry points at the newest version" "$value"
   [ ! -e "$v1" ]
   check $? "the old version is removed once nothing holds it open" "$win2"
+  t2="$(versioned DemoIcons-Regular icons ttf)"
+  value="$(registered DemoIcons-Regular TrueType)"
+  [ ! -e "$t1" ] && [ -f "$t2" ] && printf '%s\n' "$value" | grep -qF "$(cygpath -w "$t2")"
+  check $? "a new TrueType version replaces the old one too" "$win2 $value"
 fi
 
 [ "$failed" = 0 ] && echo "install-fonts: all cases pass"
