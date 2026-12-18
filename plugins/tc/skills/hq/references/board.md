@@ -16,7 +16,6 @@ The other sections:
 - **`## Needs you`**, above the workers, lists only the decisions open with me, each with its question number; delete one once I answer. Under it, keep one line like `Last question today: 7`, since a number is never reused the same day.
 - **`## Parked`**, while I've set a focus, holds results and questions outside it. Bring me that list once a day, or when I ask.
 - **`## Reminders`** holds each reminder or recurring job you scheduled, with its time and what it does, since a fresh HQ starts with none.
-- **`## Incidents`** keeps one dated line per problem that cost real time or came up twice: what happened, what it cost, and where it's tracked. It is the one section that keeps history, and a repeat goes under Needs you as an issue you propose.
 
 When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board before you reply, since a compaction can drop an ask that lives only in the conversation. The board holds state, not rules: a rule I give that no file holds yet gets one line at the top until it is saved to one.
 

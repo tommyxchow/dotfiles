@@ -17,7 +17,7 @@ When I say to leave a session out, stop waiting on it and change its line to say
 
 ## A fresh HQ
 
-When I ask for a fresh HQ, or the end-of-day retro closes, hand off, since a fresh one that reads the board follows these rules better than one that has compacted many times.
+When I ask for a fresh HQ, hand off, since a fresh one that reads the board follows these rules better than one that has compacted many times.
 
 In Claude Code, the fresh HQ is this same session after `/clear`, which keeps the terminal, its name, its label, and your workers as your children. Bring the board up to date, write a note of about 15 lines at its top, under a heading that starts `## Handoff`, saying what is mid-flight and what you'd do next. Stop your background wait, since the cleared session can't see it, and tell me to type `/clear` and then `/hq`.
 

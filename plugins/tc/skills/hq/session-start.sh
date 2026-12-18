@@ -92,7 +92,7 @@ board="$state/board.md"
 if [ -f "$board" ]; then
   lines=$(wc -l <"$board" | tr -d ' \r')
   if [ "$lines" -gt 100 ]; then
-    echo "The board is $lines lines, over 100. Trim it as board.md says: state only, no rule an instruction file already holds, and history only under Incidents."
+    echo "The board is $lines lines, over 100. Trim it as board.md says: state only, with no history and no rule an instruction file already holds."
   fi
 fi
 exit 0

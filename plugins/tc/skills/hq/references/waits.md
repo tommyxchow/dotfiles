@@ -28,8 +28,6 @@ The worker's own review already judged the work, so pass its result on as it sta
 
 When a close says the worker handed the rest to a fresh session, move its board line to the new name, with its session id for an OpenCode worker, and wait on that one.
 
-A `retro` worker's close marks each pick `dispatch` or `ask`. Send each `dispatch` pick to a new worker as its own task, and bring me each `ask` pick as a numbered question. When it was the end-of-day retro, make the board current, then hand off as A fresh HQ in `pickup.md` says.
-
 ## A worker that stopped
 
 - **A usage limit** shows `Usage limit reached` on its screen. Claude Code continues by itself only when the reset is under 24 hours away, and its docs say not in a Remote Control session. So when the screen doesn't also say `Continuing automatically at`, type `/rate-limit-options` into the idle worker as `reaching.md` describes, and pick the row that starts "Wait here, then continue automatically". Note the reset time on its board line and tell me in one line.
