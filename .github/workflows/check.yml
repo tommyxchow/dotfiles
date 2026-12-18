@@ -30,6 +30,9 @@ jobs:
         with:
           # Nothing here pushes, so the token doesn't stay in .git/config.
           persist-credentials: false
+          # The Windows filter below compares with the commit before the push,
+          # which the default one-commit checkout doesn't have.
+          fetch-depth: 0
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -42,9 +45,26 @@ jobs:
       - name: Shell tests
         # Runs after a Node failure too, so one push shows both.
         if: ${{ success() || steps.node.outcome == 'failure' }}
+        env:
+          # Empty on a run started by hand, which always runs everything.
+          BEFORE: ${{ github.event.before }}
         run: |
+          # These four take about 12 of Windows's 15 minutes and read nothing
+          # outside the hq folder, so there they run only when a push changes
+          # it, or shell-words.jq, the parser the guard hooks share, as a
+          # precaution. Any error in the diff, like a BEFORE that a force push
+          # dropped, runs them too.
+          skip=""
+          if [ "$RUNNER_OS" = Windows ] && [ -n "$BEFORE" ] &&
+            git diff --quiet "$BEFORE" HEAD -- plugins/tc/skills/hq .claude/hooks/shell-words.jq; then
+            hq=plugins/tc/skills/hq
+            skip=" $hq/finished-workers.test.sh $hq/hooks.test.sh $hq/hq-wait.test.sh $hq/save-close.test.sh "
+            echo "::notice::Skipped on Windows, since this push doesn't change the hq scripts:$skip"
+          fi
+
           failed=""
           for suite in $(git ls-files '*.test.sh'); do
+            case "$skip" in *" $suite "*) continue ;; esac
             echo "::group::$suite"
             start=$SECONDS
             bash "$suite" || failed="$failed $suite"
