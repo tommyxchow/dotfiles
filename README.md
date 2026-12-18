@@ -44,6 +44,7 @@ dotfiles checkout.
 | `ghostty/config` | `~/.config/ghostty/config` |
 | `fonts/*/*.otf` | copied into this user's font folder by `install-fonts.sh`: `~/Library/Fonts` on macOS, `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows, under a name for each version, since Windows keeps a loaded font's file open, and registered under the current user so Windows loads it at sign-in, and `~/.local/share/fonts/dotfiles` on Linux, followed by `fc-cache`. These are the default fonts: Allo, the sans serif, and Nordwand Mono, the mono in VS Code, Cursor, and Ghostty with its classic `l`, `m`, `r`, and `f` (stylistic set `ss01`). Test: `bash install-fonts.test.sh` |
 | `.claude/settings.json` | `~/.claude/settings.json` |
+| `install-claude-config.sh` | sets `leftArrowOpensAgents` to `false` in `~/.claude.json`, the one file Claude Code reads that key from, so Left at an empty prompt does nothing instead of backgrounding the session into the agents view (`claude agents` still opens it); written only when it differs, and never creates the file. Test: `bash install-claude-config.test.sh` |
 | `.claude/CLAUDE.md` | `~/.claude/CLAUDE.md` |
 | `.claude/CLAUDE.md` | `~/.config/opencode/AGENTS.md` (OpenCode 2 user-global instructions) |
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |

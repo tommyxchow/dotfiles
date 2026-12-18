@@ -198,6 +198,13 @@ done
 . "$DOTFILES/machine-tools.sh"
 check_tools "$PLATFORM"
 
+# Claude Code settings that live only in ~/.claude.json, so no link can carry
+# them. Left at an empty prompt otherwise backgrounds the session and opens the
+# agents view, and a stray press moves a running session like HQ out of its
+# terminal and under a new name that cross-session messages don't reach.
+. "$DOTFILES/install-claude-config.sh"
+set_claude_global_config leftArrowOpensAgents false
+
 # The Agent Skills spec caps description at 1024 characters and Claude Code
 # allows more, so an over-cap description passes here and only misbehaves in
 # the other harnesses reading the same files.
