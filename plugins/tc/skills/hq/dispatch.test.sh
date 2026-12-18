@@ -39,9 +39,9 @@ elif ! why=$(flags_ok "$start"); then
 fi
 
 # The check itself, on the broken shape it was written for.
-flags_ok 'claude --name n --model opus --effort high --disallowedTools "mcp__claude-artifacts" "$msg"' >/dev/null &&
+flags_ok 'claude --name n --model opus --effort high --disallowedTools "Artifact,Workflow" "$msg"' >/dev/null &&
   { echo "FAIL  a prompt right after --disallowedTools should fail"; failed=1; }
-flags_ok 'claude --name n --disallowedTools "mcp__claude-artifacts" --model opus --effort high "$msg"' >/dev/null ||
+flags_ok 'claude --name n --disallowedTools "Artifact,Workflow" --model opus --effort high "$msg"' >/dev/null ||
   { echo "FAIL  a prompt after a single-value flag should pass"; failed=1; }
 
 # Step 4's folder-trust lookup, run as written against a made-up
