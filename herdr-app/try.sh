@@ -15,7 +15,8 @@
 #                                     for 300ms, apart from the agents' rings,
 #                                     so a redraw in flight isn't what you look
 #                                     at (default 10; settle.mjs does this)
-#   try.sh down <dir>                 close the window and wait until it's gone
+#   try.sh down <dir>                 close the window, wait until it's gone,
+#                                     and stop the app process up started
 #
 # Every other window command goes to the private window through
 # `HERDR_APP_HOME=<dir>/home herdr-app ...`, which `up` prints. Terminals run in
@@ -30,7 +31,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '5,19p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -115,9 +116,15 @@ cmd_up() {
   if window_up "$home"; then
     printf 'window already open, mods reload from the copy\n'
   else
+    # One left by a window closed by hand or crashed, which would pile up.
+    stop_app "$dir"
     rm -f "$home/herdr-app.sock"
     # Detached with every stream redirected, so the calling tool doesn't wait on it.
     HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
+    # down ends this process: on macOS, closing the last window leaves the app
+    # running with its own Dock icon. Its start time goes beside the pid, so
+    # down never stops a process that reused the pid.
+    printf '%s %s\n' "$!" "$(started_at "$!")" > "$dir/app.pid"
     printf 'opening the window (log: %s)\n' "$dir/app.log"
   fi
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
@@ -152,17 +159,53 @@ cmd_shot() {
 cmd_down() {
   [ -n "${1:-}" ] || usage
   local home="$1/home" start
-  window_up "$home" || { printf 'no window open at %s\n' "$home"; return 0; }
-  HERDR_APP_HOME="$home" "$app" do window.close >/dev/null
+  if window_up "$home"; then
+    HERDR_APP_HOME="$home" "$app" do window.close >/dev/null
+    start=$SECONDS
+    while window_up "$home"; do
+      if [ $((SECONDS - start)) -ge 10 ]; then
+        printf 'try.sh: the window at %s is still answering after 10s\n' "$home" >&2
+        stop_app "$1"
+        return 1
+      fi
+      sleep "$poll"
+    done
+    printf 'window closed\n'
+  else
+    printf 'no window open at %s\n' "$home"
+  fi
+  stop_app "$1"
+}
+
+# A process's start time, to tell it from a later one with the same pid. Git
+# Bash's ps has no -o, so where /proc exists (Git Bash, Linux) this reads
+# field 22 of its stat line, counted after the command name, which can hold
+# spaces; macOS has no /proc and uses ps.
+started_at() {
+  if [ -r "/proc/$1/stat" ]; then
+    sed 's/.*) //' "/proc/$1/stat" | awk '{ print $20 }'
+  else
+    ps -p "$1" -o lstart= 2>/dev/null | sed 's/ *$//'
+  fi
+}
+
+# Ends the process `up` started, only while its start time still matches.
+stop_app() {
+  local pid_file="$1/app.pid" pid started start
+  [ -f "$pid_file" ] || return 0
+  read -r pid started < "$pid_file"
+  rm -f "$pid_file"
+  [ -n "$started" ] && [ "$(started_at "$pid")" = "$started" ] || return 0
+  kill "$pid" 2>/dev/null
   start=$SECONDS
-  while window_up "$home"; do
-    if [ $((SECONDS - start)) -ge 10 ]; then
-      printf 'try.sh: the window at %s is still answering after 10s\n' "$home" >&2
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ $((SECONDS - start)) -ge 5 ]; then
+      printf 'try.sh: the app (pid %s) is still running 5s after a stop\n' "$pid" >&2
       return 1
     fi
-    sleep "$poll"
+    sleep 0.1
   done
-  printf 'window closed\n'
+  printf 'app stopped\n'
 }
 
 command="${1:-}"

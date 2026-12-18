@@ -37,7 +37,9 @@ stub="$tmp/herdr-app"
 cat > "$stub" <<EOF
 #!/usr/bin/env bash
 case "\${1:-}" in
-  "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"; touch "$tmp/open" ;;
+  "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"; touch "$tmp/open"
+      # Like the real app on macOS, keep running after the window closes, for up to 10s.
+      for _ in \$(seq 100); do [ -f "$tmp/linger" ] || break; sleep 0.1; done ;;
   status) [ -f "$tmp/open" ] || exit 2; cat "$tmp/status.json" ;;
   do) [ "\$2" = window.close ] && rm -f "$tmp/open" ;;
   check) if grep -q broken "\$2/main.js"; then echo "main.js:1: SyntaxError: unexpected token"; exit 1; fi ;;
@@ -137,6 +139,42 @@ if [ ! -e "$tmp/open" ] && printf '%s' "$out" | grep -q 'window closed'; then
   pass "down closes the window"
 else
   fail "down: $out"
+fi
+
+# The real app keeps running after its last window closes, so down ends it too.
+dir2="$tmp/try2"
+touch "$tmp/linger"
+try up "$dir2" >/dev/null 2>&1
+try wait "$dir2" 30 >/dev/null 2>&1
+read -r pid _ < "$dir2/app.pid"
+out="$(try down "$dir2" 2>&1)"
+if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null && printf '%s' "$out" | grep -q 'app stopped' && [ ! -e "$dir2/app.pid" ]; then
+  pass "down stops the app process up started"
+else
+  fail "down leaves the app running (pid ${pid:-none}): $out"
+fi
+
+# A window closed by hand leaves the app running, so the next up stops it first.
+try up "$dir2" >/dev/null 2>&1
+try wait "$dir2" 30 >/dev/null 2>&1
+read -r old _ < "$dir2/app.pid"
+rm -f "$tmp/open"
+out="$(try up "$dir2" 2>&1)"
+if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null && printf '%s' "$out" | grep -q 'app stopped'; then
+  pass "up stops an app a window closed by hand left running"
+else
+  fail "up leaves the earlier app running (pid ${old:-none}): $out"
+fi
+try down "$dir2" >/dev/null 2>&1
+rm -f "$tmp/linger"
+
+# A pid file whose pid now belongs to another process is left alone.
+mkdir -p "$dir2" && printf '%s Mon Jan  1 00:00:00 2024\n' "$$" > "$dir2/app.pid"
+out="$(try down "$dir2" 2>&1)"
+if kill -0 "$$" 2>/dev/null && ! printf '%s' "$out" | grep -q 'app stopped'; then
+  pass "down leaves a pid that isn't the app alone"
+else
+  fail "down with a reused pid: $out"
 fi
 
 out="$(try wait "$dir" 0 2>&1)"
