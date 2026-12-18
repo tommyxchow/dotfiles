@@ -20,7 +20,6 @@
     "claude-approvals": "user-invocable-only",
     "eval-builder": "user-invocable-only",
     "plugin-authoring": "user-invocable-only",
-    "workflow-authoring": "user-invocable-only",
     "keybindings-help": "user-invocable-only",
     "fewer-permission-prompts": "user-invocable-only"
   },
