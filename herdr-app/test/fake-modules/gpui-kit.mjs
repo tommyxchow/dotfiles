@@ -8,6 +8,14 @@
 // read through the element itself are the builder methods.
 export const RAW = Symbol.for("fake-host.raw");
 
+// Real Herdr refuses a null or undefined child with "child(value) expects an
+// element...", so a render that passes one here would pass its tests and still
+// fail Herdr's load. `false`, from a `cond && el()` child, is allowed and skipped.
+function addChild(node, c, method) {
+  if (c == null) throw new TypeError(`${method}(value) expects an element, got ${c}`);
+  if (c !== false) node.children.push(c);
+}
+
 export function element(kind, arg) {
   const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, handlers: {} };
   const proxy = new Proxy(node, {
@@ -16,8 +24,12 @@ export function element(kind, arg) {
       if (typeof prop === "symbol" || prop === "then") return undefined;
       switch (prop) {
         case "id": return (id) => { node.elementId = id; return proxy; };
-        case "child": return (c) => { if (c != null && c !== false) node.children.push(c); return proxy; };
-        case "children": return (cs) => { for (const c of cs ?? []) if (c != null && c !== false) node.children.push(c); return proxy; };
+        case "child": return (c) => { addChild(node, c, "child"); return proxy; };
+        case "children": return (cs) => {
+          if (cs == null) throw new TypeError(`children(value) expects an array of elements, got ${cs}`);
+          for (const c of cs) addChild(node, c, "children");
+          return proxy;
+        };
         case "when": return (cond, then, otherwise) => (cond ? then(proxy) : otherwise ? otherwise(proxy) : proxy);
         case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
         case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };
