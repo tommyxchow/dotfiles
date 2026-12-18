@@ -20,15 +20,21 @@ suite on a macOS and a Windows runner on each push to `main`, and on demand
 from the Actions tab. It is where a change first meets bash 3.2 and zsh, so
 it stands in for my work Mac. It doesn't run the installer, so the check
 above still gates a change. A push here is watched like any other, as the
-global push rule says. A run takes about four minutes on macOS and eleven to
-fifteen on Windows (measured 2026-12-15), where four `hq` suites,
-`finished-workers`, `hq-wait`, `save-close`, and `hooks`, take about ten of
-them, so a watch on a push needs a deadline past fifteen minutes. A suite that
+global push rule says. A job takes about four minutes on
+macOS and three on Windows (measured 2026-12-18). Windows takes about fifteen
+when the push changes `plugins/tc/skills/hq/` or `shell-words.jq`, since only
+then do four slow `hq` suites, `finished-workers`, `hq-wait`, `save-close`, and
+`hooks`, run there. So a watch on a push that touches those needs a deadline
+past fifteen minutes, and any watch should allow a few more for a macOS runner
+to free up. A run started by hand runs everything on both.
+
+A suite that
 fails on one runner only is a platform bug, not a flake, so fix it. A Node
 test that can't be fixed yet is marked `todo` with its reason, as
 `invariants.test.mjs` does. The shell suites have no such marker, so a shell
 case is fixed rather than wrapped in a platform check, and a suite never
-skips on one runner.
+skips on one runner to hide a failure. The four `hq` suites above skip on
+Windows only because nothing they read changed.
 
 ## Personal first, work compatible
 
