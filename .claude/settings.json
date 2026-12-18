@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "cleanupPeriodDays": 365,
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "env": {
@@ -10,6 +11,11 @@
   },
   "model": "opus",
   "disableClaudeAiConnectors": true,
+  "skillOverrides": {
+    "code-review": "user-invocable-only",
+    "simplify": "user-invocable-only",
+    "security-review": "user-invocable-only"
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -187,6 +193,7 @@
   ],
   "theme": "auto",
   "remoteControlAtStartup": true,
+  "isolatePeerMachines": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "autoMode": {
@@ -194,12 +201,5 @@
       "$defaults",
       "Linked git worktrees of the working repo, including the ones under ~/.herdr/worktrees, are part of that repo"
     ]
-  },
-  "cleanupPeriodDays": 365,
-  "skillOverrides": {
-    "code-review": "user-invocable-only",
-    "simplify": "user-invocable-only",
-    "security-review": "user-invocable-only"
-  },
-  "isolatePeerMachines": true
+  }
 }
