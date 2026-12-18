@@ -6,10 +6,10 @@
 //   node day.mjs              today, from local midnight to now
 //   node day.mjs 2026-12-06   that local day
 //
-// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, budget, and review rounds;
+// It prints the sessions, leaving out throwaway test sessions, with their time, tokens, and review rounds;
 // subagents by model, with any gathering job on the top model; tool errors
 // and hook blocks seen in more than one session or three times; the user's
-// interrupts and corrections; pushes and posts; the watcher's flags; the
+// interrupts and corrections; pushes and posts; rule breaks the commands show; the
 // day's closes and their Checks: lines; the day's fixes of a change from the
 // 48 hours before; and the day's commits. Each item
 // carries a session:line pointer for a narrow grep when it needs a closer look.
@@ -273,7 +273,7 @@ export function pushTarget(command, cwd = "") {
   return /^[.\w-]/.test(target) ? path.resolve(cwd, target) : target;
 }
 
-// One pass over a main transcript for what the watcher doesn't keep.
+// One pass over a main transcript for what watch.mjs's scan doesn't keep.
 function readMain(file, label, window, out, { isHq = false } = {}) {
   let text;
   try {
@@ -391,14 +391,14 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
 }
 
 // True for a throwaway session a test started: one whose first folder is a
-// TEST_START folder, or one with no budget line that a worker messaged over
+// TEST_START folder, or one that isn't a worker and that a worker messaged over
 // hc, like `<hc from="t141 clean-exit">reply with the single word ok</hc>`.
-// HQ itself has no budget line and hears from every worker over hc, so the
+// HQ isn't a worker either and hears from every worker over hc, so the
 // second rule never applies to the session labelled hq.
-export function isTestSession(text, budget, workers, label) {
+export function isTestSession(text, workers, label) {
   const start = /"cwd":"((?:[^"\\]|\\.)*)"/.exec(text)?.[1];
   if (start !== undefined && TEST_START.test(JSON.parse(`"${start}"`))) return true;
-  if (budget || label === "hq") return false;
+  if (workers.has(label) || label === "hq") return false;
   return [...text.matchAll(/"content":"<hc from=\\"\S+ ([^"\\]+)\\">/g)].some((from) => workers.has(from[1]));
 }
 
@@ -427,6 +427,16 @@ function readSubagent(file, label, window, out) {
   } catch {}
 }
 
+// HQ archives a close as <name>-<date>-<time>.md, so that suffix goes to find
+// the worker it belongs to.
+const closeWorker = (name) => name.slice(0, -".md".length).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");
+
+// Every agent with a saved close, whenever it was written: HQ's workers, since
+// save-close.sh saves one at each of their turn ends.
+function workersWithCloses(dirs) {
+  return new Set(dirs.filter((dir) => fs.existsSync(dir)).flatMap((dir) => fs.readdirSync(dir)).filter((name) => name.endsWith(".md")).map(closeWorker));
+}
+
 export function readCloses(dirs, window) {
   const closes = [];
   for (const dir of dirs) {
@@ -447,10 +457,7 @@ export function readCloses(dirs, window) {
       // line or the next, like a list under a bold label. The text itself may
       // open with a code span, as in "Checks: `./install.sh` ran".
       const checks = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_].*)$/mu.exec(text)?.[1];
-      // HQ archives a close as <name>-<date>-<time>.md, so that suffix goes
-      // to find the worker it belongs to.
-      const worker = name.slice(0, -3).replace(/-\d{4}-\d{2}-\d{2}(?:-[\w]+)?$/, "");
-      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), worker, mtimeMs: stat.mtimeMs, waiting: WAITING.test(text.trim().slice(-400)), checks: checks ? short(checks, 260) : null });
+      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), worker: closeWorker(name), mtimeMs: stat.mtimeMs, waiting: WAITING.test(text.trim().slice(-400)), checks: checks ? short(checks, 260) : null });
     }
   }
   // Only a worker's last close owes a Checks: line; an earlier one was a slice.
@@ -578,12 +585,11 @@ function gitHistory(cwds, window) {
 
 export function collect({ projectsDir, closeDirs, window, commits = true }) {
   const state = emptyState();
-  const flags = scan({ projectsDir, state, listSince: window.since, windowStart: window.since, now: window.until, askGuard: () => false })
+  const flags = scan({ projectsDir, state, listSince: window.since, windowStart: window.since, askGuard: () => false })
     .filter((event) => event.ts >= window.since && event.ts < window.until);
   const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
   const sessions = [];
-  // HQ's workers, each of which carries a budget line.
-  const workers = new Set(Object.entries(state.sessions).filter(([, s]) => s.budget).map(([id, s]) => sessionLabel(s, id)));
+  const workers = workersWithCloses(closeDirs);
   const transcripts = listTranscripts(projectsDir, window.since).filter(({ id }) => state.sessions[id]);
   // A test session, and its subagents, aren't the day's work.
   const testIds = new Set();
@@ -593,7 +599,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     try {
       text = fs.readFileSync(file, "utf8");
     } catch {}
-    if (isTestSession(text, state.sessions[id].budget, workers, sessionLabel(state.sessions[id], id))) testIds.add(id);
+    if (isTestSession(text, workers, sessionLabel(state.sessions[id], id))) testIds.add(id);
   }
   const leftOut = [];
   for (const { file, id, main } of transcripts) {
@@ -610,7 +616,7 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
-    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews, budget: session.budget });
+    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const { turnEnds, hqCalls, ...rest } = out;
@@ -647,20 +653,6 @@ function millions(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1000)}K`;
 }
 
-function budgetCell(session) {
-  const { budget } = session;
-  if (!budget) return "no budget";
-  const usedMinutes = session.minutes - (budget.fromMinutes ?? 0);
-  const used = Math.max(usedMinutes / budget.minutes, (session.tokens - (budget.fromTokens ?? 0)) / budget.tokens);
-  const mark = used >= 1 ? `  OVER x${used.toFixed(1)}` : "";
-  const latest = `${budget.minutes}m/${millions(budget.tokens)}`;
-  // HQ's later messages each set a new budget from where they arrive, so the
-  // session's whole minutes say nothing about the latest one.
-  if (!(budget.count > 1)) return `budget ${latest}${mark}`;
-  const first = `${budget.first.minutes}m/${millions(budget.first.tokens)}`;
-  return `budget ${first}, ${budget.count - 1} more sent, latest ${latest} from minute ${Math.round(budget.fromMinutes)} (${Math.round(usedMinutes)}m in)${mark}`;
-}
-
 function clock(ts) {
   const d = new Date(ts);
   return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
@@ -677,7 +669,7 @@ export function render(data) {
   ];
   data.sessions.slice(0, 25).forEach((s, i) => {
     const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
-    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.reviews > REVIEW_CAP ? " PAST CAP" : ""}  ${budgetCell(s)}${hq}`);
+    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${s.reviews > REVIEW_CAP ? " PAST CAP" : ""}${hq}`);
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
   if (data.leftOut?.length) {
@@ -693,7 +685,7 @@ export function render(data) {
     for (const item of shown) lines.push(`  ${format(item)}`);
     if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
   };
-  section("Watcher flags", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.kind} · ${f.text}`);
+  section("Rule breaks", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.text}`);
   section("Subagents by model and type", [...data.subagents].sort((a, b) => b[1] - a[1]), ([key, count]) => `${count}x ${key}`);
   section("Gathering subagents on the top model", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
   section("Tool errors and hook blocks in 2+ sessions or 3+ times", data.errors, (g) => `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`);

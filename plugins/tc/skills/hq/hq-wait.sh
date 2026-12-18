@@ -2,9 +2,8 @@
 # For hq: the background wait HQ runs while a child works, started with the
 # Bash tool's background flag. It returns only for news: what
 # `hc wait --children any` prints for a child's news or a message typed to HQ,
-# "reason: watcher" and the flags when the transcript watcher, run every two
-# minutes, flags one of HQ's workers, "reason: moved" when a child's turn or
-# status changed while the wait stayed silent, which a real wait once did for
+# "reason: moved" when a child's turn or status, checked every two minutes,
+# changed while the wait stayed silent, which a real wait once did for
 # 52 minutes, "reason: ci" when the CI run of a commit a worker pushed and
 # left for HQ finishes, "reason: idle" when no child is working, blocked, or
 # starting and no pushed commit waits on CI, or the wait's own
@@ -28,7 +27,6 @@
 # It starts again with HQ's process id as its argument, so the id is on its
 # command line: hq-waits.sh counts this script as HQ's wait by that id, since
 # on Windows the parent chain from this script up to HQ breaks.
-here="$(cd "$(dirname "$0")" && pwd)"
 foreground() { hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.foreground.pid // empty' 2>/dev/null | tr -d '\r'; }
 owner="$1"
 if [ -z "$owner" ]; then
@@ -57,7 +55,6 @@ appear="${HQ_CI_APPEAR:-600}"
 # holds the wait, and HQ's row, forever.
 give_up="${HQ_CI_GIVE_UP:-10800}"
 out=$(mktemp)
-flags=$(mktemp)
 stop=$(mktemp -u)
 nap=$(mktemp)
 before=$(mktemp)
@@ -67,7 +64,7 @@ halt=$(mktemp -u)
 idle=$(mktemp -u) # made when no child is working, blocked, or starting
 cires=$(mktemp) # CI results the checker found, "<sha>\t<name>\t<verdict>"
 gone=$(mktemp) # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$cires" "$gone" "$out" "$out.end" "$flags" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
+cleanup() { rm -f "$cires" "$gone" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # Commits workers pushed and left for HQ to watch, one <full sha>.pending
@@ -348,12 +345,6 @@ fi
         exit 0
       fi
     fi
-    found=$(node "$here/watch.mjs" --stuck 2>/dev/null)
-    if [ -n "$found" ]; then
-      printf '%s\n' "$found" >"$flags"
-      end_loop
-      exit 0
-    fi
   done
 ) >/dev/null 2>&1 &
 watch_pid=$!
@@ -415,8 +406,8 @@ while [ ! -e "$halt" ]; do
 done
 rm -f "$out.end" "$moved.main.diff"
 
-# The watcher marks a flag as shown when it prints it, so a run already under
-# way is let finish rather than killed: only the checker's sleep is cut short.
+# A check already under way is let finish, since it writes the lists read
+# below: only the checker's sleep is cut short.
 touch "$stop"
 kill "$(cat "$nap")" 2>/dev/null
 wait "$watch_pid"
@@ -434,11 +425,6 @@ if [ -s "$moved" ]; then
   cat "$moved"
   code=0
 fi
-if [ -s "$flags" ]; then
-  echo "reason: watcher"
-  cat "$flags"
-  code=0
-fi
 # Each CI result once: every result but red leaves the list, and a red commit
 # stays as .red, which keeps its worker from being ended until its fix is
 # pushed or a rerun of the same commit passes.
@@ -453,7 +439,7 @@ if [ -s "$cires" ]; then
   done <"$cires"
   code=0
 fi
-if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$flags" ] && [ ! -s "$cires" ]; then
+if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$cires" ]; then
   echo "reason: idle"
   code=0
 fi

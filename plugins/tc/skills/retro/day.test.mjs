@@ -39,7 +39,6 @@ function fixture() {
   mkdirSync(join(project, "aaaa", "subagents"), { recursive: true });
   write(join(project, "aaaa.jsonl"), [
     { type: "agent-name", agentName: "alpha" },
-    prompt("Budget: 10 minutes and 1M tokens.", 1),
     bash("t1", `cd ${MAIN} && git push origin main`, 1),
     fail("t1", "Exit code 1\nPreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in C:/x/y)", 1),
     bash("t2", `git -C ${MAIN} push origin 3da4a4f:main`, 2),
@@ -63,12 +62,11 @@ function fixture() {
   write(join(project, "aaaa", "subagents", "agent-z.jsonl"), [bash("s3", "ls", 2)]);
   writeFileSync(join(project, "aaaa", "subagents", "agent-z.meta.json"), JSON.stringify({ agentType: "reviewer", description: "Review the diff and find defects", model: "claude-fable-5-2" }));
   // A session whose file changed today but that only ran the next day.
-  // A session a worker started for itself, with no budget line, that HQ owes nothing.
+  // A session a worker started for itself, with no close, that HQ owes nothing.
   write(join(project, "eeee.jsonl"), [{ type: "agent-name", agentName: "helper" }, turnEnd(4)]);
   write(join(project, "dddd.jsonl"), [{ type: "agent-name", agentName: "tomorrow" }, bash("d1", "ls", 30)]);
   write(join(project, "bbbb.jsonl"), [
     { type: "agent-name", agentName: "beta" },
-    prompt("Budget: 10 minutes and 1M tokens.", 3.9),
     bash("u1", "npm test", 4),
     fail("u1", "PreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in D:/other/repo)", 4),
     bash("u2", "git push", 5, TREE),
@@ -82,13 +80,12 @@ function fixture() {
   // runs, and whose second ends after that suite's notice came back.
   write(join(project, "ffff.jsonl"), [
     { type: "agent-name", agentName: "delta" },
-    prompt("Budget: 30 minutes and 5M tokens.", 6),
     background("v1", "bash hq-wait.test.sh", 6),
     ok("v1", "Command running in background with ID: b1.", 6),
     turnEnd(6.1),
     { type: "user", timestamp: at(6.2), origin: { kind: "task-notification" }, message: { content: "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n</task-notification>" } },
     turnEnd(6.3),
-    prompt("Another Claude session sent a message: one more fix.\nBudget: 5 minutes and 1M tokens.", 6.35),
+    prompt("Another Claude session sent a message: one more fix.", 6.35),
     // A fake home and an empty PATH, as a test of the installer's warnings runs them.
     bash("v2", "S=C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad; HOME=$S/fakehome bash ./install.sh", 6.4),
     ok("v2", "  WARN  herdr-app tc layout not written: C:/x/layout.json is missing; open Herdr once and re-run\n", 6.4),
@@ -107,7 +104,6 @@ function fixture() {
   // an attachment, and whose real finish HQ then missed.
   write(join(project, "gggg.jsonl"), [
     { type: "agent-name", agentName: "epsilon" },
-    prompt("Budget: 30 minutes and 5M tokens.", 6),
     background("w1", "bash hq-wait.test.sh", 6),
     ok("w1", "Command running in background with ID: b2.", 6),
     { type: "attachment", timestamp: at(6.05), attachment: { type: "queued_command", prompt: "<task-notification>\n<tool-use-id>w1</tool-use-id>\n<status>completed</status>\n</task-notification>", commandMode: "task-notification" } },
@@ -122,7 +118,9 @@ function fixture() {
   // A one-command probe for HQ owes no Checks: line.
   writeFileSync(join(closes, "push-probe.md"), "Exit code 1. The guard blocked the push.\n");
   writeFileSync(join(closes, "bgprobe.md"), "The background run finished.\n");
-  for (const name of ["alpha.md", "beta.md", "gamma.md", "push-probe.md", "bgprobe.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  writeFileSync(join(closes, "delta.md"), "Done.\n\nChecks: local check ran.\n");
+  writeFileSync(join(closes, "epsilon.md"), "Done.\n\nChecks: local check ran.\n");
+  for (const name of ["alpha.md", "beta.md", "gamma.md", "delta.md", "epsilon.md", "push-probe.md", "bgprobe.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
   // An earlier close by beta, archived with its time, that the later one replaces.
   const archive = join(dir, "closes-archive");
   mkdirSync(archive);
@@ -417,10 +415,10 @@ function testDay() {
   // The worker itself, which the close hook also nudged, and which later
   // moved into a subfolder; Tommy's own session in the main checkout, with a
   // real correction; and a session another session messaged that isn't a worker.
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [{ type: "agent-name", agentName: "clean-exit" }, prompt("Budget: 45 minutes and 60M tokens.", 0.5), bash("c1", "ls", 1, CLEAN_EXIT), hookFeedback(STOP_CHECKS, 1.2), bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`)]);
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [{ type: "agent-name", agentName: "clean-exit" }, bash("c1", "ls", 1, CLEAN_EXIT), hookFeedback(STOP_CHECKS, 1.2), bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`)]);
   write("C--Users-Tommy-Developer-dotfiles", "tttt", [prompt("hi", 0.5), bash("t1", "ls", 1, MAIN), prompt("stop, that's the wrong file", 1.5)]);
   write("C--Users-Tommy-Developer-other", "oooo", [prompt('<hc from="t9 hq">reply with ok</hc>', 0.5), bash("o1", "ls", 1, "C:/Users/Tommy/Developer/other")]);
-  // The real HQ has no budget line and every worker messages it over hc, so
+  // The real HQ leaves no close and every worker messages it over hc, so
   // the worker-message rule must not read it as a test.
   write("C--Users-Tommy-Developer-dotfiles", "hhhh", [{ type: "agent-name", agentName: "hq" }, prompt('<hc from="t141 clean-exit">done, the close is saved</hc>', 0.6), bash("h1", "hc ls", 1, MAIN)]);
   // A test session's subagent, which isn't the day's work either.
@@ -434,7 +432,11 @@ function testDay() {
   write("C--Users-Tommy-Developer-app--claude-worktrees-tidy", "rrrr", [prompt("tidy the app", 0.5), bash("r1", "ls", 1, "C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy")]);
   // A test session from the day before isn't one of today's.
   write("C--Users-Tommy-AppData-Local-Temp-claude-s-1-scratchpad-repo", "yyyy", [prompt("test", -2), bash("y1", "ls", -2, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad\\repo")]);
-  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
+  // The worker's close, which is what marks it as one of HQ's.
+  const closes = join(dir, "closes");
+  mkdirSync(closes);
+  writeFileSync(join(closes, "clean-exit.md"), "Done.\n\nChecks: local check ran.\n");
+  const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false });
   rmSync(dir, { recursive: true, force: true });
   return data;
 }
@@ -486,15 +488,6 @@ test("flags a missing Checks: line only on a worker's last close, and not on a n
   assert.ok(lines.some((l) => l.includes("gamma (closes) · mid-task note, no Checks: line")));
 });
 
-test("a budget HQ sent later shows beside the first, with where it started", () => {
-  const lines = render(fixture());
-  const delta = lines.find((l) => l.trimStart().startsWith("delta"));
-  assert.match(delta, /budget 30m\/5\.0M, 1 more sent, latest 5m\/1\.0M from minute \d+ \(\d+m in\)/);
-  const alpha = lines.find((l) => l.trimStart().startsWith("alpha"));
-  assert.match(alpha, /budget 10m\/1\.0M/);
-  assert.doesNotMatch(alpha, /more sent/);
-});
-
 // Three workers' review rounds: one deep review fanned out to reviewers at
 // once, three rounds one after another, and a reviewer line written twice.
 function reviewFixture() {
@@ -523,7 +516,6 @@ function reviewFixture() {
   const lenses = ["correctness", "security", "tests", "callers"];
   write("deep", [
     { type: "agent-name", agentName: "deep" },
-    prompt("Budget: 60 minutes and 60M tokens.", 1),
     tool("k1", "Skill", { skill: "review", args: "deep all" }, 1.1),
     ok("k1", "Launching skill: review", 1.1),
     ...lenses.map((lens, i) => tool(`d${i}`, "Agent", { subagent_type: "general-purpose", description: `Review the diff for ${lens}` }, 1.2, "fan")),
@@ -532,7 +524,6 @@ function reviewFixture() {
   ]);
   write("rounds", [
     { type: "agent-name", agentName: "rounds" },
-    prompt("Budget: 60 minutes and 60M tokens.", 1),
     reviewer("r1", 1.1),
     launched("r1", "a1111111111111111", 1.1),
     { ...turnEnd(1.2), pendingBackgroundAgentCount: 1 },
@@ -548,7 +539,6 @@ function reviewFixture() {
   const twice = reviewer("w1", 1.1);
   write("twice", [
     { type: "agent-name", agentName: "twice" },
-    prompt("Budget: 60 minutes and 60M tokens.", 1),
     twice,
     launched("w1", "a2222222222222222", 1.1),
     twice,

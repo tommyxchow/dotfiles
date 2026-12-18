@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh. Run: bash plugins/tc/skills/hq/hq-wait.test.sh
-# The wrapper runs from a temp copy of this folder, where watch.mjs is a
-# stand-in that prints $STUB/flags when it exists, and a fake hc waits for
-# $STUB/news to appear, prints it, and exits with $STUB/code. Every wait for
+# The wrapper runs beside a fake hc that waits for $STUB/news to appear,
+# prints it, and exits with $STUB/code. Every wait for
 # something to happen has a deadline of its own, well past what an idle
 # machine needs, so the suite holds up while other suites run.
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -14,17 +13,6 @@ hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin"
 cp "$here/hq-wait.sh" "$hq/"
-cat >"$hq/watch.mjs" <<'EOF'
-import fs from "node:fs";
-const flags = `${process.env.STUB}/flags`;
-const slow = `${process.env.STUB}/slow`;
-// A run that takes a while, so the wait can return while it is under way.
-if (fs.existsSync(slow)) {
-  fs.writeFileSync(`${process.env.STUB}/watching`, "");
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
-}
-if (fs.existsSync(flags)) process.stdout.write(fs.readFileSync(flags, "utf8"));
-EOF
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
 # $STUB/ls-fails exists.
@@ -66,7 +54,7 @@ handoff="$HOME/.local/state/hq/wait-children"
 mkdir -p "${handoff%/*}"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/flags "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/slow "$stub"/watching "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -96,26 +84,7 @@ out=$(bash "$hq/hq-wait.sh"); code=$?
 check "a worker's news returns the wait's own output" 0 "^t3 nav-flicker$" "$code" "$out"
 grep -q -- "wait --children any --timeout 300" "$stub/hc.args" ||
   { echo "FAIL  it should run one short children wait at a time, ran: hc $(cat "$stub/hc.args")"; failed=1; }
-printf '%s\n' "$out" | grep -q watcher && { echo "FAIL  news alone shouldn't mention the watcher: $out"; failed=1; }
 printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  news shouldn't also say idle: $out"; failed=1; }
-
-reset
-echo "changes-wide 3:40pm: past its budget: 31 of 30 minutes" >"$stub/flags"
-start=$(date +%s)
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "a flag from the watcher ends the wait" 0 "^reason: watcher$" "$code" "$out"
-check "the flag is printed under it" 0 "^changes-wide 3:40pm: past its budget" "$code" "$out"
-printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  a watcher flag shouldn't also say idle: $out"; failed=1; }
-[ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the watcher's flag took $(($(date +%s) - start))s to end the wait"; failed=1; }
-within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  the stopped wait is still running"; failed=1; }
-
-reset
-touch "$stub/slow"
-echo "nav-flicker 3:40pm: ran the same command with the same result 3 times: pnpm test" >"$stub/flags"
-(within 30 test -f "$stub/watching"; echo "t3 nav-flicker" >"$stub/news") &
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "news that arrives while the watcher runs is printed" 0 "^t3 nav-flicker$" "$code" "$out"
-check "and so is the flag that run finds, since it is marked shown" 0 "^nav-flicker 3:40pm: ran the same command" "$code" "$out"
 
 # HQ's children as hc ls lists them: <address> <name> <turn> <status>, with
 # HQ itself and another HQ's worker beside them.
