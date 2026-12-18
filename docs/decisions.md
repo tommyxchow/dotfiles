@@ -68,15 +68,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   which lasts one session and writes nothing back, and passes no
   `--autocompact`, since Claude Code's `auto` setting already compacts near
   400K on 1M models (2.1.334, 2026-12-01). Its worker list picks by role (the
-  cheapest, the small one, the daily driver, the top model) with today's
+  cheapest, the daily driver, the top model) with today's
   Claude model beside each, so another vendor's model can take a role when I
   name it. The pairings follow Artificial Analysis's score and cost per task
   (2026-11-09), where Fable at `medium` cost about what Opus at `high` did
   and scored higher, and Anthropic's effort docs (2026-11-15): Haiku runs at
   `high`, not the `xhigh` those numbers favored, because Anthropic's notes
   say Haiku at `xhigh` can end a turn with no visible text, which reaches
-  `hq` as an empty close, and Sonnet at `medium`, the documented start for
-  well-specified work. Recheck them when a model in a role changes.
+  `hq` as an empty close. Recheck them when a model in a role changes.
   `promptCacheTtl` is `1h` (2026-10-04) because API and Vertex billing default
   the main conversation's cache to 5 minutes, and a pause past that, like an
   hq worker waiting on me, re-caches the whole conversation. A subscription

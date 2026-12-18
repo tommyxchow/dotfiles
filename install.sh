@@ -267,7 +267,7 @@ check_web_instructions
 # file is followed worse, so growth past the budget has to be a decision
 # rather than drift. .claude/references/instruction-files.md says how the
 # budget is met. Raise the number only on purpose.
-GLOBAL_FILE_BUDGET=52000
+GLOBAL_FILE_BUDGET=50000
 check_global_file_size() {
   local src="$DOTFILES/.claude/CLAUDE.md"
   local len

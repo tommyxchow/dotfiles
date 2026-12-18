@@ -72,12 +72,13 @@ read what each update changes before keeping it.
 - Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
   run `claude plugin marketplace update emilkowalski`, and read
   `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
-  `claude plugin update emil@emilkowalski`.
+  `claude plugin update emil@emilkowalski`. Its `plugin.json` sets a `version`
+  (1.0.0 at 82d613b, 2026-12-17), so that update replaces the installed copy
+  only when the string changed; read the marketplace diff either way.
 - Jakub's plugin: the same steps with `~/.claude/plugins/marketplaces/interfaces`,
   `claude plugin marketplace update interfaces`, and
   `claude plugin update interfaces@interfaces`. Its `plugin.json` sets a
-  `version`, so that update replaces the installed copy only when the string
-  changed; read the marketplace diff either way.
+  `version` too.
 
 In the added lines, look for what a UI or docs skill has no reason to do: read
 or send credentials, keys, tokens, or env files; contact a host that isn't the
