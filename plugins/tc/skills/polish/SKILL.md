@@ -14,6 +14,8 @@ Format-on-save in the harness is unreliable across Claude Code and OpenCode 2, s
 
 ## Phase 0 — Scope and recon
 
+A loose "clean this up" while uncommitted code is pending means this skill: start without asking, and say in one line that you took it as polish.
+
 **Scope keywords:** `quick` may come first (see the size gate). After it, the first token may be `staged`, `unstaged`, `branch`, or `all`, and the rest is focus text. `/polish all buttons` means branch-wide scope focused on buttons. Use `/polish buttons` to keep the default scope.
 
 Build the pool, the set of files this run covers, by following [references/scope.md](references/scope.md). Read it before Phase 0.5, because the size gate below sizes the work from that pool.
