@@ -8,6 +8,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    - The top model (Fable) at `medium` for planning and research, or the daily driver at `high` on a machine whose account doesn't have it.
    - The daily driver (Opus) for the rest: at `high` for a design-shaped frontend task, where the worker decides how a screen looks, and at `medium` for a build whose path is clear. Never at `low`.
    - The cheapest model (Haiku) at `high` for the standing one-line edit worker.
+   - Step the top model or the daily driver up a level, to `high`, `xhigh`, or `max`, when it would help, such as for deep research, a long unattended run, or a task that fell short a level down.
 
    A choice I make "going forward" goes at the top of the board, not into a config file. Workers run in your own harness, except that a non-Claude model needs OpenCode 2; `opencode.md` says how one starts.
 
