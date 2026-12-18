@@ -72,7 +72,7 @@ if [ "$event" = StopFailure ] || [ "$event" = Interrupt ]; then
       earlier=$(cat "$file")
     fi
   fi
-  mkdir -p "$dir/closes" || exit 1
+  mkdir -p "$dir/closes/seen" || exit 1 # hq moves a read close into seen/
   tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
   trap 'rm -f "$tmp"' EXIT
   {
@@ -86,7 +86,7 @@ fi
 # A Stop hook that exits 2 keeps Claude working, and jq can exit 2, so every
 # failure from here exits 1, which Claude Code shows as a hook error.
 set -o pipefail
-mkdir -p "$dir/closes" || exit 1
+mkdir -p "$dir/closes/seen" || exit 1 # hq moves a read close into seen/
 # The temp file sits in the same folder so the rename below is atomic.
 tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT

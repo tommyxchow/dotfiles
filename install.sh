@@ -283,9 +283,10 @@ check_global_file_size
 
 # Claude Code keeps only the first 5K tokens of a loaded skill through a
 # compaction, and hq runs for days, so its core has to fit inside that or the
-# rules past the cut drop out unseen. 18,000 bytes is about 5K tokens of this
-# prose. A rule that doesn't fit moves to the reference for its moment.
-HQ_CORE_BUDGET=18000
+# rules past the cut drop out unseen. 10,000 bytes is about 3K tokens of this
+# prose, set just above the file's size after the 12/17 cuts so it can't grow
+# back unnoticed. A rule that doesn't fit moves to the reference for its moment.
+HQ_CORE_BUDGET=10000
 check_hq_core_size() {
   local src="$DOTFILES/plugins/tc/skills/hq/SKILL.md"
   local len

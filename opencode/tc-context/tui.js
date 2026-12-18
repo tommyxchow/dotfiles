@@ -110,7 +110,7 @@ async function saveClose(terminal, sessionID) {
   const text = (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
   if (!text.trim()) return; // an empty reply would overwrite a real close with nothing
   const dir = join(HQ_STATE, "closes");
-  await mkdir(dir, { recursive: true });
+  await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
   // Written beside the close and renamed over it, so hq never reads half of one.
   const tmp = join(dir, `.${name}.${process.pid}.tmp`);
   await writeFile(tmp, text);

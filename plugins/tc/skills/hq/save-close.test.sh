@@ -57,6 +57,7 @@ no_checks=$'Here is the research summary.\n\nThree sources agree on the limit.'
 
 reset; started nav-flicker; stop "$close_plain"
 expect "a started worker's last message is saved whole" nav-flicker "$close_plain"
+[ -d "$closes/seen" ] && pass "seen/ is there for hq to move the close into" || fail "no closes/seen/ beside the saved close"
 stop "$no_checks"
 expect "a newer one replaces it, and one with no Checks: line is saved without an ask" nav-flicker "$no_checks"
 stop ""
