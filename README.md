@@ -66,7 +66,7 @@ dotfiles checkout.
 | `fonts/allo/*.otf` | also copied into `~/.config/herdr-app/fonts` (Allo's Regular, Medium, SemiBold and Bold, the `tc` layout's UI font), which Herdr loads itself, so the layout keeps Allo even where the per-user install failed |
 | `herdr-app/themes/*` | copied into `~/.config/herdr-app/themes` (Flexoki dark and light, retuned as the Credits note says) |
 | `herdr-app/check-themes.mjs` | run by the installer after the theme copy: warns when a theme is missing a panel color the installed Herdr lists in `herdr.d.ts`, or sets one it no longer lists |
-| `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `.claude/references/herdr.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: `bash herdr-app/try.test.sh` and `node --test herdr-app/settle.test.mjs` |
+| `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `docs/mods.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: `bash herdr-app/try.test.sh` and `node --test herdr-app/settle.test.mjs` |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Ghostty is macOS/Linux only, so the installer skips it on Windows.
@@ -104,8 +104,10 @@ picks it up is under Harnesses below. Rules that only matter in one situation
 live in `.claude/references/` (working inside the Herdr desktop app, writing tests, building a screen, and
 editing instruction files), and the global file names each one with the moment
 to read it, so every session doesn't carry them. Anything
-specific to this repo belongs in the root `CLAUDE.md`, which also carries the
-gotchas for editing any of this. `.claude/settings.json` holds Claude Code
+specific to this repo belongs in the root `CLAUDE.md`, which says when to read
+the longer notes: `docs/decisions.md` for why the settings, hooks, skills,
+plugins, and themes are the way they are, and `docs/mods.md` for changing a
+Herdr mod. `.claude/settings.json` holds Claude Code
 permissions, model, theme, plugins, statusline, and marketplaces.
 
 ## Skills
@@ -142,7 +144,7 @@ Slash commands are shortcuts into it.
 
 The official `gh` skill and the `hc` and `herdr-app` skills sit in the same folder but come
 from their own tools, not this repo. Resync installs and refreshes them, and
-`CLAUDE.md` lists what must never be installed twice.
+`docs/decisions.md` lists what must never be installed twice.
 
 ## Harnesses
 
@@ -175,8 +177,8 @@ this repo does all of this.
 
 #### Hooks
 
-`.claude/settings.json` runs these, all ours. The repo's `CLAUDE.md` says what
-a session must not change about them.
+`.claude/settings.json` runs these, all ours. `docs/decisions.md` says
+what a session must not change about them.
 
 | Event | Script | What it does | Test |
 |---|---|---|---|
