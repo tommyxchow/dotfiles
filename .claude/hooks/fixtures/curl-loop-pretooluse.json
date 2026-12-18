@@ -1,0 +1,14 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--Users-user-project\\00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "C:\\Users\\user\\project",
+  "permission_mode": "auto",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "hc run --bg --no-notify --outlive-parent --name unreal-editor --cwd \"C:/Users/user/project\" \"C:/Program Files/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe\" \"C:/Users/user/project/Project.uproject\"; for i in $(seq 1 90); do curl -s -m 3 -X POST http://127.0.0.1:8000/mcp -o /dev/null -w \"%{http_code}\" 2>/dev/null | grep -q \"[0-9][0-9][0-9]\" && { echo \" up after ~$((i*5))s\"; break; }; sleep 5; done",
+    "description": "Relaunch the editor and wait for MCP to answer",
+    "timeout": 480000
+  },
+  "tool_use_id": "toolu_00000000000000000000000000"
+}

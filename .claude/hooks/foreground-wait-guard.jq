@@ -159,4 +159,12 @@ if $ARGS.named.mode == "replay" then
 # timeout_ms dropped, which looks like a foreground loop, so settings.json runs
 # this guard under "Bash|Monitor" to see the real name.
 elif .tool_input.run_in_background == true or (.tool_name // "Bash") != "Bash" then empty
-else .tool_input.command // "" | reason end
+# A polling loop that calls curl or wget on a URL gets a `url:` mark, so the
+# .sh file can point it at `wait-for` instead of a background rerun alone. The
+# two parts are matched apart so a URL kept in a variable still counts; a mark
+# on a loop that doesn't poll the URL costs nothing, since the line says "For
+# a URL" and then "Otherwise".
+else .tool_input.command // "" | . as $command | reason
+  | if startswith("a polling loop") and ($command | test("\\b(curl|wget)\\b") and test("://|localhost|127\\.0\\.0\\.1"))
+    then "url:" + . else . end
+end

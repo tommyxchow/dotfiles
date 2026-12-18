@@ -62,5 +62,12 @@ case "$reason" in
   *gh*) keep=" To keep it in the foreground, cap the watch at 60 seconds or less, like \`timeout 60 gh run watch <id>\`." ;;
   *) keep="" ;;
 esac
-echo "Blocked: this command waits in the foreground on $reason. Rerun the same command with the Bash tool's run_in_background set to true; you'll be notified when it exits, so don't poll or sleep while it runs.$keep" >&2
+# A loop that polls a URL with curl or wget (beach-scene 12/16) gets the same
+# `wait-for` line as the chunk message, since a background rerun alone led to
+# plain sleeps.
+case "$reason" in
+  url:*) reason=${reason#url:} rerun="For a URL, \`wait-for <url> <seconds>\` waits on it directly. Otherwise rerun" ;;
+  *) rerun="Rerun" ;;
+esac
+echo "Blocked: this command waits in the foreground on $reason. $rerun the same command with the Bash tool's run_in_background set to true; you'll be notified when it exits, so don't poll or sleep while it runs.$keep" >&2
 exit 2

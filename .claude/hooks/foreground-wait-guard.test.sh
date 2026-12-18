@@ -201,5 +201,31 @@ case "$loop_message" in
   *) echo "FAIL  an unbounded loop is told to rerun in the background, got: $loop_message"; failed=1 ;;
 esac
 
+# A loop that polls a URL with curl or wget is pointed at wait-for. The fixture
+# is the command beach-scene sent on 2026-12-16, which fell back to plain
+# sleeps after a block that only said to rerun it in the background.
+url_message=$(bash "$guard" <"$fixtures/curl-loop-pretooluse.json" 2>&1 >/dev/null)
+case "$url_message" in
+  *"wait-for <url> <seconds>"*"Otherwise rerun"*run_in_background*) ;;
+  *) echo "FAIL  beach-scene's curl loop is pointed at wait-for, got: $url_message"; failed=1 ;;
+esac
+wget_message=$(jq -n '{tool_input: {command: "while ! wget -q -O- localhost:3000; do sleep 2; done"}}' | bash "$guard" 2>&1 >/dev/null)
+case "$wget_message" in
+  *"wait-for <url>"*) ;;
+  *) echo "FAIL  a wget loop on a URL is pointed at wait-for, got: $wget_message"; failed=1 ;;
+esac
+var_message=$(jq -n --arg c 'URL=http://localhost:3000; until curl -s "$URL"; do sleep 2; done' '{tool_input: {command: $c}}' | bash "$guard" 2>&1 >/dev/null)
+case "$var_message" in
+  *"wait-for <url>"*) ;;
+  *) echo "FAIL  a curl loop on a URL kept in a variable is pointed at wait-for, got: $var_message"; failed=1 ;;
+esac
+case "$loop_message" in
+  *wait-for*) echo "FAIL  a loop with no URL isn't pointed at wait-for, got: $loop_message"; failed=1 ;;
+esac
+gh_curl_message=$(jq -n '{tool_input: {command: "curl -s http://x; gh run watch 1"}}' | bash "$guard" 2>&1 >/dev/null)
+case "$gh_curl_message" in
+  *wait-for*) echo "FAIL  a gh watch beside a curl keeps the gh message, got: $gh_curl_message"; failed=1 ;;
+esac
+
 [ "$failed" = 0 ] && echo "foreground-wait-guard: all cases pass"
 exit "$failed"
