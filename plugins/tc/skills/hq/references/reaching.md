@@ -37,7 +37,7 @@ Whenever a worker is blocked on something only I can clear, and nothing you can 
 
 A worker is blocked when it shows a question card, a plan waiting for approval, or a permission prompt. A worker that asked in text has simply finished its turn. Read the screen before doing anything.
 
-How to send an answer depends on which of those it is. When the answer is one of a question or plan card's options, read which option is which and pick it with `hc keys`; a tool permission prompt is never answered that way, as its bullet below says. When the answer is anything else, like changes to a plan, close the card with `hc keys <t> esc`, let the worker settle with `hc wait <t> --timeout 30` and read its screen, then send the words as Reaching a worker describes. A worker that asked in text gets its answer the same way directly.
+How to send an answer depends on which of those it is. When the answer is one of a question or plan card's options, read which option is which and pick it with `hc keys`; a tool permission prompt is never answered that way, as its bullet below says. When the answer is anything else, like changes to a plan, close the card with `hc keys <t> esc`, let the worker settle with `hc wait <t> --timeout 30` and read its screen, then send the words as Reaching a worker describes. A worker that asked in text gets its answer the same way directly. When a one-word or hedged reply from me, like "yep" or "i think so", would settle a claim in a post, a report, or a worker's evidence, like "checked by hand", ask me in one line what I meant before writing it down, since a guess there turns into a verification claim nobody made.
 
 An OpenCode worker's cards are answered on its server, as `opencode.md` says.
 

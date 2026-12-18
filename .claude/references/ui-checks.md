@@ -6,6 +6,7 @@ Read this when running the checks under "Before a screen is done" in `ui.md`, or
 
 - **Timing.** Anything about timing, like a flash, a pending delay, or a toggle's answer, runs with the CPU throttled 4x and a slow network, since a fast machine hides it.
 - **Frames, not stills.** Record hover, focus, and timing frame by frame, with a `requestAnimationFrame` loop logging the rects that matter or a screencast. A single screenshot misses every flash and jump.
+- **Hover and focus overlays.** For each control the change touches, hover it and Tab to it, then move quickly across its neighbors the same way. Read the rects of what each draws on top, an outline or ring grown by its offset and shadow, a badge, or a tab, and compare them with the neighbors' rects and text boxes. Any overlap or covered text is a finding; at rest the overlay isn't drawn at all.
 - **Scroll jumps.** Pick an anchor element and log its top across the scroll: it jumped when it moved more than the scroll delta.
 - **View switches.** Log the controls' rects before and after the switch and diff them; anything that moved without being asked to is a finding.
 - **Rollback.** Fail the save with a routed 500 (Playwright's `page.route`) and check the control flips back and says why in text.

@@ -162,7 +162,7 @@ Working code is the minimum, not the goal. Fit the repo, and follow the repo whe
 
 Follow the project's design language. Show success only after the work has succeeded.
 
-- **Before building or changing a screen, read `~/.claude/references/ui.md`, however small the change.** It holds the craft rules and ends with the whole-screen check every screen change runs before its close.
+- **Before building or changing a screen, read `~/.claude/references/ui.md`, however small the change.** It holds the craft rules and ends with the check a screen change runs before its close: the whole screen, or one spot for a small fix.
 - **Look at your own work in a browser whenever it helps while building**, the way any developer would: headless, or in a tab of your own through the session's browser tool. A drive that runs the whole-screen check, critic included, is the browser check; `uat` is for when I say it or a device. A headless emulator or simulator only you use is a test tool and runs any time.
 - When your browser tool connects to shared Chrome, coordinate access and leave my tabs alone.
 - In a signed-in browser, read the page text, a snapshot, or the one response body you need. Never list request headers or cookies, and narrow a network detail to the one field you need, since whatever is printed puts my sign-in tokens into the transcript.
