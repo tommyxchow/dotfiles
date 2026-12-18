@@ -3,10 +3,7 @@
 # ~/.local/state/hq/closes/<name>.md, so hq reads the whole close instead of a
 # screen that cuts long ones off. When a worker hq started ends a turn without
 # a Checks: line, it asks once for the close again, since a close missing that
-# line otherwise goes unnoticed until the retro. It also records the commits
-# such a worker names after "CI pending", so hq's wait watches the run, and
-# asks once when the close says CI is pending but names no commit it can
-# find, since that run would go unwatched. When the turn edited a file and
+# line otherwise goes unnoticed until the retro. When the turn edited a file and
 # took a screenshot of it, it asks once for a close that names the critic and
 # both screen sizes as run
 # or skipped with a reason (screen-checks.sh). A turn that ends with background
@@ -124,13 +121,9 @@ fi
 
 mv -f "$tmp" "$dir/closes/$name.md" || exit 1
 
-# Only a worker hq started is asked, or has its push watched for it: a
-# picked-up session is one Tommy talks to directly, and it watches its own.
+# Only a worker hq started is asked: a picked-up session is one Tommy talks
+# to directly.
 [ -n "$hc_name" ] || exit 0
-cwd=$(printf '%s' "$me" | jq -r '.cwd // empty' 2>/dev/null | tr -d '\r')
-unwatched=false
-bash "$(dirname "$0")/ci-pending.sh" "$name" "$dir/closes/$name.md" "$cwd"
-[ $? = 3 ] && unwatched=true
 # stop_hook_active is true on the turn this hook already kept going, so the
 # ask happens once and never loops.
 active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null | tr -d '\r')
@@ -138,8 +131,7 @@ active=$(printf '%s' "$input" | jq -r '.stop_hook_active // false' 2>/dev/null |
 # A turn that ends while the session's own background commands or subagents
 # still run is usually a wait, not a close, and Claude Code wakes it when they
 # finish, so it isn't asked for a Checks: line; Claude Code lists them in
-# background_tasks for this. A CI pending line it names is still asked about,
-# since a close can leave a server running.
+# background_tasks for this.
 ask_checks=false
 [ "$has_checks" = false ] && ask_checks=true
 in_flight=$(printf '%s' "$input" | jq -r '.background_tasks // [] | length' 2>/dev/null | tr -d '\r')
@@ -155,13 +147,11 @@ if ! [ "${in_flight:-0}" -gt 0 ] 2>/dev/null; then
     missing_screen=$(bash "$(dirname "$0")/screen-checks.sh" "$transcript" "$dir/closes/$name.md" |
       awk 'NR > 1 { printf ", " } { printf "%s", $0 }')
 fi
-[ "$ask_checks" = false ] && [ "$unwatched" = false ] && [ -z "$missing_screen" ] && exit 0
+[ "$ask_checks" = false ] && [ -z "$missing_screen" ] && exit 0
 
 reason=""
 [ "$ask_checks" = true ] &&
   reason="Your last message has no \`Checks:\` line, and hq reads it as your close. If it is your close, send it again in full with the \`Checks:\` line closing the report, as the global Session flow rules say. If you are only pausing and not done, reply with just \`interim\`."
 [ -n "$missing_screen" ] &&
   reason="${reason:+$reason }You took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: $missing_screen. Send the close again in full, with its \`Checks:\` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just \`interim\`."
-[ "$unwatched" = true ] &&
-  reason="${reason:+$reason }Your close says CI pending, but names no commit hq can find in ${cwd:-your folder}, so nobody would watch that run. Send the close again with the pushed commit's sha right after \`CI pending:\`, or, if you pushed from another folder, watch that run yourself in the background and close once it is green."
 jq -n --arg r "$reason" '{decision: "block", reason: $r}' | tr -d '\r'

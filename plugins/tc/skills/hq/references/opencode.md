@@ -11,7 +11,7 @@ In OpenCode, compact yourself at the moment Context in `SKILL.md` names with `op
 OpenCode runs none of Claude Code's hooks or scheduled tasks, so do their work by hand:
 
 - **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended or paused, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
-- **Before you end any turn** with a child working, blocked, or starting, or a pushed commit's CI run pending in `~/.local/state/hq/ci/`, check that your background `hq-wait.sh` is still running, and read any close file left in `~/.local/state/hq/closes/`, which `wait-guard.sh` checks for a Claude Code HQ. With every child idle and no run pending, run no wait.
+- **Before you end any turn** with a child working, blocked, or starting, check that your background `hq-wait.sh` is still running, and read any close file left in `~/.local/state/hq/closes/`, which `wait-guard.sh` checks for a Claude Code HQ. With every child idle, run no wait.
 - **Reminders** have no scheduler here, so keep them only on the board's Reminders list and check that list at each status report.
 
 ## A fresh HQ in OpenCode
@@ -23,6 +23,8 @@ In OpenCode, which has no `/hq` command, create the successor's session on your 
 OpenCode's interactive mode takes no model flag, so create the worker's session on that model first with `opencode api session.create -d '{"model":{"providerID":"<provider>","id":"<model>"},"location":{"directory":"<checkout>"}}' | jq -r .data.id`, which prints the session id. Write the checkout path with forward slashes, like `C:/Users/me/repo`, since from Git Bash a Windows path's backslashes reach OpenCode as invalid JSON and it answers with HTTP 400. `opencode models` lists the `<provider>/<model>` names. Add `"variant":"<effort>"` to that model object when the model's `variants` in `opencode api model.list` include the effort you picked. When the task's plan will wait for my approval under the global rules, also add `"agent":"plan"` to the body, which blocks the worker's edit tools until I approve. Its shell still runs, so tell it in the dispatch message to change no files before approval and to ask for approval with its question tool, offering Approve and Change.
 
 An OpenCode worker gets its first message through its server, since `opencode -s <id> --prompt "$msg"` only fills its input box and leaves it unsent. Post it with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`, then run `opencode -s <session id>` in place of `claude …`, which opens the session you created on its model and effort with its first turn under way. Check that turn is running with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
+
+In an OpenCode worker's brief, in place of the background CI watch in step 5 of `dispatch.md`, say to watch the run in the foreground, inside the same turn as the push. OpenCode reads idle as soon as a turn ends, so `finished-workers.sh` would end a worker whose run is still going in the background.
 
 ## Reaching an OpenCode worker
 
