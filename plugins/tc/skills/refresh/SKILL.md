@@ -1,6 +1,6 @@
 ---
 name: refresh
-description: 'Catches a repo up: bumps packages to the latest versions this stack can take, applies migrations, flags required upgrades and security advisories, and vets AGENTS.md against current vendor docs. Use when the user types /refresh or says "refresh this repo", "refresh the packages", "upgrade everything", "any packages we can upgrade", "catch this repo up", "outdated packages", "security audit", "dependabot", asks to migrate to the latest stack, or names one package and a major in a plain sentence, like "move us to zod 4" or "bump next to the new major". It is distinct from the dotfiles machine playbook (docs/resync.md), polish (shape of working code), vet (claim checking), and pass (commits a finished slice).'
+description: 'Catches a repo up: bumps packages to the latest this stack can take, applies migrations, flags security advisories, and checks AGENTS.md against vendor docs. Use for refresh this repo, upgrade everything, outdated packages, security audit, dependabot, migrate to the latest stack, or one package and a major, like "move us to zod 4". Not for updating this machine or dotfiles (docs/resync.md) or a claim about a version (vet).'
 argument-hint: "[optimal | full | minimal | audit | packages | docs] [custom instructions]"
 ---
 

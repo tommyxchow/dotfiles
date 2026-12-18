@@ -1,6 +1,6 @@
 ---
 name: tldr
-description: 'TL;DR-first skimmable technical writing: lead with the answer, then reveal detail progressively. Use when the user says "tldr", "tl;dr", "tldr this", "give me a tldr", "summarize this", "catch me up", or asks for a skimmable summary. Bare invocation summarizes the last few messages; with an argument, summarizes a topic, file, URL, pasted text, the actual code changes (`changes`), a PR (`pr <number|url>`), or the whole session (`session` for the full arc). `walk pr <number|url>` writes a bounded reviewer''s walkthrough of someone else''s PR, riskiest parts first, to a note. Do not use for explaining work you just finished (that is Communication / Session flow), or "what changed" about a library or version (that is vet).'
+description: 'Skimmable summary, answer first and detail after. Use for tldr, summarize this, or catch me up. Bare, it covers the last few messages; otherwise a topic, file, URL, pasted text, the code `changes`, `pr <number|url>`, or the whole `session`. `walk pr <number|url>` writes a reviewer walkthrough of a PR by someone else. Not for explaining work you just finished, or what changed in a library or version (vet).'
 argument-hint: "[<topic>|<file path>|<url>|<text>|changes|pr <number|url>|walk pr <number|url>|session]"
 ---
 

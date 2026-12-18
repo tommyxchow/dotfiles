@@ -1,6 +1,6 @@
 ---
 name: polish
-description: 'Behavior-preserving cleanup using existing format/lint tools and four lenses: reuse, quality, efficiency, altitude. Tuned for React/TS, with non-React checks usable elsewhere. Use for polish, clean up the code, code cleanup, dry clean, make this less hacky, or reduce duplication; a loose "clean this up" while uncommitted code is pending is this, taken without asking and named in one line; one that names branches, worktrees, or the repo, or comes with a clean tree, is repo hygiene (cleanup); `quick` is inline, removal-shaped cleanups only. Correctness goes to review; slice completion to pass; PR readiness to pr. Default scope is dirty work plus session edits, including after commit; all includes the branch and pending work. Never installs tools.'
+description: 'Behavior-preserving cleanup of code shape. Use for polish, clean up the code, dry clean, make this less hacky, reduce duplication, or a loose "clean this up" while uncommitted code is pending; with a clean tree, or when it names branches, worktrees, or the repo, that is cleanup. Not for bugs (review), closing a slice (pass), or PR readiness (pr).'
 argument-hint: "[quick] [staged | unstaged | branch | all | <focus>]"
 ---
 

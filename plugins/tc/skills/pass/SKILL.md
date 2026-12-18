@@ -1,6 +1,6 @@
 ---
 name: pass
-description: 'Closes and commits a finished slice: apply the confirmed findings of a review that ran this session, vet stale-sensitive choices, remove leftovers, polish code, and run the repo check. Use for quick pass, final pass, close this out (no PR open), plug the gaps, `finalize`, or pass on its own, not mid-sentence. `quick` keeps the findings and the local check and trims vet and polish to essentials. `finalize` is the final step: the full review in a fresh context first (it reports; `pr check` when the local head matches an open PR with nothing pending), then this; "final double check", "review and pass", "review/pass", or "pass/review", with or without final, mean the same. PR readiness goes to pr; correctness to review; code shape to polish; current facts to vet; packages to refresh. A bare status check uses known results and git status. Never pushes or substitutes for the final task review.'
+description: 'Closes and commits a finished slice: applies the findings of a review already run, removes leftovers, polishes, and runs the repo check. Use for pass on its own (not mid-sentence), quick pass, final pass, close this out (no PR open), or plug the gaps. Also for `finalize`, "final double check", and "review and pass" in either order, where the review skill runs first in a fresh context. Never pushes. Not a bug hunt (review) or PR readiness (pr).'
 argument-hint: "[quick] [skip polish | skip check | <focus>]"
 ---
 

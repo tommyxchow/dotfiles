@@ -1,6 +1,6 @@
 ---
 name: review
-description: 'Finds concrete defects and missing behavior in code changes, verified and ranked worst first. Use for review, code review, review the diff, is this correct, or double check the code. Reports only unless the request says fix; `finalize`, "final double check", "review and pass", "review/pass", or "pass/review", with or without final, means this reports as the final task review and pass then applies the confirmed findings. PR readiness questions go to pr; shape cleanup to polish; final cleanup to pass; factual claims to vet. Default scope is dirty work plus session edits; `branch` is committed changes only, `all` includes pending work, and `pr <number|url>` reviews the published PR. `quick` is one read of the essentials and never counts as the final review; `deep` or `deeper` is the expensive tier: fan-out whatever the size, one hop wider, every high or medium finding reproduced.'
+description: 'Finds real defects and missing behavior in code changes, worst first, and only reports unless asked to fix. Use for review, code review, review the diff or a PR by number, is this correct, or double check the code. For `finalize`, "final double check", and "review and pass" in either order, this runs first as the final task review, then pass applies the findings. Not for PR readiness (pr), code shape (polish), or a factual claim (vet).'
 argument-hint: "[quick | deep] [staged | unstaged | branch | all | pr <number|url>] [fix] [<focus>]"
 ---
 
