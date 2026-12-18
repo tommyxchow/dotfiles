@@ -24,7 +24,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
      claude --name <name> --disallowedTools "Artifact,Workflow,ReportFindings,ScheduleWakeup,mcp__claude-in-chrome" --model <alias> --effort <level> "$msg"
    ```
 
-   The quoted heredoc keeps backticks and `$` in my words from running. With no herdr labels, the worker has no pane and shows only under you. `--outlive-parent` keeps it running when you exit, and `--no-notify` keeps herdr-core from typing into your input box. `--disallowedTools` drops five tools a worker doesn't use, my Chrome among them, since a worker checks screens in a browser of its own, and that takes about 17K tokens off every call (67.9K to 51.2K on the first, on Claude Code 2.1.352). It takes a list, so a single-value flag has to follow it, or it reads the message as more tool names.
+   The quoted heredoc keeps backticks and `$` in my words from running. With no herdr labels, the worker has no pane and shows only under you. `--outlive-parent` keeps it running when you exit, and `--no-notify` keeps herdr-core from typing into your input box. `--disallowedTools` drops five tools a worker doesn't use, my Chrome among them, since a worker checks screens in a browser of its own, and that takes about 17K tokens off every call (Claude Code 2.1.352). It takes a list, so a single-value flag has to follow it, or it reads the message as more tool names.
 
    A worker in a folder Claude Code doesn't trust stops at a trust prompt, which is mine to answer, never yours. Trusting a repo's main checkout covers its worktrees, so before the first worker in a repo, look up its main checkout:
 

@@ -10,7 +10,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 
-A Claude worker whose background shells still run, like the CI watch after its push, keeps reading as working, so it returns once, when they end. A close file from a worker `hc ls` still shows working is a progress note: leave it until the worker is done. So is a close that says its CI run is still going, whatever `hc ls` shows, since the worker writes its real close when the run ends.
+A Claude worker whose background shells still run, like the CI watch after its push, keeps reading as working, so it returns once, when they end. A close file from a worker `hc ls` still shows working is a progress note: leave it until the worker is done. So is a close that says its CI run is still going, whatever `hc ls` shows, since its real close follows when the run ends. If it still sits done or idle at your next wake, its watch died: message it to watch the run and close when it's green.
 
 ## A finished worker
 

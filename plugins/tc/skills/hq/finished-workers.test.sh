@@ -137,8 +137,26 @@ echo "https://github.example.com/team/app/pull/12 OPEN 12" >>"$stub/prs"
 worktree oc-done;   worker t12 oc-done   "$tmp/wt/oc-done"   opencode idle
 close oc-done "Research saved to notes.md."
 
-worktree oc-goal;   worker t13 oc-goal   "$tmp/wt/oc-goal"   opencode idle
-close oc-goal "Halfway through the list."
+# A worker hq started gives its choice with no number and no Next header,
+# since hq numbers it.
+worktree choice;    worker t13 choice    "$tmp/wt/choice"    claude-code done
+close choice "Pushed, and the CI run is green.
+
+How often a failed save retries.
+  - **a.** Three times. *Recommended: the plan says so, unchecked.*
+  - **b.** Once, then an error.
+
+Checks: the local check ran."
+
+# The list of picks to veto opens its lines with the same letters.
+worktree vetoable;  worker t63 vetoable  "$tmp/wt/vetoable"  claude-code done
+close vetoable "Pushed, and the CI run is green.
+
+Built this way, say if not:
+- **a.** A failed save retries three times, where one try would show the error sooner.
+- **b.** The label says Save, where you'd get Save changes.
+
+Checks: the local check ran."
 
 worktree oc-quiet;  worker t14 oc-quiet  "$tmp/wt/oc-quiet"  opencode idle
 
@@ -364,7 +382,6 @@ cat >"$state/board.md" <<'EOF'
 
 ## Workers
 
-- oc-goal (t13): app, long sweep, goal on. Waiting on worker.
 - waiting (t19): app, plan. Waiting on me.
 - queued (t39): app, sweep, follow-up queued for its next run.
 - dotfiles-edits (t61): dotfiles, one-line instruction edits, standing. Waiting on worker.
@@ -400,7 +417,8 @@ expect() {
 expect end   clean      "a pushed worker whose PR merged can end"
 expect keep  ghe        "an open PR on a GitHub Enterprise host keeps it"
 expect end   oc-done    "an idle OpenCode worker with a close counts as finished, even when its line says long-standing"
-expect keep  oc-goal    "an OpenCode worker whose board line says goal on stays"
+expect keep  choice     "options with one marked recommended ask, with no number or Next header"
+expect end   vetoable   "a list of picks to veto asks nothing"
 expect keep  dotfiles-edits "the standing edit worker stays after finishing a one-liner"
 expect check oc-quiet   "an idle OpenCode worker with no close isn't finished"
 expect check fresh      "a Claude worker that never finished a turn isn't judged"
@@ -473,7 +491,7 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t91; do
+for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t63 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
 for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \

@@ -16,8 +16,8 @@
 #          own is unpushed
 #   keep   its close is unread, a PR of its is open, Needs you names it, its
 #          close asks something or leaves a still-running server up to try,
-#          or its board line says its goal is on or a message is queued, or
-#          that it is a repo's standing edit worker
+#          or its board line says a message is queued, or that it is a
+#          repo's standing edit worker
 #   pause  would be end but for an open PR: done two hours or more by its
 #          close's age, its board line's last " · <who>" waits on someone
 #          other than the worker, nobody, or HQ, Needs you names neither it
@@ -104,12 +104,15 @@ section() { [ -f "$board" ] && awk -v want="## $1" '/^## / { on = ($0 == want) }
 needs_you=$(section "Needs you")
 worker_lines=$(section "Workers")
 
-# Whether a close asks me something: a Next block anywhere, or a question or an
-# ask in its last paragraph. A status report that only names another worker as
-# blocked asks nothing.
+# Whether a close asks me something: a Next block anywhere, an option a marked
+# recommended, which is how a worker gives a choice without a number or a Next
+# header, or a question or an ask in its last paragraph. A lettered list of
+# picks to veto marks none, so it asks nothing, and neither does a status
+# report that only names another worker as blocked.
 close_asks() {
   local last
   grep -qE '^[*_ ]*Next[*_]*( \(|:|[*_ ]*$)' "$1" && return 0
+  grep -qiE '(^|[[:space:]])[*_`]*a[.)][*_`]*[[:space:]].*recommended' "$1" && return 0
   last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } { last = $0 } END { print last }')
   printf '%s\n' "$last" |
     grep -qiE "\?([[:space:]\"')*_]|$)|tell me|let me know|still open|want me to|should I|do you want|shall I"
@@ -130,10 +133,9 @@ background_jobs() {
   jq '[(.records // {})[] | select(.state == "working")] | length' | tr -d '\r'
 }
 
-# Whether the worker's board line, past its name, says its goal is on or a
-# message waits for its next run, as whole words so a task or worker named
-# queued-jobs doesn't count.
-board_says_waiting() { printf '%s' "${line#*:}" | grep -qiwE 'goal on|queued'; }
+# Whether the worker's board line, past its name, says a message waits for its
+# next run, as a whole word so a task or worker named queued-jobs doesn't count.
+board_says_waiting() { printf '%s' "${line#*:}" | grep -qiw queued; }
 
 # Whether the board line marks the worker as a repo's standing edit worker,
 # which stays up between one-line instruction edits even when finished.
@@ -453,7 +455,7 @@ EOF
   if board_says_standing; then
     hint=keep why="its board line says it is the standing edit worker"
   elif [ -z "$finished" ] && board_says_waiting; then
-    hint=keep why="its board line says its goal is on or a message waits for its next run"
+    hint=keep why="its board line says a message waits for its next run"
   elif [ -n "$unseen" ] && [ -n "$unread" ]; then
     hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$unseen" ]; then
