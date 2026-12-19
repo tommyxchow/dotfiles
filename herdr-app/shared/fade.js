@@ -1,4 +1,4 @@
-// tc's scroll-edge fade, for tc-side's lists, tc-changes' file list and Plan view, and the
+// tc's scroll-edge fade, for tc-side's lists, tc-changes' file list, and the
 // panels' session strip, which scrolls sideways. A clipped edge fades while more sits past it, as an overlay that takes no room
 // and moves nothing. `window` from "herdr" shadows the global one that paints.
 

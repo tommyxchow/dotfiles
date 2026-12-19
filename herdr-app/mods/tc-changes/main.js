@@ -122,12 +122,12 @@
 //   their hunk is still there, and reset when another file opens.
 // - Changed lines are tinted (added a step more, since the green reads darker), their changed
 //   words stronger; a selected or hovered line keeps its tint under a neutral layer.
-// - Plan view: a Changes | Plan switch in the header shows the shown session's
-//   plan file as Markdown, reloaded when its folder changes, with a count of its
-//   checklist items done. The plan is the one the session names with a
-//   `tc.plan=<path>` terminal label, else plan.md in the ~/docs folder named for its
-//   branch, else the newest plan in ~/.claude/plans that
-//   names its checkout or branch (plan.js, tested in plan.test.mjs).
+// - Plan button: the header's "Plan 7 of 12" opens the shown session's plan in Docs, with how many
+//   of its checklist items are done, counted again when the file changes. The plan is the one the
+//   session names with a `tc.plan=<path>` terminal label, else plan.md in the ~/docs folder named
+//   for its branch, else the newest in ~/.claude/plans that names its checkout or branch (plan.js,
+//   tested in plan.test.mjs). One that Docs doesn't list, in
+//   another folder or on another machine, opens as a page in Files. No plan, no button.
 // - Holding still: while a newly picked session loads, its sections keep the last
 //   one's sizes; a reload of the open file keeps the line at the top of the view
 //   in place when lines above it changed; session status marks sit in a fixed slot;
@@ -159,7 +159,7 @@
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
 //   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, open-tab,
-//   show-changes, show-plan, toggle-plan, open-files, toggle-gap=<n> (the nth row that
+//   open-plan, open-files, toggle-gap=<n> (the nth row that
 //   shows or hides lines, counting the end row; the click's keyboard path).
 //   The split, wrap and tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
@@ -175,22 +175,22 @@
 //   totals before the open-in-a-tab button, and the file header's n/N count before the
 //   name. Below a 480px diff the file header's Viewed is its box alone, with the word as
 //   its tooltip, so the name gets the room.
-// - Scroll-edge fades: the file list's and the Plan view's clipped edges fade into the
+// - Scroll-edge fades: the file list's clipped edges fade into the
 //   background, as tc-side's lists do (shared/fade.js, the same helper). The diff stays
 //   unfaded so code at its edges stays readable.
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
-// - Paths cut in the middle: a row's and the header's folder and name, the plan's name and
+// - Paths cut in the middle: a row's and the header's folder and name, and
 //   the `name:lines` labels, so siblings that differ only at the end read apart. On a
 //   branch the header's ref cuts in the middle and its commit count drops whole.
 // - `herdr-app check` renders the first load only: its 500ms timer and command loop start
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, ScrollHandle, TextView, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, wrapIndent, breakPieces, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
-import { GUESS_FILES, namesCheckout, planProgress, progressText } from "./plan.js";
+import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
@@ -199,6 +199,7 @@ import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, ICON, edge } from "./shared/look.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
+import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -213,9 +214,9 @@ const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
 const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 // A file row's count, like "+1,204": tabular digits, and a sign wider than average.
 const countPx = (text) => figuresPx(text, TEXT, 0.62);
-// The panel header's two switches, "Changes" and "Plan" in the medium weight at 13px (measured),
-// and its readouts' average character.
-const TAB_WORDS = 52 + 26, HEADER_EM = 0.46;
+// The average character of the panel header's readouts, mostly lowercase letters and spaces (measured).
+const HEADER_EM = 0.46;
+const PLAN_MISSING = "Can't read plan";
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", TEXT);
 // Below this much diff the file header's Viewed is its box alone, with the word as its
@@ -240,8 +241,15 @@ const NAME_TIGHT = 100;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
-// When a copy last opened or closed the Changes tab, shared by every copy.
+// Every shown copy gets each command, so one that opens something acts only on the first in a
+// second, which takes care of a double click too. The times are shared by every copy.
 const tabToggle = globalThis[Symbol.for("tc-changes.tabToggle")] ??= {};
+const planCommand = globalThis[Symbol.for("tc-changes.planCommand")] ??= {};
+function firstCopy(last) {
+  if (Date.now() - (last.at ?? 0) < 1000) return false;
+  last.at = Date.now();
+  return true;
+}
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
   const repo = JSON.stringify([on, root]), now = Date.now();
@@ -375,26 +383,32 @@ const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncom
 const planDir = () => `${home().replace(/[\\/]+$/, "")}/.claude/plans`;
 const dirname = (path) => path.replace(/[\\/][^\\/]*$/, "");
 
-// The plan files on a machine, newest first. Mods can list a folder but not read its
+// The plan files on a machine, newest first, with a checksum of each from sh. Mods can list a folder but not read its
 // files' times, so a shell sorts them: cmd here on Windows (a drive-letter home, since
 // os.platform() doesn't say win32 here), sh on Unix and remote machines.
 async function planFiles(on) {
   if (!on && /^[a-z]:[\\/]/i.test(home())) {
     const dir = planDir().replace(/\//g, "\\");
     const r = await exec("cmd", ["/d", "/c", "dir", "/b", "/o-d", "/a-d", `${dir}\\*.md`]);
-    return r.code === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).map(name => `${dir}\\${name}`) : [];
+    return r.code === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).map(name => ({ path: `${dir}\\${name}` })) : [];
   }
-  const r = await exec("sh", ["-c", 'cd "$HOME/.claude/plans" 2>/dev/null && pwd && ls -t -- *.md 2>/dev/null'], { on });
-  const [dir, ...names] = r.stdout.split("\n").filter(Boolean);
-  return dir ? names.map(name => `${dir}/${name}`) : [];
+  const r = await exec("sh", ["-c", 'cd "$HOME/.claude/plans" 2>/dev/null && pwd && ls -t -- *.md 2>/dev/null && echo / && cksum -- *.md 2>/dev/null'], { on });
+  const [dir, ...rest] = r.stdout.split("\n").filter(Boolean), end = rest.indexOf("/"), sums = new Map();
+  for (const line of end < 0 ? [] : rest.slice(end + 1)) { const m = /^(\d+ \d+) (.*)$/.exec(line); if (m) sums.set(m[2], m[1]); }
+  return dir ? rest.slice(0, end < 0 ? rest.length : end).map(name => ({ path: `${dir}/${name}`, sum: sums.get(name) })) : [];
 }
 
-// The plan in a task's own folder, which is named for the last part of its branch, or null.
-// Another machine's home is only known to its shell.
+// The plan in a task's own folder, which is named for the last part of its branch, with its
+// full path, or null. Another machine's home is only known to its shell.
 async function taskPlan(path, on) {
-  if (!on) return readTextFile(labelPath(path, home())).catch(() => null);
-  const r = await exec("sh", ["-c", 'cat -- "$HOME/$1"', "plan", path.slice(2)], { on }).catch(() => null);
-  return r?.code === 0 ? r.stdout : null;
+  if (!on) {
+    const file = labelPath(path, home()), text = await readTextFile(file).catch(() => null);
+    return text == null ? null : { path: file, text };
+  }
+  const r = await exec("sh", ["-c", '[ -f "$HOME/$1" ] && printf "%s\\n" "$HOME/$1" && cat -- "$HOME/$1"', "plan", path.slice(2)], { on }).catch(() => null);
+  if (r?.code !== 0) return null;
+  const end = r.stdout.indexOf("\n");
+  return { path: r.stdout.slice(0, end), text: r.stdout.slice(end + 1) };
 }
 
 const GUESS_TIP = "This session has no tc.plan label, so this is plan.md in the ~/docs folder named for the last part of its branch, or the newest in ~/.claude/plans that names its folder or branch";
@@ -409,9 +423,9 @@ export default class Changes extends View {
     // held before, which come back once the edit is saved or cancelled.
     this.editing = null; this.stash = null; this.boxHeight = BOX_HEIGHT;
     this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
-    this.planScroll = ScrollHandle.new(); this.fileFades = ""; this.planFades = "";
+    this.fileFades = "";
     this.options = readOptions(localStorage.getItem("options"));
-    this.view = localStorage.getItem("view") === "plan" ? "plan" : "changes"; this.plan = null;
+    this.plan = null;
     this.width = props()?.bare === true ? 0 : shared(TAB_WIDTH) ?? 0;
     this.frameWidth = 0; this.splitOverride = null; this.split = false; this.diffX = 0; this.diffXPath = null; this.thumbDrag = null; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
@@ -421,7 +435,6 @@ export default class Changes extends View {
       this.pinned = handoff.pinned ?? null;
       this.lastFocus = handoff.location ?? null;
       this.wantOpen = handoff.open ? { path: handoff.open, revealed: handoff.revealed } : null;
-      if (handoff.view) this.view = handoff.view;
     }
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
@@ -477,8 +490,8 @@ export default class Changes extends View {
         else if (command === "toggle-split") this.toggleSplit();
         else if (command === "toggle-wrap") this.toggleWrap();
         else if (command === "open-tab") this.toggleTab();
-        else if (command === "show-changes" || command === "show-plan") this.setView(command.slice(5));
-        else if (command === "toggle-plan") this.setView(this.view === "plan" ? "changes" : "plan");
+        // A copy with no plan to open leaves the turn to one that has it.
+        else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
         else if (command === "open-files") this.openInFiles();
         else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
         else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
@@ -1110,16 +1123,13 @@ export default class Changes extends View {
     run("pane.rename", { pane: pane.pane, name });
   }
 
-  // Opens the panel as a tab, or closes the Changes tab on screen. Every shown copy gets
-  // the open-tab command, and a double click sends two: only the first in a second acts.
+  // Opens the panel as a tab, or closes the Changes tab on screen.
   toggleTab() {
-    const now = Date.now();
-    if (now - (tabToggle.at ?? 0) < 1000) return;
-    tabToggle.at = now;
+    if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
     if (tab) { run("tab.close", { id: tab.id }); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
-    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, view: this.view, revealed: Boolean(this.open && this.revealed.has(this.open)), at: now });
+    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, revealed: Boolean(this.open && this.revealed.has(this.open)), at: Date.now() });
     run("tab.new", { name: "Changes", mod: "tc-changes" });
   }
 
@@ -1130,8 +1140,12 @@ export default class Changes extends View {
     if (!file || (file.status === "D" && !file.onDisk) || !this.root) return;
     const [first] = this.visibleRows();
     const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
+    this.showInFiles(this.root, file.path, line, this.revealed.has(file.path));
+  }
+
+  showInFiles(root, path, line = null, revealed = false) {
     const { cwd, on } = this.location();
-    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root: this.root, path: file.path, line, from: "changes", tab: this.tabReturn(), revealed: this.revealed.has(file.path), at: Date.now() });
+    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root, path, line, from: "changes", tab: this.tabReturn(), revealed, at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "files" });
     run("layout.show", { id: "panel" });
   }
@@ -1157,23 +1171,13 @@ export default class Changes extends View {
     if (Date.now() - back.at > 10000) return;
     this.pinned = back.pinned ?? null;
     if (back.location) this.lastFocus = back.location;
-    this.setView("changes");
     if (back.revealed) this.revealed.add(back.path);
     // Already showing that folder with the file listed: open it now, else once refresh lists it.
     if (this.context?.key === this.key() && this.files.some(f => f.path === back.path)) this.pick(back.path, cx);
     else this.wantOpen = { path: back.path, revealed: back.revealed };
   }
 
-  setView(view) {
-    this.view = view;
-    localStorage.setItem("view", view);
-    if (view === "plan") return;
-    // Off screen the plan isn't watched, so coming back reads it again (keeping its text meanwhile).
-    this.stopPlanWatch();
-    if (this.plan) this.plan.stale = true;
-  }
-
-  // What the Plan view looks for: the shown session's tc.plan label, else a plan naming its checkout.
+  // What the Plan button looks for: the shown session's tc.plan label, else a plan naming its checkout.
   planWant() {
     const { cwd, on, target } = this.location();
     const label = target ? terminals().find(t => t.address === target)?.labels?.[PLAN_LABEL] ?? null : null;
@@ -1181,44 +1185,53 @@ export default class Changes extends View {
     // A guess needs the checkout, which the changes refresh finds: until it has, keep looking.
     const caughtUp = this.context?.key === this.key() && !(this.loading && !this.root);
     if (!caughtUp) return { key: JSON.stringify([on, cwd, target, "waiting"]), on, target, waiting: true };
-    return { key: JSON.stringify([on, cwd, target, this.root]), on, target, label: null, root: this.root };
+    return { key: JSON.stringify([on, cwd, target, this.root, this.branch]), on, target, label: null, root: this.root };
   }
 
   // Reads the plan again when what it looks for changed, or always when forced (its folder changed).
   loadPlan(cx, force = false) {
     const want = this.planWant(), last = this.plan;
-    if (!force && last?.key === want.key && !last.stale) return;
+    if (!force && last?.key === want.key) return;
     if (last?.loading && last.key === want.key) { last.again = true; return; }
-    // A reload of the same plan keeps showing the old text until the new one arrives.
+    // A reload of the same plan keeps its button as it was until the new count arrives.
     const same = last?.key === want.key ? last : null;
-    const state = { key: want.key, on: want.on, target: want.target, loading: true, path: same?.path ?? null, text: same?.text ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
+    const state = { key: want.key, on: want.on, loading: true, path: same?.path ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
     this.plan = state;
     if (want.on) this.stopPlanWatch();
     if (want.waiting) return;
     cx.spawn(async cx => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
-        let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false;
+        let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false, named = Boolean(path);
         if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
         else if (want.root) {
           const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], { cwd: want.root, on: want.on }).catch(() => null);
           const checkout = { root: want.root, home: want.on ? null : home(), branch: head?.code === 0 ? head.stdout.trim() : null };
-          const own = checkout.branch && `~/docs/${checkout.branch.split("/").at(-1)}/plan.md`;
-          if (own) text = await taskPlan(own, want.on);
-          state.awaits = own && text === null ? own : null;
-          if (text !== null) { path = labelPath(own, home(), Boolean(want.on)); guessed = true; }
-          else for (const file of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
+          const own = checkout.branch && `~/docs/${checkout.branch.split("/").at(-1)}/plan.md`, mine = own ? await taskPlan(own, want.on) : null;
+          if (this.plan !== state) return;
+          state.awaits = own && !mine ? own : null;
+          if (mine) { ({ path, text } = mine); guessed = named = true; }
+          // The plans that don't name this checkout are kept, so a saved plan costs one read rather
+          // than all of them. What's kept holds while the plans folder is watched, or on another
+          // machine, which can't be, while the plan's checksum is the same.
+          const key = JSON.stringify([want.on, checkout]);
+          if (this.planNames?.key !== key) this.planNames = { key, on: want.on, others: new Map() };
+          const { others } = this.planNames;
+          if (!mine) for (const { path: file, sum = "" } of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
+            if (others.get(file) === sum && (sum || !want.on)) continue;
             const body = await readTextFile(file, { on: want.on }).catch(() => null);
             if (this.plan !== state) return;
-            if (body !== null && namesCheckout(body, checkout)) { path = file; text = body; guessed = true; break; }
+            if (body === null) continue;
+            if (namesCheckout(body, checkout)) { path = file; text = body; guessed = true; break; }
+            others.set(file, sum);
           }
         }
         if (this.plan !== state) return;
-        Object.assign(state, { path, text, guessed, progress: text === null ? null : planProgress(text), error: path && text === null ? `Couldn't read ${path}` : null });
-        // Only this computer's folders can be watched, and only while the plan is on screen;
-        // another machine's plan is polled. A labelled plan's folder can be busy, so its
-        // watch reacts to the plan file alone; a guess watches the whole plans folder.
-        if (!want.on && this.view === "plan") this.watchPlan(path ? dirname(path) : planDir(), want.label ? path : null, cx);
+        Object.assign(state, { path, guessed, progress: text === null ? null : planProgress(text), error: path && text === null ? `Couldn't read ${path}` : null });
+        // Only this computer's folders can be watched; another machine's plan is polled. A labelled
+        // plan's folder can be busy, so its watch reacts to the plan file alone; a guess watches the
+        // whole plans folder.
+        if (!want.on && !checking()) this.watchPlan(named ? dirname(path) : planDir(), named ? path : null, cx);
       } catch (e) {
         if (this.plan === state) state.error = String(e?.message ?? e);
       } finally {
@@ -1245,28 +1258,41 @@ export default class Changes extends View {
           watch.pending = watchFolder(dir);
           const paths = await watch.pending;
           const relevant = file ? paths.some(p => same(p, file) || same(p, dir)) : paths.length > 0;
+          for (const plan of [...(this.planNames?.others.keys() ?? [])]) if (paths.some(p => same(p, plan) || same(p, dir))) this.planNames.others.delete(plan);
           if (relevant && this.planWatch === watch) this.loadPlan(cx, true);
         }
       } catch {
-        if (this.planWatch === watch) this.planWatch = null;
+        if (this.planWatch === watch) this.stopPlanWatch();
       }
     });
   }
 
   stopPlanWatch() {
+    if (this.planWatch && !this.planNames?.on) this.planNames = null; // Nothing says when those change now.
     this.planWatch?.pending?.cancel();
     this.planWatch = null;
   }
 
-  // Another machine's plan can't be watched, so it's read again every 10 seconds while shown.
-  // Neither can a task's folder that isn't there yet, so its plan is looked for as often.
+  // Another machine's plan can't be watched, nor one whose folder isn't there yet. Looking again takes
+  // a few round trips, and a count of what's done is no use by the second, so once a minute does.
+  // A task's own folder that isn't there yet can't be either, and looking there is one quick read.
   pollPlan(cx) {
     const plan = this.plan;
-    if (this.view !== "plan" || !(plan?.on || plan?.awaits) || plan.loading || window()?.active === false) return;
-    if (Date.now() - (plan.loadedAt ?? 0) < 10000) return;
-    if (plan.on) { this.loadPlan(cx, true); return; }
-    plan.loadedAt = Date.now();
-    cx.spawn(async (cx) => { if (await taskPlan(plan.awaits) !== null && this.plan === plan) this.loadPlan(cx, true); });
+    if (!plan || plan.loading || window()?.active === false) return;
+    const now = Date.now(), loaded = now - (plan.loadedAt ?? 0);
+    if ((plan.on || !this.planWatch) && loaded >= 60000) { this.loadPlan(cx, true); return; }
+    if (plan.on || !plan.awaits || Math.min(loaded, now - (plan.lookedAt ?? 0)) < 10000) return;
+    plan.lookedAt = now;
+    cx.spawn(async (cx) => { if (await taskPlan(plan.awaits) && this.plan === plan) this.loadPlan(cx, true); });
+  }
+
+  // In Docs, or as a page in Files when Docs doesn't list it.
+  openPlan() {
+    const { path, on, error } = this.plan ?? {};
+    if (!path || error) return;
+    const file = slash(path), at = file.lastIndexOf("/");
+    if (!on && inDocs(file)) openDoc(file);
+    else this.showInFiles(file.slice(0, at), file.slice(at + 1));
   }
 
   reveal(cx) {
@@ -1434,8 +1460,9 @@ export default class Changes extends View {
         if (status.code !== 0) throw new Error(status.stderr);
         if (request.urgent && request.after > started) context.catchUp = true;
         const entries = status.stdout.split("\0").filter(Boolean);
-        const head = await git(["rev-parse", "--verify", "HEAD"]), hasHead = head.code === 0;
-        const base = hasHead ? await compareBase(git, options.compare, head.stdout.trim(), context.branchBase ??= {}) : null;
+        const head = await git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]), hasHead = head.code === 0;
+        const [commit, branch] = head.stdout.trim().split(/\r?\n/);
+        const base = hasHead ? await compareBase(git, options.compare, commit, context.branchBase ??= {}) : null;
         const flags = diffFlags(options);
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
         const tracked = [];
@@ -1473,7 +1500,7 @@ export default class Changes extends View {
         // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
         // and with whitespace hidden, only once the list without -w has answered.
         if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
-        this.root = root; this.on = on; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
@@ -2229,66 +2256,25 @@ export default class Changes extends View {
       .child(div().flex_none().py(6).child(textButton("show-diff", "Show diff", t, (cx) => this.reveal(cx))));
   }
 
-  // The plan's file name, a "guessed" note when no label named it, and its checklist count over a thin bar.
-  planBar(plan, t) {
-    const name = basename(plan.path), text = plan.progress && progressText(plan.progress);
-    const { done = 0, dropped = 0, total = 0 } = plan.progress ?? {}, counted = total - dropped;
-    const finished = counted > 0 && done === counted;
-    return v_flex().flex_none()
-      // With its 1 or 2px bar, a BAR in all, like the file header and find bar.
-      .child(h_flex().h(BAR - (text ? 2 : 1)).px(14).gap(8).items_center().text_size(TEXT)
-        .child(div().id("plan-path").flex_1().min_w(0).truncate().text_ellipsis_middle().font_medium().tooltip(plan.path).child(name))
-        .when(plan.guessed, (e) => e.child(div().id("plan-guessed").flex_none().text_size(TEXT).text_color(t.dim).tooltip(GUESS_TIP).child("guessed")))
-        .when(Boolean(text), (e) => e.child(div().flex_none().text_size(TEXT).text_color(finished ? t.ansi2 : t.muted).child(figures(text, TEXT)))))
-      // The bar stands in for the bottom border, filled as far as the checklist is done.
-      .child(div().h(text ? 2 : 1).w_full().flex_none().bg(t.border)
-        .when(Boolean(text) && done > 0, (e) => e.child(div().h_full().w(`${(100 * done) / counted}%`).bg(t.ansi2))));
+  // "Plan 7 of 12", or "Plan" for one with no checklist. A label whose file can't be read says so.
+  planButton(t) {
+    const { path, error, guessed, progress } = this.plan ?? {};
+    if (!path) return null;
+    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(`${error}. This session named it as its plan.`).child(PLAN_MISSING);
+    const count = planCount(progress);
+    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? t.ansi2 : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
+      .tooltip(`Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`);
+  }
+  planPx() {
+    const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
+    return !path ? 0 : error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + (count ? 5 + figuresPx(count.text, TEXT) : 0);
   }
 
-  // Says why there's no plan and how a session gets one, with the label command on its own line.
-  planEmpty(plan, t) {
-    const target = plan?.target;
-    if (!target) {
-      return v_flex().flex_1().min_h(0)
-        .child(notice("No plan names this folder", t.muted))
-        .child(div().px(14).text_size(TEXT).text_color(t.dim).child("Pick a session above, or focus an agent's pane."));
-    }
-    return v_flex().flex_1().min_h(0)
-      .child(notice("No plan for this session", t.muted))
-      .child(v_flex().px(14).gap(6)
-      .child(div().text_size(TEXT).text_color(t.dim).child("It shows here once the session labels its plan file:"))
-      .child(div().px(8).py(5).rounded(RADIUS).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(TEXT).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
-      .child(div().text_size(TEXT).text_color(t.dim).child("Until then, plan.md in the ~/docs folder named for the last part of its branch, or the newest plan in ~/.claude/plans that names this checkout or its branch, shows here.")));
-  }
-
-  planView(t) {
-    const plan = this.plan;
-    if (!plan || (plan.loading && plan.text === null && !plan.error)) {
-      return v_flex().flex_1().min_h(0).child(notice("Looking for this session's plan…", t.dim));
-    }
-    if (!plan.path) return this.planEmpty(plan, t);
-    if (plan.error) {
-      return v_flex().flex_1().min_h(0)
-        .child(this.planBar(plan, t))
-        .child(notice(`${plan.error}. Check the session's tc.plan label points at a file on its machine.`, t.ansi1));
-    }
-    // The padding sits inside the scroll, so the text scrolls flush to the bar and the panel's edge.
-    return v_flex().flex_1().min_h(0)
-      .child(this.planBar(plan, t))
-      .child(div().flex_1().min_h(0).relative()
-        .child(v_flex().id("plan-body").size_full().overflow_y_scroll().track_scroll(this.planScroll)
-          // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.planScroll) !== this.planFades) cx.notify(); })
-          .child(div().w_full().max_w(760).px(14).pt(12).pb(20).text_size(TEXT).child(TextView.markdown("plan-text", plan.text).selectable(true))))
-        .children(fades(t.background, this.planFades = fadeEdges(this.planScroll)))
-        .child(Scrollbar.vertical("plan-body").absolute().inset_0()));
-  }
-
-  // Whether a fade on the file list or the Plan view should come or go since the last draw,
+  // Whether a fade on the file list should come or go since the last draw,
   // like after rows load or the panel's height changes.
   fadesMoved() {
     if (!window()?.visible) return false;
-    return this.view === "plan" ? fadeEdges(this.planScroll) !== this.planFades : fadeEdges(this.fileScroll) !== this.fileFades;
+    return fadeEdges(this.fileScroll) !== this.fileFades;
   }
 
   render(cx) {
@@ -2304,8 +2290,7 @@ export default class Changes extends View {
     }
     if (!split || this.diffXPath !== this.open) { this.diffX = 0; this.diffXPath = this.open; }
     else this.diffX = Math.min(this.diffX, this.maxDiffX());
-    const planning = this.view === "plan";
-    if (planning) this.loadPlan(cx);
+    this.loadPlan(cx);
     const reviewTab = this.reviewTab();
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
@@ -2356,7 +2341,7 @@ export default class Changes extends View {
     // The open-in-a-tab button is a control and the totals only a readout (each row has its own),
     // so when the header runs short the totals go, rather than pushing the button off the edge.
     const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
-    // The count is its text plus 5px after it, since Plan's own padding is before it. On a branch, "vs main · 2 commits" goes
+    // The count is its text plus 5px after it. On a branch, "vs main · 2 commits" goes
     // beside it. Both are mostly lowercase letters and spaces and draw under 0.46em a character
     // (measured), narrower than textPx's average, which would drop the commits at 368px.
     const baseLabel = branchDiff ? `vs ${this.base.ref}` : "", aheadLabel = branchDiff ? ` · ${plural(this.base.ahead, "commit", "commits")}` : "";
@@ -2364,11 +2349,12 @@ export default class Changes extends View {
     const totalsPx = countPx(addLabel) + 8 + countPx(delLabel);
     // " files" is all narrow letters, under 0.4em; " of 12 viewed" isn't.
     const countWidth = figuresPx(countLabel, TEXT, viewedCount ? HEADER_EM : 0.4);
-    const fixedPx = 12 + 2 * 20 + 2 + TAB_WORDS + countWidth + 5 + 8 * (branchDiff ? 4 : 3) + ROW;
+    const plan = this.planButton(t);
+    const fixedPx = 12 + 8 + countWidth + 5 + 8 * (2 + (branchDiff ? 1 : 0) + (plan ? 1 : 0)) + this.planPx() + ROW;
     // The base's commit count shows nowhere else, so it keeps its room before the totals, which
     // repeat the rows' counts; it drops whole, never cut mid-word ("2 co…"), and "vs main" stays.
     const showAhead = branchDiff && (!this.width || fixedPx + labelPx(baseLabel + aheadLabel) <= this.width);
-    const showTotals = !planning && (!this.width || fixedPx + labelPx(baseLabel + aheadLabel) + 8 + totalsPx <= this.width);
+    const showTotals = !this.width || fixedPx + labelPx(baseLabel + aheadLabel) + 8 + totalsPx <= this.width;
     const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -2380,7 +2366,7 @@ export default class Changes extends View {
       })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
-        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open && !planning) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
+        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
@@ -2391,24 +2377,22 @@ export default class Changes extends View {
       .child(h_flex().h(BAR - 1).flex_none().px(6).gap(8).items_center().text_size(TEXT)
         // Should a guess at text widths run short, the readouts clip here; the button never does.
         .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(8).items_center()
-          .child(h_flex().flex_none().gap(2)
-            .child(chip("view-changes", "Changes", !planning, null, t, (cx) => { this.setView("changes"); cx.notify(); }))
-            .child(chip("view-plan", "Plan", planning, null, t, (cx) => { this.setView("plan"); cx.notify(); })))
-          .when(!planning, (e) => e
-            .child(h_flex().id("file-count").flex_none().min_w(countWidth + 5).pr(5).text_size(TEXT).text_color(t.dim).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, TEXT)))
-            // The ref gives way first, cut in the middle.
-            .when(branchDiff, (e) => e.child(h_flex().id("branch-base").min_w(0).text_size(TEXT).text_color(t.dim)
-              .child(div().min_w(0).truncate().text_ellipsis_middle().child(baseLabel))
-              .when(showAhead, (e) => e.child(div().flex_none().child(aheadLabel))))))
+          // Its text starts 14px in, where the rows' letters do.
+          .child(h_flex().id("file-count").flex_none().min_w(countWidth + 5).ml(8).pr(5).text_size(TEXT).text_color(t.dim).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, TEXT)))
+          // The ref gives way first, cut in the middle.
+          .when(branchDiff, (e) => e.child(h_flex().id("branch-base").min_w(0).text_size(TEXT).text_color(t.dim)
+            .child(div().min_w(0).truncate().text_ellipsis_middle().child(baseLabel))
+            .when(showAhead, (e) => e.child(div().flex_none().child(aheadLabel)))))
           .child(div().flex_1())
           .when(showTotals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(counting || empty, (e) => e.opacity(0))
             .child(div().flex_none().text_size(TEXT).text_color(t.ansi2).child(figures(addLabel, TEXT)))
-            .child(div().flex_none().text_size(TEXT).text_color(t.ansi1).child(figures(delLabel, TEXT))))))
+            .child(div().flex_none().text_size(TEXT).text_color(t.ansi1).child(figures(delLabel, TEXT)))))
+          // After the totals, which belong with the counts before them.
+          .when(Boolean(plan), (e) => e.child(plan)))
         .child(reviewTab
           ? iconButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
           : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
-    if (planning) return panel.child(this.planView(t));
     // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in the side panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned(), slots = this.countSlots(shown);

@@ -171,21 +171,6 @@ test("a file list scrolled 1px shows no top fade, the same give the bottom edge 
   assert.deepEqual(scrolled, [{ angle: 180, color: theme().background }, { angle: 0, color: theme().background }]);
 });
 
-test("the Plan view fades its bottom edge while more of the plan sits below", async () => {
-  host.reset({ props: { bare: true } });
-  const { default: Panel } = await loadMod("tc-changes/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  panel.view = "plan";
-  panel.plan = { on: true, path: "C:/Users/me/.claude/plans/fix-nav.md", text: "# Fix the nav\n\n- [ ] Step 1", loading: false, error: null };
-  Object.assign(panel.planScroll, { y: 0, viewport: 300, content: 2000 });
-  Object.assign(panel.fileScroll, { y: 0, viewport: 300, content: 300 });
-
-  assert.equal(panel.fadesMoved(), true, "the timer reads the Plan view's handle while the plan shows");
-  assert.deepEqual(fadesIn(panel.planView(theme())), [{ angle: 0, color: theme().background }]);
-  assert.equal(panel.fadesMoved(), false);
-});
-
 // A diff line's number cells, the right-aligned ones between the comment bar and the code.
 const numberCells = (line) => kids(line).filter((node) => style(node, "text_right"));
 
@@ -545,8 +530,11 @@ test("with files, the counts and switches show as usual", async () => {
 const bigChange = [{ path: "huge.txt", status: "A", add: 5000, del: 0 },
   ...Array.from({ length: 27 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 2, del: 4 }))];
 
+// As the panel is once it has read the shown session's plan.
+const withPlan = (panel, plan = {}) => Object.assign(panel, { plan: { key: panel.planWant().key, on: null, path: "C:\\Users\\me\\.claude\\plans\\fix-nav.md", guessed: false, error: null, progress: { done: 7, dropped: 0, total: 12 }, ...plan } });
+
 test("at the side panel's narrowest the totals give way, so the open-in-a-tab button stays whole", async () => {
-  const panel = await panelOnRepo(bigChange);
+  const panel = withPlan(await panelOnRepo(bigChange));
   panel.width = 279;
 
   const header = kids(panel.render(cx))[0];
@@ -558,8 +546,114 @@ test("at the side panel's narrowest the totals give way, so the open-in-a-tab bu
   assert.equal(style(kids(header)[0], "min_w"), 0, "and that box can shrink, so it never pushes the button out");
 });
 
+test("the Plan button counts what's done, and is green once everything is", async () => {
+  const button = async (plan) => find(withPlan(await panelOnRepo(bigChange), plan).render(cx), "open-plan");
+  const green = (node) => findAll(node, (n) => style(n, "text_color") === theme().ansi2).length > 0;
+
+  const some = await button({}), all = await button({ progress: { done: 11, dropped: 1, total: 12 } });
+
+  assert.equal(text(some), "Plan7 of 12");
+  assert.equal(green(some), false);
+  assert.equal(text(all), "Plan11 of 11", "a dropped item isn't left to do");
+  assert.equal(green(all), true);
+  assert.equal(text(await button({ progress: null })), "Plan", "a plan with no checklist");
+  assert.equal(await button({ path: null }), null, "a session with no plan");
+});
+
+test("a plan its session named but Changes can't read says so, and opens nothing", async () => {
+  const panel = withPlan(await panelOnRepo(bigChange), { progress: null, error: "Couldn't read C:/plans/gone.md" });
+
+  const root = panel.render(cx);
+  panel.openPlan();
+
+  assert.equal(find(root, "open-plan"), null);
+  assert.match(find(root, "plan-missing").tip, /C:\/plans\/gone\.md/);
+  assert.equal(host.state.shared["tc-files.open"], undefined);
+});
+
+test("the Plan button opens a plan Docs lists in Docs, and any other as a file in Files", async () => {
+  const opened = async (plan) => {
+    const panel = withPlan(await panelOnRepo(bigChange), plan);
+    host.ran = [];
+    panel.openPlan();
+    return { files: host.state.shared["tc-files.open"], ran: host.ran.map((r) => JSON.stringify(r)).join(" ") };
+  };
+  const { folders } = await loadMod("../shared/docs-open.js");
+
+  const listed = await opened({ path: `${folders()[0]}/fix-nav.md`.replaceAll("/", "\\") });
+  const inRepo = await opened({ path: "C:\\repos\\api\\docs\\plan.md" });
+  const notADoc = await opened({ path: `${folders()[0]}/notes.txt` });
+  const remote = await opened({ path: `${folders()[0]}/fix-nav.md`, on: "mini" });
+
+  assert.match(listed.ran, /tc-docs/);
+  assert.equal(listed.files, undefined);
+  assert.deepEqual([inRepo.files.root, inRepo.files.path], ["C:/repos/api/docs", "plan.md"]);
+  assert.doesNotMatch(inRepo.ran, /tc-docs/);
+  assert.equal(notADoc.files.path, "notes.txt", "Docs lists only Markdown");
+  assert.equal(remote.files.path, "fix-nav.md", "Docs reads only this computer");
+});
+
+test("a plan that can't be watched is read again once a minute, and any other is left to its folder watch", async () => {
+  const read = async (plan, watch = null) => {
+    const panel = Object.assign(withPlan(await panelOnRepo(bigChange), { loading: false, ...plan }), { planWatch: watch });
+    const before = panel.plan;
+    panel.pollPlan(cx);
+    return panel.plan !== before;
+  };
+
+  assert.equal(await read({ on: "mini", loadedAt: Date.now() - 61000 }), true);
+  assert.equal(await read({ on: "mini", loadedAt: Date.now() - 50000 }), false);
+  assert.equal(await read({ on: null, loadedAt: 0 }), true, "its folder wasn't there to watch");
+  assert.equal(await read({ on: null, loadedAt: 0 }, { id: "x" }), false);
+});
+
+test("a guess reads each plan once, then only the ones that changed", async () => {
+  const plans = { "a.md": "# A\n\nIn C:/repos/web", "b.md": "# B\n\nWork in C:/repos/api", "c.md": "# C" }, dir = "C:\\Users\\me\\.claude\\plans";
+  const reads = [];
+  const panel = await panelOnRepo(bigChange, {
+    home: "C:/Users/me",
+    exec: async (cmd) => ({ code: 0, stdout: cmd === "cmd" ? Object.keys(plans).join("\r\n") : "main\n", stderr: "" }),
+    readTextFile: async (path) => { if (path.endsWith("/plan.md")) return null; reads.push(path.split("\\").at(-1)); return plans[path.split("\\").at(-1)]; },
+  });
+  let changed;
+  host.state.watchFolder = () => Object.assign(new Promise((resolve) => { changed = resolve; }), { cancel() {} });
+  const tasks = [], live = { ...cx, sleep: async () => {}, spawn: (task) => { tasks.push(task(live)); } };
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+
+  panel.loadPlan(live); await settle();
+  assert.equal(panel.plan.path, `${dir}\\b.md`);
+  assert.deepEqual(reads.splice(0), ["a.md", "b.md"]);
+
+  panel.loadPlan(live, true); await settle();
+  assert.deepEqual(reads.splice(0), ["b.md"], "the plan it found, for its count");
+
+  panel.root = "C:/repos/web"; panel.loadPlan(live); await settle();
+  assert.equal(panel.plan.path, `${dir}\\a.md`, "another checkout is looked for afresh");
+  panel.root = "C:/repos/api"; panel.loadPlan(live); await settle();
+  assert.equal(panel.plan.path, `${dir}\\b.md`);
+  reads.length = 0;
+
+  plans["a.md"] += "\n\nAlso C:/repos/api";
+  changed([`${dir}\\a.md`]); await settle();
+  assert.equal(panel.plan.path, `${dir}\\a.md`);
+  assert.deepEqual(reads.splice(0), ["a.md"]);
+
+});
+
+test("the command that opens the plan opens it once, though the side panel and a tab both hear it", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const opened = [], live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } };
+  for (const name of ["side", "tab"]) { const panel = new Panel(); panel.openPlan = () => opened.push(name); panel.init({ bare: true }, live); panel.plan = { path: "C:/p.md" }; }
+
+  host.command("tc-changes.open-plan"); host.command("tc-changes.open-plan"); // The fake gives each to one listener.
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(opened.length, 1);
+});
+
 test("with room for them, the totals stay beside the button", async () => {
-  const panel = await panelOnRepo(bigChange);
+  const panel = withPlan(await panelOnRepo(bigChange));
   panel.width = 368;
 
   assert.equal(text(find(panel.render(cx), "changes-totals")), "+5,054−108");
@@ -682,13 +776,11 @@ test("Back to changes from Files opens that session and file in the side panel's
   const files = [{ path: "src/a.js", status: "M", add: 1, del: 0 }, { path: "src/b.js", status: "M", add: 1, del: 0 }];
   const panel = await panelOnRepo(files);
   panel.open = "src/a.js";
-  panel.view = "plan";
   host.state.shared["tc-changes.back"] = { pinned: null, location: null, path: "src/b.js", revealed: false, at: Date.now() };
 
   panel.render(cx);
 
   assert.equal(panel.open, "src/b.js");
-  assert.equal(panel.view, "changes");
   assert.equal(host.state.shared["tc-changes.back"], null, "taken once");
 });
 
@@ -1682,7 +1774,7 @@ test("a renamed file's folder cuts in the middle, keeping the old path's start a
 // The header's "vs main · 2 commits", at a panel width, on a branch two commits ahead.
 async function branchLabel(width, count = 1) {
   const panel = await panelOnRepo(Array.from({ length: count }, (_, i) => ({ path: `src/${i}.js`, status: "M", add: 12, del: 3 })));
-  Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } });
+  withPlan(Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } }));
   panel.options = { ...panel.options, compare: "branch" };
   const root = panel.render(cx);
   return Object.assign(find(root, "branch-base"), { root });
@@ -2328,7 +2420,7 @@ test("dragging a selection into a wrapped line taller than the view doesn't snap
   assert.deepEqual(panel.diffScroll.scrolledTo, [], "the row is already on screen");
 });
 
-// The Plan view of a session with no label, over these files by path. `shell` answers the listing and another machine's shell.
+// The plan found for a session with no label, over these files by path. `shell` answers the listing and another machine's shell.
 async function planOf(plans, { on = null, shell = () => ({ code: 0, stdout: "/fake/home/.claude/plans\nold.md\n", stderr: "" }) } = {}) {
   const { default: Changes } = await loadMod("tc-changes/main.js");
   host.reset({
@@ -2336,16 +2428,22 @@ async function planOf(plans, { on = null, shell = () => ({ code: 0, stdout: "/fa
     exec: async (file, args) => (file === "git" ? { code: 0, stdout: "tommyxchow/doc-folders\n", stderr: "" } : shell(args)),
   });
   const tasks = [], live = { ...cx, spawn: (task) => { tasks.push(task(live)); } }, panel = new Changes();
-  Object.assign(panel, { planWant: () => ({ key: "k", on, target: "t1", label: null, root: "/code/app" }), watchPlan() {}, view: "plan" });
-  const settle = async () => { while (tasks.length) await tasks.shift(); return [panel.plan.path, panel.plan.text, panel.plan.guessed]; };
+  Object.assign(panel, { planWant: () => ({ key: "k", on, target: "t1", label: null, root: "/code/app" }), watchPlan(dir, file) { this.planWatch = { dir, file }; } });
+  const settle = async () => { while (tasks.length) await tasks.shift(); return [panel.plan.path, panel.plan.guessed]; };
   panel.loadPlan(live);
   return { panel, live, settle };
 }
 const OWN = "/fake/home/docs/doc-folders/plan.md", OLD = "/fake/home/.claude/plans/old.md", OLD_TEXT = "# Old place\n\nIn /code/app.";
 
-test("the Plan view finds a session's plan in the docs folder named for its branch, else in the old plans folder", async () => {
-  assert.deepEqual(await (await planOf({ [OWN]: "# New place", [OLD]: OLD_TEXT })).settle(), [OWN, "# New place", true]);
-  assert.deepEqual(await (await planOf({ [OLD]: OLD_TEXT })).settle(), [OLD, OLD_TEXT, true]);
+test("the Plan button finds a session's plan in the docs folder named for its branch, else in the old plans folder", async () => {
+  assert.deepEqual(await (await planOf({ [OWN]: "# New place", [OLD]: OLD_TEXT })).settle(), [OWN, true]);
+  assert.deepEqual(await (await planOf({ [OLD]: OLD_TEXT })).settle(), [OLD, true]);
+});
+
+test("a task's plan has its own folder watched, for that file alone, and an old guess has the whole plans folder", async () => {
+  const watched = async (plans) => { const { panel, settle } = await planOf(plans); await settle(); return [panel.planWatch.dir, panel.planWatch.file]; };
+  assert.deepEqual(await watched({ [OWN]: "# New place" }), ["/fake/home/docs/doc-folders", OWN]);
+  assert.deepEqual(await watched({ [OLD]: OLD_TEXT }), ["/fake/home/.claude/plans", null]);
 });
 
 test("a task's plan written while the old guess shows takes its place", async () => {
@@ -2353,16 +2451,99 @@ test("a task's plan written while the old guess shows takes its place", async ()
   await settle();
   panel.plan.loadedAt -= 11000;
   panel.pollPlan(live);
-  assert.deepEqual(await settle(), [OLD, OLD_TEXT, true], "nothing there yet");
+  assert.deepEqual(await settle(), [OLD, true], "nothing there yet");
   plans[OWN] = "# New place";
   panel.pollPlan(live);
   assert.equal((await settle())[0], OLD, "not looked for again so soon");
-  panel.plan.loadedAt -= 11000;
+  panel.plan.lookedAt -= 11000;
   panel.pollPlan(live);
-  assert.deepEqual(await settle(), [OWN, "# New place", true]);
+  assert.deepEqual(await settle(), [OWN, true]);
 });
 
 test("on another machine the task's plan is read from that machine's home", async () => {
-  const shell = (args) => (args.at(-1) === "docs/doc-folders/plan.md" && args[1].includes('"$HOME/$1"') ? { code: 0, stdout: "# There", stderr: "" } : { code: 1, stdout: "", stderr: "" });
-  assert.deepEqual(await (await planOf({}, { on: "mac", shell })).settle(), ["~/docs/doc-folders/plan.md", "# There", true]);
+  const shell = (args) => (args.at(-1) === "docs/doc-folders/plan.md" && args[1].includes('"$HOME/$1"') ? { code: 0, stdout: "/Users/me/docs/doc-folders/plan.md\n# There", stderr: "" } : { code: 1, stdout: "", stderr: "" });
+  assert.deepEqual(await (await planOf({}, { on: "mac", shell })).settle(), ["/Users/me/docs/doc-folders/plan.md", true], "the whole path, so Files can open it");
+});
+
+test("another machine's plan that names the checkout later is found", async () => {
+  const plans = { "a.md": "# A" }, reads = [];
+  const panel = await panelOnRepo(bigChange, { home: "/Users/me",
+    exec: async (cmd, args) => (cmd === "sh" && args.length > 2 ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: cmd === "sh" ? "/home/me/.claude/plans\na.md\n" : "main\n", stderr: "" }),
+    readTextFile: async (p) => { reads.push(p); return plans[p.split("/").at(-1)] ?? null; } });
+  panel.location = () => ({ cwd: "/srv/api", on: "mini", target: null }); panel.root = "/srv/api"; panel.context = { key: panel.key() };
+  const live = { ...cx, sleep: async () => {}, spawn: (task) => { task(live); } };
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  panel.loadPlan(live); await settle();
+  assert.equal(panel.plan.path, null);
+  plans["a.md"] = "# A\n\nWork in /srv/api";
+  panel.plan.loadedAt = Date.now() - 61000; panel.pollPlan(live); await settle();
+  assert.equal(panel.plan.path, "/home/me/.claude/plans/a.md");
+});
+
+test("a plan edited while another session's own plan was watched is found", async () => {
+  const plans = { "a.md": "# A", "x.md": "# X" };
+  const panel = await panelOnRepo(bigChange, { home: "C:/Users/me",
+    terminals: [{ address: "t2", state: "live", labels: { "tc.plan": "C:/repos/api/docs/x.md" } }],
+    exec: async (cmd) => ({ code: 0, stdout: cmd === "cmd" ? "a.md" : "main\n", stderr: "" }),
+    readTextFile: async (p) => plans[p.split(/[\\/]/).at(-1)] ?? null });
+  host.state.watchFolder = () => { let done; const w = new Promise((r) => { done = r; }); w.cancel = () => done([]); return w; };
+  const live = { ...cx, sleep: async () => {}, spawn: (task) => { task(live); } };
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  let target = null; panel.location = () => ({ cwd: "C:/repos/api", on: null, target }); panel.context = { key: panel.key() };
+  panel.loadPlan(live); await settle(); assert.equal(panel.plan.path, null);
+  target = "t2"; panel.context = { key: panel.key() }; panel.loadPlan(live); await settle();
+  assert.equal(panel.plan.path, "C:/repos/api/docs/x.md");
+  plans["a.md"] = "# A\n\nIn C:/repos/api";
+  target = null; panel.context = { key: panel.key() }; panel.loadPlan(live); await settle();
+  assert.match(String(panel.plan.path), /a\.md$/);
+});
+
+test("the command that opens the plan reaches the copy that has one", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, ps = [];
+  for (const path of [null, "C:/repos/api/docs/plan.md"]) { const p = new Panel(); p.init({ bare: true }, live); p.plan = { path }; ps.push(p); }
+  globalThis[Symbol.for("tc-changes.planCommand")].at = 0; // The test above took this second's turn.
+  host.command("tc-changes.open-plan"); host.command("tc-changes.open-plan");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(host.state.shared["tc-files.open"]?.path.split("/").at(-1), "plan.md");
+});
+
+test("another machine's plans are read again only when their checksum changes", async () => {
+  const plans = { "a.md": "# A", "my b.md": "# B" }, reads = [];
+  let sum = 1;
+  const listing = () => ["/home/me/.claude/plans", "a.md", "my b.md", "/", "11 3 a.md", `${sum} 3 my b.md`, ""].join("\n");
+  const panel = await panelOnRepo(bigChange, { home: "/Users/me",
+    exec: async (cmd, args) => (cmd === "sh" && args.length > 2 ? { code: 1, stdout: "", stderr: "" } : { code: 0, stdout: cmd === "sh" ? listing() : "main\n", stderr: "" }),
+    readTextFile: async (p) => { reads.push(p.split("/").at(-1)); return plans[p.split("/").at(-1)]; } });
+  panel.location = () => ({ cwd: "/srv/api", on: "mini", target: null }); panel.root = "/srv/api"; panel.context = { key: panel.key() };
+  const live = { ...cx, sleep: async () => {}, spawn: (task) => { task(live); } };
+  const look = async () => { reads.length = 0; panel.loadPlan(live, true); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); return [...reads]; };
+
+  assert.deepEqual(await look(), ["a.md", "my b.md"]);
+  assert.deepEqual(await look(), []);
+  sum = 2; plans["my b.md"] = "# B\n\nWork in /srv/api";
+  assert.deepEqual(await look(), ["my b.md"]);
+  assert.equal(panel.plan.path, "/home/me/.claude/plans/my b.md");
+});
+
+test("switching to another branch looks for that branch's plan", async () => {
+  const { panel, settle } = await planOf({ [OWN]: "# Plan" });
+  await settle();
+  delete panel.planWant;
+  Object.assign(panel, { root: "C:/repos/api", location: () => ({ cwd: "C:/repos/api", on: null, target: null }), loading: false });
+  panel.context = { key: panel.key() };
+  panel.branch = "me/one"; const one = panel.planWant().key;
+  panel.branch = "me/two";
+  assert.notEqual(panel.planWant().key, one);
+});
+
+test("a refresh learns the branch, which is what the plan is looked for by", async () => {
+  const git = (args) => (args.includes("--show-toplevel") ? "C:/repos/api\n" : args.includes("--abbrev-ref") ? "abc123\nme/two\n" : "");
+  const panel = await panelOnRepo([], { spaces: [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }], exec: async (_cmd, args) => ({ code: 0, stdout: git(args), stderr: "" }) });
+  const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; task(live).finally(() => { run.over = true; }); return run; } };
+  panel.context = null;
+  panel.refresh(live);
+  for (let i = 0; i < 40 && panel.branch === undefined; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(panel.branch, "me/two", panel.error);
 });

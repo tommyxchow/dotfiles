@@ -1,4 +1,4 @@
-// The Plan view's pure logic: no Herdr imports, so Node can test it (plan.test.mjs).
+// The Plan button's pure logic: no Herdr imports, so Node can test it (plan.test.mjs).
 
 // How many of the newest plan files a guess reads before giving up.
 export const GUESS_FILES = 50;
@@ -88,9 +88,9 @@ export function planProgress(markdown) {
   return progress;
 }
 
-// The progress line's words, or null for a plan with no checklist.
-export function progressText({ done, dropped, total }) {
-  if (!total) return null;
-  const counted = total - dropped;
-  return `${done} of ${counted} done${dropped ? `, ${dropped} dropped` : ""}`;
+// What the Plan button counts, with dropped items not left to do. Null for a plan with no checklist, and
+// for one with nothing marked done, since most of those were finished without marking anything.
+export function planCount(progress) {
+  const left = progress ? progress.total - progress.dropped : 0;
+  return progress?.done > 0 && left > 0 ? { text: `${progress.done} of ${left}`, finished: progress.done === left } : null;
 }

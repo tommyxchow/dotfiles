@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-changes/plan.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { namesCheckout, planProgress, progressText } from "./plan.js";
+import { namesCheckout, planProgress, planCount } from "./plan.js";
 import { labelPath } from "../../shared/plan-file.js";
 
 const home = "C:\\Users\\Tommy";
@@ -59,7 +59,7 @@ test("progress counts checkboxes anywhere and the acceptance list's numbered ite
     "   - sub-note that is done",
   ].join("\n");
   assert.deepEqual(planProgress(plan), { done: 3, dropped: 2, total: 7 });
-  assert.equal(progressText(planProgress(plan)), "3 of 5 done, 2 dropped");
+  assert.deepEqual(planCount(planProgress(plan)), { text: "3 of 5", finished: false }, "the two dropped aren't left to do");
 });
 
 test("ordinary wording about done or verified doesn't mark an item done", () => {
@@ -97,9 +97,11 @@ test("checklists inside code blocks and an unmarked acceptance list read as not 
     "```",
   ].join("\n");
   assert.deepEqual(planProgress(plan), { done: 0, dropped: 0, total: 2 });
-  assert.equal(progressText(planProgress(plan)), "0 of 2 done");
+  assert.equal(planCount(planProgress(plan)), null, "nothing marked may mean nothing tracked");
 });
 
-test("a plan with no checklist has no progress line", () => {
-  assert.equal(progressText(planProgress("# Notes\n\nJust prose, and 1. a number mid-sentence.")), null);
+test("a plan with no checklist, or one whose items were all dropped, has nothing to count", () => {
+  assert.equal(planCount(planProgress("# Notes\n\nJust prose, and 1. a number mid-sentence.")), null);
+  assert.equal(planCount({ done: 0, dropped: 2, total: 2 }), null);
+  assert.equal(planCount({ done: 2, dropped: 1, total: 3 }).finished, true);
 });
