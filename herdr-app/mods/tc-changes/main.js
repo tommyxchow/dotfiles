@@ -521,7 +521,7 @@ export default class Changes extends View {
     let kept = [];
     try { kept = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { /* unreadable: nothing to move */ }
     const list = shared(key) ?? [];
-    if (localStorage.getItem(key) === null) return list;
+    if (localStorage.getItem(key) == null) return list;
     localStorage.removeItem(key);
     const merged = [...list, ...kept.filter(c => !list.some(d => d.id === c.id))];
     if (merged.length) setShared(key, merged);
