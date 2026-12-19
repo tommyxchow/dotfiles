@@ -142,9 +142,11 @@ function isWorktree(cwd) {
   return /[\\/]worktrees[\\/]/.test(cwd ?? "");
 }
 
-const RUNS_PUSH = /(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b/;
+// `push-watch main` pushes the checkout's HEAD, like `git push origin HEAD:main`.
+const PUSH_WATCH = /(?:^|[;&|(\n]\s*)(?:bash\s+)?(?:[^\s;&|()]*\/)?push-watch(?=[\s;&|)]|$)(?!\s+(?:-h|--help)\b)/;
+const RUNS_PUSH = new RegExp(`${/(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b/.source}|${PUSH_WATCH.source}`);
 
-// True when `git push` runs as a command, not inside a heredoc body or a
+// True when `git push` or `push-watch` runs as a command, not inside a heredoc body or a
 // quoted message such as a brief that mentions a push.
 export function runsPush(command) {
   return RUNS_PUSH.test(stripMessages(command));
@@ -204,6 +206,9 @@ export function pushesBySha(command) {
     if (!sources.length || !sources.every((source) => SHA.test(source))) return false;
     bySha = true;
   }
+  // A push-watch after a push by sha only watches it. On its own, or first, it pushes HEAD.
+  const watch = bare.search(PUSH_WATCH);
+  if (watch !== -1 && !pushesBySha(bare.slice(0, watch))) return false;
   return bySha;
 }
 

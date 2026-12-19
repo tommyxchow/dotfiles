@@ -129,11 +129,13 @@ link "opencode/themes/flexoki-neutral.json" "$HOME/.config/opencode/themes/flexo
 # shells and on none of macOS zsh or Git Bash, so warn with the line to add
 # rather than editing a shell profile this repo does not own.
 link "bin/wait-for"                  "$HOME/.local/bin/wait-for"
+link "bin/push-watch"                "$HOME/.local/bin/push-watch"
+[ "$WINDOWS" != 1 ] || link "bin/push-watch.cmd" "$HOME/.local/bin/push-watch.cmd"
 link "bin/token-spend.mjs"           "$HOME/.local/bin/token-spend"
 link "bin/leak-check.mjs"            "$HOME/.local/bin/leak-check"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, token-spend, and leak-check resolve\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, and leak-check resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do

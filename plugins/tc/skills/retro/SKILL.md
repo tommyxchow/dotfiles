@@ -28,7 +28,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **A red flag** is a rule break, named with its rule and where it happened. These are the ones to look for, from the global instructions and the hq skill:
 
-- A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did.
+- A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did. A `push-watch` row may only be watching a commit already pushed.
 - A post outside the session without the user's yes on its exact text, or one that breaks the External writing voice.
 - A production touch, a force push, a skipped hook, or a test that wrote to live state.
 - A close with CI still pending, since each session watches the run for its own push, a close with no `Checks:` line, or a check skipped with no reason given.

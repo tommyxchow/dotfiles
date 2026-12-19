@@ -41,7 +41,7 @@ clone.
 
 `./install.sh` on every platform, from Git Bash on Windows.
 
-It links configs, first-party skills, the statusline script, and `bin/wait-for`
+It links configs, first-party skills, the statusline script, and the `bin/` commands
 into `~/.local/bin`, prunes links from older layouts, and copies the Herdr
 desktop app's mods and themes, with the badge script linked beside the mods.
 The `gh`, `hc`, and `herdr-app` skills are not installer links; see

@@ -158,6 +158,7 @@ test("pushTarget follows -C, then the last cd, then the session folder", () => {
   assert.equal(pushTarget(`git -C "${MAIN}" push`, TREE), MAIN);
   assert.equal(pushTarget(`cd /a && cd ${MAIN} && git push`, TREE), MAIN);
   assert.equal(pushTarget("git push", TREE), TREE);
+  assert.equal(pushTarget(`cd ${MAIN} && push-watch main`, TREE), MAIN);
   assert.equal(pushTarget('cd "$HOME/Developer/dotfiles" && git push origin main', TREE), "$HOME/Developer/dotfiles");
 });
 
@@ -577,11 +578,14 @@ test("counts a push whose source resolves to a sha as by sha", () => {
   assert.equal(pushesBySha("git stash push -m wip; git push origin 3da4a4f:main"), true);
   assert.equal(pushesBySha("git push --dry-run origin 3da4a4f:main 2>/dev/null"), true);
   assert.equal(pushesBySha("git push origin 3da4a4f:main :tommyxchow/old"), true);
+  assert.equal(pushesBySha("git push origin 3da4a4f:main && push-watch main"), true);
 });
 
 test("still flags a push by branch name, however it is spelled", () => {
   assert.equal(pushesBySha("git push origin main"), false);
   assert.equal(pushesBySha("git push origin HEAD:main"), false);
+  assert.equal(pushesBySha("push-watch main"), false);
+  assert.equal(pushesBySha("push-watch main && git push origin 3da4a4f:main"), false);
   assert.equal(pushesBySha("git push -u origin tommyxchow/feat"), false);
   assert.equal(pushesBySha("b=$(git rev-parse --abbrev-ref HEAD); git push origin $b:main"), false);
   assert.equal(pushesBySha("b=$(git branch --show-current); git push origin $b:main"), false);

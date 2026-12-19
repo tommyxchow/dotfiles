@@ -25,10 +25,10 @@ global push rule says. A job takes about four minutes on
 macOS and three on Windows (measured 2026-12-18). Windows takes about fifteen
 when the push changes `plugins/tc/skills/hq/`, `check.yml`, or
 `shell-words.jq`, since only then do four slow `hq` suites, `finished-workers`,
-`hq-wait`, `save-close`, and `hooks`, run there. So a watch on a push that
-touches those needs a deadline past fifteen minutes, and any watch should allow
-a few more for a macOS runner to free up. A run started by hand runs everything
-on both.
+`hq-wait`, `save-close`, and `hooks`, run there. `push-watch main` pushes and
+watches in one go, and its default 25-minute deadline covers that. CI runs only
+on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
+by hand runs everything on both.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason, as
