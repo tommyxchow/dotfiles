@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-files/files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -122,4 +122,14 @@ test("a line's range skips the CRLF ending and stays inside the file", () => {
 test("VS Code opens the file at the line, with the Windows launcher named in full", () => {
   assert.deepEqual(editorCommand("C:/repo/a b.ts", 12, true), { cmd: "code.cmd", args: ["-g", "C:/repo/a b.ts:12"] });
   assert.deepEqual(editorCommand("/repo/a.ts", null, false), { cmd: "code", args: ["-g", "/repo/a.ts"] });
+});
+
+test("a search hit's line is cut to its row with the match whole and an ellipsis where text was lost", () => {
+  assert.equal(hitText("open the panel", "panel", 14), "open the panel", "a line that fits is left alone");
+  assert.equal(hitText("the panel opens wide", "panel", 12), "the panel o…");
+  assert.equal(hitText("a long way in before the panel opens", "panel", 20), "…n before the panel…");
+  assert.equal(hitText("x".repeat(30) + "panel", "panel", 8), "…xpanel", "a narrow row gives the match its room first");
+  assert.equal(hitText("漢字".repeat(10) + "panel" + "漢字".repeat(10), "panel", 16), "…漢字漢字panel…", "a wide character takes two columns");
+  assert.equal(hitText("😀😀😀😀😀", "", 6), "😀😀…", "never half a surrogate pair");
+  assert.equal(hitText("the panel opens wide", "panel", 0), "the panel opens wide", "before the row is measured, nothing is cut");
 });

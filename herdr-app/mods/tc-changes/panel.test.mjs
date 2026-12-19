@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch } from "./diff.js";
+import { TEXT, ROW, BAR } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -14,12 +15,12 @@ async function render(props, state = {}) {
   return panel.render(cx);
 }
 
-test("inside the layout's sheet the panel is bare, under Herdr's 32px header", async () => {
+test("inside the layout's sheet the panel is bare, under a header in the shared bar height", async () => {
   const root = await render({ bare: true });
 
   assert.equal(style(root, "bg"), undefined, "a bare panel draws no fill of its own");
   assert.equal(style(root, "border_1"), undefined, "a bare panel draws no border");
-  assert.equal(style(kids(root)[0], "h"), 32);
+  assert.equal(style(kids(root)[0], "h"), BAR - 1, "a bar without its line");
 });
 
 test("opened as a tab of its own, the panel keeps a filled background", async () => {
@@ -266,28 +267,39 @@ test("with one file there is no place to show, only the two buttons", async () =
 });
 
 test("a short folder shows whole beside the name once it fits, even in less room than a long one needs", async () => {
-  const panel = await panelShowing("src/file-19.js", 360);
+  const panel = await panelShowing("src/file-19.js", 384);
 
   assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "src/file-19.js");
 });
 
+test("at the side panel's narrowest the name gets the padding around it, with one file or many", async () => {
+  const panel = await panelShowing("src/notes.md", 280);
+  const pad = () => style(find(panel.fileHeader(panel.files, theme()), "file-path"), "px");
+
+  assert.equal(pad(), 0, "many files, whose count went first");
+  panel.files = [{ path: "src/notes.md", status: "M", add: 1, del: 0 }];
+  assert.equal(pad(), 0, "one file, which has no count");
+  panel.width = 368;
+  assert.equal(pad(), 6);
+});
+
 test("a short folder of wide glyphs is measured as wide, so it drops rather than showing a cut glyph", async () => {
-  // 355px leaves the room 400px did while Viewed spelled out its word.
-  const panel = await panelShowing("文档/file-19.js", 355);
+  // The test above shows "src/" at this width.
+  const panel = await panelShowing("文档/file-19.js", 384);
 
   assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "file-19.js");
 });
 
 test("the place keeps the width of its longest value, thousands separators and all, so nothing beside it shifts", async () => {
-  const panel = await panelShowing("src/notes.md", 368);
+  const panel = await panelShowing("src/notes.md", 400);
   panel.files = Array.from({ length: 1200 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
   panel.open = "src/file-2.js";
 
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" at 11px: eight tabular digits at 7.26px and three other characters at 0.55em: 77px.
-  assert.equal(style(place, "min_w"), 77);
+  // "1,200/1,200" at 13px: eight tabular digits at 8.58px and three other characters at 0.55em.
+  assert.equal(style(place, "min_w"), 91);
 });
 
 test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
@@ -640,13 +652,13 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
 
-  // At 11px a tabular digit is 7.26px and a sign or comma 0.62em: "+1,204" 43px and "−30" 22px.
-  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[43, 22], [43, 22], [43, 22]]);
+  // At 13px a tabular digit is 8.58px and a sign or comma 0.62em: "+1,204" 51px and "−30" 26px.
+  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[51, 26], [51, 26], [51, 26]]);
   assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
   const digitWidths = (node) => findAll(node, (n) => /^\d$/.test(text(n)) && style(n, "w") !== undefined).map((n) => style(n, "w"));
-  assert.deepEqual(digitWidths(counts[1][0]), Array(4).fill(11 * 0.66), "each digit of +1,204 in a 7.26px box");
+  assert.deepEqual(digitWidths(counts[1][0]), Array(4).fill(TEXT * 0.66), "each digit of +1,204 in a box as wide as the widest");
 });
 
 test("the comment count shows only on the chip of the session a send would reach", async () => {
@@ -952,7 +964,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
 
   const open = panel.render(cx);
   assert.equal(text(find(open, "comment-c2")), "a.js:4rename this");
-  assert.equal(style(find(open, "comment-remove-c1"), "size"), 24, "WCAG's least target size, beside a row whose click jumps the diff");
+  assert.equal(style(find(open, "comment-remove-c1"), "size"), ROW, "easy to hit beside a row whose own click jumps the diff");
 });
 
 test("the change arrows draw a different icon from the find arrows one row below", async () => {
@@ -1557,7 +1569,7 @@ test("the current find match draws its text in the theme's darkest color, readab
   panel.setQuery("one");
 
   const { row } = panel.matches[panel.findAt];
-  const current = findAll(panel.rowText(panel.rows[row], row, theme()), (n) => text(n) === "one" && style(n, "bg") === theme().ansi3 + "b0");
+  const current = findAll(panel.rowText(panel.rows[row], row, theme()), (n) => text(n) === "one" && style(n, "bg") === theme().ansi3 + "e0");
 
   assert.equal(current.length, 1);
   assert.equal(style(current[0], "text_color"), theme().ansi0);
@@ -1622,8 +1634,8 @@ test("a renamed file's folder cuts in the middle, keeping the old path's start a
 });
 
 // The header's "vs main · 2 commits", at a panel width, on a branch two commits ahead.
-async function branchLabel(width) {
-  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 12, del: 3 }]);
+async function branchLabel(width, count = 1) {
+  const panel = await panelOnRepo(Array.from({ length: count }, (_, i) => ({ path: `src/${i}.js`, status: "M", add: 12, del: 3 })));
   Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } });
   panel.options = { ...panel.options, compare: "branch" };
   const root = panel.render(cx);
@@ -1631,22 +1643,26 @@ async function branchLabel(width) {
 }
 
 test("a wide header shows the base and its commit count, the ref cut in the middle should it run long", async () => {
-  const label = await branchLabel(392);
+  const label = await branchLabel(460);
 
   assert.equal(text(label), "vs main · 2 commits");
   assert.equal(style(kids(label)[0], "text_ellipsis_middle"), true);
 });
 
 test("as the header narrows the totals go first, since the commit count shows nowhere else", async () => {
-  const label = await branchLabel(340);
+  const label = await branchLabel(368, 12);
 
-  assert.equal(text(label), "vs main · 2 commits");
+  assert.equal(text(label), "vs main · 2 commits", "the usual side panel keeps the commits with a two-digit file count");
   assert.equal(find(label.root, "changes-totals"), null);
-  assert.ok(find(await branchLabel(392).then((l) => l.root), "changes-totals"), "with room, the totals come back");
+  assert.ok(find(await branchLabel(460).then((l) => l.root), "changes-totals"), "with room, the totals come back");
 });
 
 test("a narrow header drops the commit count whole rather than cutting it mid-word", async () => {
-  for (const width of [280, 300]) assert.equal(text(await branchLabel(width)), "vs main", `at ${width}px`);
+  for (const width of [280, 340]) {
+    const label = await branchLabel(width);
+    assert.equal(text(label), "vs main", `at ${width}px`);
+    assert.equal(find(label.root, "changes-totals"), null, "the totals never take the room the commits gave up");
+  }
 });
 
 test("at the side panel's narrowest the file header's name cuts at the start, keeping the end that tells siblings apart", async () => {
@@ -1655,7 +1671,7 @@ test("at the side panel's narrowest the file header's name cuts at the start, ke
   assert.deepEqual(narrow.map(text), [name], "no room for the folder");
   assert.equal(style(narrow[0], "text_ellipsis_start"), true);
 
-  const wide = kids(find((await panelShowing(`docs/${name}`, 368)).render(cx), "file-path"));
+  const wide = kids(find((await panelShowing(`docs/${name}`, 400)).render(cx), "file-path"));
   assert.equal(style(wide.at(-1), "text_ellipsis_middle"), true);
   assert.equal(style(wide.at(-1), "text_ellipsis_start"), undefined);
 });

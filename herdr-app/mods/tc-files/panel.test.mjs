@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { ROW, BAR } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -12,12 +13,12 @@ async function render(props, state = {}) {
   return panel.render(undefined, cx);
 }
 
-test("inside the layout's sheet the panel is bare, under Herdr's 32px header", async () => {
+test("inside the layout's sheet the panel is bare, under a header in the shared bar height", async () => {
   const root = await render({ bare: true });
 
   assert.equal(style(root, "bg"), undefined, "a bare panel draws no fill of its own");
   assert.equal(style(root, "border_1"), undefined, "a bare panel draws no border");
-  assert.equal(style(kids(root)[0], "h"), 32);
+  assert.equal(style(kids(root)[0], "h"), BAR - 1, "a bar without its line");
 });
 
 test("the Go to file box's text and count sit 14px in, where the rows start and their counts end", async () => {
@@ -70,11 +71,11 @@ test("the session chips stay on one row that scrolls sideways, however many sess
   assert.ok(findAll(root, (node) => node.kind === "scrollbar" && node.arg === "session-strip").length, "a scrollbar lets a pointer reach chips past the edge");
 });
 
-test("a long session title is cut at 160px, and hovering its chip shows the whole name", async () => {
+test("a long session title is cut at 172px, and hovering its chip shows the whole name", async () => {
   const root = await render({ bare: true }, agentsIn({ address: "t2", title: "✳ Fix the sign-in redirect loop on Safari and Firefox", started: 1 }));
   const chip = find(root, "session-t2");
 
-  assert.equal(style(chip, "max_w"), 160);
+  assert.equal(style(chip, "max_w"), 172);
   assert.equal(chip.tip, "Fix the sign-in redirect loop on Safari and Firefox");
 });
 
@@ -107,7 +108,7 @@ test("when the chips wouldn't all fit at their floor, they keep their width and 
   const root = panel.render(cx);
 
   assert.equal(style(find(root, "session-t1"), "flex_shrink"), undefined, "a stub of every name reads worse than a few whole ones");
-  assert.equal(style(find(root, "session-t1"), "max_w"), 160);
+  assert.equal(style(find(root, "session-t1"), "max_w"), 172);
 });
 
 test("chips past an end show as a count in its solid band, naming them on hover and scrolling the nearest in on a click", async () => {
@@ -117,8 +118,8 @@ test("chips past an end show as a count in its solid band, naming them on hover 
   const panel = new Panel();
   panel.init({ bare: true }, cx);
   // Follow focus 96px, then 100px session chips 3px apart from x 105, in a 356px row scrolled
-  // 320px: t1 to t3 reach into the left end's 49px fade (t3 draws from 319, before 369), t6
-  // to t8 into the right's (t6 draws to 712, past 627), and t4 and t5 show whole.
+  // 320px: t1 to t3 reach into the left end's 53px fade (t3 draws from 321, before 373), t6
+  // to t8 into the right's (t6 draws to 710, past 623), and t4 and t5 show whole.
   const strip = () => find(panel.render(cx), "session-strip");
   const scroll = style(strip(), "track_scroll");
   for (const chip of kids(strip()).filter((node) => node.elementId?.startsWith("session-t"))) chip.handlers.on_size_change({ width: 100, height: 24 }, cx);
@@ -128,9 +129,9 @@ test("chips past an end show as a count in its solid band, naming them on hover 
   const left = find(root, "session-more-left"), right = find(root, "session-more-right");
 
   assert.deepEqual([text(left), text(right)], ["+3", "+3"]);
-  // An end with a count stays solid for 37px, so the last chip showing ends clear of "+3".
+  // An end with a count stays solid for 41px, so the last chip showing ends clear of "+3".
   const bands = findAll(root, (node) => node.kind === "paint_path").map((node) => node.arg.stops[0].position);
-  assert.deepEqual(bands, [37 / 49, 37 / 49]);
+  assert.deepEqual(bands, [41 / 53, 41 / 53]);
   // A chip past an end keeps its width but draws nothing, its mark included, since a working
   // spinner paints over the fade.
   const slot = (id) => kids(find(root, id))[0];
@@ -139,7 +140,7 @@ test("chips past an end show as a count in its solid band, naming them on hover 
   assert.equal(style(slot("session-t8"), "w"), 14, "the slot keeps its width, so nothing moves");
   assert.equal(style(find(root, "session-t4"), "opacity"), undefined, "a chip in view draws");
   assert.equal(kids(slot("session-t4")).length, 1, "with its mark");
-  assert.deepEqual([style(right, "top"), style(right, "h")], [6, 24], "the count sits on the chips' line");
+  assert.deepEqual([style(right, "top"), style(right, "h")], [4, ROW], "the count sits on the chips' line");
   assert.equal(right.tip, "Worker 6, Worker 7, Worker 8");
   right.handlers.on_click(null, cx);
   assert.equal(scroll.scrolledTo.at(-1), 7, "the click reveals Worker 6, the nearest past the right end");
@@ -155,8 +156,8 @@ test("a short session name keeps its own width as its floor, not 72px", async ()
   panel.strip.scroll.width = 356;
   const root = panel.render(cx);
 
-  // 16px padding, the 14px slot, a 6px gap and "hq" at about 7px a letter.
-  assert.equal(style(find(root, "session-t1"), "min_w"), 50);
+  // 20px padding, the 14px slot, a 6px gap and "hq" at about 7px a letter.
+  assert.equal(style(find(root, "session-t1"), "min_w"), 55);
   assert.equal(style(find(root, "session-t2"), "min_w"), 72);
 });
 
@@ -207,7 +208,7 @@ test("picking a session scrolls its chip into view", async () => {
   const revealed = kids(strip())[scroll.scrolledTo.at(-1)];
   assert.ok(find(revealed, "session-t2"));
   // A fade's width of room each side, so neither end's fade covers it, that takes no space.
-  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [49, -49]);
+  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [53, -53]);
 
   // The first and last chips bring the row's end margin with them.
   panel.pin("t3", cx);
@@ -333,7 +334,7 @@ test("Search view keeps the eye's slot, so the folder name doesn't shift when th
   const search = kids(header(panel.render(cx)));
 
   assert.equal(files.length, search.length);
-  assert.equal(style(search.at(-1), "size"), 24, "an empty 24px slot where the eye was");
+  assert.equal(style(search.at(-1), "size"), ROW, "an empty slot where the eye was");
 });
 
 test("a file opened from Changes' file header goes back to Changes, on the same session and file", async () => {

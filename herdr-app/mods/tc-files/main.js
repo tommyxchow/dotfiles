@@ -8,7 +8,7 @@
 //   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
 //   else its folder, so a worker's worktree is one click away.
 //   One row that scrolls sideways, chips in the order their sessions started, each at
-//   most 160px with the full name on hover; picking one scrolls it into view. The strip
+//   most 172px with the full name on hover; picking one scrolls it into view. The strip
 //   is shared/sessions.js, which the dotfiles installer copies into each panel.
 // - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button
@@ -40,17 +40,12 @@
 // - Go to file's "No files match" sits inside the box in red, as search's "No results"
 //   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still;
 //   the search and match notes and the hit counts draw tabular digits (shared/figures.js).
-// - Look, on Herdr 0.1.20's: bare in the layout's sheet (no border, corners or fill), with
-//   its 32px header and no line under it; elsewhere, as a tab, a filled background without
-//   the old card's border. Text: rows 13, controls 12.5, notes and marks 11, and 12 for empty,
-//   loading and error lines, each in the slot of the first row of the list it stands in for
-//   (shared/notice.js). 11, as Herdr's own Files and Changes panels
-//   write it, not its sidebar's 11.5: a half size beside 12.5 or 13px text in an even-height
-//   row draws its baseline 1px high. Radius 7 on every row and control, the sheet's. Where it
-//   differs: the header and strip chips are the tab bar's Files and Changes toggles at 24px,
-//   not 28, and icon buttons are 24px with 14px icons, not the sidebar's 26 and 15, so both
-//   fit the 32-35px bars; the file header is 35px with its bottom line, so its 24px buttons
-//   center on whole pixels, and its back button is Lucide's chevron, as in tc-changes; a
+// - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
+//   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
+//   or fill), with no line under its header; elsewhere, as a tab, a filled background without
+//   the old card's border. One text size, so a name and its details differ by color; empty,
+//   loading and error lines sit in the slot of the first row of the list they stand in for
+//   (shared/notice.js). The back button is Lucide's chevron, as in tc-changes; a
 //   pressed control takes the selected color, a press response that moves nothing; a file's
 //   change mark sits in a fixed 14px slot, so names don't shift when one comes or goes. The
 //   header is padded 6px, not Herdr's 14, and so is the file header, so their chips and
@@ -75,12 +70,13 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
+import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, toggleButton } from "./shared/buttons.js";
 import { statusColor } from "./shared/status.js";
+import { TEXT, ROW, BAR, RADIUS, ICON, edge } from "./shared/look.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -151,9 +147,11 @@ const HIGHLIGHT_LIMIT = 100000;
 // The theme's colors for code, the same as tc-changes' diff uses.
 const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
-const PER_FOLDER = 500, TOTAL = 5000, ROW = 28;
+const PER_FOLDER = 500, TOTAL = 5000;
 // The least room worth showing a dim folder in, as tc-changes keeps.
 const FOLDER_MIN = 40;
+// The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
+const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
@@ -665,13 +663,14 @@ export default class Files extends View {
 
   treeRow(row, t) {
     const open = this.folders.has(row.path), mark = this.marks[row.path];
-    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
+    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .when(row.ignored, el => el.opacity(0.45))
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
-      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)
-        : div().w(12).flex_none().text_size(11).when(Boolean(mark), el => el.text_color(statusColor(mark, t)).child(mark)))
-      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
+      .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(ICON).flex_none().text_color(t.dim)
+        : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(statusColor(mark, t)).child(mark)))
+      // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
+      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(ICON).flex_none().text_color(row.dir ? t.accent : t.dim))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
@@ -724,39 +723,39 @@ export default class Files extends View {
     // The row's room past the list's and row's padding, the icon and the gaps; the name takes
     // up to 220 of it and the folder what's left. Either cuts in the middle when it runs over.
     const room = this.width - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
-    const nameCut = overflows(name, nameRoom, 13);
-    const folderRoom = room - (nameCut ? nameRoom : textPx(name, 13)) - 7;
-    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer()
-      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
-      .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
+    const nameCut = overflows(name, nameRoom, TEXT);
+    const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
+    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer()
+      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(index === this.quickAt ? t.selected : t.hover)).active(s => s.bg(t.selected))
+      .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(t.dim))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
       // A folder squeezed under FOLDER_MIN would show only a stray "…", so it drops instead, as in Changes.
-      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, 11)), (el) => el.child(div().flex_1().min_w(0).text_size(11).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold, overflows(folder, folderRoom, 11)))));
+      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold, overflows(folder, folderRoom, TEXT)))));
   }
 
   searchRow(row, t, size) {
     if (row.group) {
       const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length), count = `${thousands(row.group.hits.length)}${row.group.more ? "+" : ""}`;
       // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
-      const folderRoom = this.width - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, 13)) - 7 - figuresPx(count, 11) - 7;
-      const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, 11));
+      const folderRoom = this.width - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
+      const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT));
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
-        .child(svg("mods/tc-files/file.svg").size(14).flex_none().text_color(t.muted))
+        .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(t.dim))
         .child(div().flex_none().max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
         // Without its folder the row keeps the space, so the count stays at the right edge.
-        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(11).text_color(t.dim).child(folder) : div().flex_1())
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(count, 11)));
+        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())
+        .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(figures(count, TEXT)));
     }
-    let text = row.hit.text.replace(/	/g, "  ").trimStart();
-    // A match far along a line would sit past the panel's edge: start a little before it.
-    const first = matchRanges(text, this.results.query)[0]?.[0] ?? 0;
-    if (first > 40) text = "…" + text.slice(first - 16);
+    // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
+    // and at least the file icon's width, so the text starts under the file name.
+    const numberWidth = Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2);
+    // 4px spare: the plain and marked runs each round up to a whole pixel.
+    const columns = this.width ? Math.floor((this.width - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) : 0;
+    const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), this.results.query, columns);
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
-    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
+    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-      // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
-      // and at least the file icon's width, so the text starts under the file name.
-      .child(div().w(Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2)).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
+      .child(div().w(numberWidth).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
       // A flex row, so the marked line shrinks to the row's padding and cuts there.
       .child(h_flex().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
@@ -766,10 +765,10 @@ export default class Files extends View {
   // start and where their counts end, so a summary and a "Loading files…" line up with them.
   box(id, state, focusedNow, note, noteColor, t) {
     return div().flex_none().px(6).pt(6)
-      .child(h_flex().id(id).h(28).px(7).gap(8).items_center().rounded(7).border_1().border_color(focusedNow ? t.accent : t.border).cursor_text()
+      .child(h_flex().id(id).h(ROW).px(7).gap(8).items_center().rounded(RADIUS).border_1().border_color(focusedNow ? t.accent : edge(t)).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(12.5).text_color(t.foreground)))
-        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(11).text_color(noteColor).child(figures(note, 11)))));
+        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
+        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(noteColor).child(figures(note, TEXT)))));
   }
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
@@ -785,23 +784,23 @@ export default class Files extends View {
     const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
     // The path's room: the row less its padding, the back and wrap buttons, the VS Code button and
     // the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
-    const room = this.width - 12 - 2 * 24 - 74 - 3 * 6, line = file.line > 1 ? `:${file.line}` : "";
-    const folder = !this.width || room - Math.min(220, textPx(name, 12.5)) - textPx(line, 12.5) >= Math.min(FOLDER_MIN, textPx(path, 12.5)) ? path : "";
-    return h_flex().h(35).flex_none().px(6).gap(6).items_center().border_b(1).border_color(t.border).text_size(12.5)
-      .child(iconButton("file-back", svg("mods/workspace-chrome/chevron-left.svg").size(14), true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
+    const room = this.width - 12 - 2 * ROW - EDITOR_WIDTH - 3 * 2 - 12, line = file.line > 1 ? `:${file.line}` : "";
+    const folder = !this.width || room - Math.min(220, textPx(name, TEXT)) - textPx(line, TEXT) >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path : "";
+    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+      .child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
-      .child(h_flex().id("file-path").flex_1().min_w(0).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(6).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
         // Beside a folder the name is capped so both show; alone it takes the row.
         .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
       .child(toggleButton("wrap-lines", "mods/tc-files/wrap-text.svg", wrapping(), wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { setShared(WRAP_KEY, !wrapping()); cx.notify(); }))
-      .child(h_flex().id("open-editor").flex_none().h(24).pl(7).pr(8).gap(5).items_center().rounded(7).text_size(11)
+      .child(h_flex().id("open-editor").flex_none().h(ROW).px(8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
         .on_click((_e, cx) => this.openInEditor(cx))
-        .child(svg("mods/tc-files/external-link.svg").size(12)).child("VS Code"));
+        .child(svg("mods/tc-files/external-link.svg").size(ICON)).child("VS Code"));
   }
 
   preview(t) {
@@ -810,7 +809,7 @@ export default class Files extends View {
     if (this.code && this.codeWrap !== wrapping()) { this.codeWrap = wrapping(); this.code.set_soft_wrap(this.codeWrap); }
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
-      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(11).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
+      .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
       .child(this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
@@ -844,7 +843,7 @@ export default class Files extends View {
         ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
         : notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : t.dim))
-      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
+      .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
 
   searchView(t) {
@@ -856,7 +855,7 @@ export default class Files extends View {
         : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
         : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
-      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(11).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
+      .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 
   render(cx) {
@@ -869,7 +868,7 @@ export default class Files extends View {
     this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
-    return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -892,15 +891,15 @@ export default class Files extends View {
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
-      // Herdr's bare panel header: 32px, no line under it, the folder in the controls' size; padded
+      // A BAR with no line under it, the folder in the controls' size; padded
       // 6px like the rows under it so its chips and its eye button line up with theirs.
-      .child(h_flex().h(32).flex_none().px(6).gap(8).items_center().text_size(12.5)
+      .child(h_flex().h(BAR - 1).flex_none().px(6).gap(8).items_center().text_size(TEXT)
         .child(h_flex().flex_none().gap(2)
           .child(chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
           .child(chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
         .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
-        .child(searching ? div().size(24).flex_none() : toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
+        .child(searching ? div().size(ROW).flex_none() : toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
       .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
   }

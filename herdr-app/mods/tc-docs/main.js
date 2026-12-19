@@ -31,7 +31,7 @@ import { ImageView } from "./image-view.js";
 import { Answers, askedBy } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
-import { iconButton } from "./shared/buttons.js";
+import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -479,7 +479,7 @@ export default class Docs extends View {
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
     const says = !words.trim() ? "" : some ? `${at + 1} of ${hits.length}` : "No results";
-    const button = (id, glyph, on, onClick, tip) => iconButton(id, svg(`${ICON}/${glyph}.svg`).size(14), on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip).size(28);
+    const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
@@ -574,12 +574,7 @@ export default class Docs extends View {
   }
   hovering(key) { return (over, cx) => { if (over) this.over = key; else if (this.over === key) this.over = null; cx.notify(); }; }
 
-  button(t, id, label, onClick, glyph = null) {
-    return h_flex().id(id).h(28).px(10).gap(6).flex_none().items_center().rounded(7).border_1().border_color(`${t.dim}cc`).cursor_pointer()
-      .text_size(13).font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
-      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
-      .when(Boolean(glyph), (e) => e.child(svg(`${ICON}/${glyph}.svg`).size(13).flex_none())).child(label);
-  }
+  button(t, id, label, onClick, glyph = null) { return textButton(id, label, t, onClick, glyph && `${ICON}/${glyph}.svg`); }
 
   // Everything in the list starts at one text edge; the marks hang in their own slot before it.
   needsEntry(t, doc) {
@@ -625,7 +620,7 @@ export default class Docs extends View {
       .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground)
         .when(beside, (e) => e.flex_none().max_w(asks ? 300 : 380)).when(!beside, (e) => e.flex_1()).child(doc.title))
       .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(asks ? t.muted : t.dim).child(said)))
-      .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, svg(`${ICON}/check.svg`).size(14), true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Done")))
+      .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Done")))
       .child(div().flex_none().pt(4).when(asks, (e) => e.min_w(86).flex().justify_end()).text_size(13).font_medium().text_color(t.dim).child(when(doc.at))); // Down onto the title's baseline.
   }
 
@@ -669,10 +664,10 @@ export default class Docs extends View {
       .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
     const roomy = this.width >= 900, doc = this.doc();
-    const tool = (id, glyph, tip, on, onClick, enabled = true) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(7).tooltip(tip)
-      .text_color(on ? t.foreground : enabled ? t.muted : `${t.dim}80`).when(on, (e) => e.bg(t.selected))
-      .when(enabled, (e) => e.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
-      .on_click((_e, cx) => { if (enabled) onClick(cx); cx.notify(); }).child(typeof glyph === "string" ? svg(`${ICON}/${glyph}.svg`).size(15) : glyph);
+    const tool = (id, glyph, tip, on, onClick, enabled = true) => {
+      const icon = typeof glyph === "string" ? `${ICON}/${glyph}.svg` : glyph, act = (cx) => { onClick(cx); cx.notify(); };
+      return on ? toggleButton(id, icon, on, tip, t, act) : iconButton(id, icon, enabled, t, act, tip);
+    };
     const { sections, outlined, widens } = this.across(doc), status = doc && statusOf(doc, state());
     return h_flex().h(44).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx), this.ahead("back") >= 0))

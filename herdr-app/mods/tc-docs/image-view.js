@@ -122,7 +122,7 @@ export class ImageView {
     this.room = room;
     const { path, size } = this, view = size && this.shown(), inside = view && this.zoomedIn();
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
-    const button = (id, glyph, tip, onClick, on = true) => iconButton(id, svg(`${icons}/${glyph}.svg`).size(14), on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip).size(28);
+    const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     const word = (id, label, tip, onClick) => div().id(id).h(28).px(8).flex().items_center().justify_center().rounded(7).text_size(13).text_color(t.muted).cursor_pointer().tooltip(tip)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
     const stage = div().id("zoomed").absolute().top(0).left(0).size_full().overflow_hidden().bg(t.background)

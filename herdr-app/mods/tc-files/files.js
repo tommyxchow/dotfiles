@@ -144,6 +144,37 @@ export function matchRanges(text, query) {
   return out;
 }
 
+// The code font's columns a text takes, a wide glyph like 漢 or an emoji counting two.
+const isWide = /[\u1100-\u115f\u2e80-\ud7a3\uf900-\uffef]|\p{Extended_Pictographic}/u;
+const columnsOf = (text) => Array.from(text).reduce((sum, glyph) => sum + (glyph.length === 2 || isWide.test(glyph) ? 2 : 1), 0);
+
+// A search hit's line cut to `columns`, with a "…" at each end that lost text, so the first match
+// is on screen whole and the row never ends mid-letter. A line that fits stays as it is.
+export function hitText(text, query, columns) {
+  if (!(columns > 2) || columnsOf(text) <= columns) return text;
+  const [from, to] = matchRanges(text, query)[0] ?? [0, 0];
+  let start = 0;
+  if (columnsOf(text.slice(0, to)) >= columns) {
+    // Up to 16 columns before a match that the row's end would cut, fewer when it needs the room.
+    let room = Math.min(16, columns - 2 - columnsOf(text.slice(from, to)));
+    start = from;
+    for (const glyph of Array.from(text.slice(0, from)).reverse()) {
+      room -= columnsOf(glyph);
+      if (room < 0) break;
+      start -= glyph.length;
+    }
+  }
+  const shown = (start ? "…" : "") + text.slice(start);
+  if (columnsOf(shown) <= columns) return shown;
+  let end = 0, used = 0;
+  for (const glyph of shown) {
+    used += columnsOf(glyph);
+    if (used > columns - 1) break;
+    end += glyph.length;
+  }
+  return shown.slice(0, end) + "…";
+}
+
 // A line's start and end as UTF-16 offsets (what EditorState selections take), so a
 // file opened from a search hit can select that line. Past the end, the last line.
 export function lineRange(text, line) {

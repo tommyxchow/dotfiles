@@ -9,6 +9,7 @@ import { terminals, exec, settings, window } from "herdr";
 import { ownTitle } from "./titles.js";
 import { figures, figuresPx } from "./figures.js";
 import { fadeEdges, fades } from "./fade.js";
+import { TEXT, ROW, RADIUS } from "./look.js";
 import { shownStatus, waitingMark } from "./waiting.js";
 
 export const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
@@ -88,23 +89,26 @@ function statusMark(status, t) {
 }
 
 // Room for a whole 16-character agent name, the longest Herdr's naming gives, with its status mark.
-const CHIP_MAX = 160;
+const CHIP_MAX = 172;
 
-// Herdr's Files and Changes toggles in the tab bar, at 24px to fit a 32px bar. The panels'
+// A chip's padding, as a tab's in Docs. A chip under an end's fade draws only past it.
+const CHIP_PAD = 10;
+
+// The same shape as a tab in Docs. The panels'
 // header switches and Changes' compare row use it too. `count`, when above 0, is a number
 // after the label, like a session's pending comments; `tip` is the hover text; `hidden`
 // keeps the chip's width but draws nothing, mark included, since a spinner paints over a fade. At most CHIP_MAX wide, so a long session title
 // can't crowd the row.
 export function chip(id, label, selected, status, t, onClick, { count = 0, tip, hidden = false } = {}) {
-  return h_flex().id(id).h(24).px(8).gap(6).items_center().rounded(7).max_w(CHIP_MAX).flex_none().cursor_pointer()
+  return h_flex().id(id).h(ROW).px(CHIP_PAD).gap(6).items_center().rounded(RADIUS).max_w(CHIP_MAX).flex_none().cursor_pointer()
     .when(hidden, (e) => e.opacity(0))
     .when(Boolean(tip), (e) => e.tooltip(tip))
-    .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-    .text_size(12.5).text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
+    .when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(selected ? t.selected : t.hover)).active((s) => s.bg(t.selected))
+    .text_size(TEXT).font_medium().text_color(selected ? t.foreground : t.muted).on_click((_e, cx) => onClick(cx))
     // A fixed slot, so a session going from working to idle doesn't move the chips after it.
     .when(Boolean(status), (e) => e.child(div().w(14).flex_none().flex().items_center().justify_center().when(!hidden, (slot) => slot.child(statusMark(status, t)))))
     .child(div().min_w(0).truncate().child(label))
-    .when(count > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.accent).child(figures(count, 11))));
+    .when(count > 0, (e) => e.child(div().flex_none().text_size(TEXT).text_color(t.accent).child(figures(count, TEXT))));
 }
 
 // When every chip fits at this width, session chips shrink to share the row instead of
@@ -115,8 +119,8 @@ const SESSION_MIN = 72;
 // "Follow focus" until its chip has been measured.
 const FOLLOW_PX = 96;
 // A session chip's natural width: padding, status slot and gap, its name at the UI font's
-// average 0.55em, and a count after it.
-const chipPx = (label, count) => 16 + 14 + 6 + Math.ceil(label.length * 12.5 * 0.55) + (count > 0 ? 6 + figuresPx(count, 11) : 0);
+// average 0.56em, and a count after it.
+const chipPx = (label, count) => 2 * CHIP_PAD + 14 + 6 + Math.ceil(label.length * TEXT * 0.56) + (count > 0 ? 6 + figuresPx(count, TEXT) : 0);
 // The strip's end fades, over Follow focus when the row scrolls past it.
 const STRIP_FADE = 40;
 const STRIP_SOLID = 24;
@@ -124,10 +128,8 @@ const STRIP_SOLID = 24;
 // 6px in and a clear 10px before it. A chip with any part under that end's fade counts as past
 // it and draws nothing, so the row ends on whole chips, a gap and the count, never on half a
 // name or a lone ring. A picked chip is revealed with this much room, so it's never hidden.
-const MARK_SOLID = 6 + figuresPx("+99", 11) + 10;
+const MARK_SOLID = 6 + figuresPx("+99", TEXT) + 10;
 const MARK_FADE = MARK_SOLID + 12;
-// A chip's padding, outside which it draws.
-const CHIP_PAD = 8;
 
 // The strip: "Follow focus", then a chip per session, on one row that scrolls sideways, so
 // it is one row high however many sessions run. The scrollbar lets a pointer reach chips
@@ -183,13 +185,13 @@ export class SessionStrip {
   // them, and a click scrolls the nearest one into view.
   moreMark(t, sessions, indexes, side) {
     const nearest = side === "right" ? indexes[0] : indexes.at(-1);
-    // On the chips' 24px line, 6px under the strip's top.
-    return h_flex().id(`session-more-${side}`).absolute().top(6).h(24).flex().items_center()
+    // On the chips' line, 4px under the strip's top.
+    return h_flex().id(`session-more-${side}`).absolute().top(4).h(ROW).flex().items_center()
       .when(side === "right", (e) => e.right(0).pr(6)).when(side === "left", (e) => e.left(0).pl(6))
-      .text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
+      .text_size(TEXT).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
       .tooltip(indexes.map((i) => sessions[i].label).join(", "))
       .on_click((_e, cx) => { this.scroll.scroll_to_item(nearest + 2); cx.notify(); })
-      .child(figures(`+${indexes.length}`, 11));
+      .child(figures(`+${indexes.length}`, TEXT));
   }
 
   // `onPin` gets the session's address, or null for Follow focus; `countOf` gives a session's
@@ -212,7 +214,7 @@ export class SessionStrip {
     this.sessions = sessions;
     for (const address of this.widths.keys()) if (!sessions.some((s) => s.address === address)) this.widths.delete(address);
     // With the 3px gap, an edge puts 6px between the row's end and its outer chip.
-    const edge = () => div().w(3).h(24).flex_none();
+    const edge = () => div().w(3).h(ROW).flex_none();
     // A chip shrinks to SESSION_MIN, or stays as narrow as it is when its name is shorter.
     const floors = sessions.map((s) => Math.min(SESSION_MIN, chipPx(s.label, countOf(s))));
     const shrink = this.fitsShrunk(floors);
@@ -222,7 +224,7 @@ export class SessionStrip {
     return div().relative().flex_none().border_b(1).border_color(t.border)
       // Redraw only when an end's fade comes or goes, not on every wheel step.
       .on_scroll_wheel((_e, cx) => { if (this.fadesMoved()) cx.notify(); })
-      .child(h_flex().id("session-strip").w_full().gap(3).py(6).overflow_x_scroll().track_scroll(this.scroll).on_size_change(reveal)
+      .child(h_flex().id("session-strip").w_full().gap(3).py(4).overflow_x_scroll().track_scroll(this.scroll).on_size_change(reveal)
         .child(edge())
         .child(chip("session-follow", "Follow focus", !pinned, null, t, (cx) => onPin(null, cx))
           .on_size_change((size, cx) => { if (size.width / zoom !== this.followWidth) { this.followWidth = size.width / zoom; cx.notify(); } }))
@@ -245,7 +247,7 @@ export class SessionStrip {
           : fades(t.background, side, STRIP_FADE, STRIP_SOLID)))
       .when(past.before.length > 0, (e) => e.child(this.moreMark(t, sessions, past.before, "left")))
       .when(past.after.length > 0, (e) => e.child(this.moreMark(t, sessions, past.after, "right")))
-      // In the 6px under the chips, so the bar never takes a click meant for one.
-      .child(Scrollbar.horizontal("session-strip").viewport_from_layout().absolute().left(0).right(0).bottom(0).h(6));
+      // In the 4px under the chips, so the bar never takes a click meant for one.
+      .child(Scrollbar.horizontal("session-strip").viewport_from_layout().absolute().left(0).right(0).bottom(0).h(4));
   }
 }
