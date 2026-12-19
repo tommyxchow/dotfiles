@@ -60,11 +60,44 @@ def gh_watch:
      or (.[0] == "pr" and .[1] == "checks" and any(.[]; . == "--watch" or startswith("--watch="))))
     and all(.[]; . != "--help" and . != "-h");
 
-def none: {v: 0, s: false, worst: 0, gh: false, chunk: 0};
-def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), gh: (.gh or $b.gh), chunk: ([.chunk, $b.chunk] | max)};
+# The script file in a shell's arguments and what follows it, past options like
+# -x or -eo pipefail, or null when -n only checks it or -c runs a string.
+def shell_file:
+  if length == 0 or (.[0] | test("^-[A-Za-z]*[nc]")) then null
+  elif .[0] | test("^[-+][A-Za-z]*[oO]$") then .[2:] | shell_file
+  elif .[0] | test("^[-+]") then .[1:] | shell_file
+  else . end;
+
+# The arguments of a `push-watch`, run by name or handed to a shell as a file,
+# or null for any other command and for its help.
+def push_watch_args:
+  def named: length > 0 and (.[:1] | map(unquote) | command_name | test("^push-watch(\\.cmd)?$"));
+  (if named then .
+   elif command_name | shell_name then .[1:] | shell_file | if . != null and named then . else null end
+   else null end)
+  | if . == null or any(.[]; . == "--help" or . == "-h") then null else .[1:] end;
+
+# The parser splits at parentheses, so an array, a later `case` pattern, and a
+# function's name read as commands. Drop a push-watch that is only named there.
+def drop_named_push_watch:
+  . as $items
+  | [range(0; length) as $i
+     | (if $i > 0 then $items[$i - 1] else {} end) as $prev
+     | $items[$i]
+     | if .cmd and (.cmd | push_watch_args) != null
+         and (.end == "(" or (.end == ")" and $prev.end == ";;")
+              or ($prev.end == "(" and ($prev.cmd[-1] | test("^[A-Za-z_][A-Za-z0-9_]*\\+?=$"))))
+       then .cmd = [":"] else . end];
+
+# `command -v push-watch` only asks where it is. unwrap drops the `command -v`.
+def looks_up:
+  . as $w | any(range(0; length); $w[.] == "command" and ($w[. + 1] // "" | IN("-v", "-V")));
+
+def none: {v: 0, s: false, worst: 0, watch: null, chunk: 0};
+def plus($b): {v: (.v + $b.v), s: (.s or $b.s), worst: ([.worst, $b.worst] | max), watch: (.watch // $b.watch), chunk: ([.chunk, $b.chunk] | max)};
 
 # The longest a script runs ({v}, with s true when a sleep is in it), its
-# longest loop, whether it runs an uncapped gh watch, and the timeout of a
+# longest loop, what it calls an uncapped CI watch it runs, if any, and the timeout of a
 # chunked wait (an `until` loop with `sleep` and no bound of its own, under a
 # timeout of 30 seconds or more), all under a timeout of $cap seconds.
 def analyze($cap):
@@ -93,11 +126,17 @@ def analyze($cap):
            elif any($ds[]; . == null) then none | .s = true
            else ([($ds | add), $c] | min) as $v | none | .v = $v | .s = ($v > 0) end
        elif $name == "gh" and ($w | gh_watch) then
-         none | .v = $c | .s = true | .gh = ($c > 60)
+         none | .v = $c | .s = true | .watch = (if $c > 60 then "an uncapped `gh run watch` or `gh pr checks --watch`" else null end)
+       elif ($w | push_watch_args) != null and ($words | looks_up | not) then
+         # Its own deadline, a bare number, caps it like a timeout.
+         ([($w | push_watch_args)[] | unquote | select(test("^[0-9]+$")) | tonumber] | first // 1500) as $deadline
+         | ([$deadline, $c] | min) as $v
+         | none | .v = $v | .s = true
+         | .watch = (if $v > 60 then "`push-watch`, which can take \($v) seconds to get the CI result" else null end)
        elif ($name | shell_name) then
          ($w | shell_script) as $script
          | if $script == null then none
-           else $script | analyze($c) | .cost + {worst, gh, chunk} end
+           else $script | analyze($c) | .cost + {worst, watch, chunk} end
        else none end)
     | plus($words | substs);
 
@@ -112,9 +151,9 @@ def analyze($cap):
     .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s) | .worst = ([.worst, $r.v] | max)
     | .chunk = ([.chunk, $r.chunk // 0] | max);
 
-  strip_heredocs | items as $items
+  strip_heredocs | items | drop_named_push_watch as $items
   | reduce ($items[], {eof: true}) as $it (
-      {stack: [{kind: "top", n: 1, per: 0, s: false}], worst: 0, gh: false, chunk: 0, pending: null};
+      {stack: [{kind: "top", n: 1, per: 0, s: false}], worst: 0, watch: null, chunk: 0, pending: null};
       (if .pending != null then (if $it.bg then . else commit(.pending) end) | .pending = null else . end)
       | if $it.kw == "for" then .stack += [{kind: "for", n: null, per: 0, s: false}]
         elif $it.kw == "while" or $it.kw == "until" then .stack += [{kind: "while", until: ($it.kw == "until"), n: null, per: 0, s: false}]
@@ -131,17 +170,17 @@ def analyze($cap):
             | ($it.cmd | cmdcost) as $r
             | if $it.end == "&" then .
               else .stack[-1].per += $r.v | .stack[-1].s = (.stack[-1].s or $r.s)
-                | .worst = ([.worst, $r.worst] | max) | .gh = (.gh or $r.gh)
+                | .worst = ([.worst, $r.worst] | max) | .watch = (.watch // $r.watch)
                 | .chunk = ([.chunk, $r.chunk] | max) end
           end
         elif $it.eof then
           until((.stack | length) == 1; .stack[-1] as $f | .stack |= .[:-1] | commit(finish($f | .n //= 1)))
         else . end)
-  | {cost: {v: ([.stack[0].per, $cap] | min), s: .stack[0].s}, worst: ([.worst, $cap] | min), gh, chunk};
+  | {cost: {v: ([.stack[0].per, $cap] | min), s: .stack[0].s}, worst: ([.worst, $cap] | min), watch, chunk};
 
 def reason:
   join_lines | analyze(infinite)
-  | if .gh then "an uncapped `gh run watch` or `gh pr checks --watch`"
+  | if .watch then .watch
     elif .worst > 60 then
       if .worst == infinite then "a polling loop with `sleep` and no bound"
       else "a polling loop with `sleep` that can run for \(.worst | floor) seconds" end

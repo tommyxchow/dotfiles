@@ -5,6 +5,8 @@
 #
 # - `gh run watch` or `gh pr checks --watch` without `timeout N` (N <= 60)
 #   around it, and
+# - `push-watch`, unless its own deadline or a `timeout` is 60 seconds or less,
+#   since a foreground call cut off partway never shows its verdict, and
 # - a `for`, `while`, or `until` loop with `sleep` whose longest run is past
 #   60 seconds, and
 # - an `until` loop with `sleep` and no bound under a `timeout` of 30 to 60
@@ -30,7 +32,7 @@
 # filters it, so a command without these words starts no other process.
 input=$(cat)
 case "$input" in
-  *run*watch*) ;;
+  *run*watch* | *push-watch*) ;;
   *--watch*) case "$input" in *checks*) ;; *) exit 0 ;; esac ;;
   *sleep*) case "$input" in *while* | *until* | *for*) ;; *) exit 0 ;; esac ;;
   *) exit 0 ;;

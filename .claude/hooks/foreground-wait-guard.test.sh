@@ -158,6 +158,35 @@ expect 2 'x="$(for f in "a" "b"; do sleep 40; done)"'       "a quoted loop insid
 expect 0 '# while true; do sleep 5; done
 ls'                                                         "a comment is not code"
 
+# push-watch, which waits on CI by itself.
+expect 2 'push-watch main'                                  "push-watch is blocked"
+expect 2 'push-watch'                                       "push-watch with no arguments is blocked"
+expect 2 'push-watch main 1800'                             "a long deadline of its own is blocked"
+expect 2 'push-watch main 61'                               "a deadline just past the line is blocked"
+expect 0 'push-watch main 60'                               "a 60-second deadline of its own runs"
+expect 0 'timeout 60 push-watch main'                       "a 60-second timeout caps push-watch"
+expect 2 'git commit -m x && bin/push-watch main | tail -1' "push-watch by path, in a chain and a pipe, is blocked"
+expect 2 'bash bin/push-watch main'                         "push-watch handed to bash is blocked"
+expect 2 '"$HOME/Developer/dotfiles/bin/push-watch" main | tail -1' "push-watch by a quoted path is blocked"
+expect 2 'bash "bin/push-watch" main'                       "a quoted path handed to bash is blocked"
+expect 2 'bash -x -eo pipefail bin/push-watch main'         "shell options before push-watch are skipped"
+expect 0 'bash -n bin/push-watch'                           "a syntax check of push-watch runs"
+expect 2 '(cd app && push-watch main)'                      "push-watch in a subshell is blocked"
+expect 0 'files=(bin/push-watch bin/wait-for); shellcheck "${files[@]}"' "push-watch in an array is only named"
+expect 2 'files=(a b); push-watch main'                     "push-watch after an array is blocked"
+expect 0 'case $x in a) echo a ;; push-watch) echo hi ;; esac' "push-watch as a case pattern is only named"
+expect 2 'case $x in a) echo a ;; b) push-watch main ;; esac' "push-watch run by a case is blocked"
+expect 0 'push-watch() { echo stub; }; type push-watch'     "defining a push-watch function runs"
+expect 2 'out=$(push-watch main)'                           "push-watch in a substitution is blocked"
+expect 0 'push-watch main' "push-watch in the background runs" true
+expect 0 'push-watch main &'                                "push-watch ended with & runs"
+expect 0 'push-watch --help'                                "help for push-watch runs"
+expect 0 'command -v push-watch && echo found'               "asking whether push-watch is installed runs"
+expect 2 'command push-watch main'                          "push-watch behind \`command\` is blocked"
+expect 0 'bash bin/push-watch.test.sh'                      "its test suite runs"
+expect 0 'cat bin/push-watch; grep -n "push-watch main" README.md' "reading about push-watch runs"
+expect 0 "git commit -m 'docs: run push-watch main'"        "push-watch in a message is text"
+
 printf 'not json, but it says while true; do sleep 5; done' | bash "$guard" 2>/dev/null
 if [ $? != 0 ]; then echo "FAIL  input that is not JSON is let through"; failed=1; fi
 
@@ -183,6 +212,13 @@ blocked_message=$(jq -n '{tool_input: {command: "gh run watch 1"}}' | bash "$gua
 case "$blocked_message" in
   *run_in_background*) ;;
   *) echo "FAIL  a blocked command says to rerun it in the background, got: $blocked_message"; failed=1 ;;
+esac
+
+push_message=$(jq -n '{tool_input: {command: "push-watch main"}}' | bash "$guard" 2>&1 >/dev/null)
+case "$push_message" in
+  *"gh run watch"* | *wait-for*) echo "FAIL  a blocked push-watch gets advice meant for another wait, got: $push_message"; failed=1 ;;
+  *push-watch*run_in_background*) ;;
+  *) echo "FAIL  a blocked push-watch says to rerun it in the background, got: $push_message"; failed=1 ;;
 esac
 
 chunked_message=$(jq -n --arg c "timeout 55 bash -c 'until [ -s x ]; do sleep 3; done'" '{tool_input: {command: $c}}' | bash "$guard" 2>&1 >/dev/null)
