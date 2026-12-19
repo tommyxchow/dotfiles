@@ -45,6 +45,15 @@ const DOCS_OPEN = {
   choices: [{ value: "below", label: "Below" }, { value: "beside", label: "Beside" }, { value: "tab", label: "Own tab" }],
 };
 
+// What a doc's text is set in, in the same place. The values are tc-docs's own names.
+const DOCS_FONT = {
+  kind: "choice",
+  label: "Docs reading font",
+  description: "The font for the text of a doc. Titles, tables and the rest of Herdr stay in Figtree.",
+  default: "figtree",
+  choices: [{ value: "figtree", label: "Figtree" }, { value: "libron", label: "Libron" }],
+};
+
 export function tcLayout(main, version) {
   const swap = (node) => {
     const content = node.content && OURS[node.content.mod]
@@ -57,7 +66,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, options: { ...main.options, docs_open: DOCS_OPEN }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  return { ...swap(main), ui_font: UI_FONT, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

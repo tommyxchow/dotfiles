@@ -459,6 +459,17 @@ test("a question's cards end at the text's edge too", async () => {
   for (const i of cards) assert.equal(style(find(draw(), `piece-${key("q.md")}|${i + 1}`)[RAW].children.at(-1), "w"), docs.across(docs.doc()).column);
 });
 
+test("the reading font setting changes a doc's text, and leaves its title, headings, verdict and tables alone", async () => {
+  const files = { "a.md": "# A\n\nVerdict: good, done.\n\nText.\n\n- Item.\n\n## One\n\n| a | b |\n|---|---|\n| c | d |\n" };
+  const { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx);
+  const fonts = () => [0, 1, 2, 3, 4].map((i) => findAll(find(draw(), `piece-${key("a.md")}|${i}`), (n) => style(n, "font_family")).map((n) => style(n, "font_family")).join());
+  assert.deepEqual(fonts(), ["", "", "", "", ""]);
+  host.state.layoutOptions = { docs_font: "libron" };
+  assert.deepEqual(fonts(), ["", "Libron H", "Libron H", "", ""]);
+  host.state.layoutOptions = {};
+});
+
 test("a doc starts where the list does beside its outline, and sits in the middle without one", async () => {
   const files = { "long.md": "# L\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n", "short.md": "# S\n\nText.\n" };
   const { docs } = await open(files, here);

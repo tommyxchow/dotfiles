@@ -83,6 +83,14 @@ test("where the Docs row opens the page is a choice in Settings > Look, below th
   assert.deepEqual(open.choices.map((c) => c.value), ["below", "beside", "tab"]);
 });
 
+test("the font a doc's text is set in is a choice in Settings > Look, Figtree at first, with its files installed", () => {
+  const { docs_font: font } = tcLayout(main(), "0.1.20").options;
+
+  assert.equal(font.default, "figtree");
+  assert.deepEqual(font.choices.map((c) => c.value), ["figtree", "libron"]);
+  assert.ok(readdirSync(new URL("../fonts/libron/", import.meta.url)).includes("Libron_H-Regular.ttf"));
+});
+
 test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever main listed", () => {
   assert.deepEqual(tcLayout(main(), "0.1.20").link_handlers, ["tc-docs"]);
   assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);

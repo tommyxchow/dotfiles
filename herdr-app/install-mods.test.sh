@@ -21,6 +21,8 @@ printf '{}\n' > "$DOTFILES/herdr-app/themes/demo.json"
 mkdir -p "$DOTFILES/fonts/figtree"
 printf 'font\n' > "$DOTFILES/fonts/figtree/Demo-Regular.ttf"
 printf 'license\n' > "$DOTFILES/fonts/figtree/OFL.txt"
+mkdir -p "$DOTFILES/fonts/libron"
+printf 'font\n' > "$DOTFILES/fonts/libron/Reading-Regular.ttf"
 # What an older Herdr's check left in the repo's mod folder, which git ignores.
 printf '// gpui-shell 0.7.0\n' > "$mod/gpui-kit.d.ts"
 printf '{ "old": true }\n' > "$mod/jsconfig.json"
@@ -77,6 +79,10 @@ if [ -e "$HERDR_APP_DIR/mods/demo/main.test.mjs" ]; then
 fi
 if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Demo-Regular.ttf"; then
   echo "FAIL  the first run copies the UI font into the app's fonts/ folder"
+  failed=1
+fi
+if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Reading-Regular.ttf"; then
+  echo "FAIL  the first run copies the Docs reading font into the app's fonts/ folder"
   failed=1
 fi
 if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then

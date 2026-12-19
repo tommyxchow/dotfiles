@@ -24,7 +24,7 @@
 
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
-import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
+import { theme, settings, shared, nextCommand, checking, props, watchFolder, layoutOptions } from "herdr";
 import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
@@ -45,6 +45,8 @@ const COLUMN = 720, TEXT = 600, OUTLINE = 220, OUTLINE_GAP = 44;
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
 const WIDE_IMAGE = 2 * TEXT;
 const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
+// The fonts Settings > Look offers for a doc's text (make-layout.mjs). Figtree is the page's own.
+const READING_FONTS = { libron: "Libron H" };
 // Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -803,7 +805,8 @@ export default class Docs extends View {
     // Items of one list sit closer together than paragraphs do.
     const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
     const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-    return div().ml(many ? -reach : 0).w(many ? reach + width + past : width).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+    const font = !wide && READING_FONTS[layoutOptions().docs_font];
+    return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(many ? reach + width + past : width).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
   }
 
   sectionLinks(t, doc, onPick) {

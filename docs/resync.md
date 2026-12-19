@@ -318,7 +318,7 @@ when a file in its own folder changes, so rerun it after editing a mod.
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
 swaps in `tc-files`, `tc-changes`, and `tc-side` for the sidebar's spaces and
-agents parts and adds the `tc-docs` row and its Docs open setting, so the
+agents parts and adds the `tc-docs` row and its two settings, Docs open and Docs reading font, so the
 layout follows Herdr's `main` after every update and the sidebar's top and foot
 stay Herdr's. Node ids stay the same, so sizes in `layouts/.state/` and the
 Look choices saved under `layouts.tc` in `settings.json` keep applying. It
