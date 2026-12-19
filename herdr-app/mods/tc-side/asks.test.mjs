@@ -20,9 +20,9 @@ const BOARD = `# Board
 
 test("the board's numbered questions come oldest first, each with who asked, the pick, and the doc it names", () => {
   assert.deepEqual(questionsOn(BOARD, HOME), [
-    { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, doc: null },
-    { number: "9", who: "hq", text: "Make try.sh open its window on a private space", pick: "9a, yes, small worker after the current ones", doc: null },
-    { number: "10", who: "nav-menu", text: "Menu look", pick: "10a, B three sections", doc: `${HOME}/.claude/plans/Picks 2026-12-19 evening.md` },
+    { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, options: [], doc: null },
+    { number: "9", who: "hq", text: "Make try.sh open its window on a private space", pick: "9a, yes, small worker after the current ones", options: [{ letter: "a", label: "yes, small worker after the current ones", why: "", recommended: true }], doc: null },
+    { number: "10", who: "nav-menu", text: "Menu look", pick: "10a, B three sections", options: [["a", "B three sections"], ["b", "A roomier rows"], ["c", "C one list"]].map(([letter, label]) => ({ letter, label, why: "", recommended: letter === "a" })), doc: `${HOME}/.claude/plans/Picks 2026-12-19 evening.md` },
   ]);
 });
 
@@ -116,6 +116,13 @@ test("a day reads as the time today, the weekday this week, and the date before 
 });
 
 test("the pick is found wherever the options put it, with its words, and a file it names reads by its name", () => {
+  const choices = (says) => questionsOn(`## Needs you\n- 13. fonts: ${says}\n`, HOME)[0].options.map((o) => `${o.letter}${o.recommended ? "*" : ""} ${o.label}`.trim());
+  assert.deepEqual(choices("menu (a, pick: three sections / b: one list). See x"), ["a* three sections", "b one list"]);
+  assert.deepEqual(choices("save the rule (a: yes / b: no; pick a)"), ["a* yes", "b no"]);
+  assert.deepEqual(choices("save the rule (a / b, pick b)"), ["a", "b*"]);
+  assert.deepEqual(choices("the rule (pick a: yes, small worker after; cause not confirmed)"), ["a* yes, small worker after"]);
+  assert.deepEqual(choices("where (a, pick: in Files / Changes / b: in `Docs` (top))"), ["a* in Files / Changes", "b in Docs (top)"]);
+  assert.deepEqual(choices("a font, on hold"), []);
   const ask = (says) => { const [q] = questionsOn(`## Needs you\n- 13. fonts: ${says}\n`, HOME); return [q.text, q.pick]; };
   assert.deepEqual(ask("reading font, on the doc ~/.claude/plans/fonts.md (open in a waiting tab; pick a: Libron alone). Two more are drawn."), ["Reading font, on the doc fonts.md", "13a, Libron alone"]);
   assert.deepEqual(ask("save the rule (a: yes / b: no; pick a)"), ["Save the rule", "13a, yes"]);

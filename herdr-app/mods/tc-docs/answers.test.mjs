@@ -262,3 +262,65 @@ test("sending from a second doc keeps the first one's send locked", async (t) =>
   await page.click("answers-send");
   assert.deepEqual([send.sent, page.copied.length], [["20b"], 1]);
 });
+
+test("a pick or a send in the sidebar shows on the page, and one made on the page shows in the sidebar", async () => {
+  const page = await open(), { publishQuestions, settle: finish } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js");
+  publishQuestions([page.docs.doc()]);
+  const side = new Answering(), group = () => side.groups([], null)[0], answers = () => group().asks.map((ask) => side.answer(ask).pick ?? null);
+  assert.deepEqual(group().to, { address: "t14", name: "hq" });
+
+  side.pick(group(), group().asks[0], "b");
+  assert.match(bar(page), /1 of 2/);
+  await page.click(page.choice(1, "a"));
+  assert.deepEqual(answers(), ["b", "a"]);
+
+  await side.send(group(), page.cx);
+  assert.deepEqual(page.sent, [["send", "t14", '20b 21a\n\nAnswered in the sidebar, on "Picks".']]);
+  finish(page.docs.doc());
+  assert.equal(host.state.shared["tc.docs"].done[KEY], page.docs.doc().verdict.text, "the doc stops asking");
+  assert.ok(page.at(`answered-${page.q[0]}`), "the page says it was answered");
+  publishQuestions([page.docs.doc()]);
+  assert.ok(group().asks.every((ask) => side.answer(ask).sent), "and the sidebar says so for a moment");
+});
+
+test("the sidebar hears only of docs that still ask, or were answered a moment ago", async () => {
+  const page = await open(), { publishQuestions } = await loadMod("tc-docs/answers.js"), told = () => { publishQuestions([page.docs.doc()]); return (host.state.shared["tc.docs.questions"] ?? []).map((d) => d.needs); };
+  assert.deepEqual(told(), [true]);
+  host.state.shared["tc.docs"] = { since: 0, seen: {}, done: { [KEY]: page.docs.doc().verdict.text } };
+  assert.deepEqual(told(), [], "answered in chat");
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "a", sent: Date.now() - 1000 } } } };
+  assert.deepEqual(told(), [false]);
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "a", sent: Date.now() - 3600_000 } } } };
+  assert.deepEqual(told(), []);
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[0]]: { pick: "b", was: { pick: "a", sent: Date.now() - 3600_000 } } } } };
+  assert.deepEqual(told(), [false], "an answer changed since still has to go");
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { gone: { pick: "b", was: { pick: "a", sent: 1 } }, left: { pick: "a", sent: Date.now() } } } };
+  assert.deepEqual(told(), [], "but not to a question the doc no longer asks");
+});
+
+test("a note still being typed as the sidebar's send lands is kept, and waits to be sent", async () => {
+  const page = await open(), { settle: finish } = await loadMod("tc-docs/answers.js"), { keepAnswers } = await loadMod("../shared/doc-answers.js"), doc = page.docs.doc();
+  page.type(0, "but not today");
+  keepAnswers(doc, { said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } } });
+  finish(doc);
+  page.docs.answers.keepNotes(doc);
+
+  const { said } = host.state.shared["tc.docs.answers"][KEY];
+  assert.deepEqual([said[page.q[0]].note, said[page.q[0]].sent], ["but not today", null]);
+  assert.ok(said[page.q[1]].sent, "the other stays sent");
+  assert.equal(host.state.shared["tc.docs"].done[KEY], undefined, "the doc asks again");
+  assert.match(bar(page), /1 of 2|Send/);
+});
+
+test("a doc told it needs nothing while its answers were going still counts as read and done", async () => {
+  let finish;
+  const page = await open({ hc: () => new Promise((resolve) => { finish = resolve; }) });
+  await page.click(page.choice(0, "a"));
+  await page.click(page.choice(1, "a"));
+  const going = page.docs.answers.send(page.docs.doc(), page.cx);
+  page.files["picks.md"] = PICKS.replace("needs you: two questions", "good, all answered");
+  await page.docs.load(page.cx);
+  finish({ code: 0, stdout: "", stderr: "" });
+  await going;
+  assert.ok(host.state.shared["tc.docs"].done[KEY]);
+});

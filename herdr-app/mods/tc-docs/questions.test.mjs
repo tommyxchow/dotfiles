@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc } from "./docs.js";
-import { questionsIn, missedSome, answerText, splitAsk } from "./questions.js";
+import { loadMod } from "../../test/fake-host.mjs";
+
+const { parseDoc } = await loadMod("tc-docs/docs.js");
+const { questionsIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);

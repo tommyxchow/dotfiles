@@ -3,6 +3,7 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou } from "./docs.js";
+import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { DOC_FOLDERS, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
@@ -116,6 +117,14 @@ export function setDone(doc, done) {
   publishNeeds();
 }
 
+// One marked done while an answer to it was still being typed.
+export function askAgain(doc) {
+  const s = state(), { [doc.key]: marked, ...done } = s.done;
+  if (marked == null) return;
+  setShared(STATE, { ...s, done });
+  publishNeeds();
+}
+
 // The sidebar lists the docs that need you, so a load or a doc marked done tells it.
 function publishNeeds() {
   const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
@@ -123,16 +132,6 @@ function publishNeeds() {
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 
-// What was picked for each doc's questions, and the session that asked, if it said:
-// { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
-// `sent` is when it went, and `sending` beside `from` is when a send still under way began. Shared, so the tab that waits with a doc and the page agree.
-const ANSWERS = "tc.docs.answers";
-export const answersTo = (doc) => ({ from: null, said: {}, ...shared(ANSWERS)?.[doc.key] });
-export function keepAnswers(doc, change) { setShared(ANSWERS, { ...shared(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
-export function say(doc, question, change) {
-  const { said } = answersTo(doc);
-  keepAnswers(doc, { said: { ...said, [question.key]: { ...said[question.key], ...change } } });
-}
 // Asked again with Undo: what was picked stays, and can be changed and sent again.
 function reopen(doc) {
   const { said } = answersTo(doc);

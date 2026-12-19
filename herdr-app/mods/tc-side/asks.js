@@ -29,6 +29,17 @@ function pickOf(words) {
   return null;
 }
 
+// Every choice in the brackets, in letter order. They split only before a letter, so one whose own
+// words hold " / " stays whole. What follows a ";" is a remark, not the choice.
+function choicesOf(words, pick) {
+  const found = new Map();
+  for (const part of words.split(/(?: \/ |, |;\s*)(?=(?:pick )?[a-z](?:, pick)?\s*(?::|$|;| \/ |, pick\b))/)) {
+    const [, letter, says] = /^([a-z])(?:, pick)?\s*(?::\s*(.*))?$/.exec(part.trim()) ?? /^pick ([a-z])\s*(?::\s*(.*))?$/.exec(part.trim()) ?? [];
+    if (letter && !found.get(letter)?.label) found.set(letter, { letter, label: plain((says ?? "").split(";")[0]), why: "", recommended: letter === pick });
+  }
+  return [...found.values()].sort((a, b) => a.letter.localeCompare(b.letter));
+}
+
 // One line each in the board's "## Needs you" section, like
 // "- 10. nav-menu: menu look (a, pick: one list / b: two lists). See ~/.claude/plans/menu.md".
 // A line with no number isn't waiting on an answer.
@@ -40,7 +51,7 @@ export function questionsOn(board, home) {
     const options = optionsIn(says), pick = options && pickOf(options.words), doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1];
     // A file it names reads by its name alone, as a path would take both lines.
     const text = plain(options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
-    return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), doc: doc ? home + doc : null };
+    return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), options: pick ? choicesOf(options.words, pick[0]) : [], doc: doc ? home + doc : null };
   }).filter(Boolean).sort((a, b) => a.number - b.number);
 }
 

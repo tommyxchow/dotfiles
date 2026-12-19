@@ -1,9 +1,11 @@
-// The questions a doc asks, and the message that answers them. Agents already write one as a
+// The questions a doc asks. Agents already write one as a
 // heading or a bold line, then lettered choices: "- **a. Yes.** Recommended: it's quicker." or
 // "- **3a (recommended): yes.** It's quicker.", so nothing here asks for a new format. No host
 // calls, so Node tests it directly.
 
 import { hash, plain } from "./docs.js";
+
+export { isAnswered, answerText } from "./shared/answer-text.js";
 
 // "a" has to be marked as a letter, with a stop after it or "(recommended)", or "a day later" would count.
 const CHOICE = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recommended\)))[ \t]*(\(recommended\)[.:]?)?[ \t]*([^*]*?)\*\*:?[ \t]*(?:[-–—][ \t]+)?/i;
@@ -102,18 +104,6 @@ function read(doc) {
 export const questionsIn = (doc) => read(doc).found;
 // Whether the doc has choices that couldn't be read as a question, so it may still be asking.
 export const missedSome = (doc) => read(doc).missed;
-
-// `said` is { [question's key]: { pick, note } }.
-export const isAnswered = (answer) => Boolean(answer?.pick || answer?.note?.trim());
-
-// What goes to the session: "20c 21a", as a reply typed in chat would, then each note. A name is
-// in quotes, since a message that starts with a slash would be a command.
-export function answerText(title, questions, said) {
-  const of = (q) => q.id ?? `"${q.title}"`, picked = questions.filter((q) => said[q.key]?.pick), noted = questions.filter((q) => said[q.key]?.note?.trim());
-  const picks = picked.map((q) => (q.id ? `${q.id}${said[q.key].pick}` : `${of(q)} ${said[q.key].pick}`)).join(picked.every((q) => q.id) ? " " : "\n");
-  const notes = noted.map((q) => `${of(q)}: ${said[q.key].note.trim().split(/\r?\n/).join("\n    ")}`);
-  return `${[picks, ...notes].filter(Boolean).join("\n")}\n\nAnswered in Docs, on "${title}".`;
-}
 
 // "wait=<path> from t14k": the doc, and the terminal whose session asks.
 export function splitAsk(words) {

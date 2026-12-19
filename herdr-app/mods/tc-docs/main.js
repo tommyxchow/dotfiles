@@ -27,9 +27,10 @@ import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-
 import { theme, settings, shared, nextCommand, checking, props, watchFolder, layoutOptions } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
+import { asksNow } from "./shared/docs-page.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
-import { Answers, askedBy } from "./answers.js";
+import { Answers, askedBy, publishQuestions, settle } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
@@ -143,11 +144,13 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) tidyWaiting(finished); });
+    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); publishQuestions(this.docs); } });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         if (command.startsWith("read=")) { openDoc(command.slice(5)); continue; }
+        // The sidebar sent answers to a doc's questions.
+        if (command.startsWith("answered=")) { await this.load(cx); const doc = this.named(command.slice(9)); if (doc && needsYou(doc, state())) settle(doc); continue; }
         const words = /^wait=(.+)$/.exec(command)?.[1];
         if (!words) continue;
         const { path, from } = splitAsk(words);
@@ -732,7 +735,7 @@ export default class Docs extends View {
       .child(v_flex().gap(2).children(body))] : [];
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, narrow, { asks }));
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays in view.
-    const fresh = byDay(needs).filter(([name]) => name === "Today" || name === "Yesterday").flatMap(([, docs]) => docs), waiting = needs.filter((d) => !fresh.includes(d));
+    const fresh = needs.filter((d) => asksNow(d.at)), waiting = needs.filter((d) => !asksNow(d.at));
     return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
       // Text starts at the column's edge, like a doc's: 36 in, after the mark.
       .child(div().w_full().pl(left - 36).child(v_flex().w(column + 50).pt(52).pb(64)

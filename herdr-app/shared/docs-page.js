@@ -22,3 +22,18 @@ export function taskOf(path, home) {
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
 // { path, title, ask, at }. The Docs sidebar row keeps it current.
 export const NEEDS_DOCS = "tc.docs.needs";
+
+// And under this one, what those docs ask, for the sidebar to answer: { key, path, title, at,
+// needs, whole, to, questions }. `needs` is false for one just answered, `whole` says every choice in
+// it could be read, `to` is { address, name } of the session that asked, with no address once it
+// has closed, and each question is { key, id, title, options: [{ letter, label, why, recommended }] }.
+export const DOC_QUESTIONS = "tc.docs.questions";
+
+// A doc that needs the person is asking now if it was saved today or yesterday: yesterday's is
+// often read the next morning, and one older has been seen and left. The Docs page lists the
+// older ones under "Still waiting", and the sidebar leaves them to it.
+export function asksNow(at, now = Date.now()) {
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  return at >= yesterday.setHours(0, 0, 0, 0);
+}

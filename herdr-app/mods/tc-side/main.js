@@ -257,7 +257,7 @@ export default class SheetSide extends View {
     // The folded sidebar's count was clicked: bring the end of To answer into view.
     if (this.showAnswers && !narrow) {
       this.showAnswers = false;
-      this.scroll.scroll_to_item(rows.length + this.sections.answerRows() - 1);
+      this.scroll.scroll_to_item(rows.length + this.sections.answerRows(t, width) - 1);
     }
     const count = narrow ? this.sections.railCount(t, () => { this.showAnswers = true; toggleSidebar(); }) : null;
     const grouped = groupedBySpace(), empty = listedAgents().length === 0;

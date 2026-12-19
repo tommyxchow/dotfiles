@@ -288,9 +288,11 @@ context and mark, and two lines for what it is doing (from Claude Code's own
 status report) or where it runs, or else its model and effort (from the status
 line's `model` and `effort` labels), plus the branch and badge on a paneless
 `hq` worker, which has no space row of its own. Under the agents, To answer
-lists the numbered questions on a running `hq` session's board and the docs that
-need me, and Finished the last sessions that ended. Without `hq`, To answer has
-only the docs.
+lists the numbered questions on a running `hq` session's board and the docs from
+today or yesterday that need me, and Finished the last sessions that ended. A
+question opens there to its choices and a button that sends my pick. Without
+`hq`, To answer has only the docs, and one whose session is still running shows
+its questions the same way.
 The spaces list reruns the badge when a checkout
 changes, at most every 10 seconds, and the agents list every 90 seconds. When a
 badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by hand: it

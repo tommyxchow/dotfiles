@@ -4,17 +4,18 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { hc, home, terminals } from "herdr";
+import { hc, home, shared, setShared, terminals } from "herdr";
 import { needsYou, plain, when } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
-import { state, setDone, answersTo, keepAnswers, say, slash } from "./store.js";
+import { state, setDone, askAgain, slash } from "./store.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
+import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
-const SEND_LIMIT = 60000; // A send not renewed for this long belongs to a page that closed during it.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
 // The session asking, as its terminal says it: what a wait command names is remembered, so the
@@ -33,6 +34,31 @@ export function asker(doc) {
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from?.name ?? null };
 }
 
+// A doc stops asking once nothing in it is left to answer.
+export function settle(doc) {
+  if (!doc || missedSome(doc)) return;
+  const questions = questionsIn(doc), { said } = answersTo(doc);
+  if (questions.length && questions.every((q) => said[q.key]?.sent)) setDone(doc, true);
+}
+
+// What the sidebar can answer. One just answered stays a while, so the sidebar can say it went,
+// and one with an answer changed since stays until that's sent.
+// A choice's reason goes as its first sentence, since every mod reads the shared state, and the
+// sidebar has no room for the rest.
+const JUST_SENT = 5 * 60000, WHY_MAX = 300;
+const firstSentence = (words) => (/^.*?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).slice(0, WHY_MAX);
+const flat = (part) => plain(part.text).replace(/\s+/g, " ").trim();
+export function publishQuestions(docs) {
+  const now = Date.now();
+  const asking = docs.map((doc) => {
+    const questions = questionsIn(doc), needs = needsYou(doc, state());
+    if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
+    return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, needs, whole: !missedSome(doc), to: asker(doc),
+      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), why: firstSentence(flat(o.body)), recommended: o.recommended })) })) };
+  }).filter(Boolean);
+  if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
+}
+
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone.
   constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
@@ -47,8 +73,7 @@ export class Answers {
   }
 
   // Shared, so a second page showing this doc can't send it again or change a pick on its way.
-  // hc holds a message while the session's box has a draft in it, so one can take minutes.
-  sending(doc) { return this.outgoing.has(doc.key) || Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT; }
+  sending(doc) { return this.outgoing.has(doc.key) || sendUnderWay(doc); }
 
   renew() { for (const doc of this.outgoing.values()) if (Date.now() - answersTo(doc).sending > SEND_LIMIT / 3) keepAnswers(doc, { sending: Date.now() }); }
 
@@ -90,7 +115,10 @@ export class Answers {
       const note = this.notes.get(this.noteKey(doc, q));
       if (!note?.typed || Date.now() - note.typed < rested) continue;
       note.typed = 0;
-      if (!answersTo(doc).said[q.key]?.sent) say(doc, q, { note: note.input.value() });
+      const value = note.input.value(), kept = answersTo(doc).said[q.key];
+      if (!kept?.sent) say(doc, q, { note: value });
+      // The sidebar sent the answer while this was being typed, so the note still has to go.
+      else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, sent: null }); askAgain(doc); }
     }
   }
   tick(doc) { this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
@@ -127,13 +155,11 @@ export class Answers {
         if (result.code !== 0) throw new Error(sendFailure(result));
       } else cx.write_to_clipboard(text);
       this.outgoing.delete(doc.key);
-      // A note can still be typed during a send, and an answer that changed wasn't in the message.
-      const now = this.said(doc), at = Date.now(), same = (q) => now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();
-      keepAnswers(doc, { sending: null, said: { ...answersTo(doc).said, ...Object.fromEntries(list.filter(same).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address }])) } });
+      const at = Date.now(), same = unchanged(went, this.said(doc));
+      keepAnswers(doc, { sending: null, said: { ...answersTo(doc).said, ...Object.fromEntries(list.filter(same).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address, was: null }])) } });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       // The session may have added a question meanwhile.
-      const fresh = await this.latest(doc.key, cx), { said } = answersTo(doc);
-      if (fresh && !missedSome(fresh) && questionsIn(fresh).length && questionsIn(fresh).every((q) => said[q.key]?.sent)) setDone(fresh, true);
+      settle(await this.latest(doc.key, cx));
     } catch (e) {
       this.outgoing.delete(doc.key);
       keepAnswers(doc, { sending: null });
