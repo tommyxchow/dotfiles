@@ -2,9 +2,20 @@
 // session works, or in a tab of its own, as Settings > Look says. What to show travels through
 // shared state, since a command only reaches a page on screen.
 
-import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions } from "herdr";
+import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home } from "herdr";
+import { DOC_FOLDERS, taskOf } from "./docs-page.js";
+
+export const slash = (p) => p.replace(/\\/g, "/");
+export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
+export const keyOf = (path) => path.replace(slash(home()), "~");
+const fold = (p) => (/^[a-z]:/i.test(p) ? p.toLowerCase() : p);
+// Whether a file is one the page lists, and so can open there.
+export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 
 export const HANDOFF = "tc.docs.open";
+// The doc on screen, or last there, as { path, title, section, at }, so a session can look up what
+// "this doc" means. Herdr keeps its shared state in shared.json, which any program can read.
+export const HERE = "tc.docs.here";
 
 // The page in the shown tab, as one pane of it or its only one.
 export function shownDocs() {
@@ -86,7 +97,11 @@ export function waitWith(doc) {
   setShared(WAITING, [...all, { key: doc.key, name, at, before }]);
 }
 
+// A doc with a tab waiting for it opens there, which may be in another space.
 export function openDoc(path) {
   setShared(HANDOFF, { path, at: Date.now() });
-  if (!shownDocs()) open();
+  const key = fold(keyOf(slash(path))), tabs = allTabs();
+  const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key) === key && tabs.some((tab) => tab.id === wait.tab));
+  if (waits) run("tab.select", { id: waits.tab });
+  else if (!shownDocs()) open();
 }

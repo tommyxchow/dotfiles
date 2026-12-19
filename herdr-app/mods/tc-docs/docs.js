@@ -1,25 +1,12 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
+import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, splitBlocks, resolvePath } from "./shared/markdown.js";
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// The FNV hash in base 36: short, and only ever compared with itself.
-export function hash(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-}
-
-// Markdown's inline marks off, the words kept.
-export const plain = (s) => s
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-  .replace(/`([^`]+)`/g, "$1")
-  .replace(/\*\*([^*]+)\*\*/g, "$1")
-  .replace(/(^|[\s(])([*_])(\S(?:[^*_]*\S)?)\2(?=$|[\s.,;:!?)])/g, "$1$3")
-  .trim();
 
 // "Retro 2026-12-16" reads "Retro, December 16".
 function dated(title, year) {
@@ -50,19 +37,13 @@ function parseVerdict(raw) {
   return { kind: word[1].toLowerCase() === "paused" ? "paused" : "good", label: capital(word[1].toLowerCase()), text: capital(alone ? word[3] : s) };
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
 
 export function parseDoc(file, text, year) {
-  const all = String(text ?? "").replace(/\r/g, ""), front = /^\uFEFF?---\n[\s\S]*?\n---\n/.exec(all)?.[0] ?? "";
-  const source = all.slice(front.length);
-  const lines = source.split("\n");
-  let title = null, verdict = null, fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const mark = FENCE.exec(lines[i])?.[1];
-    if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length))) { fence = fence ? null : mark; continue; }
-    if (fence) continue;
+  const { front, source } = splitFront(text), lines = source.split("\n");
+  let title = null, verdict = null;
+  for (const i of outsideCode(lines)) {
     if (title === null && /^# \S/.test(lines[i])) { title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear()); lines[i] = ""; continue; }
     const v = verdict === null && i < VERDICT_WITHIN && /^\**verdict:?\**:?\s*(.*)$/i.exec(lines[i]);
     if (v && /^\**verdict\**:/i.test(lines[i].replace(/:\**/, ":"))) {
@@ -76,88 +57,11 @@ export function parseDoc(file, text, year) {
   return {
     title: title || titleFromFile(file, year), verdict, body, hash: hash(source),
     minutes: Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 230)),
-    blocks: splitBlocks(body),
+    blocks: [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)],
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };
 }
-
-const IMAGE = /!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/g;
-
-// A run of text as its paragraphs and list items, each with what is indented under it, since the
-// page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link
-// definitions need the text around them, so those stay together.
-const ITEM = /^( {0,3})(?:[-*+]|(\d+)[.)])[ \t]/;
-// Which kind of list a piece is an item of, so two items of one list can be told from two lists.
-export const listOf = (text) => { const item = ITEM.exec(text); return item && (item[2] ? "numbers" : "bullets"); };
-function paragraphs(text) {
-  if (/^(?:<[a-z!/]|\[[^\]]+\]:)/im.test(text)) return [text];
-  const out = [];
-  let list = null, next = 0, edge = 0;
-  for (const part of text.split(/\n(?:[ \t]*\n)+(?=\S)/)) {
-    for (const [index, line] of part.split("\n").entries()) {
-      const item = ITEM.exec(line), number = Number(item?.[2]);
-      // One set further in than the list's last item belongs to that item.
-      const kind = list && item?.[1].length > edge ? null : listOf(line);
-      // Inside a paragraph, a bullet or a 1 starts a list, and any other number is a word.
-      const starts = kind && (index === 0 || list || !item[2] || number === 1);
-      if (!starts) {
-        if (index === 0) { out.push(line); list = null; } else out[out.length - 1] += `\n${line}`;
-        continue;
-      }
-      // An item alone shows the number it was written with, so a list whose numbers don't count
-      // up, like one that writes 1 on every item, stays whole for Herdr to number.
-      if (kind === "numbers" && list === "numbers" && number !== next) { out[out.length - 1] += `${index ? "\n" : "\n\n"}${line}`; next = NaN; continue; }
-      out.push(line);
-      list = kind; next = number + 1; edge = item[1].length;
-    }
-  }
-  return out.map((piece) => piece.trimEnd());
-}
-
-// The doc in pieces the page can lay out on its own: headings (so the outline can jump to
-// them), tables (one of many columns goes past the text), code, images (which markdown text can't draw), and
-// the text between them. A piece's text is the doc's own, so a changed line can be found in it.
-export function splitBlocks(body) {
-  const blocks = [];
-  let buf = [], kind = "text", fence = null;
-  const push = () => {
-    const text = buf.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
-    if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
-    else if (text) blocks.push({ kind, text });
-    buf = []; kind = "text";
-  };
-  for (const line of body.split("\n")) {
-    const mark = FENCE.exec(line)?.[1];
-    if (fence) {
-      buf.push(line);
-      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) { fence = null; push(); }
-      continue;
-    }
-    if (mark) { push(); kind = "code"; fence = mark; buf.push(line); continue; }
-    const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
-    if (heading) { push(); blocks.push({ kind: heading[1].length <= 2 ? "h2" : "h3", text: plain(heading[2]), line }); continue; }
-    if (line.startsWith("|")) { if (kind !== "table") { push(); kind = "table"; } buf.push(line); continue; }
-    if (kind === "table") push();
-    // Code spans are blanked at the same length, so an image written as an example stays text.
-    const images = [...line.replace(/`[^`]*`/g, (s) => " ".repeat(s.length)).matchAll(IMAGE)];
-    if (!images.length) { buf.push(line); continue; }
-    let from = 0;
-    for (const m of images) {
-      const before = line.slice(from, m.index).trim();
-      if (before) buf.push(before);
-      push();
-      blocks.push({ kind: "image", alt: m[1], src: m[2].trim(), text: m[0] });
-      from = m.index + m[0].length;
-    }
-    if (line.slice(from).trim()) buf.push(line.slice(from).trim());
-  }
-  push();
-  return blocks;
-}
-
-// A table too dense for the text's column, which the page draws wider.
-export const manyColumns = (block) => block.kind === "table" && block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 >= 6;
 
 // ---- finding words in a doc
 
@@ -239,7 +143,7 @@ function partsOf(doc) {
   if (searched.has(doc)) return searched.get(doc);
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: doc.verdict.text, kind: "text" });
-  doc.blocks.forEach((b, i) => { if (b.kind !== "image") parts.push({ piece: i + 1, in: "block", text: b.text, kind: b.kind }); });
+  doc.blocks.forEach((b, i) => { if (b.kind !== "image" && b.kind !== "front") parts.push({ piece: i + 1, in: "block", text: b.text, kind: b.kind }); });
   for (const part of parts) part.shown = shown(part.text, part.kind);
   searched.set(doc, parts);
   return parts;
@@ -272,9 +176,6 @@ export function sameMatch(hits, old, at) {
   if (hits.length === old.length) return at;
   return Math.max(0, nearest(all, (i) => Math.abs(hits[i].piece - was.piece) * 1e6 + Math.abs(hits[i].from - was.from)));
 }
-
-// Plain words as Markdown that draws them unchanged.
-export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 
 // About how far down its block an offset is drawn, from 0 to 1. A row of code or a table is
 // one line each; text wraps, so its paragraphs and list items count by their length.
@@ -438,57 +339,10 @@ export function when(at, now = Date.now()) {
 export const parseListing = (out) => out.split(/\r?\n/).map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l)).filter(Boolean)
   .map((m) => ({ at: Number(m[1]), size: Number(m[2]), path: m[3].replace(/\\/g, "/") }));
 
-// A link or image source as a full path, from the folder of the doc that holds it; null for
-// anything with a web address or that isn't a path.
-export function resolvePath(target, from) {
-  let t = target.replace(/^file:\/\/\/?(?=[a-z]:)/i, "").replace(/^file:\/\//i, "");
-  if (/^[a-z][a-z0-9+.-]+:/i.test(t)) return null;
-  try { t = decodeURIComponent(t); } catch { /* a literal % in a name */ }
-  t = t.replace(/\\/g, "/");
-  const parts = (/^([a-z]:)?\//i.test(t) ? t : `${from.slice(0, from.lastIndexOf("/"))}/${t}`).split("/"), out = [];
-  for (const p of parts) {
-    if (p === "..") { if (out.length > 1) out.pop(); }
-    else if (p !== ".") out.push(p);
-  }
-  return out.join("/");
-}
-
-// The heading a link that starts with a hash sign names, by GitHub's rule, or -1.
-export function sectionAt(blocks, link) {
-  let want = link.slice(1);
-  try { want = decodeURIComponent(want); } catch { /* a literal % */ }
-  return blocks.findIndex((b) => (b.kind === "h2" || b.kind === "h3") && b.text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-") === want.toLowerCase());
-}
-
 const same = (a, b) => (/^[a-z]:/i.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 // The known doc a link points at, or null.
 export function docLink(url, from, known) {
   const path = resolvePath(url.replace(/#.*$/, ""), from);
   return (path && known.find((k) => same(k, path))) ?? null;
-}
-
-// An image's size in pixels from the start of its file, or null for a kind it can't read.
-// Herdr gives an image no height until it has decoded it, so the page reserves the space.
-export function imageSize(b) {
-  const ascii = (at, n) => String.fromCharCode(...b.slice(at, at + n));
-  const be = (at) => b[at] * 256 + b[at + 1], le = (at) => b[at] + b[at + 1] * 256;
-  const size = (width, height) => (width > 0 && height > 0 ? { width, height } : null);
-  if (ascii(1, 3) === "PNG") return size(be(16) * 65536 + be(18), be(20) * 65536 + be(22));
-  if (ascii(0, 3) === "GIF") return size(le(6), le(8));
-  if (ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
-    const kind = ascii(12, 4);
-    if (kind === "VP8X") return size(1 + le(24) + b[26] * 65536, 1 + le(27) + b[29] * 65536);
-    if (kind === "VP8 ") return size(le(26) & 0x3fff, le(28) & 0x3fff);
-    if (kind === "VP8L") return size(1 + (le(21) & 0x3fff), 1 + (b[22] >> 6) + b[23] * 4 + (b[24] & 15) * 1024);
-    return null;
-  }
-  if (b[0] === 0xff && b[1] === 0xd8) {
-    // JPEG: step over its segments to the frame header, any of C0 to CF but the three that aren't one.
-    for (let at = 2; at + 8 < b.length && b[at] === 0xff; at += 2 + be(at + 2)) {
-      const mark = b[at + 1];
-      if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark)) return size(be(at + 7), be(at + 5));
-    }
-  }
-  return null;
 }

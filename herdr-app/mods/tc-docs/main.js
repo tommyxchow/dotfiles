@@ -8,7 +8,10 @@
 // - It reads the folders in store.js and never edits a doc.
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
-//   pieces, each a direct child of one scroll area (splitBlocks in docs.js).
+//   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
+// - A heading's link button copies the doc's title, the section and the path, to paste to a session.
+// - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
+//   session looks up what "this doc" means.
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
 //   Ctrl+F, Enter, Shift+Enter and Escape.
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
@@ -22,17 +25,19 @@
 //   for the sidebar's To answer list.
 // - Icons are Lucide's (ISC).
 
-import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
+import { View, div, svg, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
-import { theme, settings, shared, nextCommand, checking, props, watchFolder, layoutOptions } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
-import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
+import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder } from "herdr";
+import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove } from "./docs.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
 import { asksNow } from "./shared/docs-page.js";
-import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
 import { Answers, askedBy, publishQuestions, settle } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
+import { HANDOFF, HERE, folders, slash, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
+import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
+import { TEXT_WIDTH, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
@@ -41,14 +46,7 @@ const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, 
 const ICON = "mods/tc-docs";
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
-const COLUMN = 720, TEXT = 600, OUTLINE = 220, OUTLINE_GAP = 44;
-// A picture over this many pixels wide goes past that edge by itself. The text's column would
-// draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
-// the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
-const WIDE_IMAGE = 2 * TEXT;
-const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
-// The fonts Settings > Look offers for a doc's text (make-layout.mjs). Figtree is the page's own.
-const READING_FONTS = { libron: "Libron H" };
+const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -59,28 +57,11 @@ const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
 
-// Herdr draws a table and a code block with square corners and has no setting for it, so each
-// corner is painted over with the page's color and a rounded edge goes on top, in place of the square
-// one, which is cut off: Herdr's border color is see-through, so a line over another is stronger
-// than the corners. The edge is drawn twice to stand out. Herdr's `window` shadows the global one.
-const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ? 0 : "100%", y).curve_to(x, y ? 0 : "100%", x, y).close().build();
-const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
-const rounded = (t, child) => div().relative().child(div().overflow_hidden().child(div().m(-1).child(child)))
-  .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
-  .children([0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border)));
-
 // A little of the verdict's color behind a page's title. It ends above the reading text and
 // scrolls away with the header.
 const WASH = 170, RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
 const wash = (color) => div().absolute().top(0).left(0).right(0).h(WASH)
   .child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(`${color}14`, 0), Background.stop(`${color}00`, 1))).size_full());
-
-// An image no wider than `width`, its height set from the file where that could be read.
-const drawn = (path, size, width) => {
-  if (!size) return image(path).max_w(width);
-  const w = Math.min(size.width, width);
-  return image(path).w(w).h(Math.round((w * size.height) / size.width));
-};
 
 // The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
 // the words on it, so both stay light enough to read through.
@@ -111,6 +92,7 @@ export default class Docs extends View {
       this.find.on("submit", (_e, cx) => { const [first] = this.matches(); if (first) this.openFound(first, cx); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
+      this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
@@ -128,7 +110,7 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) this.tidyOpen(cx); // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.answers.renew(); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -358,40 +340,17 @@ export default class Docs extends View {
     return { left, column, reach: left - pad, past: outlined ? 0 : width - pad - left - column, sections, outlined, widens };
   }
 
-  // How wide an image's box is, and how far it starts before the text. A wide one takes the room a
-  // table of many columns does, up to its real size and as far as all of it still fits in the pane.
-  imageBox(size, { column, reach, past }) {
-    if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
-    const fits = Math.floor((this.height - AROUND_IMAGE) * size.width / size.height);
-    const wide = Math.max(column, Math.min(reach + column + past, size.width + 2, fits));
-    return { wide, out: past ? Math.round((wide - column) / 2) : wide - column };
-  }
+  // Whether every piece has been drawn once, which is when it's known where each one is.
+  measured(doc) { return [null, ...doc.blocks].every((_block, i) => this.heights.has(`${doc.key}|${i}`)); }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header.
   tops(doc) {
-    const tops = [0];
-    for (let i = 0; i <= doc.blocks.length; i++) tops.push(tops[i] + (this.heights.get(`${doc.key}|${i}`) ?? 0));
-    return tops;
+    return topsOf([null, ...doc.blocks].map((_block, i) => this.heights.get(`${doc.key}|${i}`)));
   }
 
-  // Herdr scrolls a piece into view with the least movement, which leaves one further down at
-  // the bottom edge. So it first shows whatever sits a screen below the heading, and coming
-  // back up to the heading then lands it at the top.
   jump(doc, index, cx) {
-    const scroll = this.scrolls.get(doc.key), tops = this.tops(doc), at = index + 1;
     this.jumpedTo = index; this.held = null;
-    cx.spawn(async (cx) => {
-      const from = scroll.offset().y;
-      if (tops[at] > from) {
-        const below = tops.findIndex((_top, i) => i > at && tops[i + 1] >= tops[at] + scroll.viewport_size().height);
-        scroll.scroll_to_item(below < 0 ? doc.blocks.length + 1 : below); // The space after the last piece.
-        cx.notify();
-        // It moves with the next frame, and a second request before that would replace this one.
-        for (let tries = 0; tries < 30 && scroll.offset().y === from; tries++) await cx.sleep(10);
-      }
-      scroll.scroll_to_item(at);
-      cx.notify();
-    });
+    cx.spawn((cx) => scrollToTop(this.scrolls.get(doc.key), this.tops(doc), index + 1, cx));
   }
 
   // A new width gives wide pictures, dense tables and wrapped text new heights, which would move the
@@ -462,6 +421,20 @@ export default class Docs extends View {
     if (statusOf(doc, state()) !== "read") { markRead(doc); return; }
     markUnread(doc);
     if (doc.key === this.active) this.keptUnread = true;
+  }
+
+  // Only the page on screen is drawn, so a drawing is what says this one is. The section waits for
+  // the scrolling to rest, since shared state is saved to disk each time.
+  sayWhere() {
+    const doc = this.drawn && this.doc();
+    if (!doc || !this.measured(doc)) return;
+    const y = this.scrolls.get(doc.key).offset().y, rests = y === this.restedAt;
+    this.restedAt = y;
+    if (!rests) return;
+    this.drawn = false;
+    const section = doc.blocks[this.section(doc)]?.text ?? null, was = shared(HERE);
+    if (was?.path === doc.path && was.section === section && was.title === doc.title) return;
+    setShared(HERE, { path: doc.path, title: doc.title, section, at: new Date().toISOString() });
   }
 
   followScroll(cx) {
@@ -540,12 +513,6 @@ export default class Docs extends View {
     if (!this.search.open) return [];
     this.hits(doc);
     return (this.search.byPiece.get(piece) ?? []).filter((h) => h.in === where).map((h) => [h.from, h.to, tint(t, h.i === this.search.at)]);
-  }
-
-  // A title or heading, drawn as text Herdr can mark only while it has a match.
-  words(id, text, found) {
-    if (!found.length) return text;
-    return found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), TextView.markdown(`${id}-found`, literal(text)));
   }
 
   findBar(t, doc) {
@@ -678,8 +645,7 @@ export default class Docs extends View {
   // Where a match is isn't known until the doc has been drawn once.
   lookOnceDrawn(cx) {
     const doc = this.search.waits && this.doc();
-    if (!doc || !this.scrolls.get(doc.key).viewport_size().height) return;
-    for (let i = 0; i <= doc.blocks.length; i++) if (!this.heights.has(`${doc.key}|${i}`)) return;
+    if (!doc || !this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
     this.look(this.search.words, cx);
   }
 
@@ -787,8 +753,8 @@ export default class Docs extends View {
       .when(Boolean(doc) && widens, (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))));
   }
 
-  header(t, doc, narrow) {
-    const v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
+  header(t, doc, width) {
+    const narrow = width < 560, v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
     const { parts, rewritten } = marks(doc), lit = this.highlighted(doc);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
@@ -804,7 +770,7 @@ export default class Docs extends View {
       return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
     return v_flex().gap(18).pb(14)
-      .child(div().text_size(narrow ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child(this.words(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
+      .child(div().text_size(titleSize(width)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().flex_wrap().items_center().gap(16).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
@@ -816,44 +782,26 @@ export default class Docs extends View {
   }
 
   piece(t, doc, block, index, across, cx) {
-    const { column: width, reach, past } = across;
-    const id = `${doc.key}|${index + 1}`;
-    const lines = this.tinted;
+    const id = `${doc.key}|${index + 1}`, width = across.column, lines = this.tinted;
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
-    // A heading is tinted behind its words, like changed text.
-    const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
-    if (block.kind === "h2") return div().w(width).pt(index ? 36 : 12).pb(5).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
-    if (block.kind === "h3") return div().w(width).pt(20).pb(1).text_size(18).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
-    if (block.kind === "image") {
-      const { path, size, loading } = this.imageOf(block, doc, cx);
-      if (!path) return div().w(width).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
-      const { wide, out } = this.imageBox(size, across);
-      return div().id(`image-${id}`).ml(-out).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
-        // The edge keeps a dark screenshot from melting into a dark page.
-        .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, wide - 2).rounded(7))));
-    }
+    const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index);
     if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));
     if (asked) {
       const changed = block.text.split("\n").some((line) => lines.has(line.trim())) ? [[0, block.text.length, `${t.working}33`]] : [];
       return div().w(width).pt(asked.nth ? 4 : 8).pb(asked.nth === asked.question.options.length - 1 ? 12 : 4).text_size(16)
-        .child(this.answers.card(t, doc, asked, id, [...changed, ...this.found(t, doc, index + 1).map((hit) => [...hit, true])], (url, cx) => this.openLink(url, doc)(cx)));
+        .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
-    let text = TextView.markdown(id, block.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
+    const changed = [];
     if (lines.size) {
       let at = 0;
       for (const line of block.text.split("\n")) {
-        if (lines.has(line.trim())) text = text.highlight_range(at, at + line.length, `${t.working}33`);
+        if (lines.has(line.trim())) changed.push([at, at + line.length, `${t.working}33`]);
         at += line.length + 1;
       }
     }
-    for (const hit of this.found(t, doc, index + 1)) text = text.highlight_range(...hit);
-    const wide = block.kind !== "text", many = manyColumns(block);
-    // Items of one list sit closer together than paragraphs do.
-    const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
-    const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-    const font = !wide && READING_FONTS[layoutOptions().docs_font];
-    return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(many ? reach + width + past : width).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+    return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }),
+      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image) => this.openImage(image) });
   }
 
   sectionLinks(t, doc, onPick) {
@@ -885,7 +833,7 @@ export default class Docs extends View {
 
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
-    this.drawnSection = this.section(doc);
+    this.drawnSection = this.section(doc); this.drawn = true;
     this.tinted = this.highlighted(doc) ? marks(doc).lines : new Set(); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
@@ -894,7 +842,7 @@ export default class Docs extends View {
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.followScroll(cx); })
-        .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560)), hue && wash(hue)))
+        .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column)), hue && wash(hue)))
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall))))

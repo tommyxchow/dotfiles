@@ -498,7 +498,7 @@ test("in a tab of its own the sidebar row goes back to the list, since closing t
   docs.show(key("report.md"), cx);
   host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2", name: "Docs" }];
   host.state.focused = { tab: "tab2", pane: "p2" };
-  const { toggleDocs } = await loadMod("tc-docs/open.js");
+  const { toggleDocs } = await loadMod("../shared/docs-open.js");
 
   toggleDocs();
   for (const tick of cx.ticks) tick(cx);
@@ -1489,4 +1489,60 @@ test("a doc opened from the sidebar shows beside the session, which keeps the ke
 
   assert.equal(host.state.shared["tc.docs.open"].path, `${PLANS}/asks.md`);
   assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs" }], ["pane.focus", { pane: "p1" }]]);
+});
+
+test("a doc opened by a link goes to the tab that waits with it, and any other to the page", async () => {
+  const { tabs, wait, tick } = await row({ ...DOCS });
+  await wait("asks.md"); await tick();
+  const { openDoc } = await loadMod("../shared/docs-open.js");
+
+  host.ran = [];
+  openDoc(`${PLANS}/asks.md`);
+  assert.deepEqual(host.ran, [["tab.select", { id: tabs[1].id }]]);
+
+  host.ran = [];
+  openDoc(`${PLANS}/report.md`);
+  assert.equal(host.ran[0][0], "pane.split");
+});
+
+test("a heading's button copies the doc's title, the section and the path, then says so for a moment", async () => {
+  const { docs, draw, cx } = await open();
+  docs.show(key("asks.md"), cx);
+  const at = docs.doc().blocks.findIndex((b) => b.text === "Two"), id = `${key("asks.md")}|${at + 1}`;
+  let copied = null, wake;
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) };
+  copy.spawn = (fn) => { fn(copy); };
+  const button = () => find(draw(), `link-${id}`);
+
+  assert.equal(style(button(), "opacity"), 0);
+  find(draw(), `heading-${id}`).handlers.on_hover(true, cx);
+  assert.equal(style(button(), "opacity"), 1);
+
+  click(button(), copy);
+  assert.equal(copied, `Pick a font, section "Two": ${PLANS}/asks.md`);
+  assert.equal(button().tip, "Copied");
+  wake(); await settle();
+  assert.equal(button().tip, "Copy a link to this section");
+});
+
+test("the doc on screen and its section can be looked up, once the scrolling rests", async () => {
+  const { docs, draw, cx } = await open();
+  const here = () => { const { path, section } = host.state.shared["tc.docs.here"] ?? {}; return [path?.split("/").at(-1), section]; };
+  const tick = () => { for (const fn of cx.ticks) fn(cx); };
+  docs.show(key("asks.md"), cx); draw(); tick(); tick();
+  assert.deepEqual(here(), [undefined, undefined], "where its sections are isn't known yet");
+  // Each piece is 100 tall, so the second heading is 400 down.
+  for (const name of ["asks.md", "report.md"]) for (let i = 0; i < 12; i++) docs.heights.set(`${key(name)}|${i}`, 100);
+  tick(); tick();
+  assert.deepEqual(here(), ["asks.md", "One"]);
+
+  docs.scrolls.get(key("asks.md")).y = 420; draw(); tick();
+  assert.deepEqual(here(), ["asks.md", "One"], "still scrolling");
+  tick();
+  assert.deepEqual(here(), ["asks.md", "Two"]);
+
+  docs.show(key("report.md"), cx); tick(); tick();
+  assert.deepEqual(here(), ["asks.md", "Two"], "a page that isn't drawn isn't on screen");
+  draw(); tick(); tick();
+  assert.deepEqual(here(), ["report.md", null]);
 });

@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc, brief, when, byDay, searchDocs, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
+import { loadMod } from "../../test/fake-host.mjs";
+import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
+
+const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -46,10 +49,12 @@ test("a file name reads as a title, and another year keeps its year", () => {
   assert.equal(titleFromFile("2026-12-09.md", 2026), "December 9");
 });
 
-test("front matter and Windows line endings don't reach the page", () => {
-  const d = doc("---\nname: x\n---\r\n# T\r\n\r\nVerdict: good\r\n\r\nBody\r\n");
+test("front matter opens the page as names and values, without the page's own settings or Windows line endings", () => {
+  const d = doc("---\nname: x\nwide: true\n---\r\n# T\r\n\r\nVerdict: good\r\n\r\nBody\r\n");
   assert.equal(d.title, "T");
-  assert.deepEqual(d.blocks.map((b) => b.text), ["Body"]);
+  assert.deepEqual(d.blocks.map((b) => b.rows ?? b.text), [[["name", "x"]], "Body"]);
+  assert.deepEqual(doc("---\nwide: true\n---\n# T\n\nBody\n").blocks.map((b) => b.text), ["Body"]);
+  assert.deepEqual(findIn(d, "body").map((h) => h.piece), [2], "find counts the header block as a piece it can't mark");
 });
 
 test("blocks split at headings, tables, code and images, and headings lose their markup", () => {

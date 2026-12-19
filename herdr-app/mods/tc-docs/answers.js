@@ -5,9 +5,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, home, shared, setShared, terminals } from "herdr";
-import { needsYou, plain, when } from "./docs.js";
+import { needsYou, when } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
-import { state, setDone, askAgain, slash } from "./store.js";
+import { state, setDone, askAgain } from "./store.js";
+import { plain } from "./shared/markdown.js";
+import { slash } from "./shared/docs-open.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";

@@ -2,13 +2,11 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou, isReport } from "./docs.js";
+import { parseDoc, parseListing, lineKeys, changedLines, needsYou, isReport } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
-import { DOC_FOLDERS, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
-
-export const slash = (p) => p.replace(/\\/g, "/");
-export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
-export const keyOf = (path) => path.replace(slash(home()), "~");
+import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
+import { imageCopier } from "./shared/doc-images.js";
+import { folders, keyOf, slash } from "./shared/docs-open.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
 // what was saved since.
@@ -209,30 +207,6 @@ export function lookedAt(key) {
   localStorage.setItem("looked", JSON.stringify({ ...JSON.parse(localStorage.getItem("looked") ?? "{}"), [key]: Date.now() }));
 }
 
-const IMAGES = "docs-images";
-// The folder starts empty each time Herdr does. Copies made since stay, because another open
-// doc may still be drawing one.
-let emptied = null;
-async function emptyFolder(dir) {
-  await fs.mkdir(dir, { recursive: true });
-  for (const old of await fs.readdir(dir)) await fs.unlink(`${dir}/${old}`).catch(() => {});
-}
-const written = new Map();
-
-// Herdr draws images only from its own folder, so a doc's image is copied there. The name
-// carries a sample of the file, so a redrawn picture gets a new name.
-export async function copyImage(src, docPath) {
-  const path = resolvePath(src, docPath), ext = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase();
-  // Reading `//host/share` would sign in to that host, just from opening the doc.
-  if (!ext || path.startsWith("//")) return null;
-  const bytes = await fs.readFile(path), step = Math.max(1, Math.floor(bytes.length / 4096));
-  let sample = `${bytes.length}`;
-  for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
-  const name = `${hash(path)}-${hash(sample)}${ext}`, dir = `${slash(appHome())}/${IMAGES}`;
-  await (emptied ??= emptyFolder(dir));
-  if (!written.has(name)) written.set(name, fs.writeFile(`${dir}/${name}`, bytes));
-  try { await written.get(name); } catch (e) { written.delete(name); throw e; }
-  return { path: `${IMAGES}/${name}`, size: imageSize(bytes) };
-}
+export const copyImage = imageCopier("docs-images");
 
 export const folderThere = (dir) => fs.readdir(dir).then(() => true, () => false);

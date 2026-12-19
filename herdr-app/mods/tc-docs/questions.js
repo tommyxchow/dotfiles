@@ -3,7 +3,7 @@
 // "- **3a (recommended): yes.** It's quicker.", so nothing here asks for a new format. No host
 // calls, so Node tests it directly.
 
-import { hash, plain } from "./docs.js";
+import { hash, plain } from "./shared/markdown.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
 
