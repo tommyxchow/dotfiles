@@ -38,7 +38,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    The push authority goes in the brief, because auto mode doesn't count a later message from you as my word. In a repo of mine, a small, low-risk task that touches no screen gets "this prompt is your authority to push once your checks pass, and again for a CI or review fix". Any other task, in any repo, gets "report the finished task before pushing; this prompt is your authority to push it once HQ says go, and again for a CI or review fix", naming only the task's own branch in a repo that isn't mine. That covers a screen, a hook or installer, CI or production config, a migration or access check, and anything on the global ask list.
 
-   End with how it reports: "HQ reads your last message when your turn ends, so never type into HQ's terminal. After a push, watch its CI run yourself in the background, and send your full close once it is green."
+   End with how it reports: "HQ reads your last message when your turn ends, so never type into HQ's terminal. After a push, watch its CI run yourself in the background, and send your full close once it is green. When the work changed how a screen looks, your close names its one best picture by full path, or one picture with every option when I have a look to pick."
 6. **Add its board line**, start the wait from `SKILL.md` when none is running, and tell me in one line what you dispatched, with its model and effort, so I can change them.
 
 Unrelated work is a new task for a new worker, never a finished worker's next one. To give a running task more effort, start a fresh session in its folder at the higher level, with the plan path and the last report as its brief, and move the board line to its name.
