@@ -143,8 +143,9 @@ fresh no-ci
 expect 0 'NO CI: *nothing tested it*' "a repo with no workflow says so"
 remote_at main "$sha"; never_asked_gh
 
-fresh; look 1 hang
-expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped at the deadline" 2
+fresh; look 1 hang; start=$SECONDS
+expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" 2
+((SECONDS - start < 25)) || fail "took $((SECONDS - start))s for a 2-second deadline"
 
 fresh; look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" 0
