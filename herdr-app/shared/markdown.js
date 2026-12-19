@@ -10,7 +10,7 @@ export function hash(text) {
 
 // Markdown's inline marks off, the words kept.
 export const plain = (s) => s
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/!?\[([^[\]]*)\]\([^)]*\)/g, "$1")
   .replace(/`([^`]+)`/g, "$1")
   .replace(/\*\*([^*]+)\*\*/g, "$1")
   .replace(/(^|[\s(])([*_])(\S(?:[^*_]*\S)?)\2(?=$|[\s.,;:!?)])/g, "$1$3")
@@ -21,18 +21,21 @@ export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 
 export const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-// The header block some files open with, and the rest.
+// The header block some files open with, and the rest. Text between two rules that gives nothing a
+// name isn't one.
 export function splitFront(text) {
-  const all = String(text ?? "").replace(/\r/g, ""), front = /^\uFEFF?---\n[\s\S]*?\n---(?:\n|$)/.exec(all)?.[0] ?? "";
+  const all = String(text ?? "").replace(/\r/g, ""), found = /^\uFEFF?---\n[\s\S]*?\n---(?:\n|$)/.exec(all)?.[0] ?? "";
+  const front = found.split("\n").some((line) => NAMED.test(line)) ? found : "";
   return { front, source: all.slice(front.length) };
 }
+const NAMED = /^([^\s:#-][^:]*):(?:\s+(.*))?$/;
 
 // The header block as a piece of two columns, or none. What is set further in under a name, like a
 // list, goes in that name's one cell. `skip` is names only a page reads, like how wide to draw it.
 export function frontBlock(front, skip = []) {
   const rows = [];
   for (const line of front.split("\n").slice(1)) {
-    const named = /^([^\s:#-][^:]*):(?:\s+(.*))?$/.exec(line), last = rows.at(-1), more = line.trim();
+    const named = NAMED.exec(line), last = rows.at(-1), more = line.trim();
     if (named) rows.push({ name: named[1].trim(), value: (named[2] ?? "").trim(), list: !named[2]?.trim() });
     else if (last && more && !/^(?:#|---$)/.test(more)) last.value += (last.value ? (last.list ? ", " : " ") : "") + more.replace(/^-\s+/, "");
   }
@@ -41,55 +44,261 @@ export function frontBlock(front, skip = []) {
   return shown.length ? [{ kind: "front", rows: shown, text: "" }] : [];
 }
 
-// Each line outside a code fence, as its index.
-export function* outsideCode(lines) {
-  let fence = null;
-  for (let i = 0; i < lines.length; i++) {
-    const mark = FENCE.exec(lines[i])?.[1];
-    if (mark && (!fence || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence ? null : mark;
-    else if (!fence) yield i;
-  }
-}
-
-// Any Markdown file as a page: its title when it opens with one, and its pieces. A picture on the
-// web is a link with its words, since nothing is fetched just by opening a file, and one that is
-// itself a link, like a README's badges, keeps the link.
-const LINKED = /`[^`]*`|\[!\[([^\]]*)\]\(([^)]*)\)\]\(([^)]*)\)|!\[([^\]]*)\]\((https?:[^)]*)\)/gi;
-export function pageOf(text) {
-  const { front, source } = splitFront(text), lines = source.split("\n"), first = lines.findIndex((line) => line.trim());
-  let title = null;
-  for (const i of outsideCode(lines)) {
-    if (i === first && /^# \S/.test(lines[i])) { title = plain(lines[i].slice(2).replace(/\s+#+\s*$/, "")); lines[i] = ""; }
-    else if (lines[i].includes("![")) {
-      lines[i] = lines[i].replace(LINKED, (all, alt, src, to, words, url) => url ? `[${words || "Image"}](${url})` : !to ? all : /^https?:/i.test(src) ? `[${alt || "Image"}](${to})` : `![${alt}](${src})`);
+// Says of each line in turn whether it's code: in a fence, wherever that is set in, quoted or on a
+// bullet, or set in by 4 after a blank line.
+function codeReader() {
+  let fence = null, quoted = false, blank = true, indented = false;
+  return (line) => {
+    if (fence && !(quoted && !/^\s*>/.test(line))) {
+      const end = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+      if (end && end[0] === fence[0] && end.length >= fence.length) { fence = null; blank = false; }
+      return true;
     }
-  }
-  const body = lines.join("\n");
-  return { title, blocks: [...frontBlock(front), ...splitBlocks(body)], body, above: front.split("\n").length - 1 };
+    const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
+    fence = open?.[1] ?? null; quoted = Boolean(open) && /^\s*>/.test(line);
+    indented = !fence && /^(?: {4}|\t)/.test(line) && (blank || indented);
+    blank = !line.trim();
+    return Boolean(fence) || indented;
+  };
 }
 
-// The piece a line of the file is in, counted from 1, or -1 for the title. Pieces stand in the
-// file's order, so each is looked for after the one before it.
-export function pieceAt({ blocks, body, above }, line) {
-  const lines = body.split("\n"), want = line - 1 - above, front = blocks[0]?.kind === "front" ? 0 : -1;
-  let next = 0, found = front;
-  for (const [i, block] of blocks.entries()) {
-    if (i === front) continue;
+// Each line that isn't code, as its index.
+export function* outsideCode(lines, gone = null) {
+  const isCode = codeReader();
+  for (let i = 0; i < lines.length; i++) if (gone?.has(i) || !isCode(lines[i])) yield i;
+}
+
+// The code spans of a line, as where each starts and ends: a run of backticks to the next as long.
+function codeSpans(line) {
+  if (!line.includes("`")) return [];
+  const runs = [...line.matchAll(/\\?(`+)/g)].map((m) => ({ at: m.index + m[0].length - m[1].length, size: m[1].length, escaped: m[0][0] === "\\" }));
+  const next = new Map(), closes = [];
+  for (let i = runs.length - 1; i >= 0; i--) { closes[i] = next.get(runs[i].size); next.set(runs[i].size, i); }
+  const spans = [];
+  for (let i = 0; i < runs.length; i++) {
+    if (runs[i].escaped || closes[i] === undefined) continue;
+    spans.push([runs[i].at, runs[closes[i]].at + runs[closes[i]].size]);
+    i = closes[i];
+  }
+  return spans;
+}
+const overSpans = (line, put) => { let out = "", at = 0; for (const [from, to] of codeSpans(line)) { out += line.slice(at, from) + put(line.slice(from, to)); at = to; } return out + line.slice(at); };
+const blanked = (line) => overSpans(line, (s) => " ".repeat(s.length));
+
+// The lines with HTML comments blanked, since what they hide can be a heading or a picture. One in
+// code, or that never closes, is only text. `gone` gets the lines that held nothing else.
+export function withoutComments(lines, gone = new Set()) {
+  const isCode = codeReader(), lastEnd = lines.findLastIndex((line) => line.includes("-->"));
+  let inside = false;
+  return lines.map((line, i) => {
+    let rest = line;
+    if (inside) {
+      const end = line.indexOf("-->");
+      if (end < 0) { gone.add(i); return ""; }
+      rest = line.slice(end + 3); inside = false;
+    } else if (isCode(line) || !line.includes("<!--")) return line;
+    const seen = blanked(rest);
+    let kept = "", at = 0;
+    for (let start; (start = seen.indexOf("<!--", at)) >= 0;) {
+      const short = /^-?>/.exec(rest.slice(start + 4, start + 6))?.[0]; // `<!-->` is a whole comment.
+      const end = short ? start + 4 + short.length : rest.indexOf("-->", start + 4) + 3;
+      if (end < 3 && lastEnd <= i) break;
+      kept += rest.slice(at, start);
+      at = end;
+      if (end < 3) { inside = true; at = rest.length; break; }
+    }
+    kept += rest.slice(at);
+    if (line.trim() && !kept.trim()) gone.add(i);
+    return kept;
+  });
+}
+
+// What a page's lines need before they are split into pieces. Anything else stays as it was written.
+// - A picture written as HTML, as most READMEs center theirs, is written as Markdown, and the tags that only place it go.
+// - A link or picture by name gets its address, since the line that has it is often in another piece.
+// - A picture on the web is a link with its words, since nothing is fetched just by opening a file,
+//   and one that is itself a link, like a README's badges, keeps the link.
+// A line past LONG is data, not writing, and is too slow to search.
+const LONG = 4000, LABEL_MAX = 1001; // Markdown's own limit on a name, and its brackets.
+const NAME = /^ {0,3}\[([^[\]^][^[\]]*)\]:\s+(?:<([^<>]*)>|([^\s<]\S*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*$/;
+const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const address = (to) => { const bare = to.replace(/^<(.*)>$/, "$1"); return /[\s()]/.test(bare) ? `<${bare}>` : bare; };
+const ADDRESS = String.raw`(?:<[^<>]*>|(?:[^()<>\s]|\([^()<>\s]*\))*)`, TITLED = String.raw`(?:\s+"[^"]*")?`;
+const BADGE = new RegExp(String.raw`\[!\[([^[\]]*)\]\((${ADDRESS})${TITLED}\)\]\((${ADDRESS})${TITLED}\)`, "g");
+const PICTURE = new RegExp(String.raw`!\[([^[\]]*)\]\((${ADDRESS})${TITLED}\)`, "g");
+const NAMED_BADGE = new RegExp(String.raw`\[!\[([^[\]]+)\]\((${ADDRESS})${TITLED}\)\](?=\[)`, "g");
+const WORDLESS = new RegExp(String.raw`!\[\]\((${ADDRESS})${TITLED}\)`, "g");
+const onWeb = (url) => /^<?https?:/i.test(url);
+
+function namesIn(lines, code) {
+  const names = new Map();
+  for (let i = 0, free = true; i < lines.length; i++) {
+    const named = free && !code.has(i) && lines[i].length < LONG ? NAME.exec(lines[i]) : null;
+    // Right under a paragraph it's part of it.
+    free = Boolean(named) || !lines[i].trim() || /^#{1,6}\s/.test(lines[i]);
+    if (!named) continue;
+    const name = nameKey(named[1]);
+    if (!names.has(name)) names.set(name, named[2] ?? named[3]);
+    lines[i] = "";
+  }
+  return names;
+}
+
+function linked(line, names) {
+  let out = line;
+  if (names.size) {
+    out = out.replace(/!\[([^[\]]*)\](?:\[([^[\]]*)\])?(?![[(:])/g, (all, words, name) => {
+      const to = names.get(nameKey(name || words));
+      return to === undefined ? all : `![${words}](${address(to)})`;
+    }).replace(/\[(!\[[^[\]]*\]\([^()]*\))\]\[([^[\]]+)\]/g, (all, picture, name) => { const to = names.get(nameKey(name)); return to === undefined ? all : `[${picture}](${address(to)})`; });
+  }
+  return out.replace(BADGE, (_all, alt, src, to) => (onWeb(src) ? `[${alt || "Image"}](${address(to)})` : `![${alt}](${src})`))
+    .replace(NAMED_BADGE, (all, alt, src) => (onWeb(src) ? `[${alt}]` : all)) // Its name may be on the next line.
+    .replace(PICTURE, (all, alt, src) => (onWeb(src) ? `[${alt || "Image"}](${address(src)})` : all));
+}
+
+const TAG = /<\/?([a-z][a-z0-9]*)(?=[\s/>])[^<>]*>/gi, PLACING = /^(?:p|div|center|picture|source)$/i;
+// Tags after which Herdr reads no Markdown until a blank line.
+const RAW = /^\s*<\/?(?:table|thead|tbody|tr|td|th|ul|ol|li|dl|dt|dd|details|summary|h[1-6]|section|article|header|footer|nav|main|aside|figure|figcaption|blockquote|pre|form|hr)(?=[\s/>])|^\s*<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
+function attribute(tag, name) {
+  for (const m of tag.matchAll(/\s([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)) if (m[1].toLowerCase() === name) return (m[2] ?? m[3] ?? m[4]).replace(/&amp;/g, "&").trim();
+  return "";
+}
+function pictures(line) {
+  // A heading around nothing but a picture only places it.
+  const wordless = !line.replace(TAG, "").trim();
+  const placing = (name) => PLACING.test(name) || (wordless && /^h[1-6]$/i.test(name));
+  return line.replace(TAG, (tag, name) => {
+    const src = name.toLowerCase() === "img" && tag[1] !== "/" ? attribute(tag, "src") : "";
+    return src ? `![${attribute(tag, "alt").replace(/[[\]]/g, "")}](${address(src)})` : placing(name) ? "" : tag;
+  }).replace(/(<a\s[^<>]*>)\s*(!\[[^[\]]*\]\((?:<[^<>]*>|[^()<>]*)\))\s*<\/a>/gi, (all, tag, picture) => { const to = attribute(tag, "href"); return to ? `[${picture}](${address(to)})` : picture; });
+}
+
+// A tag, or a link around a picture, that takes a few lines goes on its first, so it's seen whole.
+const WITHIN = 12;
+function joinTags(lines, code) {
+  for (let i = 0; i < lines.length; i++) {
+    if (code.has(i) || !lines[i].includes("<") || lines[i].length >= LONG) continue;
+    const join = (done) => {
+      let whole = lines[i];
+      for (let end = i + 1; end < Math.min(lines.length, i + WITHIN) && lines[end].trim() && !code.has(end); end++) {
+        whole += " " + lines[end].trim();
+        if (done(whole)) { lines.fill("", i, end + 1); lines[i] = whole; return; }
+      }
+    };
+    const open = /<(?:img|a|source)(?:\s[^<>]*)?$/i.exec(lines[i]);
+    if (open) join((whole) => whole.indexOf(">", open.index) >= 0);
+    if (/^\s*<a\s[^<>]*>/i.test(lines[i]) && !/<\/a>/i.test(lines[i])) join((whole) => /^\s*<a\s[^<>]*>(?:\s*<\/?(?:img|picture|source)\b[^<>]*>)+\s*<\/a>\s*$/i.test(whole));
+  }
+}
+
+// A heading is drawn as plain words: its links by name are their words, and its tags go. One that
+// was only a picture is the picture.
+function headingWords(line, names) {
+  const [, marks, rest] = /^(#{1,6}\s+)(.*)$/.exec(line);
+  const words = rest.replace(TAG, "").replace(/(^|[^!])\[([^[\]]+)\](?:\[([^[\]]*)\])?(?![[(:])/g, (all, before, text, name) => (names.has(nameKey(name || text)) ? before + text : all));
+  return words.includes("![") && !words.replace(PICTURE, "").trim() ? words.trim() : marks + words;
+}
+
+function rewrite(lines, gone) {
+  const code = new Set(lines.keys());
+  for (const i of outsideCode(lines, gone)) code.delete(i);
+  const names = namesIn(lines, code);
+  joinTags(lines, code);
+  const raw = new Set(code);
+  let html = null; // Whether tags that only place things were just opened, or others that Markdown isn't read in.
+  for (const [i, line] of lines.entries()) {
+    if (gone.has(i)) { if (html === "raw") lines[i] = "<!---->"; continue; } // A blank line would end the HTML.
+    if (!line.trim()) { html = null; continue; }
+    if (code.has(i) || !/[<[]/.test(line)) { if (html === "placed" && !code.has(i)) lines[i] = line.trim(); continue; }
+    const spans = []; // Code is as it was written.
+    let out = overSpans(line, (s) => `\0${spans.push(s) - 1}\0`);
+    const found = [...out.matchAll(TAG)].map((m) => m[1]);
+    if (found.length) {
+      const drawn = pictures(out);
+      if (html !== "raw" && RAW.test(drawn)) html = "raw";
+      if (html === "raw") out = out.replace(TAG, (tag, name) => { const src = name.toLowerCase() === "img" ? attribute(tag, "src") : ""; return onWeb(src) ? `<a href="${src.replace(/"/g, "%22")}">${attribute(tag, "alt").replace(/[<>]/g, "") || "Image"}</a>` : tag; });
+      else if (drawn !== out) {
+        if (!out.replace(TAG, "").trim()) html = "placed";
+        out = html ? drawn.trim() : drawn;
+      }
+    }
+    const heading = /^#{1,6}\s+\S/.test(out);
+    if (heading) out = out.replace(WORDLESS, (all, src) => (onWeb(src) ? "" : all)); // There's nothing to call it.
+    if (html === "raw") raw.add(i);
+    else out = linked(html === "placed" ? out.trim() : out, names);
+    if (heading) out = headingWords(out, names);
+    lines[i] = out.replace(/\0(\d+)\0/g, (all, n) => spans[n] ?? all);
+  }
+  resolveNames(lines, names, raw);
+}
+
+// The links by name in a paragraph, with their addresses written after their words. Herdr draws one
+// by its name but gives no address when it's clicked. Brackets are matched over the whole
+// paragraph, since a link's words can wrap, hold code, or hold brackets of their own.
+function resolved(text, names) {
+  const seen = blanked(text), open = [];
+  let out = "", at = 0, link = -1; // Where the last link started, since one can't hold another.
+  for (let i = 0; i < seen.length; i++) {
+    if (seen[i] === "\\") { i++; continue; }
+    if (seen[i] === "[") { open.push(i); continue; }
+    if (seen[i] !== "]" || !open.length) continue;
+    const from = open.pop(), picture = seen[from - 1] === "!", words = i - from > LABEL_MAX ? "" : text.slice(from + 1, i);
+    const label = seen[i + 1] === "[" && /^\[((?:[^[\]\\]|\\.)*)\]/.exec(text.slice(i + 1, i + 1 + LABEL_MAX));
+    const to = link > from || seen[i + 1] === "(" ? undefined : names.get(nameKey((label && label[1]) || words));
+    if (!picture && (to !== undefined || seen[i + 1] === "(")) link = from;
+    if (picture && label) i += label[0].length; // Its name isn't a link of its own.
+    if (picture || to === undefined) continue;
+    // A name that wraps leaves its line breaks, so every line keeps its number.
+    out += `${text.slice(at, i + 1)}(${address(to)})${label ? label[0].replace(/[^\n]/g, "") : ""}`;
+    at = i + 1 + (label ? label[0].length : 0); i = at - 1;
+  }
+  return out + text.slice(at);
+}
+// What ends the paragraph before it without a blank line: a bullet, a heading, a table's row or a quote.
+const STARTS = /^\s*(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}\s|[|>])/, QUOTE = /^\s*>[\s>]*/;
+const starts = (line, above) => STARTS.test(QUOTE.test(above) ? line.replace(QUOTE, "") : line);
+function resolveNames(lines, names, skip) {
+  const reads = (i) => i < lines.length && lines[i].trim() && !skip.has(i) && lines[i].length < LONG;
+  for (let i = 0, end; names.size && i < lines.length; i = end) {
+    for (end = i + 1; reads(i) && reads(end) && !starts(lines[end], lines[end - 1]); end++);
+    if (reads(i)) resolved(lines.slice(i, end).join("\n"), names).split("\n").forEach((line, n) => { lines[i + n] = line; });
+  }
+}
+
+// Any Markdown file as a page: its title when it opens with one, and its pieces. `titleLine` is
+// where the title is in the file, counted from 1.
+export function pageOf(text) {
+  const { front, source } = splitFront(text), gone = new Set(), lines = withoutComments(source.split("\n"), gone), first = lines.findIndex((line) => line.trim());
+  const above = front.split("\n").length - 1, opens = first >= 0 && /^# \S/.test(lines[first]);
+  rewrite(lines, gone);
+  const title = opens && /^# /.test(lines[first]) ? plain(lines[first].slice(2).replace(/\s+#+\s*$/, "")) || null : null;
+  if (title) lines[first] = "";
+  const body = lines.join("\n");
+  return { title, titleLine: title ? first + 1 + above : null, blocks: [...frontBlock(front), ...splitBlocks(body)], body, above };
+}
+
+// The line of the file each piece starts on, counted from 1. Pieces stand in the file's order, so
+// each is looked for after the one before it.
+export function pieceLines({ blocks, body, above }) {
+  const lines = body.split("\n");
+  let next = 0, last = 1;
+  return blocks.map((block) => {
+    if (block.kind === "front") return last;
     const own = (block.line ?? block.text).split("\n"), first = own[0].trim();
     let at = next;
     while (at < lines.length && !lines[at].includes(first)) at++;
-    if (at === lines.length) continue;
-    if (at > want) break;
-    found = i; next = at + own.length - 1;
+    if (at === lines.length) return last;
+    next = at + own.length - 1;
     if (lines[next]?.trim() === own.at(-1).trim()) next++; // Else a picture shares that line.
-  }
-  return found;
+    return (last = at + 1 + above);
+  });
 }
 
 // What a section's link copies: enough for a person to know it and for a session to open it.
 export const sectionLink = (title, section, path) => `${title}, section "${section}": ${path}`;
 
-const IMAGE = /!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/g;
+const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
 // A run of text as its paragraphs and list items, each with what is indented under it, since the
 // page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link
@@ -147,14 +356,14 @@ export function splitBlocks(body) {
     if (line.startsWith("|")) { if (kind !== "table") { push(); kind = "table"; } buf.push(line); continue; }
     if (kind === "table") push();
     // Code spans are blanked at the same length, so an image written as an example stays text.
-    const images = [...line.replace(/`[^`]*`/g, (s) => " ".repeat(s.length)).matchAll(IMAGE)];
+    const images = line.includes("![") && line.length < LONG ? [...blanked(line).matchAll(IMAGE)] : [];
     if (!images.length) { buf.push(line); continue; }
     let from = 0;
     for (const m of images) {
       const before = line.slice(from, m.index).trim();
       if (before) buf.push(before);
       push();
-      blocks.push({ kind: "image", alt: m[1], src: m[2].trim(), text: m[0] });
+      blocks.push({ kind: "image", alt: m[1], src: (m[2] ?? m[3]).trim(), text: line.slice(m.index, m.index + m[0].length) });
       from = m.index + m[0].length;
     }
     if (line.slice(from).trim()) buf.push(line.slice(from).trim());

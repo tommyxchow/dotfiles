@@ -1503,6 +1503,17 @@ test("a doc opened by a link goes to the tab that waits with it, and any other t
   host.ran = [];
   openDoc(`${PLANS}/report.md`);
   assert.equal(host.ran[0][0], "pane.split");
+
+  host.state.spaces[0].tabs = [tabs[0]]; host.ran = [];
+  openDoc(`${PLANS}/asks.md`);
+  assert.equal(host.ran[0][0], "pane.split", "its tab was closed");
+});
+
+test("on Windows a link in other capitals still finds the tab that waits with its doc", async () => {
+  host.reset({ home: "C:\\Users\\Me", spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", name: "1" }, { id: "tab2", name: "Asks" }] }], shared: { "tc.docs.waiting": [{ key: "~/.claude/plans/asks.md", name: "Asks", tab: "tab2" }] } });
+  const { openDoc } = await loadMod("../shared/docs-open.js");
+  openDoc("c:/users/me/.claude/plans/Asks.md");
+  assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
 });
 
 test("a heading's button copies the doc's title, the section and the path, then says so for a moment", async () => {

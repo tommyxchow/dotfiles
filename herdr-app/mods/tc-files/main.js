@@ -10,7 +10,7 @@
 //   One row that scrolls sideways, chips in the order their sessions started, each at
 //   most 172px with the full name on hover; picking one scrolls it into view. The strip
 //   is shared/sessions.js, which the dotfiles installer copies into each panel.
-// - The header is a Files | Search switch, styled like tc-changes' Changes | Plan.
+// - The header is a Files | Search switch.
 // - Ignored files: gitignored entries are dimmed, and the header's eye button
 //   hides them (kept in localStorage).
 // - Go to file: a box over the tree (Ctrl/Cmd+P while the panel has the keyboard)
@@ -28,6 +28,11 @@
 //   the panel's edge, as in tc-changes' diff. A switch between light and dark opens the
 //   file again at its selected line, since an editor keeps the code colors it was made
 //   with.
+// - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
+//   switch to its source, remembered for each file until the panel reloads. A link to another file
+//   opens it here, and Back returns to the page it was on, at the same place. A search's line is
+//   tinted on the page, and a page follows its file as it changes. Pictures on the web are links,
+//   so opening a file fetches nothing. A file over PAGE_LIMIT characters opens as Code.
 // - Wrap lines: a toggle in the file header wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
 //   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
@@ -56,7 +61,7 @@
 // - Commands for keys.json or `herdr-app do tc-files.<command>`: quick-open,
 //   quick-open=<text>, search, search=<text>, show-files, show-search,
 //   toggle-ignored, toggle-wrap, open=<path>[:line], back, open-editor,
-//   next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
+//   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
 //   The eye and external-link icons are Lucide's (ISC), like Herdr's own.
@@ -68,7 +73,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
@@ -76,6 +81,9 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, toggleButton } from "./shared/buttons.js";
 import { statusColor } from "./shared/status.js";
+import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
+import { TEXT_WIDTH, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, RADIUS, ICON, edge } from "./shared/look.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -146,12 +154,18 @@ const wrapping = () => shared(WRAP_KEY) !== false;
 const HIGHLIGHT_LIMIT = 100000;
 // The theme's colors for code, the same as tc-changes' diff uses.
 const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
+const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
+const PAGE_LIMIT = 200000;
+const copyImage = imageCopier("files-images"); // Apart from Docs' copies, since each starts by emptying its folder.
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
 // The least room worth showing a dim folder in, as tc-changes keeps.
 const FOLDER_MIN = 40;
 // The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
 const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
+// The Page and Code chips: 10px padding each side, their words, and a 2px gap.
+const SWITCH_WIDTH = 4 * 10 + textPx("Page", TEXT) + textPx("Code", TEXT) + 2;
+const NAME_MIN = 100; // About "README.md" with its padding.
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
@@ -199,6 +213,8 @@ export default class Files extends View {
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
     this.width = 0; this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
     this.query = ""; this.results = null;
+    this.page = null; this.pagesOpened = 0; this.asCode = new Set();
+    this.links = new SectionLinks((block) => sectionLink(this.page?.title ?? basename(this.file.path), block.text, this.file.abs));
     this.quickInput = InputState.new({ placeholder: "Go to file" });
     this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
     this.quickInput.on("submit", (_e, cx) => { const m = this.matches()[this.quickAt]; if (m) this.show({ path: m.path }, cx); cx.notify(); });
@@ -240,6 +256,7 @@ export default class Files extends View {
       const [, path, line] = command.slice(5).match(/^(.*?)(?::(\d+))?$/);
       this.show({ path, line: line ? Number(line) : null }, cx);
     }
+    else if (command === "show-page" || command === "show-code") this.showAs(command.slice(5), cx);
     else if (command === "back") this.goBack(cx);
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
@@ -449,6 +466,7 @@ export default class Files extends View {
     if (visiting) {
       if (this.context) {
         this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+        this.file = null; // Saved with its scroll, so the page comes back where it was.
         this.context.watch?.pending?.cancel();
       }
       const saved = this.saved.get(next);
@@ -464,6 +482,7 @@ export default class Files extends View {
       this.boxShown = this.repos.get(next) ?? true;
       const want = this.wantOpen?.key === next ? this.wantOpen : null;
       this.wantOpen = null;
+      if (want) for (let left = saved?.file; left; left = left.prev) left.scroll?.release();
       if (want || saved?.file) this.show(want ?? saved.file, cx);
     }
     const context = this.context;
@@ -499,6 +518,8 @@ export default class Files extends View {
         if (debugDelay()) await cx.sleep(debugDelay());
         this.watch(cwd, context, cx);
         const dirtyAtListing = context.dirtyAt;
+        // On each refresh, since a page can be of a file this folder's watch doesn't see.
+        if (!visiting) await this.followPage(cx);
         if (relist) {
           this.limited = false;
           for (const path of ["", ...this.folders]) {
@@ -572,8 +593,10 @@ export default class Files extends View {
 
   // Opens a file ({path} under the shown folder, or {abs, path} from tc-changes), with an optional line to select.
   show(target, cx) {
-    this.code?.release(); this.code = null; this.fileError = null; this.launchError = null;
-    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, back: target.back ?? null } : null;
+    this.code?.release(); this.code = null; this.page = null; this.fileError = null; this.launchError = null;
+    // The page a link was followed from keeps its scroll, for Back.
+    for (let left = this.file; left && left !== target && left !== target?.prev; left = left.prev) { left.scroll?.release(); left.scroll = null; }
+    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, mark: target.mark ?? false, back: target.back ?? null, prev: target.prev ?? null, scroll: target.scroll ?? null, images: target.images } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
     cx.spawn(async cx => {
@@ -583,6 +606,13 @@ export default class Files extends View {
         if (this.file !== file || !this.current(context)) return;
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file, no text preview"; return; }
+        if (isMarkdown(file.path) && text.length <= PAGE_LIMIT && !this.asCode.has(file.abs)) {
+          this.showPage(file, text);
+          if (target.section) await this.goToPiece(sectionAt(this.page.blocks, target.section), cx);
+          else if (file.line && !target.scroll) await this.goToPiece(this.pieceOf(file.line), cx);
+          return;
+        }
+        file.long = text.length > PAGE_LIMIT;
         const t = theme(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
         // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
         const value = text, language = text.length > HIGHLIGHT_LIMIT ? "txt" : LANG[ext] ?? ext;
@@ -605,20 +635,136 @@ export default class Files extends View {
     });
   }
 
+  // ---- a Markdown file as a page
+
+  showPage(file, text) {
+    const { title, titleLine, blocks, body, above } = pageOf(text);
+    // Herdr makes scroll handles only outside a render. One a link was followed from still has its place.
+    file.scroll ??= ScrollHandle.new();
+    // Its pictures stay with it too, so coming back isn't to a page that's still short. Each is looked at again.
+    file.images ??= new Map();
+    for (const picture of file.images.values()) picture.old = true;
+    // Herdr reports a size only when it isn't what that id's last was, so an opened page needs ids of its own.
+    const id = this.page?.id ?? this.pagesOpened++;
+    this.page = { id, text, title, titleLine, blocks, body, above, starts: pieceLines({ blocks, body, above }), heights: this.page?.heights ?? new Map(), images: file.images };
+  }
+
+  // A page open while its file changes follows it, and stays where it was scrolled to.
+  async followPage(cx) {
+    const { file, page, context } = this;
+    if (!page) return;
+    const text = await readTextFile(file.abs, { on: this.on }).catch(() => null);
+    if (text === null || text === page.text || this.page !== page || !this.current(context)) return;
+    file.mark = false; // The line a search found may be another one now.
+    this.showPage(file, text);
+    cx.notify();
+  }
+
+  // Page or Code, at the same place: the piece at the top of the page, or the line selected in the code.
+  showAs(view, cx) {
+    const file = this.file, page = this.page;
+    if (!file || !isMarkdown(file.path) || file.long || (view === "page") === Boolean(page)) return;
+    let line = null;
+    if (page) {
+      const y = file.scroll.offset().y, tops = this.tops(), at = tops.findLastIndex((top) => top <= y + 1) - 1;
+      line = y > 0 && at >= 0 ? page.starts[Math.min(at, page.starts.length - 1)] : null;
+      this.asCode.add(file.abs);
+    } else {
+      line = this.selectedLine();
+      this.asCode.delete(file.abs);
+    }
+    this.show({ ...file, line, mark: false, scroll: null }, cx);
+  }
+
+  // The piece a line of the file is in, or -1 for the title.
+  pieceOf(line) { return line === this.page.titleLine ? -1 : this.page.starts.findLastIndex((start) => start <= line); }
+
+  tops() { return topsOf([null, ...this.page.blocks].map((_block, i) => this.page.heights.get(i))); }
+
+  // A fresh page's pieces aren't anywhere until they've been drawn once, its pictures included.
+  async goToPiece(index, cx) {
+    const { page, file } = this;
+    if (index < 0) return;
+    cx.notify();
+    const drawn = () => [null, ...page.blocks].every((block, i) => page.heights.has(i) && (block?.kind !== "image" || page.images.get(block.src)?.loading === false));
+    for (let tries = 0; !drawn() && tries < 100; tries++) await cx.sleep(20);
+    if (this.page === page) await scrollToTop(file.scroll, this.tops(), index + 1, cx);
+  }
+
+  // A file's link opens here, where a program it points at is only text. Herdr opens nothing else but the web.
+  followLink(url, cx) {
+    const { file, page } = this;
+    if (!url) return; // A link by a name Herdr knows and the page doesn't.
+    if (url.startsWith("#")) { const at = sectionAt(page.blocks, url); if (at >= 0) cx.spawn((cx) => this.goToPiece(at, cx)); return; }
+    if (/^https?:/i.test(url)) { cx.open_url(url); return; }
+    if (/^(?!file:)[a-z][a-z0-9+.-]+:/i.test(url)) { this.launchError = `Herdr only opens web links, not ${url}`; cx.notify(); return; }
+    const abs = resolvePath(url.replace(/#.*$/, ""), file.abs.replace(/\\/g, "/"));
+    if (!abs || abs.startsWith("//")) return; // Reading `//host/share` would sign in to that host.
+    const root = under(this.root.replace(/\\/g, "/"), "");
+    this.show({ abs, path: abs.toLowerCase().startsWith(root.toLowerCase()) ? abs.slice(root.length) : abs, prev: file, section: url.match(/#.*$/)?.[0] }, cx);
+    cx.notify();
+  }
+
+  // Asks for a picture's copy once for each version of the file; the draw after it arrives shows it.
+  picture(block, cx) {
+    const { page, file } = this, known = page.images.get(block.src);
+    if (known && !known.old) return known;
+    const asked = { ...known, old: false, loading: !known?.path };
+    page.images.set(block.src, asked);
+    // Another machine's pictures can't be read from here.
+    cx.spawn(async (cx) => {
+      const copy = this.on ? null : await copyImage(block.src, file.abs.replace(/\\/g, "/")).catch(() => null);
+      if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
+      // It's taller than its "Loading image…" was, so where the pieces are waits for the next draw.
+      if (copy?.path && !known?.path) page.blocks.forEach((b, i) => { if (b.src === block.src) page.heights.delete(i + 1); });
+      cx.notify();
+    });
+    return asked;
+  }
+
+  // The line a search found, tinted as the search's own hits are.
+  markIn(block, index, t) {
+    const { file, page } = this;
+    if (block.kind === "image" || block.kind === "front") return [];
+    if (block.line !== undefined) return [[0, block.text.length, t.ansi3 + "55"]];
+    const lines = block.text.split("\n"), nth = Math.min(file.line - page.starts[index], lines.length - 1);
+    const from = lines.slice(0, nth).join("\n").length + (nth ? 1 : 0);
+    return [[from, from + lines[nth].length, t.ansi3 + "55"]];
+  }
+
+  pageView(t, cx) {
+    const { file, page } = this, zoom = settings().zoom ?? 1, marked = file.mark ? this.pieceOf(file.line) : null;
+    // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
+    const pad = this.width < 480 ? 14 : 36, column = Math.min(TEXT_WIDTH, this.width - 2 * pad), left = Math.round((this.width - column) / 2);
+    const across = { column, reach: left - pad, past: left - pad, height: this.height };
+    if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
+    const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
+    return div().flex_1().min_h(0).w_full()
+      .child(v_flex().id(`page-${file.abs}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(file.scroll)
+        .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
+        .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
+          onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block) }))))
+        .child(div().h(64).flex_none()));
+  }
+
+  selectedLine() {
+    const start = this.code?.selected_range().start ?? 0;
+    return start > 0 ? this.codeText.slice(0, start).split("\n").length : null;
+  }
+
   // An editor's syntax colors are fixed when it's made, so after a switch between light
   // and dark the file opens again at its selected line, as a fresh open places it.
   recolorCode(t, cx) {
     if (!this.code || this.codeColors === JSON.stringify(syntaxColors(t))) return;
-    const range = this.code.selected_range();
-    const line = range.start > 0 ? this.codeText.slice(0, range.start).split("\n").length : null;
-    this.show({ abs: this.file.abs, path: this.file.path, line, back: this.file.back }, cx);
+    this.show({ ...this.file, line: this.selectedLine() }, cx);
   }
 
   // Closes the preview. One opened from tc-changes goes back there, to the same session and file.
   // From a Changes tab, that is the tab: the side panel goes back as it was and the tab takes
   // focus, while the tab still shows the file. With the tab gone, the side panel's Changes takes it.
   goBack(cx) {
-    const back = this.file?.back;
+    const { back, prev } = this.file ?? {};
+    if (prev) { this.show(prev, cx); return; }
     this.show(null, cx);
     if (!back) return;
     if (back.tab && panes().some(p => p.pane === back.tab.pane)) {
@@ -784,10 +930,14 @@ export default class Files extends View {
     const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
     // The path's room: the row less its padding, the back and wrap buttons, the VS Code button and
     // the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
-    const room = this.width - 12 - 2 * ROW - EDITOR_WIDTH - 3 * 2 - 12, line = file.line > 1 ? `:${file.line}` : "";
+    const pages = isMarkdown(file.path), line = file.line > 1 && !this.page ? `:${file.line}` : "";
+    const full = this.width - 12 - (this.page ? 1 : 2) * ROW - (pages ? SWITCH_WIDTH + 2 : 0) - EDITOR_WIDTH - 3 * 2 - 12;
+    // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
+    // the file's name two letters.
+    const iconOnly = pages && this.width > 0 && full < NAME_MIN, room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
     const folder = !this.width || room - Math.min(220, textPx(name, TEXT)) - textPx(line, TEXT) >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path : "";
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
-      .child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
+      .child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
       .child(h_flex().id("file-path").flex_1().min_w(0).px(6).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
@@ -795,22 +945,26 @@ export default class Files extends View {
         // Beside a folder the name is capped so both show; alone it takes the row.
         .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
-      .child(toggleButton("wrap-lines", "mods/tc-files/wrap-text.svg", wrapping(), wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { setShared(WRAP_KEY, !wrapping()); cx.notify(); }))
-      .child(h_flex().id("open-editor").flex_none().h(ROW).px(8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
+      // A page always wraps. Its button goes before the switch, so the switch holds still under the pointer.
+      .when(!this.page, (e) => e.child(toggleButton("wrap-lines", "mods/tc-files/wrap-text.svg", wrapping(), wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { setShared(WRAP_KEY, !wrapping()); cx.notify(); })))
+      .when(pages, (e) => e.child(h_flex().flex_none().gap(2).mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
+        .child(chip("as-page", "Page", Boolean(this.page), null, t, (cx) => { this.showAs("page", cx); cx.notify(); }, { tip: file.long ? "Too long to show as a page" : undefined }))
+        .child(chip("as-code", "Code", !this.page, null, t, (cx) => { this.showAs("code", cx); cx.notify(); }))))
+      .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
         .on_click((_e, cx) => this.openInEditor(cx))
-        .child(svg("mods/tc-files/external-link.svg").size(ICON)).child("VS Code"));
+        .child(svg("mods/tc-files/external-link.svg").size(ICON)).when(!iconOnly, (e) => e.child("VS Code")));
   }
 
-  preview(t) {
+  preview(t, cx) {
     const font = settings();
     // The setting may have changed in tc-changes or another copy since the editor was made.
     if (this.code && this.codeWrap !== wrapping()) { this.codeWrap = wrapping(); this.code.set_soft_wrap(this.codeWrap); }
     return v_flex().flex_1().min_h(0)
       .child(this.fileHeader(t))
       .when(Boolean(this.launchError), (e) => e.child(div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).border_b(1).border_color(t.border).child(this.launchError)))
-      .child(this.code
+      .child(this.page ? (this.width ? this.pageView(t, cx) : div()) : this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
         ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
@@ -853,7 +1007,7 @@ export default class Files extends View {
       .child(this.box("search-text", this.searchInput, this.searchFocused, note, r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, t))
       .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
-            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line }, cx); cx.notify(); } })
+            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: true }, cx); cx.notify(); } })
         : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
@@ -871,8 +1025,9 @@ export default class Files extends View {
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {
-        const width = size.width / (settings().zoom ?? 1);
-        if (width !== this.width) { this.width = width; cx.notify(); }
+        const zoom = settings().zoom ?? 1, width = size.width / zoom, height = size.height / zoom;
+        if (width !== this.width || (this.page && height !== this.height)) cx.notify();
+        Object.assign(this, { width, height });
       })
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => {
@@ -901,6 +1056,6 @@ export default class Files extends View {
         // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
         .child(searching ? div().size(ROW).flex_none() : toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
       .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
-      .child(this.file ? this.preview(t) : searching ? this.searchView(t) : this.filesView(t));
+      .child(this.file ? this.preview(t, cx) : searching ? this.searchView(t) : this.filesView(t));
   }
 }

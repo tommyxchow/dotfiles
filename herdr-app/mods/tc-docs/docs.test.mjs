@@ -362,3 +362,7 @@ test("how far down its block a match sits: by line in code, by length in text", 
   assert.ok(shareAbove(text, text.text.indexOf("end")) > 0.8);
   assert.ok(shareAbove(text, 250) > 0.3 && shareAbove(text, 250) < 0.6);
 });
+
+test("a heading inside a comment isn't part of the doc", () => {
+  assert.deepEqual(parseDoc("a.md", "# A\n\n<!--\n## Old\n-->\n\nText").blocks.map((b) => b.text), ["Text"]);
+});

@@ -1,7 +1,7 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
-import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, splitBlocks, resolvePath } from "./shared/markdown.js";
+import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, resolvePath } from "./shared/markdown.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -41,7 +41,7 @@ function parseVerdict(raw) {
 const VERDICT_WITHIN = 12;
 
 export function parseDoc(file, text, year) {
-  const { front, source } = splitFront(text), lines = source.split("\n");
+  const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
   let title = null, verdict = null;
   for (const i of outsideCode(lines)) {
     if (title === null && /^# \S/.test(lines[i])) { title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear()); lines[i] = ""; continue; }

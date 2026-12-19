@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { ROW, BAR } from "../../shared/look.js";
 
@@ -557,4 +560,274 @@ test("with wrapping turned off in Changes, a preview opens unwrapped and follows
   panel.render(cx);
 
   assert.equal(panel.code.options.soft_wrap, true, "the open preview wraps again on the next draw");
+});
+
+// ---- a Markdown file as a page
+
+const README = ["# Api", "", "Start here, or see [the guide](docs/guide.md).", "", "## Install", "", "Run `pnpm i`.", "", "## Deploy", "", "Push to main."].join("\n");
+
+// A panel over C:/repos/api whose files are `files`, and `run` to wait for what a call started.
+async function docPanel(files) {
+  const panel = await panelOnRepo({ readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? null });
+  panel.width = 440; sizes = new Map();
+  const opened = [];
+  const run = async (call) => {
+    const tasks = [], started = (task) => { const done = task(page); tasks.push(done); return done; };
+    const page = { ...cx, open_url: (url) => { if (!/^https?:\/\//.test(url)) throw new Error("expects an absolute HTTP(S) URL"); opened.push(url); }, sleep: async () => {}, spawn: started };
+    call(page);
+    for (let i = 0; i < tasks.length; i++) await tasks[i];
+  };
+  return { panel, run, opened, draw: () => panel.render(cx) };
+}
+// The Markdown a page draws, piece by piece, after its title.
+const pieces = (root) => findAll(root, (n) => n.kind === "text_view").map((n) => n.arg.text);
+const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
+// Tells the page how tall each of its pieces drew, as Herdr does: only when an id's size isn't what it last was.
+let sizes = new Map();
+const measure = (root, height) => findAll(root, (n) => String(n.elementId).startsWith("piece-")).forEach((n) => {
+  if (sizes.get(n.elementId) !== height) n.handlers.on_size_change({ width: 400, height }, cx);
+  sizes.set(n.elementId, height);
+});
+
+test("a Markdown file opens as a page, and Code shows its source until you pick Page again", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/NOTES.md": "# Notes" });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+
+  assert.equal(text(pieceAt(draw(), 0)), "Api");
+  assert.equal(text(pieceAt(draw(), 2)), "Install");
+  assert.deepEqual(pieces(draw()), ["Start here, or see [the guide](docs/guide.md).", "Run `pnpm i`.", "Push to main."]);
+  assert.equal(find(draw(), "wrap-lines"), null, "a page always wraps");
+
+  await run((cx) => find(draw(), "as-code").handlers.on_click({}, cx));
+  assert.equal(panel.codeText, README);
+  assert.ok(find(draw(), "wrap-lines"));
+
+  await run((cx) => panel.show({ path: "NOTES.md" }, cx));
+  assert.ok(panel.page, "the pick is for that file alone");
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  assert.equal(panel.page, null, "README is still shown as code");
+
+  await run((cx) => find(draw(), "as-page").handlers.on_click({}, cx));
+  assert.ok(panel.page);
+});
+
+test("a file that isn't Markdown has no Page or Code switch, and one too long for a page opens as code", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "let a;", "C:/repos/api/LOG.md": `# Log\n\n${"word ".repeat(40001)}` });
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  assert.equal(find(draw(), "as-page"), null);
+
+  await run((cx) => panel.show({ path: "LOG.md" }, cx));
+  const code = panel.code;
+  await run((cx) => find(draw(), "as-page").handlers.on_click({}, cx));
+
+  assert.equal(panel.page, null);
+  assert.ok(code);
+  assert.equal(panel.code, code, "the click doesn't load it again");
+  assert.equal(find(draw(), "as-page").tip, "Too long to show as a page");
+});
+
+test("a page's link to a file opens it here with a way back to the same place, and only web and mail links leave", async () => {
+  const { panel, run, opened, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/docs/guide.md": "# Guide\n\nHello.\n\n## Steps\n\nOne.", "C:/repos/api/setup.bat": "echo hi" });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const scroll = panel.file.scroll;
+  scroll.y = 120; measure(draw(), 100);
+
+  let waits = 0;
+  await run((cx) => { cx.sleep = async () => { waits++; measure(draw(), 100); }; panel.followLink("docs/guide.md#steps", cx); });
+  assert.ok(waits < 100, "it heard every piece's height rather than giving up on one as tall as the last page's");
+  assert.equal(panel.file.scroll.scrolledTo.at(-1), 2, "at the section it names, after the title and a paragraph");
+  assert.equal(panel.page.title, "Guide");
+  assert.equal(panel.file.path, "docs/guide.md");
+  assert.equal(find(draw(), "file-back").tip, "Back to README.md");
+
+  await run((cx) => panel.goBack(cx));
+  assert.equal(panel.page.title, "Api");
+  assert.equal(panel.file.scroll, scroll, "where it was scrolled to");
+  assert.equal(find(draw(), "file-back").tip, "Back to files");
+
+  await run((cx) => panel.followLink("https://example.com", cx));
+  await run((cx) => panel.followLink("//evil/share/a.md", cx));
+  assert.equal(panel.page.title, "Api", "a path on another computer's share isn't read, since reading it signs in there");
+  await run((cx) => panel.followLink("setup.bat", cx));
+  assert.deepEqual(opened, ["https://example.com"]);
+  await run((cx) => panel.followLink("mailto:me@example.com", cx));
+  assert.equal(panel.launchError, "Herdr only opens web links, not mailto:me@example.com");
+  assert.equal(panel.codeText, "echo hi", "a script is shown, never run");
+});
+
+test("a page follows its file as it changes, and keeps its place", async () => {
+  const files = { "C:/repos/api/README.md": README };
+  const { panel, run, draw } = await docPanel(files);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const scroll = panel.file.scroll, page = panel.page;
+  await panel.followPage(cx);
+  assert.equal(panel.page, page, "an unchanged file isn't laid out again");
+
+  files["C:/repos/api/README.md"] = README.replace("Push to main.", "Open a PR.");
+  await panel.followPage(cx);
+
+  assert.equal(pieces(draw()).at(-1), "Open a PR.");
+  assert.equal(panel.file.scroll, scroll);
+});
+
+test("a search hit opens the page at its piece with its line tinted, and Code opens at that line", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: true }, cx); });
+
+  const marked = findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range"));
+  assert.deepEqual(pieces({ kind: "div", children: marked, calls: [] }), ["Push to main."]);
+  assert.equal(panel.file.scroll.scrolledTo.at(-1), 5, "the title, then four pieces before it");
+
+  panel.file.scroll.y = 350;
+  await run((cx) => find(draw(), "as-code").handlers.on_click({}, cx));
+  assert.equal(panel.file.line, 7, "the piece at the top of the page");
+});
+
+test("at the panel's narrowest VS Code is its icon alone beside the Page switch, leaving room for the file's name", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/a.js": "let a;" });
+  const words = async (path, width) => { await run((cx) => panel.show({ path }, cx)); panel.width = width; const button = find(draw(), "open-editor"); assert.match(button.tip, /Open in VS Code/); return text(button); };
+
+  assert.equal(await words("README.md", 280), "");
+  assert.equal(await words("README.md", 368), "VS Code");
+  assert.equal(await words("a.js", 280), "VS Code", "no switch to make room for");
+});
+
+test("Back to a page a search opened returns to where it was scrolled, not to the hit", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/docs/guide.md": "# Guide" });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: true }, cx); });
+  const scroll = panel.file.scroll, asked = scroll.scrolledTo.length;
+
+  await run((cx) => panel.followLink("docs/guide.md", cx));
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.goBack(cx); });
+
+  assert.equal(panel.file.scroll, scroll);
+  assert.equal(scroll.scrolledTo.length, asked);
+});
+
+test("coming back to a session finds its page where it was scrolled", async () => {
+  const agent = (address, cwd) => ({ address, state: "live", agent: "claude", cwd, name: address, status: "idle" });
+  const { panel, run } = await docPanel({ "C:/repos/api/README.md": README });
+  host.state.terminals = [agent("t1", "C:/repos/api"), agent("t2", "C:/repos/web")];
+  const quiet = { ...cx, spawn() {} };
+  panel.pin("t1", quiet);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const scroll = panel.file.scroll;
+
+  panel.pin("t2", quiet); panel.loading = false;
+  panel.pin("t1", quiet);
+
+  assert.equal(panel.file.path, "README.md");
+  assert.equal(panel.file.scroll, scroll);
+  assert.equal(scroll.released, undefined);
+});
+
+test("a page asks for a picture once, and again only after its file changed", async () => {
+  const files = { "C:/repos/api/README.md": "# A\n\n![](pic.png)\n" };
+  const { panel, run } = await docPanel(files);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  let asked = 0;
+  const counting = { ...cx, spawn() { asked++; } }, draw = () => panel.render(counting);
+
+  draw(); draw();
+  assert.equal(asked, 1);
+
+  files["C:/repos/api/README.md"] += "\nMore.\n"; // Its picture may be new too.
+  await panel.followPage(cx); draw(); draw();
+  assert.equal(asked, 2);
+});
+
+test("a jump waits for the pictures above it, which grow once they load", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": "# A\n\n![](one.png)\n\n## Two\n\nHello.\n" });
+  let scrolledAt = null, waits = 0;
+  await run((cx) => {
+    cx.sleep = async () => {
+      waits++; measure(draw(), 30);
+      if (waits === 5) panel.page.images.set("one.png", { path: "files-images/one.png", size: { width: 400, height: 300 }, loading: false });
+      if (panel.file.scroll.scrolledTo.length) scrolledAt ??= waits;
+    };
+    panel.show({ path: "README.md", line: 5 }, cx);
+  });
+
+  assert.ok(scrolledAt > 5, `scrolled after ${scrolledAt} waits`);
+});
+
+test("coming back to a page brings its pictures, so it isn't short while they load again", async () => {
+  const { panel, run } = await docPanel({ "C:/repos/api/README.md": "# A\n\n![](one.png)\n", "C:/repos/api/b.md": "# B" });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const picture = { path: "files-images/one.png", size: { width: 400, height: 300 }, loading: false };
+  panel.page.images.set("one.png", picture);
+
+  await run((cx) => panel.followLink("b.md", cx));
+  await run((cx) => panel.goBack(cx));
+
+  assert.equal(panel.picture({ src: "one.png" }, cx).path, picture.path);
+});
+
+test("a hit on a page's title tints the title, and the tint goes once the file changes", async () => {
+  const files = { "C:/repos/api/README.md": "---\nname: x\n---\n# Api\n\nOne.\n" };
+  const { panel, run, draw } = await docPanel(files);
+  const tinted = () => pieces({ kind: "div", children: findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")), calls: [] });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 4, mark: true }, cx); });
+  assert.deepEqual(tinted(), ["Api"]);
+  assert.deepEqual(panel.file.scroll.scrolledTo, [], "the top is where it opens");
+
+  files["C:/repos/api/README.md"] += "\nTwo.\n";
+  await panel.followPage(cx);
+  assert.deepEqual(tinted(), []);
+});
+
+test("a picture that arrives makes its piece be measured again, since it's taller than its loading line", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "files-page-")).replaceAll("\\", "/");
+  try {
+    writeFileSync(`${dir}/one.png`, new Uint8Array([1, 2, 3]));
+    const { panel, run, draw } = await docPanel({ [`${dir}/README.md`]: "# A\n\n![](one.png)\n\nOne.\n" });
+    host.state.appHome = dir;
+    await run((cx) => panel.show({ abs: `${dir}/README.md`, path: "README.md" }, cx));
+    measure(draw(), 30);
+    panel.page.images.clear(); // That draw's own ask went nowhere.
+    await run((cx) => panel.picture(panel.page.blocks[0], cx));
+
+    assert.match(panel.page.images.get("one.png").path, /\.png$/);
+    assert.deepEqual([0, 1, 2].map((i) => panel.page.heights.has(i)), [true, false, true]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a page is read again on each refresh, though its folder's watch saw nothing", async () => {
+  const files = { "C:/repos/api/README.md": README, "C:/plans/p.md": "# Plan\n\nOne." };
+  const { panel, run, draw } = await docPanel(files);
+  host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
+  panel.context.key = panel.key();
+  await run((cx) => panel.show({ abs: "C:/plans/p.md", path: "p.md" }, cx));
+  Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root }, top: { code: 1, stdout: "" }, listedAt: Date.now() });
+  files["C:/plans/p.md"] = "# Plan\n\nTwo.";
+
+  await run((cx) => panel.refresh(cx));
+
+  assert.deepEqual(pieces(draw()), ["Two."]);
+});
+
+test("a file handed over from Changes lets go of the page its session had open", async () => {
+  const agent = (address, cwd) => ({ address, state: "live", agent: "claude", cwd, name: address, status: "idle" });
+  const { panel, run } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/b.md": "# B" });
+  host.state.terminals = [agent("t1", "C:/repos/api"), agent("t2", "C:/repos/web")];
+  const quiet = { ...cx, spawn() {} };
+  panel.pin("t1", quiet);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const scroll = panel.file.scroll;
+  panel.pin("t2", quiet); panel.loading = false;
+
+  host.state.shared["tc-files.open"] = { pinned: "t1", location: null, root: "C:/repos/api", path: "b.md", from: "changes", at: Date.now() };
+  panel.takeHandoff(quiet); panel.refresh(quiet);
+
+  assert.equal(panel.file.path, "b.md");
+  assert.equal(scroll.released, true);
+});
+
+test("a link by name gets its address in the piece that uses it", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": "# A\n\nSee [the guide][g].\n\n## B\n\nText.\n\n[g]: docs/guide.md\n" });
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  assert.deepEqual(pieces(draw()), ["See [the guide](docs/guide.md).", "Text."]);
+  const { file } = panel;
+  await run((cx) => panel.followLink("", cx));
+  assert.equal(panel.file, file, "a link with no address goes nowhere");
 });

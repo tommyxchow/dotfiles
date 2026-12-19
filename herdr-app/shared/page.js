@@ -55,9 +55,9 @@ export function markedWords(id, text, found) {
 }
 
 // The header block of a file, as its names and what each says.
-const front = (t, rows) => v_flex().relative().text_size(TEXT).line_height(1.5)
-  .children(rows.map(([name, value], i) => h_flex().items_start().px(12).py(7).gap(12).when(i > 0, (e) => e.border_t(1).border_color(t.border))
-    .child(div().w(110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted).child(value))))
+const front = (t, rows, width) => v_flex().relative().text_size(TEXT).line_height(1.5)
+  .children(rows.map(([name, value], i) => h_flex().items_start().px(10).py(7).gap(12).when(i > 0, (e) => e.border_t(1).border_color(t.border))
+    .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted).child(value))))
   .children(edges(t));
 
 // One piece of a page. `across` is the text's `column`, how far a wide picture or a table of many
@@ -68,7 +68,7 @@ const front = (t, rows) => v_flex().relative().text_size(TEXT).line_height(1.5)
 // - `copy`, { on, done, over, click } draws a heading's link button
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = false, marks = [], found = [], copy = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0 } = across;
-  if (block.kind === "front") return div().w(width).pt(12).pb(12).child(front(t, block.rows));
+  if (block.kind === "front") return div().w(width).pt(12).pb(12).child(front(t, block.rows, width));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
     const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground);

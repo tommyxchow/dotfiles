@@ -100,8 +100,8 @@ export function waitWith(doc) {
 // A doc with a tab waiting for it opens there, which may be in another space.
 export function openDoc(path) {
   setShared(HANDOFF, { path, at: Date.now() });
-  const key = fold(keyOf(slash(path))), tabs = allTabs();
-  const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key) === key && tabs.some((tab) => tab.id === wait.tab));
+  const file = fold(slash(path)), tabs = allTabs();
+  const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key.replace(/^~/, slash(home()))) === file && tabs.some((tab) => tab.id === wait.tab));
   if (waits) run("tab.select", { id: waits.tab });
   else if (!shownDocs()) open();
 }

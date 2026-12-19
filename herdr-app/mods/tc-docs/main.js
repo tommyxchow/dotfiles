@@ -5,7 +5,7 @@
 //
 // - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
-// - It reads the folders in store.js and never edits a doc.
+// - It reads the folders in shared/docs-page.js and never edits a doc.
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).

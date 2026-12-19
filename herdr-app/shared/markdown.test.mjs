@@ -1,8 +1,9 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frontBlock, splitFront, pageOf, pieceAt } from "./markdown.js";
+import { frontBlock, splitFront, pageOf, pieceLines } from "./markdown.js";
 
+const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
 
 test("a header block reads as names and values, lists and folded text included", () => {
@@ -43,4 +44,109 @@ test("a line of the file finds the piece it's drawn in", () => {
   assert.deepEqual(at(line("let b;")), ["code", "```js"]);
   assert.deepEqual(at(lines.length - 1), ["text", "end"]);
   assert.equal(pieceAt(pageOf("# Title\n\nOne\n"), 1), -1, "the title is above every piece");
+});
+
+test("what a comment hides stays hidden, a heading or a picture included, and one in code or never closed is text", () => {
+  const blocks = (text) => pageOf(text).blocks.map((b) => [b.kind, b.src ?? b.text]);
+  assert.deepEqual(blocks("One <!-- a --> two\n\n<!--\n# Old plan\n\n```\nx\n```\n-->\n\n<!-- ![old](old.png) -->\n\nThree"), [["text", "One  two"], ["text", "Three"]]);
+  assert.deepEqual(blocks("`<!--` and `-->`\n\n```html\n<!-- kept -->\n```\n\na <!-- b"), [["text", "`<!--` and `-->`"], ["code", "```html\n<!-- kept -->\n```"], ["text", "a <!-- b"]]);
+  const page = pageOf("<!--\nnote\n-->\n# T\n\nOne");
+  assert.deepEqual([page.title, page.titleLine, pieceLines(page)], ["T", 4, [6]], "the lines after it keep their numbers");
+});
+
+test("a picture written as HTML is drawn, or is a link when it's on the web, without the tags that center it", () => {
+  const { blocks } = pageOf('<p align="center">\n  <img src="logo.png" alt="Logo" width="200">\n</p>\n\n<a href="https://example.com"><img alt="CI" src="https://example.com/ci.svg"></a> <img src="https://example.com/a.png">\n\n`<img src="b.png">`\n');
+  assert.deepEqual(blocks.map((b) => [b.kind, b.src ?? b.text]), [["image", "logo.png"], ["text", "[CI](https://example.com) [Image](https://example.com/a.png)"],
+    ["text", '`<img src="b.png">`']]);
+  assert.equal(pageOf("<details>\n<summary>More</summary>\n</details>").body, "<details>\n<summary>More</summary>\n</details>", "a tag that does something stays");
+});
+
+test("a link by name gets its address, wherever in the file that is, and any other brackets stay", () => {
+  const { blocks } = pageOf("See [the guide][g], [Site][] and ![logo][pic], not a[0][1].\n\n## Next\n\n[g]: docs/guide.md\n[site]: <https://example.com>\n[pic]: https://example.com/l.png \"Logo\"\n");
+  assert.deepEqual(blocks.map((b) => b.text), ["See [the guide](docs/guide.md), [Site](https://example.com) and [logo](https://example.com/l.png), not a[0][1].", "Next"]);
+  assert.equal(pageOf("![a](<https://example.com/a.png>)").blocks[0].text, "[a](https://example.com/a.png)");
+});
+
+test("text between two rules at the top isn't a header block, so it shows", () => {
+  const page = pageOf("---\n\nHello world.\n\n---\n\nrest");
+  assert.deepEqual([page.above, page.blocks.map((b) => b.text)], [0, ["---", "Hello world.", "---", "rest"]]);
+});
+
+test("notes, short links and anything not fully an address stay as written", () => {
+  const texts = (text) => pageOf(text).blocks.map((b) => b.text);
+  assert.deepEqual(texts("Text[^1]\n\n## N\n\n[^1]: The study ran in May.\n\n## M\n\n[note]: this is what I meant"), ["Text[^1]", "N", "[^1]: The study ran in May.", "M", "[note]: this is what I meant"]);
+  assert.deepEqual(texts("See [CONTRIBUTING] and [b].\n\n[CONTRIBUTING]: docs/c.md\n[b]: <my file.md>\n[b]: other.md"), ["See [CONTRIBUTING](docs/c.md) and [b](<my file.md>)."]);
+  assert.deepEqual(texts("Uses [`serde`], [DOM Testing\nLibrary][dtl], [a [b] c][g] and [x [g] y][g].\n\n[`serde`]: https://example.net\n[dtl]: d\n[G]: g"),
+    ["Uses [`serde`](https://example.net), [DOM Testing\nLibrary](d), [a [b] c](g) and [x [g](g) y][g](g)."]);
+  assert.deepEqual(texts("An \\[g] and `[g]`, [in](x)[g], [g]: so.\n\n[g]: g"), ["An \\[g] and `[g]`, [in](x)[g](g), [g](g): so."]);
+  assert.deepEqual(texts("Some text\n[b]: c.md\n\n## N\n\nAn \\[b] and [b]"), ["Some text\n[b]: c.md", "N", "An \\[b] and [b]"], "under a paragraph it's part of it");
+  assert.deepEqual(pageOf("![][b] [![CI][b]][c] ![x][no]\n\n[b]: b.png\n[c]: c").blocks.map((b) => b.src ?? b.text), ["b.png", "b.png", "![x][no]"], "a picture by name");
+});
+
+test("code shows exactly as written, in a list, a quote, set in, or in double backticks", () => {
+  for (const code of ["10. Ten\n\n    ```html\n    <div class=\"x\">\n    <!-- slot -->\n    <img src=\"a.png\">\n    </div>\n    ```", "> ```html\n> <!-- slot -->\n> <p>\n> ```", "- ```html\n  <!-- slot -->\n  <p>\n  ```",
+    "Text\n\n    <!-- slot -->\n    <p>", "Write ``<!-- note -->``, ``<img src=\"a.png\">`` and ``[a][b]`` here"]) assert.equal(pageOf(code + "\n\n[b]: c").body.trim(), code);
+  assert.equal(pageOf("> ```\n> a\n\n<!-- gone -->Text").blocks.at(-1).text, "Text", "a quote's code ends with the quote");
+  assert.equal(pageOf("\\`a <!-- gone -->` b").blocks[0].text, "\\`a ` b", "an escaped backtick opens nothing");
+});
+
+test("a linked picture over several lines is one link, and the lines after it keep their numbers", () => {
+  const page = pageOf('<a href="https://example.com/">\n  <picture>\n    <source srcset="https://example.com/dark.png">\n    <img width="320" alt="Site"\n      src="https://example.com/a.png" />\n  </picture>\n</a>\n\n## Two\n\n<a href="b">\nwords\n</a>');
+  assert.deepEqual(page.blocks.map((b) => b.text), ["[Site](https://example.com/)", "Two", '<a href="b">\nwords\n</a>']);
+  assert.deepEqual(pieceLines(page), [1, 9, 11]);
+});
+
+test("a picture's tag is read however it's written, and one among other tags stays HTML", () => {
+  const first = (text) => { const b = pageOf(text).blocks[0]; return b.src ?? b.text; };
+  assert.equal(first("<img src=a.png>"), "a.png");
+  assert.equal(first('<img\n  alt="A"\n  src="b.png"\n>'), "b.png");
+  assert.deepEqual(pageOf('<p align="center">\n    <b>Fast</b>\n    words\n</p>').body.trim(), "<b>Fast</b>\nwords", "set in under a tag that's gone, it isn't code");
+  assert.equal(first('<img data-src="z.png" src="a (1).png" alt="It\'s">'), "a (1).png");
+  assert.equal(first('<h1 align="center"><img src="https://example.com/l.png" alt="Logo"></h1>'), "[Logo](https://example.com/l.png)");
+  assert.equal(first('<h1><img src="https://example.com/l.png" alt="Logo"> Name</h1>'), '<h1><a href="https://example.com/l.png">Logo</a> Name</h1>');
+  assert.equal(first("a <!--> b\n\nrest --> more"), "a  b");
+});
+
+test("a long line of unclosed marks is split in no time", () => {
+  for (const mark of ["![a](https:x ", "<a href='", "<p ", "`a`<!--x-->", "![", "<img "]) {
+    const from = performance.now();
+    pageOf(("<p>" + mark.repeat(20000)).slice(0, 200000)); pageOf(Array(50).fill(mark.repeat(400).slice(0, 3900)).join("\n"));
+    assert.ok(performance.now() - from < 2000, mark);
+  }
+  const from = performance.now();
+  pageOf("![a](x" + " ".repeat(190000)); pageOf("<p>[a](b) ![a](https://x" + " ".repeat(190000) + "x");
+  assert.ok(performance.now() - from < 2000, "blanks");
+});
+
+test("a title or heading reads as its words, with no tags, addresses or badges' marks", () => {
+  const title = (text) => pageOf(text).title;
+  assert.equal(title("# Project [![npm](https://example.com/n.svg)](https://example.org/p)"), "Project npm");
+  assert.equal(title('# <img src="https://example.com/l.png" alt="" width="32"> Project `<p>`'), "Project <p>");
+  assert.equal(title("# The [guide][g] and [x][no]\n\n[g]: g.md"), "The guide and [x][no]");
+  assert.equal(pageOf('A\n\n## <a name="x"></a>Install').blocks[1].text, "Install");
+  const logo = pageOf("# ![](logo.png)\n\nText");
+  assert.deepEqual([logo.title, logo.blocks.map((b) => b.src ?? b.text)], [null, ["logo.png", "Text"]], "a title that's only a picture is the picture");
+});
+
+test("a tag left open at a line's end doesn't take the code under it", () => {
+  const text = "Where i <a\n```js\nconst f = (x) => x;\nf(1);\n```\nAfter";
+  assert.equal(pageOf(text).body, text);
+});
+
+test("a picture on a bullet leaves the bullets under it set in", () => {
+  assert.equal(pageOf('- <img src="https://example.com/a.png"> Foo\n  - bar\n    - baz').body, "- [Image](https://example.com/a.png) Foo\n  - bar\n    - baz");
+});
+
+test("a comment inside HTML doesn't end it", () => {
+  assert.equal(pageOf("<table>\n<!-- head -->\n    <tr><td>a</td></tr>\n</table>").body, "<table>\n<!---->\n    <tr><td>a</td></tr>\n</table>");
+  assert.equal(pageOf('<p align="center">\n<!-- x -->\n    <b>Fast</b>\n    words\n</p>').body.trim(), "<b>Fast</b>\nwords");
+  assert.deepEqual(pageOf('<p align="center">\n  <!-- logo -->\n    <img src="a.png">\n</p>').blocks.map((b) => b.src), ["a.png"]);
+});
+
+test("links by name are found one paragraph at a time, and what isn't one is left", () => {
+  const body = (text) => pageOf(`${text}\n\n[g]: g.md`).body.trim();
+  assert.equal(body("- a `stray [g]\n- b ` [g]\n- [c][g]"), "- a `stray [g](g.md)\n- b ` [g](g.md)\n- [c](g.md)", "a stray backtick stops at its bullet");
+  assert.equal(body("[![Build](https://example.com/b.svg)][Build\nStatus] ok\n\n[Build Status]: https://example.com"), "[Build](https://example.com)\n ok", "each line keeps its number");
+  for (const same of ["[g](other.md)", "![two\nwords][g]", "<table>\n<tr><td>[g]</td></tr>\n</table>", "```\n[g]\n```", "~~~\n[g]\n~~~"]) assert.equal(body(same), same);
+  assert.equal(body("> The [parse\n> phases][g]\n> - a `stray\n> - b ` [g]"), "> The [parse\n> phases](g.md)\n> - a `stray\n> - b ` [g](g.md)", "words that wrap in a quote");
 });
