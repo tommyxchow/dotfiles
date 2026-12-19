@@ -17,7 +17,7 @@
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on.
 // - Icons are Lucide's (ISC).
 
-import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
+import { View, div, svg, image, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
 import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
@@ -42,17 +42,12 @@ const READING_LINE = 90;
 const HANDOFF_MS = 10000;
 
 // Herdr draws a table and a code block with square corners and has no setting for it, so each
-// corner is painted over with the page's color and a rounded edge goes on top.
+// corner is painted over with the page's color and a rounded edge goes on top. Herdr's `window` shadows the global one that paints.
 const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ? 0 : "100%", y).curve_to(x, y ? 0 : "100%", x, y).close().build();
 const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
 const rounded = (t, child) => div().relative().child(child)
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
   .child(div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
-
-const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
-// The page's top takes a little of the verdict's color. Herdr's `window` shadows the global one that paints.
-const wash = (color) => div().absolute().top(0).left(0).right(0).h(360)
-  .child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(`${color}12`, 0), Background.stop(`${color}00`, 1))).size_full());
 
 // An image no wider than `width`, its height set from the file where that could be read.
 const drawn = (path, size, width) => {
@@ -753,7 +748,7 @@ export default class Docs extends View {
   render(cx) {
     const t = theme();
     if (this.row) return this.sidebarRow(t);
-    const doc = this.doc(), asks = doc ? needsYou(doc, state()) : Boolean(this.docs?.some((d) => needsYou(d, state())));
+    const doc = this.doc();
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
       // A mouse's side buttons.
@@ -761,7 +756,6 @@ export default class Docs extends View {
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
       // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
-      .when(asks, (e) => e.child(wash(t.blocked)))
       .when(this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
