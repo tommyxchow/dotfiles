@@ -11,6 +11,7 @@ import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, sho
 import { twoLines } from "./lines.js";
 import { DOC_FOLDERS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
+import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";
 
@@ -18,8 +19,10 @@ import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";
 const TICK_MS = 5000;
 // No such folder yet, or too many watches: look again this often, like the Docs page does.
 const RETRY_MS = 60_000;
-// A row's text starts 22px in, after its icon; its padding and the list's take 16 a side.
-const INDENT_PX = 22, SIDES_PX = 32;
+// A row's text starts after its icon and its gap; its padding and the list's take 16 a side.
+const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
+// A line of a row's words, as tall as an agent's status line.
+const LINE_PX = 18;
 const CHROME = "mods/workspace-chrome";
 
 const slash = (p) => p.replace(/\\/g, "/");
@@ -146,11 +149,11 @@ export class Sections {
     const key = `${id}.folded`, folded = localStorage.getItem(key) === "true";
     return [
       div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(10).bg(t.border),
-      h_flex().id(`section-${id}`).mt(8).mb(2).h(26).px(8).gap(6).flex_none().items_center().rounded(7).text_size(11).font_medium().text_color(t.dim)
+      h_flex().id(`section-${id}`).mt(8).mb(2).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
         .hover((s) => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); })
-        .child(label).child(div().text_color(color).child(figures(count, 11))).child(div().flex_1())
-        .when(folded, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(13))),
+        .child(label).child(div().text_color(color).child(figures(count, TEXT))).child(div().flex_1())
+        .when(folded, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON))),
       ...(folded ? [] : rows()),
     ];
   }
@@ -158,45 +161,45 @@ export class Sections {
   // Opens its doc when it names one, and otherwise goes to HQ, where the answer is typed.
   question(t, q, hq, room) {
     const pane = agents().find((a) => a.address === hq.address)?.pane;
-    const { first, rest, cut } = twoLines(q.text, 13, room);
-    const line = (text) => div().h(18).line_height("18px").truncate().child(text);
-    return h_flex().id(`question-${q.number}`).px(8).pt(7).pb(8).gap(6).flex_none().items_start().rounded(7).cursor_pointer()
+    const { first, rest, cut } = twoLines(q.text, TEXT, room);
+    return h_flex().id(`question-${q.number}`).px(8).pt(7).pb(8).gap(6).flex_none().items_start().rounded(RADIUS).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(`${cut ? `${q.text}. ` : ""}${q.doc ? "Open its doc" : "Go to HQ"}`)
       .on_click(() => { if (q.doc) openDoc(q.doc); else if (pane) run("pane.focus", { pane }); })
       .child(tile(t, q.number).ml(-2))
       .child(v_flex().flex_1().min_w(0)
         .child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))
-        .child(h_flex().mt(2).h(17).gap(5).items_center().text_size(12).text_color(t.dim)
+        .child(h_flex().mt(2).h(LINE_PX).gap(5).items_center().text_color(t.dim)
           .child(div().flex_none().child(q.who))
           .when(Boolean(q.pick), (el) => el.child(div().flex_none().child("·")).child(div().min_w(0).truncate().text_color(t.muted).child(`pick ${q.pick}`)))));
   }
 
   doc(t, doc, now, apart) {
-    return h_flex().id(`needs-${doc.path}`).h(30).px(8).gap(7).when(apart, (el) => el.mt(6)).flex_none().items_center().rounded(7).cursor_pointer()
+    return h_flex().id(`needs-${doc.path}`).h(ROW).px(8).gap(GAP).when(apart, (el) => el.mt(6)).flex_none().items_center().rounded(RADIUS).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(`${doc.title}. ${doc.ask}`).on_click(() => openDoc(doc.path))
-      .child(h_flex().w(15).flex_none().justify_center().child(svg("mods/tc-docs/file-text.svg").size(14).text_color(t.accent)))
+      .child(svg("mods/tc-docs/file-text.svg").size(ICON).flex_none().text_color(t.accent))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(shortDay(doc.at, now), 11)));
+      .child(div().flex_none().text_color(t.dim).child(shortDay(doc.at, now)));
   }
 
   // As tall as its words, since they no longer change.
   finished(t, f, now, room) {
-    const { first, rest, cut } = twoLines(f.say ?? "", 12, room);
-    const line = (text) => div().h(17).line_height("17px").truncate().child(text);
+    const { first, rest, cut } = twoLines(f.say ?? "", TEXT, room);
     // A check only for one that was done: one closed in the middle says so.
     const left = { working: "Closed while it was working", blocked: "Closed while it waited on you", unseen: "Ended while Herdr was closed" }[f.cut];
     return v_flex().id(`finished-${f.name}-${f.at}`).px(8).pt(7).pb(8).gap(1).flex_none().when(cut, (el) => el.tooltip(f.say))
-      .child(h_flex().h(20).gap(7).items_center()
-        .child(h_flex().id(`end-${f.name}-${f.at}`).w(15).flex_none().justify_center().when(Boolean(left), (el) => el.tooltip(left))
-          .child(svg(`${CHROME}/${left ? "minus" : "check"}.svg`).size(13).text_color(left ? t.dim : t.ansi2)))
+      .child(h_flex().h(20).gap(GAP).items_center()
+        .child(h_flex().id(`end-${f.name}-${f.at}`).w(ICON).flex_none().justify_center().when(Boolean(left), (el) => el.tooltip(left))
+          .child(svg(`${CHROME}/${left ? "minus" : "check"}.svg`).size(ICON).text_color(left ? t.dim : t.ansi2)))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(f.name))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(figures(shortDay(f.at, now), 11))))
-      .when(Boolean(first), (el) => el.child(v_flex().pl(INDENT_PX).text_size(12).text_color(t.dim).child(line(first)).when(Boolean(rest), (e) => e.child(line(rest)))));
+        .child(div().flex_none().text_color(t.dim).child(shortDay(f.at, now))))
+      .when(Boolean(first), (el) => el.child(v_flex().pl(INDENT_PX).text_color(t.dim).child(line(first)).when(Boolean(rest), (e) => e.child(line(rest)))));
   }
 }
 
-const tile = (t, number) => h_flex().h(18).min_w(18).px(2).flex_none().items_center().justify_center().rounded(5).bg(`${t.blocked}26`)
-  .text_size(11).font_semibold().text_color(t.ansi9).child(String(number));
+const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
+// Two digits fit its 18px, so every question's words start on one column; a third widens it.
+const tile = (t, number) => h_flex().h(18).min_w(18).when(String(number).length > 2, (el) => el.px(2)).flex_none().items_center().justify_center().rounded(5).bg(`${t.blocked}26`)
+  .text_size(TEXT).font_semibold().text_color(t.ansi9).child(String(number));
 
 // The Docs sidebar row opens it, where the person has the page set to open.
 const openDoc = (path) => run(`tc-docs.read=${path}`);

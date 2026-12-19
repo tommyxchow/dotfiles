@@ -17,7 +17,7 @@
 // tooltips in plain words for ahead/behind, the
 // badge and the line counts; git's and the badge's last answers kept in storage, so a
 // new copy of the list draws its rows as they were instead of flat and bare for a
-// moment; the tail (repo and branch, and the marks) is 11px, not Herdr's 11.5, so it
+// moment; the tail (repo and branch, and the marks) is the name's size, not Herdr's 11.5, so it
 // sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js);
 // the repo and branch cut at the start, so branches with a long shared prefix like tommyxchow/ keep their ends;
 // a space's menu opens 4px under its row from the pointer's x and stays inside the Spaces
@@ -30,6 +30,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height in Herdr's sheet-side, so a flipped menu ends 4px above its row:
@@ -37,6 +38,9 @@ import { popupSpot } from "./popup-spot.js";
 // worktree rows follow git as this list's do: none outside a repo, New and Open in one,
 // Remove as well in a linked worktree; before git has answered (`undefined`), the tallest.
 const menuHeight = (g) => 21 + 31 * (g === null ? 3 : g === undefined || g.linked ? 6 : 5);
+
+// Between a row's icon, its name and what follows, as an agent row's.
+const GAP = 8;
 
 // Bursts (an agent settling as a commit lands) make one badge run, since each asks GitHub.
 const BADGE_THROTTLE_MS = 10000;
@@ -533,7 +537,7 @@ export class SpaceList {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
@@ -548,9 +552,9 @@ export class SpaceList {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
@@ -576,22 +580,22 @@ export class SpaceList {
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(ICON).flex_none()));
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(RADIUS)
+        .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
+        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
       if (!collapsed && rebuilt) { before += 1; return [head]; }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_color(t.ansi9).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+            .text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -620,13 +624,13 @@ export class SpaceList {
     const place = [repo, branch].filter(Boolean).join(" \u00b7 ");
     // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
     // line counts, whenever the name would get less than its floor. The badge never goes.
-    // 32: the list's and the row's 8px on each side; 14: the name's 9px gap and the repo
-    // and branch's 5px before the marks (9 alone with no repo or branch).
-    const room = this.width - 32 - lead - (place ? 14 : 9) - Math.min(NAME_FLOOR_PX, textPx(shown, 13));
+    // 32: the list's and the row's 8px on each side; then the name's gap, and the 5px between
+    // the repo and branch and the marks, when they're there.
+    const room = this.width - 32 - lead - (place ? GAP + 5 : GAP) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const parts = {
-      aheadBehind: [g.ahead > 0 && figuresPx(`↑${g.ahead}`, 11), g.behind > 0 && figuresPx(`↓${g.behind}`, 11)].filter(Boolean),
-      badge: b?.pr ? [textPx(b.pr, 11)] : [],
-      lines: b?.added || b?.removed ? [[b.added && figuresPx(b.added, 11), b.removed && figuresPx(b.removed, 11)].filter(Boolean).reduce((sum, px) => sum + px + 5, -5)] : [],
+      aheadBehind: [g.ahead > 0 && figuresPx(`↑${g.ahead}`, TEXT), g.behind > 0 && figuresPx(`↓${g.behind}`, TEXT)].filter(Boolean),
+      badge: b?.pr ? [textPx(b.pr, TEXT)] : [],
+      lines: b?.added || b?.removed ? [[b.added && figuresPx(b.added, TEXT), b.removed && figuresPx(b.removed, TEXT)].filter(Boolean).reduce((sum, px) => sum + px + 5, -5)] : [],
     };
     const marksPx = (kept) => { const all = kept.flatMap((part) => parts[part]); return all.reduce((sum, px) => sum + px, 0) + 5 * Math.max(0, all.length - 1); };
     let aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
@@ -637,32 +641,31 @@ export class SpaceList {
     // What the name (up to its 150px cap) and the marks leave the repo and branch: under 40px
     // (or their own width) they would read as a stub like "…ma", so they drop, as a squeezed
     // folder does in the panels.
-    const nameNeeds = Math.min(150, textPx(shown, 13)) - Math.min(NAME_FLOOR_PX, textPx(shown, 13));
+    const nameNeeds = Math.min(150, textPx(shown, TEXT)) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const placeRoom = room - nameNeeds - marksPx(kept());
-    const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, 11)) ? place : "";
+    const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, TEXT)) ? place : "";
     const changed = [b?.added && `${b.added.slice(1)} added`, b?.removed && `${b.removed.slice(1)} removed`].filter(Boolean).join(", ");
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Two parts beside the name, so the repo and branch truncate first; an empty
-    // part is left out, since the row's gap would still space it. mr(-4): the row's
-    // 9px gap, less 4, leaves the marks' own 5px after the branch.
+    // part is left out, since the row's gap would still space it. mr(-3): the row's
+    // 8px gap, less 3, leaves the marks' own 5px after the branch.
     // Cut at the start: branches share a long prefix like tommyxchow/ and differ at the end.
-    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_size(11).text_color(t.dim)
-      .tooltip(where).when(hasMarks, (el) => el.mr(-4)).child(where);
+    const whereText = div().id(`where-${id}`).flex_1().min_w(0).truncate().text_ellipsis_start().text_right().text_color(t.dim)
+      .tooltip(where).when(hasMarks, (el) => el.mr(-3)).child(where);
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())
       .gap(5)
       .items_center()
-      .text_size(11)
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
-        .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(figures(`\u2191${g.ahead}`, 11))))
+        .tooltip(`${commits(g.ahead)} ahead of upstream: push to share`).child(figures(`\u2191${g.ahead}`, TEXT))))
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
-        .tooltip(`${commits(g.behind)} behind upstream: pull to catch up`).child(figures(`\u2193${g.behind}`, 11))))
+        .tooltip(`${commits(g.behind)} behind upstream: pull to catch up`).child(figures(`\u2193${g.behind}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).tooltip(badgeTip(b.pr)).child(b.pr)))
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).tooltip(`Not committed yet: ${changed} lines`)
-        .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(figures(b.added, 11))))
-        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, 11))))));
+        .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(figures(b.added, TEXT))))
+        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, TEXT))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
@@ -671,18 +674,18 @@ export class SpaceList {
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
     const shown = emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
-    // The icon before the name and the row's 9px gap after it: a worktree's indent and branch
-    // glyph, the letter mark, or the 15px dot or emoji.
-    const lead = (tree ? 22 + 13 : letters ? 18 : 15) + 9;
+    // The icon before the name and the row's gap after it: a worktree's indent and branch
+    // glyph, the letter mark, or the dot or emoji in an icon's slot.
+    const lead = (tree ? ICON + GAP + ICON : letters ? 18 : ICON) + GAP;
     const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown) : [];
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(tree ? 28 : 30)
+      .h(ROW)
       .flex_none()
       .justify_center()
-      .rounded(7)
+      .rounded(RADIUS)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -718,17 +721,17 @@ export class SpaceList {
       .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .child(
         h_flex()
-          // 7px, as an agent row's: both mark columns center on the same x, so the names
-          // start on the agent titles' column (Herdr's 9px put them 2px right of it).
-          .gap(7)
+          // As an agent row's: both mark columns center on the same x, so the names start on
+          // the agent titles' column.
+          .gap(GAP)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+          .when(Boolean(tree), el => el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
-            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+          .when(!tree && !letters, el => el.child(h_flex().w(ICON).flex_none().items_center().justify_center()
+            .child(emoji ? div().child(emoji) : div().size(9).rounded(3).bg(fill))))
           // Capped only beside a tail, so the tail keeps room; alone, the name takes the row. Beside
           // one it also keeps a floor, which gitTail leaves room for by dropping marks.
-          .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, 13)) : 0)
+          .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
             .when(tail.length > 0, (el) => el.max_w(150)).truncate().text_color(on ? t.foreground : t.muted).child(shown))
           .children(tail),
       );

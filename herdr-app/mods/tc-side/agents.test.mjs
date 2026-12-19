@@ -81,30 +81,21 @@ test("a passing default-branch CI badge is left off a worker's row, but a failed
   assert.equal(find(loud.rows(theme(), false)[2], "badge-t2").tip, "Default branch: CI failed");
 });
 
-test("every row keeps its height whether its status is empty, one line or two", async () => {
+test("a row is as tall as its words: two status lines, one, or its name alone", async () => {
+  const says = (address, msg) => ({ address, state: "live", report: msg && { msg }, program: claude, ...(address === "t4" && { parent: "t1" }) });
   reset({
-    ...hqWithWorker(),
-    agents: [agent("t1", "working"), agent("t3", "idle")],
-    terminals: [
-      { address: "t1", state: "live", labels: { ctx: "12% 126K/1M", model: "Fable 5.2" }, report: { msg: "Running the tests, then taking a picture of the sidebar in both themes before the review starts" } },
-      { address: "t2", state: "live", parent: "t1", cwd: WORKER, status: "working", program: claude },
-      { address: "t3", state: "live" },
-    ],
-    spaces: space(["tab-t1", "tab-t3"]),
-    localStorage: { "idle.open": "true" },
+    agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "working")],
+    terminals: [says("t1", "Running the tests, then taking a picture of the sidebar in both themes before the review starts"), says("t2", "Running the tests"), says("t3"), says("t4")],
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]), shared: { "agents.sort": "grouped" },
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
-  const { cx, settle } = context();
-  const list = new AgentList(cx, true);
+  const list = new AgentList(context().cx, false);
   list.width = 268;
-  const before = list.rows(theme(), false);
-  await settle();
-  const after = list.rows(theme(), false);
 
-  const heights = (rows) => Object.fromEntries(rows.filter((r) => !r.elementId.startsWith("agent-section")).map((r) => [r.elementId, style(r, "h")]));
-  assert.equal(new Set(Object.values(heights(before))).size, 1, "an agent's row and a helper's are the same height");
-  assert.deepEqual(heights(after), heights(before));
-  assert.equal(style(find(before[4], "status-t3"), "h"), style(find(before[1], "status-t1"), "h"), "an idle row with nothing to say keeps the room");
+  const rows = list.rows(theme(), false);
+  const lines = (address) => { const status = find({ children: rows }, `status-${address}`); return status ? kids(status).length : 0; };
+  assert.deepEqual(["t1", "t2", "t3", "t4"].map(lines), [2, 1, 0, 0]);
+  assert.deepEqual(rows.filter((r) => style(r, "h") !== undefined && !r.elementId.startsWith("agent-section")), [], "no row has a set height");
 });
 
 test("a row's status says what the agent reports, else where it runs, else its model and effort", async () => {
@@ -197,7 +188,7 @@ test("the context shows as a fill bar and percent in a fixed-width slot, with th
 
   assert.equal(low.tip, "Context 9% full, 90K of 1M tokens");
   assert.equal(style(low, "text_color"), theme().dim);
-  assert.equal(style(full, "text_color"), theme().ansi3, "past the soft ceiling reads orange");
+  assert.equal(style(full, "text_color"), theme().ansi11, "past the soft ceiling reads in the amber that light mode can show as text");
   const pctSlot = (meter) => findAll(meter, (n) => /%$/.test(text(n)) && style(n, "w") !== undefined)[0];
   assert.equal(style(pctSlot(low), "w"), style(pctSlot(full), "w"));
 });
@@ -723,10 +714,10 @@ test("the Agents heading's sort button draws its glyph at the rows' chevron size
   const glyph = kids(sort)[0];
 
   assert.equal(glyph.arg, "mods/tc-side/arrow-down-wide-narrow.svg", "Priority reads as a sort, not a clock");
-  assert.equal(style(glyph, "size"), 13, "the section headers' chevrons are 13px");
-  // The heading's content ends 16px in; 6px more puts the 26px box's middle 23px in, where
+  assert.equal(style(glyph, "size"), 14, "the section headers' chevrons are 14px");
+  // The heading's content ends 16px in; 7px more puts the 28px box's middle 23px in, where
   // the rows' marks and the headers' chevrons are centered.
-  assert.equal(style(sort, "mr"), -6);
+  assert.equal(style(sort, "mr"), -7);
 });
 
 test("with no agents, the sort button dims, since there is nothing to sort", async () => {
@@ -821,18 +812,18 @@ test("on the folded sidebar a parent with its helpers folded away shows their mo
   assert.ok(spins(cell("agent-t1")));
 });
 
-test("a helper running an ordinary program takes one line and isn't counted, and once it has reported its row stays tall", async () => {
-  const helper = { address: "t2", state: "live", parent: "t1", name: "pwsh", program: { key: "shell", name: "pwsh", shell: true, agent: false } };
-  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, helper], spaces: space(["tab-t1"]) });
+test("a helper running an ordinary program is its name alone and isn't counted, until it reports", async () => {
+  const helper = { address: "t2", state: "live", parent: "t1", name: "pwsh", cwd: WORKER, program: { key: "shell", name: "pwsh", shell: true, agent: false } };
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, helper], spaces: space(["tab-t1"]), localStorage: { "agents.git": JSON.stringify({ [WORKER]: { branch: "main" } }) } });
   const { AgentList, agentCount } = await loadMod("tc-side/agents.js");
-  const list = new AgentList(context().cx, false), tall = () => [style(list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2"), "h")].flat(9)[0];
-  assert.equal(tall(), 34);
+  const list = new AgentList(context().cx, true), row = () => list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
+  assert.equal(text(row()), "pwsh");
+  assert.equal(find(row(), "context-slot-t2"), null, "its name has the whole line");
   assert.equal(agentCount(host.state.agents, host.state.terminals), 1);
 
-  host.state.terminals = [host.state.terminals[0], { ...helper, status: "working" }];
-  assert.equal(tall(), 70);
-  host.state.terminals = [host.state.terminals[0], helper];
-  assert.equal(tall(), 70);
+  host.state.terminals = [host.state.terminals[0], { ...helper, status: "working", report: { msg: "Building" } }];
+  assert.equal(text(row()), "pwshBuilding");
+  assert.equal(agentCount(host.state.agents, host.state.terminals), 2);
 });
 
 test("helpers step in under their parent, three steps at most, so a deep one keeps room for its words", async () => {
@@ -843,10 +834,94 @@ test("helpers step in under their parent, three steps at most, so a deep one kee
   assert.deepEqual(chain.map((k) => [style(rows.find((r) => r.elementId === `helper-t1-${k.address}`), "pl")].flat(9)[0]), [30, 52, 74, 74]);
 });
 
-test("in a narrow sidebar the context is its percent alone, so the name keeps the room", async () => {
-  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", labels: { ctx: "9% 90K/1M" } }], spaces: space(["tab-t1"]) });
+test("a narrowing sidebar drops the context's bar, then its percent unless it's past the soft ceiling, so the name keeps the room", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js");
-  const list = new AgentList(context().cx, false), bits = (width) => { list.width = width; return kids(find({ children: list.rows(theme(), false) }, "ctx-t1")).length; };
-  assert.equal(bits(239), 1);
-  assert.equal(bits(240), 2);
+  const bits = (width, labels) => {
+    reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", labels }], spaces: space(["tab-t1"]) });
+    const list = new AgentList(context().cx, false);
+    list.width = width;
+    const meter = find({ children: list.rows(theme(), false) }, "ctx-t1");
+    return meter ? kids(meter).length : 0;
+  };
+  const low = { ctx: "9% 90K/1M" }, high = { ctxhigh: "85% 340K/400K" };
+  assert.deepEqual([240, 239, 200, 199].map((width) => bits(width, low)), [2, 1, 1, 0]);
+  assert.deepEqual([240, 239, 200, 199].map((width) => bits(width, high)), [2, 1, 1, 1]);
+});
+
+// A worker its parent left behind, with no pane of its own.
+const LEFT = { address: "t9", state: "live", parent: "t8", name: "edits", program: claude, cwd: WORKER, status: "done", report: "Pushed the fix", labels: {} };
+
+test("a session whose parent has closed gets a row of its own, says what it did, and opens on a click", async () => {
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, LEFT], spaces: space(["tab-t1"]), localStorage: { "idle.open": "true" } });
+  const { AgentList, agentCount, listedAgents } = await loadMod("tc-side/agents.js");
+  const list = new AgentList(context().cx, false);
+
+  const row = list.rows(theme(), false).find((r) => r.elementId === "agent-t9");
+  assert.match(text(row), /^edits.*Pushed the fix/);
+  assert.equal(agentCount(listedAgents(), host.state.terminals), 2);
+  assert.deepEqual(host.order, ["t1"], "the keys that move between agents' panes skip it");
+  row.handlers.on_click();
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t9" }]);
+  assert.ok(list.rows(theme(), true).some((r) => find(r, "agent-t9")), "it's on the folded sidebar too");
+});
+
+test("a session stays under its parent while that lives, and one that ended or is a plain program gets no row", async () => {
+  const { listedAgents } = await loadMod("tc-side/agents.js");
+  const listed = (terminals) => { reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, ...terminals] }); return listedAgents().map((a) => a.address); };
+
+  assert.deepEqual(listed([{ ...LEFT, parent: "t1" }]), ["t1"]);
+  assert.deepEqual(listed([{ address: "t8", state: "exited" }, LEFT]), ["t1", "t9"], "a parent that ended but is still listed is gone");
+  assert.deepEqual(listed([{ ...LEFT, state: "exited" }]), ["t1"]);
+  assert.deepEqual(listed([{ ...LEFT, program: { ...claude, agent: false } }]), ["t1"]);
+  assert.deepEqual(listed([{ ...LEFT, parent: undefined }]), ["t1"], "one parked with no parent stays hidden, as Herdr has it");
+  assert.deepEqual(listed([{ ...LEFT, address: "t1" }]), ["t1"], "one with a pane is listed once");
+});
+
+test("a session whose parent quit to a shell gets a row, unless an agent further up has one or Herdr is still starting", async () => {
+  const { listedAgents } = await loadMod("tc-side/agents.js");
+  const shell = { address: "t8", state: "live", program: { key: "shell", shell: true, agent: false } };
+  const listed = (terminals, more) => { reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, ...terminals], ...more }); return listedAgents().map((a) => a.address); };
+
+  assert.deepEqual(listed([shell, LEFT]), ["t1", "t9"]);
+  assert.deepEqual(listed([{ ...shell, parent: "t1" }, LEFT]), ["t1"], "it's nested under t1, through the shell");
+  assert.deepEqual(listed([{ ...shell, program: claude }, LEFT]), ["t1", "t9"], "a parked parent has no row to sit under");
+  assert.deepEqual(listed([LEFT, { ...LEFT, address: "t10", parent: "t9" }]), ["t1", "t9"], "its own worker sits under it");
+  const away = { ...LEFT, address: "box/t9", parent: "box/t8" }, on = (here, box) => listed([LEFT, away], { machines: [{ name: null, layout: here }, { name: "box", layout: box }] });
+  assert.deepEqual(on("loading", "ready"), ["t1", "box/t9"]);
+  assert.deepEqual(on("ready", "loading"), ["t1", "t9"], "one machine still loading holds back only its own");
+  assert.deepEqual(on("ready", "unavailable"), ["t1", "t9", "box/t9"]);
+});
+
+test("the pin takes the context's place on hover without moving the name, at every width", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const slot = (width, labels) => {
+    reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", labels }], spaces: space(["tab-t1"]) });
+    const list = new AgentList(context().cx, false);
+    list.width = width;
+    return style(find({ children: list.rows(theme(), false) }, "context-slot-t1"), "min_w");
+  };
+  assert.deepEqual([240, 239, 199].map((width) => slot(width, { ctx: "9% 90K/1M" })), [59, 28, 18], "18 is the pin's own width");
+  assert.equal(slot(199, { ctxhigh: "100% 1M/1M" }), 37, "three digits are wider than the pin");
+  assert.equal(slot(239, { ctx: "100% 200K/200K" }), 37, "a smaller window fills up without a soft ceiling");
+});
+
+test("a long machine name leaves room for the agent's own", async () => {
+  reset({ agents: [agent("a-very-long-machine-name/t1", "working")], terminals: [], spaces: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const list = new AgentList(context().cx, false);
+  list.width = 234;
+  assert.equal(style(find({ children: list.rows(theme(), false) }, "machine-a-very-long-machine-name/t1"), "max_w"), 47);
+});
+
+test("a left-behind session's own helpers sit under it, and one that's blocked counts as needing you", async () => {
+  reset({
+    agents: [], spaces: [], shared: { "agents.sort": "grouped" },
+    terminals: [{ ...LEFT, status: "blocked" }, { address: "t10", state: "live", parent: "t9", name: "kid", program: claude, status: "working" }],
+  });
+  const { AgentList, listedAgents, needsYouCount } = await loadMod("tc-side/agents.js");
+
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  assert.deepEqual(rows.map((r) => r.elementId), ["agent-section-space-null", "agent-t9", "helper-t9-t10"]);
+  assert.equal(text(rows[0]), "No space");
+  assert.equal(needsYouCount(listedAgents(), host.state.terminals), 1);
 });

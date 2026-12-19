@@ -10,9 +10,9 @@
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
 // sort button dims with no agents to sort; both lists end
 // 6px above the divider below them, so a short list's last row doesn't sit on it; the
-// headings are 11px, not Herdr's 11.5, like the lists' small text, and their counts draw
-// tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a 13px
-// glyph, like the rows' chevrons, centered on the column of the rows' marks and chevrons
+// text, rows, corners and icons take our mods' shared sizes (shared/look.js), and counts draw
+// tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a
+// glyph the size of the rows' chevrons, centered on the column of the rows' marks and chevrons
 // (Herdr's 15px glyph sits 7px left of it), and the sort button's Priority glyph is Lucide's
 // (ISC) arrow-down-wide-narrow, not Herdr's clock, which reads as history; the sort menu is
 // this mod's own (menus.js), with the button's glyphs and the arrow keys, and opens 4px
@@ -25,8 +25,8 @@
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
-import { AgentList, agentCount, groupedBySpace, needsYouCount } from "./agents.js";
+import { checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
+import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { popupSpot } from "./popup-spot.js";
 import { Sections } from "./sections.js";
@@ -34,6 +34,7 @@ import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
+import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
@@ -67,18 +68,18 @@ export default class SheetSide extends View {
   }
 
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
-  button(t, id, glyph, label, action, size = 15) {
-    return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
+  button(t, id, glyph, label, action) {
+    return h_flex().id(id).size(ROW).flex_none().items_center().justify_center().rounded(RADIUS)
       .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
-      .child(icon(glyph, size));
+      .child(icon(glyph, ICON));
   }
 
   // A list heading's button: its glyph the size of the rows' chevrons and pin, centered on the
-  // column their marks and chevrons share 23px in from the sidebar's edge. mr(-6) lets the 26px
+  // column their marks and chevrons share 23px in from the sidebar's edge. mr(-7) lets the 28px
   // box reach past the heading's padding to get there; the rail centers it instead.
   headingButton(t, narrow, id, glyph, label, action) {
-    return this.button(t, id, glyph, label, action, 13).when(!narrow, el => el.mr(-6));
+    return this.button(t, id, glyph, label, action).when(!narrow, el => el.mr(-7));
   }
 
   search(t, mac, width) {
@@ -111,18 +112,18 @@ export default class SheetSide extends View {
   // "Agents 12": the window has no status row to count them. Grouped by space, no
   // "Needs you" group says how many need you, so the heading does, one per Needs you mark.
   agentsTitle(t) {
-    const list = agents();
     const all = terminals();
+    const list = listedAgents(all);
     const total = agentCount(list, all);
     const needs = groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child("Agents")
-      .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, 11))))
-      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, 11))));
+      .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
+      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, TEXT))));
   }
 
   heading(t, title) {
     return h_flex().h(30).flex_none().px(8).items_center().justify_between()
-      .text_size(11).font_medium().text_color(t.dim).child(title);
+      .font_medium().text_color(t.dim).child(title);
   }
 
   footer(t, narrow) {
@@ -210,7 +211,7 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(13)
+    return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
       .on_size_change((size) => this.sizeChanged(size.height))
       // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
       .on_mouse_move(e => { this.spaces.area = e.bounds; })
@@ -259,19 +260,19 @@ export default class SheetSide extends View {
       this.scroll.scroll_to_item(rows.length + this.sections.answerRows() - 1);
     }
     const count = narrow ? this.sections.railCount(t, () => { this.showAnswers = true; toggleSidebar(); }) : null;
-    const grouped = groupedBySpace();
+    const grouped = groupedBySpace(), empty = listedAgents().length === 0;
     const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, () => this.openSortMenu())
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.sortButton = e.bounds; })
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
-      .when(agents().length === 0, el => el.opacity(0.4));
-    return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(13)
+      .when(empty, el => el.opacity(0.4));
+    return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
       // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
       .on_mouse_move(e => { this.agentsArea = e.bounds; })
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(LIST_END).child(sort)))
-      // In the slot of the status header it stands in for: 4px above and below an 18px line make
-      // its 26px, so the first line centers where that header's text would, wrapped or not.
-      .when(!narrow && agents().length === 0, el => el.child(div().mt(4).py(4).px(16).text_size(12).line_height("18px").text_color(t.dim)
+      // In the slot of the status header it stands in for: 5px above and below an 18px line make
+      // its 28px, so the first line centers where that header's text would, wrapped or not.
+      .when(!narrow && empty, el => el.child(div().mt(4).py(5).px(16).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("No agents are reporting their status yet.")))
       // Folded, the list is as tall as its icons, so the count sits right under them, and no heading

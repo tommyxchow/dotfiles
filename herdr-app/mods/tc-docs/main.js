@@ -34,6 +34,7 @@ import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
+import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const ICON = "mods/tc-docs";
@@ -613,18 +614,18 @@ export default class Docs extends View {
     const fresh = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
     const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
     const tip = fresh ? count(fresh, "unread doc", "unread docs") : "Docs";
-    const glyph = svg(`${ICON}/file-text.svg`).size(15).flex_none();
+    const glyph = svg(`${ICON}/file-text.svg`).size(ICON_PX).flex_none();
     const mark = div().size(6).rounded(3).flex_none().bg(t.accent);
-    const row = h_flex().id("docs-row").h(28).items_center().rounded(7).cursor_pointer().text_size(12.5)
+    const row = h_flex().id("docs-row").h(ROW).items_center().rounded(RADIUS).cursor_pointer().text_size(TEXT_PX)
       .text_color(here ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
       .hover((s) => s.bg(here ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => toggleDocs());
     return h_flex().id("docs-row-part").size_full().items_center().px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
       .child(narrow
-        ? row.w(28).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
-        : row.flex_1().min_w(0).px(8).gap(9).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
-          .when(fresh > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${fresh} unread`))));
+        ? row.w(ROW).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
+        : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
+          .when(fresh > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(`${fresh} unread`))));
   }
 
   // ---- the list

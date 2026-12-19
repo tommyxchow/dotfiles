@@ -56,12 +56,12 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(find(row, "lines-s1").tip, "Not committed yet: 12 added, 2 removed lines");
 });
 
-test("the row keeps Herdr's 30px height whether or not the badge has answered", async () => {
+test("the row keeps its height whether or not the badge has answered", async () => {
   const withBadge = await spaceRow();
   const withoutBadge = await spaceRow({ badge: { pr: null, added: "", removed: "" } });
 
-  assert.equal(style(withBadge, "h"), 30);
-  assert.equal(style(withoutBadge, "h"), 30);
+  assert.equal(style(withBadge, "h"), 28);
+  assert.equal(style(withoutBadge, "h"), 28);
   assert.equal(find(withoutBadge, "badge-s1"), null);
 });
 
@@ -79,10 +79,10 @@ test("a narrow sidebar drops the line counts, then ahead and behind, but never t
 });
 
 test("with ahead, behind, an approved PR and 4-digit line counts, the row drops ahead and behind so its name keeps a floor", async () => {
-  // The report's row at 268px: everything kept left the name about 8px, so it showed nothing.
+  // Everything kept would leave the name nothing to show. Narrower still, the line counts go too.
   const worst = { pr: "#12 approved ✓", added: "+1234", removed: "−567" };
-  const narrow = await spaceRow({ width: 268, badge: worst });
-  const wide = await spaceRow({ width: 340, badge: worst });
+  const narrow = await spaceRow({ width: 300, badge: worst });
+  const wide = await spaceRow({ width: 400, badge: worst });
 
   assert.equal(find(narrow, "ahead-s1"), null);
   assert.equal(find(narrow, "behind-s1"), null);
@@ -94,8 +94,8 @@ test("with ahead, behind, an approved PR and 4-digit line counts, the row drops 
 
 test("a branch squeezed under 40px beside the marks drops, rather than showing a stub like \"…ma\"", async () => {
   const worst = { pr: "#12 approved ✓", added: "+1234", removed: "−567" };
-  const narrow = await spaceRow({ width: 268, badge: worst });
-  const wide = await spaceRow({ width: 400, badge: worst });
+  const narrow = await spaceRow({ width: 300, badge: worst });
+  const wide = await spaceRow({ width: 460, badge: worst });
 
   assert.equal(find(narrow, "where-s1"), null);
   assert.ok(find(narrow, "badge-s1"));
@@ -246,9 +246,9 @@ test("Spaces fits its rows under the ceiling a drag set, and a height it didn't 
 test("a ceiling of 90 saved by the part's old least height doesn't hold more spaces back", async () => {
   const { fitSpaces } = await loadMod("tc-side/sidebar.js");
 
-  const one = fitSpaces(90, 67, { cap: 90, set: 90 });
-  assert.equal(one.px, 67);
-  assert.equal(fitSpaces(67, 97, one.save).px, 97, "a second space gets its whole row");
+  const one = fitSpaces(90, 65, { cap: 90, set: 90 });
+  assert.equal(one.px, 65);
+  assert.equal(fitSpaces(65, 93, one.save).px, 93, "a second space gets its whole row");
 });
 
 test("folding the sidebar to the rail and back with one space leaves room for its row", async () => {
@@ -259,8 +259,8 @@ test("folding the sidebar to the rail and back with one space leaves room for it
   // As Herdr lays it out: never under the part's least height.
   const fitTo = (need) => { for (let i = 0; i < 3; i++) { const { px, save } = fitSpaces(part, need, saved); saved = save; if (px !== null) part = Math.max(min, px); } return part; };
 
-  // 95 and 67: the heading and one row, with and without the search row a windowed Mac adds.
-  for (const open of [95, 67]) {
+  // 93 and 65: the heading and one row, with and without the search row a windowed Mac adds.
+  for (const open of [93, 65]) {
     assert.equal(fitTo(open), open);
     assert.equal(fitTo(63), 63, "the rail's heading and one cell");
     assert.equal(fitTo(open), open);
