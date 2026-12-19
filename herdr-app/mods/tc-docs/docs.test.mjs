@@ -200,18 +200,36 @@ test("find reads what the page shows: any case, across markup and line breaks", 
   assert.deepEqual(found("Set `a` and snake_case.\n", "snake_case"), [[1, "snake_case"]]);
 });
 
+test("each paragraph and list item is its own piece, with a quote and anything tied to its neighbors whole", () => {
+  const pieces = (text) => splitBlocks(text).map((b) => b.text);
+
+  assert.deepEqual(pieces("One.\nStill one.\n\nTwo.\n\n\nThree.\n"), ["One.\nStill one.", "Two.", "Three."]);
+  assert.deepEqual(pieces("Before:\n\n- a\n\n- b\n\n  more b\n\nAfter.\n"), ["Before:", "- a", "- b\n\n  more b", "After."]);
+  assert.deepEqual(pieces("Before:\n1. a\n   - under a\n2. b\nstill b\n"), ["Before:", "1. a\n   - under a", "2. b\nstill b"]);
+  assert.deepEqual(pieces("1. a\n1. b\n2. c\n\nAfter.\n"), ["1. a\n1. b\n2. c", "After."], "a list that doesn't count up keeps its numbers");
+  assert.deepEqual(pieces("1. a\n\n1. b\n"), ["1. a\n\n1. b"]);
+  assert.deepEqual(pieces("  - a\n    - under a\n\n  - b\n"), ["  - a\n    - under a", "  - b"], "a list set in a little");
+  assert.deepEqual(pieces("- a\n  - under a\n- b\n"), ["- a\n  - under a", "- b"]);
+  assert.deepEqual(pieces("   1. a\n1. b\n"), ["   1. a\n1. b"]);
+  assert.deepEqual(pieces("3. a\n4. b\n- c\n"), ["3. a", "4. b", "- c"]);
+  assert.deepEqual(pieces("It shipped in\n2026. Then more.\n"), ["It shipped in\n2026. Then more."]);
+  assert.deepEqual(pieces("> q\n> r\n\nAfter.\n"), ["> q\n> r", "After."]);
+  assert.deepEqual(pieces("See [a].\n\n[a]: https://example.com\n"), ["See [a].\n\n[a]: https://example.com"]);
+  assert.deepEqual(pieces("<details>\n\nInside.\n\n</details>\n"), ["<details>\n\nInside.\n\n</details>"]);
+});
+
 test("find takes away only the marks the page does, and keeps stars and underscores that are words", () => {
   const same = (text, words) => assert.equal(found(`${text}\n`, words).length, 1, `${words} in ${text}`);
 
   same("Run it `once with\nherdr-app` now.", "once with herdr-app now");
   same("Only *.md counts.", "*.md counts");
   same("Only src/** and foo/** count.", "src/** and foo/** count");
-  same("- src/**\n- foo/**", "src/** foo/**");
+  same("- src/** here\n- foo/** there", "src/** here");
   same("Set _private, __dirname and **kwargs.", "_private, __dirname and **kwargs");
   same("At https://example.com/_archive/a_b.", "/_archive/a_b");
   same("Say ***this*** and **_that_** and ~~those~~.", "this and that and those.");
   same("A **bold *both* word** here.", "bold both word here");
-  same("One *star\n\nand another* one.", "*star and another* one");
+  same("- One *star\n\n  and another* one.", "*star and another* one");
   same("2 * 3 * 4", "2 * 3 * 4");
   same("1. Only *.md files\n2. Then src/* too", "*.md files");
 });

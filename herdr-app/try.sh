@@ -56,10 +56,11 @@ build_home() {
   # -L above: the installer links badge.mjs into the person's tc-side, and a copied
   # link would let a later copy write through it into their checkout.
   # Shared state holds the chosen layout and the welcome card's "finished", so
-  # the window opens like the person's. Their draft review comments stay out.
+  # the window opens like the person's. Their draft review comments stay out, and so does
+  # the list of Docs tabs to close when done, since the tabs in it are the person's own.
   if [ -f "$source_home/shared.json" ]; then
     tr -d '\r' < "$source_home/shared.json" |
-      jq 'with_entries(select(.key | startswith("comments::") | not))' > "$home/shared.json"
+      jq 'with_entries(select(.key | (startswith("comments::") or . == "tc.docs.waiting") | not))' > "$home/shared.json"
   fi
   printf '{"state":"windowed","bounds":[0.0,0.0,1920.0,1080.0]}\n' > "$home/window.json"
 }

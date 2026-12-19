@@ -20,7 +20,7 @@ printf 'old\n' > "$src/mods/tc-changes/main.js"
 printf '{}\n' > "$src/mods/agents/mod.json"
 printf '{}\n' > "$src/layouts/tc.json"
 printf '{ "font_size": 14 }\n' > "$src/settings.json"
-printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "comments::C:/work/api": [{ "text": "a draft" }]\r\n}\r\n' > "$src/shared.json"
+printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.docs.waiting": [{ "tab": "tb1" }],\r\n  "comments::C:/work/api": [{ "text": "a draft" }]\r\n}\r\n' > "$src/shared.json"
 printf '{ "spaces": ["the person'"'"'s"] }\n' > "$src/view.json"
 
 # The repo's mod folder and the shared files the installer puts beside it.
@@ -67,6 +67,7 @@ shared="$(tr -d '\r' < "$home/shared.json")"
 case "$shared" in
   *'"frame.welcomed": "finished"'*'"layout": "tc"'* | *'"layout": "tc"'*'"frame.welcomed": "finished"'*)
     case "$shared" in
+      *tc.docs.waiting*) fail "the Docs tabs waiting in the person's window stay out of the private home: $shared" ;;
       *comments::*) fail "the person's draft review comments stay out of the private home: $shared" ;;
       *) pass "up keeps the person's layout and finished welcome, and leaves their draft comments out" ;;
     esac ;;

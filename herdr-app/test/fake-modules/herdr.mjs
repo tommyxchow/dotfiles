@@ -27,6 +27,9 @@ function defaults() {
   };
 }
 
+// The promises of nextCommand still waiting for a command.
+const heard = [];
+
 export const host = {
   state: defaults(),
   ran: [],
@@ -35,6 +38,7 @@ export const host = {
     this.state = { ...defaults(), ...state };
     this.ran = [];
     this.order = null;
+    heard.length = 0;
     globalThis.localStorage = storage(state.localStorage);
   },
 };
@@ -85,7 +89,9 @@ export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async () => {};
 export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 // Waits forever, as the app does until a command comes, so a loop over it can be started.
-export const nextCommand = () => new Promise(() => {});
+// Waits for host.command, which hands its words to whoever asked first.
+export const nextCommand = () => new Promise((resolve) => heard.push(resolve));
+host.command = (words) => heard.shift()?.(words);
 export const notify = () => {};
 export const terminalRows = () => [];
 export const commands = () => [];

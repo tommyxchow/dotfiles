@@ -12,23 +12,28 @@
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
 //   Ctrl+F, Enter, Shift+Enter and Escape.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, open=<file name or path>,
-//   close, done, jump=<n>, wide, find, find=<words>, find-next, find-prev.
+//   close, done, jump=<n>, wide, find, find=<words>, find-next, find-prev, image and
+//   image=<scale> for the first image enlarged. `wait=<path>` opens a doc that needs
+//   you in a tab behind the one on screen, which closes once the doc is done and you've moved on.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
-import { groupDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, findIn, sameMatch, literal, shareAbove } from "./docs.js";
-import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash } from "./store.js";
-import { HANDOFF, shownDocs, toggleDocs } from "./open.js";
+import { groupDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
+import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
+import { HANDOFF, shownDocs, toggleDocs, namePanes, waitWith, tidyWaiting } from "./open.js";
+import { ImageView } from "./image-view.js";
+import { scaledTo } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 
 const ICON = "mods/tc-docs";
-// Prose stays near 75 characters a line; tables, code and images may use the whole column.
-const COLUMN = 820, PROSE = 680, OUTLINE = 220, OUTLINE_GAP = 44;
-// Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
-// headings, 22 for asks and sections, and 34 for a page's title, 26 in a narrow pane.
+// Prose stays near 80 characters a line, the most that reads comfortably; tables, code and
+// images may use the whole column.
+const COLUMN = 760, PROSE = 640, OUTLINE = 220, OUTLINE_GAP = 44;
+// Text sizes: 13 for details, 15 for tables and code, 18 for reading, 20 for a verdict and small
+// headings, 22 for the list's asks, 24 for sections, and 34 for a page's title, 26 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
 const READING_LINE = 90;
@@ -59,7 +64,7 @@ export default class Docs extends View {
     this.row = props()?.part === "row";
     this.docs = lastDocs(); this.error = null;
     if (!this.row) {
-      this.open = JSON.parse(localStorage.getItem("open") ?? "[]");
+      this.open = openDocs();
       const active = localStorage.getItem("active");
       this.active = this.open.includes(active) ? active : null;
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
@@ -83,8 +88,11 @@ export default class Docs extends View {
     firstRun();
     cx.spawn((cx) => this.load(cx));
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
-    if (this.row) return;
-    cx.timer.every(200, (cx) => { this.takeHandoff(cx); this.followScroll(cx); });
+    if (this.row) { this.keepWaiting(cx); return; }
+    // After a reload it stays on whatever the person moved to.
+    this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
+    if (this.docs) this.tidyOpen(cx); // The row's list is here already, so no other doc flashes by.
+    cx.timer.every(200, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -97,10 +105,27 @@ export default class Docs extends View {
     });
   }
 
+  // The row is always on screen, so it opens and closes the tabs that wait.
+  keepWaiting(cx) {
+    const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
+    cx.timer.every(1000, () => { if (this.docs) tidyWaiting(finished); });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const path = /^(?:tc-docs\.)?wait=(.+)$/.exec(String(await nextCommand()))?.[1];
+        if (!path) continue;
+        await this.load(cx); // It was likely saved a moment ago.
+        const doc = this.named(path);
+        if (doc && needsYou(doc, state())) waitWith(doc);
+        else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
+      }
+    });
+  }
+
   async load(cx) {
     try {
       this.docs = await loadDocs();
       this.error = null;
+      if (!this.row) this.tidyOpen(cx);
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) { this.error = String(e?.message ?? e); }
     cx.notify();
@@ -132,14 +157,13 @@ export default class Docs extends View {
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
-    else if (command === "image" || command === "image=full") this.enlarge(this.doc(), command === "image=full");
+    else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
     else if (command === "find" && this.doc()) this.openFind();
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
     else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
     else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
-      const want = slash(command.slice(5));
-      const doc = this.docs?.find((d) => d.path === want || d.key === want || d.path.endsWith(`/${want}`));
+      const doc = this.named(command.slice(5));
       if (doc) this.show(doc.key, cx);
     }
   }
@@ -156,11 +180,25 @@ export default class Docs extends View {
     cx.notify();
   }
 
+  named(path) {
+    const want = slash(path);
+    return this.docs?.find((d) => d.path === want || d.key === want || d.path.endsWith(`/${want}`));
+  }
+
+  // The doc this tab was opened for shows first. Docs read and left alone since are closed.
+  tidyOpen(cx) {
+    const doc = this.waiting && this.named(this.waiting);
+    this.waiting = null;
+    if (doc) this.show(doc.key, cx);
+    const s = state(), finished = (d) => d.key !== this.active && s.seen[d.key] === d.hash && !needsYou(d, s);
+    for (const key of staleDocs(this.docs, finished)) this.close(key, cx);
+  }
+
   doc(key = this.active) { return (key && this.docs?.find((d) => d.key === key)) || null; }
 
   // Pages in two spaces share one set of open docs, so each change starts from the stored one.
   sync() {
-    this.open = JSON.parse(localStorage.getItem("open") ?? "[]");
+    this.open = openDocs();
     // Another page may have closed the doc this one shows; here it stays until it's closed too.
     if (this.active && !this.open.includes(this.active)) this.open.push(this.active);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -175,8 +213,9 @@ export default class Docs extends View {
   // going between open docs happens too often to animate.
   show(key, cx) {
     const doc = this.doc(key);
+    if (this.active) lookedAt(this.active);
     this.sync();
-    this.active = doc ? key : null; this.jumpedTo = null; this.contents = false; this.zoomed = null;
+    this.active = doc ? key : null; this.jumpedTo = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -187,7 +226,7 @@ export default class Docs extends View {
     if (!doc) this.closeFind(); // The list has a filter of its own.
     this.search.arrived = true;
     if (doc) {
-      markRead(doc);
+      markRead(doc); lookedAt(key);
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
@@ -268,7 +307,7 @@ export default class Docs extends View {
 
   // ---- finding in a doc
 
-  openFind() { this.search.open = true; this.search.input.focus(); }
+  openFind() { this.closeImage(); this.search.open = true; this.search.input.focus(); }
 
   closeFind() {
     if (!this.search.open) return;
@@ -363,7 +402,9 @@ export default class Docs extends View {
 
   key(e, cx) {
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
+    else if (e.key === "escape" && this.zoomed) this.closeImage();
     else if (e.key === "escape" && this.search.open) this.closeFind();
+    else if (this.zoomed?.key(e, cx)) { /* it moved */ }
     else return;
     cx.stop_propagation(); cx.notify();
   }
@@ -399,10 +440,12 @@ export default class Docs extends View {
     return waiting;
   }
 
-  // The doc's first image, as a click on it would.
-  enlarge(doc, full) {
+  // The doc's first image, as a click on it would, or at a scale.
+  enlarge(doc, scale) {
     const block = doc?.blocks.find((b) => b.kind === "image"), copy = block && this.images.get(`${doc.key}|${block.src}`);
-    if (copy?.path) this.zoomed = { path: copy.path, size: copy.size, alt: block.alt, full };
+    if (!copy?.path) return;
+    this.openImage({ path: copy.path, size: copy.size, alt: block.alt });
+    if (copy.size && scale) { this.zoomed.room = { width: this.width, height: this.height }; this.zoomed.jump(scaledTo(this.zoomed.fit(), scale, this.zoomed.middle(), copy.size, this.zoomed.room)); }
   }
 
   // ---- the sidebar row
@@ -531,7 +574,7 @@ export default class Docs extends View {
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
-    const text = () => div().min_w(0).text_size(18).line_height(1.45).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
+    const text = () => div().min_w(0).text_size(20).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false)) : this.button(t, "mark-done", "Done", () => setDone(doc, true), "check"));
     const block = () => {
       const box = div().px(18).py(14).rounded(10).bg(`${color}17`);
@@ -553,12 +596,12 @@ export default class Docs extends View {
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
     // A heading is tinted behind its words, like changed text.
     const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
-    if (block.kind === "h2") return div().w(prose).pt(index ? 38 : 14).pb(8).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
-    if (block.kind === "h3") return div().w(prose).pt(22).pb(4).text_size(18).line_height(1.35).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h2") return div().w(prose).pt(index ? 36 : 12).pb(5).text_size(24).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h3") return div().w(prose).pt(20).pb(1).text_size(20).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
     if (block.kind === "image") {
       const { path, size, loading } = this.imageOf(block, doc, cx);
-      if (!path) return div().w(prose).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
-      return div().id(`image-${id}`).py(12).cursor_pointer().tooltip(block.alt || "Enlarge").on_click((_e, cx) => { this.zoomed = { path, size, alt: block.alt, full: false }; cx.notify(); })
+      if (!path) return div().w(prose).py(8).text_size(18).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+      return div().id(`image-${id}`).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
         // The edge keeps a dark screenshot from melting into a dark page.
         .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
     }
@@ -572,7 +615,10 @@ export default class Docs extends View {
     }
     for (const hit of this.found(t, doc, index + 1)) text = text.highlight_range(...hit);
     const wide = block.kind !== "text", out = manyColumns(block) ? reach : 0;
-    return div().ml(-out).w(wide ? width + out : prose).py(wide ? 10 : 4).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(text);
+    // Items of one list sit closer together than paragraphs do.
+    const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
+    const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
+    return div().ml(-out).w(wide ? width + out : prose).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 15 : 18).line_height(1.6).text_color(t.foreground).child(text);
   }
 
   sectionLinks(t, doc, onPick) {
@@ -618,23 +664,12 @@ export default class Docs extends View {
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
-  // An image over the whole page: fitted at first, then a click on it goes to its real size,
-  // or double for one that already fits, and scrolls. A click beside it closes it.
-  viewer(t) {
-    const { path, size, full } = this.zoomed, room = { width: this.width - 48, height: this.height - 48 };
-    const fit = size ? Math.min(1, room.width / size.width, room.height / size.height) : 1;
-    const scale = full ? (fit < 0.95 ? 1 : 2) : fit, w = size && Math.round(size.width * scale), h = size && Math.round(size.height * scale);
-    const picture = div().id("zoomed-image").flex_none().cursor_pointer().when(Boolean(size), (e) => e.tooltip(full ? "Fit" : "Zoom in"))
-      .on_click((_e, cx) => { cx.stop_propagation(); if (size) this.zoomed = { ...this.zoomed, full: !full }; else this.zoomed = null; cx.notify(); })
-      .child(size ? image(path).w(w).h(h) : image(path).max_w(room.width));
-    const close = (cx) => { this.zoomed = null; cx.notify(); };
-    return this.layer("zoomed", () => { this.zoomed = null; }).bg(t.background)
-      .child(full
-        ? div().id("zoomed-scroll").size_full().overflow_scroll().child(div().flex_none().w(Math.max(w + 48, this.width)).h(Math.max(h + 48, this.height)).flex().items_center().justify_center().child(picture))
-        : div().size_full().flex().items_center().justify_center().child(picture))
-      .child(div().id("zoomed-close").absolute().top(12).right(12).size(32).flex().items_center().justify_center().rounded(8).border_1().border_color(t.border).bg(t.popover).cursor_pointer().tooltip("Close")
-        .text_color(t.muted).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); close(cx); }).child(svg(`${ICON}/x.svg`).size(15)));
+  openImage(found) {
+    this.closeImage();
+    this.zoomed = new ImageView(found, () => this.handle.focus());
+    this.handle.focus();
   }
+  closeImage() { if (this.zoomed) this.zoomed.closed = true; this.zoomed = null; }
 
   render(cx) {
     const t = theme();
@@ -642,12 +677,13 @@ export default class Docs extends View {
     const doc = this.doc(), asks = doc ? needsYou(doc, state()) : Boolean(this.docs?.some((d) => needsYou(d, state())));
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
+      // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
       // A doc that changes while it's open counts as read once the pointer is back over it.
       .on_mouse_move((_e, cx) => { if (doc && markRead(doc)) cx.notify(); })
       .when(asks, (e) => e.child(wash(t.blocked)))
       .when(this.open.some((key) => this.doc(key)), (e) => e.child(this.tabs(t)))
-      .when(this.width > 0, (e) => e.child(doc ? this.page(t, doc, cx) : div().flex_1().min_h(0).w_full().child(this.list(t))))
+      .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
-      .when(Boolean(this.zoomed), (e) => e.child(this.viewer(t)));
+      .when(Boolean(this.zoomed), (e) => e.child(this.zoomed.draw(t, { width: this.width, height: this.height }, ICON, () => this.closeImage())));
   }
 }

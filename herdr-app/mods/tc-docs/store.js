@@ -40,7 +40,7 @@ export const lastDocs = () => latest;
 
 export async function loadDocs() {
   const turn = ++asked;
-  const files = await listing(folders());
+  const [files] = await Promise.all([listing(folders()), loadLines()]);
   const docs = await Promise.all(files.map(async ({ path, at, size }) => {
     const known = parsed.get(path);
     if (known && known.at === at && known.size === size) return known;
@@ -52,7 +52,7 @@ export async function loadDocs() {
       return doc;
     } catch (e) {
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
-      return null;
+      return known ?? null; // Often a save still going on, and the next one reads it again.
     }
   }));
   // Two saves close together list twice, and the older list can land last.
@@ -76,33 +76,56 @@ export function setDone(doc, done) {
   setShared(STATE, { ...s, done: marks });
 }
 
-// The lines a doc had when it was read (`lines:`) and the time before that (`before:`), kept
-// by the page alone: they are too long for the shared state, which every mod reads.
+// The lines each doc had when it was read (`lines`) and the time before that (`before`). They are
+// too long for the shared state, which every mod reads, and a page's own storage is kept by its
+// props, so a doc read in a waiting tab would look unread in the other: they get a file.
+const LINES = "docs-read.json";
+let readLines = {}, loadingLines = null;
+const loadLines = () => (loadingLines ??= readTextFile(`${slash(appHome())}/${LINES}`)
+  .then((text) => { readLines = { ...JSON.parse(text ?? "{}"), ...readLines }; }).catch(() => {}));
+let saving = Promise.resolve();
+function keepLines(key, lines) {
+  readLines = { ...readLines, [key]: lines };
+  const text = JSON.stringify(readLines);
+  saving = saving.then(() => fs.writeFile(`${slash(appHome())}/${LINES}`, text)).catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`));
+}
 export function markRead(doc) {
   const s = state();
   if (s.seen[doc.key] === doc.hash) return false;
-  const last = localStorage.getItem(`lines:${doc.key}`);
-  // Herdr gives undefined for a missing key, though its typings say null.
-  if (last == null) localStorage.removeItem(`before:${doc.key}`);
-  else localStorage.setItem(`before:${doc.key}`, last);
-  localStorage.setItem(`lines:${doc.key}`, lineKeys(doc.body));
+  keepLines(doc.key, { lines: lineKeys(doc.body), before: readLines[doc.key]?.lines });
   setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
   return true;
 }
 // Opened again with nothing new: last time's marks have been seen.
-export const forgetMarks = (doc) => localStorage.removeItem(`before:${doc.key}`);
+export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines }); };
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
 const marked = new Map();
 export function marks(doc) {
   const read = state().seen[doc.key] === doc.hash;
-  const before = localStorage.getItem(`${read ? "before" : "lines"}:${doc.key}`);
+  const before = readLines[doc.key]?.[read ? "before" : "lines"];
   const known = marked.get(doc.key);
   if (known && known.hash === doc.hash && known.before === before) return known.marks;
   const found = changedLines(doc.body, before);
   marked.set(doc.key, { hash: doc.hash, before, marks: found });
   return found;
+}
+
+// Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
+// that waits with one doc has a list of its own.
+export const openDocs = () => JSON.parse(localStorage.getItem("open") ?? "[]");
+// The open docs nobody has looked at for two days, with nothing left in them to read or answer.
+// One with no time yet, from before times were kept, starts from now.
+const STALE = 2 * DAY;
+export function staleDocs(docs, finished) {
+  const looked = JSON.parse(localStorage.getItem("looked") ?? "{}"), open = openDocs(), now = Date.now();
+  const times = Object.fromEntries(open.map((key) => [key, looked[key] ?? now]));
+  localStorage.setItem("looked", JSON.stringify(times));
+  return docs.filter((doc) => now - times[doc.key] > STALE && finished(doc)).map((doc) => doc.key);
+}
+export function lookedAt(key) {
+  localStorage.setItem("looked", JSON.stringify({ ...JSON.parse(localStorage.getItem("looked") ?? "{}"), [key]: Date.now() }));
 }
 
 const IMAGES = "docs-images";

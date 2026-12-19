@@ -75,4 +75,4 @@ export function text(node) {
 // An element's children as recorded.
 export const kids = (node) => raw(node)?.children ?? [];
 
-export { theme } from "./fake-modules/herdr.mjs";
+export { theme, storage } from "./fake-modules/herdr.mjs";

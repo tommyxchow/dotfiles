@@ -83,6 +83,37 @@ export function parseDoc(file, text, year) {
 
 const IMAGE = /!\[([^\]]*)\]\(<?([^)>]+?)>?(?:\s+"[^"]*")?\)/g;
 
+// A run of text as its paragraphs and list items, each with what is indented under it, since the
+// page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link
+// definitions need the text around them, so those stay together.
+const ITEM = /^( {0,3})(?:[-*+]|(\d+)[.)])[ \t]/;
+// Which kind of list a piece is an item of, so two items of one list can be told from two lists.
+export const listOf = (text) => { const item = ITEM.exec(text); return item && (item[2] ? "numbers" : "bullets"); };
+function paragraphs(text) {
+  if (/^(?:<[a-z!/]|\[[^\]]+\]:)/im.test(text)) return [text];
+  const out = [];
+  let list = null, next = 0, edge = 0;
+  for (const part of text.split(/\n(?:[ \t]*\n)+(?=\S)/)) {
+    for (const [index, line] of part.split("\n").entries()) {
+      const item = ITEM.exec(line), number = Number(item?.[2]);
+      // One set further in than the list's last item belongs to that item.
+      const kind = list && item?.[1].length > edge ? null : listOf(line);
+      // Inside a paragraph, a bullet or a 1 starts a list, and any other number is a word.
+      const starts = kind && (index === 0 || list || !item[2] || number === 1);
+      if (!starts) {
+        if (index === 0) { out.push(line); list = null; } else out[out.length - 1] += `\n${line}`;
+        continue;
+      }
+      // An item alone shows the number it was written with, so a list whose numbers don't count
+      // up, like one that writes 1 on every item, stays whole for Herdr to number.
+      if (kind === "numbers" && list === "numbers" && number !== next) { out[out.length - 1] += `${index ? "\n" : "\n\n"}${line}`; next = NaN; continue; }
+      out.push(line);
+      list = kind; next = number + 1; edge = item[1].length;
+    }
+  }
+  return out.map((piece) => piece.trimEnd());
+}
+
 // The doc in pieces the page can lay out on its own: headings (so the outline can jump to
 // them), tables (drawn wider than prose), code, images (which markdown text can't draw), and
 // the text between them. A piece's text is the doc's own, so a changed line can be found in it.
@@ -91,7 +122,8 @@ export function splitBlocks(body) {
   let buf = [], kind = "text", fence = null;
   const push = () => {
     const text = buf.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
-    if (text) blocks.push({ kind, text });
+    if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
+    else if (text) blocks.push({ kind, text });
     buf = []; kind = "text";
   };
   for (const line of body.split("\n")) {
@@ -245,7 +277,7 @@ export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 
 // About how far down its block an offset is drawn, from 0 to 1. A row of code or a table is
 // one line each; text wraps, so its paragraphs and list items count by their length.
-const LINE = 85;
+const LINE = 80;
 export function shareAbove(block, offset) {
   const before = block.text.slice(0, offset).split("\n").length - 1, lines = block.text.split("\n");
   if (block.kind === "code") return (Math.max(0, before - 1) + 0.5) / Math.max(1, lines.length - 2);

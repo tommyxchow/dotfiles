@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, text, style, storage } from "../../test/fake-host.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -27,6 +27,7 @@ const DOCS = {
 async function open(files = DOCS, { width = 1400, ...state } = {}) {
   const read = () => Object.entries(files).map(([name, body], i) => `${NOW - i * 1000} ${body.length} ${PLANS}/${name}`).join("\n");
   host.reset({
+    appHome: mkdtempSync(join(tmpdir(), "docs-test-")),
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
@@ -34,8 +35,10 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
   });
   return page(width);
 }
+let docsMod = null; // The module the last page came from, for a second page that shares it.
 async function page(width = 1400) {
-  const { default: Docs } = await loadMod("tc-docs/main.js");
+  const loaded = await loadMod("tc-docs/main.js"), Docs = loaded.default;
+  docsMod = async () => loaded;
   const cx = context(), docs = new Docs();
   docs.init(null, cx);
   await settle();
@@ -189,7 +192,7 @@ test("the Docs open setting puts the page beside the session, or in one tab of i
 test("in a tab of its own the sidebar row goes back to the list, since closing the page would close the tab", async () => {
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("report.md"), cx);
-  host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2" }];
+  host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2", name: "Docs" }];
   host.state.focused = { tab: "tab2", pane: "p2" };
   const { toggleDocs } = await loadMod("tc-docs/open.js");
 
@@ -343,7 +346,7 @@ test("a doc closed in another space stays in the page that shows it, and a page 
 test("another doc opened over an enlarged image shows that doc, and close on the list opens nothing", async () => {
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("asks.md"), cx);
-  docs.zoomed = { path: "docs-images/a.png" };
+  docs.openImage({ path: "docs-images/a.png" });
   docs.show(key("report.md"), cx);
   assert.equal(docs.zoomed, null);
 
@@ -360,10 +363,129 @@ test("a click on a layer over the page goes no further", async () => {
   const event = { ...cx, stop_propagation() { stopped++; } };
   docs.contents = true;
   click(find(draw(), "contents-back"), event);
-  docs.zoomed = { path: "docs-images/a.png", size: { width: 10, height: 10 } };
-  click(find(draw(), "zoomed"), event);
+  docs.openImage({ path: "docs-images/a.png", size: { width: 10, height: 10 } }); docs.height = 500;
+  const press = { click_count: 1, local_position: { x: 5, y: 5 } };
+  find(draw(), "zoomed").handlers.on_mouse_down(press, event);
+  find(draw(), "zoomed").handlers.on_mouse_up(press, event);
 
-  assert.deepEqual([docs.contents, docs.zoomed, stopped], [false, null, 2]);
+  assert.deepEqual([docs.contents, docs.zoomed, stopped], [false, null, 3]);
+});
+
+// An enlarged image in a 1000 by 800 page, and the pointer over it.
+async function enlarged(size = { width: 2000, height: 1000 }) {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx);
+  Object.assign(docs, { width: 1000, height: 800 });
+  docs.openImage({ path: "docs-images/a.png", size });
+  draw(); // The page tells the image its size as it draws.
+  const send = (name, event) => find(draw(), "zoomed").handlers[name](event, cx), at = (x, y) => ({ local_position: { x, y } });
+  return {
+    docs, draw, cx, send, at,
+    click: async (x, y, click_count = 1) => { send("on_mouse_down", { click_count, ...at(x, y) }); send("on_mouse_up", { click_count, ...at(x, y) }); for (let i = 0; i < 400; i++) await null; await settle(); },
+    percent: () => text(find(draw(), "zoomed-real")),
+  };
+}
+
+test("an image opens whole, a click goes to its real size, and a double click shows all of it again", async () => {
+  const { docs, click: press, percent } = await enlarged();
+  assert.equal(percent(), "48%");
+  await press(500, 400); await press(500, 400, 2);
+  assert.equal(percent(), "100%", "a double click on a whole image is one zoom in, not in and out");
+  await press(500, 400); await press(500, 400, 2);
+  assert.equal(percent(), "48%");
+  await press(500, 20);
+  assert.equal(docs.zoomed, null, "a click beside it closes it");
+});
+
+test("dragging a zoomed image moves it and is never a click, and letting go outside the page ends it", async () => {
+  const { docs, send, at, click: press } = await enlarged();
+  await press(500, 400);
+  const x = docs.zoomed.view.x;
+  send("on_mouse_down", { click_count: 1, ...at(500, 400) });
+  send("on_window_mouse_move", { pressed_button: "left", ...at(440, 400) });
+  assert.equal(docs.zoomed.view.x, x - 60);
+  send("on_mouse_up", { click_count: 1, ...at(440, 400) });
+  assert.equal(docs.zoomed.view.x, x - 60);
+
+  send("on_mouse_down", { click_count: 1, ...at(500, 400) });
+  send("on_window_mouse_move", { ...at(100, 400) });
+  send("on_window_mouse_move", { pressed_button: "left", ...at(50, 400) });
+  assert.equal(docs.zoomed.view.x, x - 60);
+});
+
+test("find closes an enlarged image, which would hide its box and take its keys", async () => {
+  const { docs, cx } = await enlarged();
+  docs.key({ key: "f", keystroke: "ctrl-f" }, cx);
+  assert.deepEqual([docs.zoomed, docs.search.open], [null, true]);
+});
+
+test("a wider pane never shows an image smaller than fitted", async () => {
+  const { docs, draw, send, at, percent } = await enlarged();
+  docs.width = 400; draw();
+  send("on_pinch", { delta: 1.5, ...at(200, 400) });
+  assert.equal(percent(), "44%");
+  docs.width = 1600;
+  assert.equal(percent(), "75%");
+});
+
+test("the second half of a double click on a doc's image doesn't close it", async () => {
+  const { docs, send, at } = await enlarged({ width: 2000, height: 200 });
+  send("on_mouse_down", { click_count: 2, ...at(500, 20) }); send("on_mouse_up", { click_count: 2, ...at(500, 20) });
+  assert.ok(docs.zoomed);
+});
+
+test("zooming with the button down goes on from the new zoom, and isn't a click", async () => {
+  const { docs, send, at, click: press, percent } = await enlarged();
+  await press(500, 400);
+  send("on_mouse_down", { click_count: 1, ...at(500, 400) });
+  send("on_pinch", { delta: 0.5, ...at(500, 400) });
+  const x = docs.zoomed.view.x;
+  send("on_window_mouse_move", { pressed_button: "left", ...at(494, 400) });
+  send("on_mouse_up", { click_count: 1, ...at(494, 400) });
+  assert.deepEqual([percent(), docs.zoomed.view.x], ["150%", x - 6]);
+});
+
+test("Herdr's own zoom shifts neither the point zoomed at nor how far a scroll moves", async () => {
+  const { docs, send, at } = await enlarged();
+  host.state.settings = { ...host.state.settings, zoom: 1.5 };
+  const under = (x, y) => { const v = docs.zoomed.shown(); return [(x - v.x) / v.scale, (y - v.y) / v.scale].map(Math.round); };
+  const before = under(300, 300);
+  send("on_pinch", { delta: 5, ...at(450, 450) });
+  assert.deepEqual(under(300, 300), before);
+  const { x, y } = docs.zoomed.view;
+  send("on_scroll_wheel", { delta: { x: 30, y: -90 }, modifiers: {}, ...at(450, 450) });
+  assert.deepEqual([docs.zoomed.view.x, docs.zoomed.view.y], [x + 20, y - 60]);
+});
+
+test("the wheel zooms at the pointer, and a press on the bar never reaches the image", async () => {
+  const { docs, draw, send, at } = await enlarged();
+  const under = () => { const v = docs.zoomed.shown(); return Math.round((300 - v.x) / v.scale); }, before = under();
+  send("on_scroll_wheel", { delta: { x: 0, y: 60 }, delta_lines: { x: 0, y: 30 }, modifiers: {}, ...at(300, 400) });
+  for (let i = 0; i < 400; i++) await null;
+  await settle();
+  assert.equal(under(), before);
+  for (const id of ["zoomed-bar", "zoomed-close"]) {
+    let stopped = 0;
+    const { on_mouse_down: down, on_mouse_up: up } = find(draw(), id).handlers;
+    down({}, { stop_propagation() { stopped++; } }); up({}, { stop_propagation() { stopped++; } });
+    assert.equal(stopped, 2);
+  }
+});
+
+test("a mouse wheel zooms, a trackpad moves the image, and with Ctrl it zooms", async () => {
+  const { docs, cx, send, at, percent } = await enlarged();
+  send("on_scroll_wheel", { delta: { x: 0, y: 60 }, delta_lines: { x: 0, y: 30 }, modifiers: {}, ...at(500, 400) });
+  for (let i = 0; i < 400; i++) await null;
+  await settle();
+  assert.equal(percent(), "389%");
+  const y = docs.zoomed.view.y;
+  send("on_scroll_wheel", { delta: { x: 0, y: 25 }, modifiers: {}, ...at(500, 400) });
+  assert.equal(docs.zoomed.view.y, y + 25);
+  send("on_scroll_wheel", { delta: { x: 0, y: -9999 }, modifiers: { control: true }, ...at(500, 400) });
+  assert.equal(percent(), "48%");
+
+  docs.key({ key: "escape" }, cx);
+  assert.equal(docs.zoomed, null);
 });
 
 const WORDY = { "long.md": `# Long one\n\nVerdict: good, a needle here\n\n## Needles\n\nOne needle and two **needle**s.\n\n${"filler line\n\n".repeat(40)}\nThe last needle.\n`, "other.md": "# Other\n\nNo match.\n" };
@@ -512,4 +634,154 @@ test("another doc doesn't keep the last one's scroll anchor, and its first match
   assert.equal(counted(draw), "1 of 2");
   docs.search.input.listeners.submit({}, cx);
   assert.equal(counted(draw), "2 of 2");
+});
+
+// The sidebar row in a window whose tabs act as Herdr's do, hearing one command at a time.
+async function row(files) {
+  const opened = await open(files, { props: ROW, focused: SESSION.focused, panes: [...SESSION.panes], spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", name: "1" }] }] });
+  const tabs = host.state.spaces[0].tabs;
+  let n = 1;
+  const settleTabs = async () => {
+    await settle(); await settle();
+    for (const [command, args] of host.ran.splice(0)) {
+      if (command === "tab.new") { tabs.push({ id: `tab${++n}`, name: args.name, args }); host.state.panes.push({ pane: `p${n}`, mod: args.mod, tab: `tab${n}` }); }
+      if (command === "tab.close") tabs.splice(tabs.findIndex((tab) => tab.id === args.id), 1);
+    }
+  };
+  return {
+    ...opened, tabs,
+    waiting: () => tabs.slice(1).map((tab) => tab.name),
+    wait: async (name) => { host.command(`tc-docs.wait=${PLANS}/${name}`); await settleTabs(); },
+    tick: async () => { for (const tick of opened.cx.ticks) tick(opened.cx); await settleTabs(); },
+  };
+}
+
+test("a doc that needs you waits in a tab behind the one on screen, once, and a newer one takes its place", async () => {
+  const { tabs, waiting, wait, tick } = await row({ ...DOCS, "later.md": "# A later question\n\nVerdict: needs you: yes or no.\n" });
+
+  await wait("asks.md");
+  assert.deepEqual(waiting(), ["Pick a font"]);
+  assert.deepEqual([tabs[1].args.focus, tabs[1].args.props], [false, { waiting: `${PLANS}/asks.md`, at: tabs[1].args.props.at }]);
+
+  await wait("asks.md"); await tick();
+  assert.deepEqual(waiting(), ["Pick a font"], "asked for twice, it waits once");
+  await wait("report.md");
+  assert.deepEqual(waiting(), ["Pick a font"], "a doc that needs nothing doesn't wait");
+
+  await wait("later.md");
+  assert.deepEqual(waiting(), ["A later question"]);
+});
+
+test("a waiting tab closes once its doc needs nothing, but never while it's the one on screen", async () => {
+  const files = { ...DOCS };
+  const { docs, cx, tabs, waiting, wait, tick } = await row(files);
+  await wait("asks.md");
+  host.state.focused = { tab: tabs[1].id, pane: "p2" };
+
+  files["asks.md"] = files["asks.md"].replace("needs you: pick one of the two.", "good, the font is picked");
+  await docs.load(cx); await tick();
+  assert.deepEqual(waiting(), ["Pick a font"]);
+
+  host.state.focused = { tab: "tab1", pane: "p1" };
+  await tick();
+  assert.deepEqual(waiting(), []);
+});
+
+const good = (files, name) => { files[name] = files[name].replace(/needs you: .*/, "good, that's settled"); };
+
+test("a waiting tab that holds a terminal, or that the person renamed, is never closed", async () => {
+  for (const change of [(tab) => host.state.panes.push({ pane: "t1", tab: tab.id }), (tab) => { tab.name = "Mine"; }]) {
+    const files = { ...DOCS };
+    const { docs, cx, tabs, wait, tick } = await row(files);
+    await wait("asks.md"); await tick();
+    change(tabs[1]);
+    good(files, "asks.md");
+    await docs.load(cx); await tick();
+    assert.equal(tabs.length, 2);
+  }
+});
+
+test("two tabs with one name: only the one that waits with the finished doc closes", async () => {
+  const files = { "a.md": "# Docs\n\nVerdict: needs you: one.\n", "b.md": "# Docs\n\nVerdict: needs you: two.\n" };
+  const { docs, cx, tabs, wait, tick } = await row(files);
+  tabs.push({ id: "own", name: "Docs" }); host.state.panes.push({ pane: "own", mod: "tc-docs", tab: "own" });
+  await wait("a.md"); await tick();
+  const first = tabs[2];
+  host.state.focused = { tab: first.id };
+  await wait("b.md"); await tick();
+  host.state.focused = { tab: "tab1" };
+
+  good(files, "b.md");
+  await docs.load(cx); await tick();
+  assert.deepEqual(tabs.map((tab) => tab.id), ["tab1", "own", first.id]);
+  good(files, "a.md");
+  await docs.load(cx); await tick();
+  assert.deepEqual(tabs.map((tab) => tab.id), ["tab1", "own"]);
+});
+
+test("a waiting tab is remembered while Herdr starts, and through a doc that can't be read for a moment", async () => {
+  const files = { ...DOCS };
+  const { docs, cx, tabs, waiting, wait, tick } = await row(files);
+  await wait("asks.md"); await tick();
+  const kept = host.state.spaces;
+  for (const starting of [{ spaces: [] }, { spaces: [{ id: "far", tabs: [{ id: "x", name: "x" }] }], machines: [{ name: null, layout: "loading" }] }]) {
+    Object.assign(host.state, starting); await tick();
+  }
+  Object.assign(host.state, { spaces: kept, machines: [] });
+  const read = host.state.readTextFile;
+  files["asks.md"] += " ";
+  host.state.readTextFile = async () => { throw new Error("locked"); };
+  await docs.load(cx); await tick();
+  assert.deepEqual(waiting(), ["Pick a font"]);
+
+  host.state.readTextFile = read; good(files, "asks.md");
+  await docs.load(cx); await tick();
+  assert.equal(tabs.length, 1);
+});
+
+test("what changed since a doc was read in a waiting tab is marked in the other page too", async () => {
+  const files = { ...DOCS }, cx = context();
+  await open(files, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+  files["asks.md"] += "\nA new line.\n";
+
+  globalThis.localStorage = storage(); host.state.props = null;
+  const main = new (await docsMod()).default();
+  main.init(null, cx); await settle(); await main.load(cx);
+  main.width = 1400; main.show(key("asks.md"), cx);
+  assert.ok(says(main.render(cx), "1 part changed since you read it"));
+});
+
+test("the page's pane is named Docs, unless the person named it", async () => {
+  const { cx } = await open(DOCS, { ...here, panes: [{ pane: "p1", tab: "tab1", name: null }, { pane: "p2", mod: "tc-docs", tab: "tab1", name: null }, { pane: "p3", mod: "tc-docs", tab: "tab2", name: "Reading" }] });
+  for (const tick of cx.ticks) tick(cx);
+  assert.deepEqual(host.ran, [["pane.rename", { pane: "p2", name: "Docs" }]]);
+});
+
+test("a tab that waits opens on its own doc", async () => {
+  const { docs } = await open(DOCS, { ...here, props: { waiting: `${PLANS}/asks.md` } });
+  assert.equal(docs.active, key("asks.md"));
+});
+
+test("tidying up never closes the doc being read, one that changed since, or one with no time kept yet", async () => {
+  const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n", "c.md": "# C\n\nc\n" };
+  const { docs, cx } = await open(files, here);
+  for (const name of ["a.md", "b.md", "c.md"]) docs.show(key(name), cx);
+  const old = Date.now() - 9 * 86400000;
+  localStorage.setItem("looked", JSON.stringify({ [key("b.md")]: old, [key("c.md")]: old }));
+
+  files["b.md"] += "\nNew.\n";
+  await docs.load(cx);
+  assert.deepEqual(docs.open, [key("a.md"), key("b.md"), key("c.md")]);
+});
+
+test("a doc read and left alone for two days closes its tab, and one that needs you stays", async () => {
+  const { docs, cx } = await open(DOCS, here);
+  for (const name of ["report.md", "asks.md", "report.md"]) docs.show(key(name), cx);
+  docs.show(null, cx);
+  const days = (n) => localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: Date.now() - n * 86400000, [key("asks.md")]: Date.now() - n * 86400000 }));
+
+  days(1); await docs.load(cx);
+  assert.deepEqual(docs.open, [key("report.md"), key("asks.md")]);
+  days(3); await docs.load(cx);
+  assert.deepEqual(docs.open, [key("asks.md")]);
 });
