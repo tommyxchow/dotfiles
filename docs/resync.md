@@ -300,10 +300,14 @@ the default branch, so committed slices show too, and comments left on diff
 lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
-button. It copies every file in a mod's folder except its Node tests and
-the `gpui-kit.d.ts` and `jsconfig.json` that `herdr-app check` writes, plus
-the `herdr-app/shared/` files each mod imports into its `shared/`
-folder, since Herdr refuses an import from outside a mod's folder;
+button. Last, it copies `tc-docs`, our own Docs page: the plans and reports in
+`~/.claude/plans` and this repo's `docs/`, with the ones that need me first. A
+row under the sidebar's search box opens it below the session, or beside it or
+in its own tab as Docs open says under Settings > Look. The installer copies
+every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
+`jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
+files each mod imports into its `shared/` folder, since Herdr refuses an import
+from outside a mod's folder;
 `node --test herdr-app/*.test.mjs herdr-app/mods/*/*.test.mjs` runs the tests.
 The installer copies rather than links because the app reloads a mod only
 when a file in its own folder changes, so rerun it after editing a mod.
@@ -311,16 +315,17 @@ when a file in its own folder changes, so rerun it after editing a mod.
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
 swaps in `tc-files`, `tc-changes`, and `tc-side` for the sidebar's spaces and
-agents parts, so the layout follows Herdr's `main` after every update and the
-sidebar's top and foot stay Herdr's. Node ids stay the same, so sizes in
-`layouts/.state/` and the Look choices saved under `layouts.tc` in
-`settings.json` keep applying. It waits while the version gate holds a mod
-back, and only after writing does it remove the retired `tc-agents` and
-`tc-spaces` mods. Writing the file doesn't switch the window, so when
-`herdr-app status` shows a `"layout"` other than `tc`, as on a new machine,
-switch it once with `herdr-app do layout.switch --name tc`; Herdr remembers it.
+agents parts and adds the `tc-docs` row and its Docs open setting, so the
+layout follows Herdr's `main` after every update and the sidebar's top and foot
+stay Herdr's. Node ids stay the same, so sizes in `layouts/.state/` and the
+Look choices saved under `layouts.tc` in `settings.json` keep applying. It
+waits while the version gate holds a mod back, and only after writing does it
+remove the retired `tc-agents` and `tc-spaces` mods. Writing the file doesn't
+switch the window, so when `herdr-app status` shows a `"layout"` other than
+`tc`, as on a new machine, switch it once with `herdr-app do layout.switch
+--name tc`; Herdr remembers it.
 
-The three mods are frozen copies of Herdr's own, so an app update doesn't reach
+Every mod but `tc-docs` is a frozen copy of Herdr's own, so an app update doesn't reach
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,

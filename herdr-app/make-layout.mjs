@@ -5,9 +5,10 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels and tc-side for the sidebar's spaces and agents. The top and foot of the
-// sidebar stay on Herdr's sheet-side, so they keep following Herdr's updates. Node
-// ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
+// panels and tc-side for the sidebar's spaces and agents. tc-docs is ours alone: its
+// row goes under the sidebar's search box, and it answers clicks on its docs in terminals.
+// The top and foot of the sidebar stay on Herdr's sheet-side, so they keep following
+// Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
@@ -27,6 +28,17 @@ const OURS = {
   "sheet-side": (props) => (props?.part === "spaces" || props?.part === "agents" ? "tc-side" : "sheet-side"),
 };
 
+const DOCS_ROW = { id: "docs", type: "block", size: { px: 32 }, content: { mod: "tc-docs", props: { part: "row" } } };
+
+// Where the row opens the page, under Settings > Look. tc-docs reads it.
+const DOCS_OPEN = {
+  kind: "choice",
+  label: "Docs open",
+  description: "Where the sidebar's Docs row opens the page. Drag its pane to move it after that.",
+  default: "below",
+  choices: [{ value: "below", label: "Below" }, { value: "beside", label: "Beside" }, { value: "tab", label: "Own tab" }],
+};
+
 export function tcLayout(main, version) {
   const swap = (node) => {
     const content = node.content && OURS[node.content.mod]
@@ -35,10 +47,10 @@ export function tcLayout(main, version) {
     return {
       ...node,
       ...(content ? { content } : {}),
-      ...(node.children ? { children: node.children.map(swap) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, cloned_from: { name: "main", version } };
+  return { ...swap(main), ui_font: UI_FONT, options: { ...main.options, docs_open: DOCS_OPEN }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

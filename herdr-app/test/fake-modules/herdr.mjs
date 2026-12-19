@@ -44,7 +44,8 @@ export const host = {
 export function storage(entries = {}) {
   const store = new Map(Object.entries(entries));
   return {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    // undefined for a missing key, as the app gives, though its typings say null.
+    getItem: (k) => store.get(k),
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
     store,
@@ -76,14 +77,15 @@ export const window = () => host.state.window;
 export const keys = () => host.state.keys;
 export const updates = () => ({ app: {} });
 export const checking = () => false;
-export const appHome = () => "/fake/herdr-app";
+export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => "/fake/home";
 export const exec = (...args) => host.state.exec(...args);
 export const hc = async () => ({ code: 1, stdout: "", stderr: "" });
 export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async () => {};
 export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
-export const nextCommand = () => null;
+// Waits forever, as the app does until a command comes, so a loop over it can be started.
+export const nextCommand = () => new Promise(() => {});
 export const notify = () => {};
 export const terminalRows = () => [];
 export const commands = () => [];

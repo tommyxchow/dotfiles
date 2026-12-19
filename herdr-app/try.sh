@@ -90,14 +90,13 @@ copy_mod() {
   . "$here/install-mods.sh"
   mkdir -p "$dest"
   {
+    copy_herdr_file "$src/mod.json" "$dest/mod.json" "$src/mod.json"
     for file in $(herdr_shared_imports "$src"); do
       mkdir -p "$dest/shared"
       copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$dest/shared/$file" "herdr-app/shared/$file"
     done
-    for file in "$src"/*; do
-      [ -f "$file" ] || continue
-      case "$(basename "$file")" in *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
-      copy_herdr_file "$file" "$dest/$(basename "$file")" "$file"
+    for file in $(herdr_mod_files "$src" | grep -vx mod.json); do
+      copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"
     done
   } | grep -v '^  OK '
   link_herdr_badge "$name"

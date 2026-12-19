@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Docs",
+  "palette": [
+    { "title": "Docs", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Docs" }, "words": "plans reports briefing read" }
+  ],
+  "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.md$" }]
+}

@@ -1,0 +1,525 @@
+// Docs: the plans and reports agents write, as a page in Herdr, usually in a split under a
+// session. The list opens with the docs that need you, each with what it asks, then what is
+// new or changed, then the rest. A doc opens as a page of its own, with the lines that changed
+// since you read it tinted.
+//
+// - `{ part: "row" }` is the sidebar's row, with how many docs need you. Anything else is
+//   the page.
+// - It reads the folders in store.js and never edits a doc.
+// - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
+// - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
+//   pieces, each a direct child of one scroll area (splitBlocks in docs.js).
+// - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, open=<file name or path>,
+//   close, done, jump=<n>, wide.
+// - Icons are Lucide's (ISC).
+
+import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
+import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
+import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
+import { groupDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns } from "./docs.js";
+import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash } from "./store.js";
+import { HANDOFF, shownDocs, toggleDocs } from "./open.js";
+
+const ICON = "mods/tc-docs";
+// Prose stays near 75 characters a line; tables, code and images may use the whole column.
+const COLUMN = 820, PROSE = 680, OUTLINE = 220, OUTLINE_GAP = 44;
+// Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
+// headings, 22 for asks and sections, and 34 for a page's title, 26 in a narrow pane.
+// A doc this short is seen whole, so an outline would only repeat it.
+const OUTLINE_FROM = 3;
+const READING_LINE = 90;
+// A handoff still waiting after this is from before a restart.
+const HANDOFF_MS = 10000;
+
+const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
+// The page's top takes a little of the verdict's color. Herdr's `window` shadows the global one that paints.
+const wash = (color) => div().absolute().top(0).left(0).right(0).h(360)
+  .child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(`${color}12`, 0), Background.stop(`${color}00`, 1))).size_full());
+
+// An image no wider than `width`, its height set from the file where that could be read.
+const drawn = (path, size, width) => {
+  if (!size) return image(path).max_w(width);
+  const w = Math.min(size.width, width);
+  return image(path).w(w).h(Math.round((w * size.height) / size.width));
+};
+
+const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+export default class Docs extends View {
+  init(_props, cx) {
+    this.row = props()?.part === "row";
+    this.docs = lastDocs(); this.error = null;
+    if (!this.row) {
+      this.open = JSON.parse(localStorage.getItem("open") ?? "[]");
+      const active = localStorage.getItem("active");
+      this.active = this.open.includes(active) ? active : null;
+      // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
+      this.scrolls = new Map(["list", ...this.open].map((key) => [key, ScrollHandle.new()]));
+      this.heights = new Map(); this.images = new Map();
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.taken = 0; this.query = "";
+      this.find = InputState.new({ placeholder: "Find a doc" });
+      this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
+      this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
+      this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
+    }
+    // A check renders once and reports anything still waiting, so it loads nothing.
+    if (checking()) return;
+    firstRun();
+    cx.spawn((cx) => this.load(cx));
+    for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
+    if (this.row) return;
+    cx.timer.every(200, (cx) => { this.takeHandoff(cx); this.followScroll(cx); });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const command = String(await nextCommand()).replace(/^tc-docs\./, "");
+        try {
+          if (!this.docs) await this.load(cx); // One sent as the page opens waits for its docs.
+          this.runCommand(command, cx);
+        } catch (e) { console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`); }
+        cx.notify();
+      }
+    });
+  }
+
+  async load(cx) {
+    try {
+      this.docs = await loadDocs();
+      this.error = null;
+      if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
+    } catch (e) { this.error = String(e?.message ?? e); }
+    cx.notify();
+  }
+
+  // Watching starts again before the reload, so a save during one isn't missed.
+  async watch(dir, cx) {
+    for (let again = false; ; again = true) {
+      try {
+        let next = watchFolder(dir);
+        next.catch(() => {});
+        // What was saved while nothing watched, like the first doc in a new folder.
+        if (again && await folderThere(dir)) await this.load(cx);
+        for (;;) {
+          await next;
+          next = watchFolder(dir);
+          next.catch(() => {});
+          await cx.sleep(150); // A save is often a few writes.
+          await this.load(cx);
+        }
+      } catch { await cx.sleep(60000); } // No such folder yet, or too many watches.
+    }
+  }
+
+  runCommand(command, cx) {
+    if (command === "home") this.show(null, cx);
+    else if (command === "close" && this.active) this.close(this.active, cx);
+    else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
+    else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
+    // For looking at a state with no pointer, as in a test window.
+    else if (command === "contents") this.contents = !this.contents;
+    else if (command === "image" || command === "image=full") this.enlarge(this.doc(), command === "image=full");
+    else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
+    else if (command.startsWith("open=")) {
+      const want = slash(command.slice(5));
+      const doc = this.docs?.find((d) => d.path === want || d.key === want || d.path.endsWith(`/${want}`));
+      if (doc) this.show(doc.key, cx);
+    }
+  }
+
+  // Every copy of the page takes it, since none can tell whether it's the one on screen and
+  // they share one set of open docs. A doc asked for before the list has loaded waits for it.
+  takeHandoff(cx) {
+    const want = shared(HANDOFF);
+    if (!want || want.at <= this.taken || (want.path && !this.docs)) return;
+    this.taken = want.at;
+    if (Date.now() - want.at > HANDOFF_MS) return;
+    const key = want.path ? docLink(want.path, want.path, this.docs.map((d) => d.path)) : null;
+    this.show(key && this.docs.find((d) => d.path === key).key, cx);
+    cx.notify();
+  }
+
+  doc(key = this.active) { return (key && this.docs?.find((d) => d.key === key)) || null; }
+
+  // Pages in two spaces share one set of open docs, so each change starts from the stored one.
+  sync() {
+    this.open = JSON.parse(localStorage.getItem("open") ?? "[]");
+    // Another page may have closed the doc this one shows; here it stays until it's closed too.
+    if (this.active && !this.open.includes(this.active)) this.open.push(this.active);
+    for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
+  }
+
+  save() {
+    localStorage.setItem("open", JSON.stringify(this.open));
+    localStorage.setItem("active", this.active ?? "");
+  }
+
+  // Shows a doc, opening it if it isn't, or the list for null. Only opening one fades in:
+  // going between open docs happens too often to animate.
+  show(key, cx) {
+    const doc = this.doc(key);
+    this.sync();
+    this.active = doc ? key : null; this.jumpedTo = null; this.contents = false; this.zoomed = null;
+    if (doc && !this.open.includes(key)) {
+      this.open.push(key);
+      if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
+      if (state().seen[key] === doc.hash) forgetMarks(doc);
+      this.entering = true;
+      cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
+    }
+    if (doc) {
+      markRead(doc);
+      for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
+    }
+    this.save();
+  }
+
+  close(key, cx) {
+    this.sync();
+    const at = this.open.indexOf(key), next = this.open[at + 1] ?? this.open[at - 1] ?? null;
+    if (at >= 0) this.open.splice(at, 1);
+    this.save();
+    if (this.active === key) { this.active = null; this.show(next, cx); }
+    this.scrolls.get(key)?.release(); this.scrolls.delete(key);
+  }
+
+  // Text keeps a readable line length unless the doc asks to be wide or the button says so.
+  isWide(doc) {
+    const set = localStorage.getItem(`wide:${doc.key}`);
+    return set == null ? doc.wide : set === "1";
+  }
+  setWide(doc, wide) { localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
+
+  // Where things go across the page. The column sits in the middle for the list and every
+  // doc, with the outline beside it, so going between them moves nothing.
+  across(doc = null) {
+    const width = this.width, pad = width < 700 ? 36 : 40, beside = OUTLINE + OUTLINE_GAP;
+    const sections = doc ? doc.blocks.filter((b) => b.kind === "h2").length >= OUTLINE_FROM : false;
+    if (doc && this.isWide(doc)) {
+      const outlined = sections && width >= 1000, column = width - 2 * pad - (outlined ? beside : 0);
+      return { left: pad, column, prose: column, reach: 0, sections, outlined };
+    }
+    const column = Math.min(COLUMN, width - 2 * pad), middle = Math.round((width - column) / 2);
+    const outlined = sections && width >= COLUMN + beside + 2 * pad;
+    const left = outlined ? Math.min(middle, width - pad - beside - column) : middle;
+    // A dense table reaches into the empty margin on the left, since the outline has the right.
+    return { left, column, prose: Math.min(PROSE, column), reach: left - pad, sections, outlined };
+  }
+
+  // Where each of a doc's pieces starts in its scroll area; piece 0 is the header.
+  tops(doc) {
+    const tops = [0];
+    for (let i = 0; i <= doc.blocks.length; i++) tops.push(tops[i] + (this.heights.get(`${doc.key}|${i}`) ?? 0));
+    return tops;
+  }
+
+  // Herdr scrolls a piece into view with the least movement, which leaves one further down at
+  // the bottom edge. So it first shows whatever sits a screen below the heading, and coming
+  // back up to the heading then lands it at the top.
+  jump(doc, index, cx) {
+    const scroll = this.scrolls.get(doc.key), tops = this.tops(doc), at = index + 1;
+    this.jumpedTo = index;
+    cx.spawn(async (cx) => {
+      const from = scroll.offset().y;
+      if (tops[at] > from) {
+        const below = tops.findIndex((_top, i) => i > at && tops[i + 1] >= tops[at] + scroll.viewport_size().height);
+        scroll.scroll_to_item(below < 0 ? doc.blocks.length + 1 : below); // The space after the last piece.
+        cx.notify();
+        // It moves with the next frame, and a second request before that would replace this one.
+        for (let tries = 0; tries < 30 && scroll.offset().y === from; tries++) await cx.sleep(10);
+      }
+      scroll.scroll_to_item(at);
+      cx.notify();
+    });
+  }
+
+  // The section being read: the last heading above the reading line, or the one just clicked,
+  // since a section near the end can't reach the top.
+  section(doc) {
+    if (this.jumpedTo != null) return doc.blocks.slice(0, this.jumpedTo + 1).findLastIndex((b) => b.kind === "h2");
+    const y = this.scrolls.get(doc.key).offset().y + READING_LINE, tops = this.tops(doc);
+    const at = doc.blocks.findLastIndex((b, i) => b.kind === "h2" && tops[i + 1] <= y);
+    return at < 0 ? doc.blocks.findIndex((b) => b.kind === "h2") : at;
+  }
+
+  followScroll(cx) {
+    const doc = this.doc();
+    if (doc && this.drawnSection !== this.section(doc)) cx.notify();
+  }
+
+  openLink(url, doc) {
+    if (url.startsWith("#")) return (cx) => { const at = sectionAt(doc.blocks, url); if (at >= 0) this.jump(doc, at, cx); cx.notify(); };
+    const path = docLink(url, doc.path, this.docs.map((d) => d.path));
+    return (cx) => {
+      if (path) this.show(this.docs.find((d) => d.path === path).key, cx);
+      else cx.open_url(resolvePath(url, doc.path) ? `file:///${resolvePath(url, doc.path).replace(/^\//, "")}` : url);
+      cx.notify();
+    };
+  }
+
+  // The file may be there now, or redrawn. What is drawn stays until the answer.
+  lookAgain(id) { this.images.set(id, { ...this.images.get(id), hash: null }); }
+
+  // Asks for an image's copy once for each version of its doc; the render after it arrives
+  // draws it. Until then the last copy stays, so a save doesn't shrink the page and lose
+  // the reading place.
+  imageOf(block, doc, cx) {
+    const id = `${doc.key}|${block.src}`, known = this.images.get(id);
+    if (known?.hash === doc.hash) return known;
+    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, loading: true };
+    this.images.set(id, waiting);
+    cx.spawn(async (cx) => {
+      let copy = null;
+      try { copy = await copyImage(block.src, doc.path); } catch { /* drawn as missing */ }
+      if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
+      this.images.set(id, { hash: doc.hash, ...copy });
+      cx.notify();
+    });
+    return waiting;
+  }
+
+  // The doc's first image, as a click on it would.
+  enlarge(doc, full) {
+    const block = doc?.blocks.find((b) => b.kind === "image"), copy = block && this.images.get(`${doc.key}|${block.src}`);
+    if (copy?.path) this.zoomed = { path: copy.path, size: copy.size, alt: block.alt, full };
+  }
+
+  // ---- the sidebar row
+
+  sidebarRow(t) {
+    const groups = this.docs && groupDocs(this.docs, state()), needs = groups?.needs.length ?? 0, fresh = groups?.updated.length ?? 0;
+    const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
+    const tip = needs ? count(needs, "doc needs you", "docs need you") : fresh ? count(fresh, "new or changed doc", "new or changed docs") : "Docs";
+    const glyph = svg(`${ICON}/file-text.svg`).size(15).flex_none();
+    const mark = div().size(6).rounded(3).flex_none().bg(needs ? t.blocked : t.accent);
+    const row = h_flex().id("docs-row").h(28).items_center().rounded(7).cursor_pointer().text_size(12.5)
+      .text_color(here ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
+      .hover((s) => s.bg(here ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => toggleDocs());
+    return h_flex().id("docs-row-part").size_full().items_center().px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
+      .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
+      .child(narrow
+        ? row.w(28).justify_center().relative().tooltip(tip).child(glyph).when(Boolean(needs || fresh), (e) => e.child(mark.absolute().top(4).right(4)))
+        : row.flex_1().min_w(0).px(8).gap(9).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
+          .when(needs > 0, (e) => e.child(div().flex_none().text_size(11).font_medium().text_color(t.ansi9).child(count(needs, "needs you", "need you"))))
+          .when(!needs && fresh > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${fresh} new`))));
+  }
+
+  // ---- the list
+
+  mark(t, doc, status) {
+    return div().id(`mark-${doc.key}`).when(status === "new", (e) => e.tooltip("New")).when(status === "changed", (e) => e.tooltip("Changed since you read it"))
+      .size(8).rounded(4).flex_none().when(status === "new", (e) => e.bg(t.accent)).when(status === "changed", (e) => e.border_1().border_color(t.accent));
+  }
+
+  button(t, id, label, onClick, glyph = null) {
+    return h_flex().id(id).h(28).px(10).gap(6).flex_none().items_center().rounded(7).border_1().border_color(`${t.dim}cc`).cursor_pointer()
+      .text_size(13).font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
+      .when(Boolean(glyph), (e) => e.child(svg(`${ICON}/${glyph}.svg`).size(13).flex_none())).child(label);
+  }
+
+  // Everything in the list starts at one text edge; the marks hang in their own slot before it.
+  needsEntry(t, doc) {
+    const status = statusOf(doc, state());
+    return v_flex().id(`doc-${doc.key}`).px(14).py(14).gap(7).rounded(10).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.show(doc.key, cx); cx.notify(); })
+      .child(h_flex().gap(14).items_center().text_size(13).font_medium()
+        .child(this.mark(t, doc, status))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
+        .child(div().flex_none().text_color(t.dim).child(`${when(doc.at)}, ${doc.minutes} min read`)))
+      .child(h_flex().pl(22).gap(20).items_start()
+        .child(div().flex_1().min_w(0).text_size(22).line_height(1.35).font_medium().text_color(t.foreground)
+          .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
+        .child(this.button(t, `done-${doc.key}`, "Done", () => setDone(doc, true), "check")));
+  }
+
+  line(t, doc, narrow) {
+    const status = statusOf(doc, state()), beside = Boolean(doc.verdict) && !narrow;
+    return h_flex().id(`doc-${doc.key}`).h(status === "read" ? 34 : 40).gap(14).px(14).items_center().rounded(8).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.show(doc.key, cx); cx.notify(); })
+      .child(this.mark(t, doc, status))
+      // With a verdict beside it a title gives way first; alone it takes the row.
+      .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(status === "read" ? t.muted : t.foreground)
+        .when(beside, (e) => e.flex_none().max_w(380)).when(!beside, (e) => e.flex_1()).child(doc.title))
+      .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(t.dim).child(plain(doc.verdict.text) || doc.verdict.label)))
+      .child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).child(when(doc.at))); // Down onto the title's baseline.
+  }
+
+  list(t) {
+    const all = groupDocs(this.docs ?? [], state()), words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (d) => words.every((w) => `${d.title} ${d.path.slice(d.path.lastIndexOf("/"))} ${d.verdict?.text ?? ""}`.toLowerCase().includes(w));
+    const needs = all.needs.filter(hit), updated = all.updated.filter(hit), rest = all.rest.filter(hit);
+    const narrow = this.width < 760, { left, column } = this.across();
+    const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
+      : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
+    const under = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
+      : all.updated.length ? `${count(all.updated.length, all.needs.length ? "other is" : "doc is", all.needs.length ? "others are" : "docs are")} new or changed.` : "You're caught up on the rest.");
+    const group = (name, docs) => docs.length ? [v_flex().pt(36)
+      .child(h_flex().pl(36).pr(14).pb(6).gap(8).text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).child(div().text_color(t.dim).child(String(docs.length))))
+      .children(docs.map((d) => this.line(t, d, narrow)))] : [];
+    return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
+      // Text starts at the column's edge, like a doc's: 36 in, after the mark.
+      .child(div().w_full().pl(left - 36).child(v_flex().w(column + 50).pt(52).pb(64)
+        .child(h_flex().pl(36).pr(14).gap(24).items_start().justify_between()
+          .child(v_flex().flex_1().min_w(0).gap(8)
+            .child(div().min_h(title ? 0 : 39).text_size(column < 560 ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(title))
+            .child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(under)))
+          .when(Boolean(this.docs?.length) && (!narrow || words.length > 0), (e) => e.child(div().id("find").w(190).h(30).mt(4).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
+            .child(svg(`${ICON}/search.svg`).size(13).flex_none().text_color(t.dim))
+            .child(Input.new(this.find).h_full().w_full().text_size(13).text_color(t.foreground)))))
+        .when(Boolean(this.error), (e) => e.child(h_flex().pl(36).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
+        .when(needs.length > 0, (e) => e.child(v_flex().pt(20).gap(6).children(needs.map((d) => this.needsEntry(t, d)))))
+        .children([...group("New or changed", updated), ...group("Earlier", rest)])
+        .when(words.length > 0 && !needs.length && !updated.length && !rest.length, (e) => e.child(div().pl(36).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
+  }
+
+  // ---- a doc
+
+  tabs(t) {
+    const tab = (id, label, on, onClick) => h_flex().id(id).h(28).px(10).gap(6).items_center().rounded(7).cursor_pointer().text_size(13).font_medium()
+      .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
+    const roomy = this.width >= 900, doc = this.doc();
+    const tool = (id, glyph, tip, on, onClick) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().tooltip(tip)
+      .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(svg(`${ICON}/${glyph}.svg`).size(15));
+    const { sections, outlined } = this.across(doc);
+    return h_flex().h(44).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
+      .child(tab("all-docs", "All docs", !this.active, (cx) => this.show(null, cx)).flex_none())
+      .child(div().w(1).h(16).mx(6).flex_none().bg(t.border))
+      .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll()
+        .children(this.open.map((key) => this.doc(key)).filter(Boolean).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
+          // The doc being read keeps a readable tab when the others have to shrink.
+          .max_w(roomy ? 320 : 220).min_w(90).when(doc.key === this.active, (e) => e.flex_none()).pr(4).tooltip(doc.title)
+          .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
+          .child(div().id(`close-${doc.key}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim)
+            .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
+            .child(svg(`${ICON}/x.svg`).size(12))))))
+      .when(sections && !outlined, (e) => e.child(tool("contents", "list", "On this page", this.contents, () => { this.contents = !this.contents; })))
+      .when(Boolean(doc), (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))));
+  }
+
+  header(t, doc, narrow) {
+    const v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
+    const { parts } = marks(doc);
+    // The theme's brighter red, since its plain one is hard to read on its own tint.
+    const ink = v?.kind === "needs" && !done ? t.ansi9 : color;
+    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
+    const says = () => TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
+    const text = () => div().min_w(0).text_size(18).line_height(1.45).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
+    const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false)) : this.button(t, "mark-done", "Done", () => setDone(doc, true), "check"));
+    const block = () => {
+      const box = div().px(18).py(14).rounded(10).bg(`${color}17`);
+      // A narrow pane gives the words the whole width, under the label and the button.
+      if (narrow) return box.child(v_flex().gap(8).child(h_flex().items_center().justify_between().child(label()).child(act())).child(text()));
+      return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
+    };
+    return v_flex().gap(18).pb(14)
+      .child(div().text_size(narrow ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(doc.title))
+      .when(Boolean(v), (e) => e.child(block()))
+      .child(h_flex().flex_wrap().gap(16).text_size(13).font_medium().text_color(t.dim)
+        .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
+        .when(parts > 0, (e) => e.child(h_flex().gap(7).items_center().child(div().size(10).rounded(3).bg(`${t.working}40`)).child(`${count(parts, "part", "parts")} changed since you read it`))));
+  }
+
+  piece(t, doc, block, index, { column: width, prose, reach }, cx) {
+    const id = `${doc.key}|${index + 1}`;
+    const { lines } = marks(doc);
+    const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
+    // A heading is tinted behind its words, like changed text.
+    const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(block.text));
+    if (block.kind === "h2") return div().w(prose).pt(index ? 38 : 14).pb(8).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h3") return div().w(prose).pt(22).pb(4).text_size(18).line_height(1.35).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "image") {
+      const { path, size, loading } = this.imageOf(block, doc, cx);
+      if (!path) return div().w(prose).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+      return div().id(`image-${id}`).py(12).cursor_pointer().tooltip(block.alt || "Enlarge").on_click((_e, cx) => { this.zoomed = { path, size, alt: block.alt, full: false }; cx.notify(); })
+        // The edge keeps a dark screenshot from melting into a dark page.
+        .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
+    }
+    let text = TextView.markdown(id, block.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
+    if (lines.size) {
+      let at = 0;
+      for (const line of block.text.split("\n")) {
+        if (lines.has(line.trim())) text = text.highlight_range(at, at + line.length, `${t.working}33`);
+        at += line.length + 1;
+      }
+    }
+    const wide = block.kind !== "text", out = manyColumns(block) ? reach : 0;
+    return div().ml(-out).w(wide ? width + out : prose).py(wide ? 10 : 4).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(text);
+  }
+
+  sectionLinks(t, doc, onPick) {
+    return doc.blocks.map((b, i) => [b, i]).filter(([b]) => b.kind === "h2").map(([b, i]) => div().id(`to-${i}`).px(10).py(5).rounded(6).cursor_pointer()
+      .text_size(13).line_height(1.35).font_medium().text_color(i === this.drawnSection ? t.foreground : t.muted).when(i === this.drawnSection, (e) => e.bg(t.selected))
+      .hover((s) => s.bg(i === this.drawnSection ? t.selected : t.hover).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(i, cx); cx.notify(); }).child(b.text));
+  }
+
+  outline(t, doc, left) {
+    return v_flex().id("outline").absolute().top(0).bottom(0).left(left).w(OUTLINE).pt(56).pb(24).gap(2).overflow_y_scroll()
+      .child(div().pb(6).px(10).text_size(13).font_medium().text_color(t.dim).child("On this page"))
+      .children(this.sectionLinks(t, doc, (i, cx) => this.jump(doc, i, cx)));
+  }
+
+  // A layer over the page. Herdr gives a click or a scroll to everything under the pointer,
+  // front to back, until something stops it.
+  layer(id, onClick) {
+    return div().id(id).absolute().top(0).left(0).size_full().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(); cx.notify(); });
+  }
+
+  // The same sections from a button, in a pane too narrow to keep them beside the text.
+  contentsMenu(t, doc) {
+    return this.layer("contents-back", () => { this.contents = false; })
+      .child(v_flex().id("contents-menu").absolute().top(48).right(12).w(280).max_h(Math.max(120, this.height - 72)).p(6).gap(2).overflow_y_scroll()
+        .rounded(10).border_1().border_color(t.border).bg(t.popover)
+        .children(this.sectionLinks(t, doc, (i, cx) => { this.contents = false; this.jump(doc, i, cx); })));
+  }
+
+  page(t, doc, cx) {
+    const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
+    this.drawnSection = this.section(doc);
+    const child = (i, el) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
+      .on_size_change((size) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); }).child(el);
+    return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
+      .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
+        .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.followScroll(cx); })
+        .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560))))
+        .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
+        .child(div().h(96).flex_none()))
+      .when(outlined, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)));
+  }
+
+  // An image over the whole page: fitted at first, then a click on it goes to its real size,
+  // or double for one that already fits, and scrolls. A click beside it closes it.
+  viewer(t) {
+    const { path, size, full } = this.zoomed, room = { width: this.width - 48, height: this.height - 48 };
+    const fit = size ? Math.min(1, room.width / size.width, room.height / size.height) : 1;
+    const scale = full ? (fit < 0.95 ? 1 : 2) : fit, w = size && Math.round(size.width * scale), h = size && Math.round(size.height * scale);
+    const picture = div().id("zoomed-image").flex_none().cursor_pointer().when(Boolean(size), (e) => e.tooltip(full ? "Fit" : "Zoom in"))
+      .on_click((_e, cx) => { cx.stop_propagation(); if (size) this.zoomed = { ...this.zoomed, full: !full }; else this.zoomed = null; cx.notify(); })
+      .child(size ? image(path).w(w).h(h) : image(path).max_w(room.width));
+    const close = (cx) => { this.zoomed = null; cx.notify(); };
+    return this.layer("zoomed", () => { this.zoomed = null; }).bg(t.background)
+      .child(full
+        ? div().id("zoomed-scroll").size_full().overflow_scroll().child(div().flex_none().w(Math.max(w + 48, this.width)).h(Math.max(h + 48, this.height)).flex().items_center().justify_center().child(picture))
+        : div().size_full().flex().items_center().justify_center().child(picture))
+      .child(div().id("zoomed-close").absolute().top(12).right(12).size(32).flex().items_center().justify_center().rounded(8).border_1().border_color(t.border).bg(t.popover).cursor_pointer().tooltip("Close")
+        .text_color(t.muted).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); close(cx); }).child(svg(`${ICON}/x.svg`).size(15)));
+  }
+
+  render(cx) {
+    const t = theme();
+    if (this.row) return this.sidebarRow(t);
+    const doc = this.doc(), asks = doc ? needsYou(doc, state()) : Boolean(this.docs?.some((d) => needsYou(d, state())));
+    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background)
+      .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
+      // A doc that changes while it's open counts as read once the pointer is back over it.
+      .on_mouse_move((_e, cx) => { if (doc && markRead(doc)) cx.notify(); })
+      .when(asks, (e) => e.child(wash(t.blocked)))
+      .when(this.open.some((key) => this.doc(key)), (e) => e.child(this.tabs(t)))
+      .when(this.width > 0, (e) => e.child(doc ? this.page(t, doc, cx) : div().flex_1().min_h(0).w_full().child(this.list(t))))
+      .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
+      .when(Boolean(this.zoomed), (e) => e.child(this.viewer(t)));
+  }
+}

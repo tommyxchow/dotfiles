@@ -9,7 +9,7 @@ function main() {
   return {
     id: "root",
     type: "row",
-    options: [{ id: "space_marks", kind: "choice", default: "dot" }],
+    options: { space_marks: { kind: "choice", default: "dot" } },
     background: "sidebar",
     children: [
       {
@@ -55,9 +55,28 @@ test("the sidebar's spaces and agents parts move to tc-side, top and foot stay o
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "sheet-side", props: { part: "top" } });
-  assert.deepEqual(at(tc, 0, 1, 0).content, { mod: "tc-side", props: { part: "spaces" } });
-  assert.deepEqual(at(tc, 0, 1, 1).content, { mod: "tc-side", props: { part: "agents" } });
-  assert.deepEqual(at(tc, 0, 2).content, { mod: "sheet-side", props: { part: "foot" } });
+  assert.deepEqual(at(tc, 0, 2, 0).content, { mod: "tc-side", props: { part: "spaces" } });
+  assert.deepEqual(at(tc, 0, 2, 1).content, { mod: "tc-side", props: { part: "agents" } });
+  assert.deepEqual(at(tc, 0, 3).content, { mod: "sheet-side", props: { part: "foot" } });
+});
+
+test("the Docs row sits right under the sidebar's search box, once", () => {
+  const tc = tcLayout(main(), "0.1.20");
+
+  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "docs", "sidebar-lists", "sidebar-footer"]);
+  assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
+});
+
+test("where the Docs row opens the page is a choice in Settings > Look, below the session at first", () => {
+  const { docs_open: open } = tcLayout(main(), "0.1.20").options;
+
+  assert.equal(open.default, "below");
+  assert.deepEqual(open.choices.map((c) => c.value), ["below", "beside", "tab"]);
+});
+
+test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever main listed", () => {
+  assert.deepEqual(tcLayout(main(), "0.1.20").link_handlers, ["tc-docs"]);
+  assert.deepEqual(tcLayout({ ...main(), link_handlers: ["viewer"] }, "0.1.20").link_handlers, ["tc-docs", "viewer"]);
 });
 
 test("the panels move to tc-files and tc-changes and stay bare", () => {
@@ -72,7 +91,7 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
 
   assert.equal(tc.id, "root");
   assert.equal(at(tc, 0).size, 268);
-  assert.deepEqual(tc.options, [{ id: "space_marks", kind: "choice", default: "dot" }]);
+  assert.deepEqual(tc.options.space_marks, { kind: "choice", default: "dot" });
   assert.deepEqual(at(tc, 1, 0).content, { mod: "sheet-tabs" });
   assert.deepEqual(at(tc, 1, 1).content, { kind: "workspace" });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });

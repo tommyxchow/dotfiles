@@ -36,6 +36,22 @@ herdr_shared_imports() {
   done
   printf '%s\n' $wanted
 }
+# The files of the mod folder $1 that get installed, one name per line: its Node tests
+# stay in the repo, and the editor typings are left to the check, which writes them
+# for the installed Herdr. mod.json leads, since Herdr docks a folder it meets without
+# one at the side of the shown layout, and main.js comes last, after what it imports.
+herdr_mod_files() {
+  local src file
+  echo mod.json
+  for src in "${1%/}"/*; do
+    file="$(basename "$src")"
+    [ -f "$src" ] || continue
+    case "$file" in mod.json | main.js | *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
+    printf '%s\n' "$file"
+  done
+  [ -f "${1%/}/main.js" ] && echo main.js
+  return 0
+}
 # Herdr's own check on the installed mod $1: a load or render error, or any
 # warning it prints, like a timer it reports as stranded, is a WARN here.
 check_herdr_mod() {
@@ -89,6 +105,7 @@ copy_herdr_app_mods() {
       continue
     fi
     mkdir -p "$HERDR_APP_DIR/mods/$name"
+    copy_herdr_file "${dir}mod.json" "$HERDR_APP_DIR/mods/$name/mod.json" "herdr-app/mods/$name/mod.json"
     if version_older "$mod_version" "$app_version"; then
       printf "  NOTE  %s is ported from Herdr %s and this app is %s; docs/resync.md says how to port\n" "$name" "$mod_version" "$app_version"
     fi
@@ -108,13 +125,8 @@ copy_herdr_app_mods() {
       rm -f "$target"
       printf "  PRUNE %s (no longer imported)\n" "$target"
     done
-    # Every file the mod loads; its Node tests stay in the repo. The editor
-    # typings are skipped because the check below writes them for the installed
-    # Herdr, and the repo's copies are whatever an older check left there.
-    for src in "$DOTFILES/herdr-app/mods/$name"/*; do
-      file="$(basename "$src")"
-      case "$file" in *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
-      copy_herdr_file "$src" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+    for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
+      copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
     done
     # tc-changes' own copy of the fade, before it moved to shared/.
     if [ "$name" = tc-changes ] && [ -f "$HERDR_APP_DIR/mods/$name/fade.js" ]; then

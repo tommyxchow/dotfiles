@@ -13,6 +13,7 @@ export class ScrollHandle {
   viewport_size() { return { width: this.width, height: this.viewport }; }
   content_size() { return { width: this.contentWidth, height: this.content }; }
   scroll_to_item(i) { this.scrolledTo.push(i); }
+  release() { this.released = true; }
 }
 export class VirtualListScrollHandle extends ScrollHandle {}
 

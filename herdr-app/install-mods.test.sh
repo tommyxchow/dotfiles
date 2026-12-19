@@ -50,6 +50,15 @@ if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/mods/demo/main.js";
   printf '%s\n' "$first" | sed 's/^/        /'
   failed=1
 fi
+# Herdr docks a folder it meets without its mod.json at the side of the layout.
+order="$(printf '%s\n' "$first" | sed -n 's|^  COPY  .*/mods/demo/\([^ ]*\) .*|\1|p' | tr '\n' ' ')"
+case "$order" in
+  "mod.json "*"main.js ") ;;
+  *)
+    echo "FAIL  mod.json is copied first and main.js last; got: $order"
+    failed=1
+    ;;
+esac
 if printf '%s\n' "$first" | grep -E 'COPY .*(gpui-kit\.d\.ts|jsconfig\.json)'; then
   echo "FAIL  the repo's stale Herdr typings are copied into the installed mod"
   failed=1

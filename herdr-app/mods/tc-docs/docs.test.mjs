@@ -1,0 +1,187 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseDoc, brief, when, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize } from "./docs.js";
+
+const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
+
+test("a doc's title and verdict come from its first lines", () => {
+  const d = doc("# Cuts-only audit, 2026-12-17\n\nVerdict: needs you: pick which of the 14 cuts below to build. Nothing was edited.\n\n## TL;DR\n\nHi\n");
+  assert.equal(d.title, "Cuts-only audit, December 17");
+  assert.deepEqual(d.verdict, { kind: "needs", label: "Needs you", text: "Pick which of the 14 cuts below to build. Nothing was edited." });
+});
+
+test("the title and verdict lines are not drawn again in the body", () => {
+  const d = doc("# T\n\nVerdict: good.\n\nBody text.\n");
+  assert.deepEqual(d.blocks.map((b) => b.text), ["Body text."]);
+});
+
+test("a verdict keeps its own words when they carry more than the label", () => {
+  assert.deepEqual(doc("# T\n\nVerdict: good to hand to the artist.\n").verdict, { kind: "good", label: "Good", text: "Good to hand to the artist." });
+  assert.deepEqual(doc("# T\n\nVerdict: done; the tab test is left for later.\n").verdict, { kind: "good", label: "Done", text: "The tab test is left for later." });
+  assert.equal(doc("# T\n\nVerdict: paused for the night.\n").verdict.kind, "paused");
+  assert.deepEqual(doc("# T\n\nVerdict: nothing for you; this records why.\n").verdict, { kind: "other", label: "Verdict", text: "Nothing for you; this records why." });
+  assert.deepEqual(doc("# T\n\nVerdict: good\n").verdict, { kind: "good", label: "Good", text: "" });
+});
+
+test("a bold verdict, one that wraps, and one that says needs you without a colon all read", () => {
+  assert.equal(doc("# T\n\n**Verdict:** needs you: approve\nthe plan.\n\nBody").verdict.text, "Approve the plan.");
+  assert.equal(doc("# T\n\nVerdict: needs you to approve the plan.\n").verdict.kind, "needs");
+  assert.equal(doc("# T\n\nVerdict: needs you: \n").verdict.text, "");
+});
+
+test("a doc with no verdict has none, and the word further down isn't one", () => {
+  assert.equal(doc("# T\n\nText\n").verdict, null);
+  assert.equal(doc(`# T\n\n${"para\n\n".repeat(20)}Verdict: good\n`).verdict, null);
+});
+
+test("a hash line inside code is never the title", () => {
+  const d = doc("Some intro.\n\n```sh\n# Run from a shell\nls\n```\n", "herdr-issue-silent-wait-2026-12-06.md");
+  assert.equal(d.title, "Herdr issue silent wait, December 6");
+  assert.equal(d.blocks.length, 2);
+});
+
+test("a file name reads as a title, and another year keeps its year", () => {
+  assert.equal(titleFromFile("Retro 2026-12-16.md", 2026), "Retro, December 16");
+  assert.equal(titleFromFile("swarm-research-2025-12-09.md", 2026), "Swarm research, December 9, 2025");
+  assert.equal(titleFromFile("2026-12-09.md", 2026), "December 9");
+});
+
+test("front matter and Windows line endings don't reach the page", () => {
+  const d = doc("---\nname: x\n---\r\n# T\r\n\r\nVerdict: good\r\n\r\nBody\r\n");
+  assert.equal(d.title, "T");
+  assert.deepEqual(d.blocks.map((b) => b.text), ["Body"]);
+});
+
+test("blocks split at headings, tables, code and images, and headings lose their markup", () => {
+  const b = splitBlocks("Intro\n\n## The `plan` **now**\n\n| a | b |\n|---|---|\n| 1 | 2 |\nafter\n\n```js\n## not a heading\n| not | a table |\n```\n\n![A shot](shots/a b.png)\n\n### Sub\n- x\n  - y");
+  assert.deepEqual(b.map((x) => x.kind), ["text", "h2", "table", "text", "code", "image", "h3", "text"]);
+  assert.equal(b[1].text, "The plan now");
+  assert.deepEqual([b[5].alt, b[5].src], ["A shot", "shots/a b.png"]);
+  assert.equal(b[7].text, "- x\n  - y");
+});
+
+test("an image inside a sentence still draws, with the words around it kept", () => {
+  const b = splitBlocks("Before ![x](a.png) after");
+  assert.deepEqual(b.map((x) => [x.kind, x.kind === "image" ? x.src : x.text]), [["text", "Before"], ["image", "a.png"], ["text", "after"]]);
+  assert.equal(splitBlocks("See `![x](a.png)` there")[0].kind, "text", "a code span is left alone");
+});
+
+test("an unclosed code fence keeps the rest of the doc as code instead of losing it", () => {
+  const b = splitBlocks("a\n\n```\nx\n## y");
+  assert.deepEqual(b.map((x) => x.kind), ["text", "code"]);
+  assert.ok(b[1].text.includes("## y"));
+});
+
+test("a fence closes only on one as long as it opened with", () => {
+  const b = splitBlocks("````md\n```\ninner\n```\n## still code\n````\n\n## real");
+  assert.deepEqual(b.map((x) => x.kind), ["code", "h2"]);
+});
+
+test("changed lines are the ones not there last time, and neighbours count as one part", () => {
+  const before = lineKeys("one\n\ntwo\nthree\n\nfour");
+  const d = changedLines("one\n\ntwo!\nnew\n\nfour\n\nfive", before);
+  assert.deepEqual(d.lines, new Set(["two!", "new", "five"]));
+  assert.equal(d.parts, 2);
+  assert.equal(changedLines("one", null).parts, 0, "a first read marks nothing");
+});
+
+test("removed text alone counts as no changed part", () => {
+  assert.equal(changedLines("one", lineKeys("one\n\ntwo")).parts, 0);
+});
+
+const D = (key, over = {}) => ({ key, hash: "h1", at: 100, verdict: null, title: key, ...over });
+
+test("a doc is new, changed or read by what was last opened", () => {
+  const state = { since: 50, seen: { a: "h1", b: "h0" }, done: {} };
+  assert.equal(statusOf(D("a"), state), "read");
+  assert.equal(statusOf(D("b"), state), "changed");
+  assert.equal(statusOf(D("c"), state), "new");
+  assert.equal(statusOf(D("c", { at: 40 }), state), "read", "older than the first run");
+});
+
+test("marking done lasts until the verdict says something else", () => {
+  const needs = D("a", { verdict: { kind: "needs", label: "Needs you", text: "Pick one." } });
+  const done = { since: 0, seen: {}, done: { a: "Pick one." } };
+  assert.equal(needsYou(needs, { since: 0, seen: {}, done: {} }), true);
+  assert.equal(needsYou(needs, done), false);
+  assert.equal(needsYou({ ...needs, hash: "h2" }, done), false, "an edit elsewhere in the doc doesn't bring it back");
+  assert.equal(needsYou({ ...needs, verdict: { ...needs.verdict, text: "Pick two." } }, done), true);
+});
+
+test("the page groups docs once each, newest first", () => {
+  const v = { kind: "needs", label: "Needs you", text: "x" };
+  const g = groupDocs([D("old", { at: 1 }), D("n1", { verdict: v, at: 10 }), D("n2", { verdict: v, at: 20 }), D("new", { at: 60 })], { since: 50, seen: {}, done: {} });
+  assert.deepEqual([g.needs, g.updated, g.rest].map((l) => l.map((d) => d.key)), [["n2", "n1"], ["new"], ["old"]]);
+});
+
+test("a long verdict is cut at a sentence, else at a word", () => {
+  assert.equal(brief("Pick one. Nothing else was edited or pushed anywhere at all.", 30), "Pick one.");
+  assert.equal(brief("Short enough. Two sentences.", 60), "Short enough. Two sentences.");
+  assert.equal(brief("alpha beta gamma delta", 12), "alpha beta…");
+  assert.equal(brief("Uses v5.3 of it. More here to read now.", 20), "Uses v5.3 of it.");
+});
+
+test("times read the way a person says them", () => {
+  const now = new Date(2026, 11, 19, 15, 0).getTime();
+  assert.equal(when(new Date(2026, 11, 19, 9, 5).getTime(), now), "9:05am");
+  assert.equal(when(new Date(2026, 11, 18, 12, 30).getTime(), now), "Yesterday 12:30pm");
+  assert.equal(when(new Date(2026, 11, 16, 0, 40).getTime(), now), "Wed 12:40am");
+  assert.equal(when(new Date(2026, 11, 9, 9, 0).getTime(), now), "Dec 9");
+  assert.equal(when(new Date(2025, 11, 9, 9, 0).getTime(), now), "Dec 9, 2025");
+});
+
+test("a listing keeps names with spaces and skips junk lines", () => {
+  assert.deepEqual(parseListing("1766100000123 55 C:\\Users\\T\\plans\\Retro 2026-12-16.md\r\n\r\nnoise\r\n"),
+    [{ at: 1766100000123, size: 55, path: "C:/Users/T/plans/Retro 2026-12-16.md" }]);
+});
+
+test("a link to another doc resolves beside this one, and a web link is left alone", () => {
+  const known = ["C:/h/plans/a.md", "C:/h/plans/b c.md"];
+  assert.equal(docLink("b%20c.md#part", "C:/h/plans/a.md", known), "C:/h/plans/b c.md");
+  assert.equal(docLink("./a.md", "C:/h/plans/a.md", known), "C:/h/plans/a.md");
+  assert.equal(docLink("c:\\h\\plans\\a.md", "C:/h/docs/z.md", known), "C:/h/plans/a.md");
+  assert.equal(docLink("file:///C:/h/plans/a.md", "C:/h/docs/z.md", known), "C:/h/plans/a.md");
+  assert.equal(docLink("https://example.com/a.md", "C:/h/plans/a.md", known), null);
+  assert.equal(docLink("100%.md", "C:/h/plans/a.md", known), null);
+});
+
+test("plain text drops markdown marks but keeps what they wrap", () => {
+  assert.equal(plain("**Pick** `a_b` from [the list](x.md), not *that*"), "Pick a_b from the list, not that");
+  assert.equal(plain("2 * 3 * 4 and snake_case_name"), "2 * 3 * 4 and snake_case_name");
+});
+
+test("an image's size comes from the start of its file, and is unknown for one cut short or of another kind", () => {
+  const bytes = (...parts) => new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
+  const png = bytes([0x89], "PNG\r\n\x1a\n", [0, 0, 0, 13], "IHDR", [0, 0, 4, 0xd5, 0, 0, 1, 0x59]);
+  // A thumbnail block comes before the frame header, as a camera's file has.
+  const jpeg = bytes([0xff, 0xd8, 0xff, 0xe1, 0, 4, 9, 9, 0xff, 0xc4, 0, 3, 7, 0xff, 0xc2, 0, 17, 8, 1, 0x59, 4, 0xd5, 3]);
+
+  assert.deepEqual(imageSize(png), { width: 1237, height: 345 });
+  assert.deepEqual(imageSize(jpeg), { width: 1237, height: 345 });
+  assert.equal(imageSize(png.slice(0, 12)), null);
+  assert.equal(imageSize(bytes("<svg xmlns='http://www.w3.org/2000/svg'>")), null);
+});
+
+test("bold around a verdict, or an ask that comes second, still says the doc needs you", () => {
+  const ask = (line) => { const { kind, text } = parseDoc("a.md", `# A\n\n${line}\n`).verdict; return [kind, text]; };
+  assert.deepEqual(ask("Verdict: **needs you**: pick one"), ["needs", "Pick one"]);
+  assert.deepEqual(ask("**Verdict: needs you: pick one.**"), ["needs", "Pick one."]);
+  assert.deepEqual(ask("Verdict: done; needs Tommy only for one test."), ["needs", "Only for one test."]);
+  assert.deepEqual(ask("Verdict: good, nothing needs you"), ["good", "Nothing needs you"]);
+});
+
+test("a doc asks for the full width in its header block, in either of Obsidian's ways", () => {
+  const wide = (text) => parseDoc("a.md", text).wide;
+  assert.equal(wide("---\nwide: true\n---\n# A\n"), true);
+  assert.equal(wide("---\ncssclasses: wide\n---\n# A\n"), true);
+  assert.equal(wide("---\ncssclasses:\n  - other\n  - wide\n---\n# A\n"), true);
+  assert.equal(wide("---\ncssclasses:\n  - other\ntags:\n  - wide\n---\n# A\n"), false);
+  assert.equal(wide("# A\n\nwide: true\n"), false);
+});
+
+test("a table of six columns or more is drawn wider than the text", () => {
+  const wider = (head) => manyColumns(splitBlocks(`${head}\n|---|\n`)[0]);
+  assert.equal(wider("| a | b | c | d | e |"), false);
+  assert.equal(wider("| a | b \\| c | d | e | f |"), false, "an escaped bar isn't a column");
+  assert.equal(wider("| a | b | c | d | e | f |"), true);
+});
