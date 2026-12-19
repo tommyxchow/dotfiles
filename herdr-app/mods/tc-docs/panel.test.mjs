@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, text, style } from "../../test/fake-host.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -11,6 +11,7 @@ function context() {
   const cx = { notify() {}, stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
+  cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); } });
   cx.timer = { every: (_ms, fn) => cx.ticks.push(fn), after() {} };
   return cx;
 }
@@ -363,4 +364,152 @@ test("a click on a layer over the page goes no further", async () => {
   click(find(draw(), "zoomed"), event);
 
   assert.deepEqual([docs.contents, docs.zoomed, stopped], [false, null, 2]);
+});
+
+const WORDY = { "long.md": `# Long one\n\nVerdict: good, a needle here\n\n## Needles\n\nOne needle and two **needle**s.\n\n${"filler line\n\n".repeat(40)}\nThe last needle.\n`, "other.md": "# Other\n\nNo match.\n" };
+// The doc open with the find bar up and `words` typed in it.
+async function finding(words, files = WORDY) {
+  const opened = await open(files), { docs, draw, cx } = opened;
+  click(find(draw(), `doc-${key("long.md")}`), cx);
+  click(find(draw(), "find-open"), cx);
+  docs.search.input.set_value(words);
+  docs.search.input.listeners.change({}, cx);
+  return opened;
+}
+const counted = (draw) => text(find(draw(), "find-count"));
+const press = (draw, keystroke, cx) => find(draw(), "docs").handlers.on_key_down({ keystroke, key: keystroke.split("-").at(-1) }, cx);
+
+test("find counts the matches in the open doc and steps through them, around the ends", async () => {
+  const { docs, draw, cx } = await finding("needle");
+
+  assert.equal(counted(draw), "1 of 5");
+  docs.search.input.listeners.submit({}, cx);
+  assert.equal(counted(draw), "2 of 5");
+  docs.search.input.listeners.submit({ shift: true }, cx);
+  docs.search.input.listeners.submit({ shift: true }, cx);
+  assert.equal(counted(draw), "5 of 5");
+  click(find(draw(), "find-next"), cx);
+  assert.equal(counted(draw), "1 of 5");
+});
+
+test("find tints every match and the current one more strongly", async () => {
+  const { draw } = await finding("needle");
+  const tints = findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")).flatMap((n) => n.calls.filter(([name]) => name === "highlight_range").map(([, args]) => args[2]));
+
+  assert.equal(tints.length, 5);
+  assert.equal(new Set(tints).size, 2);
+  assert.equal(tints.filter((c) => c === tints[0]).length, 1);
+});
+
+test("find says when there is nothing, and its arrows then do nothing", async () => {
+  const { draw, cx } = await finding("haystack");
+
+  assert.equal(counted(draw), "No results");
+  click(find(draw(), "find-next"), cx);
+  assert.equal(counted(draw), "No results");
+});
+
+test("a match off screen is scrolled to, and one on screen stays put", async () => {
+  const { docs, draw, cx } = await finding("needle");
+  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
+  draw();
+  doc.blocks.forEach((b, i) => docs.heights.set(`${doc.key}|${i + 1}`, b.kind === "h2" ? 60 : 2000));
+  docs.heights.set(`${doc.key}|0`, 150);
+  scroll.content = 2300;
+  scroll.scrolledTo = [];
+
+  docs.search.input.listeners.submit({}, cx);
+  assert.deepEqual(scroll.scrolledTo, []);
+
+  docs.search.input.listeners.submit({ shift: true }, cx);
+  docs.search.input.listeners.submit({ shift: true }, cx);
+  assert.equal(scroll.scrolledTo.length, 1);
+  const anchor = find(draw(), "find-anchor");
+  assert.equal(style(anchor, "top") + style(anchor, "h"), 2300, "the last match's place, not past the end");
+});
+
+test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {
+  const { draw, cx } = await open(WORDY);
+  click(find(draw(), `doc-${key("long.md")}`), cx);
+
+  press(draw, "ctrl-f", cx);
+  assert.ok(find(draw(), "find-bar"));
+  press(draw, "escape", cx);
+  assert.equal(find(draw(), "find-bar"), null);
+  assert.deepEqual(host.ran.at(-1), ["page.focus"]);
+});
+
+test("find keeps its words for the next doc, and isn't on the list", async () => {
+  const { docs, draw, cx } = await finding("match");
+  assert.equal(counted(draw), "No results");
+
+  docs.show(key("other.md"), cx);
+  assert.equal(counted(draw), "1 of 1");
+  docs.show(null, cx);
+  assert.equal(find(draw(), "find-bar"), null);
+});
+
+test("a save while finding keeps the match being read", async () => {
+  const files = { ...WORDY };
+  const { docs, draw, cx } = await finding("needle", files);
+  docs.search.input.listeners.submit({ shift: true }, cx);
+  assert.equal(counted(draw), "5 of 5");
+
+  files["long.md"] = files["long.md"].replace("## Needles", "A new needle.\n\n## Needles");
+  await docs.load(cx);
+
+  assert.equal(counted(draw), "6 of 6");
+});
+
+// Finds `needle` in a doc, steps on to the second match, saves the doc as `after`, and says
+// which match is current then.
+async function savedWhileFinding(before, after) {
+  const files = { "long.md": before };
+  const { docs, draw, cx } = await finding("needle", files);
+  docs.search.input.listeners.submit({}, cx);
+  assert.match(counted(draw), /^2 of/);
+  files["long.md"] = after;
+  await docs.load(cx);
+  return counted(draw);
+}
+
+test("a save that changes another line near the match keeps it", async () => {
+  const list = "# L\n\n- one needle\n- two needle\n- three needle\n";
+  assert.equal(await savedWhileFinding(list, list.replace("three needle", "three needle, done")), "2 of 3");
+});
+
+test("a save keeps the match when two headings read the same", async () => {
+  const doc = "# L\n\n## Needle\n\nx\n\n## Needle\n\ny\n";
+  assert.equal(await savedWhileFinding(doc, `${doc}more\n`), "2 of 2");
+});
+
+test("a save that adds a match above keeps the second of two lines that read the same", async () => {
+  const doc = "# L\n\n## Needle\n\nx\n\n## Needle\n\ny\n";
+  assert.equal(await savedWhileFinding(doc, doc.replace("# L\n", "# L\n\nA new needle.\n")), "3 of 3");
+});
+
+test("a resized pane drops the scroll anchor, which a shorter page would scroll past", async () => {
+  const { docs, draw, cx } = await finding("needle");
+  docs.search.anchor = { top: 8000, tall: 300 };
+  find(draw(), "docs").handlers.on_size_change({ width: 1900, height: 900 }, cx);
+  assert.equal(find(draw(), "find-anchor"), null);
+});
+
+test("a save that edits the match's own line and adds one above keeps it", async () => {
+  const doc = "# L\n\n## A\n\nneedle a\n\n## B\n\nneedle b\n";
+  assert.equal(await savedWhileFinding(doc, doc.replace("## A", "intro\n\n## A").replace("needle b", "needle b!")), "2 of 2");
+});
+
+test("another doc doesn't keep the last one's scroll anchor, and its first match off screen comes first", async () => {
+  const { docs, draw, cx } = await finding("needle", { "long.md": `# L\n\n${"filler\n\n".repeat(50)}needle\n`, "b.md": "# B\n\nfill\n\n## x\n\nneedle one\n\n## y\n\nneedle two\n" });
+  docs.search.anchor = { top: 8000, tall: 300 };
+
+  docs.show(key("b.md"), cx);
+  assert.equal(find(draw(), "find-anchor"), null);
+
+  docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${key("b.md")}|${i + 1}`, 900));
+  docs.search.input.listeners.submit({}, cx);
+  assert.equal(counted(draw), "1 of 2");
+  docs.search.input.listeners.submit({}, cx);
+  assert.equal(counted(draw), "2 of 2");
 });

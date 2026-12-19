@@ -126,6 +126,142 @@ export function splitBlocks(body) {
 // A table too dense for the text's column, which the page draws wider.
 export const manyColumns = (block) => block.kind === "table" && block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 >= 6;
 
+// ---- finding words in a doc
+
+const lower = (c) => (c.toLowerCase().length === c.length ? c.toLowerCase() : c); // An offset has to stay one.
+const BLANK = /\s/;
+const blanksAsOne = (s) => s.replace(/\s+/g, " ").trim();
+
+// What Markdown doesn't draw as written: a rule line, bullets, quote marks and checkboxes,
+// code ticks, an escape, a link's address, and a table's bars. A run of stars, underscores or
+// tildes is only drawn away in a pair, so `pairs` settles those.
+const RULE = String.raw`^[ \t]*(?:(?:\|[ \t]*:?-+|:?-{3,}):?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?|\*{3,}|_{3,})[ \t]*$`;
+const MARKS = String.raw`${RULE}|^[ \t]*(?:(?:[-*+]|>)[ \t]+)+(?:\[[ xX]\][ \t]+)?|(?<tick>\x60+)(?<code>[^\x60]|[^\x60](?:.|\n(?![ \t]*\n))*?[^\x60])\k<tick>(?!\x60)|\\(?<kept>[!-/:-@[-\x60{-~])|!?\[(?=[^\]]*\]\([^)]*\))|\]\([^)]*\)|(?<run>\*+|_+|~~)|\n[ \t]*(?=\n|\d+[.)][ \t])`;
+
+// How many characters of each run of marks, by where it starts, are drawn away from its front
+// and its back. A run opens or closes as Markdown has it, and pairs only inside one paragraph,
+// item or cell, so the stars in `src/**` and the one in `_private` stay words.
+const SIGN = /[\p{P}\p{S}]/u;
+function pairs(source, marks) {
+  const drop = new Map(), open = [];
+  for (const m of marks) {
+    const { run, tick, kept } = m.groups;
+    if (!run) { if (!tick && !kept && !/^!?\[$|^\]\(/.test(m[0])) open.length = 0; continue; }
+    const before = source[m.index - 1] ?? " ", after = source[m.index + run.length] ?? " ";
+    const left = !BLANK.test(after) && (!SIGN.test(after) || BLANK.test(before) || SIGN.test(before));
+    const right = !BLANK.test(before) && (!SIGN.test(before) || BLANK.test(after) || SIGN.test(after));
+    const word = run[0] === "_", it = { kind: run[0], rest: run.length, front: 0, back: 0 };
+    drop.set(m.index, it);
+    if (right && (!word || !left || SIGN.test(after))) {
+      for (let at; it.rest && (at = open.findLastIndex((o) => o.kind === it.kind)) >= 0;) {
+        const from = open[at], n = Math.min(from.rest, it.rest);
+        from.rest -= n; from.back += n; it.rest -= n; it.front += n;
+        open.length = from.rest ? at + 1 : at;
+      }
+    }
+    if (it.rest && left && (!word || !right || SIGN.test(before))) open.push(it);
+  }
+  return drop;
+}
+
+// A piece's words as the page shows them, lowercase with each run of blanks as one, and where
+// in the source each character is.
+function shown(source, kind) {
+  let text = "", spaced = false;
+  const at = [];
+  const add = (from, to) => {
+    for (let i = from; i < to; i++) {
+      const blank = BLANK.test(source[i]);
+      if (blank && spaced) continue;
+      spaced = blank;
+      text += blank ? " " : lower(source[i]);
+      at.push(i);
+    }
+  };
+  if (kind === "code") {
+    const first = source.indexOf("\n") + 1, last = source.lastIndexOf("\n");
+    add(first || source.length, FENCE.test(source.slice(last + 1)) && last >= first ? last : source.length);
+  } else if (kind !== "text" && kind !== "table") add(0, source.length);
+  else {
+    let from = 0;
+    const marks = [...source.matchAll(new RegExp(kind === "table" ? `${MARKS}|\\|` : MARKS, "gm"))], paired = pairs(source, marks);
+    for (const m of marks) {
+      add(from, m.index);
+      const { tick, code, kept } = m.groups, end = m.index + m[0].length;
+      if (code) add(m.index + tick.length, end - tick.length);
+      else if (kept) add(end - 1, end);
+      else if (paired.has(m.index)) add(m.index + paired.get(m.index).front, end - paired.get(m.index).back);
+      else if (m[0][0] === "\n") add(m.index, end);
+      from = end;
+    }
+    add(from, source.length);
+  }
+  return { text, at };
+}
+
+// A doc's pieces that can hold words, worked out once for each version of it, since every
+// letter typed searches them all again.
+const searched = new WeakMap();
+function partsOf(doc) {
+  if (searched.has(doc)) return searched.get(doc);
+  const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
+  if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: doc.verdict.text, kind: "text" });
+  doc.blocks.forEach((b, i) => { if (b.kind !== "image") parts.push({ piece: i + 1, in: "block", text: b.text, kind: b.kind }); });
+  for (const part of parts) part.shown = shown(part.text, part.kind);
+  searched.set(doc, parts);
+  return parts;
+}
+
+// Every place the words are on the page, top to bottom, any case: `piece` is 0 for the header
+// and a block's index plus one, and `from` and `to` are in that text's own source.
+export function findIn(doc, words) {
+  const want = blanksAsOne(words).split("").map(lower).join("");
+  if (!want) return [];
+  return partsOf(doc).flatMap((part) => {
+    const { text, at } = part.shown, hits = [];
+    for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + want.length)) {
+      hits.push({ piece: part.piece, in: part.in, text: part.text, from: at[i], to: at[i + want.length - 1] + 1 });
+    }
+    return hits;
+  });
+}
+
+// Which of a changed doc's matches is the one that was being looked at, `old[at]`: the same spot
+// in a line that reads the same, else the same one in order when none came or went, else the
+// nearest.
+export function sameMatch(hits, old, at) {
+  const line = (h) => { const start = h.text.lastIndexOf("\n", h.from - 1) + 1, end = h.text.indexOf("\n", h.from); return [h.in, h.from - start, h.text.slice(start, end < 0 ? undefined : end)].join("|"); };
+  const nearest = (list, far) => list.reduce((best, i) => (best < 0 || far(i) < far(best) ? i : best), -1);
+  const was = old[at], read = line(was), all = hits.map((_h, i) => i);
+  const same = all.filter((i) => line(hits[i]) === read), twins = old.map((_h, i) => i).filter((i) => line(old[i]) === read);
+  if (same.length === twins.length) return same[twins.indexOf(at)];
+  if (same.length) return nearest(same, (i) => Math.abs(i - at));
+  if (hits.length === old.length) return at;
+  return Math.max(0, nearest(all, (i) => Math.abs(hits[i].piece - was.piece) * 1e6 + Math.abs(hits[i].from - was.from)));
+}
+
+// Plain words as Markdown that draws them unchanged.
+export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+
+// About how far down its block an offset is drawn, from 0 to 1. A row of code or a table is
+// one line each; text wraps, so its paragraphs and list items count by their length.
+const LINE = 85;
+export function shareAbove(block, offset) {
+  const before = block.text.slice(0, offset).split("\n").length - 1, lines = block.text.split("\n");
+  if (block.kind === "code") return (Math.max(0, before - 1) + 0.5) / Math.max(1, lines.length - 2);
+  if (block.kind === "table") return (Math.max(0, before - (before > 1 ? 1 : 0)) + 0.5) / Math.max(1, lines.length - 1);
+  let above = 0, total = 0, chars = 0, start = 0, hit = 0;
+  const rows = () => Math.ceil(chars / LINE);
+  for (const line of lines) {
+    const blank = !line.trim();
+    if (blank || /^\s*(?:[-*+]|\d+[.)])\s/.test(line)) { total += rows() + (blank ? 0.5 : 0); chars = 0; }
+    if (offset >= start && offset <= start + line.length) { above = total; hit = Math.floor((chars + offset - start) / LINE) + 0.5; }
+    if (!blank) chars += line.length + 1;
+    start += line.length + 1;
+  }
+  return Math.min(1, (above + hit) / Math.max(1, total + rows()));
+}
+
 // Each line as a short key, so what was last read can be kept without keeping the text.
 export const lineKeys = (body) => [...new Set(body.split("\n").map((l) => l.trim()).filter(Boolean).map(hash))].join(" ");
 

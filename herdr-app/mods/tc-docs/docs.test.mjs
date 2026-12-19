@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc, brief, when, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize } from "./docs.js";
+import { parseDoc, brief, when, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -184,4 +184,69 @@ test("a table of six columns or more is drawn wider than the text", () => {
   assert.equal(wider("| a | b | c | d | e |"), false);
   assert.equal(wider("| a | b \\| c | d | e | f |"), false, "an escaped bar isn't a column");
   assert.equal(wider("| a | b | c | d | e | f |"), true);
+});
+
+// What each match covers in its block's source, with the block it's in.
+const found = (text, words) => {
+  const doc = parseDoc("a.md", text);
+  return findIn(doc, words).map((m) => [m.piece, (m.in === "title" ? doc.title : m.in === "verdict" ? doc.verdict.text : doc.blocks[m.piece - 1].text).slice(m.from, m.to)]);
+};
+
+test("find reads what the page shows: any case, across markup and line breaks", () => {
+  assert.deepEqual(found("Pick the **Bold** one.\nThen\n  stop.\n", "the bold one. then stop"), [[1, "the **Bold** one.\nThen\n  stop"]]);
+  assert.deepEqual(found("See [the report](report.md).\n", "the report."), [[1, "the report](report.md)."]]);
+  assert.deepEqual(found("See [the report](report.md).\n", "report.md"), [], "a link's address isn't on the page");
+  assert.deepEqual(found("Set `a*b*c` and snake_case.\n", "a*b*c"), [[1, "a*b*c"]]);
+  assert.deepEqual(found("Set `a` and snake_case.\n", "snake_case"), [[1, "snake_case"]]);
+});
+
+test("find takes away only the marks the page does, and keeps stars and underscores that are words", () => {
+  const same = (text, words) => assert.equal(found(`${text}\n`, words).length, 1, `${words} in ${text}`);
+
+  same("Run it `once with\nherdr-app` now.", "once with herdr-app now");
+  same("Only *.md counts.", "*.md counts");
+  same("Only src/** and foo/** count.", "src/** and foo/** count");
+  same("- src/**\n- foo/**", "src/** foo/**");
+  same("Set _private, __dirname and **kwargs.", "_private, __dirname and **kwargs");
+  same("At https://example.com/_archive/a_b.", "/_archive/a_b");
+  same("Say ***this*** and **_that_** and ~~those~~.", "this and that and those.");
+  same("A **bold *both* word** here.", "bold both word here");
+  same("One *star\n\nand another* one.", "*star and another* one");
+  same("2 * 3 * 4", "2 * 3 * 4");
+  same("1. Only *.md files\n2. Then src/* too", "*.md files");
+});
+
+test("find goes through the title, verdict, headings, tables and code in the page's order", () => {
+  const doc = "# Font pick\n\nVerdict: good, the font stays\n\n## Font sizes\n\nA font.\n\n| font | size |\n|---|---|\n| a | b |\n\n```js\nfont()\n```\n";
+
+  assert.deepEqual(found(doc, "font").map(([piece]) => piece), [0, 0, 1, 2, 3, 4]);
+});
+
+test("find leaves out what the page doesn't draw: a fence's language, a table's rule, an image's text", () => {
+  assert.deepEqual(found("```js\nrun\n```\n", "js"), []);
+  assert.deepEqual(found("| a |\n|---|\n| b |\n", "---"), []);
+  assert.deepEqual(found("|a|\n|-|\n|b|\n", "-"), []);
+  assert.deepEqual(found("- [x] done\n- [ ] next\n", "x").length, 1, "only the one in next");
+  assert.deepEqual(found("![a shot](shot.png)\n", "shot"), []);
+});
+
+test("find keeps its place past a letter whose lowercase is longer, and finds nothing for blanks", () => {
+  assert.deepEqual(found("\u0130\u0130 then font.\n", "font"), [[1, "font"]]);
+  assert.deepEqual(found("\u{10400} then\n", "\u{10400}").length, 1);
+  assert.deepEqual(found("a font\n", "   "), []);
+  assert.deepEqual(found("aaaa\n", "aa").length, 2, "matches don't overlap");
+});
+
+test("plain words written as markdown keep every character as it is", () => {
+  assert.equal(literal("1. Use `a_b` *now*"), "1\\. Use \\`a\\_b\\` \\*now\\*");
+});
+
+test("how far down its block a match sits: by line in code, by length in text", () => {
+  const code = { kind: "code", text: "```\na\nb\nc\nd\n```" };
+
+  assert.equal(shareAbove(code, code.text.indexOf("a")), 0.125);
+  assert.equal(shareAbove(code, code.text.indexOf("d")), 0.875);
+  const text = { kind: "text", text: `${"long ".repeat(100)}\n\nend` };
+  assert.ok(shareAbove(text, text.text.indexOf("end")) > 0.8);
+  assert.ok(shareAbove(text, 250) > 0.3 && shareAbove(text, 250) < 0.6);
 });

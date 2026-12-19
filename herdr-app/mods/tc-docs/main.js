@@ -9,16 +9,20 @@
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (splitBlocks in docs.js).
+// - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
+//   Ctrl+F, Enter, Shift+Enter and Escape.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, open=<file name or path>,
-//   close, done, jump=<n>, wide.
+//   close, done, jump=<n>, wide, find, find=<words>, find-next, find-prev.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
-import { groupDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns } from "./docs.js";
+import { groupDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs } from "./open.js";
+import { iconButton } from "./shared/buttons.js";
+import { figuresPx } from "./shared/figures.js";
 
 const ICON = "mods/tc-docs";
 // Prose stays near 75 characters a line; tables, code and images may use the whole column.
@@ -43,6 +47,10 @@ const drawn = (path, size, width) => {
   return image(path).w(w).h(Math.round((w * size.height) / size.width));
 };
 
+// The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
+// the words on it, so both stay light enough to read through.
+const tint = (t, current) => t.ansi3 + (current ? "70" : "38");
+
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -62,6 +70,13 @@ export default class Docs extends View {
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
+      this.handle = cx.focus_handle();
+      const input = InputState.new({ placeholder: "Find in this doc" });
+      this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
+      input.on("change", (_e, cx) => { this.look(input.value(), cx); cx.notify(); });
+      input.on("submit", (e, cx) => { this.step(e?.shift ? -1 : 1, cx); cx.notify(); });
+      input.on("focus", (_e, cx) => { this.search.focused = true; cx.notify(); });
+      input.on("blur", (_e, cx) => { this.search.focused = false; cx.notify(); });
     }
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
@@ -118,6 +133,9 @@ export default class Docs extends View {
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
     else if (command === "image" || command === "image=full") this.enlarge(this.doc(), command === "image=full");
+    else if (command === "find" && this.doc()) this.openFind();
+    else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
+    else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
     else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
       const want = slash(command.slice(5));
@@ -166,6 +184,8 @@ export default class Docs extends View {
       this.entering = true;
       cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
     }
+    if (!doc) this.closeFind(); // The list has a filter of its own.
+    this.search.arrived = true;
     if (doc) {
       markRead(doc);
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
@@ -187,7 +207,7 @@ export default class Docs extends View {
     const set = localStorage.getItem(`wide:${doc.key}`);
     return set == null ? doc.wide : set === "1";
   }
-  setWide(doc, wide) { localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
+  setWide(doc, wide) { this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
 
   // Where things go across the page. The column sits in the middle for the list and every
   // doc, with the outline beside it, so going between them moves nothing.
@@ -244,6 +264,108 @@ export default class Docs extends View {
   followScroll(cx) {
     const doc = this.doc();
     if (doc && this.drawnSection !== this.section(doc)) cx.notify();
+  }
+
+  // ---- finding in a doc
+
+  openFind() { this.search.open = true; this.search.input.focus(); }
+
+  closeFind() {
+    if (!this.search.open) return;
+    Object.assign(this.search, { open: false, words: "", hits: [], at: 0, doc: null });
+    this.search.input.set_value(""); this.search.input.blur(); this.handle.focus();
+  }
+
+  // The matches in this version of the doc. New words start at the first match from the top of
+  // the view; a save keeps the match being looked at.
+  hits(doc) {
+    const s = this.search;
+    if (s.doc === doc && s.lookedFor === s.words) return s.hits;
+    const was = s.doc?.key === doc.key && s.lookedFor === s.words && s.hits.length ? s.hits : null;
+    // The old anchor goes, or one below the end of a shorter doc would stretch its scroll area.
+    s.hits = findIn(doc, s.words); s.doc = doc; s.lookedFor = s.words; s.anchor = null;
+    s.byPiece = Map.groupBy(s.hits.map((h, i) => ({ ...h, i })), (h) => h.piece);
+    if (was) { s.at = sameMatch(s.hits, was, s.at); return s.hits; }
+    // They're in the page's order, so halving finds the first one without placing thousands.
+    const top = this.scrolls.get(doc.key).offset().y;
+    let from = 0, to = s.hits.length;
+    while (from < to) { const half = (from + to) >> 1; if (this.place(doc, s.hits[half]) < top) from = half + 1; else to = half; }
+    s.at = from < s.hits.length ? from : 0;
+    return s.hits;
+  }
+
+  look(words, cx) {
+    this.search.words = words; this.search.arrived = false;
+    const doc = this.doc();
+    if (doc) this.reveal(doc, this.hits(doc)[this.search.at], cx);
+  }
+
+  step(by, cx) {
+    const doc = this.doc(), hits = doc && this.search.open ? this.hits(doc) : [];
+    if (!hits.length) return;
+    // Words carried over from another doc: its first match may be off screen, so that one is first.
+    const arrived = this.search.arrived; this.search.arrived = false;
+    if (arrived && this.reveal(doc, hits[this.search.at], cx)) return;
+    this.search.at = (this.search.at + by + hits.length) % hits.length;
+    this.reveal(doc, hits[this.search.at], cx);
+  }
+
+  // About how far down the page a match is drawn. Herdr says how tall a piece is, not where
+  // its lines are.
+  place(doc, hit) {
+    const height = this.heights.get(`${doc.key}|${hit.piece}`) ?? 0, block = doc.blocks[hit.piece - 1];
+    const share = !block ? (hit.in === "title" ? 0.4 : 0.7) : block.kind === "h2" || block.kind === "h3" ? 0.6 : shareAbove(block, hit.from);
+    return this.tops(doc)[hit.piece] + height * share;
+  }
+
+  // Herdr scrolls only to a child of the scroll area, so an empty one is put around the match.
+  // It's nearly a screen tall, which lands the match near the middle. True when it had to scroll.
+  reveal(doc, hit, cx) {
+    if (!hit) return false;
+    const scroll = this.scrolls.get(doc.key), view = scroll.viewport_size().height, from = scroll.offset().y, y = this.place(doc, hit);
+    this.jumpedTo = null;
+    if (y >= from + (from > 0 ? 70 : 0) && y <= from + view - 50) return false;
+    const tall = Math.round(view * 0.8);
+    this.search.anchor = { top: Math.max(0, Math.min(Math.round(y - tall / 2), scroll.content_size().height - tall)), tall };
+    scroll.scroll_to_item(doc.blocks.length + 2);
+    cx.notify();
+    return true;
+  }
+
+  // A piece's matches as [from, to, color], for the text in it named by `where`.
+  found(t, doc, piece, where = "block") {
+    if (!this.search.open) return [];
+    this.hits(doc);
+    return (this.search.byPiece.get(piece) ?? []).filter((h) => h.in === where).map((h) => [h.from, h.to, tint(t, h.i === this.search.at)]);
+  }
+
+  // A title or heading, drawn as text Herdr can mark only while it has a match.
+  words(id, text, found) {
+    if (!found.length) return text;
+    return found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), TextView.markdown(`${id}-found`, literal(text)));
+  }
+
+  findBar(t, doc) {
+    const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
+    const says = !words.trim() ? "" : some ? `${at + 1} of ${hits.length}` : "No results";
+    const button = (id, glyph, on, onClick, tip) => iconButton(id, svg(`${ICON}/${glyph}.svg`).size(14), on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip).size(28);
+    // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
+    return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
+      .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
+      .child(div().id("find-text").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(7).border_1().border_color(focused ? t.accent : `${t.dim}cc`)
+        .child(Input.new(input).h_full().w_full().text_size(13).text_color(t.foreground)))
+      // Its slot fits a two-digit count and it ends at the right, so "of 17" holds still.
+      .child(h_flex().id("find-count").flex_none().min_w(figuresPx("99 of 99", 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(says))
+      .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
+      .child(button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"))
+      .child(button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"));
+  }
+
+  key(e, cx) {
+    if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
+    else if (e.key === "escape" && this.search.open) this.closeFind();
+    else return;
+    cx.stop_propagation(); cx.notify();
   }
 
   openLink(url, doc) {
@@ -395,6 +517,8 @@ export default class Docs extends View {
           .child(div().id(`close-${doc.key}`).size(22).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim)
             .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
+      .when(Boolean(doc), (e) => e.child(div().w(1).h(16).mx(6).flex_none().bg(t.border)))
+      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       .when(sections && !outlined, (e) => e.child(tool("contents", "list", "On this page", this.contents, () => { this.contents = !this.contents; })))
       .when(Boolean(doc), (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))));
   }
@@ -405,7 +529,8 @@ export default class Docs extends View {
     // The theme's brighter red, since its plain one is hard to read on its own tint.
     const ink = v?.kind === "needs" && !done ? t.ansi9 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
-    const says = () => TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
+    const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
+      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
     const text = () => div().min_w(0).text_size(18).line_height(1.45).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false)) : this.button(t, "mark-done", "Done", () => setDone(doc, true), "check"));
     const block = () => {
@@ -415,7 +540,7 @@ export default class Docs extends View {
       return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
     return v_flex().gap(18).pb(14)
-      .child(div().text_size(narrow ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(doc.title))
+      .child(div().text_size(narrow ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(this.words(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().flex_wrap().gap(16).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
@@ -427,7 +552,7 @@ export default class Docs extends View {
     const { lines } = marks(doc);
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
     // A heading is tinted behind its words, like changed text.
-    const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(block.text));
+    const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
     if (block.kind === "h2") return div().w(prose).pt(index ? 38 : 14).pb(8).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
     if (block.kind === "h3") return div().w(prose).pt(22).pb(4).text_size(18).line_height(1.35).font_semibold().text_color(t.foreground).child(heading());
     if (block.kind === "image") {
@@ -445,6 +570,7 @@ export default class Docs extends View {
         at += line.length + 1;
       }
     }
+    for (const hit of this.found(t, doc, index + 1)) text = text.highlight_range(...hit);
     const wide = block.kind !== "text", out = manyColumns(block) ? reach : 0;
     return div().ml(-out).w(wide ? width + out : prose).py(wide ? 10 : 4).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(text);
   }
@@ -472,7 +598,7 @@ export default class Docs extends View {
   contentsMenu(t, doc) {
     return this.layer("contents-back", () => { this.contents = false; })
       .child(v_flex().id("contents-menu").absolute().top(48).right(12).w(280).max_h(Math.max(120, this.height - 72)).p(6).gap(2).overflow_y_scroll()
-        .rounded(10).border_1().border_color(t.border).bg(t.popover)
+        .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
         .children(this.sectionLinks(t, doc, (i, cx) => { this.contents = false; this.jump(doc, i, cx); })));
   }
 
@@ -486,8 +612,10 @@ export default class Docs extends View {
         .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.followScroll(cx); })
         .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560))))
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
-        .child(div().h(96).flex_none()))
-      .when(outlined, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)));
+        .child(div().h(96).flex_none())
+        .when(Boolean(this.search.open && this.search.anchor), (e) => e.child(div().id("find-anchor").absolute().left(0).w(1).top(this.search.anchor.top).h(this.search.anchor.tall))))
+      .when(outlined, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))
+      .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
   // An image over the whole page: fitted at first, then a click on it goes to its real size,
@@ -512,8 +640,8 @@ export default class Docs extends View {
     const t = theme();
     if (this.row) return this.sidebarRow(t);
     const doc = this.doc(), asks = doc ? needsYou(doc, state()) : Boolean(this.docs?.some((d) => needsYou(d, state())));
-    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background)
-      .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
+    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+      .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
       // A doc that changes while it's open counts as read once the pointer is back over it.
       .on_mouse_move((_e, cx) => { if (doc && markRead(doc)) cx.notify(); })
       .when(asks, (e) => e.child(wash(t.blocked)))
