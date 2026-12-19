@@ -2,7 +2,9 @@
 // `room` size. A pane with no view of its own shows the image fitted.
 
 export const MARGIN = 24; // Around a fitted image, and past the edge of one dragged to its end.
-const MOST = 16;
+// Single pixels can be told apart at 32 on a 4K screen at 100%. At 16 they still run together,
+// and at 64 one letter fills the view with blur.
+export const MOST = 32;
 
 export function fitted(size, room) {
   const scale = Math.max(0.01, Math.min(1, (room.width - 2 * MARGIN) / size.width, (room.height - 2 * MARGIN) / size.height));
@@ -15,7 +17,8 @@ export function placed({ scale, x, y }, size, room) {
   return { scale, x: along(x, size.width * scale, room.width), y: along(y, size.height * scale, room.height) };
 }
 
-// What's under `point` stays under it. An image never gets smaller than it is fitted.
+// What's under `point` stays under it. An image never gets smaller than it is fitted, since
+// all of it already shows there.
 export function scaledTo(view, scale, point, size, room) {
   const to = Math.min(MOST, Math.max(fitted(size, room).scale, scale)), by = to / view.scale;
   return placed({ scale: to, x: point.x - (point.x - view.x) * by, y: point.y - (point.y - view.y) * by }, size, room);

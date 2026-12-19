@@ -5,7 +5,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { settings } from "herdr";
-import { fitted, placed, scaledTo, panned, closer, over, toward } from "./zoom.js";
+import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 
@@ -140,7 +140,7 @@ export class ImageView {
       .when(Boolean(size), (e) => e.child(div().absolute().bottom(16).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(3).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg())
           .child(button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)))
-          .child(word("zoomed-real", div().min_w(figuresPx("1600%", 13)).flex().justify_center().child(`${Math.round(view.scale * 100)}%`), "Real size", (cx) => this.real(cx)))
+          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(`${Math.round(view.scale * 100)}%`), "Real size", (cx) => this.real(cx)))
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
           .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx))))));

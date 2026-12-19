@@ -18,9 +18,9 @@ test("zooming keeps what's under the pointer there, all the way through the moti
   for (let view = from, i = 0; i < 60; i++, view = toward(view, goal, 16)) { near(under(view, point).x, at.x); near(under(view, point).y, at.y); }
 });
 
-test("it stops at 16 times and never gets smaller than fitted", () => {
+test("it stops at 32 times and never gets smaller than fitted", () => {
   const fit = fitted(size, room), point = { x: 500, y: 400 };
-  assert.equal(scaledTo(fit, 400, point, size, room).scale, 16);
+  assert.equal(scaledTo(fit, 400, point, size, room).scale, 32);
   assert.deepEqual(scaledTo(scaledTo(fit, 4, { x: 100, y: 300 }, size, room), 0.001, point, size, room), fit);
 });
 
