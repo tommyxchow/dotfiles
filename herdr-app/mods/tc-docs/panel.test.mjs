@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text, style, storage } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, text, style, storage, theme } from "../../test/fake-host.mjs";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -62,6 +63,27 @@ test("the list names what needs you, and marking it done clears it until the ask
   await docs.load(cx);
 
   assert.ok(says(draw(), "1 doc needs you"));
+});
+
+test("a doc's title takes a little of its verdict's color, which goes once the ask is done", async () => {
+  const { docs, draw, cx } = await open({ ...DOCS, "notes.md": "# Notes\n\nNo verdict here.\n",
+    "later.md": "# Later\n\nVerdict: paused for the night.\n\nText.\n", "free.md": "# Free\n\nVerdict: it depends on the font.\n\nText.\n" });
+  const t = theme();
+  const behind = (name) => {
+    docs.show(key(name), cx);
+    const header = find(draw(), `piece-${key(name)}|0`);
+    // Later children draw over earlier ones, so the words come last.
+    assert.ok(says(header[RAW].children.at(-1), docs.doc().title));
+    return findAll(header, (n) => n.kind === "paint_path" && n.arg?.stops).map((n) => n.arg.stops[0].color.replace(/14$/, ""));
+  };
+
+  assert.deepEqual(behind("asks.md"), [t.blocked]);
+  assert.deepEqual(behind("report.md"), [t.ansi2]);
+  for (const plain of ["notes.md", "later.md", "free.md"]) assert.deepEqual(behind(plain), [], plain);
+
+  docs.show(key("asks.md"), cx);
+  click(find(draw(), "mark-done"), cx);
+  assert.deepEqual(behind("asks.md"), []);
 });
 
 test("with no docs the list says what will show up there", async () => {

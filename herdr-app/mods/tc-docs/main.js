@@ -17,7 +17,7 @@
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on.
 // - Icons are Lucide's (ISC).
 
-import { View, div, svg, image, PathBuilder } from "gpui-kit";
+import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
 import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
@@ -50,6 +50,12 @@ const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 
 const rounded = (t, child) => div().relative().child(div().overflow_hidden().child(div().m(-1).child(child)))
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
   .children([0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border)));
+
+// A little of the verdict's color behind a page's title. It ends above the reading text and
+// scrolls away with the header.
+const WASH = 170, RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
+const wash = (color) => div().absolute().top(0).left(0).right(0).h(WASH)
+  .child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(`${color}14`, 0), Background.stop(`${color}00`, 1))).size_full());
 
 // An image no wider than `width`, its height set from the file where that could be read.
 const drawn = (path, size, width) => {
@@ -645,8 +651,8 @@ export default class Docs extends View {
   header(t, doc, narrow) {
     const v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
     const { parts } = marks(doc);
-    // The theme's brighter red, since its plain one is hard to read on its own tint.
-    const ink = v?.kind === "needs" && !done ? t.ansi9 : color;
+    // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
+    const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
@@ -727,12 +733,14 @@ export default class Docs extends View {
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc);
-    const child = (i, el) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
-      .on_size_change((size) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); }).child(el);
+    // An ask marked done has nothing left to say, so its color goes.
+    const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
+    const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
+      .on_size_change((size) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); }).when(Boolean(behind), (e) => e.relative().child(behind)).child(el);
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.followScroll(cx); })
-        .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560))))
+        .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560)), hue && wash(hue)))
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
         .child(div().h(96).flex_none())
         .when(Boolean(this.search.open && this.search.anchor), (e) => e.child(div().id("find-anchor").absolute().left(0).w(1).top(this.search.anchor.top).h(this.search.anchor.tall))))
