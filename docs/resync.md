@@ -210,15 +210,11 @@ Git Bash on Windows. That regular installer has served v2 since the channels
 merged (checked 2026-12-19, when it matched the old `/v2/install` script
 exactly), so a `1.x` from `opencode --version` means a leftover v1 install.
 
-Update it each resync by rerunning that line, which replaces the binary in
-place with the newest build, then confirm with `opencode --version`. Nothing
-else flags a stale build, and one once sat weeks behind.
-
-The built-in `opencode upgrade` runs bare `bash` on the installer it downloads.
-On Windows that resolves to the WSL launcher and updates the Linux copy instead,
-so upgrades there have to route through Git Bash. This machine does that with an
-`opencode` function in `Microsoft.PowerShell_profile.ps1`, which this repo does
-not track.
+Update it each resync with `opencode upgrade`, then confirm with
+`opencode --version`. On Windows it finds Git Bash itself (tested on v2.6.4,
+2026-12-19). Older builds ran bare `bash`, which is the WSL launcher there and
+updated the Linux copy instead, so a build that old is updated by rerunning the
+install line.
 
 ## Machine tools
 
