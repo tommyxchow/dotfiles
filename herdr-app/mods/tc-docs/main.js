@@ -40,6 +40,11 @@ const ICON = "mods/tc-docs";
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720, TEXT = 600, OUTLINE = 220, OUTLINE_GAP = 44;
+// A picture over this many pixels wide goes past that edge by itself. The text's column would
+// draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
+// the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
+const WIDE_IMAGE = 2 * TEXT;
+const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
 // Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -331,6 +336,15 @@ export default class Docs extends View {
     const left = outlined ? Math.min(Math.round((width - full) / 2), width - pad - beside - column) : Math.round((width - column) / 2);
     // A table of many columns takes the empty margin on the left, and the right one too where there's no outline.
     return { left, column, reach: left - pad, past: outlined ? 0 : width - pad - left - column, sections, outlined, widens };
+  }
+
+  // How wide an image's box is, and how far it starts before the text. A wide one takes the room a
+  // table of many columns does, up to its real size and as far as all of it still fits in the pane.
+  imageBox(size, { column, reach, past }) {
+    if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
+    const fits = Math.floor((this.height - AROUND_IMAGE) * size.width / size.height);
+    const wide = Math.max(column, Math.min(reach + column + past, size.width + 2, fits));
+    return { wide, out: past ? Math.round((wide - column) / 2) : wide - column };
   }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header.
@@ -716,7 +730,8 @@ export default class Docs extends View {
         .when(parts > 0, (e) => e.child(h_flex().gap(7).items_center().child(div().size(10).rounded(3).bg(`${t.working}40`)).child(`${count(parts, "part", "parts")} changed since you read it`))));
   }
 
-  piece(t, doc, block, index, { column: width, reach, past }, cx) {
+  piece(t, doc, block, index, across, cx) {
+    const { column: width, reach, past } = across;
     const id = `${doc.key}|${index + 1}`;
     const { lines } = marks(doc);
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
@@ -727,9 +742,10 @@ export default class Docs extends View {
     if (block.kind === "image") {
       const { path, size, loading } = this.imageOf(block, doc, cx);
       if (!path) return div().w(width).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
-      return div().id(`image-${id}`).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
+      const { wide, out } = this.imageBox(size, across);
+      return div().id(`image-${id}`).ml(-out).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
         // The edge keeps a dark screenshot from melting into a dark page.
-        .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
+        .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, wide - 2).rounded(7))));
     }
     const asked = this.answers.at(doc, index);
     if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));

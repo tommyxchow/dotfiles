@@ -413,6 +413,43 @@ test("a doc's text, verdict and tables share one right edge, and only a table of
   }
 });
 
+test("a picture the column would draw under half its size goes wider by itself, and any other stays in it", async () => {
+  const sections = "\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n";
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n![](a.png)${sections}`, "b.md": "# B\n\n![](a.png)\n" }, here);
+  // Where the picture starts and ends across the page, and how tall it is.
+  const placed = (name, size, width, height = 2000) => {
+    docs.show(key(name), cx); docs.width = width; docs.height = height;
+    const doc = docs.doc(), { left, column, outlined } = docs.across(doc);
+    docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "docs-images/a.png", size });
+    const el = find(draw(), `image-${doc.key}|1`), drawn = el[RAW].children[0][RAW].children[0][RAW].children[0];
+    const from = left + (style(el, "ml") ?? 0);
+    return { from, to: from + style(drawn, "w") + 2, tall: style(drawn, "h"), left, right: left + column, outlined, width };
+  };
+  const sheet = { width: 3706, height: 1672 }, shot = { width: 1920, height: 1325 };
+
+  for (const [name, width] of [["a.md", 936], ["b.md", 936], ["b.md", 1500]]) {
+    const at = placed(name, sheet, width);
+    assert.deepEqual([at.outlined, at.from, at.to], [false, 40, width - 40], `${name} at ${width}`);
+  }
+  const beside = placed("a.md", sheet, 1500);
+  assert.deepEqual([beside.outlined, beside.from, beside.to], [true, 40, beside.right], "off the outline");
+
+  const roomy = placed("b.md", shot, 3000, 4000);
+  assert.deepEqual([roomy.from, roomy.to], [540 - 1, 2460 + 1], "never past its real size, and over the text");
+  const short = placed("b.md", shot, 3000, 1000);
+  assert.ok(short.tall <= 850 && short.from < short.left && Math.abs(short.from + short.to - 3000) <= 1, JSON.stringify(short));
+  const tall = placed("b.md", { width: 1400, height: 6000 }, 1500, 1000);
+  assert.deepEqual([tall.from, tall.to], [tall.left, tall.right], "never narrower than the text");
+
+  for (const size of [{ width: 1200, height: 675 }, { width: 960, height: 800 }]) {
+    const at = placed("b.md", size, 1500);
+    assert.deepEqual([at.from, at.to], [at.left, at.right], `${size.width} wide`);
+  }
+  docs.setWide(docs.doc(), true);
+  const page = placed("b.md", sheet, 1500);
+  assert.deepEqual([page.from, page.to], [40, 1460], "a page already wide has no more to give");
+});
+
 test("a question's cards end at the text's edge too", async () => {
   const files = { "q.md": "# Q\n\nVerdict: needs you: pick one.\n\nText.\n\n## 1. Which way?\n\n- **a. This one** (recommended). It's short.\n- **b. That one.** It's long.\n" };
   const { docs, draw, cx } = await open(files, here);
