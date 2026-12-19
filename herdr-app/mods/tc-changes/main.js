@@ -125,7 +125,8 @@
 // - Plan view: a Changes | Plan switch in the header shows the shown session's
 //   plan file as Markdown, reloaded when its folder changes, with a count of its
 //   checklist items done. The plan is the one the session names with a
-//   `tc.plan=<path>` terminal label, else the newest plan in ~/.claude/plans that
+//   `tc.plan=<path>` terminal label, else plan.md in the ~/docs folder named for its
+//   branch, else the newest plan in ~/.claude/plans that
 //   names its checkout or branch (plan.js, tested in plan.test.mjs).
 // - Holding still: while a newly picked session loads, its sections keep the last
 //   one's sizes; a reload of the open file keeps the line at the top of the view
@@ -388,7 +389,15 @@ async function planFiles(on) {
   return dir ? names.map(name => `${dir}/${name}`) : [];
 }
 
-const GUESS_TIP = "This session has no tc.plan label, so this is the newest plan in ~/.claude/plans that names its folder or branch";
+// The plan in a task's own folder, which is named for the last part of its branch, or null.
+// Another machine's home is only known to its shell.
+async function taskPlan(path, on) {
+  if (!on) return readTextFile(labelPath(path, home())).catch(() => null);
+  const r = await exec("sh", ["-c", 'cat -- "$HOME/$1"', "plan", path.slice(2)], { on }).catch(() => null);
+  return r?.code === 0 ? r.stdout : null;
+}
+
+const GUESS_TIP = "This session has no tc.plan label, so this is plan.md in the ~/docs folder named for the last part of its branch, or the newest in ~/.claude/plans that names its folder or branch";
 
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
@@ -1194,7 +1203,11 @@ export default class Changes extends View {
         else if (want.root) {
           const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], { cwd: want.root, on: want.on }).catch(() => null);
           const checkout = { root: want.root, home: want.on ? null : home(), branch: head?.code === 0 ? head.stdout.trim() : null };
-          for (const file of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
+          const own = checkout.branch && `~/docs/${checkout.branch.split("/").at(-1)}/plan.md`;
+          if (own) text = await taskPlan(own, want.on);
+          state.awaits = own && text === null ? own : null;
+          if (text !== null) { path = labelPath(own, home(), Boolean(want.on)); guessed = true; }
+          else for (const file of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
             const body = await readTextFile(file, { on: want.on }).catch(() => null);
             if (this.plan !== state) return;
             if (body !== null && namesCheckout(body, checkout)) { path = file; text = body; guessed = true; break; }
@@ -1246,10 +1259,14 @@ export default class Changes extends View {
   }
 
   // Another machine's plan can't be watched, so it's read again every 10 seconds while shown.
+  // Neither can a task's folder that isn't there yet, so its plan is looked for as often.
   pollPlan(cx) {
     const plan = this.plan;
-    if (this.view !== "plan" || !plan?.on || plan.loading || window()?.active === false) return;
-    if (Date.now() - (plan.loadedAt ?? 0) >= 10000) this.loadPlan(cx, true);
+    if (this.view !== "plan" || !(plan?.on || plan?.awaits) || plan.loading || window()?.active === false) return;
+    if (Date.now() - (plan.loadedAt ?? 0) < 10000) return;
+    if (plan.on) { this.loadPlan(cx, true); return; }
+    plan.loadedAt = Date.now();
+    cx.spawn(async (cx) => { if (await taskPlan(plan.awaits) !== null && this.plan === plan) this.loadPlan(cx, true); });
   }
 
   reveal(cx) {
@@ -2241,7 +2258,7 @@ export default class Changes extends View {
       .child(v_flex().px(14).gap(6)
       .child(div().text_size(TEXT).text_color(t.dim).child("It shows here once the session labels its plan file:"))
       .child(div().px(8).py(5).rounded(RADIUS).bg(t.raised).font_family(settings().font_family ?? "JetBrains Mono").text_size(TEXT).text_color(t.foreground).truncate().child(`hc label ${target} tc.plan=<path>`))
-      .child(div().text_size(TEXT).text_color(t.dim).child("Until then, the newest plan in ~/.claude/plans that names this checkout or its branch shows here.")));
+      .child(div().text_size(TEXT).text_color(t.dim).child("Until then, plan.md in the ~/docs folder named for the last part of its branch, or the newest plan in ~/.claude/plans that names this checkout or its branch, shows here.")));
   }
 
   planView(t) {

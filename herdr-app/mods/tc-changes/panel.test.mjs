@@ -2327,3 +2327,42 @@ test("dragging a selection into a wrapped line taller than the view doesn't snap
   assert.equal(panel.sel.b, 3);
   assert.deepEqual(panel.diffScroll.scrolledTo, [], "the row is already on screen");
 });
+
+// The Plan view of a session with no label, over these files by path. `shell` answers the listing and another machine's shell.
+async function planOf(plans, { on = null, shell = () => ({ code: 0, stdout: "/fake/home/.claude/plans\nold.md\n", stderr: "" }) } = {}) {
+  const { default: Changes } = await loadMod("tc-changes/main.js");
+  host.reset({
+    readTextFile: async (path) => plans[path] ?? null,
+    exec: async (file, args) => (file === "git" ? { code: 0, stdout: "tommyxchow/doc-folders\n", stderr: "" } : shell(args)),
+  });
+  const tasks = [], live = { ...cx, spawn: (task) => { tasks.push(task(live)); } }, panel = new Changes();
+  Object.assign(panel, { planWant: () => ({ key: "k", on, target: "t1", label: null, root: "/code/app" }), watchPlan() {}, view: "plan" });
+  const settle = async () => { while (tasks.length) await tasks.shift(); return [panel.plan.path, panel.plan.text, panel.plan.guessed]; };
+  panel.loadPlan(live);
+  return { panel, live, settle };
+}
+const OWN = "/fake/home/docs/doc-folders/plan.md", OLD = "/fake/home/.claude/plans/old.md", OLD_TEXT = "# Old place\n\nIn /code/app.";
+
+test("the Plan view finds a session's plan in the docs folder named for its branch, else in the old plans folder", async () => {
+  assert.deepEqual(await (await planOf({ [OWN]: "# New place", [OLD]: OLD_TEXT })).settle(), [OWN, "# New place", true]);
+  assert.deepEqual(await (await planOf({ [OLD]: OLD_TEXT })).settle(), [OLD, OLD_TEXT, true]);
+});
+
+test("a task's plan written while the old guess shows takes its place", async () => {
+  const plans = { [OLD]: OLD_TEXT }, { panel, live, settle } = await planOf(plans);
+  await settle();
+  panel.plan.loadedAt -= 11000;
+  panel.pollPlan(live);
+  assert.deepEqual(await settle(), [OLD, OLD_TEXT, true], "nothing there yet");
+  plans[OWN] = "# New place";
+  panel.pollPlan(live);
+  assert.equal((await settle())[0], OLD, "not looked for again so soon");
+  panel.plan.loadedAt -= 11000;
+  panel.pollPlan(live);
+  assert.deepEqual(await settle(), [OWN, "# New place", true]);
+});
+
+test("on another machine the task's plan is read from that machine's home", async () => {
+  const shell = (args) => (args.at(-1) === "docs/doc-folders/plan.md" && args[1].includes('"$HOME/$1"') ? { code: 0, stdout: "# There", stderr: "" } : { code: 1, stdout: "", stderr: "" });
+  assert.deepEqual(await (await planOf({}, { on: "mac", shell })).settle(), ["~/docs/doc-folders/plan.md", "# There", true]);
+});
