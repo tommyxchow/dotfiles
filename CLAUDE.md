@@ -44,6 +44,11 @@ no PR template, and no review bots, and still hold up in a team repo that has
 all three. This repo is public, so nothing here names an employer, an internal
 repo, or a work-only tool.
 
+## Works with or without HQ
+
+Every mod, script, and skill here works in a plain single session as well as
+under HQ, and nothing depends on HQ running.
+
 ## Sessions do the work
 
 I use this repo only through agent sessions. The installer does or checks
