@@ -3,7 +3,7 @@
 // unread, then the rest. A doc opens as a page of its own, with the lines that changed
 // since you read it tinted.
 //
-// - `{ part: "row" }` is the sidebar's row, with how many docs need you. Anything else is
+// - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
 // - It reads the folders in store.js and never edits a doc.
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
@@ -18,7 +18,8 @@
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions. `wait=<path> from <terminal>` opens a doc that needs
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on;
-//   answers go to that terminal's session.
+//   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
+//   for the sidebar's To answer list.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
@@ -26,7 +27,7 @@ import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
 import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
-import { HANDOFF, shownDocs, toggleDocs, namePanes, waitWith, tidyWaiting } from "./open.js";
+import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
 import { Answers, askedBy } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
@@ -134,7 +135,9 @@ export default class Docs extends View {
     cx.timer.every(1000, () => { if (this.docs) tidyWaiting(finished); });
     cx.spawn(async (cx) => {
       for (;;) {
-        const words = /^(?:tc-docs\.)?wait=(.+)$/.exec(String(await nextCommand()))?.[1];
+        const command = String(await nextCommand()).replace(/^tc-docs\./, "");
+        if (command.startsWith("read=")) { openDoc(command.slice(5)); continue; }
+        const words = /^wait=(.+)$/.exec(command)?.[1];
         if (!words) continue;
         const { path, from } = splitAsk(words);
         await this.load(cx); // It was likely saved a moment ago.
@@ -543,11 +546,12 @@ export default class Docs extends View {
   // ---- the sidebar row
 
   sidebarRow(t) {
-    const groups = this.docs && groupDocs(this.docs, state()), needs = groups?.needs.length ?? 0, fresh = groups?.updated.length ?? 0;
+    // The ones that need you are in the sidebar's To answer section, with a count of their own.
+    const fresh = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
     const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
-    const tip = needs ? count(needs, "doc needs you", "docs need you") : fresh ? count(fresh, "unread doc", "unread docs") : "Docs";
+    const tip = fresh ? count(fresh, "unread doc", "unread docs") : "Docs";
     const glyph = svg(`${ICON}/file-text.svg`).size(15).flex_none();
-    const mark = div().size(6).rounded(3).flex_none().bg(needs ? t.blocked : t.accent);
+    const mark = div().size(6).rounded(3).flex_none().bg(t.accent);
     const row = h_flex().id("docs-row").h(28).items_center().rounded(7).cursor_pointer().text_size(12.5)
       .text_color(here ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
       .hover((s) => s.bg(here ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
@@ -555,10 +559,9 @@ export default class Docs extends View {
     return h_flex().id("docs-row-part").size_full().items_center().px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
       .child(narrow
-        ? row.w(28).justify_center().relative().tooltip(tip).child(glyph).when(Boolean(needs || fresh), (e) => e.child(mark.absolute().top(4).right(4)))
+        ? row.w(28).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
         : row.flex_1().min_w(0).px(8).gap(9).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
-          .when(needs > 0, (e) => e.child(div().flex_none().text_size(11).font_medium().text_color(t.ansi9).child(count(needs, "needs you", "need you"))))
-          .when(!needs && fresh > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${fresh} unread`))));
+          .when(fresh > 0, (e) => e.child(div().flex_none().text_size(11).text_color(t.dim).child(`${fresh} unread`))));
   }
 
   // ---- the list

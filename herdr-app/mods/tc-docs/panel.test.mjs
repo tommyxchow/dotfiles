@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text, style, storage, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
@@ -333,13 +333,17 @@ test("the outline shows for a doc with three sections in a wide pane, and not in
 const ROW = { part: "row" };
 const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] };
 
-test("the sidebar row counts the docs that need you, and folded shows a dot with the count in its tooltip", async () => {
-  const { docs, draw } = await open(DOCS, { props: ROW, width: 268 });
-  assert.ok(says(draw(), "1 needs you"));
-
+test("the sidebar row counts the unread docs, since the sidebar lists the ones that need you, open or folded", async () => {
+  const { docs, draw } = await open(DOCS, { props: ROW, width: 268, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
+  assert.equal(text(find(draw(), "docs-row")), "Docs1 unread");
   docs.width = 44;
-  assert.ok(!says(draw(), "1 needs you"));
-  assert.equal(find(draw(), "docs-row").tip, "1 doc needs you");
+  assert.equal(find(draw(), "docs-row").tip, "1 unread doc");
+  assert.equal(kids(find(draw(), "docs-row")).length, 2, "the icon and its dot");
+
+  const { docs: one, draw: only } = await open({ "asks.md": DOCS["asks.md"] }, { props: ROW, width: 268, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
+  assert.equal(text(find(only(), "docs-row")), "Docs");
+  one.width = 44;
+  assert.equal(kids(find(only(), "docs-row")).length, 1, "no dot");
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
@@ -1090,4 +1094,26 @@ test("a doc read and left alone for two days closes its tab, and one that needs 
   assert.deepEqual(docs.open, [key("report.md"), key("asks.md")]);
   days(3); await docs.load(cx);
   assert.deepEqual(docs.open, [key("asks.md")]);
+});
+
+test("the sidebar hears which docs need you, newest first, and one marked done leaves at once", async () => {
+  const files = { "later.md": "# A later question\n\nVerdict: needs you: yes or no.\n", ...DOCS };
+  // The listing comes in any order, here oldest first.
+  const exec = async () => ({ code: 0, stdout: Object.entries(files).map(([name, body], i) => `${NOW - i * 1000} ${body.length} ${PLANS}/${name}`).reverse().join("\n"), stderr: "" });
+  const { draw, cx } = await open(files, { exec });
+  const listed = () => host.state.shared["tc.docs.needs"].map((d) => [d.title, d.ask]);
+  assert.deepEqual(listed(), [["A later question", "Yes or no."], ["Pick a font", "Pick one of the two."]]);
+
+  click(find(draw(), `done-${key("later.md")}`), cx);
+
+  assert.deepEqual(listed().map(([title]) => title), ["Pick a font"]);
+});
+
+test("a doc opened from the sidebar shows beside the session, which keeps the keyboard", async () => {
+  await open(DOCS, { props: ROW, ...SESSION });
+  host.command(`tc-docs.read=${PLANS}/asks.md`);
+  await settle();
+
+  assert.equal(host.state.shared["tc.docs.open"].path, `${PLANS}/asks.md`);
+  assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs" }], ["pane.focus", { pane: "p1" }]]);
 });

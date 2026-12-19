@@ -83,12 +83,12 @@ export const keys = () => host.state.keys;
 export const updates = () => ({ app: {} });
 export const checking = () => false;
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
-export const home = () => "/fake/home";
+export const home = () => host.state.home ?? "/fake/home";
 export const exec = (...args) => host.state.exec(...args);
 export const hc = (...args) => host.state.hc(...args);
 export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async () => {};
-export const watchFolder = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
+export const watchFolder = (dir) => { if (host.state.watchFolder) return host.state.watchFolder(dir); const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 // Waits forever, as the app does until a command comes, so a loop over it can be started.
 // Waits for host.command, which hands its words to whoever asked first.
 export const nextCommand = () => new Promise((resolve) => heard.push(resolve));

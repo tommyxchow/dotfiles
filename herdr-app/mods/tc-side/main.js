@@ -4,7 +4,8 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// second line and its workers' git; the Agents heading counts every agent, helpers
+// status lines and its workers' git, and has two sections under it, To answer and Finished
+// (sections.js), whose To answer count stays on the folded sidebar; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
 // sort button dims with no agents to sort; both lists end
@@ -28,6 +29,7 @@ import { agents, checking, keys, layout, openOverlay, props, run, setShared, set
 import { AgentList, agentCount, groupedBySpace, needsYouCount } from "./agents.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { popupSpot } from "./popup-spot.js";
+import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
@@ -36,7 +38,7 @@ import { figures } from "./shared/figures.js";
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
 const LIST_END = 6;
-// The lists' fades: two thirds of an agent row, so a cut that falls between rows still
+// The lists' fades: about a row's two status lines, so a cut that falls between rows still
 // fades text and shows that more sits past it (16px fell on a row's empty padding).
 const LIST_FADE = 32;
 
@@ -48,9 +50,11 @@ export default class SheetSide extends View {
     const persist = !checking();
     this.persist = persist;
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowsKey = ""; this.rowsDrawn = 0; this.partHeight = 0; }
-    else if (this.part === "agents") this.agents = new AgentList(cx, persist);
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
+      // The folded agents list scrolls on its own, so folding and unfolding each come back to their place.
+      if (this.part === "agents") { this.openScroll = this.scroll; this.railScroll = ScrollHandle.new(); }
       this.fadesDrawn = "";
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
@@ -113,7 +117,7 @@ export default class SheetSide extends View {
     const needs = groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child("Agents")
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, 11))))
-      .when(needs > 0, el => el.child(div().text_color(t.blocked).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, 11))));
+      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, 11))));
   }
 
   heading(t, title) {
@@ -247,6 +251,14 @@ export default class SheetSide extends View {
 
   agentList(t, narrow, width, cx) {
     this.agents.width = width;
+    this.scroll = narrow ? this.railScroll : this.openScroll;
+    const rows = this.agents.rows(t, narrow, cx);
+    // The folded sidebar's count was clicked: bring the end of To answer into view.
+    if (this.showAnswers && !narrow) {
+      this.showAnswers = false;
+      this.scroll.scroll_to_item(rows.length + this.sections.answerRows() - 1);
+    }
+    const count = narrow ? this.sections.railCount(t, () => { this.showAnswers = true; toggleSidebar(); }) : null;
     const grouped = groupedBySpace();
     const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, () => this.openSortMenu())
@@ -262,14 +274,19 @@ export default class SheetSide extends View {
       .when(!narrow && agents().length === 0, el => el.child(div().mt(4).py(4).px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("No agents are reporting their status yet.")))
-      .child(div().relative().flex_1().min_h(0)
-        .child(v_flex().id("sheet-agents").size_full().px(narrow ? 0 : 8)
+      // Folded, the list is as tall as its icons, so the count sits right under them, and no heading
+      // holds the first one off the line.
+      .child(div().relative().min_h(0).when(!narrow, el => el.flex_1()).when(narrow, el => el.mt(LIST_END).flex().flex_col())
+        .child(v_flex().id(narrow ? "sheet-agents-rail" : "sheet-agents").w_full().when(!narrow, el => el.h_full()).when(narrow, el => el.min_h(0)).px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
-          .children(this.agents.rows(t, narrow, cx)))
+          .children(rows)
+          .when(!narrow, el => el.children(this.sections.rows(t, width))))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
-      .when(narrow, el => el.child(h_flex().h(28).flex_none().items_center().justify_center()
+      // Under the list, not in it, so what waits on you stays in sight however many agents there are.
+      .when(Boolean(count), el => el.child(count))
+      .when(narrow, el => el.child(div().flex_1()).child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));
   }

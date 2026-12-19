@@ -283,12 +283,15 @@ in it need the window open.
 The installer copies `tc-side`, our copy of Herdr's `sheet-side`, from
 `herdr-app/mods` into `~/.config/herdr-app/mods` and links `herdr-app/badge.mjs`
 into it. Its spaces list shows each space's branch, PR or CI badge, and
-uncommitted lines. Its agents list shows each agent as two lines that never
-change height: Herdr's own first line, then what the agent is doing (from
-Claude Code's own status report) or where it runs, or else its model and effort
-(from the status line's `model` and `effort` labels), with its context at the
-end of that line, plus the branch and badge on a paneless `hq` worker, which
-has no space row of its own. The spaces list reruns the badge when a checkout
+uncommitted lines. Its agents list gives each agent a name line, with its
+context and mark, and two lines for what it is doing (from Claude Code's own
+status report) or where it runs, or else its model and effort (from the status
+line's `model` and `effort` labels), plus the branch and badge on a paneless
+`hq` worker, which has no space row of its own. Under the agents, To answer
+lists the numbered questions on a running `hq` session's board and the docs that
+need me, and Finished the last sessions that ended. Without `hq`, To answer has
+only the docs.
+The spaces list reruns the badge when a checkout
 changes, at most every 10 seconds, and the agents list every 90 seconds. When a
 badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by hand: it
 prints the same JSON the lists read, with the reason in `error` when the PR

@@ -10,7 +10,7 @@ import { svg } from "gpui-kit";
 
 // Claude Code's task ids lead with their kind: b for a shell command, a for a subagent.
 const isShell = ([id, record]) => id.startsWith("b") && record?.app === "claude-code";
-const SHELLS_ONLY = /^\d+ shells? still running$/;
+export const SHELLS_ONLY = /^\d+ shells? still running$/;
 
 const ownReport = (k) => (k?.report && typeof k.report === "object" ? k.report : null);
 const running = (k) => Object.entries(k?.records ?? {}).filter(([, record]) => record?.state === "working");

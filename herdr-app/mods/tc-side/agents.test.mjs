@@ -14,9 +14,7 @@ const agent = (address, status, extra = {}) => ({
   address, status, pane: `p-${address}`, tab: `tab-${address}`, space: "s1", space_name: "api",
   tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false, ...extra,
 });
-// Working folds by default in the priority view; these tests read its rows, so they
-// start with it open. The fold's own tests call host.reset directly.
-const reset = (state) => host.reset({ ...state, localStorage: { "working.open": "true", ...state.localStorage } });
+const reset = (state) => host.reset(state);
 const space = (tabs) => [{ id: "s1", name: "api", tabs: tabs.map((id) => ({ id, name: "1" })) }];
 
 const WORKER = "C:/repos/api-search";
@@ -61,8 +59,8 @@ test("a paneless worker's row shows its PR badge, branch and uncommitted lines f
 
   assert.equal(text(find(worker, "badge-t2")), "#12 approved ✓");
   assert.equal(find(worker, "badge-t2").tip, "Pull request #12: approved, CI passed");
-  assert.match(text(find(worker, "second-t2")), /search-endpoint/);
-  const branch = findAll(find(worker, "second-t2"), (n) => text(n) === "search-endpoint" && style(n, "truncate"))[0];
+  assert.match(text(find(worker, "status-t2")), /search-endpoint/);
+  const branch = findAll(find(worker, "status-t2"), (n) => text(n) === "search-endpoint" && style(n, "truncate"))[0];
   assert.equal(style(branch, "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
   assert.equal(text(find(worker, "lines-t2")), "+12−2");
   assert.equal(find(worker, "lines-t2").tip, "Not committed yet: 12 added, 2 removed lines");
@@ -83,12 +81,12 @@ test("a passing default-branch CI badge is left off a worker's row, but a failed
   assert.equal(find(loud.rows(theme(), false)[2], "badge-t2").tip, "Default branch: CI failed");
 });
 
-test("every row keeps its height whether or not its second line has anything to say yet", async () => {
+test("every row keeps its height whether its status is empty, one line or two", async () => {
   reset({
     ...hqWithWorker(),
     agents: [agent("t1", "working"), agent("t3", "idle")],
     terminals: [
-      { address: "t1", state: "live", labels: { ctx: "12% 126K/1M", model: "Fable 5.2" }, report: { msg: "Running the tests" } },
+      { address: "t1", state: "live", labels: { ctx: "12% 126K/1M", model: "Fable 5.2" }, report: { msg: "Running the tests, then taking a picture of the sidebar in both themes before the review starts" } },
       { address: "t2", state: "live", parent: "t1", cwd: WORKER, status: "working", program: claude },
       { address: "t3", state: "live" },
     ],
@@ -98,17 +96,18 @@ test("every row keeps its height whether or not its second line has anything to 
   const { AgentList } = await loadMod("tc-side/agents.js");
   const { cx, settle } = context();
   const list = new AgentList(cx, true);
+  list.width = 268;
   const before = list.rows(theme(), false);
   await settle();
   const after = list.rows(theme(), false);
 
   const heights = (rows) => Object.fromEntries(rows.filter((r) => !r.elementId.startsWith("agent-section")).map((r) => [r.elementId, style(r, "h")]));
-  assert.deepEqual(heights(before), { "agent-t1": 48, "helper-t1-t2": 44, "agent-t3": 48 });
+  assert.equal(new Set(Object.values(heights(before))).size, 1, "an agent's row and a helper's are the same height");
   assert.deepEqual(heights(after), heights(before));
-  assert.ok(find(before[4], "second-t3"), "an idle row with nothing to say still has its second line");
+  assert.equal(style(find(before[4], "status-t3"), "h"), style(find(before[1], "status-t1"), "h"), "an idle row with nothing to say keeps the room");
 });
 
-test("the second line says what a working agent reports, else where it runs, else its model and effort", async () => {
+test("a row's status says what the agent reports, else where it runs, else its model and effort", async () => {
   reset({
     agents: [agent("t1", "working"), agent("t2", "idle"), agent("t3", "idle", { tab: "tab-t3" })],
     terminals: [
@@ -123,19 +122,19 @@ test("the second line says what a working agent reports, else where it runs, els
 
   const rows = new AgentList(context().cx, false).rows(theme(), false);
 
-  assert.equal(text(find(rows[1], "second-t1")), "Running the tests");
-  // Priority view: no space header above, so the space goes on the second line.
-  assert.equal(text(find(rows[3], "second-t2")), "api");
+  assert.equal(text(find(rows[1], "status-t1")), "Running the tests");
+  // Priority view: no space header above, so the space goes in the status.
+  assert.equal(text(find(rows[3], "status-t2")), "api");
   host.state.shared["agents.sort"] = "grouped";
   const grouped = new AgentList(context().cx, false).rows(theme(), false);
-  assert.equal(text(find(grouped[2], "second-t2")), "Fable · medium");
+  assert.equal(text(find(grouped[2], "status-t2")), "Fable · medium");
 });
 
-test("a status sentence likely cut short gets the whole sentence as its tooltip", async () => {
-  const long = "Reading every file under src/components to find where the sign-in page loads the session";
+test("a status too long for two lines gets the whole sentence as its tooltip, and one that fits doesn't", async () => {
+  const long = "Reading every file under src/components to find where the sign-in page loads the session, then the tests that cover it, then the two callers";
   reset({
     agents: [agent("t1", "working"), agent("t2", "working")],
-    terminals: [{ address: "t1", state: "live", report: { msg: long } }, { address: "t2", state: "live", report: { msg: "Testing" } }],
+    terminals: [{ address: "t1", state: "live", report: { msg: long } }, { address: "t2", state: "live", report: { msg: long.slice(0, 60) } }],
     spaces: space(["tab-t1", "tab-t2"]),
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
@@ -144,8 +143,43 @@ test("a status sentence likely cut short gets the whole sentence as its tooltip"
 
   const rows = list.rows(theme(), false);
 
-  assert.equal(find(rows[1], "doing-t1").tip, long);
-  assert.equal(find(rows[2], "doing-t2").tip, undefined);
+  assert.equal(find(rows[1], "status-t1").tip, long);
+  assert.equal(find(rows[2], "status-t2").tip, undefined);
+  assert.equal(kids(find(rows[2], "status-t2")).length, 2, "it takes both lines");
+});
+
+test("an idle helper shows its last report, so what it found is there without opening it", async () => {
+  reset(hqWithWorker({ worker: { status: "idle", report: { msg: "Mockups ready; two picks to make" } } }));
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const worker = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
+
+  assert.equal(text(find(worker, "status-t2")), "Mockups ready; two picks to make");
+});
+
+test("a helper that is a plain shell takes the name line alone", async () => {
+  const shell = { key: "shell", name: "pwsh", shell: true, agent: false };
+  reset(hqWithWorker({ worker: { program: shell, status: null } }));
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const worker = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
+
+  assert.equal(find(worker, "status-t2"), null);
+});
+
+test("a helper's icon sits under its parent's name, and a helper's helper one step further", async () => {
+  reset({
+    agents: [agent("t1", "working", { program: { ...claude, icon: "icons/claude.svg" } })],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "working" }, { address: "t3", state: "live", parent: "t2", status: "working" }],
+    spaces: space(["tab-t1"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const [, parent, child, grandchild] = new AgentList(context().cx, false).rows(theme(), false);
+  const step = style(kids(parent)[1], "pl");
+
+  assert.equal(style(child, "pl"), style(parent, "px") + step);
+  assert.equal(style(grandchild, "pl"), style(child, "pl") + step);
 });
 
 test("the context shows as a fill bar and percent in a fixed-width slot, with the token counts on hover", async () => {
@@ -168,25 +202,38 @@ test("the context shows as a fill bar and percent in a fixed-width slot, with th
   assert.equal(style(pctSlot(low), "w"), style(pctSlot(full), "w"));
 });
 
-test("the age and the pin share one fixed-width slot, so hovering a row doesn't move its name", async () => {
-  const now = Date.now();
+test("on hover the pin takes the context's place in a slot as wide, and the mark says how long", async () => {
   reset({
     agents: [agent("t1", "working")],
-    terminals: [{ address: "t1", state: "live" }],
+    terminals: [{ address: "t1", state: "live", labels: { ctx: "9% 90K/1M" } }],
     spaces: space(["tab-t1"]),
-    localStorage: { "agents.changed": JSON.stringify({ t1: { s: "working", at: now - 3 * 60000 } }) },
+    localStorage: { "agents.changed": JSON.stringify({ t1: { s: "working", at: Date.now() - 3 * 60000 } }) },
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
   const list = new AgentList(context().cx, false);
 
-  const resting = find(list.rows(theme(), false)[1], "age-t1");
+  const resting = list.rows(theme(), false)[1];
   list.hovered = "t1";
-  const hovered = find(list.rows(theme(), false)[1], "age-t1");
+  const hovered = list.rows(theme(), false)[1];
 
-  assert.equal(text(resting), "3m");
-  assert.equal(resting.tip, "Working for 3 min");
-  assert.ok(find(hovered, "pin-t1"), "hover puts the pin in the slot");
-  assert.equal(style(hovered, "w"), style(resting, "w"));
+  assert.ok(find(resting, "ctx-t1"));
+  assert.equal(find(hovered, "ctx-t1"), null);
+  assert.ok(find(hovered, "pin-t1"));
+  const wide = style(find(resting, "context-slot-t1"), "min_w");
+  assert.ok(Number([wide].flat(9)[0]) > 0, "the slot holds its width");
+  assert.deepEqual(style(find(hovered, "context-slot-t1"), "min_w"), wide);
+  assert.equal(find(resting, "mark-t1").tip, "Working for 3 min");
+});
+
+test("a pinned agent leads the list with no heading over it", async () => {
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "idle", { pinned: true })],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }],
+    spaces: space(["tab-t1", "tab-t2"]),
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  assert.deepEqual(new AgentList(context().cx, false).rows(theme(), false).map((r) => r.elementId), ["agent-t2", "agent-section-status-working", "agent-t1"]);
 });
 
 test("an idle agent draws no mark, in a slot as wide as a done agent's dot", async () => {
@@ -205,7 +252,7 @@ test("an idle agent draws no mark, in a slot as wide as a done agent's dot", asy
   assert.equal(findAll(slot(rows[2]), (n) => style(n, "size") === 7).length, 1);
 });
 
-test("a needs-you row's mark and its forced-open helper fold are as wide as other rows', so ages and fold chevrons line up", async () => {
+test("a needs-you row's mark and its forced-open helper fold are as wide as other rows', so contexts and fold chevrons line up", async () => {
   reset({
     agents: [agent("t1", "blocked"), agent("t3", "working")],
     terminals: [
@@ -248,8 +295,8 @@ test("a session whose turn has ended but holds a background command draws a stil
   assert.equal(spins(row), false, "nothing on the row moves");
   assert.equal(kids(markOf(row))[0].arg, "mods/workspace-chrome/clock.svg", "its mark is a still clock");
   assert.match(text(rows[0]), /^Waiting/);
-  assert.match(text(find(row, "second-t1")), /ci-handoff build and waiting-state findings still running/);
-  assert.match(find(row, "age-t1").tip, /^Waiting in the background for/);
+  assert.match(text(find(row, "status-t1")), /ci-handoff build and waiting-state findings still running/);
+  assert.match(find(row, "mark-t1").tip, /^Waiting in the background for/);
 });
 
 test("a session that says only how many shells are still running reads as waiting on its command's description", async () => {
@@ -267,7 +314,7 @@ test("a session that says only how many shells are still running reads as waitin
   const row = new AgentList(context().cx, false).rows(theme(), false).find((r) => r.elementId === "agent-t1");
 
   assert.equal(spins(row), false);
-  assert.match(text(find(row, "second-t1")), /Sleep for 900 seconds in the background/);
+  assert.match(text(find(row, "status-t1")), /Sleep for 900 seconds in the background/);
 });
 
 test("a session still in its turn keeps the spinner while a background command runs", async () => {
@@ -547,7 +594,8 @@ test("grouped by space, the heading counts the same agents as by priority, and e
 test("grouped by space, a folded space counts its helpers as the heading does", async () => {
   reset({
     agents: [agent("t1", "working")],
-    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "idle" }],
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live", parent: "t1", status: "idle" },
+      { address: "t3", state: "live", parent: "t1", program: { name: "pwsh", shell: true, agent: false } }],
     spaces: space(["tab-t1"]),
     shared: { "agents.sort": "grouped" },
   });
@@ -562,15 +610,20 @@ test("grouped by space, a folded space counts its helpers as the heading does", 
   assert.match(text(rows[0]), /^api2/);
 });
 
-test("in the priority view Working folds by default into its header and one line naming its agents", async () => {
+test("in the priority view Working starts open, and folds into its header and one line naming its agents", async () => {
   host.reset({
     agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "blocked")],
     terminals: [{ address: "t1", state: "live", name: "nav-flicker" }, { address: "t2", state: "live", name: "search" }, { address: "t3", state: "live" }],
     spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
+  const { cx } = context();
+  const list = new AgentList(cx, true);
+  const open = list.rows(theme(), false);
+  assert.equal(open.length, 5);
 
-  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  open[2].handlers.on_click(null, cx);
+  const rows = list.rows(theme(), false);
 
   assert.deepEqual(rows.map((r) => r.elementId), ["agent-section-status-blocked", "agent-t3", "agent-section-status-working", "agent-section-working-names"]);
   assert.match(text(rows[3]), /^(nav-flicker, search|search, nav-flicker)$/);
@@ -587,6 +640,7 @@ test("the folded Working line's tooltip names every working agent, helpers inclu
       { address: "t3", state: "live", parent: "t1", status: "working", name: "review-7188" },
     ],
     spaces: space(["tab-t1"]),
+    localStorage: { "working.open": "false" },
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
 
@@ -601,6 +655,7 @@ test("a click on the folded Working line opens it, and the choice is kept for th
     agents: [agent("t1", "working")],
     terminals: [{ address: "t1", state: "live", name: "nav-flicker" }],
     spaces: space(["tab-t1"]),
+    localStorage: { "working.open": "false" },
   });
   const { AgentList } = await loadMod("tc-side/agents.js");
   const { cx } = context();
@@ -735,4 +790,63 @@ test("a sort menu opened before Herdr reports the button's box opens where Herdr
   const menu = await openSortMenu({ part: undefined, button: undefined });
 
   assert.equal("at" in menu, false);
+});
+
+const onRail = async (status, extra = {}) => {
+  const pic = { ...claude, icon: "icons/claude.svg" };
+  reset({
+    agents: [agent("t1", "idle", { program: pic })],
+    terminals: [{ address: "t1", state: "live", name: "hq" }, { address: "t2", state: "live", parent: "t1", status, name: "search", program: pic, report: { msg: "Running the tests" } },
+      { address: "t3", state: "live", parent: "t1", program: { key: "shell", name: "pwsh", icon: "icons/shell.svg", shell: true, agent: false } }],
+    spaces: space(["tab-t1"]), ...extra,
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  return (id) => find({ children: new AgentList(context().cx, false).rows(theme(), true) }, id);
+};
+
+test("on the folded sidebar a helper has its own mark, says what it's doing on hover, and opens on a click; a plain shell isn't drawn", async () => {
+  const cell = await onRail("working");
+
+  assert.ok(spins(cell("helper-t1-t2")));
+  assert.equal(cell("helper-t1-t2").tip, "search: Running the tests");
+  cell("helper-t1-t2").handlers.on_click();
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t2" }]);
+  assert.equal(cell("helper-t1-t3"), null);
+});
+
+test("on the folded sidebar a parent with its helpers folded away shows their most urgent mark", async () => {
+  const cell = await onRail("working", { localStorage: { "helpers.folded": JSON.stringify({ t1: true }) } });
+
+  assert.equal(cell("helper-t1-t2"), null);
+  assert.ok(spins(cell("agent-t1")));
+});
+
+test("a helper running an ordinary program takes one line and isn't counted, and once it has reported its row stays tall", async () => {
+  const helper = { address: "t2", state: "live", parent: "t1", name: "pwsh", program: { key: "shell", name: "pwsh", shell: true, agent: false } };
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, helper], spaces: space(["tab-t1"]) });
+  const { AgentList, agentCount } = await loadMod("tc-side/agents.js");
+  const list = new AgentList(context().cx, false), tall = () => [style(list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2"), "h")].flat(9)[0];
+  assert.equal(tall(), 34);
+  assert.equal(agentCount(host.state.agents, host.state.terminals), 1);
+
+  host.state.terminals = [host.state.terminals[0], { ...helper, status: "working" }];
+  assert.equal(tall(), 70);
+  host.state.terminals = [host.state.terminals[0], helper];
+  assert.equal(tall(), 70);
+});
+
+test("helpers step in under their parent, three steps at most, so a deep one keeps room for its words", async () => {
+  const chain = [2, 3, 4, 5].map((n) => ({ address: `t${n}`, state: "live", parent: `t${n - 1}`, name: `h${n}`, status: "working", program: claude }));
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, ...chain], spaces: space(["tab-t1"]) });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const rows = new AgentList(context().cx, false).rows(theme(), false);
+  assert.deepEqual(chain.map((k) => [style(rows.find((r) => r.elementId === `helper-t1-${k.address}`), "pl")].flat(9)[0]), [30, 52, 74, 74]);
+});
+
+test("in a narrow sidebar the context is its percent alone, so the name keeps the room", async () => {
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", labels: { ctx: "9% 90K/1M" } }], spaces: space(["tab-t1"]) });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+  const list = new AgentList(context().cx, false), bits = (width) => { list.width = width; return kids(find({ children: list.rows(theme(), false) }, "ctx-t1")).length; };
+  assert.equal(bits(239), 1);
+  assert.equal(bits(240), 2);
 });

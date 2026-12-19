@@ -2,11 +2,11 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize } from "./docs.js";
+import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou } from "./docs.js";
+import { DOC_FOLDERS, NEEDS_DOCS } from "./shared/docs-page.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
-// Only the top level of each: the folders inside hold screenshots and scratch files.
-export const folders = () => [".claude/plans", "Developer/dotfiles/docs"].map((d) => `${slash(home())}/${d}`);
+export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
 export const keyOf = (path) => path.replace(slash(home()), "~");
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
@@ -56,7 +56,7 @@ export async function loadDocs() {
     }
   }));
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); }
+  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); publishNeeds(); }
   return latest;
 }
 
@@ -75,6 +75,14 @@ export function setDone(doc, done) {
   if (done) marks[doc.key] = doc.verdict.text;
   else { delete marks[doc.key]; reopen(doc); }
   setShared(STATE, { ...s, done: marks });
+  publishNeeds();
+}
+
+// The sidebar lists the docs that need you, so a load or a doc marked done tells it.
+function publishNeeds() {
+  const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
+    .map(({ path, title, at, verdict }) => ({ path, title, ask: verdict.text, at }));
+  if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 
 // What was picked for each doc's questions, and the session that asked, if it said:
