@@ -50,6 +50,8 @@ const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: th
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
 const READING_LINE = 90;
+const AFTER = 96; // The space after a doc's last piece.
+const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
 
@@ -262,7 +264,7 @@ export default class Docs extends View {
     if (key !== this.active) this.answers.told = null;
     this.sync();
     this.over = null; // Its row goes with the list, and Herdr doesn't say the pointer left it.
-    this.active = doc ? key : null; this.jumpedTo = null; this.contents = false; this.closeImage();
+    this.active = doc ? key : null; this.jumpedTo = null; this.held = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -320,7 +322,7 @@ export default class Docs extends View {
     const set = localStorage.getItem(`wide:${doc.key}`);
     return set == null ? doc.wide : set === "1";
   }
-  setWide(doc, wide) { this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
+  setWide(doc, wide) { this.holdPlace(); this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
 
   // Where things go across the page, for the list or a doc.
   across(doc = null) {
@@ -359,7 +361,7 @@ export default class Docs extends View {
   // back up to the heading then lands it at the top.
   jump(doc, index, cx) {
     const scroll = this.scrolls.get(doc.key), tops = this.tops(doc), at = index + 1;
-    this.jumpedTo = index;
+    this.jumpedTo = index; this.held = null;
     cx.spawn(async (cx) => {
       const from = scroll.offset().y;
       if (tops[at] > from) {
@@ -372,6 +374,40 @@ export default class Docs extends View {
       scroll.scroll_to_item(at);
       cx.notify();
     });
+  }
+
+  // A new width gives wide pictures, dense tables and wrapped text new heights, which would move the
+  // text being read. So what's a third of the way down the view, about where the eyes are, is noted
+  // first, and the page scrolls to keep it there as the new heights come in. A drag keeps the place
+  // it started from, and a second after it this ends, so nothing that loads later undoes a scroll.
+  holdPlace() {
+    if (!this.holding()) {
+      const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key);
+      if (!doc || scroll.offset().y <= 0) { this.held = null; return; } // A doc at its top stays there.
+      const down = scroll.viewport_size().height / 3, y = scroll.offset().y + down, tops = this.tops(doc);
+      const piece = Math.min(doc.blocks.length, tops.findLastIndex((top) => top <= y));
+      this.held = { hash: doc.hash, piece, down, share: (y - tops[piece]) / (this.heights.get(`${doc.key}|${piece}`) || 1), moved: false, anchor: null };
+    }
+    // Under an enlarged image the doc isn't drawn, so its heights wait until that closes.
+    this.held.until = this.zoomed ? Infinity : Date.now() + HOLD;
+  }
+  // A saved doc may have other pieces, so the place is for one version of it.
+  holding() { return this.held && Date.now() < this.held.until && this.held.hash === this.doc()?.hash ? this.held : null; }
+
+  // The empty child to scroll to, if any: around find's match, or where the held place is now. Asked
+  // for after the pieces are drawn, since drawing them drops an old match.
+  anchors(doc) {
+    if (this.search.open && this.search.anchor) return [this.search.anchor];
+    const held = this.holding();
+    if (held?.moved) {
+      const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, tops = this.tops(doc);
+      const top = tops[held.piece] + (this.heights.get(`${doc.key}|${held.piece}`) ?? 0) * held.share - held.down;
+      // As tall as the view, it lands exactly. One past the end would stretch the page.
+      held.anchor = { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + AFTER - tall)), tall };
+      held.moved = false;
+      scroll.scroll_to_item(doc.blocks.length + 2);
+    }
+    return held?.anchor ? [held.anchor] : [];
   }
 
   // The section being read: the last heading above the reading line, or the one just clicked,
@@ -471,7 +507,7 @@ export default class Docs extends View {
   reveal(doc, hit, cx) {
     if (!hit) return false;
     const scroll = this.scrolls.get(doc.key), view = scroll.viewport_size().height, from = scroll.offset().y, y = this.place(doc, hit);
-    this.jumpedTo = null;
+    this.jumpedTo = null; this.held = null;
     if (y >= from + (from > 0 ? 70 : 0) && y <= from + view - 50) return false;
     const tall = Math.round(view * 0.8);
     this.search.anchor = { top: Math.max(0, Math.min(Math.round(y - tall / 2), scroll.content_size().height - tall)), tall };
@@ -803,14 +839,14 @@ export default class Docs extends View {
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
-      .on_size_change((size) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); }).when(Boolean(behind), (e) => e.relative().child(behind)).child(el);
+      .on_size_change((size, cx) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); if (this.holding()) { this.held.moved = true; cx.notify(); } }).when(Boolean(behind), (e) => e.relative().child(behind)).child(el);
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
-        .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.followScroll(cx); })
+        .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.followScroll(cx); })
         .child(child(0, div().w(column).pt(52).child(this.header(t, doc, column < 560)), hue && wash(hue)))
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
-        .child(div().h(96).flex_none())
-        .when(Boolean(this.search.open && this.search.anchor), (e) => e.child(div().id("find-anchor").absolute().left(0).w(1).top(this.search.anchor.top).h(this.search.anchor.tall))))
+        .child(div().h(AFTER).flex_none())
+        .children(this.anchors(doc).map(({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall))))
       .when(outlined, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
@@ -820,7 +856,11 @@ export default class Docs extends View {
     this.zoomed = new ImageView(found, () => this.handle.focus());
     this.handle.focus();
   }
-  closeImage() { if (this.zoomed) this.zoomed.closed = true; this.zoomed = null; }
+  closeImage() {
+    if (this.zoomed) this.zoomed.closed = true;
+    if (this.zoomed && this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
+    this.zoomed = null;
+  }
 
   render(cx) {
     const t = theme();
@@ -829,7 +869,7 @@ export default class Docs extends View {
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, tight = this.tight();
-        this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;
+        this.holdPlace(); this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;
         if (this.tight() !== tight) this.showTab(); // Its place in the row changed.
         cx.notify();
       })

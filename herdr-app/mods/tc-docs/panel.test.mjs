@@ -863,7 +863,7 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
   docs.search.input.listeners.submit({ shift: true }, cx);
   docs.search.input.listeners.submit({ shift: true }, cx);
   assert.equal(scroll.scrolledTo.length, 1);
-  const anchor = find(draw(), "find-anchor");
+  const anchor = find(draw(), "scroll-anchor");
   assert.equal(style(anchor, "top") + style(anchor, "h"), 2300, "the last match's place, not past the end");
 });
 
@@ -931,7 +931,74 @@ test("a resized pane drops the scroll anchor, which a shorter page would scroll 
   const { docs, draw, cx } = await finding("needle");
   docs.search.anchor = { top: 8000, tall: 300 };
   find(draw(), "docs").handlers.on_size_change({ width: 1900, height: 900 }, cx);
-  assert.equal(find(draw(), "find-anchor"), null);
+  assert.equal(find(draw(), "scroll-anchor"), null);
+});
+
+// A doc whose first text runs from 500 to 700, read from 450 in a view 300 tall, so a third of
+// the way down is 550, a quarter into that text.
+async function midway() {
+  const files = { "a.md": "# A\n\n![](a.png)\n\nOne.\n\nTwo.\n", "b.md": "# B\n\nText.\n" };
+  const { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx);
+  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
+  const measure = (i, height) => find(draw(), `piece-${doc.key}|${i}`).handlers.on_size_change({ width: 900, height }, cx);
+  const resize = (width) => find(draw(), "docs").handlers.on_size_change({ width, height: 900 }, cx);
+  const anchor = () => { const el = find(draw(), "scroll-anchor"); return el && [style(el, "top"), style(el, "h")]; };
+  [100, 400, 200, 1000].forEach((height, i) => measure(i, height));
+  scroll.viewport = 300; scroll.y = 450;
+  return { files, docs, draw, cx, doc, scroll, measure, resize, anchor };
+}
+
+test("a resized pane keeps the text being read where it was, through a whole drag", async () => {
+  const { doc, scroll, measure, resize, anchor } = await midway();
+  resize(1200); measure(1, 600);
+  assert.deepEqual([anchor(), scroll.scrolledTo], [[650, 300], [doc.blocks.length + 2]]);
+  anchor();
+  assert.equal(scroll.scrolledTo.length, 1, "it scrolls once for each change, not with every draw");
+  resize(1000); measure(1, 100); anchor();
+  scroll.y = 0; // So little is left above that the page is at its top.
+  resize(1300); measure(1, 800);
+  assert.deepEqual(anchor(), [850, 300]);
+});
+
+test("a doc at its top stays there when the pane is resized", async () => {
+  const { scroll, measure, resize, anchor } = await midway();
+  scroll.y = 0;
+  resize(1200); measure(1, 600);
+  assert.deepEqual([anchor(), scroll.scrolledTo], [null, []]);
+});
+
+test("scrolling, a jump, find, another doc, a save or a second without a resize ends a resize's hold on the text", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const ends = {
+    scrolling: ({ draw, doc, cx }) => find(draw(), `scroll-${doc.key}`).handlers.on_scroll_wheel({}, cx),
+    "a jump": ({ docs, doc, cx }) => docs.jump(doc, 0, { ...cx, spawn() {} }),
+    find: ({ docs, doc, cx }) => docs.reveal(doc, { piece: 3, in: "block", from: 0, to: 1 }, cx),
+    "another doc": ({ docs, cx }) => { docs.show(key("b.md"), cx); docs.show(key("a.md"), cx); },
+    "a save": async ({ files, docs, cx }) => { files["a.md"] = "# A\n\nShort.\n"; await docs.load(cx); },
+    "a second": () => t.mock.timers.tick(1001),
+  };
+  for (const [how, end] of Object.entries(ends)) {
+    const page = await midway();
+    page.resize(1200); page.measure(1, 600);
+    assert.ok(page.anchor(), how);
+    await end(page); page.measure(1, 700);
+    assert.equal(page.anchor(), null, how);
+  }
+});
+
+test("the width button, and a resize under an enlarged picture, keep the text in place too", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const button = await midway();
+  button.docs.setWide(button.doc, true); button.measure(1, 600);
+  assert.deepEqual(button.anchor(), [650, 300]);
+
+  const { docs, measure, resize, anchor } = await midway();
+  docs.openImage({ path: "docs-images/a.png", size: { width: 10, height: 10 } });
+  resize(1200);
+  t.mock.timers.tick(60000);
+  docs.closeImage(); measure(1, 600);
+  assert.deepEqual(anchor(), [650, 300]);
 });
 
 test("a save that edits the match's own line and adds one above keeps it", async () => {
@@ -944,7 +1011,7 @@ test("another doc doesn't keep the last one's scroll anchor, and its first match
   docs.search.anchor = { top: 8000, tall: 300 };
 
   docs.show(key("b.md"), cx);
-  assert.equal(find(draw(), "find-anchor"), null);
+  assert.equal(find(draw(), "scroll-anchor"), null);
 
   docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${key("b.md")}|${i + 1}`, 900));
   docs.search.input.listeners.submit({}, cx);
