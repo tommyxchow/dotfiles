@@ -36,9 +36,9 @@ import { figuresPx } from "./shared/figures.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const ICON = "mods/tc-docs";
-// Prose stays near 80 characters a line, the most that reads comfortably; tables, code and
-// images may use the whole column.
-const COLUMN = 720, PROSE = 570, OUTLINE = 220, OUTLINE_GAP = 44;
+// The list takes the whole column. A doc's text, verdict, tables and images share one narrower
+// edge, where a full line holds about 80 characters, the most that reads comfortably.
+const COLUMN = 720, TEXT = 600, OUTLINE = 220, OUTLINE_GAP = 44;
 // Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -314,20 +314,20 @@ export default class Docs extends View {
   }
   setWide(doc, wide) { this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
 
-  // Where things go across the page. The column sits in the middle for the list and every
-  // doc, with the outline beside it, so going between them moves nothing.
+  // Where things go across the page, for the list or a doc.
   across(doc = null) {
-    const width = this.width, pad = width < 700 ? 36 : 40, beside = OUTLINE + OUTLINE_GAP, widens = width - 2 * pad > PROSE;
+    const width = this.width, pad = width < 700 ? 36 : 40, beside = OUTLINE + OUTLINE_GAP, widens = width - 2 * pad > TEXT;
     const sections = doc ? doc.blocks.filter((b) => b.kind === "h2").length >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       const outlined = sections && width >= 1000, column = width - 2 * pad - (outlined ? beside : 0);
-      return { left: pad, column, prose: column, reach: 0, sections, outlined, widens };
+      return { left: pad, column, reach: 0, past: 0, sections, outlined, widens };
     }
-    const column = Math.min(COLUMN, width - 2 * pad), middle = Math.round((width - column) / 2);
+    const full = Math.min(COLUMN, width - 2 * pad), column = doc ? Math.min(TEXT, full) : full;
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
-    const left = outlined ? Math.min(middle, width - pad - beside - column) : middle;
-    // A dense table reaches into the empty margin on the left, since the outline has the right.
-    return { left, column, prose: Math.min(PROSE, column), reach: left - pad, sections, outlined, widens };
+    // Beside its outline a doc starts where the list does. With no outline it's in the middle.
+    const left = outlined ? Math.min(Math.round((width - full) / 2), width - pad - beside - column) : Math.round((width - column) / 2);
+    // A table of many columns takes the empty margin on the left, and the right one too where there's no outline.
+    return { left, column, reach: left - pad, past: outlined ? 0 : width - pad - left - column, sections, outlined, widens };
   }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header.
@@ -718,17 +718,17 @@ export default class Docs extends View {
         .when(parts > 0, (e) => e.child(h_flex().gap(7).items_center().child(div().size(10).rounded(3).bg(`${t.working}40`)).child(`${count(parts, "part", "parts")} changed since you read it`))));
   }
 
-  piece(t, doc, block, index, { column: width, prose, reach }, cx) {
+  piece(t, doc, block, index, { column: width, reach, past }, cx) {
     const id = `${doc.key}|${index + 1}`;
     const { lines } = marks(doc);
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
     // A heading is tinted behind its words, like changed text.
     const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
-    if (block.kind === "h2") return div().w(prose).pt(index ? 36 : 12).pb(5).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
-    if (block.kind === "h3") return div().w(prose).pt(20).pb(1).text_size(18).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h2") return div().w(width).pt(index ? 36 : 12).pb(5).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h3") return div().w(width).pt(20).pb(1).text_size(18).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
     if (block.kind === "image") {
       const { path, size, loading } = this.imageOf(block, doc, cx);
-      if (!path) return div().w(prose).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+      if (!path) return div().w(width).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
       return div().id(`image-${id}`).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
         // The edge keeps a dark screenshot from melting into a dark page.
         .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
@@ -738,7 +738,7 @@ export default class Docs extends View {
     if (asked) {
       const changed = block.text.split("\n").some((line) => lines.has(line.trim())) ? [[0, block.text.length, `${t.working}33`]] : [];
       return div().w(width).pt(asked.nth ? 4 : 8).pb(asked.nth === asked.question.options.length - 1 ? 12 : 4).text_size(16)
-        .child(this.answers.card(t, doc, asked, id, [...changed, ...this.found(t, doc, index + 1).map((hit) => [...hit, true])], (url, cx) => this.openLink(url, doc)(cx), prose));
+        .child(this.answers.card(t, doc, asked, id, [...changed, ...this.found(t, doc, index + 1).map((hit) => [...hit, true])], (url, cx) => this.openLink(url, doc)(cx)));
     }
     let text = TextView.markdown(id, block.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
     if (lines.size) {
@@ -749,11 +749,11 @@ export default class Docs extends View {
       }
     }
     for (const hit of this.found(t, doc, index + 1)) text = text.highlight_range(...hit);
-    const wide = block.kind !== "text", out = manyColumns(block) ? reach : 0;
+    const wide = block.kind !== "text", many = manyColumns(block);
     // Items of one list sit closer together than paragraphs do.
     const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
     const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-    return div().ml(-out).w(wide ? width + out : prose).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+    return div().ml(many ? -reach : 0).w(many ? reach + width + past : width).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
   }
 
   sectionLinks(t, doc, onPick) {

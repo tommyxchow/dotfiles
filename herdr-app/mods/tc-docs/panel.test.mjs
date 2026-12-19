@@ -386,19 +386,46 @@ test("text keeps a readable width unless the doc asks to be wide, and the button
   const { docs } = await open({ "plain.md": "# Plain\n\nText.\n", "wide.md": "---\nwide: true\n---\n# Wide\n\nText.\n" }, here);
   docs.width = 1600;
   const plain = docs.doc(key("plain.md")), wide = docs.doc(key("wide.md"));
-  assert.ok(docs.across(plain).prose < 900);
-  assert.ok(docs.across(wide).prose > 1400);
+  assert.ok(docs.across(plain).column < 900);
+  assert.ok(docs.across(wide).column > 1400);
 
   docs.setWide(plain, true); docs.setWide(wide, false);
-  assert.ok(docs.across(plain).prose > 1400);
-  assert.ok(docs.across(wide).prose < 900);
+  assert.ok(docs.across(plain).column > 1400);
+  assert.ok(docs.across(wide).column < 900);
 });
 
-test("the list and a doc start at the same edge, so going between them moves nothing", async () => {
-  const { docs } = await open(DOCS, here);
-  for (const width of [640, 900, 1660]) {
+test("a doc's text, verdict and tables share one right edge, and only a table of many columns goes past it", async () => {
+  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
+  const files = { "a.md": `# A\n\nVerdict: good, done.\n\nText.\n\n${row(3)}\n\n${row(7)}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` };
+  const { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx);
+  for (const width of [936, 1100, 1500]) {
     docs.width = width;
-    assert.equal(docs.across(docs.doc(key("report.md"))).left, docs.across().left, `${width} wide`);
+    const { left, column, outlined } = docs.across(docs.doc()), page = draw();
+    const box = (i) => { const el = find(page, `piece-${key("a.md")}|${i}`)[RAW].children.at(-1); return { from: left + (style(el, "ml") ?? 0), to: left + (style(el, "ml") ?? 0) + style(el, "w") }; };
+    const [header, text, table, many] = [0, 1, 2, 3].map(box);
+    assert.deepEqual([header.to, text.to, table.to], Array(3).fill(left + column), `at ${width}`);
+    assert.ok(many.from < left && many.from >= 40 && (outlined ? many.to === left + column : many.to === width - 40), `at ${width}: ${JSON.stringify(many)}`);
+  }
+});
+
+test("a question's cards end at the text's edge too", async () => {
+  const files = { "q.md": "# Q\n\nVerdict: needs you: pick one.\n\nText.\n\n## 1. Which way?\n\n- **a. This one** (recommended). It's short.\n- **b. That one.** It's long.\n" };
+  const { docs, draw, cx } = await open(files, here);
+  docs.show(key("q.md"), cx); docs.width = 936;
+  const cards = docs.doc().blocks.map((_, i) => i).filter((i) => docs.answers.at(docs.doc(), i));
+  assert.ok(cards.length > 0);
+  for (const i of cards) assert.equal(style(find(draw(), `piece-${key("q.md")}|${i + 1}`)[RAW].children.at(-1), "w"), docs.across(docs.doc()).column);
+});
+
+test("a doc starts where the list does beside its outline, and sits in the middle without one", async () => {
+  const files = { "long.md": "# L\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n", "short.md": "# S\n\nText.\n" };
+  const { docs } = await open(files, here);
+  const at = (name, width) => { docs.width = width; return docs.across(docs.doc(key(name))); };
+  assert.deepEqual([at("long.md", 1660).outlined, at("long.md", 1660).left], [true, docs.across().left]);
+  for (const [name, width] of [["long.md", 640], ["long.md", 936], ["short.md", 1660]]) {
+    const { left, column, outlined } = at(name, width);
+    assert.deepEqual([outlined, left], [false, width - left - column], `${name} at ${width}`);
   }
 });
 

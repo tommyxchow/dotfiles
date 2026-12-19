@@ -116,7 +116,7 @@ function paragraphs(text) {
 }
 
 // The doc in pieces the page can lay out on its own: headings (so the outline can jump to
-// them), tables (drawn wider than prose), code, images (which markdown text can't draw), and
+// them), tables (one of many columns goes past the text), code, images (which markdown text can't draw), and
 // the text between them. A piece's text is the doc's own, so a changed line can be found in it.
 export function splitBlocks(body) {
   const blocks = [];

@@ -179,7 +179,7 @@ export class Answers {
   }
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
-  card(t, doc, { question: q, nth }, id, marks, onLink, textWidth) {
+  card(t, doc, { question: q, nth }, id, marks, onLink) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to); return at ? el.highlight_range(...at, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
@@ -194,7 +194,7 @@ export class Answers {
         .when(Boolean(option.label.text) || option.recommended, (e) => e.child(h_flex().gap(10).items_start()
           .when(Boolean(option.label.text), (line) => line.child(div().flex_1().min_w(0).font_semibold().text_color(t.foreground).child(words(option.label, "label"))))
           .when(option.recommended, (line) => line.child(tag()))))
-        .when(Boolean(option.body.text), (e) => e.child(div().max_w(textWidth).child(words(option.body, "body").text_color(option.label.text ? t.muted : t.foreground)))));
+        .when(Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(option.label.text ? t.muted : t.foreground)))));
     return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));
   }
 
