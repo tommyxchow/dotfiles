@@ -314,9 +314,10 @@ export function changedLines(body, before) {
   return { lines, parts };
 }
 
-// `state` is { since, seen: { key: hash last read }, done: { key: verdict marked done } }.
+// `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, done: { key: verdict marked done } }.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
+  if (seen === null) return "unread";
   if (seen !== undefined) return seen === doc.hash ? "read" : "changed";
   return doc.at > state.since ? "new" : "read";
 }
@@ -365,7 +366,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
     const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && status, dayWords(doc.at, now)]
+    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
       .filter(Boolean).join(" ").toLowerCase();
     const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
     if (!weakest) return null;

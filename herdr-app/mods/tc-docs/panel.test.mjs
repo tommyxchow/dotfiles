@@ -152,7 +152,107 @@ test("a click on a doc's dot marks it read without opening it", async () => {
   let stopped = 0;
   click(find(page.draw(), `mark-${key("report.md")}`), { ...page.cx, stop_propagation() { stopped++; } });
   assert.deepEqual([statusOf(page, "report.md"), page.docs.active, stopped], ["read", null, 1]);
-  assert.equal(find(page.draw(), `mark-${key("report.md")}`), null);
+
+  click(find(page.draw(), `mark-${key("report.md")}`), page.cx);
+  assert.deepEqual([statusOf(page, "report.md"), page.docs.active], ["unread", null], "and again marks it unread");
+});
+
+test("a doc marked unread by hand stays unread until it's left and read again", async () => {
+  const files = { ...DOCS }, page = await open(files, here), name = "report.md", { docs, cx } = page;
+  docs.show(key(name), cx);
+  pass(31, page);
+  assert.equal(statusOf(page, name), "read");
+
+  click(find(page.draw(), "read-mark"), cx);
+  pass(90, page);
+  assert.equal(statusOf(page, name), "unread");
+  click(find(page.draw(), `tab-${key(name)}`), cx);
+  pass(90, page);
+  assert.equal(statusOf(page, name), "unread", "its own tab clicked");
+  files[name] += "\nA new line.\n"; await docs.load(cx);
+  pass(90, page);
+  assert.equal(statusOf(page, name), "unread", "saved meanwhile");
+  assert.ok(text(find(page.draw(), "open-docs")).includes("The report"), "and its tab stays");
+  localStorage.setItem("looked", JSON.stringify({ [key(name)]: Date.now() - 3 * 86400000 }));
+  docs.show(null, cx); localStorage.setItem("looked", JSON.stringify({ [key(name)]: Date.now() - 3 * 86400000 })); await docs.load(cx);
+  assert.deepEqual(docs.open, [key(name)], "nor is it tidied away days later");
+  docs.show(key(name), cx);
+
+  docs.show(null, cx);
+  assert.ok(text(find(page.draw(), "docs-list")).includes("Unread"));
+  docs.show(key(name), cx);
+  pass(25, page);
+  assert.equal(statusOf(page, name), "unread");
+  pass(6, page);
+  assert.equal(statusOf(page, name), "read");
+  click(find(page.draw(), "read-mark"), cx);
+  pass(90, page);
+  assert.equal(statusOf(page, name), "unread", "marked again in the visit that read it");
+  click(find(page.draw(), "read-mark"), cx);
+  assert.equal(statusOf(page, name), "read", "the button goes both ways");
+});
+
+test("a doc marked unread in one page isn't read by another page that had read it", async () => {
+  const first = await open(DOCS, here), cx = context(), name = "report.md";
+  first.docs.show(key(name), first.cx);
+  pass(31, first);
+
+  globalThis.localStorage = storage();
+  const waiting = new (await docsMod()).default();
+  waiting.init(null, cx); await settle(); waiting.width = 1400;
+  waiting.show(key(name), cx);
+  click(find(waiting.render(cx), "read-mark"), cx);
+  pass(90, first);
+  assert.equal(statusOf(first, name), "unread");
+});
+
+test("marking a doc unread brings back what had changed in it", async () => {
+  // Its own name, since what was read is remembered across the tests here.
+  const name = "again.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("Second line.", "A longer second line.");
+  await docs.load(cx); pass(31, page);
+  click(find(draw(), "read-mark"), cx);
+  assert.ok(says(draw(), "1 part changed since you read it"));
+  docs.close(key(name), cx); docs.show(key(name), cx); pass(31, page);
+  assert.ok(says(draw(), "1 part changed since you read it"), "still marked as it's read again");
+  docs.close(key(name), cx); docs.show(key(name), cx);
+  assert.ok(!says(draw(), "1 part changed since you read it"));
+  click(find(draw(), "read-mark"), cx);
+  assert.ok(says(draw(), "1 part changed since you read it"), "opened again since, and they still come back");
+});
+
+test("a read doc shows a ring only while the pointer is on its row", async () => {
+  const page = await open(DOCS, here), { docs, draw, cx } = page, name = "report.md";
+  const ringed = () => Boolean(style(find(draw(), `mark-${key(name)}`)[RAW].children[0], "border_color"));
+  click(find(draw(), `mark-${key(name)}`), cx);
+  const row = () => find(draw(), `doc-${key(name)}`);
+  assert.equal(ringed(), false);
+  row().handlers.on_hover(true, cx);
+  assert.equal(ringed(), true);
+  row().handlers.on_hover(false, cx);
+  assert.equal(ringed(), false);
+
+  row().handlers.on_hover(true, cx);
+  click(row(), cx); docs.show(null, cx);
+  assert.equal(ringed(), false, "the row went away under the pointer, which says nothing");
+});
+
+test("in a narrow pane the open doc's tab comes first, and the width button goes since it would change nothing", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx);
+  const tabs = () => find(draw(), "open-docs")[RAW].children.map((tab) => tab.elementId ?? tab[RAW]?.elementId);
+  assert.deepEqual([tabs()[0], Boolean(find(draw(), "width"))], [`tab-${key("asks.md")}`, true]);
+  docs.width = 430;
+  assert.deepEqual([tabs()[0], Boolean(find(draw(), "width"))], [`tab-${key("report.md")}`, false]);
+  docs.show(key("asks.md"), cx);
+  assert.equal(docs.strip.scrolledTo.at(-1), 0, "and the strip goes back to it");
+  docs.width = 1400; docs.show(key("report.md"), cx);
+  assert.equal(docs.strip.scrolledTo.at(-1), 1, "with room for more, to where it stands");
+  for (const [width, at] of [[430, 0], [1400, 1]]) {
+    find(draw(), "docs").handlers.on_size_change({ width, height: 900 }, cx);
+    assert.equal(docs.strip.scrolledTo.at(-1), at, `and when the pane is resized to ${width}`);
+  }
 });
 
 test("a doc opened for the first time marks no changes, and one saved while open shows them", async () => {
@@ -513,7 +613,7 @@ test("the list puts what needs you first, then what's new, then the rest by day"
   for (const name of ["d.md", "e.md"]) host.state.shared["tc.docs"].seen[key(name)] = docs.doc(key(name)).hash;
   host.state.shared["tc.docs"].since = noon - 2 * day;
   const all = text(find(draw(), "docs-list")), at = (word) => { assert.ok(all.includes(word), `${word} is missing in ${all}`); return all.indexOf(word); };
-  const order = ["One.", "Still waiting", "Two.", "New or changed", "Everything else", "Yesterday", "Older"].map(at);
+  const order = ["One.", "Still waiting", "Two.", "Unread", "Everything else", "Yesterday", "Older"].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
   click(find(draw(), `done-${key("b.md")}`), { ...cx, stop_propagation() {} });
@@ -938,7 +1038,7 @@ test("searching lists what it found, best first, and one found by its text opens
   docs.query = "orchard";
   const list = text(find(draw(), "docs-list"));
   assert.ok(list.indexOf("Orchard plan") < list.indexOf("The orchard gate is locked."), list);
-  assert.ok(!list.includes("New or changed"));
+  assert.ok(!list.includes("Unread"));
 
   docs.query = "orchard gate";
   click(find(draw(), `doc-${key("a.md")}`), cx);

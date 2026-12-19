@@ -97,6 +97,7 @@ test("a doc is new, changed or read by what was last opened", () => {
   assert.equal(statusOf(D("b"), state), "changed");
   assert.equal(statusOf(D("c"), state), "new");
   assert.equal(statusOf(D("c", { at: 40 }), state), "read", "older than the first run");
+  assert.equal(statusOf(D("c", { at: 40 }), { ...state, seen: { c: null } }), "unread", "marked by hand");
 });
 
 test("marking done lasts until the verdict says something else", () => {
@@ -126,6 +127,7 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
   assert.deepEqual(keys("sleep"), ["sleep", "retro"]);
   assert.deepEqual([keys("SLEEP bug"), keys("dec 17"), keys("12/17"), keys("2026-12-10"), keys("thursday").sort(), keys("today"), keys("needs you"), keys("r3"), keys("new"), keys("fonts.md")],
     [["retro"], ["retro"], ["retro"], ["sleep"], ["retro", "sleep"], ["fonts"], ["retro"], ["retro"], ["fonts"], ["fonts"]]);
+  assert.deepEqual(keys("unread"), ["fonts"], "every dot is unread, whatever put it there");
   assert.deepEqual([keys(""), keys("  "), keys("sleep zebra")], [[], [], []]);
 
   const [hit] = searchDocs(docs, "long weekend", state, now);

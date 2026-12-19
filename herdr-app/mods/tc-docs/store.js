@@ -113,8 +113,14 @@ export function markRead(doc) {
   setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
   return true;
 }
-// Opened again with nothing new: last time's marks have been seen.
-export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines }); };
+// Undoes markRead, so what had changed is marked again too.
+export function markUnread(doc) {
+  const s = state(), read = readLines[doc.key], before = read?.before ?? read?.seenBefore;
+  if (before != null) keepLines(doc.key, { lines: before });
+  setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
+}
+// Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
+export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines, seenBefore: read.before }); };
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
