@@ -186,7 +186,7 @@ HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 . "$DOTFILES/herdr-app/install-mods.sh"
 copy_herdr_app_mods
 
-# The default fonts, Allo and Nordwand Mono, installed for this user. Where
+# The default fonts, Figtree and Nordwand Mono, installed for this user. Where
 # each platform keeps them and how it loads them is in install-fonts.sh.
 . "$DOTFILES/install-fonts.sh"
 install_fonts "$PLATFORM"

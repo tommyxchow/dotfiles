@@ -148,11 +148,11 @@ copy_herdr_app_mods() {
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
   done
-  # The tc layout's UI font (Allo, OFL), copied into the home's fonts/ folder,
+  # The tc layout's UI font (Figtree, OFL), copied into the home's fonts/ folder,
   # which Herdr loads at start and on the next look change, so the layout draws
-  # in Allo even where the per-user install in install-fonts.sh failed.
+  # in Figtree even where the per-user install in install-fonts.sh failed.
   mkdir -p "$HERDR_APP_DIR/fonts"
-  for src in "$DOTFILES"/fonts/allo/*.otf; do
+  for src in "$DOTFILES"/fonts/figtree/*.ttf; do
     [ -f "$src" ] || continue
     name="$(basename "$src")"
     target="$HERDR_APP_DIR/fonts/$name"
@@ -160,7 +160,7 @@ copy_herdr_app_mods() {
       printf "  OK    %s\n" "$target"
     else
       cp "$src" "$target"
-      printf "  COPY  %s -> fonts/allo/%s\n" "$target" "$name"
+      printf "  COPY  %s -> fonts/figtree/%s\n" "$target" "$name"
     fi
   done
   # Under set -e an unguarded node failure would end the whole install here.

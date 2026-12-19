@@ -7,8 +7,8 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 
-// The widest digit's advance in the UI font, rounded up: Allo's runs about 0.63em at
-// Regular and 0.65em at SemiBold (ABC Areal's 8 was about 0.59em).
+// The widest digit's advance in the UI font, rounded up: Figtree's 0 runs 0.641em at
+// Regular and 0.645em at SemiBold.
 const FIGURE_EM = 0.66;
 
 export const figureWidth = (size) => size * FIGURE_EM;

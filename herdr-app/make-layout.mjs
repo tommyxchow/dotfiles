@@ -12,15 +12,15 @@
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
-// The root also sets `ui_font` to Allo, whose files the installer copies into the
-// home's fonts/ folder. A layout's own look wins over settings.json, so the mods
-// draw in Allo; the terminals keep settings.json's font.
+// The root also sets `ui_font` to Figtree, whose files the installer copies into the
+// home's fonts/ folder. A layout's own look wins over settings.json, so the mods draw in
+// Figtree; the terminals keep settings.json's font.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// The family name of the Allo files in fonts/allo.
-export const UI_FONT = "Allo";
+// The family name of the Figtree files in fonts/figtree.
+export const UI_FONT = "Figtree";
 
 const OURS = {
   files: () => "tc-files",

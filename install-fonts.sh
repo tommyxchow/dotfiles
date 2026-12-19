@@ -1,8 +1,8 @@
 # The fonts this repo sets as defaults, installed for the current user, so no
-# admin rights are needed: Allo, the sans serif, Nordwand Mono, the mono, and
-# Symbols Nerd Font, the icons VS Code falls back to. Each family is a folder
-# under fonts/ holding unmodified OTF or TTF files from its release beside its
-# license, which stays in the repo. install.sh sources this file and
+# admin rights are needed: Figtree, the sans serif, Nordwand Mono, the mono,
+# and Symbols Nerd Font, the icons VS Code falls back to. Each family is a
+# folder under fonts/ holding unmodified OTF or TTF files from its release
+# beside its license, which stays in the repo. install.sh sources this file and
 # calls install_fonts.
 
 # Where Windows keeps the per-user font list. The test points this at a scratch

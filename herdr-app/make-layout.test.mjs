@@ -97,12 +97,12 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
 
-test("the mods draw in Allo, the font the installer copies into the home's fonts/", () => {
+test("the mods draw in Figtree, the font the installer copies into the home's fonts/", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.equal(tc.ui_font, "Allo");
+  assert.equal(tc.ui_font, "Figtree");
   assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
-  assert.ok(readdirSync(new URL("../fonts/allo/", import.meta.url)).includes("Allo-Regular.otf"));
+  assert.ok(readdirSync(new URL("../fonts/figtree/", import.meta.url)).includes("Figtree-Regular.ttf"));
 });
 
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {
