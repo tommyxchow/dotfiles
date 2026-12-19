@@ -25,7 +25,7 @@ To end one by hand, or when I say to close a session, which covers the session a
 
 An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `taskkill //F //T //PID <pid>` on Windows or `kill <pid>` elsewhere.
 
-**Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. List each once under "Built this way, say if not".
+**Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say once, in one line, what you removed.
 
 Never delete a worktree or branch outside a list I picked, except the kind the global Git rule removes: the worker has ended, no other terminal works in the folder, and it passes the no-pick test in section 2 of the `cleanup` skill. Remove that one from the main checkout with `git -c core.longpaths=true worktree remove` (no `--force`), since Windows otherwise fails on a folder that holds a build, then `git branch --set-upstream-to=<default ref> <branch>` and `git branch -d <branch>`. When the remove errors, check `git worktree list` before retrying, since the registration may already be gone.
 

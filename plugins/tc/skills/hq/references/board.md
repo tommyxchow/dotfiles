@@ -13,7 +13,7 @@ When a worker's state changes, rewrite its line rather than appending, in the sa
 
 The other sections:
 
-- **`## Needs you`**, above the workers, lists only the decisions open with me, each with its question number; delete one once I answer. Under it, keep one line with the last question number used in this session, like `Last question this session: 7`, so a compaction can't reuse a cleared one.
+- **`## Needs you`**, above the workers, lists only the decisions open with me, each with its question number and the doc that holds its options, if it's in one; delete one once I answer. Under it, keep one line with the last question number used in this session, like `Last question this session: 7`, so a compaction can't reuse a cleared one.
 - **`## Parked`**, while I've set a focus, holds results and questions outside it. Bring me that list once a day, or when I ask.
 - **`## Reminders`** holds each reminder or recurring job you scheduled, with its time and what it does, since a fresh HQ starts with none.
 

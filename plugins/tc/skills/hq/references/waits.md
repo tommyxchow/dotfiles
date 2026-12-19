@@ -22,7 +22,7 @@ A Stop hook saves a Claude worker's whole last message to `~/.local/state/hq/clo
 
 Start the next wait in the same turn while another child still works. Then tell me what happened, laid out as Messages to me in `SKILL.md` says.
 
-The worker's own review already judged the work, so pass its result on as it stands, and name anything its close calls unproven, skipped, or left out. An open PR isn't a finished task. These go to me word for word, since a summary drops exactly those details: anything I have to do by hand, like a URL to try, and new copy it quotes, which goes under "Built this way". Its "Built this way" or "Your call" list goes once into yours, under your own letters, and a follow-up it lists is mine to pick, not yours to start.
+The worker's own review already judged the work, so pass its result on as it stands, and name anything its close calls unproven, skipped, or left out. An open PR isn't a finished task. These go to me word for word, since a summary drops exactly those details: anything I have to do by hand, like a URL to try, and new copy it quotes, which goes under "Built this way" as one item per task. From its "Built this way" or "Your call" list, only what earns one of your three places goes into yours, once and under your own letters, and you name its close file for the rest, and a follow-up it lists is mine to pick, not yours to start.
 
 **A screen change comes with one picture.** When a close names one, open it with Read in the same turn, so I see it here without clicking into the worker, and say in a line what it shows. It is one picture per finished task: a pick between looks puts every option in that one picture, and the rest stay in the worker's plan file, which you name.
 

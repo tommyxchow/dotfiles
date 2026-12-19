@@ -144,9 +144,10 @@ once it has something new, like that second occurrence. Then act on the picks th
 the global file's "Ask only about what should pass by me" rule says:
 
 - An item that is generic, easy to undo, and clearly wanted is built on the
-  recommended pick without asking, the normal way, and listed in the close
-  under "Built this way, say if not", each with what I'd get instead. A skip
-  or a hold is easy to undo too, so it's listed there with its reason.
+  recommended pick without asking, the normal way, and goes in the close's
+  "Built this way, say if not" list when it earns one of its three places. A
+  skip or a hold is easy to undo too, so it stays in the commit body with its
+  reason, and the close says how many there are.
 - Wording for `.claude/CLAUDE.md` follows this repo's `CLAUDE.md`: built and
   quoted under "Built this way, say if not".
 - An item on the global ask list, like a new dependency, an installer step or
