@@ -92,7 +92,7 @@ test("Use all recommended fills only what was left alone", async () => {
 });
 
 test("a send that fails keeps every answer and says why", async () => {
-  const page = await open({ hc: async () => ({ code: 9, stdout: '{"error":{"kind":"blocked"}}', stderr: "" }) });
+  const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   assert.match(bar(page), /1 of 2 answered.*Couldn't send to hq: it's waiting on a prompt/);
   assert.ok(find(page.draw(), "mark-done"));

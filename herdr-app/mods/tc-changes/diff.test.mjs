@@ -249,8 +249,8 @@ test("a comment of several paragraphs keeps every line indented under its item i
 });
 
 test("a failed send says why in plain words", () => {
-  assert.equal(sendFailure({ code: 9, stdout: '{"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}', stderr: "" }), "it's waiting on a prompt. Answer it there, then send again");
-  assert.equal(sendFailure({ code: 3, stdout: '{"error":{"kind":"gone","message":"no terminal t9"}}', stderr: "" }), "no terminal t9");
+  assert.equal(sendFailure({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}\n' }), "it's waiting on a prompt. Answer it there, then send again");
+  assert.equal(sendFailure({ code: 3, stdout: "", stderr: '{"error":{"kind":"not_found","message":"no terminal t9"}}\n' }), "no terminal t9");
   assert.equal(sendFailure({ code: 1, stdout: "", stderr: "boom\n" }), "boom");
 });
 
