@@ -340,6 +340,17 @@ export function groupDocs(docs, state) {
   return groups;
 }
 
+// Every doc as the list's last part shows it, newest first: a task's folder with all its docs in
+// one row, and a doc with no other beside it as its own. A folder named with a session's id
+// isn't a task's, so its docs stand alone too.
+export function byTask(docs) {
+  const folders = Map.groupBy([...docs].sort((a, b) => b.at - a.at), (doc) => (taskName(doc) ? doc.path.slice(0, doc.path.lastIndexOf("/")) : doc.path));
+  return [...folders].map(([path, inside]) => (inside.length > 1 ? { folder: path, name: inside[0].task, docs: inside, at: inside[0].at } : { folder: null, docs: inside, at: inside[0].at }));
+}
+
+// A task's name as the list shows it, or null for a folder a program named with a session's id.
+export const taskName = (doc) => (doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.test(doc.task) ? doc.task : null);
+
 export function brief(text, max = 150) {
   if (text.length <= max) return text;
   const head = text.slice(0, max + 1), stop = [...head.matchAll(/[.!?](?=\s)/g)].at(-1);
@@ -363,7 +374,7 @@ function dayWords(at, now) {
   return `${MONTHS[month]} ${date} ${LONG_DAYS[d.getDay()]} ${month + 1}/${date} ${year}-${two(month + 1)}-${two(date)} ${days <= 0 ? "today" : days === 1 ? "yesterday" : ""}`.toLowerCase();
 }
 
-// The docs that hold every word of `query`, in the title, the file name, the verdict, the day,
+// The docs that hold every word of `query`, in the title, the file name, its folder, the verdict, the day,
 // the status or the text, best first and then newest. One found by its text brings the line.
 // It runs on every draw, over every doc, and Herdr stops a draw that takes too long, so it reads
 // the source as it is and leaves findIn to the doc that gets opened.
@@ -374,7 +385,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
     const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
+    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
       .filter(Boolean).join(" ").toLowerCase();
     const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
     if (!weakest) return null;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc, brief, when, byDay, searchDocs, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
+import { parseDoc, brief, when, byDay, searchDocs, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -122,6 +122,29 @@ test("the page groups docs once each, newest first", () => {
   const v = { kind: "needs", label: "Needs you", text: "x" };
   const g = groupDocs([D("old", { at: 1 }), D("n1", { verdict: v, at: 10 }), D("n2", { verdict: v, at: 20 }), D("new", { at: 60 })], { since: 50, seen: {}, done: {} });
   assert.deepEqual([g.needs, g.updated, g.rest].map((l) => l.map((d) => d.key)), [["n2", "n1"], ["new"], ["old"]]);
+});
+
+test("a task's folder is one row with all its docs, placed by its newest, and a doc alone in one is its own row", () => {
+  const at = (path, at, task = path.includes("/nav/") ? "nav" : path.includes("/solo/") ? "solo" : "") => D(path, { path, at, task });
+  const plan = at("/docs/nav/plan.md", 10), picks = at("/docs/nav/picks.md", 50), solo = at("/docs/solo/plan.md", 30), flat = at("/plans/old.md", 40);
+  const rows = (docs) => byTask(docs).map((row) => [row.name ?? null, row.at, row.docs.map((d) => d.key)]);
+
+  assert.deepEqual(rows([plan, flat, solo, picks]), [["nav", 50, [picks.key, plan.key]], [null, 40, [flat.key]], [null, 30, [solo.key]]]);
+  const twin = { ...at("/plans/nav/plan.md", 5), key: "twin" };
+  assert.deepEqual(rows([plan, picks, twin]).map(([name]) => name), ["nav", null], "a folder of the same name in another place is another folder");
+  const drafts = ["a", "b"].map((name) => at(`/plans/16ff87af-8114-495e-900f-d47d0428ca46-drafts/${name}.md`, 5, "16ff87af-8114-495e-900f-d47d0428ca46-drafts"));
+  assert.equal(byTask(drafts).some((row) => row.folder), false, "a session's own folder isn't a task");
+});
+
+test("a folder named with a session's id isn't a task's name", () => {
+  assert.equal(taskName({ task: "16ff87af-8114-495e-900f-d47d0428ca46-drafts" }), null);
+  assert.deepEqual([taskName({ task: "ABC-123" }), taskName({ task: "" })], ["ABC-123", null]);
+});
+
+test("search finds every doc in a ticket's folder by its id", () => {
+  const doc = (key, task) => D(key, { task, body: "Text.", path: `/docs/${task}/${key}.md` });
+  const found = searchDocs([doc("plan", "ABC-123"), doc("picks", "ABC-123"), doc("other", "ABC-124")], "abc-123", { since: 0, seen: {}, done: {} });
+  assert.deepEqual(found.map((hit) => hit.doc.key), ["plan", "picks"]);
 });
 
 test("search looks at the title, file, verdict, day, status and text, and ranks them", () => {

@@ -304,8 +304,8 @@ lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session strip, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. Last, it copies `tc-docs`, our own Docs page: the plans and reports in
-`~/.claude/plans` and this repo's `docs/`, with the ones that need me first. A
-row under the sidebar's search box opens it below the session, or beside it or
+`~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
+`docs/`, with the ones that need me first. A row under the sidebar's search box opens it below the session, or beside it or
 in its own tab as Docs open says under Settings > Look. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`

@@ -1,7 +1,7 @@
 // Docs: the plans and reports agents write, as a page in Herdr, usually in a split under a
 // session. The list opens with the docs that need you, each with what it asks, then what is
-// unread, then the rest. A doc opens as a page of its own, with the lines that changed
-// since you read it tinted.
+// unread, then all of them, each task's folder a row that opens on its docs. A doc opens as a page
+// of its own, with the lines that changed since you read it tinted.
 //
 // - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
@@ -14,7 +14,7 @@
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
-//   open=<file name or path>, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions. `wait=<path> from <terminal>` opens a doc that needs
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on;
@@ -25,7 +25,7 @@
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder, layoutOptions } from "herdr";
-import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
@@ -102,6 +102,7 @@ export default class Docs extends View {
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.taken = 0; this.query = "";
+      this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
       this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
       this.find = InputState.new({ placeholder: "Search docs" });
@@ -199,6 +200,7 @@ export default class Docs extends View {
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
+    else if (command.startsWith("folder=")) { const path = byTask(this.docs).find((row) => row.name === command.slice(7))?.folder; if (path) this.fold(path); }
     else if (command.startsWith("search=")) { this.show(null, cx); this.find.set_value(command.slice(7)); this.query = command.slice(7); }
     else if (command === "find" && this.doc()) this.openFind();
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
@@ -630,12 +632,12 @@ export default class Docs extends View {
 
   // ---- the list
 
-  mark(t, doc, status) {
-    const read = status === "read", over = this.over === doc.key;
+  mark(t, doc, status, id = doc.key) {
+    const read = status === "read", over = this.over === id;
     // A read doc's ring shows only under the pointer, so the list stays quiet.
     const dot = div().size(8).rounded(4).flex_none().when(!read, (e) => e.bg(t.accent)).when(read && over, (e) => e.border_1().border_color(t.dim));
     // Larger than the dot, so it's easy to hit, without moving the row.
-    return div().id(`mark-${doc.key}`).size(24).m(-8).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.selected))
+    return div().id(`mark-${id}`).size(24).m(-8).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.selected))
       .tooltip(markTip(status))
       .on_click((_e, cx) => { cx.stop_propagation(); this.toggleRead(doc); cx.notify(); }).child(dot);
   }
@@ -651,7 +653,7 @@ export default class Docs extends View {
       .child(h_flex().gap(14).items_center().text_size(13).font_medium()
         .child(this.mark(t, doc, status))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
-        .child(div().flex_none().text_color(t.dim).child(`${when(doc.at)}, ${doc.minutes} min read`)))
+        .child(div().flex_none().text_color(t.dim).child([this.width >= 760 && taskName(doc), when(doc.at), `${doc.minutes} min read`].filter(Boolean).join(", "))))
       .child(h_flex().pl(22).gap(20).items_start()
         .child(div().flex_1().min_w(0).text_size(20).line_height(1.35).font_medium().text_color(t.foreground)
           .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
@@ -678,22 +680,47 @@ export default class Docs extends View {
     this.look(this.search.words, cx);
   }
 
-  line(t, doc, narrow, asks = false, hit = null) {
-    const status = statusOf(doc, state()), quiet = status === "read" && !asks, said = hit?.place ?? (doc.verdict && (plain(doc.verdict.text) || doc.verdict.label)), beside = Boolean(said) && !narrow;
-    return h_flex().id(`doc-${doc.key}`).h(36).gap(14).px(14).items_center().rounded(8).cursor_pointer().on_hover(this.hovering(doc.key))
+  fold(path) {
+    this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // Another page may have opened one since.
+    if (!this.unfolded.delete(path)) this.unfolded.add(path);
+    localStorage.setItem("unfolded", JSON.stringify([...this.unfolded]));
+  }
+
+  // A task's folder, with its docs under it once it's open.
+  folder(t, { folder, name, docs, at }, narrow) {
+    const open = this.unfolded.has(folder), asks = docs.filter((d) => needsYou(d, state())).length, fresh = docs.some((d) => statusOf(d, state()) !== "read");
+    return v_flex().gap(2)
+      .child(h_flex().id(`folder-${folder}`).h(36).gap(14).px(14).items_center().rounded(8).cursor_pointer()
+        .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(folder); cx.notify(); })
+        .child(div().size(8).flex_none().flex().items_center().justify_center().child(svg(`${ICON}/chevron-${open ? "down" : "right"}.svg`).size(14).flex_none().text_color(t.dim)))
+        .child(h_flex().flex_1().min_w(0).gap(14)
+          .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(fresh || asks ? t.foreground : t.muted).child(name))
+          // In a narrow pane an ask takes the count's place, so the name keeps the room.
+          .when(!narrow || !asks, (e) => e.child(div().flex_none().text_size(16).text_color(t.dim).child(`${docs.length} docs`))))
+        .when(asks > 0, (e) => e.child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.blocked).child(count(asks, "needs you", "need you"))))
+        .child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).child(when(at))))
+      .when(open, (e) => e.child(v_flex().pl(22).pb(10).gap(2).children(docs.map((d) => this.line(t, d, narrow, { inside: true })))));
+  }
+
+  // A doc's row. `inside` is for one under its own folder, which needn't name it again. One that
+  // needs you or is unread is drawn above too, and each drawing needs an id of its own.
+  line(t, doc, narrow, { asks = false, hit = null, inside = false, below = inside } = {}) {
+    const status = statusOf(doc, state()), id = below && (status !== "read" || needsYou(doc, state())) ? `all-${doc.key}` : doc.key, quiet = status === "read" && !asks, said = hit?.place ?? (doc.verdict && (plain(doc.verdict.text) || doc.verdict.label)), beside = Boolean(said) && !narrow;
+    return h_flex().id(`doc-${id}`).h(36).gap(14).px(14).items_center().rounded(8).cursor_pointer().on_hover(this.hovering(id))
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
-      .child(this.mark(t, doc, status))
+      .child(this.mark(t, doc, status, id))
       // With a verdict beside it a title gives way first; alone it takes the row.
       .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground)
         .when(beside, (e) => e.flex_none().max_w(asks ? 300 : 380)).when(!beside, (e) => e.flex_1()).child(doc.title))
       .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(asks ? t.muted : t.dim).child(said)))
+      .when(Boolean(taskName(doc)) && !inside && !narrow, (e) => e.child(div().flex_none().max_w(160).truncate().pt(4).text_size(13).text_color(t.dim).child(taskName(doc))))
       .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Done")))
       .child(div().flex_none().pt(4).when(asks, (e) => e.min_w(86).flex().justify_end()).text_size(13).font_medium().text_color(t.dim).child(when(doc.at))); // Down onto the title's baseline.
   }
 
   list(t) {
     const all = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim()), found = this.matches();
-    const { needs, updated, rest } = searching ? { needs: [], updated: [], rest: [] } : all;
+    const { needs, updated } = searching ? { needs: [], updated: [] } : all, listed = searching ? [] : this.docs ?? [];
     const narrow = this.width < 760, { left, column } = this.across();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -703,7 +730,7 @@ export default class Docs extends View {
     const group = (name, docs, body) => docs.length ? [v_flex().pt(36)
       .child(h_flex().pl(36).pr(14).pb(6).gap(8).text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).child(div().text_color(t.dim).child(String(docs.length))))
       .child(v_flex().gap(2).children(body))] : [];
-    const lines = (docs, asks) => docs.map((d) => this.line(t, d, narrow, asks));
+    const lines = (docs, asks) => docs.map((d) => this.line(t, d, narrow, { asks }));
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays in view.
     const fresh = byDay(needs).filter(([name]) => name === "Today" || name === "Yesterday").flatMap(([, docs]) => docs), waiting = needs.filter((d) => !fresh.includes(d));
     return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
@@ -719,8 +746,9 @@ export default class Docs extends View {
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(36).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(fresh.length > 0, (e) => e.child(v_flex().pt(20).gap(6).children(fresh.map((d) => this.needsEntry(t, d)))))
         .children([...group("Still waiting", waiting, lines(waiting, true)), ...group("Unread", updated, lines(updated)),
-          ...group("Everything else", rest, byDay(rest).map(([name, docs], i) => v_flex().pt(i ? 20 : 4).gap(2).child(day(name)).children(lines(docs))))])
-        .children(group("Found", found, found.map((hit) => this.line(t, hit.doc, narrow, needsYou(hit.doc, state()), hit))))
+          ...group("All docs", listed, byDay(byTask(listed)).map(([name, rows], i) => v_flex().pt(i ? 20 : 4).gap(2).child(day(name))
+            .children(rows.map((row) => (row.folder ? this.folder(t, row, narrow) : this.line(t, row.docs[0], narrow, { below: true }))))))])
+        .children(group("Found", found, found.map((hit) => this.line(t, hit.doc, narrow, { asks: needsYou(hit.doc, state()), hit }))))
         .when(searching && !found.length, (e) => e.child(div().pl(36).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
   }
 

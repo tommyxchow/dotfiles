@@ -9,7 +9,7 @@ import { agents, home, machines, readTextFile, run, shared, terminals, watchFold
 import * as fs from "fs/promises";
 import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, shortDay } from "./asks.js";
 import { twoLines } from "./lines.js";
-import { DOC_FOLDERS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
@@ -81,7 +81,7 @@ export class Sections {
   }
 
   async onDocsPage(path) {
-    if (!DOC_FOLDERS.some((folder) => path.slice(0, path.lastIndexOf("/")) === `${userHome()}/${folder}`)) return false;
+    if (taskOf(path, userHome()) === null) return false;
     return (await readTextFile(path).catch(() => null)) != null;
   }
 

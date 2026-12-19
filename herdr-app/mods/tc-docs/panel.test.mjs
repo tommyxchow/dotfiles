@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync, realpathSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
@@ -31,7 +32,7 @@ async function open(files = DOCS, { width = 1400, ...state } = {}) {
     appHome: mkdtempSync(join(tmpdir(), "docs-test-")),
     window: { platform: "macos", visible: true },
     exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
-    readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
+    readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null,
     ...state,
   });
   return page(width);
@@ -593,7 +594,9 @@ test("a doc's path clicked in a terminal opens in the page, and any other Markdo
   const { handleLink } = await loadMod("tc-docs/link.js");
 
   assert.equal(handleLink({ link: { path: "/fake/home/code/README.md" } }), "pass");
-  assert.equal(handleLink({ link: { path: `${PLANS}/notes/deep.md` } }), "pass");
+  assert.equal(handleLink({ link: { path: `${PLANS}/notes/shots/deep.md` } }), "pass");
+  assert.equal(handleLink({ link: { path: "/fake/home/docs/nav/shot.png" } }), "pass");
+  assert.equal(handleLink({ link: { path: "/fake/home/docs/nav/plan.md" } }), "handled");
   assert.equal(handleLink({ link: {} }), "pass");
   assert.equal(handleLink({ link: { path: `${PLANS}/report.md` } }), "handled");
 
@@ -601,6 +604,142 @@ test("a doc's path clicked in a terminal opens in the page, and any other Markdo
   host.state.focused = { tab: "tab1" };
   for (const tick of cx.ticks) tick(cx);
   assert.equal(docs.active, key("report.md"));
+});
+
+const NAV = { "nav/plan.md": "# Nav plan\n\nText.\n", "nav/picks.md": "# Nav picks\n\nVerdict: needs you: pick a menu.\n", "solo/plan.md": "# Solo plan\n\nText.\n" };
+const readAll = { "tc.docs": { since: NOW + 1000, seen: {}, done: {} } };
+
+test("a task's folder opens on its docs and stays open after a reload, and what needs you is still on top", async () => {
+  const { docs, draw, cx } = await open(NAV, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list"));
+  assert.ok(list().includes("All docs3"), list());
+  assert.ok(list().includes("nav2 docs1 needs you"), list());
+  assert.ok(list().indexOf("Pick a menu.") < list().indexOf("All docs"), "the ask leads the page");
+  assert.ok(list().includes("Solo plansolo"), "a doc alone in its folder is a row that names it");
+  assert.equal(find(draw(), `doc-${key("nav/plan.md")}`), null);
+
+  click(find(draw(), `folder-${PLANS}/nav`), cx);
+  click(find(draw(), `doc-${key("nav/plan.md")}`), cx);
+  assert.equal(docs.active, key("nav/plan.md"));
+
+  docs.show(null, cx);
+  const again = await page();
+  assert.ok(find(again.draw(), `doc-${key("nav/plan.md")}`), "still open");
+  click(find(again.draw(), `folder-${PLANS}/nav`), again.cx);
+  assert.equal(find(again.draw(), `doc-${key("nav/plan.md")}`), null);
+});
+
+test("a doc drawn both above and in its folder has an id for each, and both work", async () => {
+  const { docs, draw, cx } = await open(NAV, { ...here, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
+  click(find(draw(), `folder-${PLANS}/nav`), cx);
+  for (const name of ["nav/plan.md", "nav/picks.md", "solo/plan.md"]) {
+    for (const id of [`doc-${key(name)}`, `doc-all-${key(name)}`, `mark-all-${key(name)}`]) assert.equal(findAll(draw(), (n) => n.elementId === id).length, 1, id);
+  }
+  click(find(draw(), `doc-all-${key("nav/plan.md")}`), cx);
+  assert.equal(docs.active, key("nav/plan.md"));
+});
+
+test("a folder opened in one page stays open when another page opens a second one", async () => {
+  const files = { ...NAV, "font/a.md": "# A\n\nText.\n", "font/b.md": "# B\n\nText.\n" }, one = await open(files, { ...here, shared: readAll }), two = await page();
+  click(find(one.draw(), `folder-${PLANS}/nav`), one.cx);
+  click(find(two.draw(), `folder-${PLANS}/font`), two.cx);
+  const { draw } = await page();
+  for (const name of ["nav/plan.md", "font/a.md"]) assert.ok(find(draw(), `doc-${key(name)}`), name);
+});
+
+// Moves a doc's file, or removes it with no `to`.
+const move = (files, from, to) => { if (to) files[to] = files[from]; delete files[from]; };
+const stateOf = (name) => { const s = host.state.shared["tc.docs"]; return { seen: s.seen[key(name)], opened: s.opened?.[key(name)], done: s.done[key(name)] }; };
+
+test("a doc moved into a folder keeps its read, opened and done marks, its answers and its changed lines", async () => {
+  const files = { ...DOCS }, { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  click(find(draw(), `doc-${key("report.md")}`), cx); pass(31, { docs, draw, cx }); docs.show(null, cx);
+  click(find(draw(), `done-${key("asks.md")}`), { ...cx, stop_propagation() {} });
+  host.state.shared["tc.docs.answers"] = { [key("asks.md")]: { from: null, said: { 1: { pick: "a" } } } };
+  files["report.md"] += "\nOne more line.\n"; // Saved again after it was read, then moved.
+  await docs.load(cx);
+  const before = { asks: stateOf("asks.md"), report: stateOf("report.md") };
+  assert.ok(before.asks.done && before.report.seen && before.report.opened);
+
+  move(files, "asks.md", "font/asks.md"); move(files, "report.md", "font/report.md");
+  await docs.load(cx);
+  assert.deepEqual({ asks: stateOf("font/asks.md"), report: stateOf("font/report.md") }, before);
+  assert.deepEqual(host.state.shared["tc.docs.answers"][key("font/asks.md")].said, { 1: { pick: "a" } });
+  click(find(draw(), `doc-${key("font/report.md")}`), cx);
+  assert.ok(says(draw(), "1 part changed since you read it"));
+});
+
+test("a doc with the same text as one that's gone or missing for a moment takes none of its marks", async () => {
+  const ask = "# Same\n\nVerdict: needs you: pick one.\n", files = { "a/plan.md": ask, "b/plan.md": ask }, { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  docs.docs.filter((d) => d.key === key("a/plan.md")).forEach((d) => click(find(draw(), `done-${d.key}`), { ...cx, stop_propagation() {} }));
+  const marks = stateOf("a/plan.md");
+  assert.ok(marks.done);
+
+  move(files, "a/plan.md");
+  await docs.load(cx);
+  assert.deepEqual(stateOf("b/plan.md"), { seen: undefined, opened: undefined, done: undefined });
+  files["a/plan.md"] = ask;
+  await docs.load(cx);
+  assert.deepEqual(stateOf("a/plan.md"), marks, "back with its own marks");
+});
+
+test("a doc moved before the page kept a record of its docs keeps its marks", async () => {
+  const files = { ...DOCS }, { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  click(find(draw(), `done-${key("asks.md")}`), { ...cx, stop_propagation() {} });
+  const marks = stateOf("asks.md");
+  delete host.state.shared["tc.docs.listed"];
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  assert.deepEqual(stateOf("font/asks.md"), marks);
+});
+
+test("another doc saved where a done one moved away from asks for itself", async () => {
+  const files = { ...DOCS }, { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  click(find(draw(), `done-${key("asks.md")}`), { ...cx, stop_propagation() {} });
+  move(files, "asks.md", "font/asks.md");
+  await docs.load(cx);
+  files["asks.md"] = "# Pick a color\n\nVerdict: needs you: pick one of the two.\n";
+  await docs.load(cx);
+  assert.equal(stateOf("asks.md").done, undefined);
+  assert.ok(says(draw(), "1 doc needs you"));
+});
+
+test("a moved doc put back where it was has its marks", async () => {
+  const files = { ...DOCS }, { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  click(find(draw(), `done-${key("asks.md")}`), { ...cx, stop_propagation() {} });
+  const marks = stateOf("asks.md");
+  for (const [from, to] of [["asks.md", "font/asks.md"], ["font/asks.md", "asks.md"], ["asks.md", "font/asks.md"]]) {
+    move(files, from, to);
+    await docs.load(cx);
+    assert.deepEqual(stateOf(to), marks, to);
+  }
+});
+
+test("docs with the same text that move together each keep their own marks", async () => {
+  const ask = "# Same\n\nVerdict: needs you: pick one.\n", files = { "x/plan.md": ask, "y/plan.md": ask }, home = "/fake/home", { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { since: 0, seen: {}, opened: {}, done: {} } } });
+  click(find(draw(), `done-${key("y/plan.md")}`), { ...cx, stop_propagation() {} });
+  const listed = host.state.exec, at = (path) => path.replace(PLANS, `${home}/docs`);
+  host.state.exec = async (...args) => { const out = await listed(...args); return { ...out, stdout: at(out.stdout.replaceAll(PLANS, `${home}/docs`)) }; };
+  host.state.readTextFile = async (path) => files[path.slice(`${home}/docs/`.length)] ?? null;
+  await docs.load(cx);
+  const { done } = host.state.shared["tc.docs"];
+  assert.deepEqual([done["~/docs/x/plan.md"], done["~/docs/y/plan.md"]], [undefined, "Pick one."]);
+});
+
+// The real shell on this computer lists real files, so each system's script runs in CI.
+test("the listing finds docs right in a docs folder and one folder down, and no deeper", async () => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "docs-list-"))).replace(/\\/g, "/");
+  for (const name of ["docs/loose.md", "docs/ABC-123/plan.md", "docs/two words/it's.md", "docs/ABC-123/shots/scratch.md", "docs/ABC-123/shot.png", ".claude/plans/old.md"]) {
+    mkdirSync(join(root, name, ".."), { recursive: true });
+    writeFileSync(join(root, name), "# T\n");
+  }
+  const { docs, cx } = await open(DOCS, {
+    home: root, window: { platform: process.platform === "win32" ? "windows" : "macos", visible: true }, readTextFile: async () => "# T\n",
+    exec: (file, args) => new Promise((done) => execFile(file, args, (e, stdout, stderr) => done({ code: e?.code ?? 0, stdout, stderr }))),
+  });
+  await docs.load(cx);
+  assert.equal(docs.error, null);
+  assert.deepEqual(docs.docs.map((d) => [d.key, d.task]).sort(), [["~/.claude/plans/old.md", ""], ["~/docs/ABC-123/plan.md", "ABC-123"], ["~/docs/loose.md", ""], ["~/docs/two words/it's.md", "two words"]]);
+  rmSync(root, { recursive: true, force: true });
 });
 
 test("a listing the system didn't run says so instead of showing no docs", async () => {
@@ -792,14 +931,14 @@ test("a doc deleted while it was open counts as the list it left on screen", asy
   assert.equal(page.active, null, "back to the list it was picked from");
 });
 
-test("the list puts what needs you first, then what's new, then the rest by day", async () => {
+test("the list puts what needs you first, then what's new, then every doc by day", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n", "c.md": "# C\n", "d.md": "# D\n", "e.md": "# E\n" }, here);
   const day = 86400000, noon = new Date().setHours(0, 0, 1), ago = { "a.md": 0, "b.md": 3, "c.md": 0, "d.md": 1, "e.md": 400 };
   for (const doc of docs.docs) doc.at = noon - ago[doc.path.split("/").at(-1)] * day;
   for (const name of ["d.md", "e.md"]) host.state.shared["tc.docs"].seen[key(name)] = docs.doc(key(name)).hash;
   host.state.shared["tc.docs"].since = noon - 2 * day;
   const all = text(find(draw(), "docs-list")), at = (word) => { assert.ok(all.includes(word), `${word} is missing in ${all}`); return all.indexOf(word); };
-  const order = ["One.", "Still waiting", "Two.", "Unread", "Everything else", "Yesterday", "Older"].map(at);
+  const order = ["One.", "Still waiting", "Two.", "Unread", "All docs", "Yesterday", "Older"].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 
   click(find(draw(), `done-${key("b.md")}`), { ...cx, stop_propagation() {} });

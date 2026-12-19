@@ -3,7 +3,7 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou } from "./docs.js";
-import { DOC_FOLDERS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { DOC_FOLDERS, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -25,11 +25,11 @@ function listed({ code, stdout, stderr }) {
 async function listing(dirs) {
   if (windows()) {
     const list = dirs.map((d) => `'${d.replace(/'/g, "''")}'`).join(",");
-    const script = `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-ChildItem -LiteralPath ${list} -Filter *.md -File -ErrorAction SilentlyContinue | ForEach-Object { "$([DateTimeOffset]::new($_.LastWriteTimeUtc).ToUnixTimeMilliseconds()) $($_.Length) $($_.FullName)" }; exit 0`;
+    const script = `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-ChildItem -LiteralPath ${list} -Filter *.md -File -Recurse -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { "$([DateTimeOffset]::new($_.LastWriteTimeUtc).ToUnixTimeMilliseconds()) $($_.Length) $($_.FullName)" }; exit 0`;
     return listed(await exec("powershell", ["-NoProfile", "-Command", script]));
   }
   // BSD stat on macOS, GNU's elsewhere; both give whole seconds.
-  const script = 'for d; do for f in "$d"/*.md; do [ -f "$f" ] || continue; stat -f "%m000 %z %N" "$f" 2>/dev/null || stat -c "%Y000 %s %n" "$f"; done; done; exit 0';
+  const script = 'for d; do for f in "$d"/*.md "$d"/*/*.md; do [ -f "$f" ] || continue; stat -f "%m000 %z %N" "$f" 2>/dev/null || stat -c "%Y000 %s %n" "$f"; done; done; exit 0';
   return listed(await exec("sh", ["-c", script, "docs", ...dirs]));
 }
 
@@ -47,7 +47,7 @@ export async function loadDocs() {
     try {
       const text = await readTextFile(path);
       if (text == null) return null; // Deleted since the listing.
-      const doc = { ...parseDoc(path.slice(path.lastIndexOf("/") + 1), text), path, key: keyOf(path), at, size };
+      const doc = { ...parseDoc(path.slice(path.lastIndexOf("/") + 1), text), path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
       parsed.set(path, doc);
       return doc;
     } catch (e) {
@@ -56,7 +56,7 @@ export async function loadDocs() {
     }
   }));
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); publishNeeds(); }
+  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); followMoves(latest); publishNeeds(); }
   return latest;
 }
 
@@ -72,6 +72,40 @@ export function state() {
 }
 export function firstRun() {
   if (!shared(STATE)) setShared(STATE, { since: Date.now() - 3 * DAY, seen: {}, opened: {}, done: {} });
+}
+// Every doc ever listed, as { key: hash }, kept so a doc that moves while Herdr is closed is
+// still followed. A doc moved to another folder keeps its marks: its path is new, and a path
+// that's gone last held the same text. Of several with the same text, the one whose folder and
+// name match is taken first. A path a doc left is kept as "-" and its hash: the same text back
+// there finds its marks, since it was only missing for a moment, and any other doc starts clean.
+// A copy whose original is deleted later, or a path once used by another doc, starts over as
+// new, since asking twice is better than hiding a question.
+const LISTED = "tc.docs.listed";
+function followMoves(docs) {
+  // With no record yet, what was read stands in for it.
+  const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)), now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
+  const here = new Set(docs.map((doc) => doc.key)), gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
+  const tail = (key, parts) => key.split("/").slice(-parts).join("/");
+  const moved = new Map();
+  for (const alike of [(a, b) => tail(a, 2) === tail(b, 2), (a, b) => tail(a, 1) === tail(b, 1), () => true]) {
+    for (const doc of docs) {
+      if ((doc.key in was && !was[doc.key].startsWith("-")) || moved.has(doc.key)) continue;
+      const from = [...gone].find((key) => was[key] === doc.hash && alike(key, doc.key));
+      if (from) { moved.set(doc.key, from); gone.delete(from); now[from] = `-${was[from]}`; }
+    }
+  }
+  for (const doc of docs) if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`) moved.set(doc.key, null);
+  if (moved.size) {
+    const s = state(), carry = (all) => {
+      const next = { ...all };
+      for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
+      return next;
+    };
+    setShared(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done) });
+    if (shared(ANSWERS)) setShared(ANSWERS, carry(shared(ANSWERS)));
+    for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
+  }
+  if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
 }
 export function setDone(doc, done) {
   if (done) markRead(doc); // Answered, so it isn't new either.

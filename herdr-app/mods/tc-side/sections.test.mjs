@@ -44,6 +44,13 @@ test("a question that names a doc opens it, one that doesn't goes to HQ, and a d
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}`, undefined], ["pane.focus", { pane: "p1" }], [`tc-docs.read=${needs[1].path}`, undefined]]);
 });
 
+test("a question on a doc in its task's folder opens that doc", async () => {
+  const nested = `${HOME}/docs/nav-menu/picks.md`;
+  const { row, cx } = await open({ files: { [BOARD]: board.replace("~/.claude/plans/picks.md", "~/docs/nav-menu/picks.md"), [nested]: "# Picks" } });
+  click(row("question-10"), cx);
+  assert.deepEqual(host.ran[0], [`tc-docs.read=${nested}`, undefined]);
+});
+
 test("a question whose doc is gone, or isn't one the Docs page has, goes to HQ", async () => {
   const outside = board.replace("~/.claude/plans/picks.md", "~/notes/picks.md");
   for (const files of [{ [BOARD]: board }, { [BOARD]: outside, [`${HOME}/notes/picks.md`]: "# Picks" }]) {
