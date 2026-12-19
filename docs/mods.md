@@ -6,6 +6,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is the Docs page
   and its sidebar row: `docs.js` reads a doc, `store.js` finds the files and remembers
   what was read, and the folders it lists are at the top of `store.js`.
+- **Our mods look like one set, and Docs is the look I like.** Take sizes, spacing, rows,
+  corners, hover and icons from `tc-docs` and `herdr-app/shared`, and every color from
+  Herdr's theme, so a mod follows when Herdr's own design changes. When two mods need the
+  same part, move it to `shared`. A design of my own for all of Herdr is a later idea.
 - **The other `herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
