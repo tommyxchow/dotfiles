@@ -11,7 +11,7 @@
 //   pieces, each a direct child of one scroll area (splitBlocks in docs.js).
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
 //   Ctrl+F, Enter, Shift+Enter and Escape.
-// - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, back, forward,
+// - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, close, done, jump=<n>, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged. `wait=<path>` opens a doc that needs
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on.
@@ -20,7 +20,7 @@
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder } from "herdr";
-import { groupDocs, byDay, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
+import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
@@ -28,6 +28,7 @@ import { scaledTo } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 
+const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const ICON = "mods/tc-docs";
 // Prose stays near 80 characters a line, the most that reads comfortably; tables, code and
 // images may use the whole column.
@@ -72,8 +73,9 @@ export default class Docs extends View {
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.taken = 0; this.query = "";
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
-      this.find = InputState.new({ placeholder: "Find a doc" });
+      this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
+      this.find.on("submit", (_e, cx) => { const [first] = this.matches(); if (first) this.openFound(first, cx); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.handle = cx.focus_handle();
@@ -93,7 +95,7 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) this.tidyOpen(cx); // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(200, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -160,6 +162,7 @@ export default class Docs extends View {
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
+    else if (command.startsWith("search=")) { this.show(null, cx); this.find.set_value(command.slice(7)); this.query = command.slice(7); }
     else if (command === "find" && this.doc()) this.openFind();
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
     else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
@@ -179,6 +182,7 @@ export default class Docs extends View {
     if (Date.now() - want.at > HANDOFF_MS) return;
     const key = want.path ? docLink(want.path, want.path, this.docs.map((d) => d.path)) : null;
     this.show(key && this.docs.find((d) => d.path === key).key, cx);
+    this.glance = null; // Every open page takes this, on screen or not.
     cx.notify();
   }
 
@@ -191,8 +195,8 @@ export default class Docs extends View {
   tidyOpen(cx) {
     const doc = this.waiting && this.named(this.waiting);
     this.waiting = null;
-    if (doc) this.show(doc.key, cx);
-    const s = state(), finished = (d) => d.key !== this.active && s.seen[d.key] === d.hash && !needsYou(d, s);
+    if (doc) { this.show(doc.key, cx); this.glance = null; } // Nobody may be looking at this tab yet.
+    const s = state(), finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && !needsYou(d, s);
     for (const key of staleDocs(this.docs, finished)) this.close(key, cx);
   }
 
@@ -227,9 +231,10 @@ export default class Docs extends View {
       cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
     }
     if (!doc) this.closeFind(); // The list has a filter of its own.
-    this.search.arrived = true;
+    this.search.arrived = true; this.search.waits = false;
     if (doc) {
-      markRead(doc); lookedAt(key);
+      lookedAt(key);
+      this.glance = { id: `${key}|${doc.hash}`, spent: 0, atEnd: 0, idle: 0, y: this.scrolls.get(key).offset().y };
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
@@ -317,6 +322,22 @@ export default class Docs extends View {
     return at < 0 ? doc.blocks.findIndex((b) => b.kind === "h2") : at;
   }
 
+  // Opening a doc isn't reading it, so a glance keeps its dot. Half a minute with it clears it, or
+  // ten seconds with five of them at its end. Time counts only while the page or the pointer has moved lately.
+  reading(cx) {
+    const doc = this.doc();
+    if (!doc || state().seen[doc.key] === doc.hash) return;
+    const scroll = this.scrolls.get(doc.key), y = scroll.offset().y, whole = scroll.content_size().height, id = `${doc.key}|${doc.hash}`;
+    if (this.glance?.id !== id) this.glance = { id, spent: 0, atEnd: 0, idle: IDLE, y }; // Saved again, or back after a reload.
+    const glance = this.glance;
+    if (glance.y !== y) Object.assign(glance, { y, idle: 0 });
+    if (glance.idle >= IDLE) return;
+    glance.idle += TICK; glance.spent += TICK;
+    const atEnd = whole > 0 && y + scroll.viewport_size().height >= whole - NEAR_END;
+    glance.atEnd = atEnd ? glance.atEnd + TICK : 0;
+    if (glance.spent >= READ || (glance.spent >= READ_SHORT && glance.atEnd >= AT_END)) { markRead(doc); cx.notify(); }
+  }
+
   followScroll(cx) {
     const doc = this.doc();
     if (doc && this.drawnSection !== this.section(doc)) cx.notify();
@@ -351,7 +372,7 @@ export default class Docs extends View {
   }
 
   look(words, cx) {
-    this.search.words = words; this.search.arrived = false;
+    this.search.words = words; this.search.arrived = false; this.search.waits = false;
     const doc = this.doc();
     if (doc) this.reveal(doc, this.hits(doc)[this.search.at], cx);
   }
@@ -489,8 +510,12 @@ export default class Docs extends View {
   // ---- the list
 
   mark(t, doc, status) {
-    return div().id(`mark-${doc.key}`).when(status === "new", (e) => e.tooltip("New")).when(status === "changed", (e) => e.tooltip("Changed since you read it"))
-      .size(8).rounded(4).flex_none().when(status === "new", (e) => e.bg(t.accent)).when(status === "changed", (e) => e.border_1().border_color(t.accent));
+    const dot = div().size(8).rounded(4).flex_none().when(status === "new", (e) => e.bg(t.accent)).when(status === "changed", (e) => e.border_1().border_color(t.accent));
+    if (status === "read") return dot;
+    // Larger than the dot, so it's easy to hit, without moving the row.
+    return div().id(`mark-${doc.key}`).size(24).m(-8).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.selected))
+      .tooltip(`${status === "new" ? "New" : "Changed since you read it"}. Click to mark as read`)
+      .on_click((_e, cx) => { cx.stop_propagation(); markRead(doc); cx.notify(); }).child(dot);
   }
 
   button(t, id, label, onClick, glyph = null) {
@@ -515,23 +540,42 @@ export default class Docs extends View {
         .child(this.button(t, `done-${doc.key}`, "Done", () => setDone(doc, true), "check")));
   }
 
-  line(t, doc, narrow, asks = false) {
-    const status = statusOf(doc, state()), quiet = status === "read" && !asks, beside = Boolean(doc.verdict) && !narrow;
+  matches() { return searchDocs(this.docs ?? [], this.query, state()); }
+
+  // A doc found by words that stand together in its text opens with them found.
+  openFound({ doc, inText }, cx) {
+    this.find.blur(); this.handle.focus(); // The search box goes with the list.
+    this.show(doc.key, cx);
+    const words = this.query.trim();
+    if (!inText || !findIn(doc, words).length) return;
+    this.openFind(); this.search.input.set_value(words); this.search.words = words; this.search.waits = true;
+    this.lookOnceDrawn(cx);
+  }
+
+  // Where a match is isn't known until the doc has been drawn once.
+  lookOnceDrawn(cx) {
+    const doc = this.search.waits && this.doc();
+    if (!doc || !this.scrolls.get(doc.key).viewport_size().height) return;
+    for (let i = 0; i <= doc.blocks.length; i++) if (!this.heights.has(`${doc.key}|${i}`)) return;
+    this.look(this.search.words, cx);
+  }
+
+  line(t, doc, narrow, asks = false, hit = null) {
+    const status = statusOf(doc, state()), quiet = status === "read" && !asks, said = hit?.place ?? (doc.verdict && (plain(doc.verdict.text) || doc.verdict.label)), beside = Boolean(said) && !narrow;
     return h_flex().id(`doc-${doc.key}`).h(36).gap(14).px(14).items_center().rounded(8).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.show(doc.key, cx); cx.notify(); })
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
       .child(this.mark(t, doc, status))
       // With a verdict beside it a title gives way first; alone it takes the row.
       .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground)
         .when(beside, (e) => e.flex_none().max_w(asks ? 300 : 380)).when(!beside, (e) => e.flex_1()).child(doc.title))
-      .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(asks ? t.muted : t.dim).child(plain(doc.verdict.text) || doc.verdict.label)))
+      .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(asks ? t.muted : t.dim).child(said)))
       .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, svg(`${ICON}/check.svg`).size(14), true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Done")))
       .child(div().flex_none().pt(4).when(asks, (e) => e.min_w(86).flex().justify_end()).text_size(13).font_medium().text_color(t.dim).child(when(doc.at))); // Down onto the title's baseline.
   }
 
   list(t) {
-    const all = groupDocs(this.docs ?? [], state()), words = this.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = (d) => words.every((w) => `${d.title} ${d.path.slice(d.path.lastIndexOf("/"))} ${d.verdict?.text ?? ""}`.toLowerCase().includes(w));
-    const needs = all.needs.filter(hit), updated = all.updated.filter(hit), rest = all.rest.filter(hit);
+    const all = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim()), found = this.matches();
+    const { needs, updated, rest } = searching ? { needs: [], updated: [], rest: [] } : all;
     const narrow = this.width < 760, { left, column } = this.across();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -551,14 +595,15 @@ export default class Docs extends View {
           .child(v_flex().flex_1().min_w(0).gap(8)
             .child(div().min_h(title ? 0 : 39).text_size(column < 560 ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(title))
             .child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(under)))
-          .when(Boolean(this.docs?.length) && (!narrow || words.length > 0), (e) => e.child(div().id("find").w(190).h(30).mt(4).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
+          .when(Boolean(this.docs?.length) && (!narrow || searching), (e) => e.child(div().id("find").w(190).h(30).mt(4).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
             .child(svg(`${ICON}/search.svg`).size(13).flex_none().text_color(t.dim))
             .child(Input.new(this.find).h_full().w_full().text_size(13).text_color(t.foreground)))))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(36).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(fresh.length > 0, (e) => e.child(v_flex().pt(20).gap(6).children(fresh.map((d) => this.needsEntry(t, d)))))
         .children([...group("Still waiting", waiting, lines(waiting, true)), ...group("New or changed", updated, lines(updated)),
           ...group("Everything else", rest, byDay(rest).map(([name, docs], i) => v_flex().pt(i ? 20 : 4).gap(2).child(day(name)).children(lines(docs))))])
-        .when(words.length > 0 && !needs.length && !updated.length && !rest.length, (e) => e.child(div().pl(36).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
+        .children(group("Found", found, found.map((hit) => this.line(t, hit.doc, narrow, needsYou(hit.doc, state()), hit))))
+        .when(searching && !found.length, (e) => e.child(div().pl(36).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
   }
 
   // ---- a doc
@@ -707,8 +752,7 @@ export default class Docs extends View {
       .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); this.go("back", cx); cx.notify(); })
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
       // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
-      // A doc that changes while it's open counts as read once the pointer is back over it.
-      .on_mouse_move((_e, cx) => { if (doc && markRead(doc)) cx.notify(); })
+      .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       .when(asks, (e) => e.child(wash(t.blocked)))
       .when(this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))

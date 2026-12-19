@@ -70,6 +70,7 @@ export function firstRun() {
   if (!shared(STATE)) setShared(STATE, { since: Date.now() - 3 * DAY, seen: {}, done: {} });
 }
 export function setDone(doc, done) {
+  if (done) markRead(doc); // Answered, so it isn't new either.
   const s = state(), marks = { ...s.done };
   if (done) marks[doc.key] = doc.verdict.text;
   else delete marks[doc.key];

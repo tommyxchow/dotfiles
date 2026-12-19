@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc, brief, when, byDay, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
+import { parseDoc, brief, when, byDay, searchDocs, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -112,6 +112,40 @@ test("the page groups docs once each, newest first", () => {
   const v = { kind: "needs", label: "Needs you", text: "x" };
   const g = groupDocs([D("old", { at: 1 }), D("n1", { verdict: v, at: 10 }), D("n2", { verdict: v, at: 20 }), D("new", { at: 60 })], { since: 50, seen: {}, done: {} });
   assert.deepEqual([g.needs, g.updated, g.rest].map((l) => l.map((d) => d.key)), [["n2", "n1"], ["new"], ["old"]]);
+});
+
+test("search looks at the title, file, verdict, day, status and text, and ranks them", () => {
+  const now = new Date(2026, 11, 19, 12).getTime(), on = (d) => new Date(2026, 11, d, 9).getTime(), state = { since: on(18), seen: {}, done: {} };
+  const doc = (key, title, body, at, verdict = null) => D(key, { title, body, at, verdict, path: `/plans/${key}.md`, blocks: body.split("\n\n").map((text) => ({ kind: "text", text })) });
+  const docs = [
+    doc("retro", "Retro, December 16", "Spend was high.\n\n- The **sleep** bug came back twice, after the long weekend away from this desk.", on(17), { kind: "needs", label: "Needs you", text: "Pick R3." }),
+    doc("sleep", "Sleep and wake", "The receiver.", on(10)),
+    doc("fonts", "Fonts", "Figtree won.", on(19)),
+  ];
+  const keys = (query) => searchDocs(docs, query, state, now).map((hit) => hit.doc.key);
+  assert.deepEqual(keys("sleep"), ["sleep", "retro"]);
+  assert.deepEqual([keys("SLEEP bug"), keys("dec 17"), keys("12/17"), keys("2026-12-10"), keys("thursday").sort(), keys("today"), keys("needs you"), keys("r3"), keys("new"), keys("fonts.md")],
+    [["retro"], ["retro"], ["retro"], ["sleep"], ["retro", "sleep"], ["fonts"], ["retro"], ["retro"], ["fonts"], ["fonts"]]);
+  assert.deepEqual([keys(""), keys("  "), keys("sleep zebra")], [[], [], []]);
+
+  const [hit] = searchDocs(docs, "long weekend", state, now);
+  assert.deepEqual([hit.inText, hit.place], [true, "…bug came back twice, after the long weekend away from this desk."]);
+  assert.equal(searchDocs(docs, "sleep wake", state, now)[0].place, null, "nothing to quote when the title says it");
+});
+
+test("search takes a day as the page writes it, and a verdict's label", () => {
+  const now = new Date(2026, 11, 19, 12).getTime(), state = { since: now, seen: {}, done: {} };
+  const doc = (key, at, verdict = null, body = "Over 2 lines.") => D(key, { body, at: at.getTime(), verdict, path: `/plans/${key}.md`, blocks: [{ kind: "text", text: body }] });
+  const docs = [doc("second", new Date(2026, 11, 2)), doc("twelfth", new Date(2026, 11, 12), { kind: "other", label: "Paused", text: "Waiting on a pick." }), doc("old", new Date(2025, 11, 17))];
+  const keys = (query) => searchDocs(docs, query, state, now).map((hit) => hit.doc.key);
+  assert.deepEqual([keys("Dec 17, 2025"), keys("dec 2")[0], keys("12/1"), keys("paused")], [["old"], "second", [], ["twelfth"]]);
+});
+
+test("search quotes what the page shows, from just before the words", () => {
+  const found = (text, query) => { const [hit] = searchDocs([D("a", { body: text, path: "/plans/a.md", blocks: [{ kind: "text", text }] })], query, { since: 0, seen: {}, done: {} }); return hit.place; };
+  assert.equal(found("See [the site](https://example.com) for it.", "example.com"), null);
+  assert.equal(found("The **brown** fox\nsat.", "brown fox sat"), "The brown fox");
+  assert.equal(found("Look in herdr-app/mods/tc-docs/some/long/folder/panel.test.mjs for it all.", "panel.test"), "…panel.test.mjs for it all.");
 });
 
 test("docs sit under the day they were saved, by the calendar and not by hours", () => {

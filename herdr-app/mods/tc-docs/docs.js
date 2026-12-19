@@ -2,6 +2,7 @@
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -345,6 +346,57 @@ const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 day
 export function byDay(docs, now = Date.now()) {
   const named = docs.map((doc) => [SPANS.find(([, days]) => daysAgo(doc.at, now) <= days)[0], doc]);
   return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(([, of]) => of.length);
+}
+
+// Every way a person would write the day a doc was saved.
+function dayWords(at, now) {
+  const d = new Date(at), days = daysAgo(at, now), [month, date, year] = [d.getMonth(), d.getDate(), d.getFullYear()], two = (n) => String(n).padStart(2, "0");
+  return `${MONTHS[month]} ${date} ${LONG_DAYS[d.getDay()]} ${month + 1}/${date} ${year}-${two(month + 1)}-${two(date)} ${days <= 0 ? "today" : days === 1 ? "yesterday" : ""}`.toLowerCase();
+}
+
+// The docs that hold every word of `query`, in the title, the file name, the verdict, the day,
+// the status or the text, best first and then newest. One found by its text brings the line.
+// It runs on every draw, over every doc, and Herdr stops a draw that takes too long, so it reads
+// the source as it is and leaves findIn to the doc that gets opened.
+const lowered = new WeakMap();
+export function searchDocs(docs, query, state, now = Date.now()) {
+  const words = query.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, "")).filter(Boolean);
+  if (!words.length) return [];
+  return docs.map((doc) => {
+    if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
+    const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
+    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && status, dayWords(doc.at, now)]
+      .filter(Boolean).join(" ").toLowerCase();
+    const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
+    if (!weakest) return null;
+    const asked = words.join(" "), inText = weakest === 1;
+    // The weakest word counts most, so "dec 2" finds December 2 before a title with "December" in it.
+    const score = weakest * 2 + scores.reduce((a, b) => a + b, 0) / words.length + (title.includes(asked) ? 8 : body.includes(asked) ? 1 : 0);
+    return { doc, score, inText, place: inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null };
+  }).filter(Boolean).sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);
+}
+
+// Whether `text` holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
+function has(text, word) {
+  const digit = (c) => c >= "0" && c <= "9";
+  for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
+    if (!(digit(word[0]) && digit(text[i - 1])) && !(digit(word.at(-1)) && digit(text[i + word.length]))) return true;
+  }
+  return false;
+}
+
+// The line that shows the first of `words` the page really shows, starting a few words before
+// it. One inside a link's address is passed over.
+function placeOf(body, low, words) {
+  for (const word of words) {
+    for (let at = low.indexOf(word), tries = 0; at >= 0 && tries < 5; at = low.indexOf(word, at + 1), tries++) {
+      const top = body.lastIndexOf("\n", at - 1) + 1, end = body.indexOf("\n", at), space = at - top > 40 ? body.indexOf(" ", at - 40) : -1;
+      const start = space >= 0 && space < at ? space + 1 : at - top > 40 ? at : top;
+      const line = plain(body.slice(start, Math.min(end < 0 ? body.length : end, start + 300)).replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, ""));
+      if (line.toLowerCase().includes(word)) return `${start > top ? "…" : ""}${line}`;
+    }
+  }
+  return null;
 }
 
 export function when(at, now = Date.now()) {

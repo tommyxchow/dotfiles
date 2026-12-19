@@ -77,10 +77,67 @@ test("a listing that fails says so and can be tried again", async () => {
   assert.ok(find(draw(), "retry"));
 });
 
+// Time passing on the page, in seconds, with the pointer moving over it or not.
+function pass(seconds, { docs, draw, cx }, moving = true) {
+  for (let i = 0; i < seconds * 5; i++) { if (moving) find(draw(), "docs").handlers.on_mouse_move({}, cx); docs.reading(cx); }
+}
+const statusOf = (page, name) => { const { seen } = host.state.shared["tc.docs"], doc = page.docs.doc(key(name)); return seen[doc.key] === doc.hash ? "read" : "unread"; };
+
+test("a glance at a doc keeps its dot, and reading it for a while clears it", async () => {
+  const page = await open(DOCS, here);
+  page.docs.show(key("report.md"), page.cx);
+  page.docs.scrolls.get(key("report.md")).content = 4000;
+  pass(25, page); page.docs.show(null, page.cx);
+  assert.equal(statusOf(page, "report.md"), "unread");
+  page.docs.show(key("report.md"), page.cx);
+  pass(90, page, false);
+  assert.equal(statusOf(page, "report.md"), "unread", "left open with nobody there");
+  pass(26, page);
+  assert.equal(statusOf(page, "report.md"), "read");
+});
+
+test("ten seconds is enough with five of them at the end, but a flick to the end isn't", async () => {
+  const page = await open(DOCS, here);
+  page.docs.show(key("report.md"), page.cx);
+  const scroll = page.docs.scrolls.get(key("report.md"));
+  scroll.content = 4000;
+  pass(9, page); scroll.y = 3500; pass(4, page); scroll.y = 0; pass(1, page); scroll.y = 3500; pass(4, page);
+  assert.equal(statusOf(page, "report.md"), "unread");
+  pass(2, page);
+  assert.equal(statusOf(page, "report.md"), "read");
+});
+
+test("a doc the page opened by itself isn't read until someone is there", async () => {
+  const page = await open(DOCS, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+  assert.equal(page.docs.active, key("asks.md"));
+  page.docs.scrolls.get(key("asks.md")).content = 300;
+  pass(90, page, false);
+  assert.equal(statusOf(page, "asks.md"), "unread");
+  pass(8, page);
+  assert.equal(statusOf(page, "asks.md"), "unread");
+  pass(3, page);
+  assert.equal(statusOf(page, "asks.md"), "read");
+});
+
+test("an ask marked done isn't new any more", async () => {
+  const page = await open(DOCS, here);
+  click(find(page.draw(), `done-${key("asks.md")}`), { ...page.cx, stop_propagation() {} });
+  assert.equal(statusOf(page, "asks.md"), "read");
+});
+
+test("a click on a doc's dot marks it read without opening it", async () => {
+  const page = await open(DOCS, here);
+  let stopped = 0;
+  click(find(page.draw(), `mark-${key("report.md")}`), { ...page.cx, stop_propagation() { stopped++; } });
+  assert.deepEqual([statusOf(page, "report.md"), page.docs.active, stopped], ["read", null, 1]);
+  assert.equal(find(page.draw(), `mark-${key("report.md")}`), null);
+});
+
 test("a doc opened for the first time marks no changes, and one saved while open shows them", async () => {
   const files = { ...DOCS };
   const { docs, draw, cx } = await open(files);
   click(find(draw(), `doc-${key("report.md")}`), cx);
+  pass(31, { docs, draw, cx });
 
   assert.equal(findAll(draw(), (n) => /changed since you read it/.test(text(n))).length, 0);
 
@@ -94,9 +151,10 @@ test("a change stays marked while it is being read, and is gone when the doc is 
   const files = { ...DOCS };
   const { docs, draw, cx } = await open(files);
   click(find(draw(), `doc-${key("report.md")}`), cx);
+  pass(31, { docs, draw, cx });
   files["report.md"] = files["report.md"].replace("Second line.", "A longer second line.");
   await docs.load(cx);
-  find(draw(), "docs").handlers.on_mouse_move({}, cx);
+  pass(31, { docs, draw, cx });
 
   assert.ok(says(draw(), "1 part changed since you read it"), "still marked once read");
 
@@ -810,7 +868,8 @@ test("a waiting tab is remembered while Herdr starts, and through a doc that can
 
 test("what changed since a doc was read in a waiting tab is marked in the other page too", async () => {
   const files = { ...DOCS }, cx = context();
-  await open(files, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+  const first = await open(files, { ...here, props: { waiting: `${PLANS}/asks.md`, at: 1 } });
+  pass(31, first);
   files["asks.md"] += "\nA new line.\n";
 
   globalThis.localStorage = storage(); host.state.props = null;
@@ -843,9 +902,38 @@ test("tidying up never closes the doc being read, one that changed since, or one
   assert.deepEqual(docs.open, [key("a.md"), key("b.md"), key("c.md")]);
 });
 
-test("a doc read and left alone for two days closes its tab, and one that needs you stays", async () => {
+test("an old doc that was only glanced at closes its tab after two days too", async () => {
   const { docs, cx } = await open(DOCS, here);
-  for (const name of ["report.md", "asks.md", "report.md"]) docs.show(key(name), cx);
+  host.state.shared["tc.docs"].since = Date.now() + 1000;
+  docs.show(key("report.md"), cx); docs.show(null, cx);
+  localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: Date.now() - 3 * 86400000 }));
+  await docs.load(cx);
+  assert.deepEqual(docs.open, []);
+});
+
+test("searching lists what it found, best first, and one found by its text opens at the words", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Apples\n\nVerdict: good, all picked.\n\nThe orchard gate is locked.\n", "b.md": "# Orchard plan\n\nTrees.\n" }, here);
+  docs.query = "orchard";
+  const list = text(find(draw(), "docs-list"));
+  assert.ok(list.indexOf("Orchard plan") < list.indexOf("The orchard gate is locked."), list);
+  assert.ok(!list.includes("New or changed"));
+
+  docs.query = "orchard gate";
+  click(find(draw(), `doc-${key("a.md")}`), cx);
+  assert.deepEqual([docs.active, docs.search.open, docs.search.words], [key("a.md"), true, "orchard gate"]);
+  assert.equal(docs.search.anchor ?? null, null, "nothing is measured yet");
+  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
+  for (let i = 0; i <= doc.blocks.length; i++) docs.heights.set(`${doc.key}|${i}`, 2000);
+  scroll.content = 4000;
+  for (const tick of cx.ticks) tick(cx);
+  assert.ok(docs.search.anchor.top > 2000, "it goes to the words once the doc is drawn");
+  docs.show(null, cx); docs.query = "nowhere to be found";
+  assert.ok(text(find(draw(), "docs-list")).includes("No docs match."));
+});
+
+test("a doc read and left alone for two days closes its tab, and one that needs you stays", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  for (const name of ["report.md", "asks.md", "report.md"]) { docs.show(key(name), cx); pass(31, { docs, draw, cx }); }
   docs.show(null, cx);
   const days = (n) => localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: Date.now() - n * 86400000, [key("asks.md")]: Date.now() - n * 86400000 }));
 
