@@ -132,6 +132,9 @@ test("lockfiles, minified files, and very large diffs start hidden", () => {
   assert.equal(hiddenReason({ path: "web/dist/app.min.js", add: 1, del: 1 }), "generated");
   assert.equal(hiddenReason({ path: "src/huge.ts", add: 3000, del: 1500 }), "large");
   assert.equal(hiddenReason({ path: "src/nav.ts", add: 30, del: 4 }), null);
+  assert.equal(hiddenReason({ path: "src/old.ts", status: "D", add: 0, del: 4 }), "deleted", "a deleted file is one line");
+  assert.equal(hiddenReason({ path: "pnpm-lock.yaml", status: "D", add: 0, del: 5000 }), "deleted", "whatever its kind or size");
+  assert.equal(hiddenReason({ path: "src/empty.ts", status: "D", add: 0, del: 0 }), null, "with no lines, there is nothing to show");
 });
 
 test("the file filter needs every term somewhere in the path, case ignored", () => {
@@ -194,6 +197,12 @@ test("a long line breaks after a space that leaves its line at least half full, 
   assert.deepEqual(wrapBreaks("漢字漢字漢字", 5), [3]);
   assert.deepEqual(wrapBreaks("ab😀😀", 3), [2, 4]);
   assert.deepEqual(wrapBreaks("anything", 0), [], "before the panel is measured, nothing breaks");
+  assert.deepEqual(wrapBreaks("abcde fghij, klmno", 11), [13], "the space after a hung comma doesn't start the next line");
+  // Punctuation never ends up alone on the last line: it takes the word before it along.
+  assert.deepEqual(wrapBreaks("copied as `some/path.md`.", 24), [10], "from the break point, though it leaves the line short");
+  assert.deepEqual(wrapBreaks("a".repeat(10) + "`.", 10), [9], "with no break point, the last letter");
+  assert.deepEqual(wrapBreaks("a".repeat(9) + " =", 10), [10], "a lone sign after a space isn't worth splitting the word for");
+  assert.deepEqual(wrapBreaks("-".repeat(12), 10), [10], "a rule of dashes has no word to take");
 });
 
 test("a wrapped row's pieces split at its breaks, keeping each piece's color and marks", () => {

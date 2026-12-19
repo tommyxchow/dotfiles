@@ -17,8 +17,9 @@
 //   names that base and the commit count when it isn't HEAD.
 // - Big changes: the file list is a virtual list of up to 5,000 files with a
 //   "Filter files" box past 8, its match count or "No files match" inside at the right
-//   as in tc-files' boxes; lockfiles, minified, map and snapshot files, and
-//   diffs over 4,000 changed lines start hidden behind "Show diff"; a shown diff
+//   as in tc-files' boxes; lockfiles, minified, map and snapshot files, deleted
+//   files, and diffs over 4,000 changed lines start hidden, as one line with a
+//   "Show diff" beside it; a shown diff
 //   draws up to 20,000 lines and says when it stops.
 // - Reading: a file header with previous/next buttons and the open file's place as a
 //   short "n/N" between them, beside what changes it and cheap enough that the side
@@ -827,7 +828,8 @@ export default class Changes extends View {
     this.revealed.add(path);
     // The comment, not its first mark: a reload before the jump can move its marks.
     this.jump = c.id;
-    if (this.open === path) this.jumpToMark();
+    // A folded file has no lines to jump to until it loads, even when it is already open.
+    if (this.open === path && !this.hidden) this.jumpToMark();
     else this.pick(path, cx);
     cx.notify();
   }
@@ -2203,10 +2205,11 @@ export default class Changes extends View {
 
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
-    const text = HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
-    return v_flex().flex_1().min_h(0).items_start()
-      .child(notice(text, t.muted))
-      .child(div().px(14).child(div().id("show-diff").h(ROW).px(12).flex().items_center().rounded(RADIUS).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT).text_color(t.foreground).on_click((_e, cx) => this.reveal(cx)).child("Show diff")));
+    const text = this.hidden === "deleted" ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${thousands(file?.del ?? 0)} ${file?.del === 1 ? "line" : "lines"}`
+      : HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
+    return h_flex().flex_1().min_h(0).items_start()
+      .child(notice(text, t.muted).min_w(0).flex_shrink(1))
+      .child(div().flex_none().py(6).child(textButton("show-diff", "Show diff", t, (cx) => this.reveal(cx))));
   }
 
   // The plan's file name, a "guessed" note when no label named it, and its checklist count over a thin bar.

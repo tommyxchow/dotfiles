@@ -558,6 +558,7 @@ export function drawnOffset(row, at) {
 const GENERATED = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock", "cargo.lock", "gemfile.lock",
   "poetry.lock", "uv.lock", "composer.lock", "go.sum", "podfile.lock", "pubspec.lock", "flake.lock", "packages.lock.json"]);
 export function hiddenReason(file) {
+  if (file.status === "D" && file.del > 0) return "deleted";
   const base = file.path.split("/").pop().toLowerCase();
   if (GENERATED.has(base)) return "lockfile";
   if (/\.(min\.(js|css)|map|snap)$/.test(base)) return "generated";
@@ -732,6 +733,8 @@ export function wrapBreaks(text, columns) {
   const breakAt = (cut) => { breaks.push(cut); start = cut; soft = -1; room = columns - indent; };
   for (const glyph of text) {
     const width = glyphWidth(glyph);
+    // Spaces after what hung at the last edge stay up there too, rather than indent the new line.
+    if (glyph === " " && at === start && breaks.length) { at += 1; breaks[breaks.length - 1] = start = at; continue; }
     // A second pass when what carried past a break point still leaves no room for this glyph.
     while (used + width > room && at > start && !HANGS.has(glyph)) {
       const bySoft = soft > start && softUsed * 2 >= room;
@@ -745,7 +748,25 @@ export function wrapBreaks(text, columns) {
   }
   // A break at the very end, from a space hung there, leaves nothing to start a line.
   if (breaks[breaks.length - 1] === text.length) breaks.pop();
+  if (breaks.length) breaks.push(withWord(text, breaks.pop(), breaks[breaks.length - 1] ?? 0, columns - indent));
   return breaks;
+}
+
+// The last break, moved back when only punctuation would follow it, like a sentence's lone "`.":
+// to the nearest break point that takes a word along, else to the last letter or digit. It stays
+// where it is when neither fits the last line, no word is left before it, or a space already
+// parts the two, as before a lone "=", and only splitting the word would help.
+const WORD = /[\p{L}\p{N}]/u;
+function withWord(text, cut, start, room) {
+  if (WORD.test(text.slice(cut))) return cut;
+  let at = cut, width = wrapWidth(text.slice(cut)), letter = cut;
+  for (const glyph of Array.from(text.slice(start, cut)).reverse()) {
+    if (letter < cut && BREAK_AFTER.has(glyph)) return at;
+    at -= glyph.length; width += glyphWidth(glyph);
+    if (width > room || at === start) break;
+    if (letter === cut && WORD.test(glyph)) letter = at;
+  }
+  return text[cut - 1] === " " ? cut : letter;
 }
 
 // A row's drawn pieces (segments) cut into its wrapped lines at `breaks`, one array per line.

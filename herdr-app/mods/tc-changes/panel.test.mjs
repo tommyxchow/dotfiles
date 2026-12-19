@@ -1284,6 +1284,38 @@ test("lines you opened above a change stay shown when the agent changes a line a
   assert.deepEqual(shown.filter(n => n < 17), [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "every unchanged line you opened, on both sides of the new change");
 });
 
+test("a comment on a file deleted since opens its diff at the line, though the file is already open and folded", async () => {
+  const base = Array.from({ length: 30 }, (_, k) => `line ${k + 1}`);
+  let diff = ["@@ -19,3 +19,3 @@", " line 19", "-line 20", "+changed 20", " line 21"];
+  host.reset({
+    props: { bare: true },
+    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async () => base.with(19, "changed 20").join("\n") + "\n",
+  });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel(), jobs = [];
+  const spawning = { ...cx, spawn: (job) => { jobs.push(job(spawning)); } };
+  panel.init({ bare: true }, cx);
+  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
+  await panel.load("src/a.js", panel.context);
+  const line = panel.rows.findIndex((row) => row.kind === "-");
+  panel.sel = { path: "src/a.js", a: line, b: line };
+  panel.draft = "why?";
+  panel.addComment(cx);
+
+  panel.files = [{ path: "src/a.js", status: "D", add: 0, del: 30, fresh: false }];
+  diff = ["@@ -1,30 +0,0 @@", ...base.map((text) => `-${text}`)];
+  await panel.load("src/a.js", panel.context);
+  assert.equal(panel.hidden, "deleted", "the open file folds");
+  panel.diffScroll.scrolledTo = [];
+  panel.openComment(panel.pending()[0], spawning);
+  await Promise.all(jobs);
+
+  assert.equal(panel.hidden, null);
+  assert.equal(panel.diffScroll.scrolledTo.at(-1), panel.rows.findIndex((row) => row.text === "line 20"));
+});
+
 test("a comment's bar and click follow its lines when the agent adds lines above them", async () => {
   // Line 19 reads like the commented line 21, so finding it by text alone would pick line 19.
   const base = Array.from({ length: 30 }, (_, k) => k === 18 || k === 20 ? "}" : `line ${k + 1}`);
@@ -1584,6 +1616,20 @@ test("a file git rm --cached left on disk says so on its status letter, and stil
   assert.equal(find(root, "file-status-notes.txt").tip, "Removed from git, still on disk");
   assert.equal(find(root, "file-status-gone.txt"), null, "a plain deletion's letter has no tooltip");
   assert.equal(find(root, "open-files").tip, "Open in Files");
+});
+
+test("a deleted file is one line saying how much went, with its diff a click away", async () => {
+  const files = [{ path: "gone.txt", status: "D", add: 0, del: 1239, fresh: false }, { path: "kept.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }];
+  const panel = await panelOnRepo(files);
+  panel.hidden = "deleted";
+
+  panel.open = "gone.txt";
+  const gone = panel.hiddenNotice(theme());
+  panel.open = "kept.txt";
+
+  assert.equal(text(gone), "Deleted, 1,239 linesShow diff");
+  assert.ok(find(gone, "show-diff"));
+  assert.equal(text(panel.hiddenNotice(theme())), "Removed from git, 1 lineShow diff");
 });
 
 test("Back from a file the Changes tab opened in Files returns to the tab and leaves the side panel as it was", async () => {

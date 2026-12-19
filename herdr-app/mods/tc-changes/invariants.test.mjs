@@ -817,8 +817,8 @@ test("a wrapped line's lines put back together are the line, each within its col
     const indent = wrapIndent(drawn, columns);
     for (const [k, line] of lines.entries()) {
       // Lines after the first have the indent less room. A glyph wider than that gets a line of its
-      // own, and one break point (a space or closing punctuation) may hang past the edge.
-      const glyphs = [...line], body = /^[ ,;)\]}]$/.test(glyphs.at(-1) ?? "") ? glyphs.slice(0, -1).join("") : line;
+      // own, and one closing punctuation mark and any spaces may hang past the edge.
+      const glyphs = [...line.replace(/ +$/, "")], body = /^[ ,;)\]}]$/.test(glyphs.at(-1) ?? "") ? glyphs.slice(0, -1).join("") : glyphs.join("");
       const room = k ? columns - indent : columns, width = wrapWidth(body);
       assert.ok(width <= room + 1e-9 || [...body].length <= 1, `"${line}" is ${width} columns of ${room}`);
     }
