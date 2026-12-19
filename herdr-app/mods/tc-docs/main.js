@@ -42,12 +42,14 @@ const READING_LINE = 90;
 const HANDOFF_MS = 10000;
 
 // Herdr draws a table and a code block with square corners and has no setting for it, so each
-// corner is painted over with the page's color and a rounded edge goes on top. Herdr's `window` shadows the global one that paints.
+// corner is painted over with the page's color and a rounded edge goes on top, in place of the square
+// one, which is cut off: Herdr's border color is see-through, so a line over another is stronger
+// than the corners. The edge is drawn twice to stand out. Herdr's `window` shadows the global one.
 const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ? 0 : "100%", y).curve_to(x, y ? 0 : "100%", x, y).close().build();
 const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
-const rounded = (t, child) => div().relative().child(child)
+const rounded = (t, child) => div().relative().child(div().overflow_hidden().child(div().m(-1).child(child)))
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
-  .child(div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
+  .children([0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border)));
 
 // An image no wider than `width`, its height set from the file where that could be read.
 const drawn = (path, size, width) => {
