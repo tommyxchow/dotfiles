@@ -14,6 +14,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
   script engine is far slower than Node, so time heavy work in the window, and do work over
   every doc or file once, not on each draw.
+- **The Node tests stand in for Herdr without its layout or time limit.** So before a push,
+  open the change in the window the way I'd meet it: a first open, before anything has been
+  measured, and my real docs or a real repo, not only a short sample.
+- **Herdr's border color is see-through.** A line drawn over another comes out stronger than
+  a single one, so draw each edge the same number of times all the way around.
 - **The other `herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
