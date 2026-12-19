@@ -46,7 +46,9 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   On a plan that includes it, start the session with `claude --model fable`,
   not `/model fable`, which saves it into `.claude/settings.json`. `advisorModel` stays unset, which
   turns the advisor off: my choice (2026-10-30), since it slowed sessions
-  down for little gain over Opus alone. Aliases follow the newest release of each family, so a new model
+  down for little gain over Opus alone. Looked at again on 2026-12-19
+  and kept off: each call reads the whole conversation, so Fable is asked on
+  demand with a short brief instead. Aliases follow the newest release of each family, so a new model
   needs no edit here. Pin a version or add a suffix like `[1m]` only when the model docs
   say the bare alias falls short. They do on Amazon Bedrock and Google
   Cloud's Agent Platform, where `sonnet` and `haiku` resolve to the 4.5
