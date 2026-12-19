@@ -10,6 +10,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   corners, hover and icons from `tc-docs` and `herdr-app/shared`, and every color from
   Herdr's theme, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. A design of my own for all of Herdr is a later idea.
+- **Herdr stops a draw that runs too long.** The page then shows "This view could not be
+  re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
+  script engine is far slower than Node, so time heavy work in the window, and do work over
+  every doc or file once, not on each draw.
 - **The other `herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in

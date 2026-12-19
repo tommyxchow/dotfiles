@@ -32,14 +32,22 @@ const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, 
 const ICON = "mods/tc-docs";
 // Prose stays near 80 characters a line, the most that reads comfortably; tables, code and
 // images may use the whole column.
-const COLUMN = 760, PROSE = 640, OUTLINE = 220, OUTLINE_GAP = 44;
-// Text sizes: 13 for details, 15 for tables and code, 18 for reading, 20 for a verdict and small
-// headings, 22 for the list's asks, 24 for sections, and 34 for a page's title, 26 in a narrow pane.
+const COLUMN = 720, PROSE = 570, OUTLINE = 220, OUTLINE_GAP = 44;
+// Text sizes: 13 for details, 14 for tables and code, 16 for reading, 18 for a verdict and small
+// headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
 const READING_LINE = 90;
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
+
+// Herdr draws a table and a code block with square corners and has no setting for it, so each
+// corner is painted over with the page's color and a rounded edge goes on top.
+const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ? 0 : "100%", y).curve_to(x, y ? 0 : "100%", x, y).close().build();
+const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
+const rounded = (t, child) => div().relative().child(child)
+  .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
+  .child(div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
 
 const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
 // The page's top takes a little of the verdict's color. Herdr's `window` shadows the global one that paints.
@@ -535,7 +543,7 @@ export default class Docs extends View {
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
         .child(div().flex_none().text_color(t.dim).child(`${when(doc.at)}, ${doc.minutes} min read`)))
       .child(h_flex().pl(22).gap(20).items_start()
-        .child(div().flex_1().min_w(0).text_size(22).line_height(1.35).font_medium().text_color(t.foreground)
+        .child(div().flex_1().min_w(0).text_size(20).line_height(1.35).font_medium().text_color(t.foreground)
           .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
         .child(this.button(t, `done-${doc.key}`, "Done", () => setDone(doc, true), "check")));
   }
@@ -593,7 +601,7 @@ export default class Docs extends View {
       .child(div().w_full().pl(left - 36).child(v_flex().w(column + 50).pt(52).pb(64)
         .child(h_flex().pl(36).pr(14).gap(24).items_start().justify_between()
           .child(v_flex().flex_1().min_w(0).gap(8)
-            .child(div().min_h(title ? 0 : 39).text_size(column < 560 ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(title))
+            .child(div().min_h(title ? 0 : 35).text_size(column < 560 ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child(title))
             .child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(under)))
           .when(Boolean(this.docs?.length) && (!narrow || searching), (e) => e.child(div().id("find").w(190).h(30).mt(4).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
             .child(svg(`${ICON}/search.svg`).size(13).flex_none().text_color(t.dim))
@@ -645,7 +653,7 @@ export default class Docs extends View {
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
-    const text = () => div().min_w(0).text_size(20).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
+    const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false)) : this.button(t, "mark-done", "Done", () => setDone(doc, true), "check"));
     const block = () => {
       const box = div().px(18).py(14).rounded(10).bg(`${color}17`);
@@ -654,7 +662,7 @@ export default class Docs extends View {
       return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
     return v_flex().gap(18).pb(14)
-      .child(div().text_size(narrow ? 26 : 34).line_height(1.15).font_semibold().text_color(t.foreground).child(this.words(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
+      .child(div().text_size(narrow ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child(this.words(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().flex_wrap().gap(16).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
@@ -667,11 +675,11 @@ export default class Docs extends View {
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
     // A heading is tinted behind its words, like changed text.
     const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
-    if (block.kind === "h2") return div().w(prose).pt(index ? 36 : 12).pb(5).text_size(24).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
-    if (block.kind === "h3") return div().w(prose).pt(20).pb(1).text_size(20).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h2") return div().w(prose).pt(index ? 36 : 12).pb(5).text_size(22).line_height(1.25).font_semibold().text_color(t.foreground).child(heading());
+    if (block.kind === "h3") return div().w(prose).pt(20).pb(1).text_size(18).line_height(1.3).font_semibold().text_color(t.foreground).child(heading());
     if (block.kind === "image") {
       const { path, size, loading } = this.imageOf(block, doc, cx);
-      if (!path) return div().w(prose).py(8).text_size(18).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+      if (!path) return div().w(prose).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
       return div().id(`image-${id}`).py(12).cursor_pointer().on_click((_e, cx) => { this.openImage({ path, size, alt: block.alt }); cx.notify(); })
         // The edge keeps a dark screenshot from melting into a dark page.
         .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
@@ -689,7 +697,7 @@ export default class Docs extends View {
     // Items of one list sit closer together than paragraphs do.
     const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
     const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-    return div().ml(-out).w(wide ? width + out : prose).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 15 : 18).line_height(1.6).text_color(t.foreground).child(text);
+    return div().ml(-out).w(wide ? width + out : prose).pt(space(doc.blocks[index - 1])).pb(space(doc.blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
   }
 
   sectionLinks(t, doc, onPick) {
