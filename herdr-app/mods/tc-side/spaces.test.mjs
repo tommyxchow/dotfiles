@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+import { tcLayout } from "../../make-layout.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
 // The fake host answers at once, so a task still pending once the event loop turns
@@ -242,6 +243,30 @@ test("Spaces fits its rows under the ceiling a drag set, and a height it didn't 
   assert.equal(fitSpaces(198.5, 198, { cap: 400, set: 198 }).px, null);
 });
 
+test("a ceiling of 90 saved by the part's old least height doesn't hold more spaces back", async () => {
+  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
+
+  const one = fitSpaces(90, 67, { cap: 90, set: 90 });
+  assert.equal(one.px, 67);
+  assert.equal(fitSpaces(67, 97, one.save).px, 97, "a second space gets its whole row");
+});
+
+test("folding the sidebar to the rail and back with one space leaves room for its row", async () => {
+  const { fitSpaces } = await loadMod("tc-side/sidebar.js");
+  const main = { id: "spaces", min: 90, content: { mod: "sheet-side", props: { part: "spaces" } } };
+  const { min } = tcLayout(main, "0.1.20");
+  let part = 501, saved;
+  // As Herdr lays it out: never under the part's least height.
+  const fitTo = (need) => { for (let i = 0; i < 3; i++) { const { px, save } = fitSpaces(part, need, saved); saved = save; if (px !== null) part = Math.max(min, px); } return part; };
+
+  // 95 and 67: the heading and one row, with and without the search row a windowed Mac adds.
+  for (const open of [95, 67]) {
+    assert.equal(fitTo(open), open);
+    assert.equal(fitTo(63), 63, "the rail's heading and one cell");
+    assert.equal(fitTo(open), open);
+  }
+});
+
 function sidebarPart(part, { view, content, zoom = 1 }) {
   host.reset({ props: { part }, settings: { zoom }, spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }], shared: { layout: "tc" } });
   return loadMod("tc-side/main.js").then(({ default: SheetSide }) => {
@@ -315,21 +340,21 @@ test("a row added mid-list makes every row report again, so no height lands unde
   assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 96 }], "66 - 30 + two 30px rows");
 });
 
-test("a resize Herdr won't make, like one row under its least part height, isn't asked for again or read as a drag", async () => {
-  // Herdr keeps the part at its 90px floor; one 30px row wants 90 - 54 + 30 = 66.
-  const { side, root } = await sidebarPart("spaces", { view: 54, content: 54 });
-  laidOut(side, root, 90, 30);
+test("a resize Herdr won't make, like one under the part's least height, isn't asked for again or read as a drag", async () => {
+  // Herdr keeps the part at 80px; one 30px row wants 80 - 44 + 30 = 66.
+  const { side, root } = await sidebarPart("spaces", { view: 44, content: 44 });
+  laidOut(side, root, 80, 30);
   assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
   const realNow = Date.now;
   try {
-    // A second later the part is still 90px, and no size change came.
+    // A second later the part is still 80px, and no size change came.
     Date.now = () => realNow() + 1500;
     const asked = host.ran.length;
     side.fitSpaces();
     side.fitSpaces();
 
     assert.equal(host.ran.length, asked, "no second ask for the 66px Herdr refused");
-    assert.deepEqual(fitState(), { cap: 90, set: 90 }, "90px is the fit's own height, not a drag");
+    assert.deepEqual(fitState(), { cap: 80, set: 80 }, "80px is the fit's own height, not a drag");
   } finally {
     Date.now = realNow;
   }

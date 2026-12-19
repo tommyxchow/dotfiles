@@ -20,10 +20,13 @@ export const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide
 // `set` the height it gave, `cap` the ceiling. A height it didn't give came from a drag, or
 // from the layout's first weighted split, and becomes the new ceiling. Returns the height to
 // give, or null to leave it, with what to store.
+// A saved ceiling of 90 isn't a drag: the part couldn't go under 90px before 2026-12-19, and
+// stopping there was read as one. It counts as no ceiling, so more spaces grow the part again.
+const OLD_LEAST = 90, NO_CEILING = 9999;
 export const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", name]);
 export function fitSpaces(part, need, saved) {
   const dragged = typeof saved?.set !== "number" || Math.abs(part - saved.set) > 1;
-  const cap = dragged || typeof saved?.cap !== "number" ? part : saved.cap;
+  const cap = dragged || typeof saved?.cap !== "number" ? part : saved.cap === OLD_LEAST ? NO_CEILING : saved.cap;
   const target = Math.round(Math.min(need, cap));
   return { px: Math.abs(target - part) > 1 ? target : null, save: { cap, set: Math.abs(target - part) > 1 ? target : part } };
 }

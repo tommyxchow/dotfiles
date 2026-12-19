@@ -17,7 +17,8 @@
 // this mod's own (menus.js), with the button's glyphs and the arrow keys, and opens 4px
 // under its button with their right edges lined up, inside the sidebar where it fits and
 // beside it where it doesn't (Herdr's agents mod draws it at the pointer, across the
-// terminals); the line shown with no agents sits in a status header's slot, its first line
+// terminals); the Spaces part takes the height its rows need, up to the height a drag set
+// (sidebar.js); the line shown with no agents sits in a status header's slot, its first line
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
@@ -147,7 +148,7 @@ export default class SheetSide extends View {
   // the scroll handle's content is never shorter than its viewport. It runs from the timer,
   // so a drag stores its ceiling a few times a second, not every frame. A resize lands a frame
   // or two later; a size change before then is a drag (sizeChanged), and none within a second
-  // means Herdr refused it, like a single row under its least part height: the part stays
+  // means Herdr refused it, like a height under the part's least: the part stays
   // where Herdr kept it, that height counts as the fit's own, and it isn't asked for again.
   fitSpaces() {
     const part = this.partHeight, view = this.scroll.viewport_size().height;

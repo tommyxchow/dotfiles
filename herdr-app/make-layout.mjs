@@ -30,6 +30,12 @@ const OURS = {
 
 const DOCS_ROW = { id: "docs", type: "block", size: { px: 32 }, content: { mod: "tc-docs", props: { part: "row" } } };
 
+// The least the Spaces part ever needs: one space on the folded rail, a 31px heading, a 26px
+// cell and 6px under it (67 with the sidebar open). Herdr's own 90 left most of a blank row
+// under a single space. tc-side fits the part to its rows, and a least height above what they
+// need would stop that fit short, which reads as a drag and caps the part there.
+const SPACES_MIN = 63;
+
 // Where the row opens the page, under Settings > Look. tc-docs reads it.
 const DOCS_OPEN = {
   kind: "choice",
@@ -47,6 +53,7 @@ export function tcLayout(main, version) {
     return {
       ...node,
       ...(content ? { content } : {}),
+      ...(node.id === "spaces" ? { min: SPACES_MIN } : {}),
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW] : [swap(child)])) } : {}),
     };
   };
