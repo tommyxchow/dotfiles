@@ -6,7 +6,8 @@
 # worktree, then what it started outside hc there (orphans.sh --end, or in a
 # shared checkout --end-shared, which stops only what its agent started), ends it
 # with quit.sh (/exit, with hc kill as the fallback) and hc rm, and moves its
-# close to closes-archive/. Either run ends by listing what workers left running outside hc (orphans.sh), which it
+# close to closes-archive/, with a copy as report-<name>.md in its task's docs
+# folder when it finished. Either run ends by listing what workers left running outside hc (orphans.sh), which it
 # never stops. It never deletes a worktree or branch, edits the board, or
 # fetches. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
 #
@@ -279,6 +280,42 @@ close_is_stop_notice() {
   head -n 1 "$close" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
 }
 
+# The folder in ~/docs that holds the worker's task, from its tc.plan label
+# ($1), however the label writes the home folder, else its branch's short
+# phrase. Nothing when it has neither, like a worker on the default branch
+# with no plan.
+task_folder() {
+  local docs plan base rest
+  docs="$HOME/docs"
+  command -v cygpath >/dev/null && docs=$(cygpath -m "$docs")
+  plan=$(printf '%s' "$1" | tr '\\' '/')
+  for base in "$docs" "$HOME/docs" '~/docs'; do
+    rest=${plan#"$base"/}
+    [ "$rest" != "$plan" ] && [ "$rest" != "${rest#*/}" ] || continue
+    printf '%s\n' "$docs/${rest%%/*}"
+    return
+  done
+  if [ -n "$branch" ] && [ "origin/$branch" != "$(default_ref "$cwd")" ]; then
+    printf '%s\n' "$docs/${branch##*/}"
+  fi
+}
+
+# Copies the archived close ($2) into the task's folder ($1) as a doc with a
+# title. A copy that fails says so, and leaves both the archived close and any
+# report already there.
+file_report() {
+  local part="$1/.report-$name.$$"
+  [ -n "$1" ] || return
+  if mkdir -p "$1" 2>/dev/null &&
+    { printf '# Report: %s\n\n' "$name" && cat "$2"; } 2>/dev/null >"$part" &&
+    mv -f "$part" "$1/report-$name.md" 2>/dev/null; then
+    echo "        its report is $1/report-$name.md"
+  else
+    rm -f "$part" 2>/dev/null
+    echo "        its report couldn't be saved in $1"
+  fi
+}
+
 # How long quit.sh waits for a session to exit on /exit, which took a second
 # or two when tried. The startup hook runs --apply under a 60-second limit, so
 # a stuck session can't hold it for quit.sh's own 15.
@@ -286,7 +323,7 @@ quit_seconds=5
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local now info pid extra t archive how ended="" swept=""
+  local now info pid extra t archive how plan ended="" swept=""
   # hc ls first, so a worker that moved keeps its news for hq's wait.
   now=$(hc ls --json | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
     | "\(.status // "") \(.turn)"' | tr -d '\r') || now=""
@@ -307,6 +344,7 @@ end_worker() {
     return
   fi
   pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
+  plan=$(printf '%s' "$info" | jq -r '.labels["tc.plan"] // empty' | tr -d '\r')
   # Its children, like a dev server it started, and any server still running
   # in its own worktree. A shared checkout's servers may be someone else's.
   extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
@@ -347,6 +385,7 @@ end_worker() {
     echo "      ended $name ($address)${ended:+, and its terminals$ended}; its close is in closes-archive/"
   fi
   [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+  [ "$hint" = pause ] || file_report "$(task_folder "$plan")" "$archive"
   if [ "$agent" = claude-code ] && [ "$how" = killed ]; then
     echo "        it didn't quit on /exit, so it was killed and stays on the claude.ai session list as offline"
   fi

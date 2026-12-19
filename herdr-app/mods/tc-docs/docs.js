@@ -321,11 +321,16 @@ export function changedLines(body, before) {
   return { lines, parts, rewritten: changed > all * REWRITTEN };
 }
 
+// The report HQ's script files when a worker ends: report-<name>.md, titled "Report: <name>".
+export const isReport = (doc) => /(?:^|\/)report-[^/]+\.md$/.test(doc.key) && doc.title.startsWith("Report: ");
+
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
+// A worker's report counts as read until it's opened, since HQ already passed on what it says.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
   if (seen === null) return "unread";
+  if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
 }

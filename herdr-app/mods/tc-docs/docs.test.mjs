@@ -109,6 +109,18 @@ test("a doc is new, changed or read by what was last opened", () => {
   assert.equal(statusOf(D("c", { at: 40 }), { ...state, seen: { c: null } }), "unread", "marked by hand");
 });
 
+test("a worker's filed report is read until it's opened", () => {
+  const key = "~/docs/nav-menu/report-nav-menu.md", state = { since: 50, seen: {}, opened: {}, done: {} };
+  const report = D(key, { title: parseDoc("report-nav-menu.md", "# Report: nav-menu\n\nThe menu works.").title });
+  assert.equal(statusOf(report, state), "read");
+  assert.equal(statusOf(report, { ...state, seen: { [key]: "h0" } }), "read", "filed again, never opened");
+  assert.equal(statusOf(report, { ...state, seen: { [key]: "h0" }, opened: { [key]: true } }), "changed", "filed again after it was read");
+  assert.equal(statusOf(report, { ...state, seen: { [key]: null } }), "unread", "marked by hand");
+  assert.equal(statusOf(D(key, { title: "What the menu tests found" }), state), "new", "a doc that only shares the name");
+  const dated = "~/docs/retro/report-retro-2026-12-16.md";
+  assert.equal(statusOf(D(dated, { title: parseDoc("report-retro-2026-12-16.md", "# Report: retro-2026-12-16\n\nDone.").title }), state), "read", "a name that ends in a date");
+});
+
 test("marking done lasts until the verdict says something else", () => {
   const needs = D("a", { verdict: { kind: "needs", label: "Needs you", text: "Pick one." } });
   const done = { since: 0, seen: {}, done: { a: "Pick one." } };

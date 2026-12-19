@@ -2,7 +2,7 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou } from "./docs.js";
+import { parseDoc, parseListing, hash, lineKeys, changedLines, resolvePath, imageSize, needsYou, isReport } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { DOC_FOLDERS, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 
@@ -157,10 +157,12 @@ export function markOpened(doc) {
   const s = state();
   if (s.opened[doc.key]) return;
   const seen = { ...s.seen };
+  // A worker's report was read before this, so a glance doesn't make it new.
+  if (isReport(doc) && seen[doc.key] !== null) seen[doc.key] = doc.hash;
   // Marked read as a version that has since been replaced, so this one is new, not changed.
-  if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
+  else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   setShared(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
-  if (s.seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body) });
+  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body) });
 }
 export function markRead(doc) {
   const s = state();

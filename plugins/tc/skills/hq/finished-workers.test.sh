@@ -50,7 +50,7 @@ case "$1" in
     jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" '.terminals[] | select(.address == $t)
       | {address, status: {state: .status, app: .agent}, turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
          state: (if $quit then "finished" else "live" end),
-         records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
+         labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
   keys) shift; echo "keys $*" >>"$STUB/log" ;;
 esac
@@ -470,6 +470,14 @@ fi
 [ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
 printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
 
+# The oc-done worker's plan sits in a ticket's folder, the reporter worker's
+# label writes the home folder as ~, and a file stands where the turn-ok
+# worker's folder would go.
+jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
+  | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
+  mv "$stub/ls.new" "$stub/ls.json"
+mkdir -p "$HOME/docs" && echo "in the way" >"$HOME/docs/turn-ok"
+
 # --apply, with the junk worker given new work between the listing and its end,
 # and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
@@ -521,6 +529,19 @@ printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends
   { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }
 ls "$state/closes-archive" 2>/dev/null | grep -q '^clean-.*\.md$' || { echo "FAIL  --apply archives the close"; failed=1; }
 [ -f "$state/closes/seen/clean.md" ] && { echo "FAIL  --apply moves the close out of closes/seen/"; failed=1; }
+# A finished worker's report is filed with its task's docs: by its branch, or
+# by the folder its plan label names. A paused one isn't finished.
+docs="$tmp/home/docs"
+grep -qx "# Report: clean" "$docs/clean/report-clean.md" 2>/dev/null && grep -q "^Done. Pushed and merged" "$docs/clean/report-clean.md" ||
+  { echo "FAIL  --apply files the report in the folder named after its branch"; failed=1; }
+[ -f "$docs/ABC-9/report-oc-done.md" ] && [ ! -e "$docs/oc-done" ] ||
+  { echo "FAIL  --apply files the report in the folder its plan label names"; failed=1; }
+[ -f "$docs/ABC-10/report-reporter.md" ] && [ ! -e "$docs/reporter" ] ||
+  { echo "FAIL  --apply files the report by a plan label that starts with ~"; failed=1; }
+[ -e "$docs/paused" ] && { echo "FAIL  --apply files no report for a paused worker"; failed=1; }
+[ -e "$docs/main" ] && { echo "FAIL  --apply files no report under the default branch's name"; failed=1; }
+printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report couldn't be saved" && ls "$state/closes-archive" | grep -q '^turn-ok-' ||
+  { echo "FAIL  --apply keeps the close and says so when the report can't be filed"; failed=1; }
 [ -f "$state/closes/seen/junk.md" ] || { echo "FAIL  a skipped worker keeps its close"; failed=1; }
 
 if [ "$failed" = 0 ]; then

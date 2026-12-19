@@ -119,6 +119,18 @@ test("a glance at a doc keeps its dot, and reading it for a while clears it", as
   assert.equal(statusOf(page, "report.md"), "read");
 });
 
+test("a glance at a worker's report leaves it read, and filed again after that it isn't", async () => {
+  for (const before of [undefined, "an older version"]) {
+    const name = "report-nav.md", files = { ...DOCS, [name]: "# Report: nav\n\nThe menu works.\n" }, page = await open(files, here);
+    if (before) host.state.shared["tc.docs"] = { ...host.state.shared["tc.docs"], seen: { [key(name)]: before } };
+    page.docs.show(key(name), page.cx);
+    pass(1, page); page.docs.show(null, page.cx);
+    assert.equal(statusOf(page, name), "read");
+    files[name] += "\nThe tests pass too.\n"; await page.docs.load(page.cx);
+    assert.equal(statusOf(page, name), "unread");
+  }
+});
+
 test("ten seconds is enough with five of them at the end, but a flick to the end isn't", async () => {
   const page = await open(DOCS, here);
   page.docs.show(key("report.md"), page.cx);
