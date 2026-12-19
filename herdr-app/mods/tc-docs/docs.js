@@ -337,11 +337,20 @@ export function brief(text, max = 150) {
   return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:]+$/, "")}…`;
 }
 
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const daysAgo = (at, now) => Math.round((midnight(new Date(now)) - midnight(new Date(at))) / 86400000);
+
+// Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
+const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 days", 30], ["Older", Infinity]];
+export function byDay(docs, now = Date.now()) {
+  const named = docs.map((doc) => [SPANS.find(([, days]) => daysAgo(doc.at, now) <= days)[0], doc]);
+  return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(([, of]) => of.length);
+}
+
 export function when(at, now = Date.now()) {
   const d = new Date(at), n = new Date(now), hour = d.getHours();
   const time = `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
-  const midnight = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((midnight(n) - midnight(d)) / 86400000);
+  const days = daysAgo(at, now);
   if (days <= 0) return time;
   if (days === 1) return `Yesterday ${time}`;
   if (days < 7) return `${DAYS[d.getDay()]} ${time}`;

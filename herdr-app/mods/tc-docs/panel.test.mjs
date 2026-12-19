@@ -371,6 +371,75 @@ test("a click on a layer over the page goes no further", async () => {
   assert.deepEqual([docs.contents, docs.zoomed, stopped], [false, null, 3]);
 });
 
+test("Back and Forward go through the docs and the list you had open, like a browser", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  const asks = key("asks.md"), report = key("report.md"), press = (id) => click(find(draw(), id), cx);
+  docs.show(asks, cx); docs.show(report, cx);
+  press("back"); assert.equal(docs.active, asks);
+  press("back"); assert.equal(docs.active, null);
+  press("back"); assert.equal(docs.active, null, "nothing before the first page");
+  press("forward"); press("forward"); assert.equal(docs.active, report);
+  press("forward"); assert.equal(docs.active, report);
+
+  press("back"); docs.show(null, cx); press("forward");
+  assert.equal(docs.active, null, "going somewhere new drops what was ahead");
+  press("back"); assert.equal(docs.active, asks);
+});
+
+test("Back opens a doc closed by mistake, passes over one that's gone, and closes an image first", async () => {
+  const files = { ...DOCS }, { docs, cx } = await open(files, here);
+  const asks = key("asks.md"), report = key("report.md");
+  docs.show(report, cx); docs.show(asks, cx);
+  docs.close(asks, cx);
+  assert.equal(docs.active, report);
+  docs.runCommand("back", cx);
+  assert.deepEqual([docs.active, docs.open.includes(asks)], [asks, true]);
+
+  docs.openImage({ path: "docs-images/a.png" });
+  docs.runCommand("back", cx);
+  assert.deepEqual([docs.active, docs.zoomed], [asks, null]);
+
+  docs.past = [null, report]; docs.docs = docs.docs.filter((doc) => doc.key !== report);
+  docs.runCommand("back", cx);
+  assert.equal(docs.active, null);
+});
+
+test("closing the only open doc keeps the Back button that opens it again", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx); docs.close(key("asks.md"), cx);
+  assert.equal(docs.active, null);
+  click(find(draw(), "back"), cx);
+  assert.equal(docs.active, key("asks.md"));
+});
+
+test("a doc deleted while it was open counts as the list it left on screen", async () => {
+  const files = { "a.md": "# A\n", "b.md": "# B\n", "c.md": "# C\n" }, { docs, cx } = await open(files, here);
+  const gone = () => { docs.docs = docs.docs.filter((doc) => doc.key !== key("b.md")); };
+  docs.show(key("a.md"), cx); docs.show(null, cx); docs.show(key("b.md"), cx); gone();
+  docs.go("back", cx);
+  assert.equal(docs.active, key("a.md"), "one press is enough");
+
+  const again = await open(files, here), page = again.docs;
+  page.show(key("a.md"), cx); page.show(key("b.md"), cx);
+  page.docs = page.docs.filter((doc) => doc.key !== key("b.md"));
+  page.show(key("c.md"), cx); page.go("back", cx);
+  assert.equal(page.active, null, "back to the list it was picked from");
+});
+
+test("the list puts what needs you first, then what's new, then the rest by day", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n", "c.md": "# C\n", "d.md": "# D\n", "e.md": "# E\n" }, here);
+  const day = 86400000, noon = new Date().setHours(0, 0, 1), ago = { "a.md": 0, "b.md": 3, "c.md": 0, "d.md": 1, "e.md": 400 };
+  for (const doc of docs.docs) doc.at = noon - ago[doc.path.split("/").at(-1)] * day;
+  for (const name of ["d.md", "e.md"]) host.state.shared["tc.docs"].seen[key(name)] = docs.doc(key(name)).hash;
+  host.state.shared["tc.docs"].since = noon - 2 * day;
+  const all = text(find(draw(), "docs-list")), at = (word) => { assert.ok(all.includes(word), `${word} is missing in ${all}`); return all.indexOf(word); };
+  const order = ["One.", "Still waiting", "Two.", "New or changed", "Everything else", "Yesterday", "Older"].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+
+  click(find(draw(), `done-${key("b.md")}`), { ...cx, stop_propagation() {} });
+  assert.ok(!text(find(draw(), "docs-list")).includes("Still waiting"), "an older ask can be marked done from its line");
+});
+
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
 async function enlarged(size = { width: 2000, height: 1000 }) {
   const { docs, draw, cx } = await open(DOCS, here);

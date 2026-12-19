@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDoc, brief, when, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
+import { parseDoc, brief, when, byDay, splitBlocks, manyColumns, lineKeys, changedLines, groupDocs, statusOf, needsYou, parseListing, docLink, titleFromFile, plain, imageSize, findIn, literal, shareAbove } from "./docs.js";
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -112,6 +112,15 @@ test("the page groups docs once each, newest first", () => {
   const v = { kind: "needs", label: "Needs you", text: "x" };
   const g = groupDocs([D("old", { at: 1 }), D("n1", { verdict: v, at: 10 }), D("n2", { verdict: v, at: 20 }), D("new", { at: 60 })], { since: 50, seen: {}, done: {} });
   assert.deepEqual([g.needs, g.updated, g.rest].map((l) => l.map((d) => d.key)), [["n2", "n1"], ["new"], ["old"]]);
+});
+
+test("docs sit under the day they were saved, by the calendar and not by hours", () => {
+  const now = new Date(2026, 11, 19, 0, 30).getTime(), at = (...when) => ({ at: new Date(...when).getTime() });
+  const docs = [at(2026, 11, 19, 0, 5), at(2026, 11, 18, 23, 50), at(2026, 11, 18, 0, 0), at(2026, 11, 17, 23, 59), at(2026, 11, 12), at(2026, 11, 11), at(2026, 10, 19), at(2026, 10, 18), at(2025, 11, 19)];
+  assert.deepEqual(byDay(docs, now).map(([name, of]) => [name, of.length]), [["Today", 1], ["Yesterday", 2], ["Last 7 days", 2], ["Last 30 days", 2], ["Older", 2]]);
+  assert.deepEqual(byDay(docs, now).flatMap(([, of]) => of), docs);
+  assert.deepEqual(byDay([], now), []);
+  assert.equal(byDay([{ at: now + 60000 }], now)[0][0], "Today");
 });
 
 test("a long verdict is cut at a sentence, else at a word", () => {
