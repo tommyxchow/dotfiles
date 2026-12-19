@@ -14,7 +14,7 @@
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
-//   open=<file name or path>, close, jump=<n>, done and unread, which both go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions. `wait=<path> from <terminal>` opens a doc that needs
 //   you in a tab behind the one on screen, which closes once the doc is done and you've moved on;
@@ -26,7 +26,7 @@ import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, nextCommand, checking, props, watchFolder, layoutOptions } from "herdr";
 import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, docLink, resolvePath, sectionAt, manyColumns, listOf, findIn, sameMatch, literal, shareAbove } from "./docs.js";
-import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
+import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
 import { Answers, askedBy } from "./answers.js";
@@ -193,6 +193,7 @@ export default class Docs extends View {
     else if (command === "close" && this.active) this.close(this.active, cx);
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
+    else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
@@ -271,6 +272,7 @@ export default class Docs extends View {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
       if (state().seen[key] === doc.hash) forgetMarks(doc);
+      localStorage.removeItem(`highlights:${key}`);
       this.entering = true;
       cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
     }
@@ -325,6 +327,14 @@ export default class Docs extends View {
     return set == null ? doc.wide : set === "1";
   }
   setWide(doc, wide) { this.holdPlace(); this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
+
+  // What changed is tinted unless most of the doc did. The button beside the count goes either
+  // way, and holds until the doc is closed.
+  highlighted(doc) {
+    const set = localStorage.getItem(`highlights:${doc.key}`);
+    return set == null ? !marks(doc).rewritten : set === "1";
+  }
+  setHighlighted(doc, on) { localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0"); }
 
   // Where things go across the page, for the list or a doc.
   across(doc = null) {
@@ -426,12 +436,13 @@ export default class Docs extends View {
   reading(cx) {
     const doc = this.doc(), seen = doc && state().seen[doc.key];
     if (!doc) return;
+    if (this.glance?.idle < IDLE) markOpened(doc);
     // Marked unread by hand while it's open, here or in another page, it stays so until it's left.
     if (seen !== null) this.keptUnread = true;
     else if (this.keptUnread) return;
-    if (seen === doc.hash) return;
     const scroll = this.scrolls.get(doc.key), y = scroll.offset().y, whole = scroll.content_size().height, id = `${doc.key}|${doc.hash}`;
     if (this.glance?.id !== id) this.glance = { id, spent: 0, atEnd: 0, idle: IDLE, y }; // Saved again, or back after a reload.
+    if (seen === doc.hash) return;
     const glance = this.glance;
     if (glance.y !== y) Object.assign(glance, { y, idle: 0 });
     if (glance.idle >= IDLE) return;
@@ -746,7 +757,7 @@ export default class Docs extends View {
 
   header(t, doc, narrow) {
     const v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts } = marks(doc);
+    const { parts, rewritten } = marks(doc), lit = this.highlighted(doc);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
@@ -763,15 +774,19 @@ export default class Docs extends View {
     return v_flex().gap(18).pb(14)
       .child(div().text_size(narrow ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child(this.words(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
       .when(Boolean(v), (e) => e.child(block()))
-      .child(h_flex().flex_wrap().gap(16).text_size(13).font_medium().text_color(t.dim)
+      .child(h_flex().flex_wrap().items_center().gap(16).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
-        .when(parts > 0, (e) => e.child(h_flex().gap(7).items_center().child(div().size(10).rounded(3).bg(`${t.working}40`)).child(`${count(parts, "part", "parts")} changed since you read it`))));
+        // The button sits closer to its line than the line does to the rest, under it too in a narrow pane.
+        .when(parts > 0, (e) => e.child(h_flex().flex_wrap().max_w_full().items_center().gap(10)
+          .child(h_flex().gap(7).items_center().child(div().size(10).flex_none().rounded(3).bg(t.working))
+            .child(div().child(rewritten ? "Mostly rewritten since you read it" : `${count(parts, "part", "parts")} changed since you read it`)))
+          .child(this.button(t, "highlights", lit ? "Hide highlights" : "Show highlights", () => this.setHighlighted(doc, !lit))))));
   }
 
   piece(t, doc, block, index, across, cx) {
     const { column: width, reach, past } = across;
     const id = `${doc.key}|${index + 1}`;
-    const { lines } = marks(doc);
+    const lines = this.tinted;
     const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
     // A heading is tinted behind its words, like changed text.
     const heading = () => h_flex().child(div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(this.words(id, block.text, this.found(t, doc, index + 1))));
@@ -839,6 +854,7 @@ export default class Docs extends View {
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc);
+    this.tinted = this.highlighted(doc) ? marks(doc).lines : new Set(); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()

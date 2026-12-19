@@ -85,6 +85,14 @@ test("changed lines are the ones not there last time, and neighbours count as on
   assert.equal(changedLines("one", null).parts, 0, "a first read marks nothing");
 });
 
+test("a doc counts as rewritten once more than two thirds of its text is new, however many lines that is", () => {
+  const before = lineKeys("aaaa\nb\nc");
+  assert.equal(changedLines(`aaaa\n${"x".repeat(8)}`, before).rewritten, false, "exactly two thirds");
+  assert.equal(changedLines(`aaaa\n${"x".repeat(9)}`, before).rewritten, true, "one long line");
+  assert.equal(changedLines("aaaa\nx\ny\nz", before).rewritten, false, "most of the lines, but short ones");
+  assert.equal(changedLines("", before).rewritten, false, "emptied");
+});
+
 test("removed text alone counts as no changed part", () => {
   assert.equal(changedLines("one", lineKeys("one\n\ntwo")).parts, 0);
 });
@@ -92,10 +100,11 @@ test("removed text alone counts as no changed part", () => {
 const D = (key, over = {}) => ({ key, hash: "h1", at: 100, verdict: null, title: key, ...over });
 
 test("a doc is new, changed or read by what was last opened", () => {
-  const state = { since: 50, seen: { a: "h1", b: "h0" }, done: {} };
+  const state = { since: 50, seen: { a: "h1", b: "h0", d: "h0" }, opened: { a: true, b: true }, done: {} };
   assert.equal(statusOf(D("a"), state), "read");
   assert.equal(statusOf(D("b"), state), "changed");
   assert.equal(statusOf(D("c"), state), "new");
+  assert.equal(statusOf(D("d"), state), "new", "marked read from the list, never opened");
   assert.equal(statusOf(D("c", { at: 40 }), state), "read", "older than the first run");
   assert.equal(statusOf(D("c", { at: 40 }), { ...state, seen: { c: null } }), "unread", "marked by hand");
 });

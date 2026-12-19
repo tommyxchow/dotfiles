@@ -298,27 +298,35 @@ export function shareAbove(block, offset) {
 // Each line as a short key, so what was last read can be kept without keeping the text.
 export const lineKeys = (body) => [...new Set(body.split("\n").map((l) => l.trim()).filter(Boolean).map(hash))].join(" ");
 
-// The lines that weren't there when `before` was taken, and how many runs of them there are.
+// With more than this share of a doc's text new, marking it all says nothing about where to look.
+// Of 22 times a doc in the plans folder was saved again after a break, 19 changed 6 to 52% of the
+// text and 3 were rewrites, at 77 to 98%. This sits in the gap between them.
+const REWRITTEN = 2 / 3;
+
+// The lines that weren't there when `before` was taken, how many runs of them there are, and
+// whether they're most of the text, by length, since a paragraph is one line and so is a list item.
 export function changedLines(body, before) {
   const lines = new Set();
-  if (before == null) return { lines, parts: 0 };
+  if (before == null) return { lines, parts: 0, rewritten: false };
   const known = new Set(before.split(" "));
-  let parts = 0, run = false;
+  let parts = 0, run = false, all = 0, changed = 0;
   for (const line of body.split("\n").map((l) => l.trim())) {
     if (!line) continue;
     const fresh = !known.has(hash(line));
-    if (fresh) lines.add(line);
+    all += line.length;
+    if (fresh) { lines.add(line); changed += line.length; }
     if (fresh && !run) parts++;
     run = fresh;
   }
-  return { lines, parts };
+  return { lines, parts, rewritten: changed > all * REWRITTEN };
 }
 
-// `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, done: { key: verdict marked done } }.
+// `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
+// One marked read from the list and never opened is new again when it's saved, not changed.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
   if (seen === null) return "unread";
-  if (seen !== undefined) return seen === doc.hash ? "read" : "changed";
+  if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
 }
 

@@ -65,9 +65,13 @@ export async function loadDocs() {
 // docs older than that start out read, so the first visit isn't a wall of new ones.
 const STATE = "tc.docs";
 const DAY = 86400000;
-export const state = () => ({ since: 0, seen: {}, done: {}, ...shared(STATE) });
+export function state() {
+  const s = { since: 0, seen: {}, done: {}, ...shared(STATE) };
+  // Kept since 12/19. A doc read before then counts as opened.
+  return s.opened ? s : { ...s, opened: Object.fromEntries(Object.keys(s.seen).map((key) => [key, true])) };
+}
 export function firstRun() {
-  if (!shared(STATE)) setShared(STATE, { since: Date.now() - 3 * DAY, seen: {}, done: {} });
+  if (!shared(STATE)) setShared(STATE, { since: Date.now() - 3 * DAY, seen: {}, opened: {}, done: {} });
 }
 export function setDone(doc, done) {
   if (done) markRead(doc); // Answered, so it isn't new either.
@@ -114,10 +118,21 @@ function keepLines(key, lines) {
   const text = JSON.stringify(readLines);
   saving = saving.then(() => fs.writeFile(`${slash(appHome())}/${LINES}`, text)).catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`));
 }
+// Someone had the doc on screen. Its dot or Done in the list can mark it read before that, and
+// then nothing in it has been seen, so there's nothing for a change to be marked against.
+export function markOpened(doc) {
+  const s = state();
+  if (s.opened[doc.key]) return;
+  const seen = { ...s.seen };
+  // Marked read as a version that has since been replaced, so this one is new, not changed.
+  if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
+  setShared(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
+  if (s.seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body) });
+}
 export function markRead(doc) {
   const s = state();
   if (s.seen[doc.key] === doc.hash) return false;
-  keepLines(doc.key, { lines: lineKeys(doc.body), before: readLines[doc.key]?.lines });
+  if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), before: readLines[doc.key]?.lines });
   setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
   return true;
 }

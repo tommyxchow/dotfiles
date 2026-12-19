@@ -286,6 +286,113 @@ test("a change stays marked while it is being read, and is gone when the doc is 
   assert.ok(!says(draw(), "1 part changed since you read it"));
 });
 
+// What is tinted as changed in the open doc: the ranges in its text, and the headings.
+const tinted = (node) => findAll(node, (n) => n.calls?.some(([name, args]) => (name === "bg" || name === "highlight_range") && args.includes(`${theme().working}33`))).filter((n) => text(n) || n.arg);
+
+test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
+  const name = "toggled.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  assert.equal(find(draw(), "highlights"), null, "nothing changed, so no button");
+  files[name] = files[name].replace("Second line.", "Third line.");
+  await docs.load(cx);
+  assert.equal(tinted(draw()).length, 1);
+
+  click(find(draw(), "highlights"), cx);
+  assert.equal(tinted(draw()).length, 0);
+  assert.ok(says(draw(), "1 part changed since you read it"), "the line stays");
+  docs.show(null, cx); docs.show(key(name), cx);
+  assert.equal(tinted(draw()).length, 0, "back from the list");
+  click(find(draw(), "highlights"), cx);
+  assert.equal(tinted(draw()).length, 1);
+
+  click(find(draw(), "highlights"), cx);
+  docs.close(key(name), cx); docs.show(key(name), cx);
+  assert.equal(tinted(draw()).length, 1, "opened again");
+});
+
+test("a doc that was mostly rewritten opens with no highlights, and the button brings them", async () => {
+  const name = "rewritten.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page); docs.close(key(name), cx);
+  files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
+  await docs.load(cx); docs.show(key(name), cx);
+
+  assert.ok(says(draw(), "Mostly rewritten since you read it"));
+  assert.equal(tinted(draw()).length, 0);
+  click(find(draw(), "highlights"), cx);
+  assert.equal(tinted(draw()).length, 2, "the heading and the line");
+});
+
+test("a doc marked read from the list and never opened doesn't show as changed", async () => {
+  for (const [name, button] of [["unopened-done.md", "done"], ["unopened-dot.md", "mark"]]) {
+    const files = { [name]: DOCS["asks.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+    click(find(draw(), `${button}-${key(name)}`), cx);
+    files[name] += "\nA new line.\n"; await docs.load(cx);
+    assert.match(find(draw(), `mark-${key(name)}`).tip, /^New/);
+    docs.show(key(name), cx); pass(1, page);
+    assert.match(find(draw(), "read-mark").tip, /^New/, "a glance doesn't make it changed");
+    pass(31, page);
+    assert.equal(find(draw(), "highlights"), null, button);
+
+    files[name] += "\nAnother line.\n"; await docs.load(cx);
+    assert.ok(says(draw(), "1 part changed since you read it"), "read by now, so this one counts");
+  }
+});
+
+test("a doc marked read from the list counts as opened once someone is there, however it was opened", async () => {
+  const name = "waited-on.md", files = { [name]: DOCS["asks.md"] };
+  const page = await open(files, here), { docs, draw, cx } = page, seen = () => Boolean(host.state.shared["tc.docs"].opened[key(name)]);
+  click(find(draw(), `mark-${key(name)}`), cx);
+  // As the sidebar opens one: every page takes it, on screen or not.
+  host.state.shared["tc.docs.open"] = { path: `${PLANS}/${name}`, at: Date.now() };
+  docs.takeHandoff(cx);
+  assert.equal(docs.active, key(name));
+  pass(20, page, false);
+  assert.equal(seen(), false, "a tab nobody has looked at");
+  pass(1, page);
+  assert.equal(seen(), true);
+  files[name] += "\nA new line.\n"; await docs.load(cx);
+  assert.ok(says(draw(), "1 part changed since you read it"));
+});
+
+test("a doc read before opened docs were kept still shows as changed", async () => {
+  const name = "from-before.md", shared = { "tc.docs": { since: 0, seen: { [key(name)]: "an older version" }, done: {} } };
+  const { draw } = await open({ [name]: DOCS["report.md"] }, { ...here, shared });
+  assert.match(find(draw(), `mark-${key(name)}`).tip, /^Changed/);
+});
+
+test("hiding the highlights covers pictures and question cards, and holds when the doc is saved again", async () => {
+  const name = "every-kind.md", long = "Words that stay the same from one version to the next. ".repeat(12);
+  const files = { [name]: `# Kinds\n\nVerdict: needs you: pick one.\n\n${long}\n` }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  const chart = join(mkdtempSync(join(tmpdir(), "docs-chart-")), "chart.png").replace(/\\/g, "/");
+  writeFileSync(chart, "a picture");
+  files[name] += `\n![A chart](${chart})\n`;
+  files[name] += "\n## 1. Which one?\n\n- **a. First.** Recommended: it's nicest.\n- **b. Second.** It's cheaper.\n";
+  await docs.load(cx); draw();
+  for (let i = 0; i < 100 && ![...docs.images.values()].some((image) => image.path); i++) await new Promise((resolve) => setTimeout(resolve, 10)); // The copy is real file work.
+  const edges = () => findAll(draw(), (n) => style(n, "border_color") === theme().working).length;
+  const marked = () => tinted(draw()).map((n) => text(n) || n.arg?.text);
+  const [before, pictures] = [marked(), edges()];
+  assert.ok(before.length >= 3, "the heading and both options");
+  docs.runCommand("highlights", cx);
+  assert.deepEqual([marked(), edges()], [[], 0]);
+  files[name] += "\nOne more line.\n"; await docs.load(cx);
+  assert.deepEqual(marked(), [], "saved again while hidden");
+  docs.runCommand("highlights", cx);
+  assert.ok(marked().length > before.length);
+  for (let i = 0; i < 100 && !edges(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(edges(), pictures); assert.equal(pictures, 1);
+});
+
+test("a doc marked read from the list, then opened, shows what changes after that", async () => {
+  const name = "opened-later.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  click(find(draw(), `mark-${key(name)}`), cx);
+  docs.show(key(name), cx); pass(1, page); docs.close(key(name), cx);
+  files[name] += "\nA new line.\n"; await docs.load(cx);
+  docs.show(key(name), cx);
+  assert.ok(says(draw(), "1 part changed since you read it"));
+});
+
 test("a link to another doc opens it here, and a website goes to the browser", async () => {
   const { docs, draw, cx } = await open();
   click(find(draw(), `doc-${key("asks.md")}`), cx);
