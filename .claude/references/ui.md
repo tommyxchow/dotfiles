@@ -54,6 +54,7 @@ The controls and motion a task touches get these without being asked, since each
 - In a row of tooltips, only the first waits out its delay; the next ones open at once, with no animation, while the pointer moves along the row.
 - Keyboard focus is visible on every focusable element through `:focus-visible`, and an `outline: none` comes with a replacement ring.
 - A hover or focus ring on an edit area draws inside its box or in space reserved for it, so it never shifts the layout or gets clipped.
+- My default, as taste, on a content or marketing page, like a portfolio, a landing page, or a reader: content that arrives after the first paint, like a fetched list or an image, fades in over about 200 to 300ms instead of popping in, with at most a few pixels of slide, and an image starts its fade once it has loaded. There it counts as asked for, so it isn't a pick. It's a preference, not a rule: what the server already rendered shows at once, and an app screen someone uses many times a day gets none, like table rows, tab switches, and in-app route changes (`emil:remove-animations`).
 
 ## Before a screen is done
 
