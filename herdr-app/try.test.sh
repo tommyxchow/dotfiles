@@ -177,6 +177,36 @@ else
   fail "down with a reused pid: $out"
 fi
 
+# The quiet Windows start needs a real .exe, so these use ones that never open a window.
+if command -v cygpath >/dev/null 2>&1; then
+  dir3="$tmp/try3"
+  quiet() { HERDR_APP="$1" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" up "$dir3" 2>&1; }
+  printf 'not a program\n' > "$tmp/bad.exe" && chmod +x "$tmp/bad.exe"
+  out="$(quiet "$tmp/bad.exe")"
+  if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'did not start' && [ ! -e "$dir3/app.pid" ]; then
+    pass "up fails when Windows can't run the app"
+  else
+    fail "up with a broken exe: $out"
+  fi
+
+  cp "$(cygpath -u 'C:\Windows\System32\whoami.exe')" "$tmp/brief.exe"
+  out="$(quiet "$tmp/brief.exe")"
+  if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'exited right away' && [ ! -e "$dir3/app.pid" ] && [ -s "$dir3/app.log" ]; then
+    pass "up fails when the app exits at once, and keeps what it printed"
+  else
+    fail "up with an app that exits: $out, log: $(cat "$dir3/app.log" 2>&1)"
+  fi
+
+  # This shell's own Windows pid, with a start time that isn't its own.
+  printf 'win %s 123\n' "$(cat /proc/$$/winpid)" > "$dir3/app.pid"
+  out="$(try down "$dir3" 2>&1)"
+  if ! printf '%s' "$out" | grep -q 'app stopped'; then
+    pass "down leaves a Windows pid that isn't the app alone"
+  else
+    fail "down with a reused Windows pid: $out"
+  fi
+fi
+
 out="$(try wait "$dir" 0 2>&1)"
 if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'no window answered'; then
   pass "wait fails at its deadline when no window answers"

@@ -8,6 +8,14 @@
 #                                     isn't open. Run it again after an edit:
 #                                     the copy is the reload, and it fails
 #                                     when Herdr's check on the mod does.
+#                                     On Windows it starts minimized, so it
+#                                     never covers the screen or takes the
+#                                     keyboard. A mod that reads
+#                                     window().visible sees false there, so
+#                                     its timers pause, and the sidebar's
+#                                     Spaces list can stay on "Loading...":
+#                                     `down`, then TRY_SHOW=1 `up`, opens the
+#                                     window normally to check those.
 #   try.sh wait <dir> [seconds]       wait until the window answers, then fail
 #                                     if any mod reports an error (default 30)
 #   try.sh shot <dir> <file> [seconds]
@@ -31,7 +39,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '5,28p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -103,7 +111,7 @@ copy_mod() {
 cmd_up() {
   # An empty folder would put the home at /home.
   [ -n "${1:-}" ] || usage
-  local dir="$1" home mod
+  local dir="$1" home mod exe
   shift
   home="$dir/home"
   if [ ! -d "$home" ]; then
@@ -115,16 +123,21 @@ cmd_up() {
   done
   if window_up "$home"; then
     printf 'window already open, mods reload from the copy\n'
+    [ -z "${TRY_SHOW:-}" ] || printf 'it stays as it was opened: run down first to open it with TRY_SHOW=1\n'
   else
     # One left by a window closed by hand or crashed, which would pile up.
     stop_app "$dir"
     rm -f "$home/herdr-app.sock"
-    # Detached with every stream redirected, so the calling tool doesn't wait on it.
-    HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
-    # down ends this process: on macOS, closing the last window leaves the app
-    # running with its own Dock icon. Its start time goes beside the pid, so
-    # down never stops a process that reused the pid.
-    printf '%s %s\n' "$!" "$(started_at "$!")" > "$dir/app.pid"
+    if [ -z "${TRY_SHOW:-}" ] && exe="$(windows_exe)"; then
+      start_minimized "$exe" "$home" "$dir" || return 1
+    else
+      # Detached with every stream redirected, so the calling tool doesn't wait on it.
+      HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
+      # down ends this process: on macOS, closing the last window leaves the app
+      # running with its own Dock icon. Its start time goes beside the pid, so
+      # down never stops a process that reused the pid.
+      printf '%s %s\n' "$!" "$(started_at "$!")" > "$dir/app.pid"
+    fi
     printf 'opening the window (log: %s)\n' "$dir/app.log"
   fi
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
@@ -177,6 +190,57 @@ cmd_down() {
   stop_app "$1"
 }
 
+# The app's .exe as a Windows path, or a failure anywhere but Windows (and for
+# the tests' stub, which is a shell script).
+windows_exe() {
+  local path
+  path="$(command -v "$app")" && [ -f "${path%.exe}.exe" ] && cygpath -w "${path%.exe}.exe" 2>/dev/null
+}
+
+# Starts the app minimized without focus, and records its Windows pid and start
+# time, marked "win" since Git Bash's own pids are different ones. It calls
+# CreateProcess because Start-Process's Minimized (show value 2) still takes the
+# keyboard for a second; 7 is SW_SHOWMINNOACTIVE, which doesn't. The app inherits
+# the log as its output, so PowerShell writes the pid file itself and its own
+# output goes to files: the app would hold a pipe open and hang the caller.
+start_minimized() {
+  rm -f "$3/app.pid" "$3/app.log"
+  TRY_EXE="$1" HERDR_APP_HOME="$2" TRY_DIR="$(cygpath -w "$3")" powershell.exe -NoProfile -Command '
+    $ErrorActionPreference = "Stop"
+    Add-Type -TypeDefinition @"
+      using System; using System.ComponentModel; using System.IO; using System.Runtime.InteropServices;
+      public static class Quiet {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Startup { public int cb; public string a, desktop, title; public int x, y, w, h, cw, ch, fill, flags; public short show, b; public IntPtr c, input, output, error; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Info { public IntPtr process, thread; public int pid, tid; }
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CreateProcessW(string exe, string args, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref Startup s, out Info i);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        public static int Start(string exe, string log) {
+          using (var file = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable)) {
+            var s = new Startup(); s.cb = Marshal.SizeOf(typeof(Startup)); s.show = 7;
+            s.flags = 0x101; // STARTF_USESHOWWINDOW and STARTF_USESTDHANDLES
+            s.output = s.error = file.SafeFileHandle.DangerousGetHandle();
+            Info i;
+            // 0x08000000 is CREATE_NO_WINDOW: no console window either.
+            if (!CreateProcessW(exe, null, IntPtr.Zero, IntPtr.Zero, true, 0x08000000, IntPtr.Zero, null, ref s, out i)) throw new Win32Exception();
+            CloseHandle(i.process); CloseHandle(i.thread);
+            return i.pid;
+          }
+        }
+      }
+"@
+    $p = Get-Process -Id ([Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log"))
+    Start-Sleep -Milliseconds 200
+    if ($p.HasExited) { throw "it exited right away" }
+    [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")' </dev/null >/dev/null 2>"$3/start.log"
+  grep -q '^win [0-9][0-9]* [0-9][0-9]*$' "$3/app.pid" 2>/dev/null && return 0
+  printf 'try.sh: the app did not start:\n%s\n' "$(cat "$3/start.log" "$3/app.log" 2>/dev/null)" >&2
+  rm -f "$3/app.pid"
+  return 1
+}
+
 # A process's start time, to tell it from a later one with the same pid. Git
 # Bash's ps has no -o, so where /proc exists (Git Bash, Linux) this reads
 # field 22 of its stat line, counted after the command name, which can hold
@@ -195,6 +259,12 @@ stop_app() {
   [ -f "$pid_file" ] || return 0
   read -r pid started < "$pid_file"
   rm -f "$pid_file"
+  if [ "$pid" = win ]; then
+    TRY_PID="${started% *}" TRY_TICKS="${started#* }" powershell.exe -NoProfile -Command '
+      $p = Get-Process -Id $env:TRY_PID -ErrorAction SilentlyContinue
+      if ($p -and "$($p.StartTime.Ticks)" -eq $env:TRY_TICKS -and -not $p.WaitForExit(2000)) { $p | Stop-Process -Force; "app stopped" }' </dev/null | tr -d '\r'
+    return 0
+  fi
   [ -n "$started" ] && [ "$(started_at "$pid")" = "$started" ] || return 0
   kill "$pid" 2>/dev/null
   start=$SECONDS
