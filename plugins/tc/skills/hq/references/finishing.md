@@ -8,7 +8,7 @@
 
 ## Ending workers
 
-`finished-workers.sh --apply`, which you run after each close, ends every worker whose job is over, stops the servers and processes it left in its own worktree, archives its close, and prints a line for each one with the reason. Remove an ended worker's board line and name it in your message. The other hints:
+`finished-workers.sh --apply`, which you run after each close, ends every worker whose job is over, stops the servers and processes it left in its own worktree, archives its close, files a copy as `report-<name>.md` in its task's `~/docs` folder, and prints a line for each one with the reason. Remove an ended worker's board line and name it in your message. The other hints:
 
 - **`keep`** needs nothing from you now; the line says what it waits on.
 - **`pause`** ended a worker that only an open PR kept. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.

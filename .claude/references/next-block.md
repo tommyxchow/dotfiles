@@ -12,7 +12,7 @@ Next (reply like `4a 2b`, or `g` for all recommended; every option is in the Doc
 - **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked.
 ```
 
-Put the options in the task's plan file or living doc when it sits in `~/.claude/plans`, the folder Docs reads, or else in `~/.claude/plans/Picks <date> <task>.md`, written and opened the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
+Put the options in the task's plan file or living doc, or else in `picks.md` in the task's folder, which `~/.claude/references/plan.md` describes. Write and open it the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
 
 **One choice with short options goes whole in chat, with no doc:**
 

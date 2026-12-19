@@ -14,7 +14,9 @@ Read this before writing a plan or starting `ship it`, as the global instruction
 
 ## Where it lives
 
-Keep it in a plan file that opens with its verdict line and where the work stands (decisions, done, left) and keeps history below as rounds, newest first, in the harness's plans folder where it has one, otherwise in a temp folder outside the repo, even when you skip plan mode. Name its path in the close so a resumed session still has it.
+**Each task has one folder, `~/docs/<task>/`, in every harness**, so I can look back months later. `<task>` is the ticket id, like `ABC-123`, or else the branch's short phrase, like `nav-flicker`. On `main`, use two or three words. Look in `~/docs` first: work on the same task goes in the folder it already has, and a new task whose name is taken adds a word. Retros go in `retro`, and an `hq` session's picks docs in `picks`.
+
+The plan is `plan.md` there, even when you skip plan mode. It opens with its verdict line and where the work stands (decisions, done, left) and keeps history below as rounds, newest first. Other docs and the pictures sit beside it, linked by file name. Docs reads one folder deep, so keep docs out of subfolders. When plan mode can write only to its own folder, move the plan to the task's folder once I approve it, as the first step of the build. Name its path in the close so a resumed session still has it.
 
 ## While the work runs
 

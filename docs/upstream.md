@@ -75,7 +75,7 @@ fork, or send anything anywhere.
 3. Find candidates from the work side only: the fork's own commits to shared
    files since that sync, commits with an `Upstream: yes` trailer, any
    remaining difference in the shared files, and the `retro` skill's daily
-   docs (`~/.claude/plans/Retro <YYYY-MM-DD>.md`) since that sync. A
+   docs (`~/docs/retro/Retro <YYYY-MM-DD>.md`) since that sync. A
    difference that this repo's newer commits explain is the fork being behind,
    not an idea. From a retro doc, take the picks that would change a shared
    file and that no fork commit has built yet, leave out any I turned down,

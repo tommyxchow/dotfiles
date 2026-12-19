@@ -64,7 +64,7 @@ I read the first sentence and the last ones and skim the rest. So a message open
 
 With nothing to veto or answer, the status line is the last line.
 
-**The block's doc is one picks doc for your whole session**, `~/.claude/plans/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question's picture, options, and pick together. Copy the worker's options in word for word, since the chat line leaves them out. A single question with short options stays whole in chat.
+**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question's picture, options, and pick together. Copy the worker's options in word for word, since the chat line leaves them out. A single question with short options stays whole in chat.
 
 Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post, like an issue on someone else's repo, unless I ask for one.
 
