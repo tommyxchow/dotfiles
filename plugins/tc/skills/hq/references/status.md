@@ -10,7 +10,7 @@ frosty
 #41 channel search         ✓     ✓      ✓       ✓       ✓    ○      You: mark ready
 └─ #44 search filters      ✓     ●      ○       ○       ○    ○      search-filters: building
 
-✓ done  ● now  ◐ partly  ○ not yet  – skipped
+✓ done  ● now  ✗ failed  ○ not yet  – skipped
 ```
 
 Each row is one PR, or one piece of work with no PR yet, like a ticket in prep or a plan waiting on me, which fills its columns only as far as it has got. The last column says who has it and the next step, with what waits on me first in each group. Use these plain marks, never emoji. Teammates' PRs you reviewed get one line each under the block.
