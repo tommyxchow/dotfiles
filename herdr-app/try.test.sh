@@ -37,7 +37,8 @@ stub="$tmp/herdr-app"
 cat > "$stub" <<EOF
 #!/usr/bin/env bash
 case "\${1:-}" in
-  "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"; touch "$tmp/open"
+  "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"
+      printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"; touch "$tmp/open"
       # Like the real app on macOS, keep running after the window closes, for up to 10s.
       for _ in \$(seq 100); do [ -f "$tmp/linger" ] || break; sleep 0.1; done ;;
   status) [ -f "$tmp/open" ] || exit 2; cat "$tmp/status.json" ;;
@@ -48,7 +49,37 @@ EOF
 chmod +x "$stub"
 printf '{ "layout": "tc", "errors": [] }\n' > "$tmp/status.json"
 
-try() { HERDR_APP="$stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"; }
+# The stub hc keeps one file per live terminal in $tmp/cores/<session>, and logs
+# every call with the session and the address variables it was given.
+hc_stub="$tmp/hc"
+mkdir -p "$tmp/cores"
+cat > "$hc_stub" <<EOF
+#!/usr/bin/env bash
+printf '%s|%s|%s\n' "\${HC_SESSION:-}" "\${HC_SOCKET:-}\${HC_TERMINAL_SOCKET:-}\${HC_TERMINAL_ID:-}" "\$*" >> "$tmp/hc.log"
+core="$tmp/cores/\${HC_SESSION:-person}"
+[ ! -f "$tmp/socket-in-config" ] || core="$tmp/cores/person"
+case "\$1" in
+  run) [ ! -f "$tmp/hc-broken" ] || { echo "no core here"; exit 1; }
+       mkdir -p "\$core"; touch "\$core/t1" "\$core/t2" ;;
+  ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
+  kill) rm "\$core/\$2" ;;
+  server) if [ "\$2" = stop ]; then rmdir "\$core"; else [ -d "\$core" ] && printf '{"live":%s}\r\n' "\$(ls "\$core" | wc -l | tr -d ' ')"; fi ;;
+esac
+EOF
+chmod +x "$hc_stub"
+# The shell runs inside a terminal of the person's core, as an agent's does.
+export HC_TERMINAL_SOCKET=person.sock HC_TERMINAL_ID=t9 HC_SOCKET=person.sock
+# down deletes the private core's state folder, so that is a fake one too.
+if command -v cygpath >/dev/null 2>&1; then
+  export LOCALAPPDATA="$(cygpath -w "$tmp/state")"
+else
+  unset LOCALAPPDATA
+  export XDG_STATE_HOME="$tmp/state"
+fi
+mkdir -p "$tmp/cores/person" "$tmp/state/herdr-core/default"
+touch "$tmp/cores/person/t9"
+
+try() { HERDR_APP="$stub" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"; }
 
 dir="$tmp/try"
 home="$dir/home"
@@ -86,9 +117,18 @@ else
   fail "opened with: $(cat "$tmp/opened")"
 fi
 
+session="$(cat "$dir/core")"
+if [ "$(cat "$tmp/app-core")" = "$session|" ] && grep -q "^$session||run .*herdr.space=try" "$tmp/hc.log" &&
+  printf '%s' "$out" | grep -q "HC_SESSION=$session hc run"; then
+  pass "up opens the window on a private space in a core of its own, and prints how to reach it"
+else
+  fail "up's core: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
+fi
+
 printf 'edited\n' > "$repo/mods/tc-changes/main.js"
 out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)"
-if [ "$(wc -l < "$tmp/opened" | tr -d ' ')" = 1 ] && [ "$(cat "$home/mods/tc-changes/main.js")" = edited ]; then
+if [ "$(wc -l < "$tmp/opened" | tr -d ' ')" = 1 ] && [ "$(cat "$home/mods/tc-changes/main.js")" = edited ] &&
+  [ "$(cat "$dir/core")" = "$session" ]; then
   pass "a second up on an open window recopies the mod and opens nothing"
 else
   fail "second up: opened $(wc -l < "$tmp/opened") times, main.js $(cat "$home/mods/tc-changes/main.js"): $out"
@@ -135,11 +175,91 @@ else
   fail "up with an empty folder: $out"
 fi
 
+mkdir -p "$tmp/state/herdr-core/$session"
 out="$(try down "$dir" 2>&1)"
 if [ ! -e "$tmp/open" ] && printf '%s' "$out" | grep -q 'window closed'; then
   pass "down closes the window"
 else
   fail "down: $out"
+fi
+if [ ! -e "$tmp/cores/$session" ] && [ ! -e "$tmp/state/herdr-core/$session" ] && [ ! -e "$dir/core" ] &&
+  [ -e "$tmp/cores/person/t9" ] && [ -d "$tmp/state/herdr-core/default" ] && ! grep -q '^|' "$tmp/hc.log"; then
+  pass "down ends the private core, its terminals and its state, and never calls the person's core"
+else
+  fail "down's core: $(ls -R "$tmp/cores" "$tmp/state" | tr '\n' ' '), hc got $(cat "$tmp/hc.log")"
+fi
+
+# A core file that names no private core would aim down's stop at the person's.
+: > "$tmp/hc.log"
+for name in "" default; do
+  printf '%s\n' "$name" > "$dir/core"
+  try down "$dir" >/dev/null 2>&1
+done
+rm -f "$dir/core"
+if [ ! -s "$tmp/hc.log" ]; then
+  pass "down stops no core that up didn't name"
+else
+  fail "down with a bad core file ran: $(cat "$tmp/hc.log")"
+fi
+
+out="$(TRY_REAL_SPACES=1 try up "$dir" 2>&1)"
+try wait "$dir" 30 >/dev/null 2>&1
+if [ "$(cat "$tmp/app-core")" = "|person.sock" ] && [ ! -s "$tmp/hc.log" ] && printf '%s' "$out" | grep -q 'real spaces'; then
+  pass "TRY_REAL_SPACES=1 opens the window on the person's core, and says so"
+else
+  fail "up on the real spaces: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
+fi
+try down "$dir" >/dev/null 2>&1
+
+mkdir -p "$tmp/demo"
+TRY_FOLDER="$tmp/demo" try up "$dir" >/dev/null 2>&1
+try wait "$dir" 30 >/dev/null 2>&1
+if grep -q 'run .*/demo --label' "$tmp/hc.log"; then
+  pass "TRY_FOLDER is where the private space's terminal starts"
+else
+  fail "TRY_FOLDER: hc got $(cat "$tmp/hc.log")"
+fi
+try down "$dir" >/dev/null 2>&1
+
+# Without its private space, the window would open on the person's.
+opened="$(wc -l < "$tmp/opened")"
+touch "$tmp/hc-broken"
+out="$(try up "$dir" 2>&1)"
+if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'no core here' && [ "$(wc -l < "$tmp/opened")" = "$opened" ]; then
+  pass "up opens no window when its private space can't start"
+else
+  fail "up without a private space: $out"
+fi
+rm -f "$tmp/hc-broken"
+
+# A socket set in herdr-core's config sends every name to the person's core.
+: > "$tmp/hc.log"
+touch "$tmp/socket-in-config"
+out="$(try up "$dir" 2>&1)"
+code=$?
+try down "$dir" >/dev/null 2>&1
+if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q 'shared one' && [ "$(wc -l < "$tmp/opened")" = "$opened" ] &&
+  [ -e "$tmp/cores/person/t9" ] && ! grep -Eq 'run|kill|stop' "$tmp/hc.log"; then
+  pass "up refuses a private core that turns out to be the person's, and down leaves theirs alone"
+else
+  fail "up with a socket in the config: $out, hc got $(cat "$tmp/hc.log")"
+fi
+rm -f "$tmp/socket-in-config"
+
+: > "$tmp/hc.log"
+mkdir "$dir/core"
+out="$(try up "$dir" 2>&1)"
+if [ $? -ne 0 ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && ! grep -q 'run' "$tmp/hc.log"; then
+  pass "up starts nothing when it can't record the private core"
+else
+  fail "up with an unwritable core file: $out, hc got $(cat "$tmp/hc.log")"
+fi
+rmdir "$dir/core"
+out="$(TRY_FOLDER="$tmp/missing" try up "$dir" 2>&1)"
+if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'is not a folder' && [ "$(wc -l < "$tmp/opened")" = "$opened" ]; then
+  pass "up refuses a TRY_FOLDER that isn't there"
+else
+  fail "up with a missing TRY_FOLDER: $out"
 fi
 
 # The real app keeps running after its last window closes, so down ends it too.
@@ -159,12 +279,18 @@ fi
 try up "$dir2" >/dev/null 2>&1
 try wait "$dir2" 30 >/dev/null 2>&1
 read -r old _ < "$dir2/app.pid"
+old_core="$(cat "$dir2/core")"
 rm -f "$tmp/open"
 out="$(try up "$dir2" 2>&1)"
 if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null && printf '%s' "$out" | grep -q 'app stopped'; then
   pass "up stops an app a window closed by hand left running"
 else
   fail "up leaves the earlier app running (pid ${old:-none}): $out"
+fi
+if [ -n "$old_core" ] && [ ! -e "$tmp/cores/$old_core" ] && [ -d "$tmp/cores/$(cat "$dir2/core")" ]; then
+  pass "up ends the private core that window left, and starts a new one"
+else
+  fail "up after a window closed by hand: cores $(ls "$tmp/cores" | tr '\n' ' '), was ${old_core:-none}"
 fi
 try down "$dir2" >/dev/null 2>&1
 rm -f "$tmp/linger"
@@ -181,11 +307,12 @@ fi
 # The quiet Windows start needs a real .exe, so these use ones that never open a window.
 if command -v cygpath >/dev/null 2>&1; then
   dir3="$tmp/try3"
-  quiet() { HERDR_APP="$1" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" up "$dir3" 2>&1; }
+  quiet() { HERDR_APP="$1" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" up "$dir3" 2>&1; }
   printf 'not a program\n' > "$tmp/bad.exe" && chmod +x "$tmp/bad.exe"
   out="$(quiet "$tmp/bad.exe")"
-  if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'did not start' && [ ! -e "$dir3/app.pid" ]; then
-    pass "up fails when Windows can't run the app"
+  if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'did not start' && [ ! -e "$dir3/app.pid" ] &&
+    [ "$(ls "$tmp/cores")" = person ]; then
+    pass "up fails when Windows can't run the app, and leaves no private core"
   else
     fail "up with a broken exe: $out"
   fi

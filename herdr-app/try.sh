@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tries a mod from this repo in a private Herdr window, so a check never
-# touches the person's own window, settings or layout. Its test is try.test.sh.
+# touches the person's own window, settings, layout or terminals. Its test is
+# try.test.sh.
 #
 #   try.sh up <dir> [mod folder...]   build <dir>/home from ~/.config/herdr-app
 #                                     once, copy each mod folder over its
@@ -16,6 +17,11 @@
 #                                     Spaces list can stay on "Loading...":
 #                                     `down`, then TRY_SHOW=1 `up`, opens the
 #                                     window normally to check those.
+#                                     It opens on one private space, whose
+#                                     terminal starts in TRY_FOLDER (default:
+#                                     an empty <dir>/space). `down`, then
+#                                     TRY_REAL_SPACES=1 `up`, opens it on the
+#                                     person's real spaces instead.
 #   try.sh wait <dir> [seconds]       wait until the window answers, then fail
 #                                     if any mod reports an error (default 30)
 #   try.sh shot <dir> <file> [seconds]
@@ -24,23 +30,88 @@
 #                                     so a redraw in flight isn't what you look
 #                                     at (default 10; settle.mjs does this)
 #   try.sh down <dir>                 close the window, wait until it's gone,
-#                                     and stop the app process up started
+#                                     and stop the app process and the private
+#                                     core up started, with its terminals
 #
 # Every other window command goes to the private window through
-# `HERDR_APP_HOME=<dir>/home herdr-app ...`, which `up` prints. Terminals run in
-# the one shared herdr-core, so a terminal started for the private window
-# shows in the person's window too. Delete <dir>/home for a fresh copy.
+# `HERDR_APP_HOME=<dir>/home herdr-app ...`, and every terminal for it starts with
+# `HC_SESSION=<name> hc run ...`; `up` prints both. Delete <dir>/home for a fresh copy.
+#
+# The private space lives in a herdr-core of its own (an HC_SESSION), because a
+# window opening on the shared core attaches the terminals of every space there
+# for a moment, even those it doesn't show, and that resizes them in the person's
+# window. TRY_REAL_SPACES=1 does exactly that, so use it only for a check that
+# needs their real spaces or agents on screen, and run `down` right after.
 set -u
 
 app="${HERDR_APP:-herdr-app}"
+hc="${TRY_HC:-hc}"
 source_home="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}"
 # Seconds between polls; the test sets 0.
 poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '5,28p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,44p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
+}
+
+# Runs hc against the private core named $1. HC_SOCKET would win over the name,
+# and the others are the address of the terminal this runs in, on the shared core.
+private_hc() {
+  local session="$1"
+  shift
+  env -u HC_SOCKET -u HC_TERMINAL_SOCKET -u HC_TERMINAL_ID -u HC_SCOPE HC_SESSION="$session" "$hc" "$@"
+}
+
+# The private core's name, or a failure when up didn't start one. Only a name up
+# made counts, since down stops this core and an empty one means the person's.
+core_of() {
+  local session
+  [ -f "$1/core" ] && read -r session < "$1/core" || return 1
+  printf '%s\n' "$session" | grep -Ex 'try-[0-9]+-[0-9]+'
+}
+
+# Starts a private core holding one space with one terminal.
+start_core() {
+  local dir="$1" folder="${TRY_FOLDER:-$1/space}" session live
+  [ -n "${TRY_FOLDER:-}" ] || mkdir -p "$folder"
+  if ! folder="$(cd "$folder" 2>/dev/null && pwd)"; then
+    printf 'try.sh: TRY_FOLDER %s is not a folder\n' "$TRY_FOLDER" >&2
+    return 1
+  fi
+  session="try-$(date +%s)-$$"
+  # A socket set in herdr-core's config wins over the name, and then this would be
+  # the person's core, which down must never stop. A new name has no terminals.
+  live="$(private_hc "$session" server status 2>/dev/null | jq -r '.live // 0' | tr -d '\r')"
+  if [ "${live:-0}" != 0 ]; then
+    printf 'try.sh: a new private core already has %s terminals, so it is a shared one (is a socket set in the herdr-core config?); no window was opened\n' "$live" >&2
+    return 1
+  fi
+  printf '%s\n' "$session" > "$dir/core" || return 1
+  # To a file, since the core this starts could hold a pipe open.
+  private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try </dev/null >"$dir/core.log" 2>&1 && return 0
+  printf 'try.sh: the private space did not start, so no window was opened:\n%s\n' "$(cat "$dir/core.log")" >&2
+  end_core "$dir"
+  return 1
+}
+
+# Ends the private core with every terminal in it, and deletes its state folder.
+end_core() {
+  local session terminal state
+  session="$(core_of "$1")" || return 0
+  # A stop alone parks terminals for the next start rather than ending them.
+  for terminal in $(private_hc "$session" ls --json 2>/dev/null | jq -r '.. | objects | .address? // empty' | tr -d '\r'); do
+    private_hc "$session" kill "$terminal" >/dev/null 2>&1
+  done
+  if ! private_hc "$session" server stop >/dev/null 2>&1 && private_hc "$session" server status >/dev/null 2>&1; then
+    printf 'try.sh: the private core %s is still running; run down again\n' "$session" >&2
+    return 1
+  fi
+  if [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"; else state="${XDG_STATE_HOME:-$HOME/.local/state}"; fi
+  rm -rf "${state:?}/herdr-core/$session"
+  rm -f "$1/core" "$1/core.log"
+  printf 'private space ended\n'
 }
 
 window_up() { HERDR_APP_HOME="$1" "$app" status >/dev/null 2>&1; }
@@ -111,7 +182,7 @@ copy_mod() {
 cmd_up() {
   # An empty folder would put the home at /home.
   [ -n "${1:-}" ] || usage
-  local dir="$1" home mod exe
+  local dir="$1" home mod exe session
   shift
   home="$dir/home"
   if [ ! -d "$home" ]; then
@@ -124,12 +195,23 @@ cmd_up() {
   if window_up "$home"; then
     printf 'window already open, mods reload from the copy\n'
     [ -z "${TRY_SHOW:-}" ] || printf 'it stays as it was opened: run down first to open it with TRY_SHOW=1\n'
+    [ -z "${TRY_REAL_SPACES:-}" ] || ! core_of "$dir" >/dev/null ||
+      printf 'it stays on its private space: run down first to open it with TRY_REAL_SPACES=1\n'
   else
     # One left by a window closed by hand or crashed, which would pile up.
     stop_app "$dir"
+    end_core "$dir" || return 1
     rm -f "$home/herdr-app.sock"
+    if [ -z "${TRY_REAL_SPACES:-}" ]; then
+      start_core "$dir" || return 1
+      # The app finds its core the way hc does.
+      unset HC_SOCKET HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE
+      # Never open without a name: an empty one is the person's core.
+      HC_SESSION="$(core_of "$dir")" || return 1
+      export HC_SESSION
+    fi
     if [ -z "${TRY_SHOW:-}" ] && exe="$(windows_exe)"; then
-      start_minimized "$exe" "$home" "$dir" || return 1
+      start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
     else
       # Detached with every stream redirected, so the calling tool doesn't wait on it.
       HERDR_APP_HOME="$home" nohup "$app" </dev/null >"$dir/app.log" 2>&1 &
@@ -141,6 +223,11 @@ cmd_up() {
     printf 'opening the window (log: %s)\n' "$dir/app.log"
   fi
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
+  if session="$(core_of "$dir")"; then
+    printf 'its terminals: HC_SESSION=%s hc run --bg --no-parent --label herdr.space=try ...\n' "$session"
+  else
+    printf 'this window is on the real spaces and resizes their terminals: run down as soon as you have the frame\n'
+  fi
 }
 
 cmd_wait() {
@@ -179,6 +266,7 @@ cmd_down() {
       if [ $((SECONDS - start)) -ge 10 ]; then
         printf 'try.sh: the window at %s is still answering after 10s\n' "$home" >&2
         stop_app "$1"
+        end_core "$1"
         return 1
       fi
       sleep "$poll"
@@ -187,7 +275,10 @@ cmd_down() {
   else
     printf 'no window open at %s\n' "$home"
   fi
-  stop_app "$1"
+  local failed=0
+  stop_app "$1" || failed=1
+  end_core "$1" || failed=1
+  return "$failed"
 }
 
 # The app's .exe as a Windows path, or a failure anywhere but Windows (and for
