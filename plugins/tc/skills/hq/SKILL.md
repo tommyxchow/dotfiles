@@ -64,6 +64,8 @@ I read the first sentence and the last ones and skim the rest. So a message open
 
 With nothing to veto or answer, the status line is the last line.
 
+**Picks with pictures, or more than two open questions, also get one picks doc**, so I can read it without scrolling back. Write `~/.claude/plans/Picks <date>.md` under `Verdict: needs you: <what>`, with each question, its picture, its options, and your pick together, then run `herdr-app do "tc-docs.wait=<full path>"`, which opens it in a tab behind the one I'm on. Once I've answered, change the verdict to good, which closes the tab.
+
 Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post, like an issue on someone else's repo, unless I ask for one.
 
 ## Context
