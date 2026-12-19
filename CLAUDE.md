@@ -9,9 +9,10 @@ every platform. See `README.md` for the full mapping.
 before calling a change here verified, and read its output: a `WARN` line is a
 failing check, and a `NOTE` only says what this machine goes without. It
 repoints the machine's live links, so never run it from a worktree: wait until
-the changes reach the permanent checkout, then install there. It checks
-mechanics, not judgment, so it never substitutes for the review step in
-`.claude/CLAUDE.md`.
+the changes reach the permanent checkout, then install there. A session that
+pushed from a worktree does both itself: `git -C ~/Developer/dotfiles pull --ff-only`,
+then `./install.sh` there. It checks mechanics, not judgment, so it never
+substitutes for the review step in `.claude/CLAUDE.md`.
 
 ## CI
 
