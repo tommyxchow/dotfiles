@@ -216,6 +216,7 @@ start_minimized() {
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern bool CreateProcessW(string exe, string args, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref Startup s, out Info i);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
         public static int Start(string exe, string log) {
           using (var file = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable)) {
             var s = new Startup(); s.cb = Marshal.SizeOf(typeof(Startup)); s.show = 7;
@@ -224,15 +225,16 @@ start_minimized() {
             Info i;
             // 0x08000000 is CREATE_NO_WINDOW: no console window either.
             if (!CreateProcessW(exe, null, IntPtr.Zero, IntPtr.Zero, true, 0x08000000, IntPtr.Zero, null, ref s, out i)) throw new Win32Exception();
+            // Asked through the handle, since an app already gone has no pid to look up.
+            bool exited = WaitForSingleObject(i.process, 200) == 0;
             CloseHandle(i.process); CloseHandle(i.thread);
+            if (exited) throw new Exception("it exited right away");
             return i.pid;
           }
         }
       }
 "@
     $p = Get-Process -Id ([Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log"))
-    Start-Sleep -Milliseconds 200
-    if ($p.HasExited) { throw "it exited right away" }
     [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")' </dev/null >/dev/null 2>"$3/start.log"
   grep -q '^win [0-9][0-9]* [0-9][0-9]*$' "$3/app.pid" 2>/dev/null && return 0
   printf 'try.sh: the app did not start:\n%s\n' "$(cat "$3/start.log" "$3/app.log" 2>/dev/null)" >&2
