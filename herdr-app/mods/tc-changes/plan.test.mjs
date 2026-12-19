@@ -1,7 +1,8 @@
 // node --test herdr-app/mods/tc-changes/plan.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { labelPath, namesCheckout, planProgress, progressText } from "./plan.js";
+import { namesCheckout, planProgress, progressText } from "./plan.js";
+import { labelPath } from "../../shared/plan-file.js";
 
 const home = "C:\\Users\\Tommy";
 

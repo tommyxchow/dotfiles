@@ -1,0 +1,122 @@
+// The questions a doc asks, and the message that answers them. Agents already write one as a
+// heading or a bold line, then lettered choices: "- **a. Yes.** Recommended: it's quicker." or
+// "- **3a (recommended): yes.** It's quicker.", so nothing here asks for a new format. No host
+// calls, so Node tests it directly.
+
+import { hash, plain } from "./docs.js";
+
+// "a" has to be marked as a letter, with a stop after it or "(recommended)", or "a day later" would count.
+const CHOICE = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recommended\)))[ \t]*(\(recommended\)[.:]?)?[ \t]*([^*]*?)\*\*:?[ \t]*(?:[-–—][ \t]+)?/i;
+// What looks like a choice to a reader, read here or not.
+const LETTERED = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|[ \t]*\()/i;
+const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
+const NUMBER = /^([A-Z]{0,2}\d+)[.):]\s+/;
+// Only to open a sentence or after a comma or dash, since "Not recommended:" says the opposite.
+const REASON = /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended:[ \t]*/i;
+
+// Part of a choice's source as it's drawn, and where a range of that source lands in it: null
+// for one outside. `cuts` are the stretches left out.
+function part(source, from, to, cuts = []) {
+  const kept = [];
+  let at = from;
+  for (const [a, b] of [...cuts, [to, to]]) { if (a > at) kept.push([at, a]); at = Math.max(at, b); }
+  const text = kept.map(([a, b]) => source.slice(a, b)).join("");
+  const place = (offset) => kept.reduce((n, [a, b]) => n + Math.max(0, Math.min(offset, b) - a), 0);
+  return { text, range: (a, b) => { const drawn = [place(a), place(b)]; return drawn[1] > drawn[0] ? drawn : null; } };
+}
+
+function choice(block) {
+  const m = block.kind === "text" && CHOICE.exec(block.text);
+  if (!m) return null;
+  const source = block.text, from = m[0].length, labelAt = source.lastIndexOf(m[4], from - 1);
+  const said = REASON.exec(source.slice(from)), cuts = [];
+  // A reason set in stars keeps its word, since cutting it would leave a star alone.
+  if (said && !said[2]) { const at = from + said.index + said[1].length; cuts.push([at, at + said[0].length - said[1].length]); }
+  // The lines under a choice are set in as far as its bullet, which would make them code here.
+  for (const line of source.matchAll(/\n( {1,3})(?=\S)/g)) if (line.index >= from) cuts.push([line.index + 1, line.index + 1 + line[1].length]);
+  cuts.sort((a, b) => a[0] - b[0]);
+  const body = part(source, from, source.length, cuts);
+  if (said && !said[2]) {
+    const at = body.range(0, cuts.find(([a]) => a >= from + said.index)[1])?.[1] ?? 0;
+    if (!/[,–—-]\s*$/.test(said[1])) body.text = body.text.slice(0, at) + body.text.slice(at, at + 1).toUpperCase() + body.text.slice(at + 1);
+  }
+  const word = source.toLowerCase().indexOf("recommended", m[3] ? 0 : said ? from + said.index : source.length);
+  return { number: m[1] ?? null, letter: m[2].toLowerCase(), recommended: Boolean(m[3] || said), tagAt: word < 0 ? null : [word, word + 11], label: part(source, labelAt, labelAt + m[4].length), body };
+}
+
+// What a block would name a question under it: a heading, or a bold line with a number.
+function named(block) {
+  const heading = block.kind === "h2" || block.kind === "h3", bold = block.kind === "text" && /^\*\*(.+?)\*\*/.exec(block.text)?.[1];
+  const words = heading ? block.text : bold ? plain(bold) : null, number = words && NUMBER.exec(words)?.[1];
+  return words && (heading || number) ? { id: number ?? null, level: heading ? Number(block.kind[1]) : 4, title: number ? words.replace(NUMBER, "") : words } : null;
+}
+
+// The choices that start at block `i`, in order from a. A picture may sit between two of them.
+function choicesAt(blocks, i) {
+  const options = [];
+  for (let at = i; at < blocks.length; at++) {
+    if (options.length && blocks[at].kind === "image") continue;
+    const next = choice(blocks[at]);
+    if (!next || next.letter !== String.fromCharCode(97 + options.length) || (options.length && next.number !== options[0].number)) break;
+    options.push({ ...next, at });
+  }
+  return options;
+}
+
+// Each is { key, id, title, options }: `id` is its number, "20" or "R1", or null, and each option's
+// `at` is its block. `key` stays the same while the question and what its choices say do, so a
+// pick never moves to a choice that now says something else.
+const known = new WeakMap();
+function read(doc) {
+  if (known.has(doc)) return known.get(doc);
+  const found = [], taken = new Set(), { blocks } = doc;
+  // `above` still names a second numbered set under one heading, and `section` is the numbered
+  // heading a plain "### Options" under it belongs to.
+  let name = null, above = null, section = null;
+  for (let i = 0; i < blocks.length; i++) {
+    const options = choicesAt(blocks, i), number = options[0]?.number, by = name ?? (number ? above : null);
+    if (options.length > 1 && by) {
+      const id = number ?? by.id, base = [id, by.title, ...options.map((o) => o.letter + (o.label.text || o.body.text))].join("|");
+      let key = hash(base);
+      for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
+      taken.add(key);
+      found.push({ id, title: by.title, key, options });
+      above = by; name = section = null;
+      i = options.at(-1).at;
+      continue;
+    }
+    const next = named(blocks[i]);
+    if (!next) continue;
+    if (next.id) section = next;
+    else if (section && next.level <= section.level) section = null;
+    name = PLAIN_HEADING.test(next.title) ? section ?? name ?? next : next;
+  }
+  // Next to another choice with its number, since a lone "**21a.** Answer from the doc" records a decision.
+  const asked = new Set(found.flatMap((q) => q.options.map((o) => blocks[o.at])));
+  const left = blocks.filter((block) => block.kind !== "image").map((block) => { const m = block.kind === "text" && LETTERED.exec(block.text); return m && { number: m[1], letter: m[2], asked: asked.has(block) }; });
+  const beside = (m, other) => other && other.number === m.number && other.letter !== m.letter;
+  const result = { found, missed: left.some((m, i) => m && !m.asked && (beside(m, left[i - 1]) || beside(m, left[i + 1]))) };
+  known.set(doc, result);
+  return result;
+}
+export const questionsIn = (doc) => read(doc).found;
+// Whether the doc has choices that couldn't be read as a question, so it may still be asking.
+export const missedSome = (doc) => read(doc).missed;
+
+// `said` is { [question's key]: { pick, note } }.
+export const isAnswered = (answer) => Boolean(answer?.pick || answer?.note?.trim());
+
+// What goes to the session: "20c 21a", as a reply typed in chat would, then each note. A name is
+// in quotes, since a message that starts with a slash would be a command.
+export function answerText(title, questions, said) {
+  const of = (q) => q.id ?? `"${q.title}"`, picked = questions.filter((q) => said[q.key]?.pick), noted = questions.filter((q) => said[q.key]?.note?.trim());
+  const picks = picked.map((q) => (q.id ? `${q.id}${said[q.key].pick}` : `${of(q)} ${said[q.key].pick}`)).join(picked.every((q) => q.id) ? " " : "\n");
+  const notes = noted.map((q) => `${of(q)}: ${said[q.key].note.trim().split(/\r?\n/).join("\n    ")}`);
+  return `${[picks, ...notes].filter(Boolean).join("\n")}\n\nAnswered in Docs, on "${title}".`;
+}
+
+// "wait=<path> from t14k": the doc, and the terminal whose session asks.
+export function splitAsk(words) {
+  const m = /^(.*\.md)\s+from(?:\s+([\w./-]+))?\s*$/i.exec(words);
+  return m ? { path: m[1], from: m[2] ?? null } : { path: words, from: null };
+}

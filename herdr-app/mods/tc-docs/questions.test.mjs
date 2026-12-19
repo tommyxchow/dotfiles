@@ -1,0 +1,168 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseDoc } from "./docs.js";
+import { questionsIn, missedSome, answerText, splitAsk } from "./questions.js";
+
+const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
+const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);
+
+// The way HQ's picks docs write them.
+const PICKS = `## 20. Which direction for Files?
+
+![Three](three.png)
+
+- **a. The list beside the diff.** Recommended: it reuses what is there.
+- **b. One long scroll.** Files fold away.
+- **c. The reader.** Nicest for docs.
+
+Each one is larger in the plan.
+
+## 21. Answer from the doc?
+
+- **a. Yes.** Your click goes to the session that asked. Recommended: Done can't answer anything.
+- **b. No.** Keep Done.
+
+## Already done
+
+- **Bigger text.** Shorter lines.
+- **More space.** Between items.
+`;
+
+// The way a retro writes them.
+const RETRO = `## Picks
+
+**R1. One command that pushes** · \`ask\`
+
+I said it was pushed.
+
+- **a (recommended):** a small script.
+- **b:** leave it.
+
+**R2. Long builds**
+The terminal was still labeled HQ.
+- **a (recommended):** one worker.
+- **b:** keep building here.
+
+**R3. Check line length** · \`dispatch\`, done
+
+The docs page had a comment.
+`;
+
+test("each set of lettered choices is a question, named by the heading above it", () => {
+  assert.deepEqual(asked(PICKS), [["20", "Which direction for Files?", "a* b c"], ["21", "Answer from the doc?", "a* b"]]);
+});
+
+test("a question can be named by a bold line, as retros do", () => {
+  assert.deepEqual(asked(RETRO), [["R1", "One command that pushes", "a* b"], ["R2", "Long builds", "a* b"]]);
+});
+
+test("a question with no number keeps its words as its name", () => {
+  assert.deepEqual(asked("## Which font?\n\n- **a.** Figtree\n- **b.** Inter. *Recommended: it's narrower.*\n"), [[null, "Which font?", "a b*"]]);
+});
+
+test("a list that isn't a set of choices stays a list", () => {
+  assert.deepEqual(asked("## Notes\n\n- **a day later** it broke\n- **b-side** is fine\n"), []);
+  assert.deepEqual(asked("## One\n\n- **a.** only one\n"), [], "one choice is no choice");
+  assert.deepEqual(asked("## Two\n\n- **b.** starts late\n- **c.** and goes on\n"), []);
+  assert.deepEqual(asked("- **a.** nothing\n- **b.** names these\n"), [], "no question above them");
+});
+
+test("two sets of choices under one heading don't share it", () => {
+  assert.deepEqual(asked("## 4. Font?\n\n- **a.** x\n- **b.** y\n\nAnd then:\n\n- **a.** z\n- **b.** w\n"), [["4", "Font?", "a b"]]);
+});
+
+test("a choice gives its label and its words as the page draws them", () => {
+  const [first, second] = questionsIn(doc(PICKS))[0].options;
+  assert.equal(first.label.text, "The list beside the diff.");
+  assert.equal(first.body.text, "It reuses what is there.", "the tag says it's recommended");
+  assert.equal(second.body.text, "Files fold away.");
+  const retro = questionsIn(doc(RETRO))[0].options[0];
+  assert.deepEqual([retro.label.text, retro.body.text], ["", "a small script."]);
+});
+
+test("a place in a choice's source is found in what's drawn", () => {
+  const { options: [first] } = questionsIn(doc(PICKS))[0], source = "- **a. The list beside the diff.** Recommended: it reuses what is there.";
+  const drawn = (part, word) => { const at = source.indexOf(word); return part.range(at, at + word.length)?.map((i) => i) ?? null; };
+  assert.deepEqual(drawn(first.label, "list"), [4, 8]);
+  assert.deepEqual(drawn(first.body, "reuses"), [3, 9]);
+  assert.equal(drawn(first.body, "list"), null, "that's in the label");
+});
+
+test("a choice keeps its other lines", () => {
+  const [a] = questionsIn(doc("## 1. Q?\n\n- **a. Yes.** First.\n\n  Second.\n- **b. No.** Never.\n"))[0].options;
+  assert.equal(a.body.text, "First.\n\nSecond.");
+});
+
+test("a question is the same one after its answer's wording changes, and a new one when its choices do", () => {
+  const key = (text) => questionsIn(doc(text))[0].key;
+  assert.equal(key(PICKS), key(PICKS.replace("Files fold away.", "Files fold.")));
+  assert.notEqual(key(PICKS), key(PICKS.replace("One long scroll", "Two columns")));
+  assert.notEqual(key(PICKS), key(PICKS.replace("Which direction for Files?", "Which direction for Changes?")));
+});
+
+test("the answers read like a reply typed in chat, with notes under them", () => {
+  const qs = questionsIn(doc(PICKS)), [one, two] = qs.map((q) => q.key);
+  assert.equal(answerText("Picks", qs, { [one]: { pick: "c" }, [two]: { pick: "a" } }), "20c 21a\n\nAnswered in Docs, on \"Picks\".");
+  assert.equal(answerText("Picks", qs, { [one]: { note: " both a and c,\nwith c first \n" }, [two]: { pick: "b", note: "for now" } }),
+    "21b\n20: both a and c,\n    with c first\n21: for now\n\nAnswered in Docs, on \"Picks\".");
+  assert.equal(answerText("Picks", qs, { [two]: { pick: "a" } }), "21a\n\nAnswered in Docs, on \"Picks\".", "one left alone isn't mentioned");
+});
+
+test("a question with no number is answered by its words, so a reply never starts with a slash or a bang", () => {
+  const qs = questionsIn(doc("## /compact now?\n\n- **a.** yes\n- **b.** no\n"));
+  assert.equal(answerText("P", qs, { [qs[0].key]: { pick: "a", note: "after lunch" } }), "\"/compact now?\" a\n\"/compact now?\": after lunch\n\nAnswered in Docs, on \"P\".");
+});
+
+test("the wait command names a doc and, with it, the session that asks", () => {
+  assert.deepEqual(splitAsk("C:/a/Picks 2026-12-19.md from t14k"), { path: "C:/a/Picks 2026-12-19.md", from: "t14k" });
+  assert.deepEqual(splitAsk("/a/notes from home.md"), { path: "/a/notes from home.md", from: null });
+  assert.deepEqual(splitAsk("/a/x.md from mac/t7"), { path: "/a/x.md", from: "mac/t7" });
+  assert.deepEqual(splitAsk("/a/x.md from "), { path: "/a/x.md", from: null }, "outside a Herdr terminal the address is empty");
+});
+
+const asks = (body) => questionsIn(parseDoc("a.md", `# A\n\nVerdict: needs you: picks\n\n${body}`, 2026));
+const shape = (body) => asks(body).map((q) => `${q.id}${q.options.map((o) => o.letter + (o.recommended ? "*" : "")).join("")}`);
+
+test("a choice may carry its question's number, and a second number starts a second question", () => {
+  const [q] = asks("## 3. How much color?\n\n- **3a (recommended): short tint.** It fades.\n- **3b: full page.** Loud.\n");
+  assert.deepEqual([q.id, q.title, q.options.map((o) => [o.label.text, o.body.text])], ["3", "How much color?", [["short tint.", "It fades."], ["full page.", "Loud."]]]);
+  assert.deepEqual(shape("## Both\n\n- **1a. Yes.**\n- **1b. No.**\n- **2a. Yes.**\n- **2b. No.**\n"), ["1ab", "2ab"]);
+});
+
+test("a choice the doc warns against isn't the recommended one, and keeps its words", () => {
+  const [q] = asks("## 20. Drop it?\n\n- **a. Drop it.** Not recommended: can't undo.\n- **b. Keep it.** It works. Recommended: safer.\n");
+  assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[false, "Not recommended: can't undo."], [true, "It works. Safer."]]);
+});
+
+test("a picture between two choices doesn't end the question", () => {
+  assert.deepEqual(shape("## 4. Which?\n\n- **a. One.**\n\n![one](one.png)\n\n- **b. Two.**\n\n![two](two.png)\n\n## 5. Next?\n\n- **a. Yes.**\n- **b. No.**\n"), ["4ab", "5ab"]);
+});
+
+test("a heading over the choices alone keeps the numbered question's name, and no two questions share a key", () => {
+  const found = asks("## 20. Font?\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n\n## 21. Size?\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n");
+  assert.deepEqual(found.map((q) => [q.id, q.title]), [["20", "Font?"], ["21", "Size?"]]);
+  assert.deepEqual(shape("## 20. Font?\n\n### Background\n\nWords.\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n"), ["20ab"]);
+  assert.equal(asks("## 20. Font?\n\nWords.\n\n## Later\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n")[0].title, "Later");
+  const apart = asks("## 3. Rollout\n\n### Which font?\n\n- **a. Yes.**\n- **b. No.**\n\n### Which color?\n\n- **a. Yes.**\n- **b. No.**\n");
+  assert.deepEqual(apart.map((q) => [q.id, q.title]), [[null, "Which font?"], [null, "Which color?"]]);
+  const same = asks("## Pick\n\n- **a. Yes.**\n- **b. No.**\n\n## Pick\n\n- **a. Yes.**\n- **b. No.**\n");
+  assert.notEqual(same[0].key, same[1].key);
+});
+
+test("a choice with no name that now says something else is another question, so no pick carries over", () => {
+  const key = (b) => asks(`**R1. The script?**\n\n- **a (recommended):** fix it.\n- **b:** ${b}\n`)[0].key;
+  assert.notEqual(key("leave it."), key("delete it."));
+});
+
+test("choices that couldn't be read are known about", () => {
+  const missed = (body) => missedSome(parseDoc("a.md", `# A\n\n${body}`, 2026));
+  assert.equal(missed("## 1. One?\n\n- **a. Yes.**\n- **b. No.**\n"), false);
+  assert.equal(missed("## 1. One?\n\n- **a. Yes.**\n- **b. No.**\n\n## 2. Two?\n\n- **b. Yes.**\n- **c. No.**\n"), true);
+  assert.equal(missed("## 1. One?\n\n- **a. Yes.**\n- **b. No.**\n- **c (recommended, cheapest): maybe.**\n"), true);
+  assert.equal(missed("## What you decided\n\n- **20c.** The reader.\n- **21a.** Answer from the doc.\n\nThen:\n\n- **a.** One more.\n"), false);
+});
+
+test("a reason after a dash or a comma still counts", () => {
+  const [q] = asks("## 1. X?\n\n- **a. X** - Recommended: quick.\n- **b. Y** — slower.\n- **c. Z.** My pick, recommended: it lasts.\n");
+  assert.deepEqual(q.options.map((o) => [o.label.text, o.recommended, o.body.text]), [["X", true, "Quick."], ["Y", false, "slower."], ["Z.", true, "My pick, it lasts."]]);
+});

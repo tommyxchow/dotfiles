@@ -1,21 +1,7 @@
 // The Plan view's pure logic: no Herdr imports, so Node can test it (plan.test.mjs).
 
-// The terminal label a session sets to name its plan file.
-export const PLAN_LABEL = "tc.plan";
 // How many of the newest plan files a guess reads before giving up.
 export const GUESS_FILES = 50;
-
-// A label's path as this computer reads it: a leading ~ is this computer's home folder,
-// and on Windows Git Bash's /c/... is C:/..., since Bash writes $HOME that way. A
-// session on another machine keeps its path as written.
-export function labelPath(label, home, remote = false) {
-  const path = String(label ?? "").trim();
-  if (!path) return null;
-  if (remote) return path;
-  if (/^~(?=$|[\\/])/.test(path)) return home.replace(/[\\/]+$/, "") + path.slice(1);
-  const bash = /^[a-z]:[\\/]/i.test(home) ? path.match(/^\/([a-z])(\/.*)$/i) : null;
-  return bash ? `${bash[1].toUpperCase()}:${bash[2]}` : path;
-}
 
 // Branches every checkout has, which name no particular piece of work.
 const SHARED_BRANCHES = new Set(["main", "master", "head", "trunk", "develop"]);

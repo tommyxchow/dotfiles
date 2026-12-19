@@ -1,0 +1,229 @@
+// Answering a doc's questions on the doc: its choices as cards to pick from, a note under each
+// question, and a bar that sends every answer as one message to the session that asked.
+// questions.js finds the questions and store.js keeps what was picked.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
+import { hc, home, terminals } from "herdr";
+import { needsYou, plain, when } from "./docs.js";
+import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
+import { state, setDone, answersTo, keepAnswers, say, slash } from "./store.js";
+import { isAgent, sessionName } from "./shared/sessions.js";
+import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
+import { sendFailure } from "./shared/send.js";
+import { figures } from "./shared/figures.js";
+
+const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
+const SEND_LIMIT = 60000; // A send not renewed for this long belongs to a page that closed during it.
+const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
+
+// The session asking, as its terminal says it: what a wait command names is remembered, so the
+// bar can still say who it was once it has closed.
+export function askedBy(doc, address) {
+  const terminal = terminals().find((t) => t.address === address);
+  if (terminal) keepAnswers(doc, { from: { address, name: nameOf(terminal) } });
+}
+
+// Who the answers go to: the session that asked, or, when none said so, the newest that calls
+// this doc its plan. `address` is null for one that has closed or was never known.
+export function asker(doc) {
+  const { from } = answersTo(doc), live = terminals().filter(isAgent);
+  const same = (path) => path && slash(path).toLowerCase() === doc.path.toLowerCase();
+  const found = from ? live.find((t) => t.address === from.address) : live.filter((t) => same(labelPath(t.labels?.[PLAN_LABEL], home()))).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0))[0];
+  return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from?.name ?? null };
+}
+
+export class Answers {
+  // `latest` reads the doc again and gives it back, or null once it's gone.
+  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
+
+  // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
+  // One answered in chat instead goes back to the plain list it was written as.
+  shown(doc) {
+    const questions = questionsIn(doc);
+    if (!questions.length || needsYou(doc, state())) return questions;
+    const { said } = answersTo(doc);
+    return questions.filter((q) => said[q.key]?.sent);
+  }
+
+  // Shared, so a second page showing this doc can't send it again or change a pick on its way.
+  // hc holds a message while the session's box has a draft in it, so one can take minutes.
+  sending(doc) { return this.outgoing.has(doc.key) || Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT; }
+
+  renew() { for (const doc of this.outgoing.values()) if (Date.now() - answersTo(doc).sending > SEND_LIMIT / 3) keepAnswers(doc, { sending: Date.now() }); }
+
+  noteKey(doc, q) { return `${doc.key}|${q.key}`; }
+
+  // What was picked and written, with a note still being typed.
+  said(doc) {
+    const { said } = answersTo(doc), now = { ...said };
+    for (const q of questionsIn(doc)) {
+      const note = this.notes.get(this.noteKey(doc, q));
+      if (note?.typed) now[q.key] = { ...now[q.key], note: note.input.value() };
+    }
+    return now;
+  }
+
+  // Herdr makes a text box only outside a render, so each is made as its doc opens. One nobody is
+  // typing in follows what another page showing this doc wrote.
+  ready(doc) {
+    if (!needsYou(doc, state())) return;
+    const { said } = answersTo(doc);
+    for (const q of questionsIn(doc)) {
+      const key = this.noteKey(doc, q), kept = said[q.key]?.note ?? "", known = this.notes.get(key);
+      if (known) { if (!known.typed && !known.focused && known.input.value() !== kept) known.input.set_value(kept); continue; }
+      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, focused: false, typed: 0 };
+      input.set_auto_grow(1, NOTE_ROWS);
+      input.on("change", (_e, cx) => {
+        if (input.value() === (answersTo(doc).said[q.key]?.note ?? "")) return;
+        note.typed = Date.now(); this.failed = null; cx.notify();
+      });
+      input.on("focus", (_e, cx) => { note.focused = true; cx.notify(); });
+      input.on("blur", (_e, cx) => { note.focused = false; this.keepNotes(doc); cx.notify(); });
+      this.notes.set(key, note);
+    }
+  }
+
+  // Every mod draws again when shared state changes, so a note is kept once the typing rests.
+  keepNotes(doc, rested = 0) {
+    for (const q of questionsIn(doc)) {
+      const note = this.notes.get(this.noteKey(doc, q));
+      if (!note?.typed || Date.now() - note.typed < rested) continue;
+      note.typed = 0;
+      if (!answersTo(doc).said[q.key]?.sent) say(doc, q, { note: note.input.value() });
+    }
+  }
+  tick(doc) { this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
+
+  pick(doc, q, letter) {
+    if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
+    this.failed = null;
+    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter });
+  }
+
+  // The recommended choice for each question with no answer yet.
+  leftToRecommend(doc) {
+    const said = this.said(doc);
+    return questionsIn(doc).filter((q) => !isAnswered(said[q.key]) && q.options.some((o) => o.recommended));
+  }
+  recommend(doc) { for (const q of this.leftToRecommend(doc)) this.pick(doc, q, q.options.find((o) => o.recommended).letter); }
+
+  waiting(doc) { const said = this.said(doc); return questionsIn(doc).filter((q) => isAnswered(said[q.key]) && !said[q.key].sent); }
+
+  // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
+  // The doc stops asking once nothing in it is left to answer.
+  async send(doc, cx) {
+    if (this.sending(doc) || !needsYou(doc, state())) return;
+    this.keepNotes(doc);
+    const list = this.waiting(doc), to = asker(doc);
+    if (!list.length) return;
+    const went = this.said(doc), text = answerText(doc.title, list, went);
+    this.failed = null; this.outgoing.set(doc.key, doc);
+    keepAnswers(doc, { sending: Date.now() });
+    cx.notify();
+    try {
+      if (to.address) {
+        const result = await hc(["send", to.address, text]);
+        if (result.code !== 0) throw new Error(sendFailure(result));
+      } else cx.write_to_clipboard(text);
+      this.outgoing.delete(doc.key);
+      // A note can still be typed during a send, and an answer that changed wasn't in the message.
+      const now = this.said(doc), at = Date.now(), same = (q) => now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();
+      keepAnswers(doc, { sending: null, said: { ...answersTo(doc).said, ...Object.fromEntries(list.filter(same).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address }])) } });
+      this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
+      // The session may have added a question meanwhile.
+      const fresh = await this.latest(doc.key, cx), { said } = answersTo(doc);
+      if (fresh && !missedSome(fresh) && questionsIn(fresh).length && questionsIn(fresh).every((q) => said[q.key]?.sent)) setDone(fresh, true);
+    } catch (e) {
+      this.outgoing.delete(doc.key);
+      keepAnswers(doc, { sending: null });
+      this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your answers are still here.` };
+    }
+    cx.notify();
+  }
+  // An answer already sent, open again to change and send once more.
+  change(doc, q) {
+    const { pick, note } = answersTo(doc).said[q.key];
+    this.unfolded.delete(this.noteKey(doc, q));
+    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note } } });
+  }
+
+  // ---- drawing
+
+  // The question whose choices block `index` is one of, and which choice it is.
+  at(doc, index) {
+    for (const question of this.shown(doc)) {
+      const nth = question.options.findIndex((o) => o.at === index);
+      if (nth >= 0) return { question, nth };
+    }
+    return null;
+  }
+
+  // An answered question is one line with what was picked, and a click shows its choices again.
+  // Its first choice draws the line, and the others draw nothing.
+  folded(doc, q) { return Boolean(answersTo(doc).said[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
+  line(t, doc, q) {
+    const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
+    const says = [option && (plain(option.label.text) || plain(option.body.text)), answer.note?.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
+    return h_flex().id(`answered-${q.key}`).w_full().h(44).px(13).gap(12).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
+      .when(Boolean(option), (e) => e.child(this.letter(t, option.letter, true)))
+      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(says))
+      .child(div().flex_none().pt(2).text_size(13).font_medium().text_color(t.dim).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`))
+      .when(needsYou(doc, state()), (e) => e.child(h_flex().id(`change-${q.key}`).flex_none().h(28).px(8).mr(-6).items_center().rounded(6).text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
+        .hover((s) => s.bg(t.selected).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
+  }
+  letter(t, letter, on) {
+    return div().size(22).mt(1).flex_none().rounded_full().flex().items_center().justify_center().text_size(13).line_height(1).font_semibold()
+      .when(on, (e) => e.bg(t.solid).text_color(t.solid_foreground)).when(!on, (e) => e.border_1().border_color(t.dim).text_color(t.muted)).child(letter);
+  }
+
+  // A choice as a card. `marks` are [from, to, color] in the block's own source.
+  card(t, doc, { question: q, nth }, id, marks, onLink, textWidth) {
+    const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
+    const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to); return at ? el.highlight_range(...at, color) : el; },
+      TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
+    // Find can land on the word the tag stands for.
+    const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
+    const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
+    const card = h_flex().id(`choice-${q.key}-${option.letter}`).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1()
+      .border_color(on ? `${t.foreground}90` : t.border).when(on, (e) => e.bg(t.selected)).when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
+      .when(open, (e) => e.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
+      .child(this.letter(t, option.letter, on))
+      .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
+        .when(Boolean(option.label.text) || option.recommended, (e) => e.child(h_flex().gap(10).items_start()
+          .when(Boolean(option.label.text), (line) => line.child(div().flex_1().min_w(0).font_semibold().text_color(t.foreground).child(words(option.label, "label"))))
+          .when(option.recommended, (line) => line.child(tag()))))
+        .when(Boolean(option.body.text), (e) => e.child(div().max_w(textWidth).child(words(option.body, "body").text_color(option.label.text ? t.muted : t.foreground)))));
+    return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));
+  }
+
+  note(t, doc, q) {
+    const note = this.notes.get(this.noteKey(doc, q));
+    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(8).border_1().border_color(note?.focused ? t.accent : t.border).bg(`${t.raised}50`).cursor_text();
+    return note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box;
+  }
+
+  // Stays put after everything is sent, to say so, until the doc is left.
+  bar(t, doc, { left, column }, button) {
+    const told = this.told?.key === doc.key ? this.told.text : null, asks = needsYou(doc, state()), questions = questionsIn(doc);
+    if (!questions.length || (!asks && !told)) return null;
+    const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), ready = !sending && this.waiting(doc).length > 0;
+    const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
+    const gone = to.address ? null : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
+    const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone;
+    const says = h_flex().flex_wrap().gap_x(12).items_center().text_size(13).font_medium()
+      .child(h_flex().flex_none().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told))
+      .when(asks && Boolean(aside), (e) => e.child(div().min_w(0).text_color(failed ? t.ansi9 : t.muted).child(aside)));
+    const go = h_flex().id("answers-send").h(30).px(14).flex_none().max_w(220).items_center().rounded(7).text_size(13).font_medium()
+      .bg(ready ? t.solid : t.raised).text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.opacity(0.85)))
+      .on_click((_e, cx) => { if (ready) cx.spawn((cx) => this.send(doc, cx)); })
+      .child(div().min_w(0).truncate().child(sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers"));
+    return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(10)
+      // A narrow pane gives the buttons a row of their own.
+      .child(h_flex().id("answer-bar").w(column).min_h(30).flex_wrap().gap_x(12).gap_y(8).items_center().child(div().flex_1().min_w(column < 480 ? Math.min(column, 240) : 0).child(says))
+        .when(asks, (e) => e.child(h_flex().flex_none().ml_auto().gap(12)
+          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", "Use all recommended", () => this.recommend(doc)).h(30)))
+          .child(go))));
+  }
+}

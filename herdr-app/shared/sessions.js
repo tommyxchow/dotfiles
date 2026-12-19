@@ -17,7 +17,7 @@ export const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.a
 export const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
 // A session chip's name, as tc-side's agents list names a row: the terminal's name, else its
 // tc.agent label, else its title when that names the work, and its checkout's folder last.
-const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
+export const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
 
 // A folder's root is looked up again after this long, in case the checkout moved.
 const ROOT_TTL = 60000;

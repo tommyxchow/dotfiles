@@ -921,16 +921,6 @@ export function reviewMessage(comments, root) {
   ].join("\n\n");
 }
 
-// hc prints a failed send as JSON on stdout, like {"error":{"kind":"blocked","message":"t4w is blocked (permission)"}}.
-export function sendFailure(result) {
-  try {
-    const error = JSON.parse(result.stdout).error;
-    if (error?.kind === "blocked") return "it's waiting on a prompt. Answer it there, then send again";
-    if (error?.message) return error.message;
-  } catch {}
-  return (result.stderr || result.stdout).trim() || `hc send exited with ${result.code}`;
-}
-
 // The view options: what the diff compares against, whether whitespace-only
 // changes are hidden, and whether a diff shows the whole file around its changes.
 export const COMPARE = ["branch", "uncommitted", "last"];

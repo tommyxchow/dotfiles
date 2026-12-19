@@ -14,9 +14,10 @@ import {
   LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, thousands, capLine,
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
   parseNameStatus, parseNumstat, rowSpans, wrapBreaks, wrapWidth, wrapIndent, breakPieces, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
-  lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, sendFailure, readOptions, diffFlags, changeStarts,
+  lineNumberDigits, numberColumns, gutterWidth, quoteRows, reviewMessage, readOptions, diffFlags, changeStarts,
   stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
 } from "./diff.js";
+import { sendFailure } from "../../shared/send.js";
 
 // Random cases per rule. Rules that build a whole diff per case, or drive the panel, run a fraction.
 const CASES = 2000;

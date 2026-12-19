@@ -11,10 +11,14 @@
 //   pieces, each a direct child of one scroll area (splitBlocks in docs.js).
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
 //   Ctrl+F, Enter, Shift+Enter and Escape.
+// - A doc's lettered choices are cards to pick from while it needs you, and one message takes
+//   every answer to the session that asked (answers.js, with what a question is in questions.js).
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, close, done, jump=<n>, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged. `wait=<path>` opens a doc that needs
-//   you in a tab behind the one on screen, which closes once the doc is done and you've moved on.
+//   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
+//   recommended and send for a doc's questions. `wait=<path> from <terminal>` opens a doc that needs
+//   you in a tab behind the one on screen, which closes once the doc is done and you've moved on;
+//   answers go to that terminal's session.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg, image, Background, PathBuilder } from "gpui-kit";
@@ -24,6 +28,8 @@ import { groupDocs, byDay, searchDocs, needsYou, statusOf, brief, plain, when, d
 import { folders, loadDocs, lastDocs, state, firstRun, setDone, markRead, forgetMarks, marks, copyImage, folderThere, slash, openDocs, staleDocs, lookedAt } from "./store.js";
 import { HANDOFF, shownDocs, toggleDocs, namePanes, waitWith, tidyWaiting } from "./open.js";
 import { ImageView } from "./image-view.js";
+import { Answers, askedBy } from "./answers.js";
+import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
@@ -84,6 +90,7 @@ export default class Docs extends View {
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.taken = 0; this.query = "";
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
+      this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
       this.find.on("submit", (_e, cx) => { const [first] = this.matches(); if (first) this.openFound(first, cx); cx.notify(); });
@@ -106,7 +113,7 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) this.tidyOpen(cx); // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.answers.renew(); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -125,10 +132,12 @@ export default class Docs extends View {
     cx.timer.every(1000, () => { if (this.docs) tidyWaiting(finished); });
     cx.spawn(async (cx) => {
       for (;;) {
-        const path = /^(?:tc-docs\.)?wait=(.+)$/.exec(String(await nextCommand()))?.[1];
-        if (!path) continue;
+        const words = /^(?:tc-docs\.)?wait=(.+)$/.exec(String(await nextCommand()))?.[1];
+        if (!words) continue;
+        const { path, from } = splitAsk(words);
         await this.load(cx); // It was likely saved a moment ago.
         const doc = this.named(path);
+        if (doc && from) askedBy(doc, from);
         if (doc && needsYou(doc, state())) waitWith(doc);
         else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
       }
@@ -177,6 +186,11 @@ export default class Docs extends View {
     else if (command === "find" && this.doc()) this.openFind();
     else if (command.startsWith("find=") && this.doc()) { this.openFind(); this.search.input.set_value(command.slice(5)); this.look(command.slice(5), cx); }
     else if (command === "find-next" || command === "find-prev") this.step(command === "find-next" ? 1 : -1, cx);
+    else if (command.startsWith("answer=") && this.doc()) {
+      const [, id, letter] = /^answer=(.*?)([a-z])$/.exec(command) ?? [], q = questionsIn(this.doc()).find((q) => q.id === id && q.options.some((o) => o.letter === letter));
+      if (q) this.answers.pick(this.doc(), q, letter);
+    } else if (command === "recommended" && this.doc()) this.answers.recommend(this.doc());
+    else if (command === "send" && this.doc()) cx.spawn((cx) => this.answers.send(this.doc(), cx));
     else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
       const doc = this.named(command.slice(5));
@@ -232,6 +246,8 @@ export default class Docs extends View {
     const doc = this.doc(key);
     if (!moving && this.here() !== (doc ? key : null)) { this.past.push(this.here()); this.future = []; }
     if (this.active) lookedAt(this.active);
+    if (this.doc()) this.answers.keepNotes(this.doc());
+    if (key !== this.active) this.answers.told = null;
     this.sync();
     this.active = doc ? key : null; this.jumpedTo = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
@@ -246,6 +262,7 @@ export default class Docs extends View {
     if (doc) {
       lookedAt(key);
       this.glance = { id: `${key}|${doc.hash}`, spent: 0, atEnd: 0, idle: 0, y: this.scrolls.get(key).offset().y };
+      this.answers.ready(doc);
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
@@ -687,6 +704,13 @@ export default class Docs extends View {
         // The edge keeps a dark screenshot from melting into a dark page.
         .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, width - 2).rounded(7))));
     }
+    const asked = this.answers.at(doc, index);
+    if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));
+    if (asked) {
+      const changed = block.text.split("\n").some((line) => lines.has(line.trim())) ? [[0, block.text.length, `${t.working}33`]] : [];
+      return div().w(width).pt(asked.nth ? 4 : 8).pb(asked.nth === asked.question.options.length - 1 ? 12 : 4).text_size(16)
+        .child(this.answers.card(t, doc, asked, id, [...changed, ...this.found(t, doc, index + 1).map((hit) => [...hit, true])], (url, cx) => this.openLink(url, doc)(cx), prose));
+    }
     let text = TextView.markdown(id, block.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx));
     if (lines.size) {
       let at = 0;
@@ -758,7 +782,7 @@ export default class Docs extends View {
   render(cx) {
     const t = theme();
     if (this.row) return this.sidebarRow(t);
-    const doc = this.doc();
+    const doc = this.doc(), bar = doc && this.width > 0 && !this.zoomed && this.answers.bar(t, doc, this.across(doc), (id, label, onClick) => this.button(t, id, label, onClick));
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .on_size_change((size, cx) => { const zoom = settings().zoom ?? 1; this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom; cx.notify(); })
       // A mouse's side buttons.
@@ -768,6 +792,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       .when(this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))
+      .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
       .when(Boolean(this.zoomed), (e) => e.child(this.zoomed.draw(t, { width: this.width, height: this.height }, ICON, () => this.closeImage())));
   }

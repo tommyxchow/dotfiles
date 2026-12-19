@@ -73,8 +73,24 @@ export function setDone(doc, done) {
   if (done) markRead(doc); // Answered, so it isn't new either.
   const s = state(), marks = { ...s.done };
   if (done) marks[doc.key] = doc.verdict.text;
-  else delete marks[doc.key];
+  else { delete marks[doc.key]; reopen(doc); }
   setShared(STATE, { ...s, done: marks });
+}
+
+// What was picked for each doc's questions, and the session that asked, if it said:
+// { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
+// `sent` is when it went, and `sending` beside `from` is when a send still under way began. Shared, so the tab that waits with a doc and the page agree.
+const ANSWERS = "tc.docs.answers";
+export const answersTo = (doc) => ({ from: null, said: {}, ...shared(ANSWERS)?.[doc.key] });
+export function keepAnswers(doc, change) { setShared(ANSWERS, { ...shared(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
+export function say(doc, question, change) {
+  const { said } = answersTo(doc);
+  keepAnswers(doc, { said: { ...said, [question.key]: { ...said[question.key], ...change } } });
+}
+// Asked again with Undo: what was picked stays, and can be changed and sent again.
+function reopen(doc) {
+  const { said } = answersTo(doc);
+  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).map(([key, { pick, note }]) => [key, { pick, note }])) });
 }
 
 // The lines each doc had when it was read (`lines`) and the time before that (`before`). They are
