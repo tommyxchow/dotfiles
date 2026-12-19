@@ -102,8 +102,14 @@ link "git/.gitconfig"                "$HOME/.gitconfig"
 link "git/ignore"                    "$HOME/.config/git/ignore"
 link "vscode/settings.json"          "$VSCODE_USER/settings.json"
 link "vscode/keybindings.json"       "$VSCODE_USER/keybindings.json"
-link "vscode/settings.json"          "$CURSOR_USER/settings.json"
-link "vscode/keybindings.json"       "$CURSOR_USER/keybindings.json"
+# Cursor makes its folder on first launch. Linking without it would leave a
+# stray one behind on a machine that doesn't have Cursor.
+if [ -d "$(dirname "$CURSOR_USER")" ]; then
+  link "vscode/settings.json"        "$CURSOR_USER/settings.json"
+  link "vscode/keybindings.json"     "$CURSOR_USER/keybindings.json"
+else
+  printf "  SKIP  Cursor settings (Cursor isn't set up here)\n"
+fi
 if [ "$WINDOWS" = 1 ]; then
   printf "  SKIP  ghostty/config (macOS and Linux only)\n"
 else

@@ -39,8 +39,8 @@ dotfiles checkout.
 |-----------|--------|
 | `git/.gitconfig` | `~/.gitconfig` |
 | `git/ignore` | `~/.config/git/ignore` |
-| `vscode/settings.json` | VS Code and Cursor user settings |
-| `vscode/keybindings.json` | VS Code and Cursor user keybindings |
+| `vscode/settings.json` | VS Code user settings, and Cursor's where Cursor is set up |
+| `vscode/keybindings.json` | VS Code user keybindings, and Cursor's where Cursor is set up |
 | `ghostty/config` | `~/.config/ghostty/config` |
 | `fonts/*/*.otf`, `fonts/*/*.ttf` | copied into this user's font folder by `install-fonts.sh`: `~/Library/Fonts` on macOS, `%LOCALAPPDATA%\Microsoft\Windows\Fonts` on Windows, under a name for each version, since Windows keeps a loaded font's file open, and registered under the current user so Windows loads it at sign-in, and `~/.local/share/fonts/dotfiles` on Linux, followed by `fc-cache`. These are the default fonts: Allo, the sans serif, and Nordwand Mono, the mono in VS Code, Cursor, and Ghostty with its classic `l`, `m`, `r`, and `f` (stylistic set `ss01`). Symbols Nerd Font is the icon fallback VS Code and Cursor list after it, so prompt and file icons draw in their terminal; Ghostty has those icons built in. Test: `bash install-fonts.test.sh` |
 | `.claude/settings.json` | `~/.claude/settings.json` |
