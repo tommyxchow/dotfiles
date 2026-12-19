@@ -203,30 +203,16 @@ prunes stale worktree registrations only when its conditional automatic run
 happens. Claude Code periodically cleans eligible subagent and
 background-session worktrees, not every ordinary worktree session.
 
-## OpenCode install and channel
+## OpenCode install
 
-OpenCode 2 is still the beta channel. The regular installer at
-`https://opencode.ai/install` serves the v1 line from GitHub releases, so a new
-machine that runs the URL everyone shares silently lands on v1. Install v2 with
-`curl -fsSL https://opencode.ai/v2/install | bash`, from Git Bash on Windows.
+Install OpenCode 2 with `curl -fsSL https://opencode.ai/install | bash`, from
+Git Bash on Windows. That regular installer has served v2 since the channels
+merged (checked 2026-12-19, when it matched the old `/v2/install` script
+exactly), so a `1.x` from `opencode --version` means a leftover v1 install.
 
-Both channels install a binary named `opencode`, so only `opencode --version`
-tells you the line, and a `1.x` there means the machine is on the wrong
-channel. `opencode2` is only a back-compat shim the v2 installer writes.
-
-Update it each resync by rerunning that v2 install line, which replaces the
-binary in place with the newest v2 build, then confirm with `opencode --version`.
-Nothing else flags a stale build, and one once sat weeks behind.
-
-Check each resync whether the channels have merged:
-
-```bash
-gh api repos/anomalyco/opencode/releases/latest -q .tag_name
-```
-
-A `v1.x` means keep using the v2 URL. A `v2.x` or higher means v2 reached the
-regular channel: switch installs and any upgrade wrapper to
-`https://opencode.ai/install`, after which the `opencode2` shim stops mattering.
+Update it each resync by rerunning that line, which replaces the binary in
+place with the newest build, then confirm with `opencode --version`. Nothing
+else flags a stale build, and one once sat weeks behind.
 
 The built-in `opencode upgrade` runs bare `bash` on the installer it downloads.
 On Windows that resolves to the WSL launcher and updates the Linux copy instead,
