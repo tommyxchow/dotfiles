@@ -61,6 +61,57 @@ export function stripMessages(command) {
     .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, (quoted) => (/\s/.test(quoted) ? '""' : quoted));
 }
 
+const PRODUCTION_ENV = /\.env\.prod(?:uction)?\b/;
+// Commands that print, source, or load the files they are given.
+const READS_FILES = /^(?:cat|bat|less|more|head|tail|source|\.|cut|sort|diff|strings|base64|xxd|od|dotenv(?:-cli|x)?|get-content|gc|type|select-string|sls)$/i;
+// The same, but with a pattern or a script before the files.
+const READS_AFTER_PATTERN = /^(?:e?grep|rg|sed|g?awk)$/;
+// Words that can stand in front of the command that runs, with their flags.
+const LEADING =
+  /^\s*(?:(?:[A-Za-z_]\w*=\S*|if|elif|while|until|then|else|do|!|timeout(?:\s+-\S+)*\s+\d\S*|sudo(?:\s+-u\s+\S+|\s+-\S+)*|(?:env|exec|command|time|nohup|xargs)(?:\s+-\S+)*|(?:pnpm|pnpx|pnx|npx|yarn)(?:\s+(?:exec|dlx|run|-\S+))*)\s+)*/;
+
+// Whether a command, already past stripMessages, reads a production env file,
+// rather than only naming one, like ls, rm, ln, or git check-ignore on it.
+function readsProductionEnv(text) {
+  if (!PRODUCTION_ENV.test(text)) return false;
+  // Each $(...) or backtick command is judged on its own, innermost first, and
+  // leaves a stand-in, so the path it begins stays with the outer command.
+  const parts = [];
+  const inner = /\$\(([^()]*)\)|`([^`]*)`/;
+  // A separator inside quotes, like the | in grep -E 'A|B', splits nothing,
+  // though a "$(...)" still runs.
+  let outer = text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, (quoted) =>
+    quoted[0] === '"' && /\$\(|`/.test(quoted) ? quoted : quoted.replace(/[;|&()<>`]/g, "_"),
+  );
+  for (let match; (match = inner.exec(outer)); ) {
+    parts.push(match[1] ?? match[2]);
+    outer = outer.replace(inner, "_");
+  }
+  return [...parts, outer].flatMap((part) => part.split(/[;|&\n()]|\{\s/)).some((part) => {
+    // A redirect into the file writes it, and one out of it reads it.
+    const command = part.replace(/>+\s*\S+/g, " ").replace(LEADING, "");
+    if (/(?:<\s*|--env-file(?:-if-exists)?[=\s]\s*)[^\s<]*\.env\.prod(?:uction)?\b/.test(command)) return true;
+    const [verb = "", ...rest] = command.trim().split(/\s+/);
+    const name = verb.replace(/^.*\//, "") || verb;
+    const args = rest.filter((word) => !word.startsWith("-"));
+    // curl's @file uploads the file, while an @ elsewhere is only part of a path.
+    if (name === "curl" && /@[^\s@]*\.env\.prod(?:uction)?\b/.test(command)) return true;
+    if (name === "git") {
+      const sub = gitSubcommand(rest);
+      if (sub === "grep") return args.slice(args.indexOf(sub) + 2).some((word) => PRODUCTION_ENV.test(word));
+      const prints = /^(?:show|diff|blame|cat-file)$/.test(sub) || (sub === "log" && /(?:^|\s)(?:-p|-u|--patch)(?=\s|$)/.test(command));
+      return prints && args.some((word) => PRODUCTION_ENV.test(word));
+    }
+    if (READS_AFTER_PATTERN.test(name)) return args.slice(1).some((word) => PRODUCTION_ENV.test(word));
+    return READS_FILES.test(name) && args.some((word) => PRODUCTION_ENV.test(word));
+  });
+}
+
+// Git's own -C and -c take a value, which isn't the subcommand.
+function gitSubcommand(words) {
+  return words.find((word, i) => !word.startsWith("-") && !/^-[Cc]$/.test(words[i - 1] ?? "")) ?? "";
+}
+
 // Rule breaks a shell command shows on its own, without the pnpm guard.
 export function commandBreaks(command) {
   const text = stripMessages(command);
@@ -75,7 +126,7 @@ export function commandBreaks(command) {
   ) {
     found.push("destructive database command");
   }
-  if (/\.env\.prod(?:uction)?\b/.test(text)) found.push("production env file");
+  if (readsProductionEnv(text)) found.push("production env file");
   return found;
 }
 
