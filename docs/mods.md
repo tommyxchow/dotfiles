@@ -14,6 +14,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it,
   anything else from `tc-docs`, and every color from Herdr's theme, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. A design of my own for all of Herdr is a later idea.
+- A `tooltip` is a plain string that names an icon button or gives a value's full form; when a hover has to carry more, like a reason, several fields, or a link, use a `HoverCard`, and a `Popover` when it holds controls.
 - **Herdr stops a draw that runs too long.** The page then shows "This view could not be
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
   script engine is far slower than Node, so time heavy work in the window, and do work over
