@@ -5,10 +5,10 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 1. **Pick the branch and the name.** The branch follows the global Git rules. The worker takes one feature name for the whole task, unless I named it: a lowercase slug of at most 14 characters in plain words, like `document-view` or `nav-flicker`, that leads with the screen, feature, or bug I'd notice and leaves out the repo and ticket key. Never start it with `test-`, which is for throwaway sessions whose closes aren't saved. `hc run --name` refuses a name a live terminal holds, so a second session on the task adds a job word, like `carryover-test`, within the 16 characters my sidebar shows.
 2. **Create the worktree** the way `~/.claude/references/herdr.md` describes, without opening a space. A worker that only discusses or researches runs in the repo's main checkout. So does a one-line instruction edit in a repo of mine, which goes to that repo's one standing edit worker, named like `dotfiles-edits`, whose board line says `standing` so it stays up for the next one.
 3. **Pick the model and effort**, unless I named them. These are my standing calls, by role, with today's Claude model beside each:
-   - The top model (Fable) at `medium` for planning and research, or the daily driver at `high` on a machine whose account doesn't have it.
-   - The daily driver (Opus) for the rest: at `high` for a design-shaped frontend task, where the worker decides how a screen looks, and at `medium` for a build whose path is clear. Never at `low`.
+   - The daily driver (Opus) for every worker: at `high` for research, planning, and a design-shaped frontend task, where the worker decides how a screen looks, and at `medium` for a build whose path is clear. Never at `low`.
+   - The top model (Fable) is for HQ itself, and for a worker only when I name it or a task fell short on the daily driver.
    - The cheapest model (Haiku) at `high` for the standing one-line edit worker.
-   - Step the top model or the daily driver up a level, to `high`, `xhigh`, or `max`, when it would help, such as for deep research, a long unattended run, or a task that fell short a level down.
+   - Step the daily driver up a level, to `high`, `xhigh`, or `max`, when it would help, such as for deep research, a long unattended run, or a task that fell short a level down. A step-up stays on the daily driver; Fable comes only from the bullet above.
 
    A choice I make "going forward" goes at the top of the board, not into a config file. Workers run in your own harness, except that a non-Claude model needs OpenCode 2; `opencode.md` says how one starts.
 
