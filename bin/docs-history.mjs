@@ -200,7 +200,12 @@ function save(hook) {
   if (unread.length) throw new Error(`everything is saved but ${unread.join(", ")}, which git can't read`);
 }
 
-const real = (file) => { try { return fs.realpathSync.native(file); } catch { return path.resolve(file); } };
+// A path with its links followed, as far down as it exists, since a history that was deleted still
+// has to match the way git wrote it.
+function real(file) {
+  const full = path.resolve(file), parent = path.dirname(full);
+  try { return fs.realpathSync.native(full); } catch { return parent === full ? full : path.join(real(parent), path.basename(full)); }
+}
 
 function init() {
   const pointer = path.join(DOCS, ".git");

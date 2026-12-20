@@ -283,6 +283,16 @@ test("a history that was deleted starts over", (t) => {
   assert.equal(h.log().length, 1);
 });
 
+test("a deleted history starts over in a home folder reached through a link", (t) => {
+  const h = started(t);
+  const link = `${h.dir}-link`;
+  fs.symlinkSync(h.dir, link, "junction");
+  t.after(() => fs.rmSync(link, { force: true }));
+  fs.rmSync(h.history, { recursive: true, force: true });
+  assert.match(h.run("init", { env: { HOME: link, USERPROFILE: link } }).stdout, /SET/);
+  assert.equal(h.log().length, 1);
+});
+
 test("the user's own git settings and a calling git's variables don't reach a save", (t) => {
   const h = started(t);
   const hooks = path.join(h.dir, "hooks");
