@@ -11,6 +11,12 @@
 //   comments. The button names the session on screen, with a pin while it's picked rather than
 //   followed. What gives way as the panel narrows is GIVE_WAY, below. The picker, the menu and the
 //   switch are shared/sessions.js, menu.js and buttons.js, which the dotfiles installer copies in.
+// - Reader, the view it opens in, and List, the shipped one (reader-view.js draws Reader, reader.js
+//   works out what it shows): a summary taken from the pull request, the commit messages or what the
+//   session last said, then a line for each file, then each file's changes to read on one page. A
+//   doc shows as its page with a bar beside what changed, the new words tinted and the old ones struck above, code only
+//   its changed parts. Both views keep the place in the other, and a session keeps the view last
+//   used for it. Comments, find, wrapping and side by side are List's, so a comment opens there.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
 //   tree, plus untracked files, so a worker's committed slices show too; the header,
@@ -182,12 +188,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, wrapIndent, breakPieces, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { Reader } from "./reader-view.js";
+import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
-import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
+import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, ICON, edge } from "./shared/look.js";
@@ -371,6 +379,10 @@ async function compareBase(git, compare, head, memo) {
 }
 
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
+// The two ways to see a change: to read what it is, or go through its lines. A session keeps the one
+// last used for it, in Herdr's shared state. Only List is stored, since Reader is what Changes opens in.
+const VIEWS = [{ id: "reader", label: "Reader", tip: "What changed, to read", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", tip: "Every file and line, with comments", icon: "mods/tc-changes/list.svg" }];
+const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
 const HEADER_GAP = 8;
 // What Branch shows, from the header's "vs main · 2 commits".
@@ -381,8 +393,9 @@ const VIEW_WIDTH = 220, MERGED_WIDTH = 264;
 // What leaves the header as the panel narrows, first to last. The base and the totals only repeat
 // what Branch's tooltip and the rows say. Then the compare choices move into the View menu, whose
 // button names the picked one, so it's always in sight; the plan's count goes, and last its button,
-// to a row of the same menu. The readouts go as soon as the session's name would cut.
-const GIVE_WAY = ["base", "totals", "count", "compare", "planCount", "plan"], READOUTS = ["base", "totals", "count", "planCount"];
+// to a row of the same menu. Reader and List turn into icons first, and go there last of all. The
+// readouts go as soon as the session's name would cut.
+const GIVE_WAY = ["base", "totals", "count", "compare", "planCount", "viewWords", "plan", "view"], READOUTS = ["base", "totals", "count", "planCount"];
 const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
 
 // Where plans live on this computer, and a file's folder.
@@ -421,6 +434,13 @@ const GUESS_TIP = "This session has no tc.plan label, so this is plan.md in the 
 
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
+// What the stepping commands do in Reader.
+const READER_STEPS = {
+  "next-file": (reader) => reader.stepFile(1), "prev-file": (reader) => reader.stepFile(-1),
+  "next-change": (reader) => reader.stepChange(1), "prev-change": (reader) => reader.stepChange(-1),
+  "toggle-viewed": (reader, cx) => reader.viewedNext(cx),
+};
+
 export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
@@ -431,7 +451,7 @@ export default class Changes extends View {
     this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.fileFades = "";
     this.options = readOptions(localStorage.getItem("options"));
-    this.plan = null;
+    this.plan = null; this.reader = new Reader(this); this.wantLine = null;
     this.width = props()?.bare === true ? 0 : shared(TAB_WIDTH) ?? 0;
     this.frameWidth = 0; this.splitOverride = null; this.split = false; this.diffX = 0; this.diffXPath = null; this.thumbDrag = null; this.cells = []; this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
@@ -440,7 +460,8 @@ export default class Changes extends View {
       setShared(HANDOFF, null);
       this.pinned = handoff.pinned ?? null;
       this.lastFocus = handoff.location ?? null;
-      this.wantOpen = handoff.open ? { path: handoff.open, revealed: handoff.revealed } : null;
+      this.wantOpen = handoff.open ? { path: handoff.open, line: handoff.line, revealed: handoff.revealed } : null;
+      if (handoff.view) this.looseView = handoff.view;
     }
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
@@ -476,19 +497,22 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (this.fadesMoved() || this.boxMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (this.fadesMoved() || this.boxMoved() || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
         if (command === "next-session") this.step(1, cx);
         else if (command === "prev-session") this.step(-1, cx);
+        else if (command === "view-reader") this.toReader(cx);
+        else if (command === "view-list") this.showView("list", cx);
+        else if (this.view() === "reader" && READER_STEPS[command]) READER_STEPS[command](this.reader, cx);
         else if (command === "next-file") this.stepFile(1, cx);
         else if (command === "prev-file") this.stepFile(-1, cx);
         else if (command === "next-change") this.stepChange(1);
         else if (command === "prev-change") this.stepChange(-1);
         else if (command === "toggle-viewed") this.toggleViewed(cx);
-        else if (command === "find") this.openFind();
-        else if (command.startsWith("find=")) this.openFind(command.slice(5));
+        else if (command === "find") this.openFind(undefined, cx);
+        else if (command.startsWith("find=")) this.openFind(command.slice(5), cx);
         else if (command === "send") this.send(cx);
         else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
@@ -498,7 +522,7 @@ export default class Changes extends View {
         else if (command === "open-tab") this.toggleTab();
         // A copy with no plan to open leaves the turn to one that has it.
         else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
-        else if (command === "open-files") this.openInFiles();
+        else if (command === "open-files") { if (this.view() === "list") this.openInFiles(); }
         else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
         else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
         cx.notify();
@@ -524,6 +548,92 @@ export default class Changes extends View {
     const target = isAgent(terminals().find(t => t.address === f?.terminal)) ? f.terminal : null;
     this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on, target };
     return this.lastFocus;
+  }
+
+  // Reader or List, as last picked for this session. A folder with no session keeps it while the panel is open.
+  view() {
+    const { target } = this.location();
+    return target ? ((shared(VIEW_KEY) ?? []).includes(target) ? "list" : "reader") : this.looseView ?? "reader";
+  }
+  setView(view) {
+    const { target } = this.location();
+    this.shownView = view;
+    if (!target) { this.looseView = view; return; }
+    // Ones that ended are dropped here, so the list holds no more than the sessions there are.
+    const live = new Set(terminals().map((t) => t.address)), others = (shared(VIEW_KEY) ?? []).filter((address) => address !== target && live.has(address));
+    setShared(VIEW_KEY, view === "list" ? [...others, target] : others);
+  }
+  showView(view, cx) {
+    if (view === this.view()) return;
+    if (view === "reader") { this.toReader(cx); return; }
+    const place = this.reader.place();
+    this.toList(place?.path ?? null, place?.line ?? null, cx);
+  }
+
+  // The open file's diff in List, where it was left. One read before Reader last refreshed is read
+  // again in place, with its opened gaps.
+  showOpen(cx) {
+    if (!this.drawnFrom) { this.pick(this.open, cx); return; }
+    if (!this.stale) { this.jumpToMark(); this.goToLine(); return; }
+    const { context, open: path } = this, shows = () => this.current(context) && this.open === path;
+    if (this.rereading?.path === path && this.rereading.context === context) return; // It goes to whatever was asked for last.
+    const reading = this.rereading = { path, context };
+    cx.spawn(async (cx) => {
+      try {
+        await this.load(path, context);
+        if (shows() && this.view() === "list") { this.stale = false; this.jumpToMark(); this.goToLine(); }
+      } catch (e) { if (shows()) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
+      if (this.rereading === reading) this.rereading = null;
+      cx.notify();
+    });
+  }
+  // Focus moved to another session in this folder, whose view has nothing loaded or an old diff.
+  followView(cx) {
+    this.shownView = this.view();
+    cx.spawn(async (cx) => {
+      await cx.sleep(0); // It's noticed while drawing, when a redraw can't be asked for.
+      if (this.view() === "reader") this.loadReader(this.context, cx);
+      else if (this.open) this.showOpen(cx);
+    });
+  }
+
+  // List, at a file and a line of it as it is now, or as List was left.
+  toList(path, line, cx) {
+    this.setView("list"); this.reader.want = null;
+    const file = this.files.find((f) => f.path === path) ?? this.files.find((f) => f.path === this.open) ?? this.files[0];
+    if (file) {
+      this.wantLine = line && file.path === path ? { path, line } : null;
+      // Reader leaves the open file's diff unread, or as old as List's last showing.
+      if (file.path !== this.open) this.pick(file.path, cx);
+      else this.showOpen(cx);
+    }
+    cx.notify();
+  }
+  goToLine() {
+    const want = this.wantLine;
+    if (!want || want.path !== this.open || !this.rows.length) return;
+    this.wantLine = null;
+    const at = this.rows.findIndex((row) => row.kind === "+" || row.kind === " " ? row.number >= want.line : false);
+    if (at >= 0) this.scrollToRow(at, "center");
+  }
+
+  // Reader, at the lines List shows. At the top of the first file that's the page's own top.
+  toReader(cx) {
+    if (this.view() === "reader") return;
+    const [first] = this.visibleRows(), line = first > 0 ? this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null : null;
+    this.setView("reader");
+    if (this.open && (line !== null || this.open !== this.files[0]?.path)) this.reader.goTo(this.open, line);
+    this.sel = null; this.dropStashedSelection(); this.comment.blur(); // Words typed for a comment stay.
+    this.loadReader(this.context, cx);
+    cx.notify();
+  }
+  loadReader(context, cx) {
+    if (!this.root) return;
+    cx.spawn(async (cx) => {
+      try { await this.reader.load(context, cx); }
+      catch (e) { if (this.current(context)) this.error = String(e); }
+      cx.notify();
+    });
   }
 
   key() {
@@ -852,12 +962,13 @@ export default class Changes extends View {
   }
 
   openComment(c, cx) {
+    this.setView("list"); // Where its card is.
     const path = this.commentFile(c);
     this.revealed.add(path);
     // The comment, not its first mark: a reload before the jump can move its marks.
     this.jump = c.id;
     // A folded file has no lines to jump to until it loads, even when it is already open.
-    if (this.open === path && !this.hidden) this.jumpToMark();
+    if (this.open === path && !this.hidden) this.showOpen(cx);
     else this.pick(path, cx);
     cx.notify();
   }
@@ -950,7 +1061,8 @@ export default class Changes extends View {
     this.revealSpan(this.changeAt, from, to);
   }
 
-  openFind(text) {
+  openFind(text, cx) {
+    if (this.view() === "reader" && cx) this.showView("list", cx);
     this.findOpen = true;
     if (text !== undefined) { this.findInput.set_value(text); this.setQuery(text); }
     this.findInput.focus();
@@ -1026,8 +1138,9 @@ export default class Changes extends View {
     else localStorage.removeItem(this.viewedKey(root, on));
   }
 
-  toggleViewed(cx) {
-    const file = this.files.find(f => f.path === this.open), root = this.root, on = this.on, context = this.context;
+  // `next` runs once it's ticked, for a view with its own way on.
+  toggleViewed(cx, file = this.files.find(f => f.path === this.open), next = null) {
+    const root = this.root, on = this.on, context = this.context;
     if (!file || !root) return;
     if (file.viewed) {
       const store = this.viewedStore(root, on);
@@ -1042,10 +1155,11 @@ export default class Changes extends View {
       store[file.path] = sig;
       this.setViewedStore(store, root, on);
       file.sig = sig; file.viewed = true;
+      if (next) { next(); return; }
       // Ticking Viewed moves on to the next file not viewed yet, unless another file opened meanwhile.
       if (this.open !== file.path) return;
-      const shown = this.shownFiles(), next = nextUnviewed(shown, shown.findIndex(f => f.path === file.path));
-      if (next >= 0) this.pick(shown[next].path, cx);
+      const shown = this.shownFiles(), at = nextUnviewed(shown, shown.findIndex(f => f.path === file.path));
+      if (at >= 0) this.pick(shown[at].path, cx);
     };
     if (!file.fresh) { mark(file.sig); cx.notify(); return; }
     // An untracked file is remembered by its blob hash, so its text changing counts as a new diff.
@@ -1135,7 +1249,8 @@ export default class Changes extends View {
     const tab = this.reviewTab();
     if (tab) { run("tab.close", { id: tab.id }); return; }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
-    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), open: this.open, revealed: Boolean(this.open && this.revealed.has(this.open)), at: Date.now() });
+    const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;
+    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), view, open, line: place?.line ?? null, revealed: Boolean(open && this.revealed.has(open)), at: Date.now() });
     run("tab.new", { name: "Changes", mod: "tc-changes" });
   }
 
@@ -1180,7 +1295,8 @@ export default class Changes extends View {
     if (back.location) this.lastFocus = back.location;
     if (back.revealed) this.revealed.add(back.path);
     // Already showing that folder with the file listed: open it now, else once refresh lists it.
-    if (this.context?.key === this.key() && this.files.some(f => f.path === back.path)) this.pick(back.path, cx);
+    if (this.view() === "reader") this.reader.goTo(back.path);
+    else if (this.context?.key === this.key() && this.files.some(f => f.path === back.path)) this.pick(back.path, cx);
     else this.wantOpen = { path: back.path, revealed: back.revealed };
   }
 
@@ -1209,6 +1325,8 @@ export default class Changes extends View {
     cx.spawn(async cx => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
+        // With nowhere to look this would end inside the draw that started it, where no redraw can be asked for.
+        if (!want.root && !want.label && !checking()) await cx.sleep(0);
         let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false, named = Boolean(path);
         if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
         else if (want.root) {
@@ -1418,7 +1536,7 @@ export default class Changes extends View {
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
       this.setLines([]); this.error = null; this.note = null; this.limited = false;
       this.sel = null; this.editing = null; this.stash = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
-      this.loading = false;
+      this.loading = false; this.reader.clear(); this.wantLine = null; this.loose = 0;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
     const context = this.context;
@@ -1507,7 +1625,7 @@ export default class Changes extends View {
         // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
         // and with whitespace hidden, only once the list without -w has answered.
         if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
-        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
@@ -1516,6 +1634,7 @@ export default class Changes extends View {
             this.open = this.wantOpen.path;
             if (this.wantOpen.revealed) this.revealed.add(this.open);
           }
+          if (this.view() === "reader") this.reader.goTo(this.wantOpen.path, this.wantOpen.line ?? null);
           this.wantOpen = null;
         }
         this.followOpenFile(files);
@@ -1523,7 +1642,10 @@ export default class Changes extends View {
         if (!this.open && files.length) this.open = files[0].path;
         // Only when this load opened another file, so a background reload leaves a scrolled list alone.
         if (this.open !== openBefore) this.revealOpen();
-        if (this.open) {
+        this.shownView = this.view();
+        this.stale = this.shownView === "reader";
+        if (this.stale) { await this.reader.load(context, cx); }
+        else if (this.open) {
           try { await this.load(this.open, context); }
           catch { if (this.current(context)) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
         }
@@ -1564,6 +1686,7 @@ export default class Changes extends View {
   async load(path, context) {
     const file = this.files.find((f) => f.path === path), root = this.root, on = this.on, options = this.options;
     if (!file) return;
+    if (this.open === path) this.note = null; // What went wrong last time.
     const shown = this.revealed.has(path);
     // Known-heavy diffs wait for "Show diff" before any git work.
     const reason = shown ? null : hiddenReason(file);
@@ -1620,6 +1743,7 @@ export default class Changes extends View {
       this.followComments(path, before);
       this.keepTopLine(anchor);
       this.jumpToMark();
+      this.goToLine();
     }
   }
 
@@ -1781,7 +1905,7 @@ export default class Changes extends View {
 
   pick(path, cx) {
     this.open = path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
-    this.newFile = true; this.gaps = closedGaps(path);
+    this.newFile = true; this.stale = false; this.gaps = closedGaps(path);
     this.diffScroll.scroll_to_item(0);
     this.revealOpen();
     const context = this.context;
@@ -1805,35 +1929,10 @@ export default class Changes extends View {
 
   gutter(size) { return gutterWidth(this.gutterChars, size); }
 
-  // Files' syntax palette, so a diff reads like the file preview beside it.
-  tokenColor(kind, t) {
-    return { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground;
-  }
-
-  // A wrapped row draws each of its lines (`breaks`, from wrapped()) as a line of its own, cut
-  // and colored as one line would be, the later ones after the line's own indent, drawn as spaces
-  // so it lines up in any font.
+  // A row's code, with the find matches in it.
   rowText(row, index, t, breaks = null) {
-    const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }];
     const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
-    const change = changeOf(row), height = rowHeight(settings().font_size);
-    if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
-      if (!breaks) return div().flex_1().min_w(0).truncate().child(row.text);
-      const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, this.wraps.columns));
-      return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
-    }
-    const strong = row.kind === "+" ? t.ansi2 + "66" : t.ansi1 + "4d";
-    // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
-    // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
-    const found = { match: t.ansi3 + "55", current: t.ansi3 + "e0" };
-    const draw = (piece) => div().flex_none().text_color(piece.match === "current" ? t.ansi0 : this.tokenColor(piece.kind, t))
-      .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text);
-    const pieces = segments(tokens, change, marks);
-    if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
-    const indent = " ".repeat(wrapIndent(row.text, this.wraps.columns));
-    return v_flex().flex_1().min_w(0).children(breakPieces(pieces, breaks).map((line, k) =>
-      h_flex().h(height).flex_none().overflow_hidden().whitespace_nowrap()
-        .when(k > 0 && Boolean(indent), (e) => e.child(div().flex_none().child(indent))).children(line.map(draw))));
+    return rowText(row, t, rowHeight(settings().font_size), { breaks, columns: this.wraps?.columns ?? 0, marks });
   }
 
   // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
@@ -1875,7 +1974,7 @@ export default class Changes extends View {
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
     const breaks = this.wrapped(size).breaks.get(index) ?? null;
-    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).font_family(this.codeFont).when(kind === "+", (e) => e.bg(t.ansi2 + "2e")).when(kind === "-", (e) => e.bg(t.ansi1 + "24"))
+    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).font_family(this.codeFont).when(Boolean(rowTint(kind, t)), (e) => e.bg(rowTint(kind, t)))
       .when(numbered, (e) => e.cursor_pointer()
         .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
@@ -2173,6 +2272,7 @@ export default class Changes extends View {
   headerFit(px, pickerPx, fixed) {
     const shown = Object.fromEntries(GIVE_WAY.map((part) => [part, px[part] > 0]));
     const besides = () => 12 + [...fixed(shown), ...["base", "totals", "count", "compare"].filter((part) => shown[part]).map((part) => px[part]),
+      ...(shown.view ? [px.view - (shown.viewWords ? 0 : px.viewWords)] : []),
       ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : [])].reduce((sum, w) => sum + w + HEADER_GAP, 0);
     const over = (part) => besides() + (READOUTS.includes(part) ? pickerPx : Math.min(pickerPx, PICKER_FLOOR)) > this.width;
     if (!this.width) return { shown, room: undefined };
@@ -2190,15 +2290,17 @@ export default class Changes extends View {
   // choices they head this menu, as the plan ends it once its button goes.
   viewRows(shown, canCompare, baseLabel) {
     const o = this.options;
-    const flip = (id, label, on, action) => ({ id, label, on, action });
+    const flip = (id, label, on, action) => ({ id, label, on, action }), list = this.view() === "list";
     return [
+      ...(shown.view ? [] : VIEWS.map(({ id, label, tip }, i) => ({ id: `view-${id}`, label, tip, checked: this.view() === id, title: i ? undefined : "Show as", line: i === VIEWS.length - 1, action: (cx) => this.showView(id, cx) }))),
       ...(canCompare && !shown.compare ? COMPARE.map((value, i) => ({
         id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: baseLabel.slice(3), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
         action: (cx) => this.setOption("compare", value, cx),
       })) : []),
-      flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
-      flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
-      flip("whole-file", "Whole file", o.wholeFile, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)),
+      // Reader always wraps and shows only what changed.
+      ...(list ? [flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
+        flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
+        flip("whole-file", "Whole file", o.wholeFile, (cx) => this.setOption("wholeFile", !o.wholeFile, cx))] : []),
       flip("show-whitespace", "Whitespace changes", !o.hideWhitespace, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)),
       ...(!this.plan?.path || shown.plan ? [] : this.plan.error ? [{ id: "plan-missing", label: PLAN_MISSING, tip: this.planTip() }]
         : [{ id: "open-plan", label: "Open plan", tip: this.planTip(), action: () => this.openPlan() }]),
@@ -2206,9 +2308,9 @@ export default class Changes extends View {
   }
 
   // GitHub's per-file Viewed checkbox.
-  viewedToggle(file, t, labeled) {
-    return h_flex().id("file-viewed").h(ROW).px(7).gap(5).flex_none().items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-      .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => this.toggleViewed(cx))
+  viewedToggle(file, t, labeled, id = "file-viewed") {
+    return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+      .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
       .child(div().size(14).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
@@ -2315,6 +2417,7 @@ export default class Changes extends View {
   render(cx) {
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
+    else if (this.shownView && this.view() !== this.shownView && !this.loading && this.files.length) this.followView(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
     const split = this.splitOverride ?? this.diffWidth() >= WIDE_AT;
@@ -2327,7 +2430,7 @@ export default class Changes extends View {
     else this.diffX = Math.min(this.diffX, this.maxDiffX());
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
-    const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
+    const reading = this.view() === "reader", t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     // A comment removed or sent from another copy of the panel while open here ends its edit.
@@ -2382,9 +2485,12 @@ export default class Changes extends View {
     const here = this.location(), following = { target: here.target, folder: this.root ?? here.cwd };
     const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
+    const viewPx = switchPx(VIEWS.map(({ label }) => label));
     const { shown: parts, room } = this.headerFit({
       base: baseLabel && layout.options ? Math.ceil(baseLabel.length * TEXT * HEADER_EM) : 0,
-      totals: countPx(addLabel) + 8 + countPx(delLabel), count: countWidth,
+      // Reader's page has both.
+      totals: reading ? 0 : countPx(addLabel) + 8 + countPx(delLabel), count: reading ? 0 : countWidth,
+      view: layout.options ? viewPx : 0, viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
       compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0, ...this.planPx(),
     }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);
     const merged = layout.options && !parts.compare, plan = parts.plan && this.planButton(t, parts.planCount);
@@ -2400,7 +2506,7 @@ export default class Changes extends View {
       })
       .on_key_down((e, cx) => {
         if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
-        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(); cx.stop_propagation(); cx.notify(); return; }
+        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(undefined, cx); cx.stop_propagation(); cx.notify(); return; }
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
@@ -2421,6 +2527,7 @@ export default class Changes extends View {
           .child(div().flex_none().text_color(t.ansi2).child(figures(addLabel, TEXT)))
           .child(div().flex_none().text_color(t.ansi1).child(figures(delLabel, TEXT)))))
         .when(Boolean(plan), (e) => e.child(plan))
+        .when(parts.view, (e) => e.child(switcher("view", VIEWS.map(({ icon, ...choice }) => (parts.viewWords ? choice : { ...choice, tip: choice.label, icon })), reading ? "reader" : "list", t, (view, cx) => this.showView(view, cx))))
         .child(this.viewMenu.render(t, div().flex_none().child(merged ? picked : "View"), this.viewRows(parts, layout.options, baseLabel), {
           // Its right edge is the button's, so this much keeps its left edge inside the panel.
           width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
@@ -2435,6 +2542,33 @@ export default class Changes extends View {
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column's 280px.
     const stateLine = !shown.length && !this.filter.trim() && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText(branchDiff) : "No folder"), this.error ? t.ansi1 : t.dim);
+    const sendBar = [
+      (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
+        .when(comments.length > 0, (e) => e
+          // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
+          // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
+          // the file letters' column.
+          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+            .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
+            .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
+            // Folded at the panel's foot, it opens upward like a drawer.
+            .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
+            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(plural(comments.length, "comment", "comments")))
+            .child(div().id("comments-send").h(ROW).px(14).flex().items_center().rounded(RADIUS).font_medium().max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(TEXT).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => { cx.stop_propagation(); this.send(cx); })
+              // The button cuts a long session name; the tooltip has all of it.
+              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
+              .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
+          // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
+          .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(ROW).flex_none().px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT)
+            .on_click((_e, cx) => this.openComment(c, cx))
+            .child(div().flex_none().max_w(140).truncate().text_ellipsis_middle().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
+            .child(div().flex_1().min_w(0).truncate().child(c.text.replace(/\s*\n\s*/g, " ")))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child("No agent runs in this folder. Pick a session above to send these to."))))
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi2).child(this.sent)))
+        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
+    ].filter(Boolean);
+    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice("Loading changes…", t.dim)), ...sendBar]);
     const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
       // its text and count 14px in, on the rows' inset.
@@ -2495,35 +2629,11 @@ export default class Changes extends View {
         .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
       this.truncated && div().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
       this.note && div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).child(this.note),
-      (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
-        .when(comments.length > 0, (e) => e
-          // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
-          // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
-          // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-            .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
-            .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
-            // Folded at the panel's foot, it opens upward like a drawer.
-            .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
-            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(plural(comments.length, "comment", "comments")))
-            .child(div().id("comments-send").h(ROW).px(14).flex().items_center().rounded(RADIUS).font_medium().max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(TEXT).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => { cx.stop_propagation(); this.send(cx); })
-              // The button cuts a long session name; the tooltip has all of it.
-              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
-              .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target ? `Send to ${target.label}` : "Send"))))
-          // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-          .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(ROW).flex_none().px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT)
-            .on_click((_e, cx) => this.openComment(c, cx))
-            .child(div().flex_none().max_w(140).truncate().text_ellipsis_middle().text_color(t.muted).child(`${basename(c.path)}:${c.lines}`))
-            .child(div().flex_1().min_w(0).truncate().child(c.text.replace(/\s*\n\s*/g, " ")))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
-          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child("No agent runs in this folder. Pick a session above to send these to."))))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi2).child(this.sent)))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
-    if (!columned) return panel.children(listSide).children(diffSide);
+    if (!columned) return panel.children(listSide).children(diffSide).children(sendBar);
     // h_flex centers its children, so each side takes the full height itself.
     return panel.child(h_flex().flex_1().min_h(0)
       .child(v_flex().w(COLUMN_WIDTH).h_full().flex_none().border_r(1).border_color(t.border).children(listSide))
-      .child(v_flex().flex_1().min_w(0).h_full().children(diffSide)));
+      .child(v_flex().flex_1().min_w(0).h_full().children(diffSide).children(sendBar)));
   }
 }

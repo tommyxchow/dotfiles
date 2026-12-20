@@ -63,10 +63,13 @@ export function markedWords(id, text, found) {
   return found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), TextView.markdown(`${id}-found`, literal(text)));
 }
 
+export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
+
 // The header block of a file, as its names and what each says.
-const front = (t, rows, width) => v_flex().relative().text_size(TEXT).line_height(1.5)
+const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT).line_height(1.5)
   .children(rows.map(([name, value], i) => h_flex().items_start().px(10).py(7).gap(12).when(i > 0, (e) => e.border_t(1).border_color(t.border))
-    .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted).child(value))))
+    .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted)
+      .child(freshNames.includes(name) ? h_flex().child(div().min_w(0).px(4).ml(-4).rounded(3).bg(`${t.working}${CHANGED}`).child(value)) : value))))
   .children(edges(t));
 
 // The bar beside what changed, in the margin, so the text it's about stays as easy to read as the rest.
@@ -81,11 +84,11 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 // that scrolls sideways, from `left` before the text, the pane's edge, to `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
-//   theirs join it. `marks` and `found` are [from, to, color] in the piece's text
+//   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, marks = [], found = [], copy = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, freshNames = [], marks = [], found = [], copy = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
-  if (block.kind === "front") return div().w(width).pt(12).pb(12).child(front(t, block.rows, width));
+  if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
     const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)

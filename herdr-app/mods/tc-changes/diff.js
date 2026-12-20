@@ -713,10 +713,12 @@ const BREAK_AFTER = new Set([" ", ",", ";", ")", "]", "}"]);
 const HANGS = BREAK_AFTER;
 
 // The indent a wrapped line's later lines keep, as an editor's "same" wrap indent does: the line's
-// own leading spaces (its tabs are already spaces), unless they'd take more than half the room.
-export function wrapIndent(text, columns) {
-  const indent = /^ */.exec(text)[0].length;
-  return indent * 2 <= columns ? indent : 0;
+// own leading spaces (its tabs are already spaces), unless they'd take more than half the room. `hang`
+// is more on top, for a view with no line numbers to tell a wrapped line from a new one, and `least`
+// what they keep either way, for one that cuts that much off the left.
+export function wrapIndent(text, columns, hang = 0, least = 0) {
+  const indent = /^ */.exec(text)[0].length + hang;
+  return indent * 2 <= columns ? indent : least;
 }
 
 // Where a line breaks when wrapped to `columns`: the offsets in its drawn text where each line
@@ -725,10 +727,10 @@ export function wrapIndent(text, columns) {
 // full, else at the column itself. A space or closing punctuation at the edge hangs past it rather
 // than starting a line alone (a space draws nothing, and one glyph fits in WRAP_MARGIN), and a
 // surrogate pair never splits.
-export function wrapBreaks(text, columns) {
+export function wrapBreaks(text, columns, hang = 0, least = 0) {
   const breaks = [];
   if (!(columns >= 1) || displayColumns(text) <= columns) return breaks;
-  const indent = wrapIndent(text, columns);
+  const indent = wrapIndent(text, columns, hang, least);
   let room = columns, at = 0, start = 0, used = 0, soft = -1, softUsed = 0;
   const breakAt = (cut) => { breaks.push(cut); start = cut; soft = -1; room = columns - indent; };
   for (const glyph of text) {

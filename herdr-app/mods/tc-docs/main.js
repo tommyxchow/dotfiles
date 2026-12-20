@@ -41,7 +41,7 @@ import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, FONTS, pageFont, titleSize, imageBox, changeBar, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, FONTS, pageFont, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { Menu } from "./shared/menu.js";
 import { figuresPx } from "./shared/figures.js";
@@ -67,7 +67,6 @@ const CHART = 17; // The day chart's blocks, down to its line.
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
-const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.

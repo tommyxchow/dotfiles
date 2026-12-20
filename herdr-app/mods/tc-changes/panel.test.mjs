@@ -1,10 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch } from "./diff.js";
 import { TEXT, ROW, BAR } from "../../shared/look.js";
 
+// These are about List and the header over both views; reader-view.test.mjs has Reader.
+const loadMod = async (path) => {
+  const mod = await load(path);
+  if (mod.default) mod.default.prototype.view = () => "list";
+  return mod;
+};
 // The rows a header menu lists, drawn open.
 // Opened the way a press opens it, through the popover, then shut again.
 const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
@@ -551,17 +557,18 @@ const headerAt = async (width, { files = bigChange, plan = {}, pinned = null } =
   const root = openMenu(panel, panel.viewMenu), header = find(root, "changes-header");
   return { header, root, panel, has: (id) => Boolean(find(header, id)), view: text(find(header, "view-menu-button")) };
 };
-const IN_HEADER = ["compare-branch", "branch-base", "file-count", "changes-totals"];
+const IN_HEADER = ["compare-branch", "branch-base", "file-count", "changes-totals", "view-reader"];
 
 test("as the header narrows the readouts go first, then the compare choices move into the View menu", async () => {
   const at = async (width) => { const h = await headerAt(width, { plan: { path: null } }); const button = find(h.header, "view-menu"); return IN_HEADER.filter((id) => h.has(id) && !find(button, id)); };
 
   assert.deepEqual(await at(0), IN_HEADER, "before the panel is measured");
-  assert.deepEqual(await at(830), IN_HEADER, "at the width I keep it");
-  assert.deepEqual(await at(620), ["compare-branch", "file-count", "changes-totals"]);
-  assert.deepEqual(await at(530), ["compare-branch", "file-count"]);
-  assert.deepEqual(await at(470), ["compare-branch"]);
-  assert.deepEqual(await at(368), ["file-count", "changes-totals"], "the choices' room brings the counts back");
+  assert.deepEqual(await at(950), IN_HEADER);
+  assert.deepEqual(await at(830), ["compare-branch", "file-count", "changes-totals", "view-reader"], "at the width I keep it");
+  assert.deepEqual(await at(620), ["compare-branch", "file-count", "view-reader"]);
+  assert.deepEqual(await at(530), ["file-count", "changes-totals", "view-reader"], "the choices' room brings the totals back");
+  assert.deepEqual(await at(368), ["file-count", "view-reader"]);
+  assert.deepEqual(await at(280), ["view-reader"], "as two icons");
 });
 
 test("with the compare choices in it, the View button names the picked one and its menu changes it", async () => {

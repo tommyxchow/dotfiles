@@ -1,0 +1,404 @@
+// Reader in the panel, over a real checkout: git and the files are real, Herdr is the fake.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+
+let root, home;
+const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
+const write = (path, body) => { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, path), body); };
+const guide = ["# Guide", "It opens in the list.", "## Setup", "Run the installer once.", ...Array.from({ length: 6 }, (_, i) => `Paragraph ${i} ${"stays the same ".repeat(20)}.`)].join("\n\n") + "\n";
+const code = Array.from({ length: 80 }, (_, i) => (i === 40 ? "export function save() {" : i > 40 && i < 50 ? `  step(${i});` : i === 50 ? "}" : `const a${i} = ${i};`)).join("\n") + "\n";
+
+before(() => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "reader-view-"))).replace(/\\/g, "/");
+  root = `${dir}/api`; home = `${dir}/home`;
+  mkdirSync(root);
+  git("init", "-q", "-b", "main");
+  write("guide.md", guide); write("save.js", code); write("old.js", "gone();\n");
+  git("add", "."); git("commit", "-qm", "start"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("switch", "-qc", "me/quick-save");
+  write("guide.md", guide.replace("Run the installer once.", "Run the installer twice."));
+  git("commit", "-qam", "docs: say to install twice\n\nOnce left a stale link.");
+  write("save.js", code.replace("step(45);", "step(45, now);")); unlinkSync(join(root, "old.js"));
+  git("commit", "-qam", "feat: save at once");
+  write("notes.md", "# Notes\n\nNot committed.\n");
+});
+// Windows won't remove a folder a git still runs in.
+const running = new Set();
+after(async () => { while (running.size) await Promise.all(running); rmSync(join(root, ".."), { recursive: true, force: true, maxRetries: 5 }); });
+
+const real = (_cmd, args, { cwd } = {}) => { const git = started(args, cwd); running.add(git); git.then(() => running.delete(git)); return git; };
+const started = (args, cwd) => new Promise((resolve) => execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 1e8 }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr })));
+
+// The panel over the checkout once it has loaded, with `gh` answering as told.
+async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdout: "", stderr: "" }), ...state } = {}) {
+  const asked = [];
+  let busy = 0;
+  const counted = async (work) => { busy++; try { return await work; } finally { busy--; } };
+  host.reset({
+    props: { bare: true }, home, focused: { terminal: "t1", cwd: root },
+    terminals: [{ address: "t1", state: "live", agent: "claude-code", cwd: root, name: "quick-save", status: "idle", ...agent }],
+    exec: (cmd, args, options) => { asked.push([cmd, ...args].join(" ")); return counted(cmd === "git" ? real(cmd, args, options) : cmd === "gh" ? gh() : { code: 1, stdout: "", stderr: "" }); },
+    readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } },
+    ...state,
+  });
+  const { default: Changes } = await loadMod("tc-changes/main.js"), panel = new Changes();
+  const cx = { timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }), write_to_clipboard() {}, open_url: (url) => asked.push(`open ${url}`), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()), spawn: (job) => { let done = false; Promise.resolve(job(cx)).finally(() => { done = true; }); return { is_done: () => done }; } };
+  // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end.
+  const settle = async () => { for (let quiet = 0, i = 0; quiet < 4 && i < 1000; i++) { quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1; await new Promise((resolve) => setTimeout(resolve, 5)); } };
+  panel.init({ bare: true }, cx);
+  panel.width = width; panel.reader.height = 1000;
+  await settle();
+  const draw = () => panel.render(cx), click = (id) => find(draw(), id).handlers.on_click({}, cx);
+  // The text of the page's Markdown pieces, which the fake kit keeps as their source.
+  const items = () => panel.reader.page.items, pieces = () => items().flatMap((item) => (item.blocks ? [item.blocks[item.index].text] : []));
+  const measure = () => { draw(); for (const item of items()) panel.reader.page.heights.set(item.key, 100); };
+  return { panel, cx, asked, settle, draw, click, items, pieces, measure };
+}
+const lines = (node) => findAll(node, (n) => String(n.elementId ?? "").startsWith("line-")).map(text);
+
+test("Changes opens in Reader, saying what the branch does and giving each file a line", async () => {
+  const { draw } = await open(), page = draw();
+
+  assert.match(text(page), /Quick save/);
+  assert.match(text(find(page, "summary-source")), /^From 2 commit messages · 1 file also has uncommitted changes$/);
+  assert.match(text(page), /Save at once\d+:\d\d[ap]mSay to install twice/);
+  assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
+});
+
+test("a doc's change shows as its page, old words above new, and code under the function it's in", async () => {
+  const { items, draw } = await open();
+  const of = (path) => items().filter((item) => item.path === path).map((item) => item.kind);
+
+  assert.deepEqual(of("guide.md"), ["file", "fold", "piece", "old", "piece", "fold"]);
+  assert.deepEqual(of("old.js"), ["file"], "a deleted file is one line");
+  assert.deepEqual(of("save.js"), ["file", "code"]);
+  assert.match(text(draw()), /Run the installer once\./);
+  assert.match(text(draw()), /Line 44save/);
+});
+
+test("a commit's own words open under it", async () => {
+  const { draw, click, items } = await open(), { key } = items().find((item) => item.commit?.body);
+  assert.doesNotMatch(text(draw()), /Once left a stale link/);
+
+  click(`row-${key}`);
+  assert.ok(items().some((item) => item.blocks?.[item.index].text === "Once left a stale link."));
+  click(`row-${key}`);
+  assert.ok(!items().some((item) => item.blocks?.[item.index].text === "Once left a stale link."));
+});
+
+test("a pushed branch's pull request speaks for it, and a branch that was never pushed isn't asked about", async () => {
+  const gh = async () => ({ code: 0, stdout: JSON.stringify({ number: 12, title: "Quick save", body: "Saves without a dialog.", url: "https://example.com/pull/12" }), stderr: "" });
+  const loose = await open({ gh });
+  assert.ok(!loose.asked.some((line) => line.startsWith("gh ")));
+
+  git("config", "branch.me/quick-save.remote", "origin"); git("config", "branch.me/quick-save.merge", "refs/heads/me/quick-save");
+  git("config", "remote.origin.url", "https://example.com/x.git"); git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+  git("update-ref", "refs/remotes/origin/me/quick-save", "HEAD");
+  try {
+    git("config", "branch.me/quick-save.merge", "refs/heads/main");
+    assert.ok(!(await open({ gh })).asked.some((line) => line.startsWith("gh ")), "it tracks the branch it was cut from");
+    git("config", "branch.me/quick-save.merge", "refs/heads/me/quick-save");
+    const { draw, click, asked, pieces } = await open({ gh });
+    assert.match(text(draw()), /Quick saveFrom pull request #12/);
+    assert.equal(pieces()[0], "Saves without a dialog.");
+    click("summary-source");
+    assert.equal(asked.at(-1), "open https://example.com/pull/12");
+  } finally { git("config", "--remove-section", "branch.me/quick-save"); git("update-ref", "-d", "refs/remotes/origin/me/quick-save"); }
+});
+
+test("uncommitted work is told by what its session last said, and by its files alone when that's older", async () => {
+  const said = (at) => {
+    mkdirSync(`${home}/.claude/sessions`, { recursive: true });
+    writeFileSync(`${home}/.claude/sessions/4242.json`, JSON.stringify({ sessionId: "abc-1", cwd: root }));
+    const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(`${folder}/abc-1.jsonl`, JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { stop_reason: "end_turn", content: [{ type: "text", text: "The notes are in. Nothing else changed." }] } }) + "\n");
+  };
+  const shown = async () => (await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) }, hc: async () => ({ code: 0, stdout: JSON.stringify({ foreground: { pid: 4242 } }), stderr: "" }) }));
+
+  said(Date.now());
+  const told = await shown();
+  assert.match(text(told.draw()), /Uncommitted changesFrom what quick-save last said, \d+:\d\d[ap]m/);
+  assert.equal(told.pieces()[0], "The notes are in. Nothing else changed.");
+  said(Date.now() - 86400000);
+  assert.match(text((await shown()).draw()), /Uncommitted changesNo commit or pull request describes this yet1 file/);
+});
+
+test("List opens the file being read at that line, and Reader comes back to it", async () => {
+  const { panel, cx, click, settle, measure, items, draw } = await open();
+  measure();
+  panel.reader.goTo("save.js", 46); draw();
+  click("view-list"); await settle();
+
+  assert.equal(panel.open, "save.js");
+  assert.equal(panel.rows.at(panel.diffScroll.scrolledTo.at(-1)).number, 44, "where the part starts");
+  assert.deepEqual(host.state.shared["tc-changes.lists"], ["t1"], "this session keeps List");
+
+  click("view-reader"); await settle(); draw();
+  assert.deepEqual(host.state.shared["tc-changes.lists"], []);
+  assert.equal(items()[panel.reader.reading()].path, "save.js");
+
+  click("view-list"); await settle();
+  panel.pick("notes.md", cx); await settle();
+  click("view-reader"); await settle(); draw();
+  assert.equal(items()[panel.reader.reading()].path, "notes.md", "a file picked in List is the one Reader opens at");
+});
+
+test("another session still opens in Reader, and one that ended is forgotten", async () => {
+  const { panel, cx } = await open({ shared: { "tc-changes.lists": ["t9"] } });
+  panel.toList("save.js", null, cx);
+
+  assert.deepEqual(host.state.shared["tc-changes.lists"], ["t1"]);
+  host.state.focused = { terminal: "t2", cwd: root };
+  host.state.terminals.push({ address: "t2", state: "live", agent: "claude-code", cwd: root, name: "other", status: "idle" });
+  assert.equal(panel.view(), "reader");
+});
+
+test("the floating bar counts the changes, and ticking one off goes to the next file", async () => {
+  const { panel, draw, click, measure, settle, items } = await open();
+  measure();
+  assert.equal(find(draw(), "reader-bar"), null, "the summary needs no bar");
+
+  panel.reader.stepChange(1);
+  assert.match(text(find(draw(), "reader-bar")), /^1of4changesViewed, next file$/);
+  const wide = style(find(draw(), "viewed-next"), "w");
+  click("viewed-next"); await settle(); draw();
+
+  assert.equal(panel.files.find((file) => file.path === "guide.md").viewed, true);
+  assert.equal(items()[panel.reader.reading()].path, "notes.md");
+  for (let i = 0; i < 3; i++) { click("viewed-next"); await settle(); draw(); }
+  assert.ok(panel.files.every((file) => file.viewed));
+  assert.match(text(find(draw(), "reader-bar")), /All viewed$/);
+  panel.files.find((file) => file.path !== panel.reader.place().path).viewed = false;
+  assert.match(text(find(draw(), "viewed-next")), /^Next file$/);
+  assert.ok(wide > 0);
+  assert.equal(style(find(draw(), "viewed-next"), "w"), wide, "its arrows stay where they were");
+});
+
+test("the count on a file's bar is that file's first change, the last file's included", async () => {
+  const { panel, draw, measure, items } = await open(), { reader } = panel, counts = [];
+  measure();
+  for (const _file of panel.files) {
+    reader.stepFile(1); draw();
+    counts.push([items()[reader.reading()].path, reader.changeAt() + 1]);
+  }
+
+  assert.deepEqual(counts, [["guide.md", 1], ["notes.md", 2], ["old.js", 3], ["save.js", 4]]);
+});
+
+test("a step past the last change goes back to the first", async () => {
+  const { panel, draw, measure } = await open();
+  measure();
+  panel.reader.stepChange(-1); draw();
+  assert.equal(panel.reader.changeAt(), 3);
+  panel.reader.stepChange(1); draw();
+  assert.equal(panel.reader.changeAt(), 0);
+});
+
+test("a change made while reading leaves the words on screen where they are", async () => {
+  const { panel, cx, draw, measure, settle, items } = await open(), { reader } = panel;
+  measure();
+  const { scroll } = reader.page, at = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
+  scroll.y = at * 100 - 100;
+  write("aaa.md", "# First\n\nNow on top.\n");
+  try {
+    panel.refresh(cx, true); await settle();
+    measure(); reader.held.moved = true;
+    const page = draw(), now = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
+    assert.ok(now > at, "there is more above it");
+    assert.equal(style(find(page, "scroll-anchor"), "top"), now * 100 - 100);
+  } finally { unlinkSync(join(root, "aaa.md")); }
+});
+
+test("a refresh that finds the same changes draws the same page", async () => {
+  const { panel, cx, settle } = await open(), before = panel.reader.page.sections.get("guide.md");
+  panel.refresh(cx, true); await settle();
+
+  assert.equal(panel.reader.page.sections.get("guide.md"), before);
+});
+
+test("a comment opens in List, where its card is", async () => {
+  const { panel, cx, settle } = await open();
+  panel.openComment({ id: "c1", path: "save.js", lines: "46", marks: ["+46"], quote: ["+  step(45, now);"], text: "Why?" }, cx);
+  await settle();
+
+  assert.equal(panel.view(), "list");
+  assert.equal(panel.open, "save.js");
+});
+
+test("only what's near the view is drawn once every item has been measured", async () => {
+  const { panel, draw, measure } = await open();
+  measure(); panel.reader.height = 100; panel.reader.page.heights.forEach((_h, key, map) => map.set(key, 1000));
+  const drawn = findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-"));
+
+  assert.ok(drawn.length > 0 && drawn.length <= 3, `${drawn.length} drawn`);
+});
+
+test("a comment on the first file opens List with its lines, though Reader never loaded them", async () => {
+  const { panel, cx, settle } = await open(), first = panel.open;
+  panel.openComment({ id: "c1", path: first, lines: "7", marks: ["+7"], quote: ["+x"], text: "Why?" }, cx);
+  await settle();
+
+  assert.equal(panel.open, first);
+  assert.ok(panel.rows.length > 0);
+});
+
+test("focus moving between two sessions in one folder shows each one's view, loaded", async () => {
+  const { panel, settle, draw } = await open({ terminals: ["t1", "t2"].map((address) => ({ address, state: "live", agent: "claude-code", cwd: root, name: address, status: "idle" })), shared: { "tc-changes.lists": ["t2"] } });
+  const focus = async (terminal) => { host.state.focused = { terminal, cwd: root }; draw(); await settle(); return draw(); };
+  await focus("t2");
+  assert.equal(panel.view(), "list");
+  assert.ok(panel.rows.length > 0);
+  assert.match(text(await focus("t1")), /Quick save/);
+});
+
+test("a comment half typed in List is still there after a look at Reader", async () => {
+  const { panel, cx, settle } = await open();
+  panel.showView("list", cx); await settle();
+  panel.setDraft("Half typed");
+  panel.showView("reader", cx); await settle();
+  assert.equal(panel.draft, "Half typed");
+});
+
+test("a git answer that never came is said to be unread, and keeps what was there", async () => {
+  let broken = true;
+  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : broken && args.includes("--src-prefix=a/") ? Promise.resolve({ code: 128, stdout: "", stderr: "" }) : real(cmd, args, options));
+  const { panel, cx, settle, draw } = await open({ exec }), refresh = async () => { panel.refresh(cx); await settle(); return lines(draw()).find((line) => line.includes("save.js")); };
+
+  assert.match(await refresh(), /Couldn't be read/);
+  broken = false;
+  assert.match(await refresh(), /save/);
+  broken = true;
+  assert.doesNotMatch(await refresh(), /Couldn't/);
+});
+
+test("a file added while reading neither breaks a draw nor moves which file gets ticked", async () => {
+  const { panel, cx, settle, draw, measure } = await open();
+  measure();
+  panel.reader.goTo("save.js"); draw();
+  write("a-first.md", "# First\n");
+  try {
+    panel.refresh(cx);
+    for (let i = 0; i < 40; i++) { draw(); await new Promise((resolve) => setTimeout(resolve, 5)); }
+    await settle(); draw();
+    assert.ok(panel.files.some((file) => file.path === "a-first.md"));
+    assert.equal(panel.reader.place().path, "save.js");
+  } finally { unlinkSync(join(root, "a-first.md")); }
+});
+
+test("past the files a page holds, the bar goes on to the rest in List", async () => {
+  const { panel, cx, settle, draw, click } = await open(), { page } = panel.reader;
+  page.shown = page.shown.slice(0, 1);
+  for (const file of page.shown) file.viewed = true;
+  panel.reader.goTo(page.shown[0].path);
+  assert.match(text(find(draw(), "viewed-next")), /The rest in List/);
+  click("viewed-next"); await settle();
+  assert.equal(panel.view(), "list");
+  assert.equal(panel.files.find((file) => file.path === panel.open).viewed, false);
+});
+
+// A view over the page with every item 100 high, as if scrolled there.
+const scrollTo = (panel, y) => { panel.reader.page.scroll.offset = () => ({ x: 0, y }); };
+
+test("a page that moves under the file jumped to still ticks that file", async () => {
+  const { panel, cx, settle, draw, measure } = await open(), { reader } = panel;
+  measure();
+  const last = reader.page.shown.at(-1).path;
+  reader.goTo(last); draw();
+  reader.held = null; scrollTo(panel, 120); reader.reading();
+  assert.equal(reader.place().path, last);
+  write("a-first.md", "# First\n");
+  try {
+    panel.refresh(cx); await settle();
+    reader.held = null; scrollTo(panel, 420);
+    assert.equal(reader.place().path, last);
+    reader.scrolled(cx); scrollTo(panel, 0); reader.reading();
+    assert.equal(reader.landed, null);
+  } finally { unlinkSync(join(root, "a-first.md")); }
+});
+
+test("a line of a file is found by what's nearest above it, never by the row that leads to List", async () => {
+  const { panel } = await open(), { reader } = panel;
+  reader.page.items = [["file"], ["code", 49], ["code", 99], ["code", 149], ["more", 1]].map(([kind, line], i) => ({ kind, line, path: "a.js", key: String(i) }));
+  assert.deepEqual([101, 49, 10, null].map((line) => reader.nearest("a.js", line)), [2, 1, 0, 0]);
+});
+
+test("one diff too big to print leaves the files beside it readable", async () => {
+  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : args.includes("--src-prefix=a/") && args.includes("save.js") ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : real(cmd, args, options));
+  const { panel, cx, settle, draw } = await open({ exec });
+  panel.refresh(cx); await settle();
+  const shown = lines(draw());
+  assert.match(shown.find((line) => line.includes("save.js")), /Couldn't be read/);
+  assert.match(shown.find((line) => line.includes("guide.md")), /Setup/);
+});
+
+test("a link to a heading of the same doc goes there, and stays in Changes", async () => {
+  const { panel, cx } = await open(), { reader } = panel;
+  let left = false;
+  panel.showInFiles = () => { left = true; };
+  reader.openLink("#setup", "guide.md", cx);
+  assert.deepEqual(reader.want, { path: "guide.md", line: 5 });
+  reader.openLink("#nowhere", "guide.md", cx);
+  assert.equal(left, false);
+});
+
+test("lines opened in List are still open after a look at Reader that refreshed", async () => {
+  const { panel, cx, settle } = await open();
+  panel.toList("save.js", null, cx); await settle();
+  for (const row of [...panel.rows]) if (row.gap && !row.gap.open) panel.toggleGap(row.gap);
+  const shown = panel.rows.length;
+  panel.showView("reader", cx); await settle();
+  panel.refresh(cx); await settle();
+  panel.toList("save.js", null, cx); await settle();
+  assert.ok(shown > 20);
+  assert.equal(panel.rows.length, shown);
+});
+
+test("with nothing changed, Reader doesn't ask to be drawn again", async () => {
+  const { panel } = await open();
+  panel.reader.page.files = [];
+  assert.equal(panel.reader.moved(), false);
+});
+
+test("an edit to the change jumped to keeps its file the one to tick", async () => {
+  const { panel, cx, settle, draw, measure } = await open(), { reader } = panel, before = readFileSync(join(root, "save.js"), "utf8");
+  measure();
+  reader.jump(reader.page.items.findIndex((item) => item.kind === "code")); draw();
+  reader.held = null; scrollTo(panel, 0); reader.reading();
+  try {
+    write("save.js", before.replace("step(45, now);", "step(45, later);"));
+    panel.refresh(cx); await settle();
+    assert.equal(reader.place().path, "save.js");
+  } finally { write("save.js", before); }
+});
+
+test("a reread that fails says so until one works, and one under way goes to the line asked for last", async () => {
+  let broken = false;
+  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : broken && args.includes("diff") && !args.includes("--src-prefix=a/") && args.includes("save.js") ? Promise.resolve({ code: 1, stdout: "", stderr: "busy" }) : real(cmd, args, options));
+  const { panel, cx, settle } = await open({ exec }), went = [];
+  const look = async () => { panel.showView("reader", cx); await settle(); panel.refresh(cx); await settle(); };
+  panel.toList("save.js", null, cx); await settle();
+  await look(); broken = true; panel.toList("save.js", null, cx); await settle();
+  assert.match(panel.note, /busy/);
+  broken = false; await look();
+  panel.scrollToRow = (at) => went.push(panel.rows[at].number);
+  panel.toList("save.js", 44, cx); panel.toList("save.js", 46, cx); await settle();
+  assert.equal(panel.note, null);
+  assert.equal(went.at(-1), 46);
+});
+
+test("when git itself fails, Reader soon stops asking", async () => {
+  let asked = 0;
+  const exec = (cmd, args, options) => { if (args.includes("--src-prefix=a/")) { asked++; return Promise.resolve({ code: 1, stdout: "", stderr: "" }); } return cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" }); };
+  const { panel } = await open({ exec });
+  const files = Array.from({ length: 90 }, (_, i) => ({ path: `f${i}.js`, status: "M", add: 1, del: 1 }));
+  asked = 0;
+  const sections = await panel.reader.readSections(files, new Map(), panel.options, () => true, { sleep: async () => {} });
+  assert.equal(sections.size, 90);
+  assert.ok(asked <= 45, `${asked} calls`);
+});

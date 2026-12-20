@@ -713,6 +713,7 @@ export default class Files extends View {
     page.images.set(block.src, asked);
     // Another machine's pictures can't be read from here.
     cx.spawn(async (cx) => {
+      if (this.on) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
       const copy = this.on ? null : await copyImage(block.src, file.abs.replace(/\\/g, "/"), (ms) => cx.sleep(ms)).catch(() => null);
       if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
       // It's taller than its "Loading image…" was, so where the pieces are waits for the next draw.
