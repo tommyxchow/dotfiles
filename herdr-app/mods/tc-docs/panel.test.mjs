@@ -455,6 +455,17 @@ test("a changed picture has the bar before it loads, and a wide table's scrolls 
   assert.equal(findAll(find(draw(), `table-${key(name)}|4`), isBar).length, 1, "inside what scrolls");
 });
 
+test("the font menu opens from a plain icon, and closes when the keyboard leaves it", async () => {
+  const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" }, layoutOptions: { docs_font: "allo" } });
+  docs.show(key("asks.md"), cx);
+  assert.equal(kids(find(draw(), "font-button")).filter(Boolean).length, 1, "no arrow, like the icons beside it");
+  let focused = true;
+  docs.fonts.handle = { is_focused: () => focused };
+  docs.fonts.setOpen(true, cx); docs.fonts.closeIfLeft(cx); focused = false;
+  for (const tick of cx.ticks) tick(cx);
+  assert.equal(docs.fonts.open, false);
+});
+
 test("the bar stays with its paragraph when a header block is added above it", async () => {
   const name = "header.md", files = { [name]: `# Header\n\nFirst, and it's long enough to keep this an edit.\n\nSecond one here too.\n\nThird.\n` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
@@ -672,25 +683,30 @@ test("a font that can't be saved says so and writes nothing", async () => {
   const said = [], wrote = [], { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" }, layoutOptions: { docs_font: "figtree" }, notify: (note) => said.push(note.title), writeTextFile: async (...args) => { wrote.push(args); throw new Error("changed meanwhile"); } });
   docs.show(key("asks.md"), cx);
   host.state.readTextFile = async () => "{ not json";
-  click(find(draw(), "font"), cx); await settle();
+  docs.fonts.setOpen(true, cx); click(find(draw(), "font-libron"), cx); await settle();
   assert.deepEqual([said, wrote.length], [["Couldn't change the reading font"], 0]);
   host.state.readTextFile = async () => "{}";
-  click(find(draw(), "font"), cx); await settle(); await settle();
+  docs.fonts.setOpen(true, cx); click(find(draw(), "font-libron"), cx); await settle(); await settle();
   assert.equal(said.length, 2, "and one that fails to save");
 });
 
 test("the page's font button saves the same choice Settings > Look does, and leaves every other one alone", async (t) => {
   const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
-  assert.equal(find(draw(), "font"), null, "a layout without the choice has no button");
+  assert.equal(find(draw(), "font"), null, "a layout without the choice has no menu");
   host.state.layoutOptions = { docs_font: "figtree" };
-  assert.equal(find(draw(), "font").tip, "Switch to Libron");
+  assert.ok(find(draw(), "font"));
 
   let saved = null;
   const was = JSON.stringify({ theme: "x", layouts: { tc: { docs_open: "tab" }, other: { docs_font: "figtree" } } });
   host.state.readTextFile = async () => was;
   host.state.writeTextFile = async (path, body, expected) => { saved = { path, body: JSON.parse(body), expected }; };
-  click(find(draw(), "font"), cx);
+  docs.fonts.setOpen(true, cx);
+  assert.deepEqual(["allo", "figtree", "libron"].map((name) => [text(find(draw(), `font-${name}`)), style(findAll(find(draw(), `font-${name}`), (n) => style(n, "font_family"))[0], "font_family")]), [["Allo", "Allo TT"], ["Figtree", "Figtree"], ["Libron", "Libron H"]]);
+  click(find(draw(), "font-figtree"), cx); await settle();
+  assert.equal(saved, null, "the one in use saves nothing");
+  docs.fonts.setOpen(true, cx); click(find(draw(), "font-libron"), cx);
+  assert.equal(docs.fonts.open, false);
   await settle();
   assert.ok(saved.path.endsWith("/settings.json"));
   assert.equal(saved.expected, was, "a change made meanwhile isn't overwritten");
@@ -802,14 +818,16 @@ test("a question's cards end at the text's edge too", async () => {
   for (const i of cards) assert.equal(style(find(draw(), `piece-${key("q.md")}|${i + 1}`)[RAW].children.at(-1), "w"), docs.across(docs.doc()).column);
 });
 
-test("the reading font setting changes a doc's text, and leaves its title, headings, verdict and tables alone", async () => {
+test("Allo sets the whole doc, and Libron only its text, with the title, headings, verdict and tables in Figtree", async () => {
   const files = { "a.md": "# A\n\nVerdict: good, done.\n\nText.\n\n- Item.\n\n## One\n\n| a | b |\n|---|---|\n| c | d |\n" };
   const { docs, draw, cx } = await open(files, here);
   docs.show(key("a.md"), cx);
-  const fonts = () => [0, 1, 2, 3, 4].map((i) => findAll(find(draw(), `piece-${key("a.md")}|${i}`), (n) => style(n, "font_family")).map((n) => style(n, "font_family")).join());
-  assert.deepEqual(fonts(), ["", "", "", "", ""]);
+  const fonts = () => [find(draw(), `scroll-${key("a.md")}`), ...[0, 1, 2, 3, 4].map((i) => find(draw(), `piece-${key("a.md")}|${i}`))].map((n, at) => (at ? findAll(n, (m) => style(m, "font_family")).map((m) => style(m, "font_family")).join() : style(n, "font_family")));
+  assert.deepEqual(fonts(), ["Figtree", "", "", "", "", ""], "a layout without the setting");
+  host.state.layoutOptions = { docs_font: "allo" };
+  assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""]);
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(fonts(), ["", "Libron H", "Libron H", "", ""]);
+  assert.deepEqual(fonts(), ["Figtree", "", "Libron H", "Libron H", "", ""]);
   host.state.layoutOptions = {};
 });
 

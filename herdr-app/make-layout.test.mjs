@@ -83,11 +83,14 @@ test("where the Docs row opens the page is a choice in Settings > Look, below th
   assert.deepEqual(open.choices.map((c) => c.value), ["below", "beside", "tab"]);
 });
 
-test("the font a doc's text is set in is a choice in Settings > Look, Figtree at first, with its files installed", () => {
+test("the font a doc's text is set in is a choice in Settings > Look, Allo at first, with its files and licences there", () => {
   const { docs_font: font } = tcLayout(main(), "0.1.20").options;
 
-  assert.equal(font.default, "figtree");
-  assert.deepEqual(font.choices.map((c) => c.value), ["figtree", "libron"]);
+  assert.equal(font.default, "allo");
+  assert.deepEqual(font.choices.map((c) => c.value), ["allo", "figtree", "libron"]);
+  const allo = readdirSync(new URL("../fonts/allo-tt/", import.meta.url));
+  for (const name of ["Regular", "Medium", "SemiBold", "Bold", "Italic", "BoldItalic"]) assert.ok(allo.includes(`AlloTT-${name}.ttf`), name);
+  assert.ok(allo.includes("OFL.txt"));
   assert.ok(readdirSync(new URL("../fonts/libron/", import.meta.url)).includes("Libron_H-Regular.ttf"));
 });
 

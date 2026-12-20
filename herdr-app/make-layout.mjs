@@ -45,13 +45,13 @@ const DOCS_OPEN = {
   choices: [{ value: "below", label: "Below" }, { value: "beside", label: "Beside" }, { value: "tab", label: "Own tab" }],
 };
 
-// What a doc's text is set in, in the same place. The values are tc-docs's own names.
+// What a doc is set in, in the same place. The values are tc-docs's own names.
 const DOCS_FONT = {
   kind: "choice",
   label: "Docs reading font",
-  description: "The font for the text of a doc. Titles, tables and the rest of Herdr stay in Figtree.",
-  default: "figtree",
-  choices: [{ value: "figtree", label: "Figtree" }, { value: "libron", label: "Libron" }],
+  description: "The font a doc is set in. Libron is only for its paragraphs and lists, and the rest of Herdr stays in Figtree.",
+  default: "allo",
+  choices: [{ value: "allo", label: "Allo" }, { value: "figtree", label: "Figtree" }, { value: "libron", label: "Libron" }],
 };
 
 export function tcLayout(main, version) {

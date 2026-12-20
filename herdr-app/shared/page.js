@@ -8,21 +8,25 @@ import { layoutOptions } from "herdr";
 import { listOf, columnsIn, manyColumns, literal } from "./markdown.js";
 import { TEXT, RADIUS, ICON } from "./look.js";
 
-// Where a full line holds about 80 characters, the most that reads comfortably. Text is 16 to
+// Where a full line of docs holds 71 characters in Allo, 75 in Figtree and 68 in Libron. 45 to 75 is the
+// usual advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8). Text is 16 to
 // read, 14 in tables and code, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
-export const TEXT_WIDTH = 600;
+export const TEXT_WIDTH = 560;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
-// The fonts Settings > Look offers for a page's text (make-layout.mjs). Figtree is the page's own.
-// Each has what it's called and its family.
-export const FONTS = { figtree: ["Figtree", "Figtree"], libron: ["Libron", "Libron H"] };
+// The fonts Settings > Look offers for a page (make-layout.mjs), each with what it's called and its
+// family. A sans sets the whole page. Libron, a serif, sets only its paragraphs and lists, and the rest
+// stays in Herdr's own Figtree, which is also what a layout without the setting gets.
+export const FONTS = { allo: ["Allo", "Allo TT"], figtree: ["Figtree", "Figtree"], libron: ["Libron", "Libron H"] };
+const pickedFont = () => FONTS[layoutOptions().docs_font]?.[1] ?? "Figtree";
+export const pageFont = () => (pickedFont() === "Libron H" ? "Figtree" : pickedFont());
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
 // A picture over this many pixels wide goes past the text's edge by itself. The text's column would
 // draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
-const WIDE_IMAGE = 2 * TEXT_WIDTH;
+const WIDE_IMAGE = 1200;
 const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
 
 // Herdr draws a table and a code block with square corners and has no setting for it, so each
@@ -103,7 +107,6 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   // Items of one list sit closer together than paragraphs do.
   const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
   const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-  const picked = layoutOptions().docs_font, font = !wide && picked !== "figtree" && FONTS[picked]?.[1];
   const room = many ? reach + width + past : width, columns = columnsIn(block), full = columns && room / columns < COLUMN_LEAST ? columns * COLUMN_FAIR : 0;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
@@ -111,7 +114,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     .child(div().pt(12).pb(14).w(left + full + left).px(left).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, left)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
-  return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  return div().when(!wide && pickedFont() !== pageFont(), (e) => e.font_family(pickedFont())).ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
 // It keeps its place while hidden, so a heading never moves as the pointer comes.

@@ -148,12 +148,12 @@ copy_herdr_app_mods() {
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
   done
-  # The tc layout's UI font (Figtree, OFL) and the serif a doc can be read in
-  # (Libron, OFL), copied into the home's fonts/ folder, which Herdr loads at
+  # The tc layout's UI font (Figtree, OFL) and the two other fonts a doc can be
+  # read in (Allo and Libron, OFL), copied into the home's fonts/ folder, which Herdr loads at
   # start and on the next look change, so both draw even where the per-user
   # install in install-fonts.sh failed.
   mkdir -p "$HERDR_APP_DIR/fonts"
-  for src in "$DOTFILES"/fonts/figtree/*.ttf "$DOTFILES"/fonts/libron/*.ttf; do
+  for src in "$DOTFILES"/fonts/{figtree,allo-tt,libron}/*.ttf; do
     [ -f "$src" ] || continue
     name="$(basename "$src")"
     target="$HERDR_APP_DIR/fonts/$name"

@@ -19,7 +19,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; font for the other reading font;
+//   recommended and send for a doc's questions; font for the next reading font;
 //   move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
@@ -41,8 +41,9 @@ import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, FONTS, titleSize, imageBox, changeBar, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, FONTS, pageFont, titleSize, imageBox, changeBar, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
+import { Menu } from "./shared/menu.js";
 import { figuresPx } from "./shared/figures.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
 
@@ -106,6 +107,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
+      this.fonts = new Menu("font", cx);
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
@@ -123,7 +125,7 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.fonts.closeIfLeft(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -203,7 +205,7 @@ export default class Docs extends View {
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
-    else if (command === "font" && layoutOptions().docs_font) this.switchFont();
+    else if (command === "font" && layoutOptions().docs_font) this.switchFont(this.nextFont());
     else if (/^move=(below|beside|tab)$/.test(command)) this.move(command.slice(5));
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
@@ -430,8 +432,13 @@ export default class Docs extends View {
     if (doc) this.answers.keepNotes(doc);
     moveDocs(place, { path: doc?.path ?? null, place: this.readAt() });
   }
-  switchFont() { this.holdPlace(); choose("docs_font", this.otherFont()[0], "reading font"); }
-  otherFont() { return Object.entries(FONTS).find(([name]) => name !== layoutOptions().docs_font); }
+  switchFont(name) { if (name !== layoutOptions().docs_font) { this.holdPlace(); choose("docs_font", name, "reading font"); } }
+  nextFont() { const names = Object.keys(FONTS); return names[(names.indexOf(layoutOptions().docs_font) + 1) % names.length]; }
+  // Each font is named in its own letters.
+  fontMenu(t, aa) {
+    const rows = Object.entries(FONTS).map(([name, [label, family]]) => ({ id: `font-${name}`, label: div().font_family(family).child(label), checked: name === layoutOptions().docs_font, action: () => this.switchFont(name) }));
+    return this.fonts.render(t, aa, rows, { width: 150, tip: "Reading font", align: "right", icon: true });
+  }
 
   // A saved doc may have other pieces, so the place is for one version of it.
   holding() { return this.held && Date.now() < this.held.until && this.held.hash === this.doc()?.hash ? this.held : null; }
@@ -838,7 +845,7 @@ export default class Docs extends View {
       .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       .when(sections && !outlined, (e) => e.child(tool("contents", "list", "On this page", this.contents, () => { this.contents = !this.contents; })))
       .when(Boolean(doc) && widens, (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))))
-      .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, `Switch to ${this.otherFont()[1][0]}`, false, () => this.switchFont())))
+      .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(this.fontMenu(t, aa)))
       .when(Boolean(place), (e) => e.child(tool("move", PLACES[place][0], PLACES[place][1], false, () => this.move(place))));
   }
 
@@ -935,7 +942,7 @@ export default class Docs extends View {
       .on_size_change((size, cx) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); if (this.holding()) { this.held.moved = true; cx.notify(); } }).when(Boolean(behind), (e) => e.relative().child(behind)).child(el);
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
-        .on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.followScroll(cx); })
+        .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.followScroll(cx); })
         .child(child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, this.top())))
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
         .child(div().h(AFTER).flex_none())
