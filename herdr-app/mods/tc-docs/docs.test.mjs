@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, inWords, rowTitle } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -404,17 +404,47 @@ test("the bar counts every ask and unread doc but only today's read ones, and is
   for (const one of [[[], [], [today, before]], [[], [today], [before]], [[today], [], []], [[], [], []]]) assert.equal(of(...one), null);
 });
 
-test("a card names its doc's task only when its title doesn't", () => {
-  const of = (title) => beside({ title, task: "nav", path: "/docs/nav/plan.md", key: "/docs/nav/plan.md" });
-  assert.equal(of("A shorter menu"), "nav");
-  assert.equal(of("Report: Nav"), null);
-  assert.equal(beside({ title: "Old docs triage", task: "docs-triage", path: "/docs/docs-triage/plan.md", key: "/docs/docs-triage/plan.md" }), null);
+test("a step in a block of code is read with the line above it", () => {
+  const step = (body) => parseDoc("t.md", `# T\n\nVerdict: needs you: do it.\n\n${body}\n`, 2026).step;
+  const code = "\n\n```text\nRead the plan.\nBuild it.\n```";
+  assert.deepEqual(step(`Paste this into the \`nav\` session:${code}`), { kind: "type", words: "Read the plan.\nBuild it.", session: "nav", sure: true, at: 1 });
+  assert.deepEqual(step(`Type this in this session:${code}`), { kind: "type", words: "Read the plan.\nBuild it.", session: null, sure: true, at: 1 });
+  assert.deepEqual(step(`**Run this:**${code}`), { kind: "run", words: "Read the plan.\nBuild it.", at: 1 });
+  assert.equal(step(`Here is what it said:${code}`), null);
+  assert.equal(step(`Run the tests first. It printed:${code}`), null);
+  assert.equal(step(`Merge the PR. Then paste this into the \`nav\` session:${code}`), null, "it asks for two things, and the button would do one");
+  assert.equal(step("Type `pnpm dev` in `~/app`.").sure, false);
+  assert.equal(step(`Run this in the \`nav\` worktree:${code}`).kind, "run");
+  assert.equal(step(`Paste this into the \`nav\` session.${code}`), null, "a sentence that's over isn't about the code");
+  assert.equal(step("Paste this into the `nav` session:\n\n```\n```"), null, "there's nothing to type");
 });
 
-test("a task's folder reads as words, and a ticket's id stays an id", () => {
-  assert.deepEqual(["herdr-api-audit", "doc-writing", "formats", "hq-waits", "phase-2", "ABC-123", "dotfiles-audit-2026-12-12"].map(inWords), ["Herdr API audit", "Doc writing", "Formats", "HQ waits", "Phase 2", "ABC-123", `Dotfiles audit, December 12${new Date().getFullYear() === 2026 ? "" : ", 2026"}`]);
-  assert.equal(rowTitle({ key: "/docs/docs-sizes/report-docs-sizes.md", title: "Report: docs-sizes" }), "Report: Docs sizes");
-  assert.equal(rowTitle({ key: "/docs/a/plan.md", title: "Report: docs-sizes" }), "Report: docs-sizes", "a title someone wrote stays as written");
+test("a line hands its code to the session it names, and one that only names something doesn't", () => {
+  assert.deepEqual(handsTo("Paste this into the `nav` session:"), { session: "nav", sure: true });
+  assert.deepEqual(handsTo("- Then tell `nav`:"), { session: "nav", sure: false });
+  assert.deepEqual(handsTo("It's ready. Send this to `nav`:"), { session: "nav", sure: false });
+  assert.equal(handsTo("Run this in the `nav` worktree:"), null);
+  assert.equal(handsTo("Ask `nav` first. It printed this:"), null);
+  assert.deepEqual(handsTo("Say this in this session:"), { session: null, sure: true });
+  assert.equal(handsTo("The `nav` session printed this:"), null);
+  assert.equal(handsTo("Run `pnpm dev`:"), null);
+});
+
+test("the step under a verdict is read when it's the whole of the first line", () => {
+  const step = (line, verdict = "needs you: say yes") => parseDoc("a.md", `# A\n\nVerdict: ${verdict}.\n\n${line}\n\nMore.\n`).step;
+  for (const line of ["Type `yes` in the `nav-flicker` session.", "**Type `yes` in `nav-flicker`.**", "type `yes` in the `nav-flicker` session"]) assert.deepEqual(step(line), { kind: "type", words: "yes", session: "nav-flicker", sure: / session/.test(line) }, line);
+  assert.deepEqual(step("Run `pnpm dev`."), { kind: "run", words: "pnpm dev" });
+  for (const line of ["Run `a`, then `b`.", "Type `yes` in the session.", "Running `a` is slow.", "Don't run `a`.", "Text."]) assert.equal(step(line), null, line);
+  assert.equal(step("Run `pnpm dev`.", "good"), null, "a doc that asks nothing has no step");
+});
+
+test("a row names its doc's session only when its title doesn't", () => {
+  assert.equal(beside({ title: "A shorter menu" }, "nav"), "nav");
+  assert.equal(beside({ title: "Report: Nav" }, "nav"), null);
+  assert.equal(beside({ title: "Navigation plan" }, "nav"), "nav", "another word that starts with it");
+  assert.equal(beside({ title: "Navigation for nav" }, "nav"), null);
+  assert.equal(beside({ title: "Old docs triage" }, "docs-triage"), "docs-triage", "spelled out, it isn't the name to look for");
+  assert.equal(beside({ title: "A shorter menu" }, undefined), null);
 });
 
 test("a folder is shown by the doc that needs you, or else its newest that isn't a worker's report", () => {

@@ -372,6 +372,23 @@ export function splitBlocks(body) {
   return blocks;
 }
 
+// A code piece as its language, "" for none or for one that only says it's words, its code without
+// the fences and without what they're set in by, and how many of its characters name the language.
+// Every draw asks, so each piece is read once. `id` is the same for the same text, and `longest` is its
+// longest line in letters, where a tab takes four and a wide one two.
+const read = new WeakMap(), cells = (line) => [...line].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u2e80" ? 2 : 1), 0);
+export function codeOf(block) {
+  if (!read.has(block)) read.set(block, readCode(block));
+  return read.get(block);
+}
+function readCode({ text }) {
+  const lines = text.split("\n"), [, inset, fence, info] = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(lines[0]), last = FENCE.exec(lines.at(-1))?.[1];
+  const closed = lines.length > 1 && last && last[0] === fence[0] && last.length >= fence.length, within = new RegExp(`^ {0,${inset.length}}`);
+  const language = /^[^\s{]*/.exec(info.trim())[0];
+  const code = lines.slice(1, closed ? -1 : undefined).map((line) => line.replace(within, ""));
+  return { language: /^(?:text|txt|plain|plaintext)$/i.test(language) ? "" : language, code: code.join("\n"), named: info.length, id: hash(text), longest: Math.max(0, ...code.map(cells)) };
+}
+
 // A table too dense for the text's column, which the page draws wider.
 export const columnsIn = (block) => (block.kind === "table" ? block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 : 0);
 export const manyColumns = (block) => columnsIn(block) >= 6;

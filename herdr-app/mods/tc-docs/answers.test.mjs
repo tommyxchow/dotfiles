@@ -23,7 +23,7 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
     shared: from ? { "tc.docs.answers": { [KEY]: { from, said: {} } } } : {},
     ...state,
   });
-  const cx = { notify() {}, stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
   docs.init(null, cx);

@@ -36,7 +36,7 @@ export const overflows = (text, room, size) => room > 0 && textPx(text, size) > 
 // The rounding up makes a sentence measure about 5% long; taking 3% back leaves a little slack.
 const SLACK = 0.97;
 const px = (c, size) => letter(c) * size * SLACK;
-const wide = (text, size) => textEm(text) * size * SLACK;
+export const wide = (text, size) => textEm(text) * size * SLACK;
 
 // A list draws the same words many times over and measuring them is most of a row's cost, so
 // each answer is kept. A few hundred covers every row of a long list at a couple of widths.

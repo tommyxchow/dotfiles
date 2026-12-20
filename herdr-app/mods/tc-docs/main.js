@@ -9,6 +9,11 @@
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
+// - A doc that needs you leads with the one thing it asks for, as a button (next.js). A step for a
+//   session opens it with the words typed in and a bar to send them with (typing.js, `{ part: "send" }`).
+// - The session a doc is from leads its card and its row, and its page as a link to it.
+// - A block of code has a button that copies it, one that wraps it when a line is too long, and one
+//   that types it into a session when the line above hands it to one.
 // - A heading's link button copies the doc's title, the section and the path, to paste to a session.
 // - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
 //   session looks up what "this doc" means.
@@ -20,6 +25,7 @@
 //   open=<file name or path>, folder=<name> to open or close one in the list, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
+//   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
@@ -31,25 +37,28 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside as taskBeside, inWords, rowTitle } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo } from "./docs.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
+import { nextOf } from "./next.js";
+import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
+import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ImageView } from "./image-view.js";
-import { Answers, askedBy, publishQuestions, settle } from "./answers.js";
+import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
-import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
+import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
-import { twoLines } from "./shared/lines.js";
+import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, tinted } from "./shared/wash.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
-const ICON = "mods/tc-docs";
+const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
@@ -68,6 +77,8 @@ const OUTLINE_FROM = 3;
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
+const RULER = "0".repeat(50), CHAR = 7.8; // Near enough for the first frame.
+const readUnwrapped = () => JSON.parse(localStorage.getItem("unwrapped") ?? "[]"); // The blocks whose long lines don't wrap.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
 
@@ -85,6 +96,7 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
+    if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
     this.docs = lastDocs(); this.error = null;
     if (!this.row) {
       this.open = openDocs();
@@ -94,7 +106,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
-      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
+      this.char = CHAR; this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
       this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
@@ -104,6 +116,8 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
+      this.copies = new SectionLinks((words) => words);
+      this.unwrapped = readUnwrapped();
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
@@ -216,7 +230,11 @@ export default class Docs extends View {
       const [, id, letter] = /^answer=(.*?)([a-z])$/.exec(command) ?? [], q = questionsIn(this.doc()).find((q) => q.id === id && q.options.some((o) => o.letter === letter));
       if (q) this.answers.pick(this.doc(), q, letter);
     } else if (command === "recommended" && this.doc()) this.answers.recommend(this.doc());
-    else if (command === "send" && this.doc()) cx.spawn((cx) => this.answers.send(this.doc(), cx));
+    else if (command === "step" && this.doc()) { this.sessions = sessionFinder(); const next = this.nextOf(this.doc()); if (next?.words) this.doNext(this.doc(), next, cx); }
+    else if (/^(?:copy|wrap|type)=\d+$/.test(command) && this.doc()) {
+      const [act, n] = command.split("="), doc = this.doc(), at = doc.blocks.map((b, i) => (b.kind === "code" ? i : -1)).filter((i) => i >= 0)[n - 1], code = at >= 0 && this.codeAt(doc, at);
+      if (code) (act === "type" ? code.act : code[act])?.click(cx);
+    } else if (command === "send" && this.doc()) cx.spawn((cx) => this.answers.send(this.doc(), cx));
     else if (command.startsWith("jump=")) this.jump(this.doc(), Number(command.slice(5)), cx);
     else if (command.startsWith("open=")) {
       const doc = this.named(command.slice(5));
@@ -339,6 +357,8 @@ export default class Docs extends View {
 
   // Back opens a closed doc again.
   close(key, cx) {
+    // Herdr calls this too, as a view goes, and the Send bar has no docs open.
+    if (this.sender) return;
     this.sync();
     const at = this.open.indexOf(key), next = this.open[at + 1] ?? this.open[at - 1] ?? null;
     if (at >= 0) this.open.splice(at, 1);
@@ -685,11 +705,12 @@ export default class Docs extends View {
   mark(t, doc, status, id = doc.key) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
     const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
-    // One that needs you stays red until it's answered or marked done, so its mark isn't a button.
-    if (needsYou(doc, state())) return dot(t.blocked);
-    const read = status === "read";
     // Larger than the dot, so it's easy to hit, without moving the row.
-    return div().id(`mark-${id}`).size(24).m(-8).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.selected))
+    const spot = div().id(`mark-${id}`).size(24).m(-8).flex_none().flex().items_center().justify_center();
+    // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
+    if (needsYou(doc, state())) return spot.tooltip("Needs you until you answer it or mark it done").child(dot(t.blocked));
+    const read = status === "read";
+    return spot.rounded(7).cursor_pointer().hover((s) => s.bg(t.selected))
       .tooltip(markTip(status))
       .on_click((_e, cx) => { cx.stop_propagation(); this.toggleRead(doc); cx.notify(); }).child(dot(read ? `${t.dim}80` : t.accent));
   }
@@ -700,27 +721,73 @@ export default class Docs extends View {
   // A doc that needs you is a card, so it reads as something to press and not as more of the title above.
   // With more than three each is a little smaller, so the docs under them stay in view.
   needsCard(t, doc, many) {
-    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), small = many || tight, task = this.width >= 760 && taskBeside(doc) ? inWords(doc.task) : null;
+    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), small = many || tight, name = beside(doc, this.sessionOf(doc)?.name);
     const open = (cx) => { this.show(doc.key, cx); cx.notify(); };
     const done = this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true);
-    const go = h_flex().id(`open-${doc.key}`).h(ROW).px(12).min_w(72).flex_none().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_size(TEXT_PX).font_semibold().bg(t.solid).text_color(t.solid_foreground)
-      .hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.stop_propagation(); open(cx); }).child(questionsIn(doc).length ? "Answer" : "Open");
-    return h_flex().id(`doc-${doc.key}`).gap(20).py(this.short() ? 8 : small ? 10 : 14).rounded(10).cursor_pointer().bg(tinted(t, t.blocked))
+    const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", open);
+    // The buttons sit beside what it asks, so the line above has the whole card for two names.
+    return v_flex().id(`doc-${doc.key}`).gap(small ? 4 : 6).py(this.short() ? 8 : small ? 10 : 14).rounded(10).cursor_pointer().bg(tinted(t, t.blocked))
       // A tight pane has the same room on both sides of it.
       .when(!tight, (e) => e.px(pad)).when(tight, (e) => e.ml(text - 14).mr(pad - 14).px(14))
       .hover((s) => s.bg(tinted(t, t.blocked, 0.04))).active((s) => s.bg(tinted(t, t.blocked, 0.08))).on_click((_e, cx) => open(cx))
-      .child(v_flex().flex_1().min_w(0).gap(small ? 4 : 6)
-        .child(h_flex().gap(gap).items_center().text_size(13)
-          .child(this.mark(t, doc, statusOf(doc, state())))
-          .child(h_flex().flex_1().min_w(0).gap(10)
-            .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(rowTitle(doc)))
-            .child(h_flex().flex_none().text_color(t.muted)
-              .when(Boolean(task), (e) => e.child(div().id(`task-${doc.key}`).max_w(160).truncate().when(Boolean(twoLines(task, 13, 160).rest), (e) => e.tooltip(task)).child(task)).child(", "))
-              .child([this.dated(doc.at), !tight && `${doc.minutes} min read`].filter(Boolean).join(", ")))))
-        .child(div().pl(tight ? 0 : text - pad).text_size(many ? 16 : tight ? 18 : 20).line_height(1.35).font_medium().text_color(t.foreground)
+      .child(h_flex().gap(gap).items_center().text_size(13)
+        .child(this.mark(t, doc, statusOf(doc, state())))
+        .child(h_flex().flex_1().min_w(0).gap(10)
+          // The session first, as the agents list names it, unless the title has it word for word.
+          .when(Boolean(name), (e) => e.child(div().id(`from-${doc.key}`).flex_none().max_w(tight ? 120 : NAME).truncate().font_semibold().text_color(t.foreground).when(wide(name, 13) > (tight ? 120 : NAME), (e) => e.tooltip(name)).child(name)))
+          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(doc.title))
+          .child(div().flex_none().text_color(t.muted)
+            .child([this.dated(doc.at), !tight && `${doc.minutes} min read`].filter(Boolean).join(", ")))))
+      .child(h_flex().gap(20).items_center()
+        .child(div().flex_1().min_w(0).pl(tight ? 0 : text - pad).text_size(many ? 16 : tight ? 18 : 20).line_height(1.35).font_medium().text_color(t.foreground)
           .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
-        .when(tight, (e) => e.child(h_flex().pt(6).gap(6).child(go).child(done))))
-      .when(!tight, (e) => e.child(h_flex().flex_none().gap(6).child(done).child(go)));
+        .when(!tight, (e) => e.child(h_flex().flex_none().gap(6).child(done).child(go))))
+      .when(tight, (e) => e.child(h_flex().flex_wrap().pt(6).gap(6).child(go).child(done)));
+  }
+
+  solid(t, id, label, onClick, tip = null) {
+    return h_flex().id(id).h(ROW).px(12).min_w(72).flex_none().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_size(TEXT_PX).font_semibold().bg(t.solid).text_color(t.solid_foreground)
+      .when(Boolean(tip), (e) => e.tooltip(tip)).hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
+  }
+
+  // ---- the one thing a doc asks for
+
+  nextOf(doc) {
+    return nextOf(doc, state(), { sessions: this.sessions, own: this.sessionOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
+  }
+  // `NEXT` is the most room its words take, about a long session's name and a short word to type.
+  nextButton(t, doc, next) {
+    const copied = this.copies.at(`next-${doc.key}`, next.words), sending = next.kind === "answer" && this.answers.sending(doc), label = sending ? "Sending…" : next.kind === "copy" && copied.done ? "Copied" : next.label;
+    const tip = next.kind === "type" ? "You send it from there" : next.closed ? `${next.closed} isn't running` : next.kind === "answer" ? `Sends it to ${next.to.name}` : null;
+    return this.solid(t, `next-${doc.key}`, label, (cx) => { if (!sending) this.doNext(doc, next, cx); }, [textPx(next.label, TEXT_PX) > NEXT - 24 && next.label, tip].filter(Boolean).join(". ") || null).max_w(NEXT);
+  }
+  doNext(doc, next, cx) {
+    if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
+    else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : doc.path, cx, this.press));
+    else if (next.kind === "fill") { this.answers.recommend(doc); if (this.active !== doc.key) this.show(doc.key, cx); }
+    else cx.spawn(async (cx) => {
+      this.answers.recommend(doc);
+      await this.answers.send(doc, cx);
+      // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
+      if (this.answers.failed?.key === doc.key) this.show(doc.key, cx);
+      else if (this.active !== doc.key) notify({ title: `Sent to ${next.to.name}`, body: `${next.label.replace(/^Send /, "")}, on “${doc.title}”`, level: "success" });
+      cx.notify();
+    });
+  }
+
+  // ---- a block of code
+
+  // What its strip's buttons do. A block stays as it was set, wrapped or not, while its code does.
+  codeAt(doc, index) {
+    const { code, id: text } = codeOf(doc.blocks[index]), id = `${doc.key}|${text}`, on = !this.unwrapped.includes(id);
+    const before = doc.blocks[index - 1], hands = before?.kind === "text" ? handsTo(before.text) : null;
+    const to = hands && (hands.session === null ? this.sessionOf(doc) : this.sessions.named(hands.session));
+    return {
+      char: this.char, copy: this.copies.at(id, code),
+      // The newest hundred are kept, far more than anyone would set by hand.
+      wrap: { on, click: () => { this.holdPlace(); const kept = readUnwrapped(); this.unwrapped = on ? [...kept, id].slice(-100) : kept.filter((l) => l !== id); localStorage.setItem("unwrapped", JSON.stringify(this.unwrapped)); } },
+      act: to?.address && code.trim() ? { label: `Open ${to.name} with this typed`, short: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
+    };
   }
 
   matches() { return searchDocs(this.docs ?? [], this.query, state()); }
@@ -758,11 +825,15 @@ export default class Docs extends View {
   // What a row says under its title: one line or two, as long as the words are. A pane too short for
   // a list of tall rows has none, but for a search's hit, which says why it's there on one.
   // Words that don't fit are whole on hover.
-  under(t, id, words, color, { less = 0, hit = false } = {}) {
-    if (!words || (this.short() && !hit)) return [];
-    const { first, rest, cut } = twoLines(words, 14, this.across().column - less), lines = this.short() ? [words] : [first, rest].filter(Boolean);
+  // `name` is its session's, which leads the first line.
+  under(t, id, words, color, { less = 0, hit = false, name = null } = {}) {
+    if ((!words && !name) || (this.short() && !hit)) return [];
+    const room = name ? Math.min(Math.ceil(wide(name, 14) * 1.03), NAME) : 0;
+    const { first, rest, cut } = twoLines(words, 14, this.across().column - less, room && room + 8), lines = this.short() ? [words] : [first, rest].filter((line, i) => line || (!i && name));
     return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(this.short() ? Boolean(rest) : cut, (e) => e.tooltip(words))
-      .children(lines.map((line) => div().h(20).line_height("20px").truncate().child(line)))];
+      .children(lines.map((line, i) => h_flex().h(20).gap(8).line_height("20px")
+        .when(Boolean(name) && !i, (e) => e.child(div().id(`from-${id}`).flex_none().max_w(NAME).truncate().font_medium().text_color(t.muted).child(name)))
+        .child(div().flex_1().min_w(0).truncate().child(line))))];
   }
 
   // A task's folder, with its docs under it once it's open.
@@ -775,13 +846,13 @@ export default class Docs extends View {
         .child(v_flex().flex_1().min_w(0)
           .child(h_flex().h(22).gap(14).items_center()
             .child(h_flex().flex_1().min_w(0).gap(8)
-              .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(fresh || asks ? t.foreground : t.muted).child(inWords(name)))
+              .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(fresh || asks ? t.foreground : t.muted).child(name))
               // How many docs, as the headings say it, since the word would repeat down the list.
               // In a narrow pane an ask takes its place, so the name keeps the room.
               .when(!narrow || !asks, (e) => e.child(div().id(`many-${folder}`).flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)))))
             .when(asks > 0, (e) => e.child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.ansi9).child(count(asks, "needs you", "need you"))))
             .child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).child(this.dated(at, day))))
-          .when(!open, (e) => e.children(this.under(t, folder, rowTitle(faceOf(docs, state())), t.dim)))))
+          .when(!open, (e) => e.children(this.under(t, folder, faceOf(docs, state()).title, t.dim)))))
       .when(open, (e) => e.child(v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))));
   }
 
@@ -797,11 +868,11 @@ export default class Docs extends View {
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id)))
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(22).gap(14).items_center()
-          .child(div().flex_1().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground).child(rowTitle(doc)))
+          .child(div().flex_1().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground).child(doc.title))
           .when(asks, (e) => e.child(this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
             : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)))
           .child(div().flex_none().pt(4).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().text_size(13).font_medium().text_color(t.dim).child(this.dated(doc.at, day)))) // Down onto the title's baseline.
-        .children(this.under(t, id, says, needsYou(doc, state()) ? t.muted : t.dim, { less: inside ? text - pad : 0, hit: Boolean(hit?.place) })));
+        .children(this.under(t, id, says, needsYou(doc, state()) ? t.muted : t.dim, { less: inside ? text - pad : 0, hit: Boolean(hit?.place), name: inside ? null : beside(doc, this.sessionOf(doc)?.name) })));
   }
 
   // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
@@ -915,18 +986,32 @@ export default class Docs extends View {
     const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
     const block = () => {
-      const box = div().px(18).py(14).rounded(10).bg(`${color}17`);
+      const box = div().px(18).py(14).rounded(10).bg(`${color}17`), next = asks && this.nextOf(doc);
+      // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
+      if (next?.words) return box.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.nextButton(t, doc, next))
+        .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
+        .child(this.button(t, "mark-done", "Mark done", () => setDone(doc, true), null, true))
+        .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
       // A narrow pane gives the words the whole width, under the label and the button.
       if (narrow) return box.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
       return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
     return v_flex().gap(short ? 12 : 18).pb(14)
-      .child(div().text_size(short ? 24 : titleSize(width)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
+      .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
+        .child(div().text_size(short ? 24 : titleSize(width)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title")))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().flex_wrap().items_center().gap_x(16).gap_y(10).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
         .child(this.readMark(t, doc))
         .when(parts > 0, (e) => e.child(this.changes(t, doc, parts, rewritten))));
+  }
+  sessionOf(doc) { return this.sessions.of(doc, taskName(doc)); }
+  // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
+  sessionLink(t, doc) {
+    const { name, address } = this.sessionOf(doc) ?? {}, row = h_flex().id("session").max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(t.muted);
+    if (!address) return row.child(div().min_w(0).truncate().child(name));
+    return row.px(8).py(3).mx(-8).my(-3).rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).tooltip("Go to this session")
+      .on_click(() => goToSession(address)).child(div().min_w(0).truncate().child(name)).child(svg(`${ICON}/arrow-right.svg`).size(12).flex_none());
   }
   // The word keeps one width, since it turns to Read while the doc is being read and what changed follows it.
   readMark(t, doc) {
@@ -961,7 +1046,7 @@ export default class Docs extends View {
       return div().w(width).pt(top).pb(bottom).text_size(16).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e))
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
-    return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }),
+    return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
       picture: (b) => this.imageOf(b, doc, cx), openPicture: (image) => this.openImage(image) });
   }
 
@@ -1015,6 +1100,13 @@ export default class Docs extends View {
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
+  // How wide a letter of code is, which only drawing some says. It's out of sight.
+  ruler(cx) {
+    const { mono, mono_md } = cx.theme().typography;
+    return div().absolute().top(0).left(0).opacity(0).whitespace_nowrap().font_family(mono).text_size(mono_md.size)
+      .on_size_change((size, cx) => { const char = size.width / (settings().zoom ?? 1) / RULER.length; if (Math.abs(char - this.char) > 0.01) { this.char = char; cx.notify(); } }).child(RULER);
+  }
+
   openImage(found) {
     this.closeImage();
     this.zoomed = new ImageView(found, () => this.handle.focus());
@@ -1028,9 +1120,11 @@ export default class Docs extends View {
 
   render(cx) {
     const t = theme();
+    if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t);
+    this.sessions = sessionFinder();
     const doc = this.doc(), bar = doc && this.width > 0 && !this.zoomed && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
-    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
+    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => { this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, tight = this.tight();
         this.holdPlace(); this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;
@@ -1044,6 +1138,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       .when(this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))
+      .child(this.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
       .when(Boolean(this.zoomed), (e) => e.child(this.zoomed.draw(t, { width: this.width, height: this.height }, ICON, () => this.closeImage())));

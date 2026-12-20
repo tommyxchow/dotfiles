@@ -5,8 +5,10 @@
 import { div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { layoutOptions } from "herdr";
-import { listOf, columnsIn, manyColumns, literal } from "./markdown.js";
-import { TEXT, RADIUS, ICON } from "./look.js";
+import { listOf, columnsIn, manyColumns, literal, codeOf } from "./markdown.js";
+import { textButton, toggleButton } from "./buttons.js";
+import { textPx } from "./lines.js";
+import { TEXT, ROW, RADIUS, ICON } from "./look.js";
 
 // Where a full line of docs holds 71 characters in Allo and 68 in Libron. 45 to 75 is the
 // usual advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8). Text is 16 to
@@ -66,6 +68,42 @@ export function markedWords(id, text, found) {
 
 export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
 
+// A heading over more than one line keeps its link button right after its last word, as if the button
+// were the next one: each word is a piece of its own, ending in a space that holds its width, and the
+// last one and the button wrap together.
+const headingWords = (text, button) => {
+  const words = text.split(" "), last = words.pop();
+  return h_flex().flex_wrap().items_center().max_w_full().children(words.map((word) => div().max_w_full().child(`${word}\u00a0`)))
+    .child(h_flex().max_w_full().gap(4).items_center().child(div().min_w(0).child(last)).child(button));
+};
+
+// A block of code with its buttons in a strip along its top, where Herdr has the language's name.
+// - `copy` is { done, click }.
+// - `wrap` is { on, click }, and drawn only for a block with a line too long for it. Off, the block
+//   scrolls sideways. `char` is how wide one letter of code draws.
+// - `act`, { label, short, tip, click }, is what else its code is for, like typing it into a session.
+//   `short` is its label in a strip too narrow for the whole one.
+const CODE_PAD = 13, STRIP = ROW + 8;
+function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink) {
+  // A block still being written can be its first line only.
+  const { language, named, longest: letters } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named;
+  const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink));
+  const longest = Math.ceil(letters * char) + 2 * CODE_PAD, long = longest > width, sideways = long && !wrap.on;
+  // Herdr's own edge around the code is cut off, and some of the space above it, which the strip has.
+  const body = div().overflow_hidden().child(div().m(-1).mt(-11).child(text));
+  const room = width - CODE_PAD - 4 - COPY - 8 - (long ? ROW + 4 : 0) - (language ? textPx(language, TEXT) : 0);
+  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(t.hover).text_size(TEXT).font_family(UI_FONT)
+    .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(language))
+    .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(textPx(act.label, TEXT) + 22 > room ? act.short : act.label), t, act.click).flex_shrink(1).min_w(0).tooltip(act.tip)))
+    .when(long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); })))
+    .child(textButton(`copy-${id}`, copy.done ? "Copied" : "Copy", t, copy.click, `mods/tc-docs/${copy.done ? "check" : "copy"}.svg`, true).w(COPY).justify_center().text_color(copy.done ? t.ansi2 : t.muted));
+  return rounded(t, v_flex().p(1).child(strip).child(!sideways ? body
+    // Both ways are its own to scroll, as a wide table's are.
+    : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0())));
+}
+// The wider of its two words, with the icon and its sides, so the strip holds still.
+const COPY = textPx("Copied", TEXT) + ICON + 6 + 22;
+
 // The header block of a file, as its names and what each says.
 const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT).line_height(1.5)
   .children(rows.map(([name, value], i) => h_flex().items_start().px(10).py(7).gap(12).when(i > 0, (e) => e.border_t(1).border_color(t.border))
@@ -87,7 +125,8 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, freshNames = [], marks = [], found = [], copy = null }) {
+// - `code`, what codeBox takes, puts buttons on a block of code; without it the block is only drawn
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
@@ -96,7 +135,10 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
       .when(Boolean(fresh), (e) => changeBar(t, fresh, big ? (index ? 36 : 12) : 20, big ? 5 : 1)(e));
     const words = div().min_w(0).child(markedWords(id, block.text, found));
     if (!copy) return el.child(h_flex().child(words));
-    return el.child(h_flex().id(`heading-${id}`).items_center().gap(4).on_hover(copy.over).child(words).child(linkButton(t, `link-${id}`, copy)));
+    const button = linkButton(t, `link-${id}`, copy), head = h_flex().id(`heading-${id}`).items_center().gap(4).on_hover(copy.over);
+    // Only one that may wrap is drawn word by word. Semibold, and the serif, run wider than textPx says.
+    if (!found.length && textPx(block.text, big ? 22 : 18) * 1.1 + 28 > width) return el.child(head.child(headingWords(block.text, button)));
+    return el.child(head.child(words).child(button));
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
@@ -106,6 +148,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
       // The edge keeps a dark screenshot from melting into a dark page.
       .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(t.border).child(drawn(path, size, wide - 2).rounded(7))));
   }
+  if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink));
   const wide = block.kind !== "text", many = manyColumns(block);
   // Items of one list sit closer together than paragraphs do.

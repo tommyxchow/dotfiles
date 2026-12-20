@@ -10,7 +10,7 @@ import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function context() {
-  const cx = { notify() {}, stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
   cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); } });
@@ -267,7 +267,7 @@ test("each row has one mark, red when it needs you, blue when it's unread and gr
   assert.deepEqual([dot("asks.md"), dot("report.md")], [t.blocked, t.accent]);
   click(find(draw(), `mark-${key("report.md")}`), cx);
   assert.equal(dot("report.md"), `${t.dim}80`);
-  assert.equal(find(draw(), `mark-${key("asks.md")}`), null, "red stays until it's answered or marked done, so it isn't a button");
+  assert.equal(find(draw(), `mark-${key("asks.md")}`).handlers.on_click, undefined, "red stays until it's answered or marked done, so it isn't a button");
   assert.equal(findAll(find(draw(), "docs-list"), (n) => n.kind === "svg" && /check/.test(n.arg)).length, 0, "no second mark in a row");
 });
 
@@ -912,7 +912,7 @@ const readAll = { "tc.docs": { since: NOW + 1000, seen: {}, done: {} } };
 test("a task's folder opens on its docs and stays open after a reload, and what needs you is still on top", async () => {
   const { docs, draw, cx } = await open(NAV, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list"));
   assert.ok(list().includes("All docs3"), list());
-  assert.ok(list().includes("Nav21 needs you"), "the count is a bare number, since the word would repeat down the list");
+  assert.ok(list().includes("nav21 needs you"), "the count is a bare number, since the word would repeat down the list");
   assert.equal(find(draw(), `many-${PLANS}/nav`).tip, "2 docs");
   assert.ok(list().includes("Nav picksSolo plan"), "a closed folder names the doc that needs you");
   assert.ok(list().indexOf("Pick a menu.") < list().indexOf("All docs"), "the ask leads the page");
@@ -1386,9 +1386,9 @@ test("a row says what the doc says under its title, and nothing when that's noth
   assert.ok(!text(row("a.md")).includes("The cuts"), "a short pane keeps one line a doc");
 });
 
-test("a row leaves its task's folder out, and words that don't fit are whole on hover", async () => {
+test("a row says its session once, and words that don't fit are whole on hover", async () => {
   const long = "the cuts are in and ".repeat(20).trim(), { draw } = await open({ "doc-writing/a.md": `# Cuts\n\nVerdict: good, ${long}.\n` }, here);
-  assert.doesNotMatch(text(find(draw(), `doc-${key("doc-writing/a.md")}`)), /doc.writing/i);
+  assert.equal(text(find(draw(), `doc-${key("doc-writing/a.md")}`)).match(/doc.writing/gi).length, 1);
   assert.match(find(draw(), `says-${key("doc-writing/a.md")}`).tip, /in and the cuts.*in and\.$/);
 });
 
@@ -1433,12 +1433,50 @@ test("the count of unread docs is said once, by the bar or else by their heading
   docs.width = 420; assert.deepEqual(said(), ["", "1"]);
 });
 
-test("the large doc that needs you has Mark done in words at every width, and caps a long task's name", async () => {
-  const name = "a-very-long-task-name-that-goes-on-and-on/plan.md", { docs, draw } = await open({ [name]: "# Menus\n\nVerdict: needs you: pick one.\n" }, here), card = () => find(draw(), `doc-${key(name)}`);
+test("the large doc that needs you has Mark done in words at every width, and caps a long session's name", async () => {
+  const name = "a-very-long-task-name-that-goes-on-and-on", file = `${name}/plan.md`, { docs, draw } = await open({ [file]: "# Menus\n\nVerdict: needs you: pick one.\n" }, here), card = () => find(draw(), `doc-${key(file)}`);
   for (const doc of docs.docs) doc.at = Date.now();
-  assert.equal(find(draw(), `task-${key(name)}`).tip, "A very long task name that goes on and on");
-  for (const width of [1400, 700, 420]) { docs.width = width; assert.ok(text(card()).includes("Mark done"), `${width}`); }
-  assert.ok(!text(card()).includes("very long"), "a narrow pane leaves the name out");
+  for (const width of [1400, 700, 420]) {
+    docs.width = width; assert.ok(text(card()).includes("Mark done"), `${width}`);
+    const from = find(card(), `from-${key(file)}`);
+    assert.equal(from.tip, name); assert.ok(style(from, "max_w") <= (width < 500 ? 120 : 180));
+  }
+});
+
+const session = (address, name, more = {}) => ({ address, name, state: "live", report: { app: "claude-code" }, cwd: "/w", created_ms: 1, ...more });
+const BUILTINS = "builtins-audit/plan.md", ASKS = "# What Claude Code ships\n\nVerdict: needs you: say yes to six commits.\n";
+
+test("a doc's page names its session above the title, and a click goes there while it runs", async () => {
+  const { docs, draw, cx } = await open({ [BUILTINS]: ASKS }, { ...here, terminals: [session("t9", "builtins-audit")], panes: [{ pane: "p4", terminal: "t9", tab: "x" }] });
+  docs.show(key(BUILTINS), cx);
+  const link = find(draw(), "session");
+  assert.equal(text(link).trim(), "builtins-audit"); assert.equal(link.tip, "Go to this session");
+  assert.ok(text(draw()).indexOf("builtins-audit") < text(draw()).lastIndexOf("What Claude Code ships"), "above the title");
+  click(link, cx);
+  assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p4" }]);
+  host.state.panes = []; click(find(draw(), "session"), cx);
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t9" }], "one with no pane is peeked at");
+  host.state.terminals = [];
+  const closed = find(draw(), "session");
+  assert.equal(text(closed).trim(), "builtins-audit"); assert.equal(closed.handlers?.on_click, undefined, "a closed one is only a name");
+});
+
+test("a doc with no folder of its own and no session has no name above its title", async () => {
+  const { docs, draw, cx } = await open({ "a.md": ASKS }, here);
+  docs.show(key("a.md"), cx);
+  assert.equal(find(draw(), "session"), null);
+});
+
+test("a card starts with its session's name, and a row with it unless the title says it", async () => {
+  const files = { [BUILTINS]: ASKS, "nav/plan.md": "# A shorter menu\n\nVerdict: good: it's in.\n", "doc-chart/plan.md": "# The doc chart\n", "solo/plan.md": "# Solo plan\n", "bare/plan.md": "# Menus\n" };
+  const { docs, draw, cx } = await open(files, { ...here, terminals: [session("t9", "builtins-audit")] });
+  for (const doc of docs.docs) { doc.at = Date.now(); if (doc.key !== key(BUILTINS)) docs.toggleRead(doc); }
+  const tree = draw(), at = (name) => find(tree, `from-${key(name)}`);
+  assert.match(text(find(tree, `doc-${key(BUILTINS)}`)), /^builtins-audit ?What Claude Code ships/);
+  assert.equal(text(at("nav/plan.md")), "nav"); assert.equal(text(at("bare/plan.md")), "bare", "also on a doc with nothing else to say");
+  assert.equal(text(at("doc-chart/plan.md")), "doc-chart", "spelled out, the title isn't the name to look for"); assert.equal(at("solo/plan.md"), null);
+  const says = text(find(tree, `says-${key("nav/plan.md")}`));
+  assert.ok(says.startsWith("nav") && /it's in/i.test(says), says);
 });
 
 test("an ask marked done no longer says itself in the list", async () => {
@@ -1449,10 +1487,10 @@ test("an ask marked done no longer says itself in the list", async () => {
   assert.ok(find(draw(), `doc-${key("asks.md")}`), "its row is still there");
 });
 
-test("a worker's report has its name in words, on a card and in a row", async () => {
+test("a worker's report leads with its session's name, on a card and in a row", async () => {
   const { docs, draw } = await open({ "docs-sizes/report-docs-sizes.md": "# Report: docs-sizes\n\nVerdict: needs you: pick a size.\n" }, here), name = key("docs-sizes/report-docs-sizes.md");
   for (const doc of docs.docs) doc.at = Date.now();
-  for (const id of [`doc-${name}`, `doc-all-${name}`]) assert.match(text(find(draw(), id)), /Report: Docs sizes/, id);
+  for (const id of [`doc-${name}`, `doc-all-${name}`]) assert.equal(text(find(draw(), id)).match(/docs-sizes/g).length, 1, `${id}: its title already says it`);
 });
 
 test("an older ask's Mark done is words in a row with room for them, and a check in a tight one", async () => {
@@ -2077,6 +2115,115 @@ test("a heading's button copies the doc's title, the section and the path, then 
   assert.equal(button().tip, "Copied");
   wake(); await settle();
   assert.equal(button().tip, "Copy a link to this section");
+});
+
+test("a heading too long for one line keeps its link button with its last word, and a short one stays one piece", async () => {
+  const long = "What the sign-in page does now that the nav waits for the session to load first";
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: good, done.\n\n## ${long}\n\ntext\n\n## Short one\n\ntext\n` });
+  docs.show(key("a.md"), cx);
+  const heading = (words) => { const at = docs.doc().blocks.findIndex((b) => b.text === words); return kids(find(draw(), `heading-${key("a.md")}|${at + 1}`)); };
+  const [line] = heading(long), pieces = kids(line);
+  assert.equal(text(line).replaceAll("\u00a0", " "), long);
+  assert.equal(text(pieces.at(-1)), "first");
+  assert.ok(find(pieces.at(-1), `link-${key("a.md")}|${docs.doc().blocks.findIndex((b) => b.text === long) + 1}`), "the button wraps with the last word");
+  assert.equal(heading("Short one").length, 2, "the words and the button");
+});
+
+test("a red dot says why it isn't a button, and goes blue or gray with one that is", async () => {
+  const { draw, cx } = await open();
+  const mark = () => find(draw(), `mark-${key("asks.md")}`);
+  assert.equal(mark().tip, "Needs you until you answer it or mark it done");
+  assert.equal(mark().handlers.on_click, undefined);
+  click(find(draw(), `done-${key("asks.md")}`), cx);
+  assert.ok(mark().handlers.on_click);
+});
+
+// ---- code blocks
+
+const NAV_SESSION = { address: "t7", name: "nav", state: "live", status: "idle", report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
+const CODE = "# Nav\n\nVerdict: good, done.\n\nRun this:\n\n```bash\npnpm dev\n```\n\nPaste this into the `nav` session:\n\n```text\nRead the plan and build slice 2, then tell me before you change anything in the settings page at all.\n```\n";
+const blockId = (docs, n) => `${docs.doc().key}|${docs.doc().blocks.map((b, i) => (b.kind === "code" ? i : -1)).filter((i) => i >= 0)[n] + 1}`;
+
+test("every block of code copies without its fences, and says so for a moment", async () => {
+  const { docs, draw, cx } = await open({ "a.md": CODE });
+  let copied = null, wake;
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) };
+  copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx);
+  const button = () => find(draw(), `copy-${blockId(docs, 0)}`);
+  click(button(), copy);
+  assert.equal(copied, "pnpm dev");
+  assert.match(text(button()), /Copied/);
+  wake(); await settle();
+  assert.doesNotMatch(text(button()), /Copied/);
+});
+
+test("a block the line above hands to a running session opens it, and others don't offer to", async () => {
+  const { docs, draw, cx } = await open({ "a.md": CODE }, { terminals: [NAV_SESSION] });
+  docs.show(key("a.md"), cx);
+  assert.equal(find(draw(), `type-${blockId(docs, 0)}`), null);
+  assert.equal(text(find(draw(), `type-${blockId(docs, 1)}`)), "Open nav with this typed");
+  host.state.terminals = [];
+  assert.equal(find(draw(), `type-${blockId(docs, 1)}`), null, "its session has closed");
+});
+
+test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {
+  const { docs, draw, cx } = await open({ "a.md": CODE });
+  docs.show(key("a.md"), cx);
+  const wrap = (page = { docs, draw }) => find(page.draw(), `wrap-${blockId(page.docs, 1)}`), wide = (page = { docs, draw }) => find(page.draw(), `code-${blockId(page.docs, 1)}`);
+  assert.equal(find(draw(), `wrap-${blockId(docs, 0)}`), null);
+  assert.equal(wide(), null);
+  click(wrap(), cx);
+  assert.equal(wrap().tip, "Wrap long lines");
+  assert.ok(wide(), "it scrolls sideways instead");
+  const again = await page();
+  again.docs.show(key("a.md"), again.cx);
+  assert.ok(wide(again));
+  click(wrap(again), again.cx);
+  assert.equal(wide(again), null);
+});
+
+// ---- the one thing a doc asks for
+
+const STEP = "# Two commits\n\nVerdict: needs you: say yes.\n\nType `yes` in the `nav` session.\n";
+
+test("the Send bar is drawn in place of the page, and goes without an error", async () => {
+  const { docs, draw, cx } = await open(DOCS, { props: { part: "send", to: { name: "nav", address: "t7" }, said: "“yes”", overlay: "o1" }, terminals: [NAV_SESSION] });
+  assert.match(text(draw()), /Typed “yes” into.*nav.*Send/);
+  docs.close(cx);
+});
+
+test("a step in a block of code has its Copy there, and a question is answered on its choices once its doc is open", async () => {
+  const body = "# Nav\n\nVerdict: needs you: start it.\n\nPaste this into the `nav` session:\n\n```text\nRead it.\n```\n";
+  const { docs, draw, cx } = await open({ "a.md": body, "b.md": "# Menu\n\nVerdict: needs you: pick.\n\n## 20. Which?\n\n- **a. The list.** Recommended: quick.\n- **b. The grid.** Nice.\n" }, { terminals: [NAV_SESSION] });
+  docs.show(key("a.md"), cx);
+  assert.equal(text(find(draw(), `next-${key("a.md")}`)), "Open nav with “Read it.” typed");
+  assert.equal(find(draw(), "copy-words"), null);
+  assert.ok(find(draw(), `type-${blockId(docs, 0)}`));
+  docs.show(key("b.md"), cx);
+  assert.equal(find(draw(), `next-${key("b.md")}`), null);
+});
+
+test("a step for a running session is the solid button on its card and under its verdict", async () => {
+  const { docs, draw, cx } = await open({ "a.md": STEP }, { terminals: [NAV_SESSION] }), id = `next-${key("a.md")}`;
+  assert.equal(text(find(draw(), id)), "Open nav with “yes” typed");
+  docs.show(key("a.md"), cx);
+  assert.equal(text(find(draw(), id)), "Open nav with “yes” typed");
+  assert.ok(find(draw(), "copy-words") && find(draw(), "mark-done"));
+  host.state.terminals = [];
+  assert.equal(text(find(draw(), id)), "Copy “yes”");
+  assert.match(text(draw()), /nav isn't running\./);
+});
+
+test("one question's recommended answer goes out from its card, and a note says where", async () => {
+  const sent = [], notes = [];
+  const { draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" },
+    { terminals: [NAV_SESSION], shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, notify: (note) => notes.push(note) });
+  const button = find(draw(), `next-${key("a.md")}`);
+  assert.equal(text(button), "Send a: The list");
+  click(button, cx); await settle(); await settle();
+  assert.deepEqual(sent.map(([verb, to, words]) => [verb, to, words.split("\n")[0]]), [["send", "t7", "20a"]]);
+  assert.equal(notes[0].title, "Sent to nav");
 });
 
 test("the doc on screen and its section can be looked up, once the scrolling rests", async () => {

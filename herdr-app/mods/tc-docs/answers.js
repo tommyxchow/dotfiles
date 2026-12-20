@@ -4,20 +4,21 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { hc, home, shared, setShared, terminals } from "herdr";
-import { needsYou, when } from "./docs.js";
+import { hc, shared, setShared, terminals } from "herdr";
+import { needsYou, taskName, when } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
 import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
-import { slash } from "./shared/docs-open.js";
+import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
-import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 
+// How strong a picked choice's fill is, in hex: under 3%, since its border and its letter already say it.
+const PICKED = "07";
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -28,13 +29,13 @@ export function askedBy(doc, address) {
   if (terminal) keepAnswers(doc, { from: { address, name: nameOf(terminal) } });
 }
 
-// Who the answers go to: the session that asked, or, when none said so, the newest that calls
-// this doc its plan. `address` is null for one that has closed or was never known.
-export function asker(doc) {
-  const { from } = answersTo(doc), live = terminals().filter(isAgent);
-  const same = (path) => path && slash(path).toLowerCase() === doc.path.toLowerCase();
-  const found = from ? live.find((t) => t.address === from.address) : live.filter((t) => same(labelPath(t.labels?.[PLAN_LABEL], home()))).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0))[0];
-  return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from?.name ?? null };
+// Who the answers go to: the session that asked, or, when none said so, the one the doc's header
+// links to. `address` is null for one that has closed or was never known.
+export function asker(doc, sessions = null) {
+  const { from } = answersTo(doc);
+  if (!from) { const own = (sessions ?? sessionFinder()).of(doc, taskName(doc)); return own?.address ? own : { address: null, name: null }; }
+  const found = terminals().find((t) => t.address === from.address && isAgent(t));
+  return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
 
 // A doc stops asking once nothing in it is left to answer.
@@ -226,8 +227,8 @@ export class Answers {
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
     const card = h_flex().id(`choice-${q.key}-${option.letter}`).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1()
-      .border_color(on ? `${t.foreground}90` : t.border).when(on, (e) => e.bg(t.selected)).when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
-      .when(open, (e) => e.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
+      .border_color(on ? `${t.foreground}90` : t.border).when(on, (e) => e.bg(`${t.foreground}${PICKED}`)).when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
+      .when(open, (e) => e.cursor_pointer().hover((s) => s.bg(`${t.foreground}${PICKED}`)).active((s) => s.bg(t.hover)).on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
       .child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         // The tag ends the choice's first line, its name or else its only text.
@@ -266,7 +267,7 @@ export class Answers {
       // A narrow pane gives the buttons a row of their own.
       .child(h_flex().id("answer-bar").w(column).min_h(30).when(!line, (e) => e.flex_wrap()).gap_x(12).gap_y(8).items_center().child(line ? div().flex_none().child(says) : div().flex_1().min_w(column < 480 ? Math.min(column, 240) : 0).child(says))
         .when(asks, (e) => e.child(h_flex().when(line, (e) => e.flex_1().min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().ml_auto().gap(12)
-          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair ? "Use recommended" : "Use all recommended", () => this.recommend(doc)).h(30)))
+          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc)).h(30)))
           .child(go))));
   }
 }

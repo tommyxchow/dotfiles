@@ -1,7 +1,7 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
-import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, resolvePath } from "./shared/markdown.js";
+import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, resolvePath } from "./shared/markdown.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -37,6 +37,37 @@ function parseVerdict(raw) {
   return { kind: word[1].toLowerCase() === "paused" ? "paused" : "good", label: capital(word[1].toLowerCase()), text: capital(alone ? word[3] : s) };
 }
 
+// Who a line hands words to, like "Paste this into the `nav` session:" or "Tell `nav`:", as
+// { session, sure }, or null for one that doesn't. `session` is null for "this session", the one the doc
+// is from. Only a line that says "session" is `sure`, since "Run this in `~/app`:" names a folder.
+const ASKS = /^(?:(?:first|then|next|now|or|and|to [^,`]+),? )?(?:answer|ask|copy|enter|give|paste|prompt|reply|run|say|send|start|tell|type)\b/i;
+const HANDS = /\b(?:in|into|to|with|ask|give|prompt|send|tell)\s+(?:the\s+|your\s+)?`([^`\n]+)`(\s+session\b)?(?!\s+(?:branch|checkout|directory|file|folder|repo|repository|space|tab|worktree)\b)/i, OWN = /\b(?:in|into|to)\s+(?:this|the same) session\b/i;
+const asSentences = (text) => text.replace(/\*\*/g, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim().split(/(?<=[.!?])\s+/);
+export function handsTo(text) {
+  const line = asSentences(text).at(-1);
+  if (!ASKS.test(line)) return null;
+  const [, session, says] = HANDS.exec(line) ?? [];
+  return session ? { session, sure: Boolean(says) } : OWN.test(line) ? { session: null, sure: true } : null;
+}
+
+// The step a doc asks for when it isn't a lettered question, written as the first thing under the
+// verdict: "Type `yes` in the `nav` session.", "Run `pnpm dev`.", or a line that ends in a colon and
+// the code block under it, which is its block `at`. A sentence that only starts like one, or that
+// asks for more than one, stays prose.
+const STEP = /^\**(?:(type) `([^`\n]+)` in (?:(this) session|(?:the )?`([^`\n]+)`( session)?)|(run) `([^`\n]+)`)\.?\**\.?$/i;
+export function stepOf(blocks) {
+  const from = blocks.findIndex((b) => b.kind !== "front"), first = blocks[from], block = blocks[from + 1];
+  if (first?.kind !== "text") return null;
+  const [, type, words, own, session, says, run, command] = STEP.exec(first.text.trim()) ?? [];
+  if (type) return { kind: "type", words, session: own ? null : session, sure: Boolean(own || says) };
+  if (run) return { kind: "run", words: command };
+  const [line, more] = asSentences(first.text);
+  if (block?.kind !== "code" || more || !/:$/.test(line) || !ASKS.test(line)) return null;
+  const to = handsTo(first.text), { code } = codeOf(block);
+  if (!code.trim()) return null;
+  return to ? { kind: "type", words: code, session: to.session, sure: to.sure, at: from + 1 } : /\brun\b/i.test(line) ? { kind: "run", words: code, at: from + 1 } : null;
+}
+
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
 
@@ -53,11 +84,11 @@ export function parseDoc(file, text, year) {
       lines.fill("", i, end);
     }
   }
-  const body = lines.join("\n");
+  const body = lines.join("\n"), blocks = [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)];
   return {
-    title: title || titleFromFile(file, year), verdict, body, hash: hash(source),
+    title: title || titleFromFile(file, year), verdict, step: verdict?.kind === "needs" ? stepOf(blocks) : null, body, hash: hash(source),
     minutes: Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 230)),
-    blocks: [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)],
+    blocks,
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };
@@ -313,14 +344,11 @@ function says({ verdict }) {
   return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 
-// A task's folder in words, "Herdr API audit" for herdr-api-audit. A ticket's id stays as it is.
-const SHORT = /\b(?:api|ci|hq|llm|mcp|pr|qa|ui|ux)\b/gi;
-export const inWords = (name) => (/^[A-Z][A-Z0-9]*-\d+$/.test(name) ? name : titleFromFile(name).replace(SHORT, (w) => w.toUpperCase()));
-// A worker's report is titled with its task's folder, so the list says that one in words too.
-export const rowTitle = (doc) => (isReport(doc) ? doc.title.replace(/^(Report: )(\S+)$/, (_, kind, name) => kind + inWords(name)) : doc.title);
-// A doc's task, when its title doesn't already say it.
-const spaced = (words) => words.toLowerCase().replace(/[-_]+/g, " ");
-export const beside = (doc) => (taskName(doc) && !spaced(doc.title).includes(spaced(doc.task)) ? doc.task : null);
+// The name of a doc's session, unless its title has it word for word, so the two can always be matched.
+export function beside(doc, name) {
+  const words = name?.toLowerCase(), said = words && doc.title.toLowerCase().split(words);
+  return name && !said.some((after, i) => i && !/[\w-]$/.test(said[i - 1]) && !/^[\w-]/.test(after)) ? name : null;
+}
 
 export function brief(text, max = 150) {
   if (text.length <= max) return text;
