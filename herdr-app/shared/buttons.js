@@ -25,9 +25,10 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
 }
 
 // A button with words, and an icon before them when it has one. Its click goes no further, so
-// it can sit on a row that has a click of its own.
-export function textButton(id, label, t, onClick, icon = null) {
-  return h_flex().id(id).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).border_1().border_color(edge(t)).cursor_pointer()
+// it can sit on a row that has a click of its own. `quiet` leaves the border off, for one beside
+// something that should be read first, or that repeats down a list.
+export function textButton(id, label, t, onClick, icon = null, quiet = false) {
+  return h_flex().id(id).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).when(!quiet, (e) => e.border_1().border_color(edge(t))).cursor_pointer()
     .text_size(TEXT).font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
     .when(Boolean(icon), (e) => e.child(svg(icon).size(ICON).flex_none())).child(label);

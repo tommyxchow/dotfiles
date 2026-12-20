@@ -65,31 +65,38 @@ const front = (t, rows, width) => v_flex().relative().text_size(TEXT).line_heigh
     .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted).child(value))))
   .children(edges(t));
 
+// The bar beside what changed, in the margin, so the text it's about stays as easy to read as the rest.
+// `top` and `bottom` are the piece's own space, which the bar leaves out at the end of a run, and `x` is
+// where its text starts.
+const BAR = 2, BAR_OFF = 14;
+export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.working));
+
 // One piece of a page. `across` is the text's `column`, how far a table of many columns may go past
 // it, `reach` to the left and `past` to the right, and the pane's `height`, which a wide picture has to
 // fit in. The picture goes as far right as `right`, where that isn't `past`. A table too wide for all
 // that scrolls sideways, from `left` before the text, the pane's edge, to `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
-// - `fresh` tints a heading or an image as changed, `marks` and `found` are [from, to, color] in the piece's text
+// - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
+//   theirs join it. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = false, marks = [], found = [], copy = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, marks = [], found = [], copy = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).child(front(t, block.rows, width));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
-    const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground);
-    // A heading is tinted behind its words, like changed text.
-    const words = div().min_w(0).px(fresh ? 4 : 0).ml(fresh ? -4 : 0).rounded(3).when(fresh, (e) => e.bg(`${t.working}33`)).child(markedWords(id, block.text, found));
+    const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
+      .when(Boolean(fresh), (e) => changeBar(t, fresh, big ? (index ? 36 : 12) : 20, big ? 5 : 1)(e));
+    const words = div().min_w(0).child(markedWords(id, block.text, found));
     if (!copy) return el.child(h_flex().child(words));
     return el.child(h_flex().id(`heading-${id}`).items_center().gap(4).on_hover(copy.over).child(words).child(linkButton(t, `link-${id}`, copy)));
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
-    if (!path) return div().w(width).py(8).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+    if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
     const { wide, out } = imageBox(size, across);
-    return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt }); cx.notify(); }))
+    return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt }); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
-      .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(fresh ? t.working : t.border).child(drawn(path, size, wide - 2).rounded(7))));
+      .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(t.border).child(drawn(path, size, wide - 2).rounded(7))));
   }
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink));
   const wide = block.kind !== "text", many = manyColumns(block);
@@ -100,10 +107,11 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   const room = many ? reach + width + past : width, columns = columnsIn(block), full = columns && room / columns < COLUMN_LEAST ? columns * COLUMN_FAIR : 0;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
-  if (full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll().pt(12).pb(14)
-    .child(div().w(left + full + left).px(left).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
+  if (full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll()
+    .child(div().pt(12).pb(14).w(left + full + left).px(left).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, left)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
-  return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(room).pt(space(blocks[index - 1])).pb(space(blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
+  return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
 // It keeps its place while hidden, so a heading never moves as the pointer comes.

@@ -1,7 +1,7 @@
 // Docs: the plans and reports agents write, as a page in Herdr, usually in a split under a
 // session. The list opens with the docs that need you, each with what it asks, then what is
 // unread, then all of them, each task's folder a row that opens on its docs. A doc opens as a page
-// of its own, with the lines that changed since you read it tinted.
+// of its own, with a bar beside what changed since you read it.
 //
 // - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
@@ -41,7 +41,7 @@ import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, FONTS, titleSize, imageBox, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, FONTS, titleSize, imageBox, changeBar, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
@@ -63,6 +63,7 @@ const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 // headings, 20 for the list's asks, 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
+const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
@@ -689,7 +690,7 @@ export default class Docs extends View {
   }
   hovering(key) { return (over, cx) => { if (over) this.over = key; else if (this.over === key) this.over = null; cx.notify(); }; }
 
-  button(t, id, label, onClick, glyph = null) { return textButton(id, label, t, onClick, glyph && `${ICON}/${glyph}.svg`); }
+  button(t, id, label, onClick, glyph = null, quiet = false) { return textButton(id, label, t, onClick, glyph && `${ICON}/${glyph}.svg`, quiet); }
 
   // Everything in the list starts at one text edge; the marks hang in their own slot before it.
   needsEntry(t, doc) {
@@ -700,12 +701,12 @@ export default class Docs extends View {
         .child(this.mark(t, doc, status))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
         // Beside the words it would leave them half the line, so it's where the rows below have it.
-        .when(tight, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, done, "Done")))
+        .when(tight, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, done, "Mark done")))
         .child(div().flex_none().when(tight, (e) => e.min_w(50).flex().justify_end()).text_color(t.dim).child([this.width >= 760 && taskName(doc), this.dated(doc.at), !tight && `${doc.minutes} min read`].filter(Boolean).join(", "))))
       .child(h_flex().pl(text - pad).gap(20).items_start()
         .child(div().flex_1().min_w(0).text_size(tight ? 18 : 20).line_height(1.35).font_medium().text_color(t.foreground)
           .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
-        .when(!tight, (e) => e.child(this.button(t, `done-${doc.key}`, "Done", () => setDone(doc, true), "check"))));
+        .when(!tight, (e) => e.child(this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), "check", true).mr(-10)))); // Its words end where the date does.
   }
 
   matches() { return searchDocs(this.docs ?? [], this.query, state()); }
@@ -761,7 +762,7 @@ export default class Docs extends View {
         .when(beside, (e) => e.flex_none().max_w(asks ? 300 : 380)).when(!beside, (e) => e.flex_1()).child(doc.title))
       .when(beside, (e) => e.child(div().flex_1().min_w(0).truncate().text_size(16).text_color(asks ? t.muted : t.dim).child(said)))
       .when(Boolean(taskName(doc)) && !inside && !narrow, (e) => e.child(div().flex_none().max_w(160).truncate().pt(4).text_size(13).text_color(t.dim).child(taskName(doc))))
-      .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Done")))
+      .when(asks, (e) => e.child(iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")))
       .child(div().flex_none().pt(4).when(asks, (e) => e.min_w(this.tight() ? 50 : 86).flex().justify_end()).text_size(13).font_medium().text_color(t.dim).child(this.dated(doc.at))); // Down onto the title's baseline.
   }
 
@@ -843,14 +844,14 @@ export default class Docs extends View {
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts, rewritten } = marks(doc), lit = this.highlighted(doc);
+    const { parts, rewritten } = marks(doc);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
     const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
-    const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false)) : this.button(t, "mark-done", "Done", () => setDone(doc, true), "check"));
+    const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
     const block = () => {
       const box = div().px(18).py(14).rounded(10).bg(`${color}17`);
       // A narrow pane gives the words the whole width, under the label and the button.
@@ -862,31 +863,32 @@ export default class Docs extends View {
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().flex_wrap().items_center().gap(16).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
-        // The button sits closer to its line than the line does to the rest, under it too in a narrow pane.
-        .when(parts > 0, (e) => e.child(h_flex().flex_wrap().max_w_full().items_center().gap(10)
-          .child(h_flex().gap(7).items_center().child(div().size(10).flex_none().rounded(3).bg(t.working))
-            .child(div().child(rewritten ? "Mostly rewritten since you read it" : `${count(parts, "part", "parts")} changed since you read it`)))
-          .child(this.button(t, "highlights", lit ? "Hide highlights" : "Show highlights", () => this.setHighlighted(doc, !lit))))));
+        .when(parts > 0, (e) => e.child(this.changes(t, doc, parts, rewritten))));
   }
 
-  piece(t, doc, block, index, across, cx) {
-    const id = `${doc.key}|${index + 1}`, width = across.column, lines = this.tinted;
-    const fresh = block.line !== undefined ? lines.has(block.line.trim()) : block.kind === "image" && [...lines].some((l) => l.includes(block.text));
+  // What changed and the switch for its highlights, as one quiet control. The square is their color,
+  // filled while they show. An even line height keeps it level with the letters, with no half pixel to round.
+  changes(t, doc, parts, rewritten) {
+    const lit = this.highlighted(doc), over = this.over === "highlights";
+    return h_flex().id("highlights").flex_wrap().max_w_full().items_center().gap_x(16).px(8).py(4).mx(-8).my(-4).line_height(20 / 13).rounded(RADIUS).cursor_pointer()
+      .on_hover(this.hovering("highlights")).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+      .on_click((_e, cx) => { this.setHighlighted(doc, !lit); cx.notify(); })
+      .child(h_flex().gap(7).items_center().child(div().size(10).flex_none().rounded(3).border_1().border_color(t.working).when(lit, (e) => e.bg(t.working)))
+        .child(div().child(rewritten ? "Mostly rewritten since you read it" : `${count(parts, "part", "parts")} changed since you read it`)))
+      .child(div().text_color(over ? t.foreground : t.muted).child(lit ? "Hide highlights" : "Show highlights"));
+  }
+
+  piece(t, doc, block, index, across, cx) { // A bar says it changed; only new words among old ones get a tint.
+    const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];
+    const fresh = parts ? { above: Boolean(pieces[index - 1]), below: Boolean(pieces[index + 1]) } : null;
+    const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index);
     if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));
     if (asked) {
-      const changed = block.text.split("\n").some((line) => lines.has(line.trim())) ? [[0, block.text.length, `${t.working}33`]] : [];
-      return div().w(width).pt(asked.nth ? 4 : 8).pb(asked.nth === asked.question.options.length - 1 ? 12 : 4).text_size(16)
+      const top = asked.nth ? 4 : 8, bottom = asked.nth === asked.question.options.length - 1 ? 12 : 4;
+      return div().w(width).pt(top).pb(bottom).text_size(16).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e))
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
-    }
-    const changed = [];
-    if (lines.size) {
-      let at = 0;
-      for (const line of block.text.split("\n")) {
-        if (lines.has(line.trim())) changed.push([at, at + line.length, `${t.working}33`]);
-        at += line.length + 1;
-      }
     }
     return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }),
       picture: (b) => this.imageOf(b, doc, cx), openPicture: (image) => this.openImage(image) });
@@ -926,7 +928,7 @@ export default class Docs extends View {
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
-    this.tinted = this.highlighted(doc) ? marks(doc).lines : new Set(); // Asked once a draw, not for every piece.
+    this.tinted = this.highlighted(doc) ? marks(doc).pieces : []; // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()

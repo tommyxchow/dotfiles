@@ -299,8 +299,12 @@ test("a change stays marked while it is being read, and is gone when the doc is 
   assert.ok(!says(draw(), "1 part changed since you read it"));
 });
 
-// What is tinted as changed in the open doc: the ranges in its text, and the headings.
-const tinted = (node) => findAll(node, (n) => n.calls?.some(([name, args]) => (name === "bg" || name === "highlight_range") && args.includes(`${theme().working}33`))).filter((n) => text(n) || n.arg);
+// The pieces of the open doc with a bar beside them, as their words.
+const isBar = (n) => style(n, "bg") === theme().working && style(n, "w") === 2;
+const barred = (node) => findAll(node, (n) => kids(n).some(isBar));
+// The words tinted as new inside them.
+const tinted = (node) => findAll(node, (n) => n.arg?.text)
+  .flatMap((n) => n.calls.filter(([name, args]) => name === "highlight_range" && args[2].startsWith(theme().working)).map(([, [from, to]]) => n.arg.text.slice(from, to)));
 
 test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
   const name = "toggled.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
@@ -308,19 +312,29 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(find(draw(), "highlights"), null, "nothing changed, so no button");
   files[name] = files[name].replace("Second line.", "Third line.");
   await docs.load(cx);
-  assert.equal(tinted(draw()).length, 1);
+  assert.equal(barred(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
-  assert.equal(tinted(draw()).length, 0);
+  assert.equal(barred(draw()).length, 0);
   assert.ok(says(draw(), "1 part changed since you read it"), "the line stays");
   docs.show(null, cx); docs.show(key(name), cx);
-  assert.equal(tinted(draw()).length, 0, "back from the list");
+  assert.equal(barred(draw()).length, 0, "back from the list");
   click(find(draw(), "highlights"), cx);
-  assert.equal(tinted(draw()).length, 1);
+  assert.equal(barred(draw()).length, 1);
 
   click(find(draw(), "highlights"), cx);
   docs.close(key(name), cx); docs.show(key(name), cx);
-  assert.equal(tinted(draw()).length, 1, "opened again");
+  assert.equal(barred(draw()).length, 1, "opened again");
+});
+
+test("the line about changes is the switch itself, without a border, and says what a click does", async () => {
+  const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
+  const line = () => { const control = find(draw(), "highlights"); return [text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
+  assert.deepEqual(line(), ["1 part changed since you read itHide highlights", undefined, 1]);
+  click(find(draw(), "highlights"), cx);
+  assert.deepEqual(line(), ["1 part changed since you read itShow highlights", undefined, 0], "the square empties");
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {
@@ -339,9 +353,9 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   await docs.load(cx); docs.show(key(name), cx);
 
   assert.ok(says(draw(), "Mostly rewritten since you read it"));
-  assert.equal(tinted(draw()).length, 0);
+  assert.equal(barred(draw()).length, 0);
   click(find(draw(), "highlights"), cx);
-  assert.equal(tinted(draw()).length, 2, "the heading and the line");
+  assert.equal(barred(draw()).length, 2, "the heading and the line");
 });
 
 test("a doc marked read from the list and never opened doesn't show as changed", async () => {
@@ -392,18 +406,63 @@ test("hiding the highlights covers pictures and question cards, and holds when t
   files[name] += "\n## 1. Which one?\n\n- **a. First.** Recommended: it's nicest.\n- **b. Second.** It's cheaper.\n";
   await docs.load(cx); draw();
   for (let i = 0; i < 100 && ![...docs.images.values()].some((image) => image.path); i++) await new Promise((resolve) => setTimeout(resolve, 10)); // The copy is real file work.
-  const edges = () => findAll(draw(), (n) => style(n, "border_color") === theme().working).length;
-  const marked = () => tinted(draw()).map((n) => text(n) || n.arg?.text);
-  const [before, pictures] = [marked(), edges()];
-  assert.ok(before.length >= 3, "the heading and both options");
+  const marked = () => barred(draw()).length;
+  assert.equal(marked(), 4, "the picture, the heading and both options");
   docs.runCommand("highlights", cx);
-  assert.deepEqual([marked(), edges()], [[], 0]);
+  assert.equal(marked(), 0);
   files[name] += "\nOne more line.\n"; await docs.load(cx);
-  assert.deepEqual(marked(), [], "saved again while hidden");
+  assert.equal(marked(), 0, "saved again while hidden");
   docs.runCommand("highlights", cx);
-  assert.ok(marked().length > before.length);
-  for (let i = 0; i < 100 && !edges(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(edges(), pictures); assert.equal(pictures, 1);
+  assert.equal(marked(), 5);
+});
+
+test("a changed paragraph keeps its text plain but for the sentences that are new", async () => {
+  const name = "edited.md", keep = "It stays as it was.", files = { [name]: `# Edited\n\n${keep} This one goes. ${keep}\n\n${"Long enough that this is an edit and not a rewrite. ".repeat(6)}\n\n| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n` };
+  const page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("This one goes.", 'Now "v2.1 is out." Really.').replace("| 3 | 4 |", "| 3 | 5 |") + "\nA whole new paragraph. With two sentences.\n";
+  await docs.load(cx);
+  assert.deepEqual(tinted(draw()), ['Now "v2.1 is out."', "Really.", "| 3 | 5 |"], "nothing in the paragraph that's all new");
+  const bars = findAll(draw(), isBar);
+  assert.deepEqual(bars.map((bar) => [style(bar, "top") > 0, style(bar, "bottom") > 0]), [[true, true], [true, false], [false, true]], "two changes in a row share one bar");
+});
+
+test("a paragraph that only lost a sentence gets the bar and no tint, and so does one read before sentences were kept", async () => {
+  const name = "shorter.md", files = { [name]: "# Shorter\n\nStays. Goes.\n\nThe same.\n" }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace(" Goes.", ""); await docs.load(cx);
+  assert.deepEqual([barred(draw()).length, tinted(draw())], [1, []]);
+
+  const { changedPieces, changedLines, lineKeys } = await import("./docs.js");
+  const inPiece = (kind, text, before) => changedPieces([{ kind, text }], changedLines(text, before).lines, before)[0];
+  const old = (text) => lineKeys(text).split(" ").filter((k) => !k.startsWith("~")).join(" ");
+  assert.deepEqual(inPiece("text", "- Top.\n  - Sub three. Stays too.", old("- Top.\n  - Sub two. Stays too.")), []);
+  assert.deepEqual(inPiece("text", "- **a. Inter only.** It reads best, e.g. at 16px.", lineKeys("- **a. Libron only.** It's calm.")), [], "the letter isn't a sentence that stayed");
+  assert.deepEqual(inPiece("code", "```js\nnew();\n```", lineKeys("```js\nold();\n```")), [], "a new code block's fences aren't lines that stayed");
+  assert.deepEqual(inPiece("table", "| C |\n|---|\n| 3 |", lineKeys("| A |\n|---|\n| 1 |")), [], "or a new table's rule");
+  assert.deepEqual(inPiece("code", "```js\nb {\n  2;\n}\n```", lineKeys("```js\na {\n  1;\n}\n```")), [], "or its closing brace");
+  assert.deepEqual(inPiece("table", "| A |\n|---|\n| 3 |", lineKeys("| A |\n|---|\n| 1 |")), [], "or a header row like another's");
+  assert.deepEqual(inPiece("code", "```js\nsame();\nnew();\n```", lineKeys("```js\nsame();\nold();\n```")), [[14, 20]]);
+});
+
+test("a changed picture has the bar before it loads, and a wide table's scrolls with its rows", async () => {
+  const name = "bars.md", files = { [name]: `# Bars\n\n${"Long enough to keep this an edit. ".repeat(20)}\n` }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] += "\n![](gone.png)\n\nBetween.\n\n| Aa | Bb | Cc | Dd |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"; await docs.load(cx);
+  docs.width = 320;
+  const bars = (i) => findAll(find(draw(), `piece-${key(name)}|${i}`), isBar).length;
+  assert.deepEqual([1, 2, 3, 4].map(bars), [0, 1, 1, 1]);
+  assert.equal(findAll(find(draw(), `table-${key(name)}|4`), isBar).length, 1, "inside what scrolls");
+});
+
+test("the bar stays with its paragraph when a header block is added above it", async () => {
+  const name = "header.md", files = { [name]: `# Header\n\nFirst, and it's long enough to keep this an edit.\n\nSecond one here too.\n\nThird.\n` }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("Third.", "Third, edited."); await docs.load(cx);
+  const on = () => barred(draw()).map((n) => findAll(n, (m) => m.arg?.text).map((m) => m.arg.text).join());
+  assert.deepEqual(on(), ["Third, edited."]);
+  files[name] = `---\nstatus: draft\n---\n${files[name]}`; await docs.load(cx);
+  assert.deepEqual(on(), ["Third, edited."]);
 });
 
 test("a doc marked read from the list, then opened, shows what changes after that", async () => {

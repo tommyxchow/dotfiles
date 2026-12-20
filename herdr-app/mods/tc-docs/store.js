@@ -2,7 +2,7 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, lineKeys, changedLines, needsYou, isReport } from "./docs.js";
+import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -197,9 +197,11 @@ export function marks(doc) {
   const read = state().seen[doc.key] === doc.hash;
   const before = readLines[doc.key]?.[read ? "before" : "lines"];
   const known = marked.get(doc.key);
-  if (known && known.hash === doc.hash && known.before === before) return known.marks;
+  // The hash leaves out a header block, and adding one moves every piece.
+  if (known && known.hash === doc.hash && known.blocks === doc.blocks && known.before === before) return known.marks;
   const found = changedLines(doc.body, before);
-  marked.set(doc.key, { hash: doc.hash, before, marks: found });
+  found.pieces = changedPieces(doc.blocks, found.lines, before);
+  marked.set(doc.key, { hash: doc.hash, blocks: doc.blocks, before, marks: found });
   return found;
 }
 

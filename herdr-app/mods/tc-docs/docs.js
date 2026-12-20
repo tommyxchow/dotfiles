@@ -196,8 +196,43 @@ export function shareAbove(block, offset) {
   return Math.min(1, (above + hit) / Math.max(1, total + rows()));
 }
 
-// Each line as a short key, so what was last read can be kept without keeping the text.
-export const lineKeys = (body) => [...new Set(body.split("\n").map((l) => l.trim()).filter(Boolean).map(hash))].join(" ");
+// A line's sentences, as [from, to]. A dot after one letter or a list's number, like "a." or "12.", ends none.
+const sentences = (line) => [...line.matchAll(/\S.*?(?:(?<!\b\w|^\W*\d+)[.!?](?=["')\]*_`]*\s)["')\]*_`]*|$)/g)].map((m) => [m.index, m.index + m[0].trimEnd().length]);
+const said = (text) => `~${hash(text)}`; // Apart from the lines' keys, so a line cut from a longer one still counts as changed.
+
+// Each line as a short key and each of its sentences as another, so what was last read can be kept
+// without keeping the text.
+export const lineKeys = (body) => [...new Set(body.split("\n").map((l) => l.trim()).filter(Boolean)
+  .flatMap((l) => [hash(l), ...sentences(l).map(([from, to]) => said(l.slice(from, to)))]))].join(" ");
+
+// Where each piece of the page changed since `before`: null when it didn't, and an empty list when all of
+// it is new or it only lost something. Otherwise [from, to] in its text for each new sentence, or each new
+// line of code or of a table. `before` from a doc read before sentences were kept can't say which are new.
+export function changedPieces(blocks, lines, before) {
+  if (!lines.size) return [];
+  const known = new Set(before?.split(" ")), sentencesKept = before?.includes("~");
+  return blocks.map((block) => changedIn(block, lines, known, sentencesKept));
+}
+// The lines many code blocks and tables share, like a fence, a closing brace or a rule, which say nothing
+// about whether this one is new. A table's header row is left out below for the same reason.
+const FRAME = /^(?:`{3,}.*|~{3,}.*|[^\p{L}\p{N}]+)$/u;
+function changedIn(block, lines, known, sentencesKept) {
+  if (block.line !== undefined) return lines.has(block.line.trim()) ? [] : null;
+  if (block.kind === "image") return [...lines].some((l) => l.includes(block.text)) ? [] : null;
+  if (!block.text) return null;
+  const prose = block.kind === "text", fresh = [];
+  let at = 0, changed = false, kept = false;
+  for (const line of block.text.split("\n")) {
+    const isNew = lines.has(line.trim()), parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
+    changed ||= isNew;
+    for (const [from, to] of parts) {
+      if (isNew && !(prose && known.has(said(line.slice(from, to))))) fresh.push([at + from, at + to]);
+      else if (block.kind !== "table" || at) kept = true;
+    }
+    at += line.length + 1;
+  }
+  return changed ? (kept && (!prose || sentencesKept) ? fresh : []) : null;
+}
 
 // With more than this share of a doc's text new, marking it all says nothing about where to look.
 // Of 22 times a doc in the plans folder was saved again after a break, 19 changed 6 to 52% of the
