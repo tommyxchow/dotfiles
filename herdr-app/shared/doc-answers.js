@@ -1,5 +1,5 @@
-// What was picked for each doc's questions, kept once, so the Docs page and the sidebar's To
-// answer show the same answer and never send it twice.
+// What was picked for each doc's questions, kept once, so the Docs page and the sidebar's
+// Inbox show the same answer and never send it twice.
 
 import { shared, setShared } from "herdr";
 

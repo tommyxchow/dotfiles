@@ -24,7 +24,7 @@
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
-//   for the sidebar's To answer list. `mark-read=<path>` and `mark-done=<path>` mark a doc without
+//   for the sidebar's Inbox list. `mark-read=<path>` and `mark-done=<path>` mark a doc without
 //   showing it, several at once with a | between them; Herdr's log says which paths aren't docs.
 // - Icons are Lucide's (ISC).
 
@@ -650,7 +650,7 @@ export default class Docs extends View {
   // ---- the sidebar row
 
   sidebarRow(t) {
-    // The ones that need you are in the sidebar's To answer section, with a count of their own.
+    // The ones that need you are in the sidebar's Inbox section, with a count of their own.
     const fresh = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
     const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
     if (narrow) this.over = null; // Folding under the pointer says nothing about it leaving.

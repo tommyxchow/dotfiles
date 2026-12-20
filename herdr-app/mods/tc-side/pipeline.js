@@ -12,18 +12,22 @@ import { waitingOnly } from "./shared/waiting.js";
 const CHROME = "mods/workspace-chrome", OWN = "mods/tc-side";
 // Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
 // `folded` shows the icon on the folded sidebar, where only what you'd act on or wait for earns one.
+// `stage` is the one below that the state is at.
 export const STATES = [
-  { id: "failed", says: "CI failed", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "stopped", says: "CI cancelled", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "changes", says: "changes asked", icon: `${OWN}/git-pull-request.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "approved", says: "approved", icon: `${CHROME}/circle-check.svg`, color: "ansi2", folded: true },
-  { id: "running", says: "CI running", icon: `${OWN}/circle-dashed.svg`, color: "ansi3", folded: true },
-  { id: "open", says: "in review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
-  { id: "draft", says: "draft", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
-  { id: "push", says: "to push", icon: `${OWN}/arrow-up.svg`, color: "muted" },
-  { id: "lines", says: "not committed", icon: `${CHROME}/square-pen.svg`, color: "muted" },
-  { id: "passed", says: "CI passed", icon: `${CHROME}/circle-check.svg`, color: "ansi2" },
+  { id: "failed", says: "CI failed", stage: "CI", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
+  { id: "stopped", says: "CI cancelled", stage: "CI", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
+  { id: "changes", says: "changes asked", stage: "Review", icon: `${OWN}/git-pull-request.svg`, color: "ansi9", loud: true, folded: true },
+  { id: "approved", says: "approved", stage: "Review", icon: `${CHROME}/circle-check.svg`, color: "ansi2", folded: true },
+  { id: "running", says: "CI running", stage: "CI", icon: `${OWN}/circle-dashed.svg`, color: "ansi3", folded: true },
+  { id: "open", says: "in review", stage: "Review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
+  { id: "draft", says: "draft", stage: "Review", icon: `${OWN}/git-pull-request-draft.svg`, color: "muted" },
+  { id: "push", says: "to push", stage: "Commit", icon: `${OWN}/arrow-up.svg`, color: "muted" },
+  { id: "lines", says: "not committed", stage: "Edit", icon: `${CHROME}/square-pen.svg`, color: "muted" },
+  { id: "passed", says: "CI passed", stage: "CI", icon: `${CHROME}/circle-check.svg`, color: "ansi2" },
 ];
+// The way out, as the hover card draws it. Work pushed with no pull request ends at CI.
+export const STAGES = ["Edit", "Commit", "CI", "Review", "Merge"];
+const PUSH_STAGES = STAGES.slice(0, 3);
 // Long enough to be seen between two looks at the sidebar; after that Finished tells it.
 const PASSED_MS = 60 * 60_000;
 // A week, like Finished, so Monday still shows Friday's. One nobody fixed by then was left.
@@ -117,6 +121,12 @@ export function spelled(row) {
   if (row.state === "lines") return `${[row.added && `${row.added.slice(1)} lines added`, row.removed && `${row.removed.slice(1)} removed`].filter(Boolean).join(", ")}, not committed`;
   if (row.state === "push") return `${row.count} ${row.count === 1 ? "commit" : "commits"} to push`;
   return wordsOf(row);
+}
+
+// The stages a row goes through, with the one it's at: { name, at } where `at` is "done", "now" or "next".
+export function stagesOf(row) {
+  const stages = row.number ? STAGES : PUSH_STAGES, now = stages.indexOf(stateOf(row.state).stage);
+  return stages.map((name, i) => ({ name, at: i < now ? "done" : i === now ? "now" : "next" }));
 }
 
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))

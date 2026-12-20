@@ -257,13 +257,13 @@ export function agentCount(list, all) {
   return count;
 }
 
-// How many agents need you, helpers included: one for each Needs you mark. A helper that
-// needs you is never folded away, so each of these shows its mark.
-export function needsYouCount(list, all) {
-  let count = list.filter(a => a.status === "blocked").length;
-  for (const kids of helperTrees(list, all).values()) count += kids.filter(k => k.status === "blocked").length;
-  return count;
+// The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
+// that needs you is never folded away, so each of these shows its mark.
+export function needingYou(list, all) {
+  const helpers = [...helperTrees(list, all).values()].flat().filter(k => k.status === "blocked").map(k => k.terminal.address);
+  return [...list.filter(a => a.status === "blocked").map(a => a.address), ...helpers];
 }
+export const needsYouCount = (list, all) => needingYou(list, all).length;
 
 export class AgentList {
   constructor(cx, persist) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -10,7 +10,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { pipelineRows, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
+const { STATES, pipelineRows, stagesOf, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
 // Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -107,7 +107,7 @@ async function sidebar(exec, { width = 362, ...state } = {}) {
   return { side, cx, asked, settle, draw: () => side.render(cx), row: (id) => find(side.render(cx), id), minute: () => timers.filter(([ms]) => ms === 60_000).forEach(([, fn]) => fn(cx)) };
 }
 
-test("the section sits under To answer with its count, and a click opens the run, or the session while the work is only here", async () => {
+test("the section sits under Inbox with its count, and a click opens the run, or the session while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
   assert.equal(text(row("section-pipeline")), "Pipeline1");
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
@@ -155,11 +155,28 @@ test("folded, the worst state keeps a mark while it's one to act on or wait for,
 test("resting on a row shows whose work it is, its whole title, and every state it is in", async () => {
   const { row } = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" })), el = row("work-push-/code/app/.git-main-a");
   assert.equal(el.tip, undefined, "a tooltip would open over the card");
-  assert.equal(text(row("work-push-/code/app/.git-main-a-card").card), "navfeat(app): add aCI failed3 lines added, not committed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a-card").card), "navfeat(app): add aCI failed3 lines added, not committedEditCommitCI");
 
   // Named after its own title, which the card then says once.
   const other = await sidebar(() => answer([fresh("b", "failed")]));
-  assert.equal(text(other.row("work-push-/code/app/.git-main-b-card").card), "Add bCI failed");
+  assert.equal(text(other.row("work-push-/code/app/.git-main-b-card").card), "Add bCI failedEditCommitCI");
+});
+
+test("a row's stages fill up to the one it's at, and only a pull request goes on to review and merge", () => {
+  // Filled, lit, and still to come.
+  const drawn = (row) => stagesOf(row).map(({ at }) => ({ done: "●", now: "◉", next: "○" })[at]).join("");
+  const at = (state, number) => drawn({ state, number });
+  assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["◉○○", "●◉○", "●●◉", "●●◉", "●●◉", "●●◉"]);
+  assert.deepEqual(["running", "failed", "draft", "open", "changes", "approved"].map((state) => at(state, 7)), ["●●◉○○", "●●◉○○", "●●●◉○", "●●●◉○", "●●●◉○", "●●●◉○"]);
+  for (const { id } of STATES) assert.equal(stagesOf({ state: id, number: 7 }).filter((stage) => stage.at === "now").length, 1, id);
+});
+
+test("the card lights the stage a row is at in its state's color", async () => {
+  const { row } = await sidebar(() => answer([fresh("a", "failed")])), stages = find(row("work-push-/code/app/.git-main-a-card").card, "stages-push-/code/app/.git-main-a");
+  const t = theme(), dots = findAll(stages, (el) => style(el, "rounded_full"));
+  assert.deepEqual(dots.map((dot) => style(dot, "bg")), [t.muted, t.muted, t.ansi9]);
+  const names = findAll(stages, (el) => kids(el).length === 1 && typeof kids(el)[0] === "string");
+  assert.deepEqual(names.map((el) => [text(el), style(el, "text_color")]), [["Edit", t.dim], ["Commit", t.dim], ["CI", t.foreground]]);
 });
 
 test("while GitHub can't be asked, what it said last stays beside the new counts", async () => {

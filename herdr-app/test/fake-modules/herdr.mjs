@@ -59,7 +59,8 @@ export function storage(entries = {}) {
 host.reset();
 
 export const agents = () => host.state.agents;
-export const terminals = () => host.state.terminals;
+// New objects on every call, as Herdr gives: one is told from another by its address.
+export const terminals = () => host.state.terminals.map((k) => ({ ...k }));
 export const spaces = () => host.state.spaces;
 export const panes = () => host.state.panes;
 export const machines = () => host.state.machines;

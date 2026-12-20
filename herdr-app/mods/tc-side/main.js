@@ -4,7 +4,7 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// status lines and its workers' git, and has three sections under it, To answer, Pipeline and
+// status lines and its workers' git, and has three sections under it, Inbox, Pipeline and
 // Finished (sections.js), whose count and worst state stay on the folded sidebar; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the

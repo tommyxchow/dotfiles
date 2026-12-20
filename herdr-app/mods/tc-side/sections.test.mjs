@@ -26,15 +26,15 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
   const rows = () => sections.rows(theme(), 362);
   return { sections, cx, rows, tick: () => ticks.forEach((t) => t(cx)), ids: () => rows().map((r) => r.elementId), row: (id) => find({ children: rows() }, id) };
 }
-// To answer's line and heading, which are there with nothing under them too.
+// Inbox's line and heading, which are there with nothing under them too.
 const EMPTY = ["rule-answer", "section-answer"];
 const click = (el, cx) => el.handlers.on_click({}, cx);
 
-test("To answer lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
+test("Inbox lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
   const { ids, row } = await open();
 
   assert.deepEqual(ids(), ["rule-answer", "section-answer", "question-9", "question-10", `needs-${needs[1].path}`]);
-  assert.equal(text(row("section-answer")), "To answer3Use all recommended");
+  assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
   assert.equal(text(row("question-10")), "10Menu lookRecommended 10a: three sections");
 });
 
@@ -123,7 +123,7 @@ test("a question with a pick goes quiet, so red marks only what is left", async 
 
 test("the control for every pick gets shorter before it would crowd the heading, and one question has no all", async () => {
   const { sections, cx, row } = await open(), at = (width) => text(find({ children: sections.rows(theme(), width) }, "recommend-all"));
-  assert.deepEqual([at(362), at(254), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
+  assert.deepEqual([at(362), at(218), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
   for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);
   assert.deepEqual([at(362), at(160)], ["Use recommended", "Use pick"]);
 });
@@ -165,7 +165,7 @@ test("picks go to HQ as one message, then the questions say what was sent and st
   assert.deepEqual(sent, [["send", "t1", "9a 10b\n\nAnswered in the sidebar."]]);
   assert.equal(text(row("question-row-10")), "Menu lookSent 10b: one list");
   assert.equal(row("send-bar-hq"), null);
-  assert.equal(text(row("section-answer")), "To answer1", "the doc is what's left");
+  assert.equal(text(row("section-answer")), "Inbox1", "the doc is what's left");
 });
 
 test("a sent answer can be changed and sent again, and stays sent after a restart", async () => {
@@ -279,40 +279,43 @@ test("a board of an HQ on another machine asks nothing here", async () => {
 test("questions that can't be read are never called clear", async () => {
   const none = { terminals: [hq], shared: {} }, empty = { [BOARD]: "## Needs you\n\n- A note with no number." };
   const says = async (state) => text((await open({ ...none, ...state })).row("section-answer"));
-  assert.equal(await says({ files: empty }), "Nothing needs you");
-  for (const [why, state] of [
-    ["HQ runs and has no board", { files: {} }],
-    ["HQ is on another machine", { files: empty, terminals: [{ ...hq, address: "vps/t1" }] }],
-    ["a second HQ is on another machine", { files: empty, terminals: [hq, { ...hq, address: "vps/t1" }] }],
-    ["the board asks, and its HQ is being replaced", { terminals: [{ ...hq, labels: { "tc.agent": "hq-retired" } }] }],
-    ["Herdr lost this computer's terminals", { files: empty, machines: [{ name: null, layout: "unavailable" }] }],
-    ["another machine is still connecting", { files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "loading" }] }],
-    ["a numbered line isn't in the board's shape", { files: { [BOARD]: "## Needs you\n\n- 9. Save the rule or not?" } }],
-  ]) assert.equal(await says(state), "Nothing to answer", why);
-  assert.equal(await says({ files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] }), "Nothing needs you", "an offline machine asks nothing now");
+  assert.equal(await says({ files: empty }), "InboxNothing needs you");
+  const unread = "InboxCan't read HQ's questions";
+  for (const [why, state, line] of [
+    ["HQ runs and has no board", { files: {} }, unread],
+    ["HQ is on another machine", { files: empty, terminals: [{ ...hq, address: "vps/t1" }] }, unread],
+    ["a second HQ is on another machine", { files: empty, terminals: [hq, { ...hq, address: "vps/t1" }] }, unread],
+    ["a numbered line isn't in the board's shape", { files: { [BOARD]: "## Needs you\n\n- 9. Save the rule or not?" } }, unread],
+    ["the board asks, and its HQ is being replaced", { terminals: [{ ...hq, labels: { "tc.agent": "hq-retired" } }] }, "InboxHQ closed with 2 questions open"],
+    ["the same with one", { files: { [BOARD]: "## Needs you\n\n- 9. ui: Save the rule (a, pick: yes / b: no)" }, terminals: [] }, "InboxHQ closed with 1 question open"],
+    // Known in a moment, so nothing flashes by first.
+    ["Herdr lost this computer's terminals", { files: empty, machines: [{ name: null, layout: "unavailable" }] }, "Inbox"],
+    ["another machine is still connecting", { files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "loading" }] }, "Inbox"],
+  ]) assert.equal(await says(state), line, why);
+  assert.equal(await says({ files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] }), "InboxNothing needs you", "an offline machine asks nothing now");
 });
 
 test("a board that can't be read for a moment keeps its questions, and is read again soon", async () => {
   const { sections, cx, row } = await open({ shared: {} }), read = host.state.readTextFile;
   const before = text(row("section-answer"));
-  assert.match(before, /^To answer/);
+  assert.match(before, /^Inbox/);
   host.state.readTextFile = async () => { throw new Error("busy"); };
   await sections.load(cx);
   assert.equal(text(row("section-answer")), before);
   host.state.readTextFile = async (path) => (path === BOARD ? "## Needs you\n" : read(path));
   await cx.after.pop()(cx);
   await new Promise((done) => setTimeout(done));
-  assert.equal(text(row("section-answer")), "Nothing needs you");
+  assert.equal(text(row("section-answer")), "InboxNothing needs you");
   host.state.readTextFile = async () => { throw new Error("busy"); };
   await sections.load(cx);
-  assert.equal(text(row("section-answer")), "Nothing to answer", "clear a moment ago, and not known now");
+  assert.equal(text(row("section-answer")), "InboxCan't read HQ's questions", "clear a moment ago, and not known now");
 
   const failed = await open({ terminals: [], shared: {}, readTextFile: async () => { throw new Error("busy"); } });
-  assert.equal(text(failed.row("section-answer")), "Nothing to answer", "not known yet");
+  assert.equal(text(failed.row("section-answer")), "InboxCan't read HQ's questions", "not known yet");
 });
 
-test("the tint behind To answer is red while something waits, green when all is clear, and gone until that's known", async () => {
-  const hues = (el) => findAll(el, (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.replace(/14$/, ""));
+test("the tint behind Inbox is red while something waits, green when all is clear, and gone until that's known", async () => {
+  const hues = (el) => findAll(el, (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
   const none = { terminals: [], agents: [], shared: {}, files: {} };
   const waiting = await open();
   assert.deepEqual(hues(waiting.row("rule-answer")), [theme().blocked]);
@@ -328,21 +331,43 @@ test("with nothing to answer, one line says so, in green only when nothing anywh
   const { ids, row, cx } = await open(none);
   assert.equal(cx.redraws, 1, "drawn again once that's known");
   assert.deepEqual(ids(), EMPTY);
-  assert.equal(text(row("section-answer")), "Nothing needs you");
+  assert.equal(text(row("section-answer")), "InboxNothing needs you");
   assert.deepEqual(check(row("section-answer")), [["mods/workspace-chrome/check.svg", theme().ansi2]]);
   assert.equal(row("section-answer").handlers.on_click, undefined, "there is nothing to fold");
 
-  const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude };
-  for (const [why, state] of [["an agent waits on you", { ...none, terminals: [{ ...stopped, state: "live" }], agents: [stopped] }], ["Herdr is still starting", { ...none, machines: [{ name: null, layout: "loading" }] }]]) {
-    const page = await open(state);
-    assert.equal(text(page.row("section-answer")), "Nothing to answer", why);
-    assert.deepEqual(check(page.row("section-answer")), [], why);
-  }
+  const { row: starting } = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
+  assert.deepEqual([text(starting("section-answer")), check(starting("section-answer"))], ["Inbox", []]);
 });
 
-test("folded by hand, To answer still says so once nothing is left", async () => {
+test("with nothing to answer and an agent stopped on you, Inbox says which, in red, and a click goes to it", async () => {
+  const agent = (address, name) => ({ address, name, status: "blocked", program: claude, state: "live", pane: `p-${address}` });
+  const at = (...agents) => open({ terminals: agents, agents, shared: {}, files: {} });
+  const hue = (page) => findAll(page.row("rule-answer"), (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
+  const one = await at(agent("t9", "nav-menu"));
+  assert.equal(text(one.row("section-answer")), "Inboxnav-menu needs you");
+  assert.deepEqual(hue(one), [theme().blocked]);
+  click(one.row("section-answer"), one.cx);
+  assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t9" }]);
+
+  const two = await at(agent("t8", "csv"), agent("t9", "nav-menu"));
+  assert.equal(text(two.row("section-answer")), "Inbox2 agents need you");
+  assert.equal(two.row("section-answer").handlers.on_click, undefined, "there isn't one to go to");
+
+  // Not known to be clear otherwise, and still true.
+  const unread = await open({ terminals: [hq, agent("t9", "nav-menu")], agents: [agent("t9", "nav-menu")], shared: {}, files: {} });
+  assert.equal(text(unread.row("section-answer")), "Inboxnav-menu needs you");
+});
+
+test("on a narrow sidebar what Inbox says gets shorter before it would be cut, with all of it on hover", async () => {
+  const none = { terminals: [], agents: [], shared: {}, files: {} }, long = { address: "t9", name: "question-lines-two", status: "blocked", program: claude, state: "live" };
+  const at = async (state, width) => { const el = find({ children: (await open(state)).sections.rows(theme(), width) }, "inbox-quiet"); return [text(el), el.tip]; };
+  assert.deepEqual([await at(none, 362), await at(none, 234), await at(none, 160)], [["Nothing needs you", undefined], ["Nothing needs you", undefined], ["All clear", "Nothing needs you"]]);
+  assert.deepEqual(await at({ ...none, terminals: [long], agents: [long] }, 160), ["1 needs you", "question-lines-two needs you"]);
+});
+
+test("folded by hand, Inbox still says so once nothing is left", async () => {
   const { row } = await open({ terminals: [], agents: [], shared: {}, files: {}, localStorage: { "answer.folded": "true" } });
-  assert.equal(text(row("section-answer")), "Nothing needs you");
+  assert.equal(text(row("section-answer")), "InboxNothing needs you");
   assert.equal(findAll(row("section-answer"), (n) => n.kind === "svg").length, 1, "the check, and no chevron");
 });
 
@@ -381,7 +406,7 @@ test("a click on a section's heading folds it to its count, and the choice is ke
   click(row("section-answer"), cx);
 
   assert.deepEqual(ids(), ["rule-answer", "section-answer"]);
-  assert.equal(text(row("section-answer")), "To answer3");
+  assert.equal(text(row("section-answer")), "Inbox3");
   const { Sections } = await loadMod("tc-side/sections.js");
   assert.equal(new Sections(cx, false).rows(theme(), 362).length, 2);
 });
@@ -414,7 +439,7 @@ test("folded, the sidebar keeps the count of what waits on you, under the list, 
 
   const count = find(draw(), "answer-count");
   assert.equal(text(count), "3");
-  assert.equal(count.tip, "To answer: Save the rule, Menu look, Audit");
+  assert.equal(count.tip, "Inbox: Save the rule, Menu look, Audit");
   assert.equal(find(draw(), "answer-clear"), null);
   assert.equal(find(find(draw(), "sheet-agents-rail"), "answer-count"), null, "a long list can't scroll it away");
 });
@@ -428,7 +453,7 @@ test("folded with nothing to answer, a green check stands where the count was, u
   assert.equal(find(page.draw(), "answer-clear"), null);
 });
 
-test("a click on the folded count unfolds the sidebar at To answer, open even if it was folded", async () => {
+test("a click on the folded count unfolds the sidebar at Inbox, open even if it was folded", async () => {
   const { side, cx, draw } = await sidebar(44);
   localStorage.setItem("answer.folded", "true");
 
@@ -464,7 +489,7 @@ test("a heading below the edge stays at the bottom with its count, and goes once
   // A pixel off is in sight.
   const { lay, below } = await short(347);
   assert.deepEqual(below(lay()), ["section-answer"]);
-  assert.equal(text(find(lay(), "sections-below")), "To answer3");
+  assert.equal(text(find(lay(), "sections-below")), "Inbox3");
   assert.deepEqual(below(lay({ y: 1 })), []);
   assert.deepEqual(below(lay({ y: 0, room: 348 })), []);
 });
@@ -473,7 +498,7 @@ test("with nothing to answer, the line that says so is kept in sight too, with n
   const { lay, below } = await short(300, { shared: {}, files: {}, terminals: [] });
   assert.deepEqual(below(lay()), ["section-answer"]);
   const kept = find(find(lay(), "sections-below"), "section-answer");
-  assert.equal(text(kept), "Nothing needs you");
+  assert.equal(text(kept), "InboxNothing needs you");
   assert.equal(kept.handlers.on_click, undefined);
 });
 
@@ -857,7 +882,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   const old = (n) => ({ path: `${HOME}/docs/old-${n}.md`, title: `Old ${n}`, ask: "Choose.", at: Date.now() - n * 86400000 });
   const { row, ids } = await open({ shared: { "tc.docs.needs": [...needs, old(3), old(9)] } });
   assert.equal(text(row("older-docs")), "2 older waiting");
-  assert.equal(text(row("section-answer")), "To answer3Use all recommended");
+  assert.equal(text(row("section-answer")), "Inbox3Use all recommended");
   click(row("older-docs"));
   assert.equal(host.state.shared["tc.docs.open"].path, null);
   assert.equal(host.ran.at(-1)[0], "tab.new");
@@ -875,7 +900,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   // With nothing newer, the line is still there, under a heading with no count.
   const alone = await open({ terminals: [], files: {}, shared: { "tc.docs.needs": [old(3)] } });
   assert.deepEqual(alone.ids(), ["rule-answer", "section-answer", "older-docs"]);
-  assert.equal(text(alone.row("section-answer")), "To answer");
+  assert.equal(text(alone.row("section-answer")), "Inbox");
   assert.equal(alone.sections.rail(theme(), () => {}), null);
 });
 

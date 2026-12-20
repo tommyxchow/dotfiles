@@ -1,4 +1,4 @@
-// What the sidebar's To answer and Finished sections say: the questions on an HQ session's
+// What the sidebar's Inbox and Finished sections say: the questions on an HQ session's
 // board, and the sessions that ended, with their last words. No host calls, so Node tests it
 // directly; sections.js reads the files and draws.
 

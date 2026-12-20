@@ -287,14 +287,14 @@ uncommitted lines. Its agents list gives each agent a name line, with its
 context and mark, and two lines for what it is doing (from Claude Code's own
 status report) or where it runs, or else its model and effort (from the status
 line's `model` and `effort` labels), plus the branch and line counts on a paneless
-`hq` worker with nothing to report, which has no space row of its own. Under the agents, To answer
+`hq` worker with nothing to report, which has no space row of its own. Under the agents, Inbox
 lists the numbered questions on a running `hq` session's board and the docs from
 today or yesterday that need me, with older ones counted in one line; Pipeline
 lists work on its way out, a row each: uncommitted lines, commits to push, my
 pushes with their CI, and my open pull requests; and Finished the last sessions
 that ended. A
 question opens there to its choices and a button that sends my pick. Without
-`hq`, To answer has only the docs, and one whose session is still running shows
+`hq`, Inbox has only the docs, and one whose session is still running shows
 its questions the same way.
 The spaces list reruns the badge when a checkout
 changes, at most every 10 seconds, and Pipeline looks every minute and when an

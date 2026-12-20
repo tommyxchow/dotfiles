@@ -1,4 +1,4 @@
-// What tc-docs and tc-side's To answer section agree on.
+// What tc-docs and tc-side's Inbox section agree on.
 
 // Where the Docs page's docs are, under the home folder: each task's own folder in `~/docs`, then
 // where Claude Code's plan mode writes, then this repo's. Each is read with the folders right
