@@ -15,6 +15,7 @@
 # watch back up. It never forces: force a rebased branch by hand, then run this.
 # The deadline starts once the push is done, since a pre-push hook can be slow.
 usage="usage: push-watch [branch] [deadline-seconds=1500]"
+began=$(date +%s)
 poll=10     # seconds between looks
 appear=120  # how long GitHub gets to create a run
 # With nobody at the keyboard, fail rather than wait on a sign-in prompt, and
@@ -41,6 +42,16 @@ branch=${branch:-$current}
 [ -n "$branch" ] || { echo "push-watch: HEAD is detached, so name the branch. $usage" >&2; exit 64; }
 
 finish() { echo "$2"; exit "$1"; }
+
+# note <passed|failed>: tells the activity log, when this machine has it. The
+# log keeps only pushes to a main branch, and never changes the verdict.
+note() {
+  local link args
+  command -v activity >/dev/null || return 0
+  args=("$1" --branch "$branch" --commit "$sha" --since "$began")
+  for link in $urls; do args+=(--link "$link"); done
+  limited 20 activity pushed "${args[@]}" </dev/null >/dev/null 2>&1
+}
 
 # landed: 0 when origin's branch has the commit, at its tip or under a later
 # push, 1 when it doesn't, 2 when origin couldn't be asked. Sets `exists`.
@@ -131,6 +142,7 @@ if [ "$branch" = "$current" ] && ! git rev-parse -q --verify '@{upstream}' >/dev
   git branch -q --set-upstream-to="origin/$branch" 2>/dev/null
 fi
 
+[ -n "$has_ci" ] || { urls=; note passed; }
 [ -n "$has_ci" ] ||
   finish 0 "NO CI: $short is on origin/$branch, and it has no GitHub Actions workflow, so nothing tested it. Checks from other services aren't read."
 [ -n "$repo" ] ||
@@ -197,6 +209,8 @@ while IFS=$'\t' read -r id _ conclusion run_url workflow; do
 done <<<"$runs"
 notes=${notes:+ (${notes#, })}
 
+[ -z "$red" ] || note failed
 [ -z "$red" ] || finish 1 "RED: CI did not pass on $short ($branch): ${red#, }$notes$urls"
 [ -n "$green" ] || finish 3 "NO RESULT: every CI run on $short ($branch) was skipped$notes$urls"
+note passed
 finish 0 "GREEN: CI passed on $short ($branch)$notes$urls"

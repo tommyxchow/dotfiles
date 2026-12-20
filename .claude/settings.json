@@ -97,6 +97,11 @@
             "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
             "async": true,
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/activity-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "async": true
           }
         ]
       }
@@ -114,6 +119,11 @@
             "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
             "async": true,
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.claude/hooks/activity-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
+            "async": true
           }
         ]
       }

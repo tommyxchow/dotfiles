@@ -49,6 +49,8 @@ jq --arg c "$commit" --arg b "$branch" \
     | select(.headSha == $c and .headBranch == $b))' "$FAKE/looks/$n.json" | jq -r "$filter" | tr -d '\r'
 STUB
 printf '#!/usr/bin/env bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
+# The activity log, which keeps what it's told.
+printf '#!/usr/bin/env bash\necho "$*" >>"$FAKE/noted"\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
 chmod +x "$tmp/bin/"*
 export FAKE="$tmp" PATH="$tmp/bin:$PATH" GIT_SSH="$tmp/bin/ssh" GIT_SSH_VARIANT=ssh
 export HOME="$tmp/home" USERPROFILE="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/gitconfig"
@@ -61,7 +63,7 @@ git config --global core.autocrlf input
 # commit ahead of it
 fresh() {
   cd "$tmp" || exit 1
-  rm -rf remote.git clone looks jobs-*.json offline drop-* gh.log home/.claude
+  rm -rf remote.git clone looks jobs-*.json offline drop-* gh.log noted note-exit home/.claude
   mkdir looks; echo 0 >n; : >gh.log
   git init -q --bare remote.git
   git init -q clone; cd clone || exit 1
@@ -90,12 +92,14 @@ expect() {
 }
 has() { case "$out" in *"$1"*) ;; *) fail "no \"$1\" in the output" ;; esac; }
 remote_at() { [ "$(git -C "$FAKE/remote.git" rev-parse -q --verify "refs/heads/$1")" = "$2" ] || fail "origin/$1 isn't at $2"; }
+noted() { case "$(cat "$FAKE/noted" 2>/dev/null)" in $1) ;; *) fail "the activity log was told: $(cat "$FAKE/noted" 2>/dev/null)" ;; esac; }
 never_asked_gh() { [ ! -s "$FAKE/gh.log" ] || fail "gh was called"; }
 
 fresh
 look 1 '[]'; look 2 "[$running]"; look 3 "[$passed]"; jobs 1 "$mac,$win"
 expect 0 'GREEN: *runs/1' "a push waits for its run to appear and pass"
 remote_at main "$sha"; has "check / test (windows): success"
+noted "pushed passed --branch main --commit $sha --since [0-9]* --link https://github.com/o/r/runs/1"
 expect 0 'GREEN: *' "running it again watches without a push"
 has "nothing to push"
 
@@ -103,6 +107,11 @@ fresh
 look 1 "[${passed/success/failure}]"; jobs 1 "$mac,${win/success/failure}"
 expect 1 'RED: *check failure (test (windows) failure)*runs/1' "a job that failed on one platform is red and named"
 has "check / test (macos): success"; has "gh run view 1 -R github.com/o/r --log-failed"
+noted "pushed failed --branch main --commit $sha --since [0-9]* --link https://github.com/o/r/runs/1"
+
+fresh; echo 1 >"$FAKE/note-exit"
+look 1 "[$passed]"; jobs 1 "$mac"
+expect 0 'GREEN: *' "an activity log that fails changes nothing"
 
 fresh
 look 1 "[$passed]"; look 2 "[$passed, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"failure\", \"workflowName\": \"deploy\"}]"
@@ -132,6 +141,7 @@ expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don
 
 fresh; look 1 "[$running]"
 expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" 2
+noted ''
 
 fresh; look 1 fail; look 2 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "one failed read is retried"

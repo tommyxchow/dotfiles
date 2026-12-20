@@ -95,7 +95,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   beside it, because passing one as an argument costs about 300ms in Git Bash.
   Neither hq hook ever exits 2, which would keep the session going:
   `wait-guard.sh` always exits 0, and `save-close.sh` exits 1 only when it
-  can't save a close. In `opencode/cli.json`, keep
+  can't save a close. `activity-close.sh` is `async`, so it can take its time:
+  nothing waits for it, and its output is never shown. In `opencode/cli.json`, keep
   `"plugins": ["./tc-context"]`, which is ours: OpenCode 2 runs none of these
   hooks, and that plugin does their desktop-app and `hq` jobs there.
 

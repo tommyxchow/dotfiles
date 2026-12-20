@@ -11,6 +11,12 @@
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
+// Two more are run by programs, and write nothing they aren't sure of:
+//   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
+//                                 message counts when it has the `Checks:` line every finished task ends with.
+//   activity pushed <passed|failed> --branch <name> [--commit <sha>] [--since <seconds>] [--link <url>]
+//                                 what CI said of a commit, from push-watch. Only a repo's main branch counts.
+//
 // The log is a file a day in ~/.local/state/activity, on this computer only. Its format, its kinds
 // and how long it is kept are in herdr-app/shared/activity.js.
 import { execFileSync } from "node:child_process";
@@ -20,7 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, KINDS, REPORTS, dayFile, dayIn, dayOf, entriesIn, firstDay, kindOf, oneLine } from "../herdr-app/shared/activity.js";
+import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, entriesIn, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
@@ -55,11 +61,13 @@ function ifThere(read, none) {
   try { return read(); } catch (err) { if (err.code === "ENOENT") return none; throw err; }
 }
 
-// Every entry kept, the newest first. A day's file can go while this reads, when a new day begins.
-export function allEntries(dir = logDir()) {
+// The text of every day kept, the oldest first. A day's file can go while this reads, when a new day begins.
+function dayTexts(dir) {
   const files = ifThere(() => fs.readdirSync(dir, { withFileTypes: true }), []).filter((file) => file.isFile() && file.name.endsWith(".jsonl") && dayIn(file.name));
-  return entriesIn(files.map((file) => file.name).sort().map((name) => ifThere(() => fs.readFileSync(path.join(dir, name), "utf8"), "")));
+  return files.map((file) => file.name).sort().map((name) => ifThere(() => fs.readFileSync(path.join(dir, name), "utf8"), ""));
 }
+// Every entry kept, the newest first.
+export const allEntries = (dir = logDir()) => entriesIn(dayTexts(dir));
 export const entriesOn = (day, dir) => allEntries(dir).filter((entry) => dayOf(entry.at) === day);
 
 export const newId = (now = Date.now()) => `${now.toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -108,9 +116,96 @@ function add(args) {
   console.log(id);
 }
 
-function clock(at) {
-  const d = new Date(at), hour = d.getHours();
-  return `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
+// ---- what programs write
+
+// As plugins/tc/skills/retro/day.mjs finds it: any mark may lead it, and the text may be on the next line.
+const CHECKS = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_].*)$/mu;
+// A session started only to try something, by its name or its folder.
+const TRIAL_NAME = /^test-|probe$/;
+const real = (folder) => { try { return fs.realpathSync.native(folder); } catch { return path.resolve(folder); } };
+const inside = (folder, file) => { const to = path.relative(folder, file); return !to.startsWith("..") && !path.isAbsolute(to); };
+export const leaves = (cwd, by, repo, out = LEAVE_OUT) => isTrialFolder(cwd) || TRIAL_NAME.test(by) || out.includes(repo);
+const isTrialFolder = (cwd) => /[\\/]scratchpad(?:[\\/]|$)|^(?:\/private)?\/tmp\//.test(cwd) || inside(real(os.tmpdir()), real(cwd));
+const STORY_MAX = 600;
+
+// Markdown as the words it shows.
+const plain = (markdown) => markdown.replace(/!\[[^\]]*\]\([^)]*\)| \(\[[^\]]+\]\([^()]*\)\)/g, "").replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1").replace(/(\*\*|__|`)(.+?)\1/g, "$2").replace(/\s+/g, " ").trim();
+// Cut after a whole word.
+const cut = (text, most) => (text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, "").replace(/[,;:]$/, "")}…`);
+
+const uncoded = (message) => message.replace(/\r/g, "").replace(/^(```|~~~)[^]*?^\1.*$/gm, "");
+
+// A closing message as its first sentence, the few after it, and what its first paragraph links. The
+// rules it was written under put the whole outcome first.
+export function storyIn(message) {
+  const parts = uncoded(message).replace(/^#{1,6} .*$/gm, "\n").split(/\n\s*\n/).map((part) => part.split(CHECKS)[0].trim());
+  const [first = "", ...rest] = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)), words = plain(first);
+  // A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
+  const end = /[.!?]["')\]]?(?=\s+["'(]?[\p{Lu}\p{N}])/u.exec(words), whole = end ? words.slice(0, end.index + end[0].length) : words;
+  const title = cut(whole.replace(/[.:]$/, ""), TITLE_MAX - 1), after = words.slice(whole.length).trim();
+  return { title, more: cut([title.endsWith("…") ? words : after, ...rest.map(plain)].filter(Boolean).join("\n"), STORY_MAX), links: linksIn(first) };
+}
+// What a paragraph links, and the docs it names by their path in code, each as it can be opened.
+function linksIn(text) {
+  const linked = [...text.matchAll(/\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\n]*\))+))\)/g)].map(([, angled, bare]) => angled ?? bare);
+  const named = [...text.matchAll(/`((?:~|[A-Z]:|\/)[\\/]?[^`\n]+\.md)`/g)].map(([, file]) => file);
+  return [...new Set([...linked.map((to) => (/^https?:/i.test(to) ? to : fileAt(to))), ...named.map(fileAt)])];
+}
+function fileAt(link) {
+  let file = link.replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "").replace(/(\.md)#.*$/i, "$1");
+  try { file = decodeURIComponent(file); } catch {}
+  return file.replace(/^~(?=[\\/])/, os.homedir()).replaceAll("\\", "/");
+}
+// A plan, research or report of the person's, in the folders they are kept in.
+const isDoc = (link) => /\.md$/i.test(link) && ["docs", ".claude/plans"].some((folder) => inside(path.join(os.homedir(), folder), path.resolve(link)));
+
+const git = (cwd, ...args) => {
+  try { return execFileSync("git", args, { cwd, encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; }
+};
+// A repo by the folder of its main checkout, which every worktree of it shares.
+function repoAt(cwd) {
+  const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  return common ? path.basename(/[\\/]\.git$/.test(common) ? path.dirname(common) : common, ".git") : "";
+}
+const mainBranch = (cwd) => git(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "") || ["main", "master"].find((name) => git(cwd, "rev-parse", "-q", "--verify", `refs/remotes/origin/${name}`)) || "main";
+
+// What a push and a closing message of one session share. Claude Code gives both the session's id,
+// and an OpenCode session its terminal's.
+const sessionHere = () => process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || "";
+
+function close(input, now = Date.now()) {
+  const said = JSON.parse(input), cwd = said.cwd || process.cwd(), message = said.last_assistant_message ?? "";
+  // One entry a day, however many sessions it stops.
+  const limit = said.hook_event_name === "StopFailure" && said.error === "rate_limit";
+  if (!limit && (said.hook_event_name === "StopFailure" || !CHECKS.test(uncoded(message)))) return;
+  const by = whoami(), repo = repoAt(cwd);
+  if (leaves(cwd, by, repo)) return;
+  if (limit) return append({ id: `limit-${dayOf(now)}`, kind: "wrong", title: "The usage limit stopped work", ...(message && { more: cut(oneLine(message), STORY_MAX) }), ...(by && { by }) }, now);
+
+  const session = oneLine(said.session_id), { title, more, links } = storyIn(message);
+  if (!title) return;
+  const dir = logDir(), before = session && linesIn(dayTexts(dir).slice(-2)).findLast((line) => line.closed && line.session === session);
+  const main = `origin/${mainBranch(cwd)}`, waiting = (commit) => Number(git(cwd, "rev-list", "--count", `${main}..${commit}`));
+  const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"), ahead = waiting("HEAD");
+  // A doc handed over while its work still waits to go out is that work's plan, not something new to read.
+  const doc = !ahead && links.some(isDoc);
+  // Commits that wait after the last message's own went out are other work, and so is a doc after a message with none.
+  const other = (ahead && !(before?.sha && waiting(before.sha))) || (doc && !before?.doc?.is);
+  const same = before && now - before.at < SAME_WORK_MS && !other, id = same ? before.id : newId(now), report = (same && before.report) || `${dayOf(now)}-${id}.md`;
+  fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
+  fs.writeFileSync(path.join(dir, REPORTS, report), message);
+  append({ id, closed: true, session, sha, ahead, title, more, by, repo, links, report, doc }, now);
+}
+
+function pushed(args) {
+  const { values, positionals: [result] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, commit: { type: "string", default: "HEAD" }, since: { type: "string" }, link: { type: "string", multiple: true } } });
+  if (!["passed", "failed"].includes(result) || !values.branch) throw new Misuse("pushed takes passed or failed, and --branch");
+  const cwd = process.cwd(), repo = repoAt(cwd), by = whoami();
+  if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo)) return;
+  const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`);
+  if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
+  const since = Number(values.since) * 1000 || Date.now();
+  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), session: sessionHere(), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha), links: values.link ?? [] });
 }
 
 function list(args) {
@@ -127,6 +222,8 @@ function list(args) {
 function main(argv) {
   try {
     if (argv[0] === "add") add(argv.slice(1));
+    else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
+    else if (argv[0] === "pushed") pushed(argv.slice(1));
     else list(argv);
     return 0;
   } catch (err) {

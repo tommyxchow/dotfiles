@@ -5,7 +5,8 @@
 // them, and an OpenCode hq reads its own `ctx` with `hc get`. It also saves each
 // finished turn's reply for hq, as save-close.sh does for a Claude worker. In or
 // out of the desktop app, each turn's end also saves the docs in ~/docs that
-// changed, as the docs-history hook does for Claude Code.
+// changed, as the docs-history hook does for Claude Code, and a finished task's
+// reply goes to the activity log, as activity-close.sh sends it.
 import { execFile } from "node:child_process";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -95,7 +96,24 @@ async function closeName(terminal) {
   }
 }
 
-async function saveClose(terminal, sessionID) {
+// Text only: reasoning and tool output would flood hq's context.
+async function lastReply(sessionID) {
+  const [last] = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
+    "--param", "order=desc", "--param", "type=assistant", "--param", "limit=1")) ?? [];
+  return (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
+}
+
+// The end of a turn as Claude Code's hook tells it, so `activity close` has one
+// shape to read. Commands the session runs see the same id, which is how a push
+// finds its closing message.
+function logClose(sessionID, text) {
+  if (!/Checks[^\n]*:/.test(text)) return;
+  const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "close"], { windowsHide: true, timeout: 20_000 }, () => {});
+  child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || sessionID, cwd: process.cwd(), last_assistant_message: text }));
+}
+
+async function saveClose(terminal, text) {
   try {
     await stat(HQ_STATE);
   } catch {
@@ -106,10 +124,6 @@ async function saveClose(terminal, sessionID) {
   // A session started only to try something is named test-<what it tries>,
   // and its last message is nobody's close.
   if (name.startsWith("test-")) return;
-  const [last] = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
-    "--param", "order=desc", "--param", "type=assistant", "--param", "limit=1")) ?? [];
-  // Text only: reasoning and tool output would flood hq's context.
-  const text = (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
   if (!text.trim()) return; // an empty reply would overwrite a real close with nothing
   const dir = join(HQ_STATE, "closes");
   await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
@@ -130,16 +144,24 @@ async function saveDocs(sessionID) {
 
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
 function setup(api) {
+  const terminal = process.env.HC_TERMINAL_ID;
   const routeSession = () => {
     const route = api.ui.router.current();
     return route.type === "session" ? route.sessionID : undefined;
   };
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   const stopSaving = api.data.listen(({ details: event }) => {
-    if (settled.has(event.type) && event.data?.sessionID === routeSession()) saveDocs(event.data.sessionID).catch(() => {});
+    if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
+    const { sessionID } = event.data;
+    saveDocs(sessionID).catch(() => {});
+    // Only a turn that finished leaves a close; an interrupted or failed one
+    // may end mid-sentence.
+    if (event.type === "session.execution.succeeded") lastReply(sessionID).then((text) => {
+      logClose(sessionID, text);
+      return terminal && saveClose(terminal, text);
+    }).catch(() => {});
   });
 
-  const terminal = process.env.HC_TERMINAL_ID;
   if (!terminal) return stopSaving;
 
   let chain = Promise.resolve();
@@ -156,9 +178,6 @@ function setup(api) {
   const unsubscribe = api.data.listen(({ details: event }) => {
     if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
     publish();
-    // Only a turn that finished leaves a close; an interrupted or failed one
-    // may end mid-sentence.
-    if (event.type === "session.execution.succeeded") saveClose(terminal, event.data.sessionID).catch(() => {});
   });
   // Opening another session in this TUI changes whose numbers belong here.
   // Publishing once up front also clears labels an earlier program in this

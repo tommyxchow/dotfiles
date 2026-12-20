@@ -194,6 +194,7 @@ what a session must not change about them.
 | `SessionStart` | `plugins/tc/skills/hq/session-start.sh` | Also only in `hq`: runs `finished-workers.sh --apply` to end finished workers, unless the session isn't the one HQ recorded in its state folder, and warns about HQ's waits, unread closes, and board. | `finished-workers.test.sh` |
 | `Stop` | `plugins/tc/skills/hq/save-close.sh` | Saves each named desktop agent's last message for `hq`. | `save-close.test.sh` |
 | `Stop` | `plugins/tc/skills/hq/wait-guard.sh` | Tells HQ, and only HQ, to start its `hc wait --children` when a worker is working with none running, and names any unread close. It says nothing while every worker is idle, since the agents list shows a session holding a background command as waiting, and an idle HQ should read idle (2026-12-07). | `hooks.test.sh` |
+| `Stop`, `StopFailure` | `.claude/hooks/activity-close.sh` | Writes a finished task's closing message, one with a `Checks:` line, into the activity log, and a usage limit that stopped a turn. It runs with `async`, so no turn waits for it. | `activity-close.test.sh`, `bin/activity.test.mjs` |
 | `StopFailure` | `plugins/tc/skills/hq/save-close.sh` | A turn that ends on an API error, like a usage limit, runs this instead of `Stop`. It saves a one-line notice as the agent's unread close, like `Turn stopped on rate_limit, with no close: <error text>`, and keeps a close HQ hadn't read below it. `finished-workers.sh` marks a worker whose close is such a notice as `check`, so it isn't ended mid-task. | `save-close.test.sh`, `finished-workers.test.sh` |
 | `Interrupt` | `plugins/tc/skills/hq/save-close.sh` | The same notice for a turn an interrupt ends, like `Turn interrupted (user, stop), with no close`. An Esc's notice says it isn't a crash, since HQ presses Esc to redirect a worker, and a permission denial's says the worker may be blocked. A rewind writes nothing. | `save-close.test.sh` |
 | `Stop`, `StopFailure`, `Interrupt` | `bin/docs-history.mjs hook` | Saves the docs in `~/docs` that changed into their history, naming the session that wrote them, or else the one whose turn ended. It runs in the background on `Stop` and `StopFailure`, so a turn never waits for it, and it prints nothing and always exits 0. | `bin/docs-history.test.mjs` |
@@ -205,8 +206,9 @@ programs from `.jq` files beside them, with
 the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
 Claude Code's status by itself. OpenCode 2 runs none of these; there,
 `opencode/tc-context` sets the desktop app's context labels, saves an
-OpenCode worker's last reply for `hq`, and runs `docs-history` at each turn's
-end, in or out of the desktop app.
+OpenCode worker's last reply for `hq`, and, in or out of the desktop app, runs
+`docs-history` at each turn's end and gives a finished task's last reply to the
+activity log.
 
 ### OpenCode 2
 
