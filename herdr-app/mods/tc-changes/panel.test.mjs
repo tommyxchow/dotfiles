@@ -288,10 +288,10 @@ test("at the side panel's narrowest the name gets the padding around it, with on
 });
 
 test("a short folder of wide glyphs is measured as wide, so it drops rather than showing a cut glyph", async () => {
-  // The test above shows "src/" at this width.
-  const panel = await panelShowing("文档/file-19.js", 384);
+  const shown = async (path) => { const panel = await panelShowing(path, 360); return text(find(panel.fileHeader(panel.files, theme()), "file-path")); };
 
-  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "file-19.js");
+  assert.equal(await shown("src/file-19.js"), "src/file-19.js");
+  assert.equal(await shown("文档/file-19.js"), "file-19.js");
 });
 
 test("the place keeps the width of its longest value, thousands separators and all, so nothing beside it shifts", async () => {
@@ -302,8 +302,8 @@ test("the place keeps the width of its longest value, thousands separators and a
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" at 13px: eight tabular digits at 8.58px and three other characters at 0.55em.
-  assert.equal(style(place, "min_w"), 91);
+  // "1,200/1,200" at 13px: eight tabular digits at 8.58px, two commas at 0.3em and a slash at 0.4em.
+  assert.equal(style(place, "min_w"), 82);
 });
 
 test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
@@ -565,7 +565,7 @@ test("as the header narrows the readouts go first, then the compare choices move
   assert.deepEqual(await at(0), IN_HEADER, "before the panel is measured");
   assert.deepEqual(await at(950), IN_HEADER);
   assert.deepEqual(await at(830), ["compare-branch", "file-count", "changes-totals", "view-reader"], "at the width I keep it");
-  assert.deepEqual(await at(620), ["compare-branch", "file-count", "view-reader"]);
+  assert.deepEqual(await at(640), ["compare-branch", "file-count", "view-reader"]);
   assert.deepEqual(await at(530), ["file-count", "changes-totals", "view-reader"], "the choices' room brings the totals back");
   assert.deepEqual(await at(368), ["file-count", "view-reader"]);
   assert.deepEqual(await at(280), ["view-reader"], "as two icons");
@@ -869,8 +869,8 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
 
-  // At 13px a tabular digit is 8.58px and a sign or comma 0.62em: "+1,204" 51px and "−30" 26px.
-  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[51, 26], [51, 26], [51, 26]]);
+  // At 13px a tabular digit is 8.58px, a sign 0.65em and a comma 0.3em: "+1,204" 47px and "−30" 26px.
+  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[47, 26], [47, 26], [47, 26]]);
   assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.

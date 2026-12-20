@@ -194,6 +194,7 @@ import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { textEm, textPx } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
@@ -212,12 +213,6 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 // A test tool: `herdr-app do tc-changes.debug-delay=3000` holds each file list, diff and plan
 // read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
-// About how wide a line of UI text draws: 0.55em a character is the UI font's average.
-const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
-// A file row's count, like "+1,204": tabular digits, and a sign wider than average.
-const countPx = (text) => figuresPx(text, TEXT, 0.62);
-// The average character of the panel header's readouts, mostly lowercase letters and spaces (measured).
-const HEADER_EM = 0.46;
 const PLAN_MISSING = "Can't read plan";
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", TEXT);
@@ -2015,9 +2010,8 @@ export default class Changes extends View {
         add(index, INLINE_GAP + this.heldHeight);
         continue;
       }
-      // About 6.5px a character for this 13px sans text, so a line rarely runs past its card
-      // (6px cut prose short at 440px); one that does, like wide CJK text, cuts at its end.
-      const lines = wrapText(c.text, (this.inlineBox(side, size).width - 22) / (TEXT * 0.5), CARD_LINES);
+      // Measured letter by letter, in em, since a line that ran past its card would lose its last words.
+      const lines = wrapText(c.text, (this.inlineBox(side, size).width - 22) / TEXT, CARD_LINES, textEm);
       cards.set(index, [...(cards.get(index) ?? []), { c, side, lines }]);
       add(index, cardHeight(lines));
     }
@@ -2224,8 +2218,8 @@ export default class Changes extends View {
   countSlots(shown) {
     let add = 0, del = 0;
     for (const f of shown) {
-      if (f.add > 0) add = Math.max(add, countPx(`+${thousands(f.add)}`));
-      if (f.del > 0) del = Math.max(del, countPx(`−${thousands(f.del)}`));
+      if (f.add > 0) add = Math.max(add, figuresPx(`+${thousands(f.add)}`, TEXT));
+      if (f.del > 0) del = Math.max(del, figuresPx(`−${thousands(f.del)}`, TEXT));
     }
     return { add, del };
   }
@@ -2241,8 +2235,8 @@ export default class Changes extends View {
     const name = f.path.split("/").pop(), prefix = this.pathPrefix(f);
     // Like the file header, a folder too long to fit whole drops once less than FOLDER_MIN is
     // left for it, rather than squeezing to a stray "s…" that reads as part of the name.
-    const room = this.pathRoom(slots), prefixWidth = Math.ceil(displayColumns(prefix) * TEXT * 0.55);
-    const folder = !this.width || room - Math.min(260, Math.ceil(displayColumns(name) * TEXT * 0.55)) >= Math.min(FOLDER_MIN, prefixWidth) ? prefix : "";
+    const room = this.pathRoom(slots), prefixWidth = textPx(prefix, TEXT);
+    const folder = !this.width || room - Math.min(260, textPx(name, TEXT)) >= Math.min(FOLDER_MIN, prefixWidth) ? prefix : "";
     // As in the file header, the cap only shares out room with a folder: the name gets what the
     // whole folder leaves, never under 260, and alone it takes the row.
     const nameMax = !this.width ? 260 : folder ? Math.max(260, room - prefixWidth) : null;
@@ -2338,8 +2332,8 @@ export default class Changes extends View {
     // Still short with no count to drop, or none left: the padding around the name goes too.
     const pathPad = short() ? 0 : PATH_PAD;
     besides -= 2 * (PATH_PAD - pathPad);
-    const fullName = Math.ceil(displayColumns(name) * TEXT * 0.55), nameWidth = Math.min(NAME_MAX, fullName);
-    const prefix = this.pathPrefix(file), prefixWidth = Math.ceil(displayColumns(prefix) * TEXT * 0.55);
+    const fullName = textPx(name, TEXT), nameWidth = Math.min(NAME_MAX, fullName);
+    const prefix = this.pathPrefix(file), prefixWidth = textPx(prefix, TEXT);
     // Beside the file list's column, the header spans only the diff's side.
     const room = this.diffWidth() - besides;
     const folder = !this.width || room - nameWidth >= Math.min(FOLDER_MIN, prefixWidth) ? prefix : "";
@@ -2477,19 +2471,15 @@ export default class Changes extends View {
     // it holds still while digits tick ("12 files" to "13 files").
     const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files");
     const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
-    // "vs main · 2 commits" is mostly lowercase letters and spaces and draws under 0.46em a
-    // character (measured), narrower than textPx's average.
     const baseLabel = branchDiff ? `vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}` : "";
-    // " files" is all narrow letters, under 0.4em; " of 12 viewed" isn't.
-    const countWidth = figuresPx(countLabel, TEXT, viewedCount ? HEADER_EM : 0.4);
     const here = this.location(), following = { target: here.target, folder: this.root ?? here.cwd };
     const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
     const viewPx = switchPx(VIEWS.map(({ label }) => label));
     const { shown: parts, room } = this.headerFit({
-      base: baseLabel && layout.options ? Math.ceil(baseLabel.length * TEXT * HEADER_EM) : 0,
+      base: baseLabel && layout.options ? textPx(baseLabel, TEXT) : 0,
       // Reader's page has both.
-      totals: reading ? 0 : countPx(addLabel) + 8 + countPx(delLabel), count: reading ? 0 : countWidth,
+      totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT), count: reading ? 0 : figuresPx(countLabel, TEXT),
       view: layout.options ? viewPx : 0, viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
       compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0, ...this.planPx(),
     }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);

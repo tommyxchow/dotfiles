@@ -1,6 +1,6 @@
 # The fonts this repo sets as defaults, installed for the current user, so no
-# admin rights are needed: Figtree, the sans serif, Allo and Libron, for reading
-# docs in Herdr, Nordwand Mono, the mono, and Symbols Nerd Font, the icons VS Code
+# admin rights are needed: Figtree, the sans serif, Allo and Libron, for Herdr
+# and the docs read in it, Nordwand Mono, the mono, and Symbols Nerd Font, the icons VS Code
 # falls back to. Each family is a folder under fonts/ holding OTF or TTF files
 # from its release beside its license, which stays in the repo. They're unmodified
 # but for Allo's, which fonts/allo-tt/build-allo-tt.py converts.

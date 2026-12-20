@@ -8,18 +8,19 @@ import { layoutOptions } from "herdr";
 import { listOf, columnsIn, manyColumns, literal } from "./markdown.js";
 import { TEXT, RADIUS, ICON } from "./look.js";
 
-// Where a full line of docs holds 71 characters in Allo, 75 in Figtree and 68 in Libron. 45 to 75 is the
+// Where a full line of docs holds 71 characters in Allo and 68 in Libron. 45 to 75 is the
 // usual advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8). Text is 16 to
 // read, 14 in tables and code, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
 export const TEXT_WIDTH = 560;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
-// The fonts Settings > Look offers for a page (make-layout.mjs), each with what it's called and its
-// family. A sans sets the whole page. Libron, a serif, sets only its paragraphs and lists, and the rest
-// stays in Herdr's own Figtree, which is also what a layout without the setting gets.
-export const FONTS = { allo: ["Allo", "Allo TT"], figtree: ["Figtree", "Figtree"], libron: ["Libron", "Libron H"] };
-const pickedFont = () => FONTS[layoutOptions().docs_font]?.[1] ?? "Figtree";
-export const pageFont = () => (pickedFont() === "Libron H" ? "Figtree" : pickedFont());
+// The font a page is set in, title to tables. Settings > Look offers two (make-layout.mjs): Serif,
+// saved as "libron", and Sans, which is also what a layout without the setting gets, and
+// "figtree", a third choice until December 2026.
+export const serif = () => layoutOptions().docs_font === "libron";
+export const pageFont = () => (serif() ? "Libron H" : UI_FONT);
+// Herdr's own font (make-layout.mjs), for the rows of a page that are controls, not reading.
+export const UI_FONT = "Allo TT";
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
@@ -117,7 +118,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     .child(div().pt(12).pb(14).w(left + full + left).px(left).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, left)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
-  return div().when(!wide && pickedFont() !== pageFont(), (e) => e.font_family(pickedFont())).ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  return div().ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
 // It keeps its place while hidden, so a heading never moves as the pointer comes.

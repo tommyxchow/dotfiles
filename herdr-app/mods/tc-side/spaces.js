@@ -30,6 +30,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { popupSpot } from "./popup-spot.js";
 
@@ -50,8 +51,6 @@ const LINES_MIN_PX = 230;
 const AHEAD_BEHIND_MIN_PX = 195;
 // The least a name gets beside its marks (or its own width, if less): below it a name reads as nothing.
 const NAME_FLOOR_PX = 40;
-// The UI font's average advance, about 0.55em: close enough to decide what fits.
-const textPx = (text, size) => Math.ceil(text.length * size * 0.55);
 const commits = (n) => (n === 1 ? "1 commit" : `${n} commits`);
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -134,9 +133,7 @@ const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.t
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
 
 // A space speaks up only when something in it needs you.
-function glyph(status) {
-  return status === "blocked" || status === "done" ? "●" : "·";
-}
+const loud = (status) => status === "blocked" || status === "done";
 
 function tone(t, status) {
   return t[status] ?? t.unknown;
@@ -756,7 +753,8 @@ export class SpaceList {
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
         : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      // Drawn, not typed: a font's own ● can be big enough to touch the mark beside it.
+      .child(div().absolute().right(loud(w.status) ? 3 : 4).size(loud(w.status) ? 5 : 2).rounded_full().bg(tone(t, w.status))));
   }
 
   rows(t, collapsed, sp) {

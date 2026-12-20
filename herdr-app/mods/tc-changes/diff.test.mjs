@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { displayColumns, diffRows, hunkLabel, mark, changedRange, changeOf, tokenize, segments, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, breakPieces, readWrap, wrapText, lineLabel, reviewMessage, readOptions, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, findMatches, drawnOffset, quoteRows, oldNumber, splitRows, splitSelection, splitSide, rowPitch, lineNumberDigits, gutterWidth, hunkRange, withGaps, untab, splitLines, lineView, followMarks, LIMITS } from "./diff.js";
 import { sendFailure } from "../../shared/send.js";
+import { textEm } from "../../shared/lines.js";
 
 const hunk = [
   "@@ -1,4 +1,5 @@",
@@ -226,6 +227,14 @@ test("a comment wraps at spaces, cuts a word too long for a line, and ends in an
   assert.deepEqual(wrapText("see useSessionStatusWithFallback here", 12, 5), ["see", "useSessionSt", "atusWithFall", "back here"]);
   assert.deepEqual(wrapText("one two three four five six", 9, 2), ["one two", "three…"]);
   assert.deepEqual(wrapText("first line\nsecond", 40, 5), ["first line", "second"]);
+});
+
+test("a comment's lines fit its card by how wide their letters draw, not how many there are", () => {
+  const text = "WHEN MMMM WWWW COMMAND MOMENT, then illicit little lilies fill it still; \u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u6f22\u5b57\u6f22\u5b57", lines = wrapText(text, 10.6, 20, textEm);
+  assert.deepEqual(lines.filter((line) => textEm(line) > 10.6), []);
+  assert.equal(lines.join("").replaceAll(" ", ""), text.replaceAll(" ", ""), "and no word is lost");
+  const cut = wrapText(text, 10.6, 2, textEm);
+  assert.ok(cut.length === 2 && cut[1].endsWith("…") && textEm(cut[1]) <= 10.6);
 });
 
 test("a selection is labelled by new line numbers, or old ones when only removed lines are picked", () => {

@@ -16,6 +16,7 @@ import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_L
 import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
+import { textPx } from "./shared/lines.js";
 
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
@@ -65,7 +66,8 @@ export function publishQuestions(docs) {
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
 
-const PAIR = 260; // What "Use recommended" and "Copy answers" take together.
+// What "Use recommended" and "Copy answers" take side by side: their words, their padding and borders, and the gap.
+const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13) + 28;
 
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone.

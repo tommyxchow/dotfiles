@@ -1,17 +1,42 @@
-// Breaks a sentence into the two lines a row has room for. Herdr cuts text with "…" on one
+// How wide text draws in the UI font, letter by letter, so a row can decide what fits before it
+// is drawn: Herdr only says a size after the fact. A change of UI font changes this table and
+// FIGURE_EM in figures.js, and nothing else that measures.
+// It also breaks a sentence into the two lines a row has room for. Herdr cuts text with "…" on one
 // line only (its kit has no line clamp), so the break is made here and the second line is
 // drawn as a one-line text that Herdr cuts.
 
-// Figtree's letter widths in em, rounded up, as [width, the letters that wide].
-const WIDTHS = [[0.25, " ,.`il'"], [0.3, "!:;Ij|"], [0.35, "\"[]r"], [0.4, "()/\\ft{}"], [0.45, "-1_"], [0.5, "*ksxz"],
-  [0.55, "37?FJLacevy"], [0.6, "$2569EPT^bdghnopqu~"], [0.65, "#&+048<=>BKRSXYZ"], [0.7, "ADV"], [0.75, "CU"], [0.8, "%GHNOQw"], [0.9, "Mm"], [1, "@W"]];
+// Allo's letter widths in em at Regular, rounded up, as [width, the letters that wide]. The
+// rounding covers Medium too, which runs under 2% wider.
+const WIDTHS = [[0.25, "ijl’"], [0.3, " !',.:;I`|·"], [0.35, "t{}"], [0.4, "()/1[\\]fr"], [0.45, "\"-_“”"], [0.5, "*?–"], [0.55, "^ksvxyz"],
+  [0.6, "25679FJLacehnou"], [0.65, "$+−0348<=>BEKPRSTYZbdgpq~"], [0.7, "#&AVX"], [0.75, "CDGHNU"], [0.8, "OQw"], [0.85, "↑↓…"], [0.9, "Mm✓✗"], [0.95, "%←→©"], [1, "@W"], [1.05, "—"]];
 const EM = new Map(WIDTHS.flatMap(([em, letters]) => [...letters].map((c) => [c, em])));
 // Latin letters with accents and dashes run like the rest; anything past them is drawn wide.
-const letter = (c) => EM.get(c) ?? (c < "\u2e80" ? 0.65 : 1.1);
+// The rest go by kind: emoji, which Windows draws widest, then Chinese, Japanese and Korean, then
+// the capitals and the small letters of other alphabets.
+const letter = (c) => EM.get(c) ?? (/\p{Emoji_Presentation}/u.test(c) ? 1.4 : c >= "\u2e80" ? 1.1 : /\p{Lu}/u.test(c) ? 0.85 : 0.65);
+// Adding the letters up takes Herdr's engine about 0.02ms a name, 2 to 3ms a frame of a long file
+// list, and each draw asks about the same names again, so the answers are kept: far more than the
+// rows of every list on screen.
+const KEPT_EMS = 2000, ems = new Map();
+// A few percent over what it draws. Only a rare wide letter or symbol, like æ or Ю, draws wider.
+export function textEm(text) {
+  let em = ems.get(text);
+  if (em === undefined) {
+    em = 0;
+    for (const c of text) em += letter(c);
+    if (ems.size >= KEPT_EMS) ems.clear();
+    ems.set(text, em);
+  }
+  return em;
+}
+export const textPx = (text, size) => Math.ceil(textEm(text) * size);
+// Whether text runs past `room` pixels. Before a panel's first layout `room` isn't known, and
+// nothing counts as running over.
+export const overflows = (text, room, size) => room > 0 && textPx(text, size) > room;
 // The rounding up makes a sentence measure about 5% long; taking 3% back leaves a little slack.
 const SLACK = 0.97;
 const px = (c, size) => letter(c) * size * SLACK;
-const wide = (text, size) => [...text].reduce((sum, c) => sum + px(c, size), 0);
+const wide = (text, size) => textEm(text) * size * SLACK;
 
 // A list draws the same words many times over and measuring them is most of a row's cost, so
 // each answer is kept. A few hundred covers every row of a long list at a couple of widths.

@@ -64,17 +64,17 @@ export class Menu {
     cx.notify();
   }
 
-  // `face` is what the button shows before its chevron, or on its own in a square when `icon` is set. Each row is { id, label, action } and any
+  // `face` is what the button shows before its chevron. Each row is { id, label, action } and any
   // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's.
-  render(t, face, rows, { width, tip, align = "left", icon = false }) {
-    const button = h_flex().id(`${this.id}-button`).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().rounded(RADIUS).cursor_pointer()
+  render(t, face, rows, { width, tip, align = "left" }) {
+    const button = h_flex().id(`${this.id}-button`).h(ROW).px(8).gap(4).flex_none().items_center().rounded(RADIUS).cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
       .hover((s) => s.bg(this.open ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
       .when(Boolean(tip) && !this.open, (e) => e.tooltip(tip))
       .child(face)
-      .when(!icon, (e) => e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim));
     return Popover.new(this.id).anchor(align === "right" ? "top_right" : "top_left").open(this.open).track_focus(this.handle)
       .on_open_change((open, cx) => this.setOpen(open, cx))
       .trigger(button)

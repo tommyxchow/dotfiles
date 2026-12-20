@@ -16,7 +16,7 @@ import { openList } from "./shared/docs-open.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { asksNow, taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
-import { twoLines } from "./shared/lines.js";
+import { textPx, twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";
@@ -33,7 +33,7 @@ const LINE_PX = 18;
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
 // "Recommended" at the end of one, with a gap. Where the choice's name would wrap beside the tag,
 // the tag leads its reason instead, so it never takes a line of its own.
-const LETTER_PX = ICON, TAG_PX = 92;
+const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP;
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,
 // they shorten to the pull request's number, or go, since the icon and the tooltip say the rest.
 const NAME_PX = 70;
@@ -473,8 +473,9 @@ const whole = (option) => option.more ?? option.why;
 const mark = (icon) => div().flex_none().mt(2).mr(2).child(icon);
 const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
-// fit, so every question's words start on one column; a third widens it.
-const number = (t, n, color = t.ansi9) => div().flex_none().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
+// fit, so every question's words start on one column; a third widens it. The widest two run a
+// pixel over, into the gap, so they're kept on one line.
+const number = (t, n, color = t.ansi9) => div().flex_none().whitespace_nowrap().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
 const asIcon = (el, n) => (String(n).length < 3 ? el.w(ICON + 2) : el.min_w(ICON + 2));
 
 // Shows a session: its pane, or a peek at one with none.

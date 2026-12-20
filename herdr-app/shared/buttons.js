@@ -4,6 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { TEXT, ROW, RADIUS, ICON, edge } from "./look.js";
+import { textPx } from "./lines.js";
 
 const square = (id, tip) => div().id(id).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip));
 const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(ICON) : icon);
@@ -40,7 +41,7 @@ export function textButton(id, label, t, onClick, icon = null, quiet = false) {
 // in place of its words where there's no room for them.
 const CHOICE_PAD = 9, CHOICE_ICON = 28;
 export const iconSwitchPx = (count) => 4 + count * CHOICE_ICON;
-export const switchPx = (labels) => 4 + labels.reduce((sum, label) => sum + 2 * CHOICE_PAD + Math.ceil(label.length * TEXT * 0.55), 0);
+export const switchPx = (labels) => 4 + labels.reduce((sum, label) => sum + 2 * CHOICE_PAD + textPx(label, TEXT), 0);
 export function switcher(name, choices, picked, t, onPick) {
   // 24px choices inside 2px of track, so the whole thing is a row tall like its neighbors.
   return h_flex().h(ROW).p(2).flex_none().items_center().rounded(RADIUS).bg(t.hover)

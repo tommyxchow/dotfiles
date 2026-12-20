@@ -8,6 +8,7 @@ import { h_flex } from "gpui-base";
 import { terminals, exec } from "herdr";
 import { ownTitle } from "./titles.js";
 import { figures } from "./figures.js";
+import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
 import { shownStatus, waitingMark } from "./waiting.js";
@@ -94,7 +95,6 @@ const PICKER_MAX = 200;
 const PIN = 12;
 // What the button keeps, about "nav-flicker" whole, before the header's other parts give way.
 export const PICKER_FLOOR = 120;
-const namePx = (name) => Math.ceil(name.length * TEXT * 0.56);
 // Wide enough for a 25-character title beside its folder's name, so the usual row cuts neither.
 const MENU_WIDTH = 360;
 
@@ -112,7 +112,7 @@ export class SessionPicker {
   // How wide the button draws when nothing cuts it.
   px(sessions, pinned, here) {
     const { session, name } = this.shown(sessions, pinned, here);
-    return Math.min(PICKER_MAX, MENU_BUTTON_PX + (session ? 14 + 6 : 0) + namePx(name) + (pinned ? 6 + PIN : 0));
+    return Math.min(PICKER_MAX, MENU_BUTTON_PX + (session ? 14 + 6 : 0) + textPx(name, TEXT) + (pinned ? 6 + PIN : 0));
   }
 
   // `here` is what following focus shows: its agent's address and its folder. `room` is the most

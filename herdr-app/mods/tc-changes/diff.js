@@ -800,30 +800,39 @@ export function breakPieces(pieces, breaks) {
   return lines;
 }
 
-// A comment's text in lines of at most `width` characters, broken at spaces (a longer word is
-// cut), at most `max` lines, the last ending in "…" when more was left out.
-export function wrapText(text, width, max) {
-  const room = Math.max(8, Math.floor(width)), lines = [];
+// A comment's text in lines at most `width` wide, broken at spaces (a longer word is cut), at
+// most `max` lines, the last ending in "…" when more was left out. `wide` says how wide some text
+// is, in `width`'s own unit: characters, unless told otherwise.
+export function wrapText(text, width, max, wide = (s) => s.length) {
+  const room = Math.max(8, width), gap = wide(" "), lines = [];
+  // As many of the first letters as `most` holds.
+  const start = (s, most) => {
+    let used = 0, end = 0;
+    for (const c of s) { if ((used += wide(c)) > most) break; end += c.length; }
+    return s.slice(0, end);
+  };
   for (const paragraph of String(text).split(/\r?\n/)) {
     // A line's own indent, as in a nested list item or a pasted snippet, stays on its first row.
-    let line = "", indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ").slice(0, room >> 1);
+    let line = "", used = 0, indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ");
+    indent = start(indent, room / 2);
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
       // A word the indent would push past the edge goes in without it.
-      if (indent.length + word.length > room) indent = "";
-      while (word.length > room) {
+      if (wide(indent) + wide(word) > room) indent = "";
+      if (wide(word) > room) {
         if (line) { lines.push(line); line = ""; }
-        lines.push(word.slice(0, room)); word = word.slice(room);
+        // Never measuring what's left of it again, which a long pasted blob would pay for at every line.
+        for (let piece = start(word, room); piece.length < word.length; piece = start(word, room)) { lines.push(piece); word = word.slice(piece.length); }
       }
-      if (!line) { line = indent + word; indent = ""; }
-      else if (line.length + 1 + word.length <= room) line += ` ${word}`;
-      else { lines.push(line); line = word; }
+      if (!line) { line = indent + word; used = wide(line); indent = ""; }
+      else if (used + gap + wide(word) <= room) { line += ` ${word}`; used += gap + wide(word); }
+      else { lines.push(line); line = word; used = wide(word); }
     }
     lines.push(line);
   }
   while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
   if (lines.length <= max) return lines;
   const kept = lines.slice(0, max);
-  kept[max - 1] = `${kept[max - 1].slice(0, room - 1).trimEnd()}…`;
+  kept[max - 1] = `${start(kept[max - 1], room - wide("…")).trimEnd()}…`;
   return kept;
 }
 

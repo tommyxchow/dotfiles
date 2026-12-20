@@ -835,9 +835,9 @@ test("the pin takes the context's place on hover without moving the name, at eve
     list.width = width;
     return style(find({ children: list.rows(theme(), false) }, "context-slot-t1"), "min_w");
   };
-  assert.deepEqual([240, 239, 199].map((width) => slot(width, { ctx: "9% 90K/1M" })), [59, 28, 18], "18 is the pin's own width");
-  assert.equal(slot(199, { ctxhigh: "100% 1M/1M" }), 37, "three digits are wider than the pin");
-  assert.equal(slot(239, { ctx: "100% 200K/200K" }), 37, "a smaller window fills up without a soft ceiling");
+  assert.deepEqual([240, 239, 199].map((width) => slot(width, { ctx: "9% 90K/1M" })), [61, 30, 18], "18 is the pin's own width");
+  assert.equal(slot(199, { ctxhigh: "100% 1M/1M" }), 39, "three digits are wider than the pin");
+  assert.equal(slot(239, { ctx: "100% 200K/200K" }), 39, "a smaller window fills up without a soft ceiling");
 });
 
 test("a long machine name leaves room for the agent's own", async () => {

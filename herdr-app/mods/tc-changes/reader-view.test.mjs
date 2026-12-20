@@ -70,6 +70,16 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
 });
 
+test("in Serif the page is set in it, and its file rows, bars and counts stay in Herdr's own font", async () => {
+  const { panel, draw } = await open({ layoutOptions: { docs_font: "libron" } }), page = draw(), font = (id) => style(find(page, id), "font_family");
+
+  assert.equal(font(`reader-${panel.reader.page.id}`), "Libron H");
+  assert.equal(font("line-save.js"), "Allo TT");
+  assert.equal(findAll(page, (n) => style(n, "font_family") === "Allo TT" && find(n, "band-save.js")).length > 0, true);
+  const own = findAll(page, (n) => /^(part|gone)-/.test(String(n.elementId ?? "")));
+  assert.ok(own.length > 0 && own.every((n) => style(n, "font_family") === "Allo TT"), "the caption over a piece of code too");
+});
+
 test("a doc's change shows as its page, old words above new, and code under the function it's in", async () => {
   const { items, draw } = await open();
   const of = (path) => items().filter((item) => item.path === path).map((item) => item.kind);

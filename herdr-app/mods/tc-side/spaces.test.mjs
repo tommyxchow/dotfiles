@@ -382,3 +382,13 @@ test("the sidebar lists fade 32px, so a cut between agent rows still fades text"
   assert.equal(fades.length, 1, "more sits below, so the bottom fades");
   assert.equal(findAll(root, (node) => style(node, "h") === 32 && style(node, "absolute") === true).length, 1);
 });
+
+test("a folded space's status is a drawn shape, since a font's own ● can be big enough to touch the mark beside it", async () => {
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  for (const [status, size] of [["blocked", 5], ["done", 5], ["working", 2]]) {
+    host.reset({ spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, status, tabs: [] }] });
+    const cell = find({ children: new SpaceList(context().cx, true).rows(theme(), true, host.state.spaces) }, "space-s1");
+    assert.equal(text(cell), "");
+    assert.equal(findAll(cell, (el) => style(el, "rounded_full") !== undefined && style(el, "size") === size).length, 1, status);
+  }
+});

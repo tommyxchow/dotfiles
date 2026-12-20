@@ -123,7 +123,7 @@ test("a question with a pick goes quiet, so red marks only what is left", async 
 
 test("the control for every pick gets shorter before it would crowd the heading, and one question has no all", async () => {
   const { sections, cx, row } = await open(), at = (width) => text(find({ children: sections.rows(theme(), width) }, "recommend-all"));
-  assert.deepEqual([at(362), at(234), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
+  assert.deepEqual([at(362), at(254), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
   for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);
   assert.deepEqual([at(362), at(160)], ["Use recommended", "Use pick"]);
 });

@@ -54,7 +54,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { twoLines } from "./shared/lines.js";
 import { shownStatus, waitingMark, waitingOn, waitingOnly } from "./shared/waiting.js";
@@ -113,12 +113,12 @@ const STATUS_LINE_PX = 18;
 const GAP = 8, INDENT_PX = ICON + GAP;
 // The context's fill bar, and the slot its percent sits in, wide enough for "100%".
 const CTX_BAR_PX = 18;
-const CTX_PCT_PX = 37;
+const CTX_PCT_PX = figuresPx("100%", TEXT);
 // Under this sidebar width the bar goes and the percent stays: with both, a helper's name
 // would have room for about six letters.
 const CTX_BAR_FROM_PX = 240;
 // There the percent's slot fits two digits, so a name keeps the room; "100%" runs a little over.
-const CTX_TIGHT_PX = 28;
+const CTX_TIGHT_PX = figuresPx("99%", TEXT);
 // Under this one the percent goes too, until it's past the soft ceiling: the name would have
 // room for about one letter.
 const CTX_FROM_PX = 200;
@@ -177,9 +177,6 @@ function ageTip(status, ms) {
   return `${state} for ${span}`;
 }
 
-// About how wide UI text draws: 0.55em a character is the UI font's average.
-const textPx = text => text.length * TEXT * 0.55;
-
 const activity = k => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
 // "Fable · medium" from the model and effort labels the dotfiles status line
@@ -222,7 +219,8 @@ function appIcon(program, size, t) {
 
 function mark(t, status, compact = false) {
   // The compact chip takes the slot's 14px, so the age beside it ends where every other row's does.
-  if (status === "blocked") return h_flex().h(18).when(compact, el => el.w(14)).when(!compact, el => el.px(6)).flex_none().items_center().justify_center().rounded(5)
+  // The font leaves more room after a "!" than before it, so a pixel before centers it.
+  if (status === "blocked") return h_flex().h(18).when(compact, el => el.w(14).pl(1)).when(!compact, el => el.px(6)).flex_none().items_center().justify_center().rounded(5)
     .bg(t.blocked + "26").text_color(t.ansi9).text_size(TEXT).font_semibold().child(compact ? "!" : "Needs you");
   const slot = h_flex().w(14).flex_none().items_center().justify_center();
   if (status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));

@@ -751,15 +751,14 @@ test("a picture that arrives makes its piece be measured again, since it's talle
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a Markdown page is set in the font picked for docs, and the header's menus keep their arrow", async () => {
+test("a Markdown page is set in the font picked for docs", async () => {
   const { panel, run, draw } = await docPanel({ "C:/plans/p.md": "# Plan\n\nOne." });
   await run((cx) => panel.show({ abs: "C:/plans/p.md", path: "p.md" }, cx));
   const font = () => style(find(draw(), "page-C:/plans/p.md"), "font_family");
-  assert.equal(font(), "Figtree", "a layout without the setting");
-  host.state.layoutOptions = { docs_font: "allo" };
-  assert.equal(font(), "Allo TT");
+  assert.equal(font(), "Allo TT", "a layout without the setting");
+  host.state.layoutOptions = { docs_font: "libron" };
+  assert.equal(font(), "Libron H");
   host.state.layoutOptions = {};
-  assert.equal(kids(find(draw(), "view-menu-button")).filter(Boolean).length, 2);
 });
 
 test("a page is read again on each refresh, though its folder's watch saw nothing", async () => {

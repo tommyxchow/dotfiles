@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { twoLines } from "./lines.js";
+import { readFileSync } from "node:fs";
+import { UI_FONT } from "../make-layout.mjs";
+import { textPx, twoLines } from "./lines.js";
 
 test("text that fits stays on one line", () => {
   assert.deepEqual(twoLines("Running the tests", 12, 280), { first: "Running the tests", rest: "", cut: false });
@@ -48,4 +50,42 @@ test("no words take no line, however narrow", () => {
 
 test("a line too narrow for one emoji doesn't cut it in half", () => {
   assert.equal(twoLines("🚀🚀 go", 12, 5).first, "🚀");
+});
+
+// The advance of each letter in a TrueType file, in em: its character map (format 4) and widths.
+function advances(file) {
+  const b = readFileSync(new URL(`../../fonts/${file}`, import.meta.url)), tables = new Map();
+  for (let i = 0; i < b.readUInt16BE(4); i++) { const at = 12 + i * 16; tables.set(b.toString("latin1", at, at + 4), b.readUInt32BE(at + 8)); }
+  const cmap = tables.get("cmap"), em = b.readUInt16BE(tables.get("head") + 18), last = b.readUInt16BE(tables.get("hhea") + 34) - 1, map = new Map();
+  for (let i = 0; i < b.readUInt16BE(cmap + 2); i++) {
+    const at = cmap + b.readUInt32BE(cmap + 4 + i * 8 + 4);
+    if (b.readUInt16BE(at) !== 4) continue;
+    const size = b.readUInt16BE(at + 6), ends = at + 14, starts = ends + size + 2, deltas = starts + size, offsets = deltas + size;
+    for (let s = 0; s < size; s += 2) {
+      const offset = b.readUInt16BE(offsets + s);
+      for (let c = b.readUInt16BE(starts + s); c <= b.readUInt16BE(ends + s) && c < 0xffff; c++) {
+        const glyph = offset ? b.readUInt16BE(offsets + s + offset + 2 * (c - b.readUInt16BE(starts + s))) : c;
+        map.set(c, (glyph + b.readUInt16BE(deltas + s)) & 0xffff);
+      }
+    }
+  }
+  return (text) => [...text].reduce((sum, c) => sum + b.readUInt16BE(tables.get("hmtx") + 4 * Math.min(map.get(c.codePointAt(0)), last)) / em, 0);
+}
+
+test("text measures at least as wide as the UI font draws it, and at most a tenth over", () => {
+  assert.equal(UI_FONT, "Allo TT", "another font needs its own letter widths in lines.js, and its files here");
+  const labels = ["Uncommitted", "Last commit", "VS Code", "vs main · 2 commits", "+1,204 −40 ↑2 ↓1", "WWW.README.MD", "illicit-titles.test.mjs", "Can’t read plan…", "herdr-app/mods/tc-changes/", "100% (3 of 12)"];
+  for (const weight of ["Regular", "Medium"]) {
+    const em = advances(`allo-tt/AlloTT-${weight}.ttf`);
+    for (const label of labels) {
+      // At 100px, so rounding up to a whole pixel doesn't hide a letter that's off.
+      const over = textPx(label, 100) / (em(label) * 100);
+      assert.ok(over >= 1 && over <= 1.1, `${label} in ${weight} measures ${over.toFixed(3)} of what it draws`);
+    }
+  }
+});
+
+test("a title with an emoji or capitals in another alphabet isn't measured narrower than it draws", () => {
+  // Segoe UI Emoji's 1.37em beside Allo's own letters, and Allo's Cyrillic, read from the files.
+  for (const [label, em] of [["✅", 1.37], ["⚡⏳", 2.74], ["🚀", 1.37], ["ОБНОВЛЕНИЕ НАСТРОЕК", 164 / 13]]) assert.ok(textPx(label, 100) >= em * 100, label);
 });

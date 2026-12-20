@@ -83,11 +83,11 @@ test("where the Docs row opens the page is a choice in Settings > Look, a tab of
   assert.deepEqual(open.choices.map((c) => c.value), ["tab", "below", "beside"]);
 });
 
-test("the font a doc's text is set in is a choice in Settings > Look, Allo at first, with its files and licences there", () => {
+test("what a doc is set in is Sans or Serif in Settings > Look, Sans at first, with the files and licences there", () => {
   const { docs_font: font } = tcLayout(main(), "0.1.20").options;
 
   assert.equal(font.default, "allo");
-  assert.deepEqual(font.choices.map((c) => c.value), ["allo", "figtree", "libron"]);
+  assert.deepEqual(font.choices, [{ value: "allo", label: "Sans" }, { value: "libron", label: "Serif" }], "the values are the ones people have saved");
   const allo = readdirSync(new URL("../fonts/allo-tt/", import.meta.url));
   for (const name of ["Regular", "Medium", "SemiBold", "Bold", "Italic", "BoldItalic"]) assert.ok(allo.includes(`AlloTT-${name}.ttf`), name);
   assert.ok(allo.includes("OFL.txt"));
@@ -117,12 +117,12 @@ test("everything else is main's own, so saved sizes and Look choices keep applyi
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
 
-test("the mods draw in Figtree, the font the installer copies into the home's fonts/", () => {
+test("Herdr's interface is set in Allo, the font the installer copies into the home's fonts/", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.equal(tc.ui_font, "Figtree");
+  assert.equal(tc.ui_font, "Allo TT");
   assert.equal(tc.font, undefined, "the terminals keep settings.json's font");
-  assert.ok(readdirSync(new URL("../fonts/figtree/", import.meta.url)).includes("Figtree-Regular.ttf"));
+  assert.ok(readdirSync(new URL("../fonts/allo-tt/", import.meta.url)).includes("AlloTT-Regular.ttf"));
 });
 
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {

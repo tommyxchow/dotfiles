@@ -18,13 +18,11 @@ printf '{ "name": "demo", "version": "0.1.21" }\n' > "$mod/mod.json"
 printf 'export default {};\n' > "$mod/main.js"
 printf 'test\n' > "$mod/main.test.mjs"
 printf '{}\n' > "$DOTFILES/herdr-app/themes/demo.json"
-mkdir -p "$DOTFILES/fonts/figtree"
-printf 'font\n' > "$DOTFILES/fonts/figtree/Demo-Regular.ttf"
-printf 'license\n' > "$DOTFILES/fonts/figtree/OFL.txt"
 mkdir -p "$DOTFILES/fonts/libron"
 printf 'font\n' > "$DOTFILES/fonts/libron/Reading-Regular.ttf"
 mkdir -p "$DOTFILES/fonts/allo-tt"
-printf 'font\n' > "$DOTFILES/fonts/allo-tt/Sans-Regular.ttf"
+printf 'font\n' > "$DOTFILES/fonts/allo-tt/Demo-Regular.ttf"
+printf 'license\n' > "$DOTFILES/fonts/allo-tt/OFL.txt"
 # What an older Herdr's check left in the repo's mod folder, which git ignores.
 printf '// gpui-shell 0.7.0\n' > "$mod/gpui-kit.d.ts"
 printf '{ "old": true }\n' > "$mod/jsconfig.json"
@@ -94,12 +92,10 @@ if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Demo-Regular.
   echo "FAIL  the first run copies the UI font into the app's fonts/ folder"
   failed=1
 fi
-for font in Reading Sans; do
-  if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/$font-Regular.ttf"; then
-    echo "FAIL  the first run copies the Docs reading fonts into the app's fonts/ folder ($font)"
-    failed=1
-  fi
-done
+if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Reading-Regular.ttf"; then
+  echo "FAIL  the first run copies the Docs reading font into the app's fonts/ folder"
+  failed=1
+fi
 if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then
   echo "FAIL  only font files go into the app's fonts/ folder"
   failed=1

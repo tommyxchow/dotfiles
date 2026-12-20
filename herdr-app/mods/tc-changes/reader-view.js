@@ -11,10 +11,11 @@ import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
 import { CAPS, COMMIT_FORMAT, DIFF_FORMAT, fullTime, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD, whenAt } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, thousands, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf, TEXT_WIDTH } from "./shared/page.js";
+import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf, TEXT_WIDTH, UI_FONT } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
@@ -42,7 +43,7 @@ const NARROW = 460; // Narrower than this, a row keeps only its name, its counts
 
 const gapOver = ({ alone, close }) => (close ? CLOSE_GAP : alone ? ALONE_GAP : FILE_GAP);
 // A way to more, quieter than what it's under, with its words level with the column's.
-const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).ml(-10);
+const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).font_family(UI_FONT).ml(-10);
 const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`);
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 let pagesMade = 0;
@@ -509,7 +510,7 @@ export class Reader {
 
   counts(file, t, slots = null) {
     const one = (text, color, width) => h_flex().flex_none().when(Boolean(width), (e) => e.w(width)).justify_end().text_color(color).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return h_flex().flex_none().gap(8).text_size(TEXT)
+    return h_flex().flex_none().font_family(UI_FONT).gap(8).text_size(TEXT)
       .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", t.ansi2, slots?.add)))
       .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.ansi1, slots?.del)));
   }
@@ -518,21 +519,21 @@ export class Reader {
   fileLines(t, column) {
     const { files, sections, opened, items } = this.page, all = files.length <= CAPS.listed + 2 || opened.has("files"), listed = files.slice(0, all ? CAPS.files : CAPS.listed);
     const sum = (name) => files.reduce((n, file) => n + file[name], 0), viewed = files.filter((file) => file.viewed).length, onPage = new Set(items.map((item) => item.path));
-    const widest = (sign, name) => Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT, 0.62) : 0)));
+    const widest = (sign, name) => Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT) : 0)));
     const slots = { add: widest("+", "add"), del: widest("−", "del") }, narrow = column < NARROW;
     const chip = (file) => h_flex().h(22).min_w(0).max_w(narrow ? column : Math.round(column * 0.45)).px(7).gap(6).items_center().rounded(6).bg(t.hover).text_size(TEXT)
       .child(this.letter(file, t))
       .child(div().min_w(0).truncate().text_ellipsis_middle().font_medium().child(this.names.get(file.path)));
-    // On a narrow panel a note shows only where it leaves the name whole: about 7.5px a character, past the chip's and the row's own space.
-    const fits = (file, note) => note && (this.names.get(file.path).length + note.length) * TEXT * 0.58 + slots.add + slots.del + 70 <= column;
+    // On a narrow panel a note shows only where it leaves the name whole, past the chip's and the row's own space.
+    const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
     return div().w(column).pt(28)
       .child(h_flex().h(ROW).mb(4).gap(10).items_center()
         .child(div().text_size(18).font_semibold().child(`${this.panel.limited ? "First " : ""}${plural(files.length, "file", "files")}`))
         .child(this.counts({ add: sum("add"), del: sum("del") }, t))
-        .when(viewed > 0, (e) => e.child(div().text_size(TEXT).text_color(t.dim).child(`${thousands(viewed)} viewed`))))
+        .when(viewed > 0, (e) => e.child(div().font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child(`${thousands(viewed)} viewed`))))
       .children(listed.map((file) => {
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-        return h_flex().id(`line-${file.path}`).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+        return h_flex().id(`line-${file.path}`).font_family(UI_FONT).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
           .tooltip(note ? `${path}\n${note}` : path).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
           .child(chip(file))
@@ -552,8 +553,8 @@ export class Reader {
   fileBand({ path, file, alone, close, note }, t, column) {
     const name = this.names.get(path), folder = path.slice(0, path.length - name.length).replace(/\/$/, ""), small = column < 420;
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room.
-    const spare = column - 100 - Math.ceil(name.length * TEXT * 0.58), sized = !small || spare >= 70, labeled = !small || spare >= 130;
-    return div().w(column).pt(gapOver({ alone, close })).pb(alone ? 0 : 4).child(h_flex().h(BAR).pl(12).pr(4).gap(8).items_center().rounded(CARD_RADIUS).bg(t.hover).text_size(TEXT)
+    const spare = column - 100 - textPx(name, TEXT), sized = !small || spare >= 70, labeled = !small || spare >= 130;
+    return div().w(column).pt(gapOver({ alone, close })).pb(alone ? 0 : 4).child(h_flex().font_family(UI_FONT).h(BAR).pl(12).pr(4).gap(8).items_center().rounded(CARD_RADIUS).bg(t.hover).text_size(TEXT)
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${path}` : path)
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
@@ -567,7 +568,7 @@ export class Reader {
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.
   band(id, label, { open, foldKey }, t) {
-    return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().text_size(TEXT).text_color(t.dim)
+    return h_flex().id(id).font_family(UI_FONT).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().text_size(TEXT).text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.toggle(foldKey, cx))
       .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(ICON).flex_none()).child(label);
   }
@@ -577,7 +578,7 @@ export class Reader {
     const words = div().pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
     if (item.count <= 2 && item.text.length < 240) return div().w(column).pt(3).pb(9).child(words);
     return div().w(column).py(10)
-      .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(RADIUS).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
+      .child(h_flex().id(`gone-${item.key}`).font_family(UI_FONT).h(ROW).px(10).gap(8).items_center().rounded(RADIUS).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
         .hover((s) => s.bg(`${t.ansi1}29`)).active((s) => s.bg(`${t.ansi1}3d`)).on_click((_e, cx) => this.toggle(item.foldKey, cx))
         .child(svg(item.open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
@@ -598,7 +599,7 @@ export class Reader {
       if (family) for (const row of item.rows) { const done = tokenize(row.text, family, inBlock); row.tokens = done.tokens; inBlock = done.inBlock; }
     }
     return div().w(column).pt(14)
-      .child(h_flex().child(h_flex().id(`part-${item.key}`).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(6).cursor_pointer().text_size(TEXT).text_color(t.dim).tooltip("Open in List")
+      .child(h_flex().child(h_flex().id(`part-${item.key}`).font_family(UI_FONT).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(6).cursor_pointer().text_size(TEXT).text_color(t.dim).tooltip("Open in List")
         .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))
