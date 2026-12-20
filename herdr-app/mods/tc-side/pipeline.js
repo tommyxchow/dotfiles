@@ -165,7 +165,8 @@ export class Pipeline {
     this.again = false;
     cx.spawn(async (cx) => {
       try {
-        const found = folders.length ? await this.look(folders) : { folders: {}, repos: {} };
+        // Awaited with no folders too: a draw can start this, and Herdr refuses a redraw asked for during one.
+        const found = await (folders.length ? this.look(folders) : { folders: {}, repos: {} });
         if (!found) return;
         for (const { error } of [...Object.values(found.folders), ...Object.values(found.repos)].filter((x) => x?.error)) warn("pipeline", error);
         // Signed out or offline: what GitHub said last still stands, beside the new counts.

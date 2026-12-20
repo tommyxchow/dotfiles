@@ -126,6 +126,19 @@ test("with no agents, or nothing on its way out, there is no section", async () 
   assert.deepEqual(asked, [], "and nothing is looked up");
 });
 
+test("with no agents, dropping what an earlier run found doesn't ask for a redraw in the middle of a draw", async () => {
+  const found = { folders: { "/code/nav": folder("/code/nav", { added: "+3" }) }, repos: {} };
+  const { side, cx, settle } = await sidebar(() => answer([]), { terminals: [], machines: [{ name: null, layout: "loading" }], localStorage: { pipeline: JSON.stringify(found) } });
+  let drawing = false, asked = 0;
+  cx.notify = () => { if (drawing) throw new Error("cx.notify() is not allowed during the render phase"); asked++; };
+  host.state.machines = [{ name: null, layout: "ready" }];
+  const errors = [], { spawn } = cx;
+  cx.spawn = (fn) => spawn((cx) => Promise.resolve(fn(cx)).catch((err) => errors.push(err.message)));
+  drawing = true; side.render(cx); drawing = false;
+  await settle();
+  assert.deepEqual([errors, asked > 0], [[], true]);
+});
+
 test("folded, the worst state keeps a mark while it's one to act on or wait for, and a click opens the section", async () => {
   for (const [state, shows] of [["failed", true], ["running", true], ["passed", false]]) {
     const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 44 });
