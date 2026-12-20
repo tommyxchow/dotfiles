@@ -547,8 +547,12 @@ test("the sidebar row counts the unread docs, since the sidebar lists the ones t
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
 
-test("the sidebar row opens the page under the session, which keeps the keyboard, and closes it again", async () => {
+test("the sidebar row opens the page in its own tab, or under the session, which keeps the keyboard, and closes it again", async () => {
   const { draw, cx } = await open(DOCS, { props: ROW, ...SESSION });
+  click(find(draw(), "docs-row"), cx);
+  assert.deepEqual(host.ran, [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
+
+  host.ran.length = 0; host.state.layoutOptions = { docs_open: "below" };
   click(find(draw(), "docs-row"), cx);
   assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs" }], ["pane.focus", { pane: "p1" }]]);
 
@@ -579,7 +583,7 @@ test("hovering the sidebar row swaps its count for the three places, and one ope
   assert.equal(find(draw(), "docs-below"), null);
   find(draw(), "docs-row").handlers.on_hover(true, cx);
   assert.ok(!says(draw(), "1 unread"));
-  assert.deepEqual(["below", "beside", "tab"].map((place) => find(draw(), `docs-${place}`).tip), ["Open below the terminal", "Open beside the terminal (default)", "Open in its own tab"]);
+  assert.deepEqual(findAll(draw(), (n) => /^docs-(tab|below|beside)$/.test(n.elementId)).map((n) => n.tip), ["Open in its own tab", "Open below the terminal", "Open beside the terminal (default)"]);
 
   click(find(draw(), "docs-below"), cx);
   assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs" }], ["pane.focus", { pane: "p1" }]]);
@@ -640,6 +644,39 @@ test("the page goes back to the terminal it left, even after another page opened
   assert.deepEqual(host.ran, [["tab.select", { id: "tab3" }], ["tab.close", { id: "tab2" }]]);
 });
 
+test("a page opened in its own tab moves back to the terminal it was opened from, and shows what it was left on", async () => {
+  const two = [TERM, { pane: "p5", tab: "tab3", terminal: "t5" }], spaces = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }];
+  const { docs, draw, cx } = await open(DOCS, { focused: { tab: "tab3", pane: "p5" }, panes: two, spaces });
+  const { toggleDocs, openDoc } = await loadMod("../shared/docs-open.js");
+  docs.show(key("asks.md"), cx);
+  toggleDocs();
+  host.state.focused = { tab: "tab2", pane: "p3" }; host.state.panes = [...two, { pane: "p3", mod: "tc-docs", tab: "tab2" }];
+  for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx); // It takes the note, then its tab counts as shown.
+  assert.equal(docs.active, key("asks.md"));
+  host.ran.length = 0;
+  assert.equal(find(draw(), "move").tip, "Open below the terminal");
+  click(find(draw(), "move"), cx);
+  assert.deepEqual(host.ran.slice(0, 2), [["tab.select", { id: "tab3" }], ["pane.split", { direction: "down", mod: "tc-docs", pane: "p5" }]]);
+
+  // The same tab, used again from the other terminal.
+  host.state.focused = { tab: "tab1", pane: "p1" }; host.ran.length = 0;
+  docs.taken = 0; openDoc(`${PLANS}/asks.md`);
+  assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
+  host.state.focused = { tab: "tab2", pane: "p3" };
+  for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx);
+  host.ran.length = 0; click(find(draw(), "move"), cx);
+  assert.deepEqual(host.ran[0], ["tab.select", { id: "tab1" }]);
+
+  // And as the tab a session left for an answer.
+  host.state.focused = { tab: "tab3", pane: "p5" }; host.state.shared["tc.docs.waiting"] = [{ key: key("asks.md"), name: "Docs", tab: "tab2", at: Date.now(), before: [] }];
+  docs.taken = 0; openDoc(`${PLANS}/asks.md`);
+  assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "tab2" }]);
+  host.state.focused = { tab: "tab2", pane: "p3" };
+  for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx);
+  host.ran.length = 0; click(find(draw(), "move"), cx);
+  assert.deepEqual(host.ran[0], ["tab.select", { id: "tab3" }]);
+});
+
 test("a page moves to a tab of its own even when another tab has one beside a terminal", async () => {
   const { docs, draw, cx } = await open(DOCS, { ...SESSION, spaces: TWO, panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }, { pane: "p7", tab: "tab2", terminal: "t7" }, { pane: "p8", mod: "tc-docs", tab: "tab2" }] });
   docs.show(key("asks.md"), cx); host.ran.length = 0;
@@ -676,7 +713,7 @@ test("in a space with only Docs the row's other two places are off", async () =>
 test("the row's below and beside are off in a tab of Docs and another page with no terminal", async () => {
   const { draw, cx } = await open(DOCS, { props: ROW, width: 268, spaces: TWO, focused: { tab: "tab2", pane: "p3" }, panes: [TERM, { pane: "p3", mod: "tc-docs", tab: "tab2" }, { pane: "p4", mod: "tc-files", tab: "tab2" }] });
   find(draw(), "docs-row").handlers.on_hover(true, cx);
-  assert.deepEqual(["docs-below", "docs-beside", "docs-tab"].map((id) => find(draw(), id).tip), ["No terminal here", "No terminal here", "Open in its own tab"]);
+  assert.deepEqual(["docs-below", "docs-beside", "docs-tab"].map((id) => find(draw(), id).tip), ["No terminal here", "No terminal here", "Open in its own tab (default)"]);
 });
 
 test("a font that can't be saved says so and writes nothing", async () => {
@@ -1797,13 +1834,13 @@ test("the sidebar hears which docs need you, newest first, and one marked done l
   assert.deepEqual(listed().map(([title]) => title), ["Pick a font"]);
 });
 
-test("a doc opened from the sidebar shows beside the session, which keeps the keyboard", async () => {
+test("a doc opened from the sidebar shows in a tab of its own", async () => {
   await open(DOCS, { props: ROW, ...SESSION });
   host.command(`tc-docs.read=${PLANS}/asks.md`);
   await settle();
 
   assert.equal(host.state.shared["tc.docs.open"].path, `${PLANS}/asks.md`);
-  assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs" }], ["pane.focus", { pane: "p1" }]]);
+  assert.deepEqual(host.ran, [["tab.new", { mod: "tc-docs", name: "Docs" }]]);
 });
 
 test("a doc opened by a link goes to the tab that waits with it, and any other to the page", async () => {
@@ -1817,11 +1854,11 @@ test("a doc opened by a link goes to the tab that waits with it, and any other t
 
   host.ran = [];
   openDoc(`${PLANS}/report.md`);
-  assert.equal(host.ran[0][0], "pane.split");
+  assert.equal(host.ran[0][0], "tab.new");
 
   host.state.spaces[0].tabs = [tabs[0]]; host.ran = [];
   openDoc(`${PLANS}/asks.md`);
-  assert.equal(host.ran[0][0], "pane.split", "its tab was closed");
+  assert.equal(host.ran[0][0], "tab.new", "its tab was closed");
 });
 
 test("on Windows a link in other capitals still finds the tab that waits with its doc", async () => {

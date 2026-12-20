@@ -707,7 +707,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   assert.equal(text(row("section-answer")), "To answer3");
   click(row("older-docs"));
   assert.equal(host.state.shared["tc.docs.open"].path, null);
-  assert.equal(host.ran.at(-1)[0], "pane.split");
+  assert.equal(host.ran.at(-1)[0], "tab.new");
 
   // One whose doc asks more than the board does is still counted.
   host.state.shared["tc.docs.needs"] = [{ ...old(3), path: PICKS }];

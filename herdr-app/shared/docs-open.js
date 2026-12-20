@@ -1,5 +1,5 @@
-// Opens the Docs page next to the session in the shown tab, so it can be read while the
-// session works, or in a tab of its own, as Settings > Look says. What to show travels through
+// Opens the Docs page in a tab of its own, or next to the session in the shown tab so it can be
+// read while the session works, as Settings > Look says. What to show travels through
 // shared state, since a command only reaches a page on screen.
 
 import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home } from "herdr";
@@ -24,15 +24,15 @@ export function shownDocs() {
 }
 
 // The places Settings > Look offers, as the sidebar row's buttons and the page's own name them.
-export const PLACES = { below: ["panel-bottom", "Open below the terminal"], beside: ["panel-right", "Open beside the terminal"], tab: ["app-window", "Open in its own tab"] };
-export const usual = () => layoutOptions().docs_open ?? "below";
+export const PLACES = { tab: ["app-window", "Open in its own tab"], below: ["panel-bottom", "Open below the terminal"], beside: ["panel-right", "Open beside the terminal"] };
+export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
 
-// For each tab with a page: the place it took and the terminal it's beside, or was before it moved
-// to that tab, which is where it goes back to.
+// For each tab with a page: the place it took and the terminal it's beside, or the one it was beside
+// or opened from before it got that tab, which is where its button takes it.
 const PLACED = "tc.docs.placed";
 const placed = () => shared(PLACED)?.[focused()?.tab] ?? null;
 function keepPlaced(tab, at) {
@@ -42,7 +42,7 @@ function keepPlaced(tab, at) {
 // Whether it could say yet: Herdr draws a new tab's page a moment before that tab counts as shown.
 export function cameFrom(from) {
   if (!shownDocs()?.alone) return false;
-  keepPlaced(focused().tab, from);
+  keepPlaced(focused().tab, { ...placed(), ...from });
   return true;
 }
 
@@ -75,9 +75,17 @@ function split(place, tab, session, beside = {}) {
   keepPlaced(tab, { place, session });
 }
 
+// The terminal a tab of its own is opened from.
+function openedFrom() {
+  const session = (panes().find((p) => p.terminal && p.pane === focused()?.pane) ?? terminalNear(false))?.pane;
+  return session ? { session } : null;
+}
+
 // Beside a session the page takes a pane and the session keeps the keyboard. A tab with only the
-// page in it is reused when this space has one.
-function open(place = usual()) {
+// page in it is reused when this space has one. `want` is what to show, or the page stays as it was left.
+function open(place = usual(), want = { asLeft: true }) {
+  const from = place === "tab" ? openedFrom() : null;
+  if (from || !want.asLeft) setShared(HANDOFF, { from, ...want, at: Date.now() });
   if (place === "tab") {
     const tabs = here();
     const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
@@ -96,9 +104,10 @@ export function moveDocs(place, left) {
   if (!shown || place === at) return;
   const beside = terminalNear(shown.alone);
   if (place !== "tab" && !beside) return;
-  setShared(HANDOFF, { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null, at: Date.now() });
-  if (place === "tab") open("tab");
+  const want = { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null };
+  if (place === "tab") open("tab", want);
   else {
+    setShared(HANDOFF, { ...want, at: Date.now() });
     if (shown.alone) run("tab.select", { id: beside.tab });
     // A page already beside it takes over, since two in one tab would both answer a command.
     if (!shown.alone || !within(beside.tab).some((p) => p.mod === "tc-docs")) split(place, beside.tab, beside.pane, { pane: beside.pane });
@@ -123,7 +132,7 @@ export function namePanes() {
 
 const askForList = () => setShared(HANDOFF, { path: null, at: Date.now() });
 // The page at its list, whatever it was left on: what needs you leads it.
-export function openList() { askForList(); if (!shownDocs()) open(); }
+export function openList() { if (shownDocs()) askForList(); else open(usual(), { path: null }); }
 
 // The sidebar row opens the page as it was left and closes it again. In a tab of its own,
 // where closing would close the tab, it goes to the list.
@@ -177,9 +186,9 @@ export function waitWith(doc) {
 
 // A doc with a tab waiting for it opens there, which may be in another space.
 export function openDoc(path) {
-  setShared(HANDOFF, { path, at: Date.now() });
   const file = fold(slash(path)), tabs = allTabs();
   const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key.replace(/^~/, slash(home()))) === file && tabs.some((tab) => tab.id === wait.tab));
+  if (!waits && !shownDocs()) return open(usual(), { path });
+  setShared(HANDOFF, { path, from: waits ? openedFrom() : null, at: Date.now() });
   if (waits) run("tab.select", { id: waits.tab });
-  else if (!shownDocs()) open();
 }

@@ -76,11 +76,11 @@ test("the Docs row sits right under the sidebar's search box, once", () => {
   assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
 });
 
-test("where the Docs row opens the page is a choice in Settings > Look, below the session at first", () => {
+test("where the Docs row opens the page is a choice in Settings > Look, a tab of its own at first", () => {
   const { docs_open: open } = tcLayout(main(), "0.1.20").options;
 
-  assert.equal(open.default, "below");
-  assert.deepEqual(open.choices.map((c) => c.value), ["below", "beside", "tab"]);
+  assert.equal(open.default, "tab");
+  assert.deepEqual(open.choices.map((c) => c.value), ["tab", "below", "beside"]);
 });
 
 test("the font a doc's text is set in is a choice in Settings > Look, Allo at first, with its files and licences there", () => {

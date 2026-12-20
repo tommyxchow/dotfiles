@@ -236,6 +236,7 @@ export default class Docs extends View {
     if (!want || want.at <= this.taken || (want.path && !this.docs)) return;
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
+    if (want.asLeft) { this.from = want.from; return; }
     const key = want.path ? docLink(want.path, want.path, this.docs.map((d) => d.path)) : null;
     this.show(key && this.docs.find((d) => d.path === key).key, cx);
     this.from = want.from ?? null;

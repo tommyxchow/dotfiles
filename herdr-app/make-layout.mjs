@@ -40,9 +40,9 @@ const SPACES_MIN = 63;
 const DOCS_OPEN = {
   kind: "choice",
   label: "Docs open",
-  description: "Where the sidebar's Docs row opens the page. Drag its pane to move it after that.",
-  default: "below",
-  choices: [{ value: "below", label: "Below" }, { value: "beside", label: "Beside" }, { value: "tab", label: "Own tab" }],
+  description: "Where a click on the sidebar's Docs row opens the page. Point at the row to pick another place just this time.",
+  default: "tab",
+  choices: [{ value: "tab", label: "Own tab" }, { value: "below", label: "Below" }, { value: "beside", label: "Beside" }],
 };
 
 // What a doc is set in, in the same place. The values are tc-docs's own names.
