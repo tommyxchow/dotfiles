@@ -2,17 +2,17 @@
 
 ## When you run in OpenCode
 
-In OpenCode, set the shell tool's background flag on every `hc wait`, since OpenCode holds the whole turn on a foreground command and a two-hour wait would freeze you.
+In OpenCode, set the shell tool's background flag on every `hc wait`, since a foreground command holds your turn for up to ten minutes before OpenCode moves it to the background.
 
 When you run in OpenCode, give every worker your `OPENCODE_SESSION_ID` in its first prompt, and it posts with `opencode api session.synthetic --param sessionID=<your id> -d '{"text":"[from <name>] <note>","delivery":"steer"}'`, which lands between your tool calls, or wakes you when you're idle, marked as not mine. Don't count on me reading that note in your window, where a synthetic entry can show only as a label; relay what matters.
 
 In OpenCode, compact yourself at the moment Context in `SKILL.md` names with `opencode api session.compact --param sessionID=$OPENCODE_SESSION_ID -d '{}'` and tell me in a line that you did.
 
-OpenCode runs none of Claude Code's hooks or scheduled tasks, so do their work by hand:
+OpenCode runs none of Claude Code's hooks, and its reminders are set another way, so do this yourself:
 
 - **After a compaction or resume**, do what `session-start.sh` does in Claude Code: Read `SKILL.md` from its path, run `finished-workers.sh --apply` and update the board for what it ended or paused, and check that the session id on the board is still `$OPENCODE_SESSION_ID`.
 - **Before you end any turn** with a child working, blocked, or starting, check that your background `hq-wait.sh` is still running, and read any close file left in `~/.local/state/hq/closes/`, which `wait-guard.sh` checks for a Claude Code HQ. With every child idle, run no wait.
-- **Reminders** have no scheduler here, so keep them only on the board's Reminders list and check that list at each status report.
+- **Reminders** go through OpenCode's own scheduler, which wakes you when you're idle: `opencode api experimental.automation.create -d '{"sessionID":"<your id>","name":"<label>","trigger":{"type":"at","at":"in 20 minutes"},"action":{"type":"prompt","prompt":"<what to do>","to":{"session":"<your id>"}}}'`. A recurring one takes `{"type":"every","every":"1 hour"}` as its trigger. Keep each on the board's Reminders list with its `aut_` id, and end one with `opencode api experimental.automation.delete --param automationID=<aut id>`.
 
 ## A fresh HQ in OpenCode
 
@@ -24,7 +24,7 @@ OpenCode's interactive mode takes no model flag, so create the worker's session 
 
 An OpenCode worker gets its first message through its server, since `opencode -s <id> --prompt "$msg"` only fills its input box and leaves it unsent. Post it with `opencode api session.prompt --param sessionID=<id> -d "$(jq -n --arg t "$msg" '{text: $t}')"`, then run `opencode -s <session id>` in place of `claude …`, which opens the session you created on its model and effort with its first turn under way. Check that turn is running with `hc wait <t> --timeout 20` and `hc read <t> --lines 20`.
 
-In an OpenCode worker's brief, in place of the background CI watch in step 5 of `dispatch.md`, say to watch the run in the foreground, inside the same turn as the push. OpenCode reads idle as soon as a turn ends, so `finished-workers.sh` would end a worker whose run is still going in the background.
+In an OpenCode worker's brief, in place of the background CI watch in step 5 of `dispatch.md`, say to watch the run in the foreground, inside the same turn as the push, with `push-watch <branch> 480` and the shell tool's timeout at 600000, and to run it again each time it says CI hadn't finished. OpenCode moves a foreground command to the background after ten minutes at most, so one longer watch could let the turn end first. OpenCode reads idle as soon as a turn ends, so `finished-workers.sh` would end a worker whose run is still going in the background.
 
 ## Reaching an OpenCode worker
 
