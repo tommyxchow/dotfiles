@@ -12,7 +12,7 @@ failed=0
 hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin" "$tmp/home/.local/state/hq"
-cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/busy.jq" "$hq/"
+cp "$here/wait-guard.sh" "$here/session-start.sh" "$here/hq-waits.sh" "$here/reminders.sh" "$here/board.sh" "$here/busy.jq" "$hq/"
 echo 'cat "$STUB/procs"' >"$hq/process-table.sh"
 echo 'cat "$STUB/finished"' >"$hq/finished-workers.sh"
 cat >"$stub/bin/hc" <<'EOF'
@@ -172,6 +172,57 @@ rm -f "$closes/helper.md" "$board"
 echo "close" >"$closes/w3.md"
 guard true "stop_hook_active set, with an unread close" quiet
 rm -f "$closes/w3.md"
+
+# A worker whose close was read a while ago and that still sits open.
+kept="$HOME/.local/state/hq/kept"
+told="$HOME/.local/state/hq/kept-told"
+rm -f "$closes/seen/"*.md "$told"
+children done done working
+echo "close" >"$closes/seen/w2.md"
+printf 't2\t1\t0\t0\tits close asks you something\n' >"$kept"
+procs "$claude_exe" "$wrapper" "$inner" "$wait_here"
+guard false "a close read moments ago is no reason to speak up" quiet
+touch -t 202001010000 "$closes/seen/w2.md"
+guard true "stop_hook_active set, with a finished worker still open" quiet
+guard false "a finished worker still open is named with why" '"additionalContext": *"w2 is done and its close is read, but its session is still open: its close asks you something\. Settle it as finishing\.md says\."'
+guard false "and said once, not every turn" quiet
+awk -F'\t' '{ print $1 - 7200 "\t" $2 }' "$told" >"$told.old" && mv "$told.old" "$told"
+guard false "and again two hours later" 'w2 is done'
+printf 't2\t1\t0\t0\tuncommitted changes in /x\n' >"$kept"
+guard false "or when the reason changes" 'still open: uncommitted changes in /x\.'
+printf 't2\t1\t0\t1\tPR #4 is still open\n' >"$kept"
+guard false "a quiet reason stays quiet" quiet
+printf 't2\t1\t0\tuntil\tits close is unread\n' >"$kept"
+guard false "a close read since --apply found it unread no longer keeps it quiet" "w2 is done.*--apply hasn't looked at it since"
+# HQ writes the question on the board after --apply, and deletes it once I
+# answer, with no --apply between.
+rm -f "$told"
+printf 't2\t1\t0\t0\tits close asks you something\n' >"$kept"
+printf '## Needs you\n\n- **7.** w2: drop the page?\n\n## Workers\n' >"$board"
+guard false "a worker Needs you names is quiet" quiet
+grep -q "^t2$(printf '\t')1$(printf '\t')1$(printf '\t')" "$kept" || { echo "FAIL  wait guard notes that Needs you named w2 at this turn"; failed=1; }
+printf '## Needs you\n\n## Workers\n' >"$board"
+guard false "and named once the question is gone" "w2 is done.*--apply hasn't looked at it since"
+# An open PR that Needs you named for a while is still an open PR.
+rm -f "$told"
+printf 't2\t1\t0\t1\tPR #4 is still open\n' >"$kept"
+printf '## Needs you\n\n- **8.** w2: merge its PR?\n' >"$board"
+guard false "a worker with an open PR that Needs you names is quiet" quiet
+printf '## Needs you\n' >"$board"
+guard false "and stays quiet once Needs you stops naming it" quiet
+rm -f "$board" "$told"
+printf 't2\t9\t0\t0\tits close asks you something\n' >"$kept"
+guard false "a worker --apply hasn't looked at since its last turn is named" "w2 is done.*--apply hasn't looked at it since"
+rm -f "$told"
+echo "close" >"$closes/w2.md"
+guard false "with a newer close unread, only that is named" 'Unread close file\(s\) in [^:]*: w2\.md\.[^:]*only this way\."'
+rm -f "$closes/w2.md"
+children working done
+guard false "one that went back to work is quiet" quiet
+children server done
+guard false "one that ended is quiet" quiet
+rm -f "$closes/seen/"*.md "$kept" "$told"
+
 children working
 me hq-retired
 guard false "a terminal that isn't HQ" quiet

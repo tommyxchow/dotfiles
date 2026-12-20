@@ -8,16 +8,16 @@
 
 ## Ending workers
 
-`finished-workers.sh --apply`, which you run after each close, ends every worker whose job is over, stops the servers and processes it left in its own worktree, archives its close, files a copy as `report-<name>.md` in its task's `~/docs` folder, and prints a line for each one with the reason. Remove an ended worker's board line and name it in your message. The other hints:
+`finished-workers.sh --apply` ends every worker whose job is over, stops what it left in its own worktree (unless a live session works there), archives its close, files a copy as `report-<name>.md` in its task's `~/docs` folder, and prints the reason for each. Remove an ended worker's board line and name it in your message. The other hints:
 
-- **`keep`** needs nothing from you now; the line says what it waits on.
+- **`keep`** waits on what its line names; end one whose question I've answered.
 - **`pause`** ended a worker that only an open PR kept. Keep its board line, mark it paused with the archive path the script printed, and when the wait ends, start a fresh worker in the same checkout with that close as its brief.
-- **`check`** is yours to judge. End the worker when its PR merged, I dropped the task, or its result is pushed or saved and nothing will route back to it. Ask me first when `git status` in its checkout isn't clean, when its board line waits on me, or when you picked it up.
+- **`check`** is yours to judge. End the worker when its PR merged, I dropped the task, or its result is pushed or saved and nothing routes back to it. Ask me first when its checkout holds uncommitted work that isn't a live session's, when its board line waits on me, or when you picked it up.
 
 To end one by hand, or when I say to close a session, which covers the session and nothing more, even when its worktree is clean:
 
 1. Read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
-2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from this skill's folder, with the `pid` from `hc get <t> --json`.
+2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree with no live session in it, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from this skill's folder, with the `pid` from `hc get <t> --json`.
 3. Note its address, like `t7n`, never its name, so your wait doesn't wake for its exit: `echo "<address> $(date +%s)" >>~/.local/state/hq/ended`.
 4. Run `quit.sh <t>` from this skill's folder, which types `/exit` so the session leaves my claude.ai list and falls back to `hc kill`, then `hc rm <t>`, and delete its close file.
 

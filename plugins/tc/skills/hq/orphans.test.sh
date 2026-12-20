@@ -219,6 +219,53 @@ out=$(bash "$script" --end-shared "$tmp/main" 800 t8)
   fail "--end-shared stops only the worker's own processes, wanted 804 805, got $(tr '\n' ' ' <"$stub/killed")"
 printf '%s\n' "$out" | grep -q "^stopped test run 804 " || fail "--end-shared says what it stopped, got: $out"
 : >"$stub/killed"
+# --started, beside a live session: 251, up an hour, lost its parent, and 250
+# runs under the agent (300).
+out=$(bash "$script" --started "$wt/busy" 300 3600)
+[ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 2 ] || fail "--started names what is under the agent and what is as old as its close, got: $out"
+out=$(bash "$script" --started "$wt/busy" 300 3601)
+[ "$(printf '%s\n' "$out" | grep -o '^would stop node [0-9]*')" = "would stop node 250" ] || fail "--started leaves out a parentless process newer than the close, got: $out"
+out=$(bash "$script" --started "$wt/busy" 999 3601)
+[ -z "$out" ] || fail "--started leaves out what runs under another agent, got: $out"
+# Under the ending worker (200): a server in any language counts, and so does
+# one whose folder can't be read. A bare shell, its MCP server with what that
+# runs, a language server, and a process in another folder don't.
+cp "$stub/table" "$stub/table.before"
+printf '%s\n' \
+  "730|200|01:00:00|/bin/zsh|$wt/ending|/bin/zsh -c go run ./cmd/server" \
+  "731|730|01:00:00|/usr/local/bin/go|$wt/ending|go run ./cmd/server" \
+  "732|200|01:00:00|/usr/bin/ruby||ruby app.rb" \
+  "733|200|01:00:00|/bin/zsh|$wt/ending|/bin/zsh" \
+  "734|203|01:00:00|/usr/local/bin/chrome|$wt/ending|chrome --headless" \
+  "735|200|01:00:00|/usr/local/bin/node|$wt/ending|node node_modules/typescript-language-server/lib/cli.mjs --stdio" \
+  "737|200|01:00:00|C:/Users/me/.local/bin/claude.exe|$wt/ending|rg --ant-search-server" \
+  "736|200|01:00:00|/usr/local/bin/go|$tmp/main|go run ./other" >>"$stub/table"
+out=$(bash "$script" --started "$wt/ending" 200 999999)
+for pid in 731 732 202 713; do
+  printf '%s\n' "$out" | grep -q " $pid in " || fail "--started names $pid, which ending the agent would stop, got: $out"
+done
+for pid in 730 733 203 734 735 736 737; do
+  printf '%s\n' "$out" | grep -q " $pid in " && fail "--started leaves out $pid, which nobody else uses there"
+done
+# A folder or a shell that only mentions such a name hides no server: in the
+# worktree's path in either form, and in a log beside the server's folder.
+unixy=$(printf '%s' "$wt" | sed 's|^\([A-Za-z]\):|/\1|')
+for name in fix-mcp-auth fix-language-server; do
+  cp "$stub/table.before" "$stub/table"
+  printf '%s\n' \
+    "740|200|01:00:00|/bin/bash|$wt/$name|bash -c cd $unixy/$name && node server.js" \
+    "741|740|01:00:00|/usr/local/bin/node|$wt/$name|node server.js" \
+    "742|200|01:00:00|/bin/bash|$wt/$name/web|bash -c node web.js > $wt/$name/dev.log" \
+    "743|742|01:00:00|/usr/local/bin/node|$wt/$name/web|node $wt/$name/node_modules/vite/bin/vite.js" >>"$stub/table"
+  out=$(bash "$script" --started "$wt/$name" 200 999999)
+  for pid in 741 743; do
+    printf '%s\n' "$out" | grep -q " $pid in " || fail "--started names $pid in $name, got: $out"
+  done
+done
+mv "$stub/table.before" "$stub/table"
+bash "$script" --started "$wt/busy" 0 1 >/dev/null 2>&1 && fail "--started with no agent pid fails rather than finding nothing"
+[ -s "$stub/killed" ] && fail "--started stops nothing"
+
 out=$(bash "$script" --would-end-shared "$tmp/main" 800 t8)
 [ -s "$stub/killed" ] && fail "--would-end-shared stops nothing"
 [ "$(printf '%s\n' "$out" | grep -c '^would stop ')" = 2 ] || fail "--would-end-shared names what --end-shared would stop, got: $out"

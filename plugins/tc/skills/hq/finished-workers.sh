@@ -7,9 +7,13 @@
 # shared checkout --end-shared, which stops only what its agent started), ends it
 # with quit.sh (/exit, with hc kill as the fallback) and hc rm, and moves its
 # close to closes-archive/, with a copy as report-<name>.md in its task's docs
-# folder when it finished. Either run ends by listing what workers left running outside hc (orphans.sh), which it
-# never stops. It never deletes a worktree or branch, edits the board, or
-# fetches. It must stay portable to Git Bash on Windows and bash 3.2 on macOS.
+# folder when it finished. When another live session works in the worker's own
+# worktree, like the one it handed off to, only the session ends and everything
+# in the folder stays. --apply also writes why it left each other worker open to
+# ~/.local/state/hq/kept, which wait-guard.sh reads. Either run ends by listing
+# what workers left running outside hc (orphans.sh), which it never stops. It
+# never deletes a worktree or branch, edits the board, or fetches. It must stay
+# portable to Git Bash on Windows and bash 3.2 on macOS.
 #
 #   end    finished, hq has read its close (it sits in closes/seen/), no PR of
 #          its is open, the board's Needs you doesn't name it, its close asks
@@ -27,7 +31,10 @@
 #          its archived close when the wait ends.
 #   check  anything this script can't judge, like a worker that hasn't
 #          finished a turn, background work still running, no close or one
-#          older than its last turn, a failed lookup, or unpushed work
+#          older than its last turn, a failed lookup, or unpushed work. With
+#          another live session in its worktree, loose work there is that
+#          session's, but a board line that waits on me, or something the
+#          worker started that still runs, is a check
 #
 # Finished means hc shows it done with no background work still running.
 # OpenCode reports idle and never done, so an idle OpenCode worker with a
@@ -57,6 +64,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 state="$HOME/.local/state/hq"
 closes="$state/closes"
 board="$state/board.md"
+kept="$state/kept"
+. "$here/board.sh"
 pr_fields='.[] | "\(.state) \(.number) \(.url)"'
 
 # A worker is a child of this terminal that runs an agent, which leaves out the
@@ -70,25 +79,11 @@ workers=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
 workers=$(printf '%s' "$workers" | tr -d '\r' | tr '\\' '/')
 
 if [ -z "$workers" ]; then
+  [ -n "$apply" ] && rm -f "$kept"
   echo "No done or idle workers."
   bash "$here/orphans.sh"
   exit 0
 fi
-
-# The lines of stdin that name $1 as a whole word, so nav-flicker doesn't match
-# nav-flicker-test. index() matches literally, whatever the name holds.
-lines_naming() {
-  awk -v name="$1" '{
-    start = 1
-    while ((i = index(substr($0, start), name)) > 0) {
-      at = start + i - 1
-      before = at > 1 ? substr($0, at - 1, 1) : ""
-      after = substr($0, at + length(name), 1)
-      if (before !~ /[A-Za-z0-9_-]/ && after !~ /[A-Za-z0-9_-]/) { print; next }
-      start = at + 1
-    }
-  }'
-}
 
 # The Workers bullet that $1 opens, like "- nav-flicker: ..." or
 # "- nav-flicker (t4): ...", so another worker's line that mentions it
@@ -100,8 +95,6 @@ own_line() {
   }'
 }
 
-# One section of the board, from its header to the next one.
-section() { [ -f "$board" ] && awk -v want="## $1" '/^## / { on = ($0 == want) } on' "$board" | tr -d '\r'; }
 needs_you=$(section "Needs you")
 worker_lines=$(section "Workers")
 
@@ -116,8 +109,27 @@ close_asks() {
   grep -qiE '(^|[[:space:]])[*_`]*a[.)][*_`]*[[:space:]].*recommended' "$1" && return 0
   last=$(tr -d '\r' <"$1" | awk 'BEGIN { RS = "" } { last = $0 } END { print last }')
   printf '%s\n' "$last" |
-    grep -qiE "\?([[:space:]\"')*_]|$)|tell me|let me know|still open|want me to|should I|do you want|shall I"
+    grep -qiE "\?([[:space:]\"')*_]|$)|(^|[^[:alnum:]])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^[:alnum:]]|$)"
 }
+
+# Whether what its close asks is settled though the worker got no new turn:
+# Needs you named it at this turn, as --apply or wait-guard.sh noted, and the
+# caller has found it no longer does, or hq has read a later close from another
+# session in its worktree. Never while its board line waits on me.
+question_settled() {
+  local other
+  waits_on_me && return 1
+  # With no Needs you section, its silence says nothing.
+  [ "$was_named" = 1 ] && [ -n "$needs_you" ] && return 0
+  [ -n "$own" ] || return 1
+  for other in $(printf '%s' "$terminals" | jq -r --arg w "$address" --arg cwd "$cwd" '.terminals[]
+    | select(.status != null and .address != $w and .name != null)
+    | select((.cwd | gsub("\\\\"; "/")) as $at | $at == $cwd or ($at | startswith($cwd + "/"))) | .name' | tr -d '\r'); do
+    [ "$closes/seen/$other.md" -nt "$close" ] && ! is_stop_notice "$closes/seen/$other.md" && return 0
+  done
+  return 1
+}
+close_still_asks() { close_asks "$close" && ! question_settled; }
 
 # Whether a close leaves something running for me to try, like a dev server
 # on a port, which the global rules keep up past the close.
@@ -155,6 +167,30 @@ waits_on_someone_else() {
   esac
 }
 
+# Whether the board line's last " · <who>" is me.
+waits_on_me() {
+  case "$line" in *" · "*) ;; *) return 1 ;; esac
+  printf '%s' "${line##* · }" | grep -qiE '^[[:space:]]*(me|tommy)([^[:alnum:]]|$)'
+}
+
+# What the worker started that still runs in the worktree it shares with a
+# live session, as a few words, or nothing. On Windows a session's end stops
+# all of it, detached or not (tried 2026-12-19), so it can't end by itself
+# then. One thing is missed: a server whose parent has ended and that isn't a
+# dev tool orphans.sh knows, since that could be anyone's daemon. A lookup
+# that fails counts as something running.
+still_holds() {
+  local child saved out
+  child=$(printf '%s' "$terminals" | jq -r --arg w "$address" \
+    '[.terminals[] | select(.parent == $w and (.state // "live") == "live") | .address] | join(", ")' | tr -d '\r')
+  [ -n "$child" ] && { echo "its terminal $child"; return; }
+  saved=$(stat -c %Y "$close" 2>/dev/null || stat -f %m "$close" 2>/dev/null)
+  out=$(bash "$here/orphans.sh" --started "$cwd" "${pid:-0}" $(($(date +%s) - ${saved:-0})) 2>/dev/null) ||
+    { echo "something this script couldn't look up"; return; }
+  printf '%s\n' "$out" | grep '^would stop ' |
+    sed -e 's/^would stop //' -e 's/ in .*//' | head -n 1
+}
+
 # Whether Needs you names the worker, or a ticket or PR that its board line or
 # its open PRs name, like ABC-123, #41, or a PR link.
 needs_you_names_its_work() {
@@ -183,7 +219,7 @@ can_pause() {
   [ -n "$(find "$close" -mmin +119 2>/dev/null)" ] || return 1
   waits_on_someone_else || return 1
   needs_you_names_its_work && return 1
-  close_asks "$close" && return 1
+  close_still_asks && return 1
   [ "${servers:-0}" != 0 ] && close_leaves_running "$close" && return 1
   [ "${sharers:-0}" = 0 ] && [ -z "$lookup_failed" ] && [ -z "$unpushed" ] || return 1
   ! has_uncommitted "$cwd"
@@ -273,11 +309,11 @@ close_predates_turn() {
   [ $((changed / 1000 - saved)) -gt 60 ]
 }
 
-# close_is_stop_notice: whether the close is the one-line notice save-close.sh
+# is_stop_notice <file>: whether a close is the one-line notice save-close.sh
 # writes for such a turn, matching its notice_line, so it says what stopped
 # the worker and never that the work is finished.
-close_is_stop_notice() {
-  head -n 1 "$close" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
+is_stop_notice() {
+  head -n 1 "$1" | grep -qE '^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close'
 }
 
 # The folder in ~/docs that holds the worker's task, from its tc.plan label
@@ -347,7 +383,8 @@ end_worker() {
   plan=$(printf '%s' "$info" | jq -r '.labels["tc.plan"] // empty' | tr -d '\r')
   # Its children, like a dev server it started, and any server still running
   # in its own worktree. A shared checkout's servers may be someone else's.
-  extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
+  # With another session at work there, all of it stays.
+  [ "${sharers:-0}" != 0 ] || extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
     .terminals[]
     | (.cwd | gsub("\\\\"; "/")) as $at
     | select(.parent == $w
@@ -364,7 +401,9 @@ end_worker() {
   # still there to trace them to. In a shared checkout only what its agent
   # started counts, since other sessions run there too. orphans.sh says what
   # it stopped.
-  if [ -n "$own" ]; then
+  if [ "${sharers:-0}" != 0 ]; then
+    :
+  elif [ -n "$own" ]; then
     swept=$(bash "$here/orphans.sh" --end "$cwd" "${pid:-0}" "$address" $extra)
   else
     swept=$(bash "$here/orphans.sh" --end-shared "$cwd" "${pid:-0}" "$address" $extra)
@@ -391,6 +430,10 @@ end_worker() {
   fi
 }
 
+# What --apply last wrote on each worker, for question_settled.
+last_kept=$(cat "$kept" 2>/dev/null)
+[ -n "$apply" ] && mkdir -p "$state" && : >"$kept"
+
 # The list comes in on its own descriptor so no command in the loop can read it.
 while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   # An unread close wins over a seen one, since it is from a newer turn.
@@ -401,6 +444,8 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   named=""
   lookup_failed=""
   line=$(printf '%s\n' "$worker_lines" | own_line "$name")
+  named_now=$(printf '%s\n' "$needs_you" | lines_naming "$name")
+  was_named=$(printf '%s\n' "$last_kept" | awk -F'\t' -v a="$address" -v t="$turn" '$1 == a && $2 == t { print $3 }')
 
   finished=""
   busy=""
@@ -416,7 +461,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
     if close_predates_turn; then
       stale=1
-    elif close_is_stop_notice; then
+    elif is_stop_notice "$close"; then
       stale=notice
     elif [ "$busy" = 0 ]; then
       finished=1
@@ -449,16 +494,17 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
 
   unpushed=""
   own=""
+  sharers=0
+  holds=""
   if [ -n "$finished" ]; then
     is_own_worktree "$cwd" && own=1
-    unpushed_in "$cwd"
     # Another agent still at work in its worktree, like the session it
-    # handed off to, may be using a server --apply would stop with it.
-    sharers=0
+    # handed off to, owns the loose work there and may use what runs there.
     [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg cwd "$cwd" '
       [.terminals[] | select(.status != null and .address != $w and .status != "done" and .status != "idle")
         | (.cwd | gsub("\\\\"; "/")) as $at | select($at == $cwd or ($at | startswith($cwd + "/")))]
       | length' | tr -d '\r')
+    [ "${sharers:-0}" = 0 ] && unpushed_in "$cwd"
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
     server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
@@ -482,21 +528,31 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     fi
     while IFS= read -r path; do
       [ -z "$unpushed" ] || break
+      [ "${sharers:-0}" != 0 ] && [ "$path" -ef "$cwd" ] && continue
       [ -z "$path" ] || unpushed_in "$path" named
     done <<EOF
 $named
 EOF
+    if [ "${sharers:-0}" != 0 ] && [ -z "$unread" ]; then
+      [ -n "$pid" ] || pid=$(hc get "$address" --json | jq -r '.pid // empty' | tr -d '\r')
+      holds=$(still_holds)
+    fi
   fi
 
   open=$(numbers OPEN)
   merged=$(numbers MERGED)
 
+  # $quiet is 1 for a reason that is no cause for wait-guard.sh to speak up,
+  # since the worker isn't finished or what it waits on shows elsewhere. It is
+  # "until" for one the guard can see has passed: a close since read, or a
+  # Needs you line since removed.
+  quiet=1
   if board_says_standing; then
     hint=keep why="its board line says it is the standing edit worker"
   elif [ -z "$finished" ] && board_says_waiting; then
     hint=keep why="its board line says a message waits for its next run"
   elif [ -n "$unseen" ] && [ -n "$unread" ]; then
-    hint=keep why="its close is unread: read it, then move it to closes/seen/"
+    quiet=until hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$unseen" ]; then
     hint=check why="no close file, so its result can't be judged"
   elif [ "$stale" = notice ]; then
@@ -506,35 +562,45 @@ EOF
   elif [ -z "$finished" ] && [ "$status" = done ]; then
     hint=check why="its turn is over, but ${busy:-some} background job(s) still run"
   elif [ -z "$finished" ] && [ "$agent" = opencode ]; then
-    hint=check why="idle with no close, so it may not have finished"
+    quiet=0 hint=check why="idle with no close, so it may not have finished"
   elif [ -z "$finished" ]; then
-    hint=check why="idle without finishing a turn"
+    quiet=0 hint=check why="idle without finishing a turn"
   elif [ ! -f "$close" ]; then
     hint=check why="no close file, so its result can't be judged"
   elif [ -n "$unread" ]; then
-    hint=keep why="its close is unread: read it, then move it to closes/seen/"
+    quiet=until hint=keep why="its close is unread: read it, then move it to closes/seen/"
   elif [ -n "$open" ] && can_pause; then
     hint=pause why="done two hours or more and waiting on $who with PR $open open, and nothing is uncommitted or unpushed"
   elif [ -n "$open" ]; then
     hint=keep why="PR $open is still open"
-  elif [ -n "$(printf '%s\n' "$needs_you" | lines_naming "$name")" ]; then
-    hint=keep why="Needs you on the board still names it"
-  elif close_asks "$close"; then
-    hint=keep why="its close asks you something"
+  elif [ -n "$named_now" ]; then
+    quiet=until hint=keep why="Needs you on the board still names it"
+  elif close_still_asks; then
+    quiet=0 hint=keep why="its close asks you something"
   elif [ "${servers:-0}" != 0 ] && close_leaves_running "$close"; then
-    hint=keep why="its close leaves a server up for you to try"
-  elif [ "${sharers:-0}" != 0 ]; then
-    hint=check why="another agent works in its worktree, so ending it could stop a server they share"
+    quiet=0 hint=keep why="its close leaves a server up for you to try"
+  elif [ "${sharers:-0}" != 0 ] && waits_on_me; then
+    quiet=0 hint=check why="its board line waits on you"
+  elif [ -n "$holds" ]; then
+    quiet=0 hint=check why="another agent works in its worktree, and ending this one could stop $holds there"
   elif [ -n "$lookup_failed" ]; then
-    hint=check why="a PR lookup failed, so its PRs are unknown"
+    quiet=0 hint=check why="a PR lookup failed, so its PRs are unknown"
   elif [ -n "$unpushed" ]; then
-    hint=check why="$unpushed"
+    quiet=0 hint=check why="$unpushed"
+  elif [ "${sharers:-0}" != 0 ]; then
+    hint=end why="done with its close read; another agent works in its worktree, so only the session ends and what runs there stays"
   else
     hint=end why="done with its close read, no open PR, and nothing unpushed${merged:+ (PR $merged merged)}"
   fi
 
   printf '%-5s %s (%s): %s\n' "$hint" "$name" "$address" "$why"
-  [ -n "$apply" ] && { [ "$hint" = end ] || [ "$hint" = pause ]; } && end_worker
+  [ -n "$apply" ] || continue
+  case "$hint" in
+    end | pause) end_worker ;;
+    *)
+      [ -n "$named_now" ] && was_named=1
+      printf '%s\t%s\t%s\t%s\t%s\n' "$address" "$turn" "${was_named:-0}" "$quiet" "$why" >>"$kept" ;;
+  esac
 done 3<<EOF
 $workers
 EOF

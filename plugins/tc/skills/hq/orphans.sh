@@ -4,6 +4,7 @@
 #        orphans.sh --would-end <worktree> <agent pid> [<address>...]
 #        orphans.sh --end-shared <checkout> <agent pid> [<address>...]
 #        orphans.sh --would-end-shared <checkout> <agent pid> [<address>...]
+#        orphans.sh --started <worktree> <agent pid> <seconds>
 #
 # Finds what a worker started outside hc and left behind: dev servers, test
 # runs, and headless browsers whose parents have ended. On its own it only
@@ -13,7 +14,13 @@
 # ones in that worker's own worktree and prints a line for each. --end-shared
 # does the same for a worker in a checkout other sessions share, like a main
 # checkout, and stops only what that worker's own agent started. The
-# --would-end forms print those lines without stopping anything.
+# --would-end forms print those lines without stopping anything. --started is
+# for a worktree another live session still works in: it prints, and never
+# stops, what the worker may have started there, since ending the worker would
+# take it along. That is anything that traces to its agent, whatever program
+# it is, but for a bare shell and the helpers that serve only it, like its MCP
+# and language servers, and a dev tool up at least <seconds>, the age of its close, whose parent
+# has ended.
 #
 # A process counts when all of these hold:
 #   - it is a dev tool (node, bun, deno, a package manager, esbuild, dart,
@@ -37,7 +44,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 set -o pipefail
 
-mode=list area="" agent="" min_age=600 dry=""
+mode=list area="" agent="" min_age=600 dry="" since=0
 case "$1" in
   --end | --would-end | --end-shared | --would-end-shared)
     [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <folder> <agent pid> [<address>...]" >&2; exit 2; }
@@ -57,9 +64,17 @@ case "$1" in
     area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 min_age=0
     shift 3
     ;;
+  --started)
+    # An agent pid of 0 or 1 would match every process whose parent ended.
+    case "$3" in '' | *[!0-9]* | 0* | 1) echo "orphans: no agent pid to trace from" >&2; exit 2 ;; esac
+    case "$4" in '' | *[!0-9]*) echo "usage: orphans.sh --started <worktree> <agent pid> <seconds>" >&2; exit 2 ;; esac
+    mode=started dry=1 min_age=0
+    area=$(printf '%s' "$2" | tr '\\' '/') agent=$3 since=$4
+    shift 4
+    ;;
   "") ;;
   *)
-    echo "usage: orphans.sh [--end | --would-end | --end-shared | --would-end-shared <folder> <agent pid> [<address>...]]" >&2
+    echo "usage: orphans.sh [--end | --would-end | --end-shared | --would-end-shared <folder> <agent pid> [<address>...] | --started <folder> <agent pid> <seconds>]" >&2
     exit 2
     ;;
 esac
@@ -109,7 +124,7 @@ fi
 {
   printf '%s\n' "$live" "$places"
   cat "$tmp.table"
-} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v fold="$fold" '
+} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v fold="$fold" '
   BEGIN { FS = OFS = "\t" }
   function norm(path) {
     gsub(/\\/, "/", path)
@@ -143,17 +158,42 @@ fi
     return ""
   }
   function ended(p) { return p + 0 <= 1 || !(p in name) }
-  # An agent starts its MCP servers itself, like @playwright/mcp or a uvx
-  # mcp-server-*, so finished-workers.sh can tell them from a server left up.
-  # Its own folder is cut out of the command line first, so a dev server in a
-  # worktree like fix-mcp-auth is not taken for one.
-  function mcp(p,   line, here, at) {
+  # The command line of p in lower case, with its own folder and the worktree
+  # cut out, in the C:/ and the Git Bash /c/ form, so a dev server in a
+  # worktree like fix-mcp-auth is not taken for an MCP server.
+  function command(p,   line) {
     line = tolower(args[p])
     gsub(/\\/, "/", line)
-    here = tolower(norm(cwd[p]))
-    while (here != "" && (at = index(line, here)) > 0)
-      line = substr(line, 1, at - 1) substr(line, at + length(here))
-    return line ~ /mcp/
+    return cut(cut(line, tolower(norm(cwd[p]))), tolower(area))
+  }
+  function cut(line, dir,   at) {
+    if (dir == "" || dir == "/") return line
+    while ((at = index(line, dir)) > 0) line = substr(line, 1, at - 1) substr(line, at + length(dir))
+    if (dir ~ /^[a-z]:\//) return cut(line, "/" substr(dir, 1, 1) substr(dir, 3))
+    return line
+  }
+  # An agent starts its MCP servers itself, like @playwright/mcp or a uvx
+  # mcp-server-*, so finished-workers.sh can tell them from a server left up.
+  function mcp(p) { return command(p) ~ /mcp/ }
+  # What else it runs only for itself: language servers, and the search server
+  # Claude Code keeps up as `rg --ant-search-server` (seen 2026-12-19).
+  function helps(p) { return mcp(p) || command(p) ~ /language-server|langserver|tsserver|--ant-search-server/ }
+  # Whether p traces to the agent, for --started: 1 when ending the agent would
+  # take something with it that others may use, 2 when p serves only the agent.
+  # A folder that cannot be read counts as in the worktree.
+  function started(p,   at, step, helper) {
+    at = p
+    for (step = 0; step < 30; step++) {
+      # A shell only mentions what it runs, which has a process of its own.
+      if (!shell(at) && helps(at)) helper = 1
+      if (parent[at] == agent) {
+        at = norm(cwd[p])
+        return helper || shell(p) || name[p] == "conhost" || (at != "" && !inside(at, area)) ? 2 : 1
+      }
+      if (ended(parent[at])) return 0
+      at = parent[at]
+    }
+    return 0
   }
   function kind(p) {
     if (mcp(p)) return "mcp server"
@@ -192,20 +232,24 @@ fi
     if (mode != "list") area = norm(area)
     for (i = 1; i <= n; i++) {
       p = order[i]
+      if (mode == "started" && p != agent && (own = started(p))) {
+        if (own == 1) orphan[p] = 1
+        continue
+      }
       if (!counts(p) || p == agent || age[p] < min_age) continue
       a = area_of(p)
       if (a == "") continue
       # In a shared checkout other sessions work beside the worker, so a live
       # terminal there proves nothing; only the walk to its agent counts.
       busy = 0
-      if (mode != "shared") for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
+      if (mode == "list" || mode == "end") for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
       if (busy) continue
       at = p
       left = 0
       for (step = 0; step < 30; step++) {
         up = parent[at]
         if (mode != "list" && up == agent) { left = 1; break }
-        if (ended(up)) { left = (mode != "shared"); break }
+        if (ended(up)) { left = mode == "started" ? age[p] >= since + 0 : mode != "shared"; break }
         if (!(shell(up) || tool(up) || browser(up))) break
         at = up
       }

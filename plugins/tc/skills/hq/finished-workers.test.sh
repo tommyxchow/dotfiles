@@ -281,10 +281,80 @@ worktree ci;        worker t29 ci        "$tmp/wt/ci"        claude-code done
 close ci "Pushed to main; watching CI run 123 in the background."
 echo t29 >"$stub/busy"
 
-# A worker that handed off to a successor in the same worktree.
-worktree handed;    worker t33 handed    "$tmp/wt/handed"    claude-code done
-close handed "Handed off to handed-test."
-worker t34 handed-test "$tmp/wt/handed" claude-code working
+# A close whose last line holds "should i" inside "should include".
+worktree include;   worker t65 include   "$tmp/wt/include"   claude-code done
+close include "Pushed. That fix had no review, so step 1's review should include it."
+
+# Workers that handed off to a session still at work in the same worktree.
+# handoff <address> <name> <close>: such a worker, done, and its successor, at
+# ten times its address.
+handoff() {
+  worktree "$2"
+  worker "$1" "$2" "$tmp/wt/$2" claude-code done
+  old_close "$2" "$3"
+  worker "${1}0" "$2-next" "$tmp/wt/$2" claude-code working
+}
+# The live session's loose work and servers are all its own: an uncommitted
+# file, an unpushed commit, its dev server, one hq started for it, one under
+# its agent, and one started since the close whose parent has ended.
+handoff t33 handed "Handed off to handed-next."
+touch "$tmp/wt/handed/half-done.txt"
+git -C "$tmp/wt/handed" commit -q --allow-empty -m "not pushed yet"
+server t66 t330 "$tmp/wt/handed"
+server t67 t1 "$tmp/wt/handed"
+# One whose close names the worktree they share, where the script finds paths.
+shared_wt="$HOME/.herdr/worktrees/app/hand-path"
+git -C "$tmp/main" worktree add -q -b hand-path "$shared_wt" 2>/dev/null
+touch "$shared_wt/half-done.txt"
+worker t88 hand-path "$shared_wt" claude-code done
+old_close hand-path "Handed off to hand-path-next, in $shared_wt."
+worker t880 hand-path-next "$shared_wt" claude-code working
+# Each of these has one more reason to stay: a terminal of its own, a process
+# under its agent, a server up since before its close whose parent has ended,
+# a question, a board line that waits on me, and unpushed work elsewhere.
+handoff t70 hand-term "Handed off."
+server t76 t70 "$tmp/wt/hand-term"
+handoff t71 hand-proc "Handed off."
+handoff t72 hand-old "Handed off."
+close hand-old "Handed off."
+handoff t73 hand-asks "Handed off. Should I also drop the old page?"
+handoff t74 hand-me "Handed off."
+handoff t75 hand-else "Handed off. The other half is in $tmp/home/.herdr/worktrees/app/gone."
+
+# The same question, settled: the next session in its worktree has closed since.
+worktree moot;      worker t77 moot      "$tmp/wt/moot"      claude-code done
+old_close moot "Should I also drop the old page?"
+worker t78 moot-next "$tmp/wt/moot" claude-code done
+close moot-next "Dropped the old page, and pushed."
+# And settled on the board: the last --apply saw Needs you name it, at this
+# turn for answered and at an earlier one for asked-anew.
+worktree answered;  worker t79 answered  "$tmp/wt/answered"  claude-code done
+close answered "Should I also drop the old page?"
+worktree asked-anew; worker t80 asked-anew "$tmp/wt/asked-anew" claude-code done
+close asked-anew "Should I also drop the old page?"
+printf 't79\t3\t1\t1\tNeeds you on the board still names it\nt80\t2\t1\t1\tNeeds you on the board still names it\n' >"$state/kept"
+
+# Its question isn't settled while its board line waits on me, or when the next
+# session's close is only a stop notice or one hq hasn't read.
+worktree moot-me;   worker t84 moot-me   "$tmp/wt/moot-me"   claude-code done
+old_close moot-me "Should I also drop the old page?"
+worker t85 moot-me-b "$tmp/wt/moot-me" claude-code done
+close moot-me-b "Done."
+handoff t86 moot-stop "Should I also drop the old page?"
+close moot-stop-next "Turn stopped on rate_limit, with no close: API Error: Rate limit reached"
+handoff t87 moot-note "Should I also drop the old page?"
+unread_close moot-note-next "Still building."
+
+# Both sessions in this worktree are done, so its loose work is nobody's.
+worktree ownerless; worker t81 ownerless "$tmp/wt/ownerless" claude-code done
+close ownerless "Handed off."
+worker t82 ownerless-b "$tmp/wt/ownerless" claude-code done
+close ownerless-b "Done."
+touch "$tmp/wt/ownerless/half-done.txt"
+
+# A session hq picked up, so not its child, done beside a live one.
+handoff t83 picked "Handed off."
+terminals=$(jq -c 'map(if .address == "t83" then .parent = "t2" else . end)' <<<"$terminals")
 
 # turn_ended <address> <seconds since the epoch>: when hc saw its last status
 # change, which hc get gives as status_ms.
@@ -352,6 +422,14 @@ cat >"$stub/table" <<EOF
 2010|1062|02:00:00|/usr/local/bin/node|$tmp/wt/outside|node server.js --port 3005
 1038|1|03:00:00|/usr/local/bin/claude|$tmp/wt/drove|claude --name drove
 2020|1038|03:00:00|/usr/local/bin/node|$tmp/wt/drove|node /usr/local/lib/node_modules/@playwright/mcp/cli.js
+1033|1|03:00:00|/usr/local/bin/claude|$tmp/wt/handed|claude --name handed
+2030|1033|03:00:00|/usr/local/bin/node|$tmp/wt/handed|node /usr/local/lib/node_modules/@playwright/mcp/cli.js
+1330|1|03:00:00|/usr/local/bin/claude|$tmp/wt/handed|claude --name handed-next
+2031|1330|02:00:00|/usr/local/bin/node|$tmp/wt/handed|node server.js --port 3010
+2032|1|02:00:00|/usr/local/bin/node|$tmp/wt/handed|node server.js --port 3011
+1071|1|03:00:00|/usr/local/bin/claude|$tmp/wt/hand-proc|claude --name hand-proc
+2071|1071|02:00:00|/usr/local/bin/node|$tmp/wt/hand-proc|node server.js --port 3012
+2072|1|02:00:00|/usr/local/bin/node|$tmp/wt/hand-old|node server.js --port 3013
 EOF
 # In the shared main checkout: the shared-ok worker (t24, pid 1024) left a
 # test run behind a lock wrapper; a session of Tommy's there (pid 1099) runs
@@ -402,6 +480,8 @@ cat >"$state/board.md" <<'EOF'
 - pause-dirty (t51): app, export fix · Alex
 - pause-local (t52): app, export fix · Alex
 - pause-shared (t53): app, export fix · Alex
+- moot-me (t84): app, export fix · me
+- hand-me (t74): app, export fix. Plan approval · me
 EOF
 
 out=$(bash "$script")
@@ -434,7 +514,22 @@ expect keep  unread     "an unread close keeps it until hq reads it"
 expect keep  bold       "a bold Next header asks"
 expect keep  server     "a close that leaves a server up for Tommy keeps it"
 expect check ci         "background work still running means it isn't finished"
-expect check handed     "another agent at work in its worktree means its servers may be shared"
+expect end   include    "should include isn't a question"
+expect end   handed     "a finished session ends beside the live one it handed off to, whose loose work isn't its own"
+expect end   hand-path  "and when its close names the worktree they share"
+expect check hand-term  "unless a terminal it started still runs"
+expect check hand-proc  "or a server under its agent does"
+expect check hand-old   "or a server from before its close does, whoever started it"
+expect keep  hand-asks  "or its close asks something"
+expect check hand-me    "or its board line waits on me"
+expect check hand-else  "or its close names a worktree that can't be read"
+expect end   moot       "a question is settled once the next session in its worktree has closed"
+expect end   answered   "or once Needs you stops naming it"
+expect keep  asked-anew "but not by a Needs you line from an earlier turn"
+expect keep  moot-me    "nor while its board line waits on me"
+expect keep  moot-stop  "nor by a stop notice"
+expect keep  moot-note  "nor by a close hq hasn't read"
+expect check ownerless  "uncommitted work no live session owns is checked"
 expect end   drove      "a local URL with no server left running asks nothing, its MCP server included"
 expect keep  outside    "a close that leaves up a server started outside hc keeps it"
 expect keep  shared-try "a shared-checkout close that leaves up a server its agent started keeps it"
@@ -468,7 +563,14 @@ if printf '%s\n' "$out" | grep -q '^      ended'; then
 fi
 [ -s "$stub/log" ] && { echo "FAIL  without --apply hc kill or rm ran"; failed=1; }
 [ -s "$stub/killed" ] && { echo "FAIL  without --apply no process is stopped"; failed=1; }
+[ "$(wc -l <"$state/kept" | tr -d ' ')" = 2 ] || { echo "FAIL  without --apply the kept file isn't rewritten"; failed=1; }
+printf '%s\n' "$out" | grep -q "(t83)" && { echo "FAIL  a session hq picked up isn't listed"; failed=1; }
 printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
+
+# A board with no Needs you section settles nothing.
+mv "$state/board.md" "$state/board.away"
+bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a question Needs you once named stays open"; failed=1; }
+mv "$state/board.away" "$state/board.md"
 
 # The oc-done worker's plan sits in a ticket's folder, the reporter worker's
 # label writes the home folder as ~, and a file stands where the turn-ok
@@ -499,11 +601,11 @@ for t in t23 t26 t46; do
   grep -qx "$t" "$stub/gets" && { echo "FAIL  hc get leaves $t's news for hq's wait"; failed=1; }
 done
 
-for t in t10 t30 t31 t12 t18 t24 t36 t37 t38 t40 t41 t54 t63 t91; do
+for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t54 t63 t65 t77 t78 t79 t88 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t33 t34 t35 t39 \
-  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t90; do
+for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
+  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t90 t330 t880; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
 # A Claude Code worker gets /exit and is killed only when it doesn't quit, so
@@ -524,6 +626,11 @@ for t in t10 t30 t91; do
   grep -q "^$t [0-9]*$" "$state/ended" 2>/dev/null || { echo "FAIL  --apply notes $t as ended on purpose for hq's wait"; failed=1; }
 done
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
+# Why each worker stays, for wait-guard.sh: nothing for one that ended.
+tab=$(printf '\t')
+grep -q "^t73${tab}3${tab}0${tab}0${tab}its close asks you something$" "$state/kept" || { echo "FAIL  --apply writes why it kept a worker"; failed=1; }
+grep -q "^t19${tab}3${tab}1${tab}until${tab}" "$state/kept" || { echo "FAIL  --apply writes that Needs you named a worker, as a quiet reason"; failed=1; }
+grep -q "^t10$tab" "$state/kept" && { echo "FAIL  --apply writes nothing for a worker it ended"; failed=1; }
 printf '%s\n' "$out" | grep -q "not ended: junk" || { echo "FAIL  --apply says why it skipped a worker that moved"; failed=1; }
 printf '%s\n' "$out" | grep -qE "^      paused paused \(t41\).*wait on Alex ends.*closes-archive/paused-.*\.md$" ||
   { echo "FAIL  --apply says where a paused worker's close went, to restart it from"; failed=1; }
