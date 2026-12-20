@@ -35,14 +35,14 @@ const real = (_cmd, args, { cwd } = {}) => { const git = started(args, cwd); run
 const started = (args, cwd) => new Promise((resolve) => execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 1e8 }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr })));
 
 // The panel over the checkout once it has loaded, with `gh` answering as told.
-async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdout: "", stderr: "" }), ...state } = {}) {
+async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdout: "", stderr: "" }), exec, ...state } = {}) {
   const asked = [];
   let busy = 0;
   const counted = async (work) => { busy++; try { return await work; } finally { busy--; } };
   host.reset({
     props: { bare: true }, home, focused: { terminal: "t1", cwd: root },
     terminals: [{ address: "t1", state: "live", agent: "claude-code", cwd: root, name: "quick-save", status: "idle", ...agent }],
-    exec: (cmd, args, options) => { asked.push([cmd, ...args].join(" ")); return counted(cmd === "git" ? real(cmd, args, options) : cmd === "gh" ? gh() : { code: 1, stdout: "", stderr: "" }); },
+    exec: (cmd, args, options) => { asked.push([cmd, ...args].join(" ")); return counted(exec ? exec(cmd, args, options) : cmd === "git" ? real(cmd, args, options) : cmd === "gh" ? gh() : { code: 1, stdout: "", stderr: "" }); },
     readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } },
     ...state,
   });
