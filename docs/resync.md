@@ -63,7 +63,7 @@ links with copies.
 
 Emil's and Jakub Krehel's plugins and the `gh skill` skills are text other people write and an
 agent follows, and a skill that was clean when installed can change later. So
-read what each update changes before keeping it.
+read what each update changes before keeping it. The skill sets turned down in `docs/audit.md`'s Rejected section get the same recheck here when their date is over a month old.
 
 - `gh skill` skills: `gh skill update --dry-run` lists what changed. For each
   one, copy `~/.claude/skills/<name>` to a temp folder, run
