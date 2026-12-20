@@ -39,7 +39,7 @@ const rankOf = new Map(STATES.map((state, i) => [state.id, i]));
 export const stateOf = (id) => STATES[rankOf.get(id)];
 
 // "feat(files): show a page" reads "Show a page": the kind of change is for the log.
-const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
+export const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
 
 // A pull request's state: its CI counts over a review only when that is worse.
 function prStateOf(pr) {
@@ -112,13 +112,12 @@ export function wordsOf(row) {
   if (row.state === "push") return `${row.count} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
 }
-// The same as a sentence's part for a tooltip, which has room to say what the numbers are.
-function spelled(row) {
+// The same for the row's hover card, which has room to say what the numbers are.
+export function spelled(row) {
   if (row.state === "lines") return `${[row.added && `${row.added.slice(1)} lines added`, row.removed && `${row.removed.slice(1)} removed`].filter(Boolean).join(", ")}, not committed`;
   if (row.state === "push") return `${row.count} ${row.count === 1 ? "commit" : "commits"} to push`;
   return wordsOf(row);
 }
-export const tipOf = (row) => [row.title && row.title !== row.name ? `${row.name}: ${row.title}` : row.name, ...[row, ...row.also].map(spelled)].join(". ");
 
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))
   .map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, since: k.created_ms ?? 0 }));

@@ -10,7 +10,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { pipelineRows, wordsOf, tipOf } = await loadMod("tc-side/pipeline.js");
+const { pipelineRows, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
 // Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -58,7 +58,7 @@ test("one session's work is one row, its worst state, with the rest on hover", (
   const [row, ...more] = told({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), ahead: 1, added: "+3" }) }, pushes: [push("a", "failed", 5)] });
   assert.equal(more.length, 0);
   assert.equal(`${row.name}: ${wordsOf(row)}`, "nav: CI failed");
-  assert.equal(tipOf(row), "nav: feat(app): add a. CI failed. 1 commit to push. 3 lines added, not committed");
+  assert.deepEqual([row, ...row.also].map(spelled), ["CI failed", "1 commit to push", "3 lines added, not committed"]);
   // Passed is the one state that says less than work still here.
   assert.deepEqual(rows({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), added: "+3" }) }, pushes: [push("a", "passed", 5)] }), ["nav: +3"]);
 });
@@ -139,13 +139,23 @@ test("folded, the worst state keeps a mark while it's one to act on or wait for,
   assert.equal(side.scroll.scrolledTo.length, 1);
 });
 
+test("resting on a row shows whose work it is, its whole title, and every state it is in", async () => {
+  const { row } = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" })), el = row("work-push-/code/app/.git-main-a");
+  assert.equal(el.tip, undefined, "a tooltip would open over the card");
+  assert.equal(text(row("work-push-/code/app/.git-main-a-card").card), "navfeat(app): add aCI failed3 lines added, not committed");
+
+  // Named after its own title, which the card then says once.
+  const other = await sidebar(() => answer([fresh("b", "failed")]));
+  assert.equal(text(other.row("work-push-/code/app/.git-main-b-card").card), "Add bCI failed");
+});
+
 test("while GitHub can't be asked, what it said last stays beside the new counts", async () => {
   let says = answer([fresh("a", "failed")]);
   const { row, minute, settle } = await sidebar(() => says);
   says = answer(null, { added: "+9" });
   minute(); await settle();
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
-  assert.match(row("work-push-/code/app/.git-main-a").tip, /9 lines added/);
+  assert.match(text(row("work-push-/code/app/.git-main-a-card").card), /9 lines added/);
 });
 
 test("it looks again when a session stops or starts waiting on CI, and at a new folder, but not on every draw", async () => {
@@ -208,5 +218,5 @@ test("a folder git can't read this time keeps its counts and its repo's rows", a
   const { row, minute, settle } = await sidebar(() => says);
   says = { code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": { error: "index.lock" } }, repos: {} }) };
   minute(); await settle();
-  assert.match(row("work-push-/code/app/.git-main-a").tip, /3 lines added/);
+  assert.match(text(row("work-push-/code/app/.git-main-a-card").card), /3 lines added/);
 });

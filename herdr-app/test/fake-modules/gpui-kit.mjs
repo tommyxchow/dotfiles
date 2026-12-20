@@ -30,7 +30,9 @@ export function element(kind, arg) {
           for (const c of cs) addChild(node, c, "children");
           return proxy;
         };
-        case "trigger": case "content": return (c) => { addChild(node, c, prop); return proxy; };
+        case "content": if (node.kind === "hover_card") return (c) => { node.card = c; return proxy; }
+        // falls through
+        case "trigger": return (c) => { addChild(node, c, prop); return proxy; };
         case "when": return (cond, then) => (cond ? then(proxy) : proxy); // The kit takes no "otherwise".
         case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
         case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };

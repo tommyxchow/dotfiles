@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, text, style } from "../../test/fake-host.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/picks.md";
@@ -230,6 +230,12 @@ test("a doc that named its session never sends to another one that has it as its
   assert.deepEqual([page.sent, page.copied.length], [[], 1]);
 });
 
+test("the Recommended tag shares a choice's first line, also when the choice has no name", async () => {
+  const body = "# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a (recommended):** one worker.\n- **b. Two workers.** Faster.\n";
+  const page = await open({ body }), [line] = findAll(page.at(page.choice(0, "a")), (n) => kids(n).some((c) => kids(c)[0] === "Recommended"));
+  assert.equal(findAll(line, (n) => n.kind === "text_view")[0].arg.text, "one worker.", "its own words are on that line");
+});
+
 test("find marks the Recommended tag for the word it stands for", async () => {
   const page = await open(), tags = () => findAll(page.draw(), (n) => n.kind === "div" && text(n) === "Recommended" && style(n, "bg"));
   assert.equal(tags().length, 0);
@@ -281,6 +287,14 @@ test("a pick or a send in the sidebar shows on the page, and one made on the pag
   assert.ok(page.at(`answered-${page.q[0]}`), "the page says it was answered");
   publishQuestions([page.docs.doc()]);
   assert.ok(group().asks.every((ask) => side.answer(ask).sent), "and the sidebar says so for a moment");
+});
+
+test("the sidebar gets a reason's first sentence, and all of it only when there is more, up to a limit", async () => {
+  const page = await open({ body: `# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a. One worker.** Recommended: it is quick. But it blocks the release.\n- **b. Two.** Faster.\n- **c. Three.** Short. ${"long ".repeat(400)}\n` }), { publishQuestions } = await loadMod("tc-docs/answers.js");
+  publishQuestions([page.docs.doc()]);
+  const [a, b, c] = host.state.shared["tc.docs.questions"][0].questions[0].options;
+  assert.deepEqual([a.why, a.more, b.why, b.more], ["It is quick.", "It is quick. But it blocks the release.", "Faster.", undefined]);
+  assert.ok(c.more.length <= 1201 && c.more.endsWith("…"));
 });
 
 test("the sidebar hears only of docs that still ask, or were answered a moment ago", async () => {

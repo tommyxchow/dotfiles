@@ -10,9 +10,9 @@ import { agents, home, machines, readTextFile, run, settings, shared, terminals,
 import * as fs from "fs/promises";
 import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, shortDay } from "./asks.js";
 import { Answering } from "./answering.js";
-import { Pipeline, stateOf, tipOf, wordsOf } from "./pipeline.js";
-import { textButton } from "./shared/buttons.js";
+import { Pipeline, bare, spelled, stateOf, wordsOf } from "./pipeline.js";
 import { openList } from "./shared/docs-open.js";
+import { hoverCard } from "./shared/hover-card.js";
 import { asksNow, taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
 import { twoLines } from "./shared/lines.js";
@@ -29,9 +29,9 @@ const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
 // A line of a row's words, as tall as an agent's status line.
 const LINE_PX = 18;
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
-// "Recommended" at the end of one, with a gap. With less room than this the tag goes under a
-// choice that doesn't fit beside it, which would otherwise break after a word or two.
-const LETTER_PX = ICON, TAG_PX = 92, TAG_BESIDE_FROM = 200;
+// "Recommended" at the end of one, with a gap. Where the choice's name would wrap beside the tag,
+// the tag leads its reason instead, so it never takes a line of its own.
+const LETTER_PX = ICON, TAG_PX = 92;
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,
 // they shorten to the pull request's number, or go, since the icon and the tooltip say the rest.
 const NAME_PX = 70;
@@ -172,7 +172,20 @@ export class Sections {
       ...groups.flatMap((group) => [...group.asks.map((ask) => row(idOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
       ...docs.map((doc, i) => { const apart = i === 0 && groups.length > 0; return row(`doc ${doc.path}`, this.doc(t, doc, now, apart), { margin: apart ? APART : 0 }); }),
       ...(older ? [row("older", this.older(t, older))] : []),
-    ]);
+    ], this.recommendAll(t, groups, open, width - SIDES_PX));
+  }
+
+  // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each
+  // group's button then names what goes out. In the heading, whose right side is free.
+  recommendAll(t, groups, open, room) {
+    const left = groups.filter((group) => !this.answering.sending(group)).map((group) => [group, this.answering.leftToRecommend(group)]).filter(([, asks]) => asks.length), asks = left.flatMap(([, some]) => some);
+    if (!asks.length) return null;
+    const fits = (label) => !twoLines(`${TITLES.answer} ${open} ${label}`, TEXT, room - 2 * GAP).rest;
+    const label = (asks.length > 1 ? ["Use all recommended", "Use recommended"] : ["Use recommended"]).find(fits) ?? (asks.length > 1 ? "Use all" : "Use pick");
+    const picks = asks.map((ask) => `${ask.id ?? ""}${ask.options.find((o) => o.recommended).letter}`).join(" ");
+    return h_flex().id("recommend-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(RADIUS).cursor_pointer().font_normal().text_color(t.muted)
+      .hover((s) => s.bg(t.selected).text_color(t.foreground)).active((s) => s.opacity(0.8)).tooltip(`Pick ${picks}. Nothing goes out until you press Send.`)
+      .on_click((_e, cx) => { cx.stop_propagation(); for (const [group] of left) this.answering.recommend(group); cx.notify(); }).child(label);
   }
 
   inPipeline(t, width) {
@@ -185,11 +198,18 @@ export class Sections {
     const { icon, color, loud } = stateOf(row.state), words = wordsOf(row), fits = !twoLines(words, TEXT, room - GAP - NAME_PX).rest;
     const short = row.number ? `#${row.number}` : row.count ? String(row.count) : "", count = (text, of) => Boolean(text) && div().text_color(of).child(figures(text, TEXT));
     const says = row.state === "lines" ? h_flex().gap(4).children([count(row.added, t.ansi2), count(row.removed, t.ansi1)]) : fits ? words : short;
-    return h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).flex_none().items_center().rounded(RADIUS).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip(tipOf(row)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
+    const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).flex_none().items_center().rounded(RADIUS).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
       .child(svg(icon).size(ICON).flex_none().text_color(t[color]))
       .child(div().flex_1().min_w(0).truncate().child(row.name))
       .when(Boolean(says), (el) => el.child(div().flex_none().text_color(loud ? t.ansi9 : t.dim).child(says)));
+    return div().id(`work-row-${row.id}`).flex_none().child(hoverCard(`work-${row.id}`, t, el, this.workCard(t, row), { beside: true }));
+  }
+
+  // All that one row stands for: whose work it is, what it's called, and each state it is in.
+  workCard(t, row) {
+    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(row.name)).when(Boolean(row.title) && bare(row.title) !== row.name, (el) => el.child(div().text_color(t.muted).child(row.title))))
+      .child(v_flex().gap(4).children([row, ...row.also].map((one) => { const { icon, color } = stateOf(one.state); return h_flex().gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(t[color])).child(div().flex_1().min_w(0).child(spelled(one))); })));
   }
 
   rows(t, width) {
@@ -204,10 +224,11 @@ export class Sections {
   }
 
   // A heading like the Agents one, under a line the sidebar's full width, that folds its rows.
-  section(t, id, any, count, rows) {
+  // `control` sits at the heading's end while its rows show.
+  section(t, id, any, count, rows, control = null) {
     if (!any) return [];
     const key = `${id}.folded`, folded = localStorage.getItem(key) === "true";
-    const heading = this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); }).mt(HEADING_TOP).mb(HEADING_BOTTOM);
+    const heading = this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); }, folded ? null : control).mt(HEADING_TOP).mb(HEADING_BOTTOM);
     return [
       this.lay(id, `rule ${id}`, div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), { margin: RULE_TOP }),
       this.lay(id, `heading ${id}`, heading, { margin: HEADING_TOP + HEADING_BOTTOM, heading: true }),
@@ -217,11 +238,12 @@ export class Sections {
 
   // `closed`: its rows aren't in sight, so Pipeline says its worst state, where the folded
   // sidebar would too.
-  heading(t, id, count, closed, onClick) {
+  heading(t, id, count, closed, onClick, control = null) {
     const worst = id === "pipeline" && closed && this.worst();
     return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
       .hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx))
       .child(TITLES[id]).when(count > 0, (el) => el.child(div().text_color(id === "answer" ? t.ansi9 : t.dim).child(figures(count, TEXT)))).child(div().flex_1())
+      .when(Boolean(control), (el) => el.child(control))
       .when(Boolean(worst), (el) => el.child(svg(worst.icon).size(ICON).text_color(t[worst.color])))
       .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
   }
@@ -292,27 +314,27 @@ export class Sections {
   // its doc, or goes to HQ, where the answer is typed.
   question(t, group, ask, room) {
     const { answering } = this, id = idOf(group, ask), name = ask.boardKey ? ask.id : `${group.id}-${ask.key}`, answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
-    const { first, rest, cut } = twoLines(ask.title, TEXT, room);
-    const said = (letter) => { const o = ask.options.find((option) => option.letter === letter); return `${ask.id ?? ""}${letter}${o?.label ? `, ${o.label}` : ""}`; };
-    const pick = ask.options.find((o) => o.recommended), words = answer.pick ? said(answer.pick) : answer.note?.trim();
-    const says = answer.sent ? `Sent ${words}` : words || (pick && `pick ${said(pick.letter)}`);
-    // Once there's an answer, it matters more than who asked: on a narrow sidebar it takes the line.
-    const who = !words || !twoLines(`${ask.who} · ${says}`, TEXT, room).rest;
+    const { first, rest, cut } = twoLines(ask.title, TEXT, room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
+    // The choice comes first and who asked is on the card, so a cut never takes the letter.
+    const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
+    const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
+    const words = answer.pick ? named : note, done = Boolean(words) && !answer.sent;
+    // Its choices say the rest while they show.
+    const says = answer.sent ? `Sent ${words}` : open ? ask.who : answer.pick ? `Your pick ${named}` : note ? `Your note: ${note}` : chosen ? `Recommended ${named}${why}` : ask.who;
+    const under = twoLines(says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; if (!open) this.reveal = { id }; cx.notify(); return; }
       if (ask.path) openDoc(ask.path); else goTo(group.to.address);
     };
-    return v_flex().id(`question-${name}`).flex_none()
-      .child(h_flex().id(`question-row-${name}`).px(8).pt(7).pb(open ? 4 : 8).gap(6).items_start().rounded(RADIUS).cursor_pointer()
-        .hover((s) => s.bg(t.hover)).tooltip(`${cut ? `${ask.title}. ` : ""}${can ? (open ? "Hide the choices" : "Show the choices") : ask.path ? "Open its doc" : "Go to HQ"}`)
+    const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover))
+        .when(open || !can, (el) => el.tooltip(open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`))
         .on_click((_e, cx) => click(cx))
-        .child(answer.sent ? mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? asIcon(number(t, ask.id), ask.id) : mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
-        .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent), (el) => el.text_color(t.muted))
+        .child(answer.sent ? mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? asIcon(number(t, ask.id, done ? t.dim : t.ansi9), ask.id) : mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
+        // Once answered its question is quiet, so what's left to answer stands out.
+        .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))
-          .child(h_flex().mt(2).h(LINE_PX).gap(5).items_center().text_color(t.dim)
-            .when(who, (el) => el.child(div().flex_none().max_w(Math.round(room / 2)).truncate().child(ask.who)))
-            .when(who && Boolean(says), (el) => el.child(div().flex_none().child("·")))
-            .when(Boolean(says), (el) => el.child(div().min_w(0).truncate().text_color(words && !answer.sent ? t.foreground : t.muted).child(says))))))
+          .child(v_flex().id(`says-${name}`).mt(2).text_color(done && !open ? t.foreground : chosen && !open ? t.muted : t.dim).child(line(under.first)).when(Boolean(under.rest), (el) => el.child(line(under.rest)))));
+    return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : hoverCard(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8)))
         .when(Boolean(answer.note?.trim()), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).truncate().text_color(t.dim).tooltip(answer.note.trim()).child(`Your note: ${answer.note.trim().replace(/\s+/g, " ")}`)))
@@ -322,42 +344,50 @@ export class Sections {
           .child(div().w(LETTER_PX + GAP).flex_none()).child(line("Write your own in the doc").flex_1().min_w(0))))));
   }
 
+  // What resting on a closed question shows: all of it, with each choice's whole reason.
+  choicesCard(t, ask, answer) {
+    return v_flex().gap(10).child(v_flex().child(div().font_semibold().child(ask.id ? `${ask.id}. ${ask.title}` : ask.title)).child(div().text_color(t.dim).child(`Asked by ${ask.who}`)))
+      .children(ask.options.map((option) => h_flex().gap(GAP).items_start()
+        .child(div().w(LETTER_PX).flex_none().text_color(t.dim).child(option.letter))
+        .child(v_flex().flex_1().min_w(0)
+          .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).when(Boolean(option.label), (el) => el.font_medium()).child(option.label || whole(option)))
+            .when(option.recommended || answer.pick === option.letter, (el) => el.child(div().flex_none().text_color(t.dim).child(answer.pick === option.letter ? "Your pick" : "Recommended"))))
+          .when(Boolean(option.label && option.why), (el) => el.child(div().text_color(t.muted).child(whole(option)))))))
+      .when(Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)));
+  }
+
   choice(t, group, ask, option, name, on, room) {
-    const words = option.label || option.why, beside = option.recommended && (room >= TAG_BESIDE_FROM || !twoLines(words, TEXT, room - TAG_PX).rest), locked = this.answering.sending(group);
-    const label = twoLines(words, TEXT, room, beside ? TAG_PX : 0), why = option.label && option.why ? twoLines(option.why, TEXT, room) : null;
-    // A choice can be a whole sentence with no name, which would be a lot of bold.
-    const named = (el) => (option.label ? el.font_medium() : el), full = [option.label, option.why].filter(Boolean).join(" ");
+    const only = option.label || option.why, locked = this.answering.sending(group), beside = option.recommended && !twoLines(only, TEXT, room - TAG_PX).rest, first = option.why || only;
+    // Shortened where the whole word would be left on a line by itself.
+    const lead = !option.recommended || beside ? "" : twoLines(`Recommended: ${first}`, TEXT, room).first.length > "Recommended:".length ? "Recommended: " : "Rec: ";
+    // This is where you choose, so nothing here is cut.
+    const wrapped = (text) => div().min_w(0).line_height(`${LINE_PX}px`).child(text), why = option.label && option.why ? lead + option.why : "";
     return h_flex().id(`choice-${name}-${option.letter}`).px(7).py(4).gap(GAP).items_start().rounded(RADIUS)
       // A pick is outlined as Docs outlines it, since the fill alone is what any selected row has.
       .border_1().border_color(on ? `${t.foreground}90` : `${t.foreground}00`).when(on, (el) => el.bg(t.selected))
-      .when(label.cut || Boolean(why?.cut), (el) => el.tooltip(full))
+      .when(Boolean(option.more), (el) => el.tooltip(option.more))
       .when(!locked, (el) => el.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.answering.pick(group, ask, option.letter); cx.notify(); }))
       // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
       .child(line(option.letter).w(LETTER_PX).flex_none().text_color(on ? t.foreground : t.dim).when(on, (el) => el.font_semibold()))
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().gap(GAP).child(named(line(label.first)).flex_1().min_w(0)).when(beside, (el) => el.child(line("Recommended").flex_none().text_color(t.dim))))
-        .when(Boolean(label.rest), (el) => el.child(named(line(label.rest))))
-        .when(option.recommended && !beside, (el) => el.child(line("Recommended").text_color(t.dim)))
-        .when(Boolean(why), (el) => el.child(line(why.first).text_color(t.muted)).when(Boolean(why.rest), (e) => e.child(line(why.rest).text_color(t.muted)))));
+        // A choice can be a whole sentence with no name, which would be a lot of bold.
+        .child(h_flex().gap(GAP).items_start().child(wrapped(why ? only : lead + only).flex_1().when(Boolean(option.label), (el) => el.font_medium())).when(beside, (el) => el.child(line("Recommended").flex_none().text_color(t.dim))))
+        .when(Boolean(why), (el) => el.child(wrapped(why).text_color(t.muted))));
   }
 
-  // Under a group's questions: what goes out and to whom, and the recommended choice for the rest.
+  // Under a group's questions once something is picked: one button, with what goes out and to whom.
   sendBar(t, group, room) {
-    const { answering } = this, waiting = answering.waiting(group), left = answering.leftToRecommend(group), sending = answering.sending(group), failed = answering.failed?.group === group.id ? answering.failed.text : null;
-    if (!waiting.length && !left.length && !sending && group.asks.every((ask) => answering.answer(ask).sent || !ask.options.length)) return null;
-    const ids = waiting.map((ask) => `${ask.id ?? ""}${answering.answer(ask).pick ?? ""}`), to = ` to ${group.to.name}`;
-    const named = `Send ${ids.join(" ")}${to}`, counted = `Send ${waiting.length === 1 ? "answer" : `${waiting.length} answers`}${to}`;
+    const { answering } = this, waiting = answering.waiting(group), sending = answering.sending(group), failed = answering.failed?.group === group.id ? answering.failed.text : null;
+    if (!waiting.length && !sending && !failed) return null;
+    const ids = waiting.map((ask) => `${ask.id ?? ""}${answering.answer(ask).pick ?? ""}`).join(" "), to = ` to ${group.to.name}`;
+    const named = waiting.every((ask) => ask.id) ? [`Send ${ids}${to}`, `Send ${ids}`] : [], counted = `Send ${waiting.length === 1 ? "answer" : `${waiting.length} answers`}`;
     // 22: the button's padding and border, and the bar is as wide as a row with no icon.
     const fits = (words) => !twoLines(words, TEXT, room + INDENT_PX - 22).rest;
-    const label = sending ? "Sending…" : waiting.every((ask) => ask.id) && fits(named) ? named : fits(counted) ? counted : counted.slice(0, -to.length);
-    const tight = !fits("Use recommended");
+    const label = sending ? "Sending…" : [...named, `${counted}${to}`].find(fits) ?? counted;
     return v_flex().id(`send-bar-${group.id}`).flex_none().px(8).pt(4).pb(8).gap(6)
-      .child(h_flex().flex_wrap().justify_end().gap(GAP)
-        .when(left.length > 0 && !sending, (el) => el.child(textButton(`recommend-${group.id}`, "Use recommended", t, () => answering.recommend(group)).when(tight, (b) => b.px(5)).tooltip("Pick the recommended choice for each question you haven't answered")))
-        .when(waiting.length > 0 || sending, (el) => el.child(h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().items_center().rounded(RADIUS).font_medium().bg(t.solid).text_color(t.solid_foreground)
-          .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
-          .child(div().min_w(0).truncate().child(label))))
-        .when(!waiting.length && !left.length && !sending, (el) => el.child(h_flex().h(ROW).px(11).items_center().rounded(RADIUS).font_medium().bg(t.selected).text_color(t.dim).child("Pick an answer"))))
+      .when(waiting.length > 0 || sending, (bar) => bar.child(h_flex().justify_end().child(h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().items_center().rounded(RADIUS).font_medium().bg(t.solid).text_color(t.solid_foreground)
+        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().tooltip(named[0] ?? `${counted}${to}`).hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
+        .child(div().min_w(0).truncate().child(label)))))
       .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
   }
 
@@ -396,12 +426,14 @@ const TITLES = { answer: "To answer", pipeline: "Pipeline", finished: "Finished"
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 const keptKey = (headings, group) => [...headings, group?.id].join("|");
 
+// A choice's whole reason, where its first sentence isn't all of it.
+const whole = (option) => option.more ?? option.why;
 // An icon where a question's number would be, in the column of every other icon.
 const mark = (icon) => div().flex_none().mt(2).mr(2).child(icon);
 const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it.
-const number = (t, n) => div().flex_none().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(t.ansi9).child(String(n));
+const number = (t, n, color = t.ansi9) => div().flex_none().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
 const asIcon = (el, n) => (String(n).length < 3 ? el.w(ICON + 2) : el.min_w(ICON + 2));
 
 // Shows a session: its pane, or a peek at one with none.

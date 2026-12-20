@@ -11,7 +11,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `docs-page.js` has the folders it lists, each read one folder deep, since a folder in
   `~/docs` is one task.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
-  corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it,
+  corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, a hover that
+  carries more than a line from `hover-card.js`,
   anything else from `tc-docs`, and every color from Herdr's theme, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. A design of my own for all of Herdr is a later idea.
 - A `tooltip` is a plain string that names an icon button or gives a value's full form; when a hover has to carry more, like a reason, several fields, or a link, use a `HoverCard`, and a `Popover` when it holds controls.

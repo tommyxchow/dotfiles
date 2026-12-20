@@ -45,10 +45,14 @@ export function settle(doc) {
 
 // What the sidebar can answer. One just answered stays a while, so the sidebar can say it went,
 // and one with an answer changed since stays until that's sent.
-// A choice's reason goes as its first sentence, since every mod reads the shared state, and the
-// sidebar has no room for the rest.
-const JUST_SENT = 5 * 60000, WHY_MAX = 300;
-const firstSentence = (words) => (/^.*?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).slice(0, WHY_MAX);
+// A choice's reason goes as its first sentence, `why`, which is what a sidebar row has room for, and
+// whole as `more` when there is more of it, for the card that resting on a question opens. Every mod
+// reads the shared state, so even that has an end.
+const JUST_SENT = 5 * 60000, WHY_MAX = 300, MORE_MAX = 1200;
+const reason = (words) => {
+  const why = (/^.*?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).slice(0, WHY_MAX);
+  return why === words ? { why } : { why, more: words.length > MORE_MAX ? `${words.slice(0, MORE_MAX).trimEnd()}…` : words };
+};
 const flat = (part) => plain(part.text).replace(/\s+/g, " ").trim();
 export function publishQuestions(docs) {
   const now = Date.now();
@@ -56,7 +60,7 @@ export function publishQuestions(docs) {
     const questions = questionsIn(doc), needs = needsYou(doc, state());
     if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
     return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, needs, whole: !missedSome(doc), to: asker(doc),
-      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), why: firstSentence(flat(o.body)), recommended: o.recommended })) })) };
+      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body)), recommended: o.recommended })) })) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
@@ -215,6 +219,7 @@ export class Answers {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to); return at ? el.highlight_range(...at, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
+    const named = Boolean(option.label.text);
     // Find can land on the word the tag stands for.
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
@@ -223,10 +228,11 @@ export class Answers {
       .when(open, (e) => e.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
       .child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
-        .when(Boolean(option.label.text) || option.recommended, (e) => e.child(h_flex().gap(10).items_start()
-          .when(Boolean(option.label.text), (line) => line.child(div().flex_1().min_w(0).font_semibold().text_color(t.foreground).child(words(option.label, "label"))))
-          .when(option.recommended, (line) => line.child(tag()))))
-        .when(Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(option.label.text ? t.muted : t.foreground)))));
+        // The tag ends the choice's first line, its name or else its only text.
+        .child(h_flex().gap(10).items_start()
+          .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(option.label, "label") : words(option.body, "body")))
+          .when(option.recommended, (line) => line.child(tag())))
+        .when(named && Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(t.muted)))));
     return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));
   }
 
