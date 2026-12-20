@@ -99,6 +99,22 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `"plugins": ["./tc-context"]`, which is ours: OpenCode 2 runs none of these
   hooks, and that plugin does their desktop-app and `hq` jobs there.
 
+- **`~/docs` keeps its older versions in a local git history (2026-12-20, my
+  pick, with no screen for it yet).** `bin/docs-history.mjs` saves at the end
+  of a turn. A commit from where reports are filed lost, since most docs are
+  written straight to the folder and a plain session files nothing, and a
+  watcher lost, since it is one more program to keep running. The history sits
+  in `~/.local/state/docs-history`, with only a `.git` file in `~/docs`,
+  because the Docs page watches that folder and all below it and would reload
+  on every save. It never gets a remote, since docs can hold private notes, and
+  it runs without my git settings, so signing, `fsmonitor`, or a machine-wide
+  hook can't stop a save. A deleted doc stays readable there, so a secret
+  written into one has to be rotated, not only deleted. The hook is `async`,
+  which Claude Code ignores on `Interrupt` and stops early when a `claude -p`
+  run exits; the next turn in any session saves what that one missed. A save
+  says "by" a session only for a doc its turn wrote with an edit tool. One a
+  command wrote, and every one from OpenCode, says only whose turn ended.
+
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
   that auto mode's classifier doesn't replace, so turn it back on if one of

@@ -133,9 +133,10 @@ link "bin/push-watch"                "$HOME/.local/bin/push-watch"
 [ "$WINDOWS" != 1 ] || link "bin/push-watch.cmd" "$HOME/.local/bin/push-watch.cmd"
 link "bin/token-spend.mjs"           "$HOME/.local/bin/token-spend"
 link "bin/leak-check.mjs"            "$HOME/.local/bin/leak-check"
+link "bin/docs-history.mjs"          "$HOME/.local/bin/docs-history"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, and leak-check resolve\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, and docs-history resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do
@@ -212,6 +213,13 @@ check_tools "$PLATFORM"
 # terminal and under a new name that cross-session messages don't reach.
 . "$DOTFILES/install-claude-config.sh"
 set_claude_global_config leftArrowOpensAgents false
+
+# The history that keeps older versions of the docs in ~/docs. Each turn's end
+# saves into it, through the hook in settings.json or OpenCode's tc-context.
+# It prints its own line, a WARN when it can't, and a missing node has its own.
+if command -v node > /dev/null 2>&1; then
+  node "$DOTFILES/bin/docs-history.mjs" init || true
+fi
 
 # The Agent Skills spec caps description at 1024 characters and Claude Code
 # allows more, so an over-cap description passes here and only misbehaves in

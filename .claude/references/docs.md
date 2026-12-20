@@ -2,6 +2,8 @@
 
 Read this before writing or updating a doc in `~/docs`. The global file keeps the verdict line and the TL;DR, `plan.md` keeps where docs live and what a plan carries, and `next-block.md` and `herdr.md` keep how I answer a question. This file holds a doc's order and its Markdown.
 
+**Older versions are kept**, saved at the end of each turn. For what a doc said before, `git -C ~/docs log -- <task>/plan.md` lists its versions, and `git -C ~/docs show <commit>:<task>/plan.md` prints one. Never commit there yourself or give it a remote.
+
 ## The top, in this order
 
 - **Title:** what the doc is about in my words, not the task's slug.

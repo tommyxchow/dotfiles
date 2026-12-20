@@ -3,7 +3,9 @@
 // `ctxhigh` values .claude/statusline-command.sh writes for Claude Code. The
 // tc-side sidebar mod's agents list draws a row's model and effort and its context bar from
 // them, and an OpenCode hq reads its own `ctx` with `hc get`. It also saves each
-// finished turn's reply for hq, as save-close.sh does for a Claude worker.
+// finished turn's reply for hq, as save-close.sh does for a Claude worker. In or
+// out of the desktop app, each turn's end also saves the docs in ~/docs that
+// changed, as the docs-history hook does for Claude Code.
 import { execFile } from "node:child_process";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -117,15 +119,29 @@ async function saveClose(terminal, sessionID) {
   await rename(tmp, join(dir, `${name}.md`));
 }
 
+// docs-history prints nothing and never fails the turn; with no node, or before
+// the installer ran, there is simply no save.
+async function saveDocs(sessionID) {
+  const session = await server("session.get", "--param", `sessionID=${sessionID}`);
+  const child = execFile("node", [join(homedir(), ".local", "bin", "docs-history"), "hook"], { windowsHide: true }, () => {});
+  child.stdin.on("error", () => {}); // node is missing, so nothing reads this.
+  child.stdin.end(JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: process.cwd(), name: session?.title }));
+}
+
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
 function setup(api) {
-  const terminal = process.env.HC_TERMINAL_ID;
-  if (!terminal) return;
-
   const routeSession = () => {
     const route = api.ui.router.current();
     return route.type === "session" ? route.sessionID : undefined;
   };
+  const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
+  const stopSaving = api.data.listen(({ details: event }) => {
+    if (settled.has(event.type) && event.data?.sessionID === routeSession()) saveDocs(event.data.sessionID).catch(() => {});
+  });
+
+  const terminal = process.env.HC_TERMINAL_ID;
+  if (!terminal) return stopSaving;
+
   let chain = Promise.resolve();
   let disposed = false;
   function publish() {
@@ -137,7 +153,6 @@ function setup(api) {
   }
 
   // A turn ending is when the context size settles.
-  const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   const unsubscribe = api.data.listen(({ details: event }) => {
     if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
     publish();
@@ -159,6 +174,7 @@ function setup(api) {
     disposed = true;
     clearInterval(poll);
     unsubscribe();
+    stopSaving();
     // Labels outlive the program, so clear them for whatever runs here next.
     // Queued behind any publish in flight, so its labels can't land after.
     chain = chain.then(() => run("hc", ["label", terminal, ...CLEARED]));

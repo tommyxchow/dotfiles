@@ -61,6 +61,7 @@ dotfiles checkout.
 | `bin/push-watch` | `~/.local/bin/push-watch` (`push-watch` for the current branch or `push-watch main`: pushes `HEAD`, waits for that commit's GitHub Actions runs, prints each job's result, and ends on one verdict line, `GREEN`, `RED`, `NO CI`, `NOT PUSHED`, or `NO RESULT`; run again to pick the watch back up; `bin/push-watch.cmd`, linked on Windows only, makes it run from PowerShell; test: `bash bin/push-watch.test.sh`) |
 | `bin/token-spend.mjs` | `~/.local/bin/token-spend` (`token-spend` for today or `token-spend 7` for a week: tokens by type and list-price dollars from Claude Code transcripts, by day, model, and session; test: `node --test bin/token-spend.test.mjs`) |
 | `bin/leak-check.mjs` | `~/.local/bin/leak-check` (`leak-check <file>`, stdin, `leak-check commits <range>`, or `leak-check copy <note>`, which puts a note on the clipboard only when it is clean: flags text that could identify an employer, like a private Git host, an unlisted URL host, a ticket id, an email, a chat channel, a secret, or a name from the denylist at `~/.config/leak-check/denylist.txt`, which stays outside every repo; `docs/upstream.md` runs it on both sides of the loop; test: `node --test bin/leak-check.test.mjs`) |
+| `bin/docs-history.mjs` | `~/.local/bin/docs-history` (keeps older versions of the docs in `~/docs`, in a git history on this computer only, at `~/.local/state/docs-history`: the installer runs `docs-history init`, which sets it up once and saves, and each turn's end saves what changed; videos, `node_modules`, and files over 10 MB are left out; read one with `git -C ~/docs log` and `show`; test: `node --test bin/docs-history.test.mjs`) |
 | `herdr-app/mods/*` | copied into `~/.config/herdr-app/mods/<name>`, with `herdr-app/badge.mjs` linked into `tc-side` (the Herdr desktop app's sidebar) |
 | `herdr-app/shared/*` | copied into the `shared/` folder of each mod that imports it, since a mod can't import a file outside its own folder: the session picker, menus, title rules and scroll-edge fade the mods share |
 | `herdr-app/make-layout.mjs` | run by the installer to write `~/.config/herdr-app/layouts/tc.json`: Herdr's own `main` layout with these mods in its places and Figtree as its UI font |
@@ -195,6 +196,7 @@ what a session must not change about them.
 | `Stop` | `plugins/tc/skills/hq/wait-guard.sh` | Tells HQ, and only HQ, to start its `hc wait --children` when a worker is working with none running, and names any unread close. It says nothing while every worker is idle, since the agents list shows a session holding a background command as waiting, and an idle HQ should read idle (2026-12-07). | `hooks.test.sh` |
 | `StopFailure` | `plugins/tc/skills/hq/save-close.sh` | A turn that ends on an API error, like a usage limit, runs this instead of `Stop`. It saves a one-line notice as the agent's unread close, like `Turn stopped on rate_limit, with no close: <error text>`, and keeps a close HQ hadn't read below it. `finished-workers.sh` marks a worker whose close is such a notice as `check`, so it isn't ended mid-task. | `save-close.test.sh`, `finished-workers.test.sh` |
 | `Interrupt` | `plugins/tc/skills/hq/save-close.sh` | The same notice for a turn an interrupt ends, like `Turn interrupted (user, stop), with no close`. An Esc's notice says it isn't a crash, since HQ presses Esc to redirect a worker, and a permission denial's says the worker may be blocked. A rewind writes nothing. | `save-close.test.sh` |
+| `Stop`, `StopFailure`, `Interrupt` | `bin/docs-history.mjs hook` | Saves the docs in `~/docs` that changed into their history, naming the session that wrote them, or else the one whose turn ended. It runs in the background on `Stop` and `StopFailure`, so a turn never waits for it, and it prints nothing and always exits 0. | `bin/docs-history.test.mjs` |
 
 The guards' tests sit beside them in `.claude/hooks/`, and the hq hooks' tests
 in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
@@ -202,8 +204,9 @@ check it blocks or asks. `merge-guard.sh` and `push-guard.sh` read their `jq`
 programs from `.jq` files beside them, with
 the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
 Claude Code's status by itself. OpenCode 2 runs none of these; there,
-`opencode/tc-context` sets the desktop app's context labels and saves an
-OpenCode worker's last reply for `hq`.
+`opencode/tc-context` sets the desktop app's context labels, saves an
+OpenCode worker's last reply for `hq`, and runs `docs-history` at each turn's
+end, in or out of the desktop app.
 
 ### OpenCode 2
 

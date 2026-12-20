@@ -91,6 +91,12 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/skills/hq/wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "async": true,
+            "timeout": 60
           }
         ]
       }
@@ -102,6 +108,12 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/skills/hq/save-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "async": true,
+            "timeout": 60
           }
         ]
       }
@@ -113,6 +125,11 @@
             "type": "command",
             "command": "s=\"$HOME/.claude/skills/hq/save-close.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
+            "timeout": 60
           }
         ]
       }
