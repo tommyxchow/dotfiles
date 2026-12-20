@@ -66,8 +66,8 @@ function choicesAt(blocks, i) {
 }
 
 // Each is { key, id, title, options }: `id` is its number, "20" or "R1", or null, and each option's
-// `at` is its block. `key` stays the same while the question and what its choices say do, so a
-// pick never moves to a choice that now says something else.
+// `at` is its block, as the question's own is the one that names it. `key` stays the same while the
+// question and what its choices say do, so a pick never moves to a choice that now says something else.
 const known = new WeakMap();
 function read(doc) {
   if (known.has(doc)) return known.get(doc);
@@ -82,13 +82,14 @@ function read(doc) {
       let key = hash(base);
       for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
       taken.add(key);
-      found.push({ id, title: by.title, key, options });
+      found.push({ id, title: by.title, key, options, at: by.at });
       above = by; name = section = null;
       i = options.at(-1).at;
       continue;
     }
     const next = named(blocks[i]);
     if (!next) continue;
+    next.at = i;
     if (next.id) section = next;
     else if (section && next.level <= section.level) section = null;
     name = PLAIN_HEADING.test(next.title) ? section ?? name ?? next : next;

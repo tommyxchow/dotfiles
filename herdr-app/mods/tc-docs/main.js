@@ -31,9 +31,10 @@
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
-//   for the sidebar's Inbox list. `activity` opens Activity there, `activity=<id>` with that entry
-//   open, and `report=<id>` with its whole report. `mark-read=<path>` and `mark-done=<path>` mark a doc without
-//   showing it, several at once with a | between them; Herdr's log says which paths aren't docs.
+//   for the sidebar's Inbox list, and `read=<path>#<question>` at that question. `activity` opens
+//   Activity there, `activity=<id>` with that entry open, and `report=<id>` with its whole report.
+//   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
+//   between them; Herdr's log says which paths aren't docs.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg } from "gpui-kit";
@@ -141,7 +142,7 @@ export default class Docs extends View {
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { namePanes(); this.activity.find(cx); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -161,7 +162,7 @@ export default class Docs extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
-        if (command.startsWith("read=")) { openDoc(command.slice(5)); continue; }
+        if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); continue; }
         const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
         if (view) { openActivity(entry, view === "report"); continue; }
         // The sidebar sent answers to a doc's questions.
@@ -272,8 +273,20 @@ export default class Docs extends View {
     this.from = want.from ?? null;
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash) this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
+    if (want.question) this.arriving = { question: want.question, until: Date.now() + HANDOFF_MS };
     this.glance = null; // Every open page takes this, on screen or not.
     cx.notify();
+  }
+
+  // Goes to the question it was opened at, once the doc has been drawn and where that is is known.
+  arrive(cx) {
+    if (!this.arriving) return;
+    const doc = this.doc(), { question, until } = this.arriving;
+    if (!doc || Date.now() > until) { this.arriving = null; return; }
+    if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
+    this.arriving = null;
+    const at = questionsIn(doc).find((q) => q.id === question || q.key === question)?.at;
+    if (at !== undefined) this.jump(doc, at, cx);
   }
 
   named(path) {
@@ -316,7 +329,7 @@ export default class Docs extends View {
     if (key !== this.active) this.answers.told = null;
     this.sync();
     this.over = null; // What it was on goes with the page, and Herdr doesn't say the pointer left it.
-    this.active = to; this.jumpedTo = null; this.held = null; this.contents = false; this.closeImage();
+    this.active = to; this.jumpedTo = null; this.held = null; this.arriving = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());

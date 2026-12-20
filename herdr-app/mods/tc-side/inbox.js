@@ -324,7 +324,7 @@ export class Inbox {
 
   question(t, group, ask, room) {
     const { answering } = this, id = idOf(group, ask), name = ask.boardKey ? ask.id : `${group.id}-${ask.key}`, answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
-    const { first, rest, cut } = twoLines(ask.title, TEXT, room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
+    const { first, rest, cut } = twoLines(ask.title, TEXT, ask.path ? room - ICON - GAP : room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
@@ -336,7 +336,7 @@ export class Inbox {
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; if (!open) this.reveal = id; cx.notify(); return; }
-      if (ask.path) openDoc(ask.path); else goTo(group.to.address);
+      if (ask.path) openDoc(ask.path, ask); else goTo(group.to.address);
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover))
         .when(open || !can, (el) => el.tooltip(open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`))
@@ -344,7 +344,7 @@ export class Inbox {
         .child(answer.sent ? mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? asIcon(number(t, ask.id, done ? t.dim : t.ansi9), ask.id) : mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
-          .child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))
+          .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
           .child(this.says(t, name, owner, says, room, { color: done ? t.foreground : t.muted })));
     return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : hoverCard(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
@@ -352,8 +352,15 @@ export class Inbox {
         .when(Boolean(answer.note?.trim()), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).truncate().text_color(t.dim).tooltip(answer.note.trim()).child(`Your note: ${answer.note.trim().replace(/\s+/g, " ")}`)))
         // Its doc has the whole reasons, and a box for an answer that isn't one of these.
         .when(Boolean(ask.path), (box) => box.child(h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(RADIUS).cursor_pointer().text_color(t.accent)
-          .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip("Open its doc, with the full reasons and a box for your own words").on_click(() => openDoc(ask.path))
-          .child(div().w(LETTER_PX + GAP).flex_none()).child(line("Write your own in the doc").flex_1().min_w(0))))));
+          .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip("Open its doc, with the full reasons and a box for your own words").on_click(() => openDoc(ask.path, ask))
+          .child(div().w(LETTER_PX + GAP).flex_none()).child(line("Open the doc to write your own").flex_1().min_w(0))))));
+  }
+
+  // In sight whether or not its choices are, since a click on the row only shows those.
+  docButton(t, name, ask) {
+    return h_flex().id(`question-open-${name}`).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(RADIUS).cursor_pointer().text_color(t.muted).tooltip("Open its doc at this question")
+      .hover((s) => s.bg(t.selected).text_color(t.foreground)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.stop_propagation(); openDoc(ask.path, ask); })
+      .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
 
   // What resting on a closed question shows: all of it, with each choice's whole reason.
@@ -441,4 +448,5 @@ const mark = (icon) => div().flex_none().mt(2).mr(2).child(icon);
 const number = (t, n, color = t.ansi9) => div().flex_none().whitespace_nowrap().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
 const asIcon = (el, n) => (String(n).length < 3 ? el.w(ICON + 2) : el.min_w(ICON + 2));
 // The Docs sidebar row opens it, where the person has the page set to open.
-const openDoc = (path) => run(`tc-docs.read=${path}`);
+// At one question, for a row that has one.
+const openDoc = (path, ask = null) => run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.key}` : ""}`);

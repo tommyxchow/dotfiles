@@ -47,6 +47,26 @@ test("a click picks a choice, another replaces it, and the bar counts the answer
   assert.deepEqual(page.sent, [["send", "t14", "20b\n\nAnswered in Docs, on \"Picks\"."]]);
 });
 
+test("the sidebar's button opens the doc at its question, once the doc is drawn", async () => {
+  const page = await open(), { docs, cx, q } = page, scrolled = docs.scrolls.get(KEY).scrolledTo, { blocks } = docs.doc();
+  const ask = (question, at) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at }; docs.takeHandoff(cx); docs.arrive(cx); };
+  const title = (words) => blocks.findIndex((block) => block.text?.includes(words)) + 1;
+  ask("21", Date.now());
+  assert.deepEqual(scrolled, [], "where it is isn't known yet");
+  [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
+  docs.arrive(cx);
+  await settle();
+  assert.equal(scrolled.at(-1), title("Answer here?"));
+  docs.arrive(cx);
+  ask(q[0], Date.now() + 1);
+  await settle();
+  assert.equal(scrolled.at(-1), title("Which direction?"), "by its key where it has no number");
+  const before = scrolled.length;
+  ask("99", Date.now() + 2);
+  await settle();
+  assert.equal(scrolled.length, before, "one that has gone leaves the doc where it was");
+});
+
 test("answers sent from the doc go in the activity log as one decision", async () => {
   const page = await open(), list = host.state.exec, logged = [];
   host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.slice(3)); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };

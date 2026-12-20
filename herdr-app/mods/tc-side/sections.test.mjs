@@ -49,7 +49,7 @@ test("Inbox lists HQ's questions with who asked and the pick, then the docs no q
 });
 
 test("a question with no choices to read opens its doc, or goes to HQ when it names none the Docs page has", async () => {
-  const held = "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n", opens = [`tc-docs.read=${PICKS}`, undefined], goes = ["pane.focus", { pane: "p1" }];
+  const held = "## Needs you\n- 10. fonts: the serif font, on hold. In ~/.claude/plans/picks.md.\n", opens = [`tc-docs.read=${PICKS}#10`, undefined], goes = ["pane.focus", { pane: "p1" }];
   const outside = held.replace("~/.claude/plans/picks.md", "~/notes/picks.md");
   for (const [files, ran] of [[{ [BOARD]: held, [PICKS]: "# Picks" }, opens], [{ [BOARD]: held }, goes], [{ [BOARD]: outside, [`${HOME}/notes/picks.md`]: "# Picks" }, goes]]) {
     const { row, cx } = await open({ files });
@@ -66,7 +66,21 @@ test("a question on a doc in its task's folder opens that doc", async () => {
   const { row, cx } = await open({ files: { [BOARD]: board.replace("~/.claude/plans/picks.md", "~/docs/nav-menu/picks.md"), [nested]: "# Picks" } });
   click(row("question-row-10"), cx);
   click(row("question-doc-10"), cx);
-  assert.deepEqual(host.ran[0], [`tc-docs.read=${nested}`, undefined]);
+  assert.deepEqual(host.ran[0], [`tc-docs.read=${nested}#10`, undefined]);
+});
+
+test("a closed question shows a button that opens its doc at that question, and opens nothing else", async () => {
+  const { row, cx } = await open();
+  let stopped = 0; cx.stop_propagation = () => { stopped++; };
+  assert.equal(row("question-open-10").tip, "Open its doc at this question");
+  click(row("question-open-10"), cx);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
+  assert.equal(stopped, 1, "or the press would open its choices too");
+  assert.equal(row("question-open-9"), null, "it names no doc");
+
+  const unnumbered = asking({ questions: [{ ...asking().questions[0], id: null }] }), doc = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [unnumbered] } });
+  click(doc.row(`question-open-${PICKS}-k1`), doc.cx);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#k1`, undefined]]);
 });
 
 test("the line under a question is a sentence on up to two lines, and resting on it shows every choice whole", async () => {
@@ -153,7 +167,7 @@ test("a question opens in place to its choices, one question at a time, and its 
   assert.equal(text(row("choice-10-a")), "athree sectionsRecommended");
   assert.equal(text(row("choice-10-b")), "bone list");
   click(row("question-doc-10"), cx);
-  assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}`, undefined]]);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
 
   click(row("question-row-9"), cx);
   assert.equal(row("choice-10-a"), null);
@@ -339,13 +353,13 @@ test("a board question its doc also asks has the doc's choices and the note writ
   assert.equal(text(row("note-10")), "Your note: for now");
   click(row("send-hq"), cx);
   await settle();
-  assert.deepEqual(sent, [["send", "t1", "10b\n10: for now\n\nAnswered in the sidebar."]]);
+  assert.deepEqual(sent, [["send", "t1", "10b (Home)\n10: for now\n\nAnswered in the sidebar."]]);
 
   click(row("question-row-10"), cx);
   page.tick();
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
-  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: one list/);
+  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home/);
 });
 
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
@@ -936,14 +950,14 @@ test("a board question answered on the Docs page, or changed since, still says s
   tick();
   const shared = host.state.shared["tc.docs.questions"];
   host.state.shared["tc.docs.questions"] = [];
-  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: one list/);
+  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home/, "the doc's words, which the letter was picked by");
 
   host.state.shared["tc.docs.questions"] = shared;
   click(row("question-row-10"), cx);
   click(row("choice-10-a"), cx);
   host.state.shared["tc.docs.questions"] = [];
   click(row("question-row-10"), cx);
-  assert.match(text(row("question-row-10")), /Your pick 10a: three sections/);
+  assert.match(text(row("question-row-10")), /Your pick 10a: The page you came ?from/);
   assert.match(text(row("send-bar-hq")), /Send 10a to hq/);
 });
 
@@ -976,6 +990,8 @@ test("two questions with one number don't share a row, and a finished send leave
   assert.ok(row("choice-/other.md-k1-a"));
 });
 
+// The doc's own words for the board's question 10.
+const worded = (a, b) => { const [q] = asking().questions, doc = asking({ questions: [{ ...q, id: "10", options: q.options.map((o, i) => ({ ...o, label: [a, b][i], why: "" })) }] }); return { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc], "tc.docs.answers": {} }; };
 const docsAnswer = (key = "k1") => host.state.shared["tc.docs.answers"][asking().key].said[key];
 
 test("a doc that asks the board's question under another number, or none, isn't listed as well", async () => {
@@ -1010,10 +1026,32 @@ test("a board question's answer is the one Docs keeps, whichever place changed i
 test("a pick made before Docs had read the doc moves to it", async () => {
   const { row, cx, tick } = await open({ shared: { "tc.docs.needs": [] } });
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
-  Object.assign(host.state.shared, both({}));
+  Object.assign(host.state.shared, worded("Three sections, each with a heading", "One list"));
   tick();
   assert.equal(docsAnswer().pick, "b");
   assert.deepEqual(host.state.shared["tc.side.answers"].said, {});
+});
+
+test("a pick made before Docs had read the doc is asked again where its letter is another choice there", async () => {
+  for (const labels of [["One list", "Three sections"], ["Left", "Right"], ["One list of sections", "One list of names"]]) {
+    const { row, cx, tick } = await open({ shared: { "tc.docs.needs": [] } });
+    for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
+    Object.assign(host.state.shared, worded(...labels));
+    tick();
+    assert.equal(docsAnswer().pick, null, labels.join());
+    assert.equal(row("send-bar-hq"), null);
+  }
+});
+
+test("where the doc's letter is another choice than the board's, the answer says which in words", async () => {
+  const apart = await answerHQ({ shared: worded("One list", "Three sections") });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(apart.row(id), apart.cx);
+  await settle();
+  assert.match(apart.sent[0][2], /^10b \(Three sections\)\n/);
+  const alike = await answerHQ({ shared: worded("Three sections", "One list") });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(alike.row(id), alike.cx);
+  await settle();
+  assert.match(alike.sent[0][2], /^10b\n/);
 });
 
 test("taking a change back keeps a note written since, which still has to go", async () => {
