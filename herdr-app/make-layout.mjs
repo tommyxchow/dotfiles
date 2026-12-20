@@ -33,11 +33,10 @@ const DOCS_ROW = { id: "docs", type: "block", size: { px: 32 }, content: { mod: 
 // Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
 const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };
 
-// The least the Spaces part ever needs: one space on the folded rail, a 31px heading, a 26px
-// cell and 6px under it (65 with the sidebar open). Herdr's own 90 left most of a blank row
-// under a single space. tc-side fits the part to its rows, and a least height above what they
+// The least the Spaces part ever needs: folded, its heading's 36px and 6 under it. Herdr's own 90
+// left most of a blank row under a single space. tc-side fits the part to its rows, and a least height above what they
 // need would stop that fit short, which reads as a drag and caps the part there.
-const SPACES_MIN = 63;
+const SPACES_MIN = 42;
 
 // Where the row opens the page, under Settings > Look. tc-docs reads it.
 const DOCS_OPEN = {

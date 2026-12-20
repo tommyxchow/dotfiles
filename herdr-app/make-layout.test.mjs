@@ -60,12 +60,12 @@ test("the sidebar's spaces and agents parts move to tc-side, top and foot stay o
   assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
-test("Spaces can shrink to one space on the folded rail, and Agents keeps Herdr's own floor", () => {
+test("Spaces can shrink to its heading, and Agents keeps Herdr's own floor", () => {
   const from = main();
   for (const part of from.children[0].children[1].children) part.min = 90;
   const tc = tcLayout(from, "0.1.20");
 
-  assert.equal(at(tc, 0, 3, 0).min, 63);
+  assert.equal(at(tc, 0, 3, 0).min, 42);
   assert.equal(at(tc, 0, 3, 1).min, 90);
 });
 

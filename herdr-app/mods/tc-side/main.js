@@ -34,7 +34,7 @@ import { LIST_FADE } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
+import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
@@ -83,9 +83,10 @@ export default class SheetSide extends View {
 
   // A list heading's button: its glyph the size of the rows' chevrons and pin, centered on the
   // column their marks and chevrons share 23px in from the sidebar's edge. mr(-7) lets the 28px
-  // box reach past the heading's padding to get there; the rail centers it instead.
+  // box reach past the heading's padding to get there; the rail centers it instead, and a folded
+  // list's heading has its own chevron there.
   headingButton(t, narrow, id, glyph, label, action) {
-    return this.button(t, id, glyph, label, action).when(!narrow, el => el.mr(-7));
+    return this.button(t, id, glyph, label, (e, cx) => { cx?.stop_propagation(); action(e, cx); }).when(!narrow && !this.folded(), el => el.mr(-7));
   }
 
   search(t, mac, width) {
@@ -117,19 +118,27 @@ export default class SheetSide extends View {
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
   // "Needs you" group says how many need you, so the heading does, one per Needs you mark.
-  agentsTitle(t) {
+  // Folded, no row says it either.
+  agentsTitle(t, closed = false) {
     const all = terminals();
     const list = listedAgents(all);
     const total = agentCount(list, all);
-    const needs = groupedBySpace() ? needsYouCount(list, all) : 0;
+    const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child("Agents")
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
       .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, TEXT))));
   }
 
-  heading(t, title) {
-    return h_flex().h(30).flex_none().px(8).items_center().justify_between()
-      .font_medium().text_color(t.dim).child(title);
+  // Spaces and Agents fold by their heading as the sections under them do (parts.js), each
+  // remembered. The folded sidebar shows its icons either way, so there it is only the button.
+  folded() { return localStorage.getItem(`${this.part}.folded`) === "true"; }
+  heading(t, narrow, title, button) {
+    if (narrow) return h_flex().h(30).flex_none().items_center().justify_center().child(button);
+    const closed = this.folded();
+    return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(RADIUS).font_medium().text_color(t.dim)
+      .hover(s => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); cx.notify(); })
+      .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
+      .when(closed, el => el.child(icon("chevron-right", ICON)));
   }
 
   footer(t, narrow) {
@@ -162,9 +171,9 @@ export default class SheetSide extends View {
   // means Herdr refused it, like a height under the part's least: the part stays
   // where Herdr kept it, that height counts as the fit's own, and it isn't asked for again.
   fitSpaces() {
-    const part = this.partHeight, view = this.scroll.viewport_size().height;
+    const part = this.partHeight, view = this.scroll.viewport_size().height, folded = this.folded() && !this.narrow;
     const rows = [...this.rowHeights.values()].reduce((sum, h) => sum + h, 0);
-    if (!this.persist || !part || !view || !rows) return;
+    if (!this.persist || !part || (!folded && !rows)) return;
     const key = spacesFitKey();
     if (this.fitAsked) {
       if (Math.abs(part - this.fitAsked.px) > 1) {
@@ -176,6 +185,8 @@ export default class SheetSide extends View {
     }
     const saved = shared(key);
     const { px, save } = fitSpaces(part, part - view + rows, saved);
+    // What a drag gives a folded list isn't room for its rows.
+    if (folded) save.cap = saved?.cap ?? NO_CEILING;
     if (px !== null && this.refused && px === this.refused.px && Math.abs(part - this.refused.kept) <= 1) return;
     if (saved?.cap !== save.cap || saved?.set !== save.set) setShared(key, save);
     if (px === null) return;
@@ -191,7 +202,7 @@ export default class SheetSide extends View {
   }
 
   revealSpace() {
-    if (this.spaces.activeAt >= 0) this.scroll.scroll_to_item(this.spaces.activeAt);
+    if (this.spaces.activeAt >= 0 && !this.drawnFolded) this.scroll.scroll_to_item(this.spaces.activeAt);
   }
 
   cancelSpaceDrag(cx) {
@@ -208,13 +219,15 @@ export default class SheetSide extends View {
     // GPUI reports an element's size when it first lays out and when its size changes, by id.
     // Each row is measured through a wrapper whose id changes with the set of rows, so when a
     // row comes or goes every row reports again, rather than leaving heights under the wrong row.
-    const rowsKey = `${narrow}|${spaceRows.length}|${allSpaces.map(s => s.id).join(",")}`;
+    const folded = !narrow && this.folded();
+    const rowsKey = `${narrow}|${folded}|${spaceRows.length}|${allSpaces.map(s => s.id).join(",")}`;
     if (rowsKey !== this.rowsKey) { this.rowsKey = rowsKey; this.rowsDrawn++; this.rowHeights.clear(); }
     const active = allSpaces.find(s => s.active)?.id;
-    if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow) {
+    if (active !== this.revealed || this.spaces.activeAt !== this.revealedAt || this.narrow !== narrow || this.drawnFolded !== folded) {
       this.revealed = active;
       this.revealedAt = this.spaces.activeAt;
       this.narrow = narrow;
+      this.drawnFolded = folded;
       this.revealSpace();
     }
     return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
@@ -225,9 +238,8 @@ export default class SheetSide extends View {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "Spaces").mt(narrow ? 1 : LIST_END).mx(narrow ? 0 : 8)
-        .when(narrow, el => el.justify_center().px(0))
-        .child(this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))))
+      .child(this.heading(t, narrow, h_flex().gap(6).child("Spaces").when(folded, el => el.child(figures(allSpaces.length, TEXT))),
+        this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(narrow ? 1 : LIST_END).mx(narrow ? 0 : 8))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("sheet-spaces").size_full().px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
@@ -239,7 +251,7 @@ export default class SheetSide extends View {
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
           .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-          .children(spaceRows.map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
+          .children((folded ? [] : spaceRows).map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
             .on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)));
   }
@@ -268,6 +280,7 @@ export default class SheetSide extends View {
     const rail = narrow ? this.sections.rail(t, (section) => { this.sections.reveal = section; toggleSidebar(); }) : null;
     const sectionRows = narrow ? [] : this.sections.rows(t, width);
     if (!narrow) this.sections.scrollTo(this.scroll, 1, cx);
+    const folded = !narrow && this.folded();
     const below = narrow ? null : this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const zoom = settings().zoom ?? 1;
     const grouped = groupedBySpace(), empty = listedAgents().length === 0;
@@ -292,13 +305,13 @@ export default class SheetSide extends View {
           // In one block, whose height says where the sections under it start. The heading scrolls
           // with its rows, since over the other sections it would name the wrong list.
           .when(!narrow, el => el.child(v_flex().id("agents-block").flex_none()
-            .child(this.heading(t, this.agentsTitle(t)).mt(LIST_END).child(sort))
+            .child(this.heading(t, false, this.agentsTitle(t, folded), folded ? null : sort).mt(LIST_END))
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
-            .when(empty, block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
+            .when(empty && !folded, block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .tooltip("Older versions and agents inside tmux may not report it.")
               .child("No agents are reporting their status yet.")))
-            .children(rows)
+            .children(folded ? [] : rows)
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); })).children(sectionRows)))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
         .when(Boolean(below), el => el.child(below)))

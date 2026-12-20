@@ -860,3 +860,27 @@ test("a left-behind session's own helpers sit under it, and one that's blocked c
   assert.equal(text(rows[0]), "No space");
   assert.equal(needsYouCount(listedAgents(), host.state.terminals), 1);
 });
+
+test("a click on the Agents heading folds its rows, remembered, and still says who needs you", async () => {
+  reset({
+    props: { part: "agents" },
+    agents: [agent("t1", "blocked"), agent("t5", "idle")],
+    terminals: [{ address: "t1", state: "live" }, { address: "t5", state: "live" }],
+    spaces: space(["tab-t1", "tab-t5"]),
+    shared: { "agents.sort": "priority" },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), { cx } = context(), side = new SheetSide();
+  side.init({}, cx);
+  const heading = () => find(side.render(cx), "section-agents");
+  assert.equal(text(heading()), "Agents2", "its rows say who needs you");
+  assert.ok(find(side.render(cx), "agent-t1"));
+  heading().handlers.on_click({}, cx);
+  assert.equal(text(heading()), "Agents21 needs you");
+  assert.equal(find(side.render(cx), "agent-t1"), null);
+  assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
+  const again = new SheetSide();
+  again.init({}, cx);
+  assert.equal(find(again.render(cx), "agent-t1"), null);
+  find(again.render(cx), "section-agents").handlers.on_click({}, cx);
+  assert.ok(find(again.render(cx), "agent-t1"));
+});

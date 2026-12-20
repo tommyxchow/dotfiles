@@ -392,3 +392,58 @@ test("a folded space's status is a drawn shape, since a font's own ● can be bi
     assert.equal(findAll(cell, (el) => style(el, "rounded_full") !== undefined && style(el, "size") === size).length, 1, status);
   }
 });
+
+test("a click on the Spaces heading folds its rows and gives their room back, remembered, and a drag meanwhile keeps the old ceiling", async () => {
+  const { side, root, cx } = await sidebarPart("spaces", { view: 30, content: 30 });
+  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 66 };
+  laidOut(side, root, 66, 30);
+  const click = () => find(side.render(cx), "section-spaces").handlers.on_click({}, cx), resized = () => host.ran.filter(([command]) => command === "layout.resize").map(([, { px }]) => px);
+  assert.deepEqual(resized(), [], "it fits already");
+
+  click();
+  const folded = side.render(cx);
+  assert.equal(find(folded, "space-s1"), null);
+  assert.equal(text(find(folded, "section-spaces")), "Spaces1");
+  assert.ok(find(folded, "sheet-new-space"), "a new space is still a click away");
+  side.fitSpaces();
+  assert.deepEqual(resized(), [36]);
+  const size = (height) => { find(side.render(cx), "sheet-spaces-part").handlers.on_size_change({ width: 268, height }); side.scroll.viewport = height - 36; side.fitSpaces(); };
+  size(36);
+  size(120);
+  assert.deepEqual(resized(), [36, 36], "a dragged one goes back to its heading");
+  assert.equal(fitState().cap, 300);
+
+  size(36);
+  click();
+  const open = side.render(cx);
+  assert.ok(find(open, "space-s1"));
+  laidOut(side, open, 36, 30);
+  assert.equal(resized().at(-1), 66, "open again, it takes its rows' height");
+  assert.equal(localStorage.getItem("spaces.folded"), "false");
+});
+
+test("a Spaces list that starts folded takes its rows' height once it opens", async () => {
+  const { side, cx } = await sidebarPart("spaces", { view: 0, content: 0 });
+  localStorage.setItem("spaces.folded", "true");
+  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 36 };
+  laidOut(side, side.render(cx), 36, 30);
+  assert.deepEqual(host.ran.filter(([command]) => command === "layout.resize"), []);
+  find(side.render(cx), "section-spaces").handlers.on_click({}, cx);
+  laidOut(side, side.render(cx), 36, 30);
+  assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 66 }]);
+});
+
+test("an open Spaces list dragged up to its heading comes back to a row, and one folded before any height was saved opens whole", async () => {
+  const fits = () => host.ran.filter(([command]) => command === "layout.resize").map(([, { px }]) => px);
+  const { side, root } = await sidebarPart("spaces", { view: 0, content: 0 });
+  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 300, set: 66 };
+  laidOut(side, root, 42, 30);
+  assert.deepEqual([fits(), fitState().cap], [[63], 63]);
+
+  const again = await sidebarPart("spaces", { view: 0, content: 0 });
+  localStorage.setItem("spaces.folded", "true");
+  laidOut(again.side, again.side.render(again.cx), 36, 30);
+  find(again.side.render(again.cx), "section-spaces").handlers.on_click({}, again.cx);
+  laidOut(again.side, again.side.render(again.cx), 36, 30);
+  assert.deepEqual(fits(), [66]);
+});
