@@ -898,7 +898,7 @@ export default class Docs extends View {
     };
     // "Aa" in the font being read.
     const aa = div().text_size(14).line_height(1).font_family(FONTS[layoutOptions().docs_font]?.[1] ?? "Figtree").child("Aa"), place = otherPlace();
-    const { sections, outlined, widens } = this.across(doc), status = doc && statusOf(doc, state());
+    const { sections, outlined, widens } = this.across(doc);
     return h_flex().h(44).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
@@ -913,7 +913,6 @@ export default class Docs extends View {
             .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
       .when(Boolean(doc) && !tight, (e) => e.child(line()))
-      .when(Boolean(doc), (e) => e.child(tool("read-mark", status === "read" ? "circle" : div().size(9).rounded(5).bg(t.accent), markTip(status), false, () => this.toggleRead(doc))))
       .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       .when(sections && !outlined, (e) => e.child(tool("contents", "list", "On this page", this.contents, () => { this.contents = !this.contents; })))
       .when(Boolean(doc) && widens, (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))))
@@ -940,9 +939,18 @@ export default class Docs extends View {
     return v_flex().gap(short ? 12 : 18).pb(14)
       .child(div().text_size(short ? 24 : titleSize(width)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"))))
       .when(Boolean(v), (e) => e.child(block()))
-      .child(h_flex().flex_wrap().items_center().gap(16).text_size(13).font_medium().text_color(t.dim)
+      .child(h_flex().flex_wrap().items_center().gap_x(16).gap_y(10).text_size(13).font_medium().text_color(t.dim)
         .child(`Updated ${when(doc.at).replace(/^Y/, "y")}`).child(`${doc.minutes} min read`)
+        .child(this.readMark(t, doc))
         .when(parts > 0, (e) => e.child(this.changes(t, doc, parts, rewritten))));
+  }
+  // The word keeps one width, since it turns to Read while the doc is being read and what changed follows it.
+  readMark(t, doc) {
+    const status = statusOf(doc, state()), read = status === "read";
+    return h_flex().id("read-mark").flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).rounded(RADIUS).cursor_pointer().bg(t.hover)
+      .text_color(read ? t.muted : t.foreground).hover((s) => s.bg(t.selected).text_color(t.foreground)).active((s) => s.bg(t.selected)).tooltip(markTip(status))
+      .on_click((_e, cx) => { this.toggleRead(doc); cx.notify(); })
+      .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().min_w(44).child(read ? "Read" : "Unread"));
   }
 
   // What changed and the switch for its highlights, as one quiet control. The square is their color,

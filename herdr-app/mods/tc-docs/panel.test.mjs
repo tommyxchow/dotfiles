@@ -205,6 +205,33 @@ test("a doc marked unread by hand stays unread until it's left and read again", 
   assert.equal(statusOf(page, name), "read", "the button goes both ways");
 });
 
+test("whether a doc is read is said and changed under its title, not among the toolbar's view tools", async () => {
+  const { docs, draw, cx } = await open(DOCS, here), t = theme(), mark = () => find(draw(), "read-mark"), look = () => [text(mark()).trim(), mark().tip, style(findAll(mark(), (n) => style(n, "size") === 8)[0], "bg")];
+  docs.show(key("report.md"), cx);
+  for (const width of [1400, 420]) {
+    docs.width = width;
+    for (const [word, tip, color] of [["Unread", /Mark as read$/, t.accent], ["Read", /^Mark as unread$/, `${t.dim}80`]]) {
+      const [says, over, dot] = look();
+      assert.deepEqual([says, dot], [word, color], `${width}`);
+      assert.match(over, tip);
+      click(mark(), cx);
+    }
+  }
+});
+
+test("switching a doc to unread shows what changed after the switch, so the switch stays put", async () => {
+  // Its own name, since what was read is remembered across the tests here.
+  const name = "put.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key(name), cx); pass(31, page);
+  files[name] = files[name].replace("Second line.", "A longer second line.");
+  await docs.load(cx); pass(31, page);
+  docs.close(key(name), cx); docs.show(key(name), cx);
+  assert.equal(find(draw(), "highlights"), null);
+  click(find(draw(), "read-mark"), cx);
+  const order = findAll(draw(), (n) => ["read-mark", "highlights"].includes(n.elementId)).map((n) => n.elementId);
+  assert.deepEqual(order, ["read-mark", "highlights"]);
+});
+
 test("a doc marked unread in one page isn't read by another page that had read it", async () => {
   const first = await open(DOCS, here), cx = context(), name = "report.md";
   first.docs.show(key(name), first.cx);
