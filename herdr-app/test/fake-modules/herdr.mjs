@@ -87,13 +87,13 @@ export const home = () => host.state.home ?? "/fake/home";
 export const exec = (...args) => host.state.exec(...args);
 export const hc = (...args) => host.state.hc(...args);
 export const readTextFile = (...args) => host.state.readTextFile(...args);
-export const writeTextFile = async () => {};
+export const writeTextFile = async (...args) => host.state.writeTextFile?.(...args);
 export const watchFolder = (dir) => { if (host.state.watchFolder) return host.state.watchFolder(dir); const p = new Promise(() => {}); p.cancel = () => {}; return p; };
 // Waits forever, as the app does until a command comes, so a loop over it can be started.
 // Waits for host.command, which hands its words to whoever asked first.
 export const nextCommand = () => new Promise((resolve) => heard.push(resolve));
 host.command = (words) => heard.shift()?.(words);
-export const notify = () => {};
+export const notify = (note) => host.state.notify?.(note);
 export const terminalRows = () => [];
 export const commands = () => [];
 export const fonts = () => [];

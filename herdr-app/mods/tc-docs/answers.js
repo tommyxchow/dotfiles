@@ -65,7 +65,7 @@ const PAIR = 260; // What "Use recommended" and "Copy answers" take together.
 
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone.
-  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
+  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -150,7 +150,7 @@ export class Answers {
     const list = this.waiting(doc), to = asker(doc);
     if (!list.length) return;
     const went = this.said(doc), text = answerText(doc.title, list, went);
-    this.failed = null; this.outgoing.set(doc.key, doc);
+    this.failed = null; this.outgoing.set(doc.key, doc); this.busy++;
     keepAnswers(doc, { sending: Date.now() });
     cx.notify();
     try {
@@ -169,6 +169,7 @@ export class Answers {
       keepAnswers(doc, { sending: null });
       this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your answers are still here.` };
     }
+    this.busy--;
     cx.notify();
   }
   // An answer already sent, open again to change and send once more.

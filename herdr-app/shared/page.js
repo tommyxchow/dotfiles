@@ -14,7 +14,8 @@ export const TEXT_WIDTH = 600;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The fonts Settings > Look offers for a page's text (make-layout.mjs). Figtree is the page's own.
-const READING_FONTS = { libron: "Libron H" };
+// Each has what it's called and its family.
+export const FONTS = { figtree: ["Figtree", "Figtree"], libron: ["Libron", "Libron H"] };
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
@@ -95,7 +96,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   // Items of one list sit closer together than paragraphs do.
   const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
   const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-  const font = !wide && READING_FONTS[layoutOptions().docs_font];
+  const picked = layoutOptions().docs_font, font = !wide && picked !== "figtree" && FONTS[picked]?.[1];
   const room = many ? reach + width + past : width, columns = columnsIn(block), full = columns && room / columns < COLUMN_LEAST ? columns * COLUMN_FAIR : 0;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.

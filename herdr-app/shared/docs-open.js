@@ -23,21 +23,97 @@ export function shownDocs() {
   return page ? { pane: page.pane, alone: here.length === 1 } : null;
 }
 
-// Beside a session the page takes a pane and the session keeps the keyboard. A tab of its own
-// is reused when this space has one.
-function open() {
-  const place = layoutOptions().docs_open ?? "below";
+// The places Settings > Look offers, as the sidebar row's buttons and the page's own name them.
+export const PLACES = { below: ["panel-bottom", "Open below the terminal"], beside: ["panel-right", "Open beside the terminal"], tab: ["app-window", "Open in its own tab"] };
+export const usual = () => layoutOptions().docs_open ?? "below";
+const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
+const allTabs = () => spaces().flatMap((s) => s.tabs);
+const within = (tab) => panes().filter((p) => p.tab === tab);
+const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
+
+// For each tab with a page: the place it took and the terminal it's beside, or was before it moved
+// to that tab, which is where it goes back to.
+const PLACED = "tc.docs.placed";
+const placed = () => shared(PLACED)?.[focused()?.tab] ?? null;
+function keepPlaced(tab, at) {
+  const open = new Set(allTabs().map((t) => t.id)), kept = Object.entries(shared(PLACED) ?? {}).filter(([id]) => open.has(id));
+  setShared(PLACED, { ...Object.fromEntries(kept), [tab]: at });
+}
+// Whether it could say yet: Herdr draws a new tab's page a moment before that tab counts as shown.
+export function cameFrom(from) {
+  if (!shownDocs()?.alone) return false;
+  keepPlaced(focused().tab, from);
+  return true;
+}
+
+// The terminal the page is or was beside, or the first one: in the shown tab, or in this space.
+function terminalNear(anywhere) {
+  const tabs = here(), near = panes().filter((p) => p.terminal && (anywhere ? tabs.has(p.tab) : p.tab === focused()?.tab));
+  return near.find((p) => p.pane === placed()?.session) ?? near[0] ?? null;
+}
+
+// Where the page in the shown tab is, or null with none there or one put there some other way.
+function shownPlace() {
+  const shown = shownDocs(), at = placed();
+  if (shown?.alone) return "tab";
+  return shown && within(focused()?.tab).some((p) => p.pane === at?.session) ? at.place : null;
+}
+// Where the page's own button would take it, or null in a space with no terminal to go back to.
+export function otherPlace() {
+  const shown = shownDocs();
+  if (!shown) return null;
+  return shown.alone ? terminalNear(true) && (placed()?.place ?? pane()) : "tab";
+}
+export function canOpen(place) {
+  const shown = shownDocs();
+  return place === "tab" || !shown || terminalNear(shown.alone) !== null;
+}
+
+function split(place, tab, session, beside = {}) {
+  run("pane.split", { direction: place === "beside" ? "right" : "down", mod: "tc-docs", ...beside });
+  if (session) run("pane.focus", { pane: session });
+  keepPlaced(tab, { place, session });
+}
+
+// Beside a session the page takes a pane and the session keeps the keyboard. A tab with only the
+// page in it is reused when this space has one.
+function open(place = usual()) {
   if (place === "tab") {
-    const tabs = new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
+    const tabs = here();
     const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
-    const tab = panes().find((p) => p.mod === "tc-docs" && tabs.has(p.tab) && !waits.has(p.tab))?.tab;
+    const tab = panes().find((p) => p.mod === "tc-docs" && tabs.has(p.tab) && !waits.has(p.tab) && p.tab !== focused()?.tab && within(p.tab).length === 1)?.tab;
     if (tab) run("tab.select", { id: tab });
     else run("tab.new", { mod: "tc-docs", name: "Docs" });
     return;
   }
-  const session = focused()?.pane;
-  run("pane.split", { direction: place === "beside" ? "right" : "down", mod: "tc-docs" });
-  if (session) run("pane.focus", { pane: session });
+  split(place, focused()?.tab, focused()?.pane);
+}
+
+// Moves the page on screen, for this time only: the setting stays. Herdr can't move a mod's pane, so
+// another page opens and this one closes. `left` says which doc was open and where in it.
+export function moveDocs(place, left) {
+  const shown = shownDocs(), tab = focused()?.tab, at = shownPlace();
+  if (!shown || place === at) return;
+  const beside = terminalNear(shown.alone);
+  if (place !== "tab" && !beside) return;
+  setShared(HANDOFF, { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null, at: Date.now() });
+  if (place === "tab") open("tab");
+  else {
+    if (shown.alone) run("tab.select", { id: beside.tab });
+    // A page already beside it takes over, since two in one tab would both answer a command.
+    if (!shown.alone || !within(beside.tab).some((p) => p.mod === "tc-docs")) split(place, beside.tab, beside.pane, { pane: beside.pane });
+  }
+  if (shown.alone) run("tab.close", { id: tab });
+  else run("pane.close", { pane: shown.pane });
+}
+
+// One of the sidebar row's places. A page already on screen moves itself there, since only it
+// knows where it's being read, and its own place puts it away as the row does.
+export function openAt(place) {
+  const at = shownPlace();
+  if (!shownDocs()) open(place);
+  else if (at === place) toggleDocs();
+  else run(`tc-docs.move=${place}`);
 }
 
 // A pane's header says the mod's own name until the pane has one.
@@ -59,8 +135,6 @@ export function toggleDocs() {
 // unless it's the one being read.
 const WAITING = "tc.docs.waiting";
 const NAME_MAX = 32, MAKING_MS = 5000;
-const allTabs = () => spaces().flatMap((s) => s.tabs);
-const within = (tab) => panes().filter((p) => p.tab === tab);
 
 // Herdr doesn't say which tab a command made, so it is the new one with the name and a page.
 function found(wait) {
