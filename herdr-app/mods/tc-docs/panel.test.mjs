@@ -809,6 +809,30 @@ test("in a narrow pane the filter box goes away only while it's empty", async ()
   assert.ok(find(draw(), "find"));
 });
 
+test("a picture whose copy stopped with the page that began it is copied by the next page", async () => {
+  const { once } = await loadMod("../shared/doc-images.js"), jobs = new Map();
+  once(jobs, "a.png", () => new Promise(() => {})); // Its page closed.
+  let did = 0, woke = null;
+  const next = once(jobs, "a.png", async () => { did++; }, () => new Promise((resolve) => { woke = resolve; }));
+  await settle(); assert.equal(did, 0, "it waits first");
+  woke(); await next;
+  assert.equal(did, 1);
+  await once(jobs, "a.png", async () => { did++; }, () => new Promise(() => {}));
+  assert.equal(did, 1, "and a finished one isn't done again");
+});
+
+const never = () => new Promise(() => {}); // No copy here is left behind by a page that closed.
+test("what was read is still saved after a page closed in the middle of saving", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { inTurn } = await loadMod("tc-docs/store.js"), save = inTurn(), did = [];
+  save(() => new Promise(() => {})); // Its page closed.
+  save(async () => { did.push("too soon"); }); await settle();
+  assert.deepEqual(did, []);
+  t.mock.timers.tick(3000);
+  save(async () => { did.push("next"); }); await settle();
+  assert.deepEqual(did, ["next"]);
+});
+
 test("a redrawn image gets a new copy while the old one stays for a page still drawing it", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tc-docs-")).replace(/\\/g, "/");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -816,13 +840,13 @@ test("a redrawn image gets a new copy while the old one stays for a page still d
   const { copyImage } = await loadMod("tc-docs/store.js");
   const at = (copy) => `${dir}/app/${copy.path}`;
 
-  await assert.rejects(copyImage("shot.png", `${dir}/doc.md`));
+  await assert.rejects(copyImage("shot.png", `${dir}/doc.md`, never));
   writeFileSync(`${dir}/shot.png`, "one");
-  const [a, b] = await Promise.all([copyImage("shot.png", `${dir}/doc.md`), copyImage("./shot.png", `${dir}/doc.md`)]);
+  const [a, b] = await Promise.all([copyImage("shot.png", `${dir}/doc.md`, never), copyImage("./shot.png", `${dir}/doc.md`, never)]);
   assert.equal(a.path, b.path);
 
   writeFileSync(`${dir}/shot.png`, "two");
-  const redrawn = await copyImage("shot.png", `${dir}/doc.md`);
+  const redrawn = await copyImage("shot.png", `${dir}/doc.md`, never);
   assert.notEqual(redrawn.path, a.path);
   assert.ok(existsSync(at(a)) && existsSync(at(redrawn)));
 });
@@ -830,7 +854,7 @@ test("a redrawn image gets a new copy while the old one stays for a page still d
 test("an image on another computer isn't fetched by opening a doc", async () => {
   await open();
   const { copyImage } = await loadMod("tc-docs/store.js");
-  for (const src of ["//host/share/x.png", "\\\\host\\share\\x.png", "https://host/x.png"]) assert.equal(await copyImage(src, `${PLANS}/a.md`), null, src);
+  for (const src of ["//host/share/x.png", "\\\\host\\share\\x.png", "https://host/x.png"]) assert.equal(await copyImage(src, `${PLANS}/a.md`, never), null, src);
 });
 
 test("an image that wasn't there yet is looked for again on the next load, and when its doc is shown", async () => {

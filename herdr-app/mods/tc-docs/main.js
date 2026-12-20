@@ -563,7 +563,7 @@ export default class Docs extends View {
     this.images.set(id, waiting);
     cx.spawn(async (cx) => {
       let copy = null;
-      try { copy = await copyImage(block.src, doc.path); } catch { /* drawn as missing */ }
+      try { copy = await copyImage(block.src, doc.path, (ms) => cx.sleep(ms)); } catch { /* drawn as missing */ }
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       this.images.set(id, { hash: doc.hash, ...copy });
       cx.notify();

@@ -4,17 +4,28 @@ import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { hash, resolvePath, imageSize } from "./markdown.js";
 
+// Pages share each job. One that closes stops its script midway and the job never ends, so another
+// page waits for it only this long and then does it itself.
+const STRANDED = 3000;
+export async function once(jobs, name, work, sleep) {
+  const under = jobs.get(name);
+  if (under && await Promise.race([under.then(() => true), sleep(STRANDED)])) return;
+  if (under && jobs.get(name) !== under) return once(jobs, name, work, sleep);
+  const job = work();
+  jobs.set(name, job);
+  try { await job; } catch (e) { if (jobs.get(name) === job) jobs.delete(name); throw e; }
+}
+
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one.
 export function imageCopier(name) {
-  const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`, written = new Map();
-  let emptied = null;
+  const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`, jobs = new Map();
   const empty = async () => {
     await fs.mkdir(dir(), { recursive: true });
-    for (const old of await fs.readdir(dir())) await fs.unlink(`${dir()}/${old}`).catch(() => {});
+    for (const old of await fs.readdir(dir())) if (!jobs.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
-  return async (src, from) => {
+  return async (src, from, sleep) => {
     const path = resolvePath(src, from), ext = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase();
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (!ext || path.startsWith("//")) return null;
@@ -22,9 +33,8 @@ export function imageCopier(name) {
     let sample = `${bytes.length}`;
     for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
     const file = `${hash(path)}-${hash(sample)}${ext}`;
-    await (emptied ??= empty());
-    if (!written.has(file)) written.set(file, fs.writeFile(`${dir()}/${file}`, bytes));
-    try { await written.get(file); } catch (e) { written.delete(file); throw e; }
+    await once(jobs, "", empty, sleep);
+    await once(jobs, file, () => fs.writeFile(`${dir()}/${file}`, bytes), sleep);
     return { path: `${name}/${file}`, size: imageSize(bytes) };
   };
 }

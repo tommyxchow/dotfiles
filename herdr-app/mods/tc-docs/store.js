@@ -143,11 +143,23 @@ const LINES = "docs-read.json";
 let readLines = {}, loadingLines = null;
 const loadLines = () => (loadingLines ??= readTextFile(`${slash(appHome())}/${LINES}`)
   .then((text) => { readLines = { ...JSON.parse(text ?? "{}"), ...readLines }; }).catch(() => {}));
-let saving = Promise.resolve();
+// One write at a time, each with everything so far. A page that closes stops its script midway, so
+// its write never ends, and the next one waits for it only this long.
+const STRANDED = 3000;
+export function inTurn() {
+  let last = Promise.resolve(), since = 0;
+  return (work) => {
+    const after = Date.now() - since < STRANDED ? last : null;
+    since = Date.now();
+    last = after ? after.then(work) : work();
+    return last;
+  };
+}
+const saving = inTurn();
 function keepLines(key, lines) {
   readLines = { ...readLines, [key]: lines };
   const text = JSON.stringify(readLines);
-  saving = saving.then(() => fs.writeFile(`${slash(appHome())}/${LINES}`, text)).catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`));
+  saving(() => fs.writeFile(`${slash(appHome())}/${LINES}`, text).catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`)));
 }
 // Someone had the doc on screen. Its dot or Done in the list can mark it read before that, and
 // then nothing in it has been seen, so there's nothing for a change to be marked against.
