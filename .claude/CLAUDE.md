@@ -1,4 +1,4 @@
-Everything in this file is a strong default, not a law. Where it says nothing, do what you would normally do. If following a rule would make the result worse, do the better thing and say which rule and why. Four things don't bend: approval requirements, secrets, verification claims, and the package manager.
+Everything in this file is a strong default, not a law. Where it says nothing, do what you would normally do. If following a rule would make the result worse, do the better thing and say which rule and why. When a new idea conflicts with one of my rules, or one seems to cover it already, compare the two before dropping it, and bring me the better one or a merged version with what each side gives up. Four things don't bend: approval requirements, secrets, verification claims, and the package manager.
 
 In a repo that isn't mine, or one I share with a team, the repo's and team's own rules, conventions, and tooling win wherever they conflict with mine; mine fill in only what theirs leave open. The package manager is theirs too; the other three things that don't bend still hold, since they protect me, not my taste.
 
