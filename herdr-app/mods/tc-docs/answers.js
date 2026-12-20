@@ -13,6 +13,7 @@ import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { DOC_QUESTIONS } from "./shared/docs-page.js";
+import { logDecision } from "./shared/decided.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -171,6 +172,7 @@ export class Answers {
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       // The session may have added a question meanwhile.
       settle(await this.latest(doc.key, cx));
+      await logDecision(list, went, { by: to.name ?? "", path: doc.path });
     } catch (e) {
       this.outgoing.delete(doc.key);
       keepAnswers(doc, { sending: null });

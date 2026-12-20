@@ -7,6 +7,7 @@ import { hc, run, setShared, shared } from "herdr";
 import { answerText, isAnswered } from "./shared/answer-text.js";
 import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
+import { logDecision } from "./shared/decided.js";
 import { sendFailure } from "./shared/send.js";
 
 // More than this is a form, and a page has the room for one: four closed questions are about as
@@ -119,6 +120,8 @@ export class Answering {
       const at = Date.now();
       for (const ask of list.filter(unchanged(went, now()))) this.keep(ask, { pick: went[ask.key].pick, note: went[ask.key].note, sent: at, copied: null, was: null });
       if (this.opened?.startsWith(`${group.id}|`)) this.opened = null;
+      const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
+      cx.spawn(() => logDecision(list, went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, path: paths.size === 1 ? [...paths][0] : null }));
       // Docs decides whether the doc still asks for anything.
       for (const path of new Set(group.asks.filter((ask) => ask.doc).map((ask) => ask.path))) run(`tc-docs.answered=${path}`);
     } catch (e) {
