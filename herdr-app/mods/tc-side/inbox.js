@@ -9,13 +9,14 @@ import { machines, readTextFile, run, settings, shared, terminals, watchFolder }
 import { questionsOn, shortDay, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, LINE_PX, LIST_FADE, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, userHome } from "./parts.js";
+import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, LINE_PX, LIST_FADE, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { splitPx, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
 import { hoverCard } from "./shared/hover-card.js";
-import { asksNow, taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
+import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { textPx, twoLines } from "./shared/lines.js";
+import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { needsHue, wash } from "./shared/wash.js";
 
@@ -25,7 +26,8 @@ const CLEAR = "Nothing needs you";
 // The heading with the line over it, and the room under the last row, or under the heading alone, with
 // the line that ends it.
 const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM, END_PX = 8 + 1;
-// The tint fades out where an Inbox with nothing in it ends, so it never reaches Spaces.
+// The tint fades out where an Inbox with nothing in it ends, so it never reaches Spaces. Over rows it
+// ends with the heading, where the list's own fade would cut it off.
 const TINT = HEAD_PX + END_PX;
 // 18%: at the 8% the Docs homepage has over 170px, green over these 48 was lost on a dark sidebar.
 const TINT_STRENGTH = "2e";
@@ -41,7 +43,8 @@ const APART = 6;
 // HQ's terminal while an agent runs in it. The label outlives the session, so a shell left
 // behind in that terminal doesn't count.
 const isHq = (k) => k.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
-const hqTerminal = () => terminals().find((k) => isHq(k) && !k.address.includes("/"));
+const isRemote = (k) => k.address.includes("/");
+const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
 export class Inbox {
   constructor(cx, persist) {
@@ -101,9 +104,10 @@ export class Inbox {
     }
   }
 
-  // What waits on the person: the questions, in groups that each go to one session, and the docs
-  // that ask something no question here does. `open` is how many of them still wait, and `older`
-  // how many more docs do that were last saved before yesterday.
+  // What waits on the person: the agents stopped on a prompt, the questions, in groups that each go to
+  // one session, and the docs that ask something no question here does. `open` is how many of them
+  // still wait, and `older` how many more docs do that were last saved before yesterday. `only` is the
+  // one agent when nothing else is open, which the heading has room for.
   answers() {
     const hq = hqTerminal(), questions = hq ? this.questions : [];
     const groups = this.answering.groups(questions, hq && { address: hq.address, name: nameOf(hq) });
@@ -111,27 +115,28 @@ export class Inbox {
     const needs = shared(NEEDS_DOCS) ?? [], docs = needs.filter((doc) => asksNow(doc.at) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups)));
     const older = needs.filter((doc) => !asksNow(doc.at) && (!asked.has(doc.path) || this.answering.asksMore(doc.path, groups))).length;
     const waiting = groups.flatMap((group) => group.asks).filter((ask) => !this.answering.answer(ask).sent);
-    return { groups, docs, older, waiting, open: waiting.length + docs.length };
+    const all = loading() ? [] : terminals(), needing = new Set(needingYou(listedAgents(all), all));
+    const stopped = all.filter((k) => needing.has(k.address)).map((k) => ({ address: k.address, name: nameOf(k) || "An agent", says: sayOf(k)?.replace(/\s+/g, " ") }));
+    const open = stopped.length + waiting.length + docs.length, only = open === 1 ? stopped[0] : undefined;
+    return { stopped: only ? [] : stopped, only, groups, docs, older, waiting, open };
   }
 
-  // What Inbox says beside its name with no answer left to give: { kind, says, short, go }.
-  //   agents    an agent stopped on a prompt, which the list above has too
+  // What Inbox says beside its name instead of a count: { kind, says, or, go }, where `or` has shorter
+  // words for a narrow sidebar.
+  //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
   //   clear     nothing is asked of you anywhere, not even by an older doc
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
   // Null while Herdr starts, and with older docs, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
-  quiet({ open, older }) {
+  quiet({ open, older, only }) {
+    if (only) return { kind: "agent", says: only.says ? `${only.name}: ${only.says}` : `${only.name} needs you`, or: [`${only.name} needs you`, "1 needs you"], go: only.address };
     if (open > 0 || loading()) return null;
-    const all = terminals(), needs = needingYou(listedAgents(all), all);
-    if (needs.length) {
-      const one = needs.length === 1 && all.find((k) => k.address === needs[0]), count = `${needs.length} ${needs.length === 1 ? "needs" : "need"} you`;
-      return { kind: "agents", says: one ? `${nameOf(one) || "An agent"} needs you` : `${needs.length} agents need you`, short: count, count: needs.length, go: one ? one.address : null };
-    }
+    const all = terminals();
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
     const hq = hqTerminal(), count = this.questions.length;
     if (!hq && this.board && count > 0) return { kind: "unknown", says: `HQ closed with ${count} ${count === 1 ? "question" : "questions"} open` };
     if (!this.board || this.board.unreadable || (hq && !this.board.found) || all.some((k) => isHq(k) && k.address !== hq?.address)) return { kind: "unknown", says: "Can't read HQ's questions" };
-    return { kind: "clear", says: CLEAR, short: "All clear" };
+    return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 
   // ---- how tall it is
@@ -190,7 +195,8 @@ export class Inbox {
     const at = this.laid.findIndex((row) => row.id === this.reveal);
     this.reveal = null;
     if (at < 0) return;
-    this.scroll.scroll_to_item(at);
+    // With the next row in sight too, its last choice is clear of the fade at the edge.
+    this.scroll.scroll_to_item(Math.min(at + 1, this.laid.length - 1));
     // A request runs after layout, and only the last one made before it.
     cx.timer.after(50, (cx) => { this.scroll.scroll_to_item(at); cx.notify(); });
   }
@@ -202,7 +208,7 @@ export class Inbox {
     const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT);
     if (narrow) {
       const mark = this.rail(t);
-      return part.items_center().when(Boolean(mark), (el) => el.child(mark));
+      return part.border_b(1).border_color(t.border).items_center().when(Boolean(mark), (el) => el.child(mark));
     }
     const rows = this.rows(t, width);
     if (this.reveal) this.scrollTo(cx);
@@ -216,26 +222,26 @@ export class Inbox {
         .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX).px(16).pt(6).border_t(1).border_color(t.border))));
   }
 
-  // The folded sidebar's mark: how many wait on an answer, else how many agents need you, or a check
-  // once nothing does.
+  // The folded sidebar's mark: how many wait on you, or a check once nothing does.
   rail(t) {
-    const answers = this.answers(), names = [...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
+    const answers = this.answers(), names = [...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
     const open = () => { localStorage.setItem(FOLDED, "false"); toggleSidebar(); };
     if (names.length) return railCell(t, "answer-count", `${TITLE}: ${firstFew(names)}`, open, number(t, names.length));
-    const quiet = this.quiet(answers);
-    if (quiet?.kind === "agents") return railCell(t, "answer-agents", `${TITLE}: ${quiet.says}`, open, number(t, quiet.count));
-    return quiet?.kind === "clear" ? railCell(t, "answer-clear", CLEAR, open, svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : null;
+    return this.quiet(answers)?.kind === "clear" ? railCell(t, "answer-clear", CLEAR, open, svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : null;
   }
 
-  folded() { const { groups, docs, older } = this.answers(); return groups.length + docs.length + older > 0 && localStorage.getItem(FOLDED) === "true"; }
+  folded() { return listed(this.answers()) && localStorage.getItem(FOLDED) === "true"; }
 
   rows(t, width) {
     this.laid = [];
+    // This computer's first, then the newest, so a name two sessions share goes to the likelier one.
+    this.sessions = terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => isRemote(a) - isRemote(b) || (b.created_ms ?? 0) - (a.created_ms ?? 0));
     if (this.folded()) return [];
-    const now = Date.now(), room = width - SIDES_PX - INDENT_PX, { groups, docs, older } = this.answers(), row = (id, el, more) => el && this.lay(id, el, more);
+    const now = Date.now(), room = width - SIDES_PX - INDENT_PX, { stopped, groups, docs, older } = this.answers(), row = (id, el, more) => el && this.lay(id, el, more);
     return [
+      ...stopped.map((agent) => row(`stopped ${agent.address}`, this.stoppedRow(t, agent))),
       ...groups.flatMap((group) => [...group.asks.map((ask) => row(idOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
-      ...docs.map((doc, i) => { const apart = i === 0 && groups.length > 0; return row(`doc ${doc.path}`, this.doc(t, doc, now, apart), { margin: apart ? APART : 0 }); }),
+      ...docs.map((doc, i) => { const apart = i === 0 && groups.length + stopped.length > 0; return row(`doc ${doc.path}`, this.doc(t, doc, now, apart, room), { margin: apart ? APART : 0 }); }),
       ...(older ? [row("older", this.older(t, older))] : []),
     ];
   }
@@ -243,27 +249,27 @@ export class Inbox {
   // The line over it carries a tint down behind its heading, as the Docs homepage has behind its
   // own: red while something needs you, green when all is clear, and none while neither is known.
   rule(t) {
-    const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0 || kind === "agents";
+    const answers = this.answers(), kind = this.quiet(answers)?.kind, needs = answers.open > 0;
     const line = div().id("rule-answer").flex_none().h(1).bg(t.border);
-    return needs || kind === "clear" ? line.relative().child(wash(needsHue(t, needs), TINT, TINT_STRENGTH)) : line;
+    return needs || kind === "clear" ? line.relative().child(wash(needsHue(t, needs), this.laid.length ? HEAD_PX : TINT, TINT_STRENGTH)) : line;
   }
 
   heading(t, width) {
-    const answers = this.answers(), { groups, docs, older, open } = answers, quiet = this.quiet(answers), closed = this.folded();
-    const fold = groups.length + docs.length + older > 0 ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); cx.notify(); } : null;
-    return heading(t, "answer", TITLE, { count: open, color: t.ansi9, closed, onClick: fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, width), end: [closed ? null : this.recommendAll(t, groups, open, width - SIDES_PX)] })
+    const answers = this.answers(), { groups, open } = answers, quiet = this.quiet(answers), closed = this.folded();
+    const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); cx.notify(); } : null;
+    return heading(t, "answer", TITLE, { count: quiet ? 0 : open, color: t.ansi9, closed, onClick: fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, width), end: [closed ? null : this.recommendAll(t, groups, open, width - SIDES_PX)] })
       .mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 
   // In the count's place, shorter on a narrow sidebar.
-  quietLine(t, { kind, says, short, go }, width) {
+  quietLine(t, { kind, says, or = [], go }, width) {
     const clear = kind === "clear", room = width - SIDES_PX - GAP - (clear ? ICON + 4 : 0);
-    const fits = !twoLines(`${TITLE} ${says}`, TEXT, room).rest, words = fits ? says : short ?? says;
+    const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says, fits = words === says;
     return h_flex().id("inbox-quiet").min_w(0).gap(4).items_center().font_normal().when(!fits, (el) => el.tooltip(says))
       // It goes to the agent even where a click on the rest of the heading folds the rows.
       .when(Boolean(go), (el) => el.cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); goTo(go); }))
       .when(clear, (el) => el.child(svg(`${CHROME}/check.svg`).size(ICON).flex_none().text_color(t.ansi2)))
-      .child(div().min_w(0).truncate().text_color(clear ? t.muted : kind === "agents" ? t.ansi9 : t.dim).child(words));
+      .child(div().min_w(0).truncate().text_color(clear ? t.muted : kind === "agent" ? t.ansi9 : t.dim).child(words));
   }
 
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each
@@ -281,16 +287,50 @@ export class Inbox {
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens
   // its doc, or goes to HQ, where the answer is typed.
+  // An agent stopped on a prompt, with what it asks. Its answer goes in its own terminal.
+  stoppedRow(t, { address, name, says }) {
+    return h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(RADIUS).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(`${says ? `${says} ` : ""}Go to ${name}`).on_click(() => goTo(address))
+      .child(asIcon(number(t, "!"), "!"))
+      .child(v_flex().flex_1().min_w(0).child(line(name)).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
+  }
+
+  // Whose a row is, as { name, address }, so it carries the name that chat and the agents list use: the
+  // session that asked, else a live one that calls the doc its plan, else the doc's own task folder.
+  // Only a live session has an address to go to.
+  owner(path, who, address) {
+    const live = this.sessions, same = (label) => path && label?.replaceAll("\\", "/").toLowerCase() === path.toLowerCase();
+    const said = address && live.find((k) => k.address === address);
+    const plan = !who && live.find((k) => !isRemote(k) && same(labelPath(k.labels?.[PLAN_LABEL], userHome())));
+    const name = who || (plan ? nameOf(plan) : "") || (path ? taskOf(path, userHome()) : "") || "", its = said || plan || live.find((k) => name && nameOf(k) === name);
+    return { name, address: its?.address ?? null };
+  }
+
+  // A row's second line: whose it is, then what it says, on `most` lines. A click on the name goes to the
+  // session. `color` is the words', and the name is always quieter or the same.
+  says(t, id, { name, address }, words, room, { most = 2, color = t.muted } = {}) {
+    const lead = words && name ? `${name} · ` : name, split = twoLines(`${lead}${words}`, TEXT, room);
+    // A name too long to share the first line has it to itself.
+    const [first, rest] = split.first.startsWith(lead.trim()) ? [split.first.slice(lead.length), split.rest] : ["", words];
+    const label = name && div().id(`owner-${id}`).min_w(0).truncate().text_color(t.dim).child(name).tooltip(address ? `Go to ${name}` : name)
+      .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); goTo(address); }));
+    return v_flex().id(`says-${id}`).mt(2).text_color(color)
+      .child(h_flex().h(LINE_PX).line_height(`${LINE_PX}px`).when(Boolean(label), (el) => el.child(label))
+        .when(Boolean(label && words && (first || most === 1)), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child("\u00a0· ")))
+        .when(Boolean(first || (most === 1 && words)), (el) => el.child(div().flex_1().min_w(0).truncate().child(most === 1 ? words : first))))
+      .when(most > 1 && Boolean(rest), (el) => el.child(line(rest)));
+  }
+
   question(t, group, ask, room) {
     const { answering } = this, id = idOf(group, ask), name = ask.boardKey ? ask.id : `${group.id}-${ask.key}`, answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
     const { first, rest, cut } = twoLines(ask.title, TEXT, room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
-    // The choice comes first and who asked is on the card, so a cut never takes the letter.
+    const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
     const words = answer.pick ? named : note, done = Boolean(words) && !answer.sent;
     // Its choices say the rest while they show.
-    const says = answer.sent ? `Sent ${words}` : open ? ask.who : answer.pick ? `Your pick ${named}` : note ? `Your note: ${note}` : chosen ? `Recommended ${named}${why}` : ask.who;
-    const under = twoLines(says, TEXT, room);
+    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.pick ? `Your pick ${named}` : note ? `Your note: ${note}` : chosen ? `Recommended ${named}${why}` : "";
+    const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; if (!open) this.reveal = id; cx.notify(); return; }
       if (ask.path) openDoc(ask.path); else goTo(group.to.address);
@@ -302,7 +342,7 @@ export class Inbox {
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))
-          .child(v_flex().id(`says-${name}`).mt(2).text_color(done && !open ? t.foreground : chosen && !open ? t.muted : t.dim).child(line(under.first)).when(Boolean(under.rest), (el) => el.child(line(under.rest)))));
+          .child(this.says(t, name, owner, says, room, { color: done ? t.foreground : t.muted })));
     return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : hoverCard(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8)))
@@ -335,7 +375,13 @@ export class Inbox {
       // A pick is outlined as Docs outlines it, since the fill alone is what any selected row has.
       .border_1().border_color(on ? `${t.foreground}90` : `${t.foreground}00`).when(on, (el) => el.bg(t.selected))
       .when(Boolean(option.more), (el) => el.tooltip(option.more))
-      .when(!locked, (el) => el.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.answering.pick(group, ask, option.letter); cx.notify(); }))
+      .when(!locked, (el) => el.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { 
+        this.answering.pick(group, ask, option.letter);
+        // The Send button's room comes off the list, which could cover this question. Only a pick asks for
+        // that: the button also comes and goes as the list scrolls, and following it would fight the wheel.
+        if (!this.kept) this.reveal = idOf(group, ask);
+        cx.notify();
+      }))
       // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
       .child(line(option.letter).w(LETTER_PX).flex_none().text_color(on ? t.foreground : t.dim).when(on, (el) => el.font_semibold()))
       .child(v_flex().flex_1().min_w(0)
@@ -360,12 +406,14 @@ export class Inbox {
       .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
   }
 
-  doc(t, doc, now, apart) {
-    return h_flex().id(`needs-${doc.path}`).h(ROW).px(8).gap(GAP).when(apart, (el) => el.mt(APART)).flex_none().items_center().rounded(RADIUS).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).tooltip(`${doc.title}. ${doc.ask}`).on_click(() => openDoc(doc.path))
-      .child(svg("mods/tc-docs/file-text.svg").size(ICON).flex_none().text_color(t.accent))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(doc.title))
-      .child(div().flex_none().text_color(t.dim).child(shortDay(doc.at, now)));
+  doc(t, doc, now, apart, room) {
+    const ask = doc.ask.replaceAll("`", ""), asker = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path)?.to, owner = this.owner(doc.path, asker?.name, asker?.address);
+    return h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).when(apart, (el) => el.mt(APART)).flex_none().items_start().rounded(RADIUS).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(`${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`).on_click(() => openDoc(doc.path))
+      .child(mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
+      .child(v_flex().flex_1().min_w(0)
+        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(shortDay(doc.at, now)).flex_none().text_color(t.dim)))
+        .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
   }
 
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and
@@ -377,6 +425,8 @@ export class Inbox {
   }
 }
 
+// Whether it has rows to fold.
+const listed = ({ stopped, groups, docs, older }) => stopped.length + groups.length + docs.length + older > 0;
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // A choice's whole reason, where its first sentence isn't all of it.
 const whole = (option) => option.more ?? option.why;
