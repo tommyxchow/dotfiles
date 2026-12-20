@@ -123,7 +123,7 @@ const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.prog
   .map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, since: k.created_ms ?? 0 }));
 
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
-const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
+export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
 // The repos still looked in that the script had no answer about.
 const kept = (folders, repos = {}) => Object.fromEntries(Object.values(folders).filter((at) => at?.repo in repos).map((at) => [at.repo, repos[at.repo]]));

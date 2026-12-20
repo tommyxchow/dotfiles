@@ -26,6 +26,8 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
   const rows = () => sections.rows(theme(), 362);
   return { sections, cx, rows, tick: () => ticks.forEach((t) => t(cx)), ids: () => rows().map((r) => r.elementId), row: (id) => find({ children: rows() }, id) };
 }
+// To answer's line and heading, which are there with nothing under them too.
+const EMPTY = ["rule-answer", "section-answer"];
 const click = (el, cx) => el.handlers.on_click({}, cx);
 
 test("To answer lists HQ's questions with who asked and the pick, then the docs no question names, and counts both", async () => {
@@ -271,12 +273,77 @@ test("with no HQ running an old board asks nothing, and the docs still show", as
 
 test("a board of an HQ on another machine asks nothing here", async () => {
   const { ids } = await open({ terminals: [{ ...hq, address: "vps/t1" }], shared: {} });
-  assert.deepEqual(ids(), []);
+  assert.deepEqual(ids(), EMPTY);
 });
 
-test("with nothing to answer and nothing finished, neither section is drawn", async () => {
-  const { ids } = await open({ terminals: [], shared: {}, files: {} });
-  assert.deepEqual(ids(), []);
+test("questions that can't be read are never called clear", async () => {
+  const none = { terminals: [hq], shared: {} }, empty = { [BOARD]: "## Needs you\n\n- A note with no number." };
+  const says = async (state) => text((await open({ ...none, ...state })).row("section-answer"));
+  assert.equal(await says({ files: empty }), "Nothing needs you");
+  for (const [why, state] of [
+    ["HQ runs and has no board", { files: {} }],
+    ["HQ is on another machine", { files: empty, terminals: [{ ...hq, address: "vps/t1" }] }],
+    ["a second HQ is on another machine", { files: empty, terminals: [hq, { ...hq, address: "vps/t1" }] }],
+    ["the board asks, and its HQ is being replaced", { terminals: [{ ...hq, labels: { "tc.agent": "hq-retired" } }] }],
+    ["Herdr lost this computer's terminals", { files: empty, machines: [{ name: null, layout: "unavailable" }] }],
+    ["another machine is still connecting", { files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "loading" }] }],
+    ["a numbered line isn't in the board's shape", { files: { [BOARD]: "## Needs you\n\n- 9. Save the rule or not?" } }],
+  ]) assert.equal(await says(state), "Nothing to answer", why);
+  assert.equal(await says({ files: empty, machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] }), "Nothing needs you", "an offline machine asks nothing now");
+});
+
+test("a board that can't be read for a moment keeps its questions, and is read again soon", async () => {
+  const { sections, cx, row } = await open({ shared: {} }), read = host.state.readTextFile;
+  const before = text(row("section-answer"));
+  assert.match(before, /^To answer/);
+  host.state.readTextFile = async () => { throw new Error("busy"); };
+  await sections.load(cx);
+  assert.equal(text(row("section-answer")), before);
+  host.state.readTextFile = async (path) => (path === BOARD ? "## Needs you\n" : read(path));
+  await cx.after.pop()(cx);
+  await new Promise((done) => setTimeout(done));
+  assert.equal(text(row("section-answer")), "Nothing needs you");
+  host.state.readTextFile = async () => { throw new Error("busy"); };
+  await sections.load(cx);
+  assert.equal(text(row("section-answer")), "Nothing to answer", "clear a moment ago, and not known now");
+
+  const failed = await open({ terminals: [], shared: {}, readTextFile: async () => { throw new Error("busy"); } });
+  assert.equal(text(failed.row("section-answer")), "Nothing to answer", "not known yet");
+});
+
+test("the tint behind To answer is red while something waits, green when all is clear, and gone until that's known", async () => {
+  const hues = (el) => findAll(el, (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.replace(/14$/, ""));
+  const none = { terminals: [], agents: [], shared: {}, files: {} };
+  const waiting = await open();
+  assert.deepEqual(hues(waiting.row("rule-answer")), [theme().blocked]);
+  const clear = await open(none);
+  assert.deepEqual(hues(clear.row("rule-answer")), [theme().ansi2]);
+  const starting = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
+  assert.deepEqual(hues(starting.row("rule-answer")), []);
+  assert.deepEqual(hues(waiting.sections.rule(theme(), "pipeline", 3)), [], "no other section has one");
+});
+
+test("with nothing to answer, one line says so, in green only when nothing anywhere needs you", async () => {
+  const none = { terminals: [], agents: [], shared: {}, files: {}, localStorage: { pipeline: JSON.stringify({ folders: {}, repos: {} }) } }, check = (el) => findAll(el, (n) => n.kind === "svg").map((n) => [n.arg, style(n, "text_color")]);
+  const { ids, row, cx } = await open(none);
+  assert.equal(cx.redraws, 1, "drawn again once that's known");
+  assert.deepEqual(ids(), EMPTY);
+  assert.equal(text(row("section-answer")), "Nothing needs you");
+  assert.deepEqual(check(row("section-answer")), [["mods/workspace-chrome/check.svg", theme().ansi2]]);
+  assert.equal(row("section-answer").handlers.on_click, undefined, "there is nothing to fold");
+
+  const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude };
+  for (const [why, state] of [["an agent waits on you", { ...none, terminals: [{ ...stopped, state: "live" }], agents: [stopped] }], ["Herdr is still starting", { ...none, machines: [{ name: null, layout: "loading" }] }]]) {
+    const page = await open(state);
+    assert.equal(text(page.row("section-answer")), "Nothing to answer", why);
+    assert.deepEqual(check(page.row("section-answer")), [], why);
+  }
+});
+
+test("folded by hand, To answer still says so once nothing is left", async () => {
+  const { row } = await open({ terminals: [], agents: [], shared: {}, files: {}, localStorage: { "answer.folded": "true" } });
+  assert.equal(text(row("section-answer")), "Nothing needs you");
+  assert.equal(findAll(row("section-answer"), (n) => n.kind === "svg").length, 1, "the check, and no chevron");
 });
 
 test("a session that ends shows under Finished with its last words, and still does after a restart", async () => {
@@ -284,17 +351,17 @@ test("a session that ends shows under Finished with its last words, and still do
   const real = Date.now;
   try {
     const { ids, rows, tick } = await open({ terminals: [one, shell], shared: {}, files: {} });
-    assert.deepEqual(ids(), []);
+    assert.deepEqual(ids(), EMPTY);
     host.state.terminals = [shell];
     tick();
     Date.now = () => real() + 15000;
     tick();
 
-    assert.deepEqual(ids().slice(0, 2), ["rule-finished", "section-finished"]);
-    assert.match(text(rows()[2]), /^nav-menu\d+:\d\d[ap]mThe menu stays open now$/);
+    assert.deepEqual(ids().slice(2, 4), ["rule-finished", "section-finished"]);
+    assert.match(text(rows()[4]), /^nav-menu\d+:\d\d[ap]mThe menu stays open now$/);
 
     const { Sections } = await loadMod("tc-side/sections.js");
-    assert.equal(new Sections({}, false).rows(theme(), 362).length, 3);
+    assert.equal(new Sections({}, false).rows(theme(), 362).length, 5);
   } finally { Date.now = real; }
 });
 
@@ -305,7 +372,7 @@ test("a worker's saved report gives its outcome under Finished", async () => {
   writeFileSync(join(dir, file), "");
   const { rows } = await open({ home, terminals: [], shared: {}, readTextFile: async (path) => (path.endsWith(file) ? "The menu is **fixed**. More follows." : null) });
 
-  assert.match(text(rows()[2]), /The menu is fixed\.$/);
+  assert.match(text(rows()[4]), /The menu is fixed\.$/);
 });
 
 test("a click on a section's heading folds it to its count, and the choice is kept", async () => {
@@ -348,12 +415,17 @@ test("folded, the sidebar keeps the count of what waits on you, under the list, 
   const count = find(draw(), "answer-count");
   assert.equal(text(count), "3");
   assert.equal(count.tip, "To answer: Save the rule, Menu look, Audit");
+  assert.equal(find(draw(), "answer-clear"), null);
   assert.equal(find(find(draw(), "sheet-agents-rail"), "answer-count"), null, "a long list can't scroll it away");
 });
 
-test("folded with nothing to answer, there is no count", async () => {
+test("folded with nothing to answer, a green check stands where the count was, unless an agent waits on you", async () => {
   const { draw } = await sidebar(44, { terminals: [], agents: [], shared: {}, files: {} });
   assert.equal(find(draw(), "answer-count"), null);
+  assert.equal(find(draw(), "answer-clear").tip, "Nothing needs you");
+  const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude, seq: 1 };
+  const page = await sidebar(44, { terminals: [{ ...stopped, state: "live" }], agents: [stopped], shared: {}, files: {} });
+  assert.equal(find(page.draw(), "answer-clear"), null);
 });
 
 test("a click on the folded count unfolds the sidebar at To answer, open even if it was folded", async () => {
@@ -397,6 +469,14 @@ test("a heading below the edge stays at the bottom with its count, and goes once
   assert.deepEqual(below(lay({ y: 0, room: 348 })), []);
 });
 
+test("with nothing to answer, the line that says so is kept in sight too, with nothing to press", async () => {
+  const { lay, below } = await short(300, { shared: {}, files: {}, terminals: [] });
+  assert.deepEqual(below(lay()), ["section-answer"]);
+  const kept = find(find(lay(), "sections-below"), "section-answer");
+  assert.equal(text(kept), "Nothing needs you");
+  assert.equal(kept.handlers.on_click, undefined);
+});
+
 test("several headings stack in order, and one is only let go when the ones after it leave it room", async () => {
   const ended = { live: {}, ended: [{ address: "t5", name: "audit", say: "Done.", at: Date.now() }] };
   const { lay, below } = await short(300, { localStorage: { sessions: JSON.stringify(ended) } });
@@ -421,7 +501,14 @@ test("the Send button stays in reach once something is picked, until its own pla
   // 349, two questions of 28, then the button's own 28.
   assert.deepEqual(below(lay()), ["send-bar-hq"]);
   assert.equal(text(find(find(lay(), "sections-below"), "send-hq")), "Send 10b to hq");
-  assert.deepEqual(below(lay({ y: 12 })), []);
+  assert.deepEqual(below(lay({ y: 12 })), ["send-bar-hq"], "its own place is in the list's fade, which would gray it");
+  assert.deepEqual(below(lay({ y: 44 })), []);
+
+  // With nothing under it there is no fade, so its own place will do as soon as it's in sight.
+  const last = await short(420, { shared: {} });
+  click(find(last.draw(), "question-row-10"), last.cx);
+  click(find(last.draw(), "choice-10-b"), last.cx);
+  assert.deepEqual([below(last.lay({ y: 11 })), below(last.lay({ y: 12 }))], [["send-bar-hq"], []]);
   assert.deepEqual(below(lay({ y: 0, room: 340 })), ["section-answer"], "with its section out of sight, the heading leads there");
   assert.deepEqual(below(lay({ y: 0, room: 375 })), ["section-answer"], "and so it does where the button would cover the heading");
   assert.deepEqual(below(lay({ y: 0, room: 376 })), ["send-bar-hq"]);
@@ -529,14 +616,14 @@ test("a session that ends is drawn at once, even when the list of ended ones is 
   const ended = [...Array(24)].map((_, i) => ({ address: `e${i}`, name: `e${i}`, say: "x", at: Date.now() - 60000 - i }));
   const { cx, drawn } = await closed({}, { localStorage: { sessions: JSON.stringify({ live: {}, ended }) } });
   assert.equal(cx.redraws, 1);
-  assert.match(text(drawn[2]), /^nav-menu/);
+  assert.match(text(drawn[4]), /^nav-menu/);
 });
 
 test("while Herdr is still loading this computer's terminals, none count as ended", async () => {
   const { drawn } = await closed({}, { machines: [{ name: null, layout: "loading" }] });
-  assert.deepEqual(drawn, []);
-  assert.deepEqual((await closed({}, { machines: [{ name: null, layout: "unavailable" }] })).drawn, [], "or while it has lost them");
-  assert.equal((await closed({}, { machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] })).drawn.length, 3, "another machine doesn't matter");
+  assert.deepEqual(drawn.map((r) => r.elementId), EMPTY);
+  assert.deepEqual((await closed({}, { machines: [{ name: null, layout: "unavailable" }] })).drawn.map((r) => r.elementId), EMPTY, "or while it has lost them");
+  assert.equal((await closed({}, { machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] })).drawn.length, 5, "another machine doesn't matter");
 });
 
 test("a session's last words are its own, not the count of commands it left running", async () => {
@@ -546,7 +633,7 @@ test("a session's last words are its own, not the count of commands it left runn
     host.state.terminals = [worker({ report: { msg: "1 shell still running" } }), shell]; tick();
     host.state.terminals = [shell]; tick();
     Date.now = () => real() + 15000; tick();
-    assert.match(text(rows()[2]), /The menu stays open$/);
+    assert.match(text(rows()[4]), /The menu stays open$/);
   } finally { Date.now = real; }
 });
 
@@ -559,7 +646,7 @@ test("a board saved before its folder could be watched, or while it's watched, s
   const naps = [], cx = { notify() {}, sleep: () => new Promise((resolve) => naps.push(resolve)) }, settle = () => new Promise((resolve) => setTimeout(resolve, 5));
   sections.watch(cx);
   await settle();
-  assert.deepEqual(rows(), []);
+  assert.equal(rows().length, EMPTY.length);
 
   files[BOARD] = "## Needs you\n- 1. hq: first (pick a: yes)\n";
   naps.shift()();
@@ -617,7 +704,7 @@ test("an answer changed after it was sent stays to be sent, and taking the chang
   const page = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "a", sent: Date.now() } } } } } });
   const { answering } = page.sections, [group] = page.sections.answers().groups, [ask] = group.asks;
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: { pick: "a", sent: long } } } };
-  assert.deepEqual(page.ids(), [], "a minute after it went, it's gone");
+  assert.deepEqual(page.ids(), EMPTY, "a minute after it went, it's gone");
 
   answering.pick(group, ask, "b");
   assert.match(text(page.row(`send-bar-${PICKS}`)), /Send 1b to fix-sign-in/);
@@ -691,7 +778,7 @@ test("a doc that asks the board's question under another number, or none, isn't 
 test("an answer changed but never sent doesn't hold a doc that no longer asks that question", async () => {
   const doc = asking({ needs: false }), gone = { pick: "b", was: { pick: "a", sent: 1 } };
   const { ids } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { old: gone } } } } });
-  assert.deepEqual(ids(), []);
+  assert.deepEqual(ids(), EMPTY);
 });
 
 test("a board question's answer is the one Docs keeps, whichever place changed it last", async () => {

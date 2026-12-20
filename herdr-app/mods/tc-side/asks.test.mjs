@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { questionsOn, archived, outcome, endedSessions, finishedList, shortDay } from "./asks.js";
+import { questionsOn, unreadable, archived, outcome, endedSessions, finishedList, shortDay } from "./asks.js";
 
 const HOME = "C:/Users/someone";
 const MINUTE = 60000, DAY = 86400000;
@@ -169,4 +169,13 @@ test("a saved report joins only the session of that run, and one that ended unse
   const names = (e) => finishedList([report], [{ address: "t1", name: "nav-menu", say: "Pushing", ...e }], now).map((f) => f.say);
   assert.deepEqual(names({ at: now - MINUTE }), ["Pushing", "Fixed."], "another run, a day later");
   assert.deepEqual(names({ at: now - DAY - 2 * 60 * MINUTE, by: now }), ["Fixed."]);
+});
+
+test("a question's number can be bold, and a numbered line in no shape it knows is noticed", () => {
+  const board = (line) => `## Needs you\n\n${line}\n\n## Workers\n\n- 3. not a question\n`;
+  const [bold] = questionsOn(board("- **7.** nav-flicker: approve the plan (pick a: yes)"), "C:/Users/me");
+  assert.deepEqual([bold.number, bold.who, bold.text, bold.pick], ["7", "nav-flicker", "Approve the plan", "7a, yes"]);
+  for (const line of ["- **7.** nav-flicker: approve it", "- 7. nav-flicker: approve it", "- Offered once 12/16: nothing to do", ""]) assert.equal(unreadable(board(line)), false, line);
+  for (const line of ["- 7. approve the plan?", "- **7**. nav-flicker: approve it", "* 7) nav-flicker: approve it"]) assert.equal(unreadable(board(line)), true, line);
+  assert.equal(unreadable(null), false);
 });

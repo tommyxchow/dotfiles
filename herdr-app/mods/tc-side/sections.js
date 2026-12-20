@@ -1,16 +1,17 @@
 // The sections under the agents: To answer, with the questions waiting on the person, each
 // answered in place, and the docs that need them otherwise; Pipeline, with work on its way out
 // (pipeline.js); and Finished, with the last few sessions that ended. None needs HQ: with none running the questions are those in the docs
-// live sessions wrote, and older docs are left to the Docs page, and the sessions are the ones this sidebar saw end. A section with
-// nothing in it isn't drawn.
+// live sessions wrote, and older docs are left to the Docs page, and the sessions are the ones this sidebar saw end. To answer
+// is always there, and says when nothing needs you; the other two aren't drawn with nothing in them.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, home, machines, readTextFile, run, settings, shared, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
-import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, shortDay } from "./asks.js";
+import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, shortDay, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
-import { Pipeline, bare, spelled, stateOf, wordsOf } from "./pipeline.js";
+import { listedAgents, needsYouCount } from "./agents.js";
+import { Pipeline, bare, loading, spelled, stateOf, wordsOf } from "./pipeline.js";
 import { openList } from "./shared/docs-open.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { asksNow, taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
@@ -19,6 +20,7 @@ import { twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";
+import { needsHue, wash } from "./shared/wash.js";
 
 // Often enough that an ended session shows within about 15 seconds; a look only compares lists.
 const TICK_MS = 5000;
@@ -38,6 +40,8 @@ const NAME_PX = 70;
 // The space around a section's line, its heading, and the first doc under the questions, which a
 // row's measured height leaves out.
 const RULE_TOP = 10, HEADING_TOP = 8, HEADING_BOTTOM = 2, APART = 6;
+// The tint behind To answer ends where an empty one does, so it never reaches the next section.
+const TINT = HEADING_TOP + ROW + HEADING_BOTTOM + RULE_TOP;
 const CHROME = "mods/workspace-chrome";
 
 const slash = (p) => p.replace(/\\/g, "/");
@@ -45,7 +49,8 @@ const userHome = () => slash(home());
 const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ's terminal while an agent runs in it. The label outlives the session, so a shell left
 // behind in that terminal doesn't count.
-const hqTerminal = () => terminals().find((k) => k.state === "live" && k.labels?.["tc.agent"] === "hq" && k.program?.agent && !k.address.includes("/"));
+const isHq = (k) => k.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
+const hqTerminal = () => terminals().find((k) => isHq(k) && !k.address.includes("/"));
 // A session's last words, not Claude Code's count of the commands it left running.
 const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
 const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
@@ -84,7 +89,14 @@ export class Sections {
   }
 
   async load(cx) {
-    const board = await readTextFile(`${hqDir()}/board.md`).catch(() => null);
+    // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
+    // the questions stay as they were until it can.
+    const board = await readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
+    if (board === undefined) {
+      this.board = null;
+      cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
+      return cx.notify();
+    }
     const questions = questionsOn(board, userHome());
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
@@ -94,10 +106,11 @@ export class Sections {
       if (!this.said.has(report.file)) this.said.set(report.file, await readTextFile(`${hqDir()}/closes-archive/${report.file}`).then((text) => outcome(text ?? ""), () => null));
       return { ...report, say: this.said.get(report.file) };
     }));
-    if (JSON.stringify([questions, reports]) === JSON.stringify([this.questions, this.reports])) return;
+    const read = { found: board != null, unreadable: unreadable(board) };
+    if (JSON.stringify([questions, reports, read]) === JSON.stringify([this.questions, this.reports, this.board])) return;
     this.questions = questions;
     this.reports = reports;
-    // A board that can't be read for a moment still asks what it did.
+    this.board = read;
     if (board != null) this.answering.forget(questions);
     cx.notify();
   }
@@ -143,15 +156,16 @@ export class Sections {
   // answer, and the worst of the pipeline while it's one to act on or wait for. Finished has nothing
   // there, since nothing in it waits on anyone. `open` unfolds the sidebar at a section.
   rail(t, open) {
-    const { waiting, docs } = this.answers(), all = [...waiting.map((ask) => ask.title), ...docs.map((doc) => doc.title)];
+    const answers = this.answers(), { waiting, docs } = answers, clear = this.clear(answers), all = [...waiting.map((ask) => ask.title), ...docs.map((doc) => doc.title)];
     const rows = this.pipeline.rows().filter((row) => stateOf(row.state).folded), worst = this.worst();
-    if (!all.length && !worst) return null;
+    if (!all.length && !clear && !worst) return null;
     // Three name what it is without a tooltip taller than the rail's rows.
     const list = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
     const cell = (id, section, tip, child) => h_flex().id(id).w(36).h(26).items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
       .tooltip(tip).on_click((_e, cx) => { localStorage.setItem(`${section}.folded`, "false"); open(section, cx); }).child(child);
     return v_flex().flex_none().items_center().child(div().w(20).h(1).my(6).bg(t.border))
       .when(all.length > 0, (el) => el.child(cell("answer-count", "answer", `To answer: ${list(all)}`, number(t, all.length))))
+      .when(clear, (el) => el.child(cell("answer-clear", "answer", CLEAR, svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2))))
       .when(Boolean(worst), (el) => el.child(cell("pipeline-mark", "pipeline", `Pipeline: ${list(rows.map((row) => `${row.name} ${wordsOf(row)}`))}`, svg(worst.icon).size(ICON).text_color(t[worst.color]))));
   }
 
@@ -166,7 +180,7 @@ export class Sections {
   }
 
   toAnswer(t, width) {
-    const now = Date.now(), room = width - SIDES_PX - INDENT_PX, { groups, docs, older, open } = this.answers(), any = groups.length + docs.length + older > 0;
+    const now = Date.now(), room = width - SIDES_PX - INDENT_PX, { groups, docs, older, open } = this.answers(), any = this.anyAnswers = groups.length + docs.length + older > 0;
     const row = (id, el, more) => el && this.lay("answer", id, el, more);
     return this.section(t, "answer", any, open, () => [
       ...groups.flatMap((group) => [...group.asks.map((ask) => row(idOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
@@ -223,26 +237,47 @@ export class Sections {
     ];
   }
 
+  // Nothing is asked of you anywhere: not here, not by an agent stopped on a prompt, and not by an older
+  // doc. It takes a board that was read and understood, so whatever can't be known is never called clear:
+  // Herdr still starting, or an HQ whose board isn't one this sidebar reads. A machine that's offline
+  // doesn't count, or one that stays off would hide the answer for good.
+  clear({ open, older }) {
+    const all = terminals(), hq = hqTerminal();
+    if (!this.board || this.board.unreadable || loading() || machines().some((m) => m.layout === "loading")) return false;
+    if (all.some((k) => isHq(k) && k !== hq) || (hq ? !this.board.found : this.questions.length > 0)) return false;
+    return open + older === 0 && needsYouCount(listedAgents(all), all) === 0;
+  }
+
   // A heading like the Agents one, under a line the sidebar's full width, that folds its rows.
   // `control` sits at the heading's end while its rows show.
   section(t, id, any, count, rows, control = null) {
-    if (!any) return [];
-    const key = `${id}.folded`, folded = localStorage.getItem(key) === "true";
-    const heading = this.heading(t, id, count, folded, (cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); }, folded ? null : control).mt(HEADING_TOP).mb(HEADING_BOTTOM);
+    // To answer is always there, so a glance says whether you're needed. With no rows it has nothing to fold.
+    if (!any && id !== "answer") return [];
+    const key = `${id}.folded`, folded = any && localStorage.getItem(key) === "true";
+    const heading = this.heading(t, id, count, folded, any ? (cx) => { localStorage.setItem(key, String(!folded)); cx.notify(); } : null, folded ? null : control).mt(HEADING_TOP).mb(HEADING_BOTTOM);
     return [
-      this.lay(id, `rule ${id}`, div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), { margin: RULE_TOP }),
+      this.lay(id, `rule ${id}`, this.rule(t, id, count), { margin: RULE_TOP }),
       this.lay(id, `heading ${id}`, heading, { margin: HEADING_TOP + HEADING_BOTTOM, heading: true }),
       ...(folded ? [] : rows()),
     ];
   }
 
+  // To answer's line carries a tint down behind its heading, as the Docs homepage has behind its
+  // own: red while something waits, green when all is clear, and none while neither is known.
+  rule(t, id, count) {
+    const line = div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border);
+    if (id !== "answer" || (count === 0 && !this.clear(this.answers()))) return line;
+    return line.relative().child(wash(needsHue(t, count > 0), TINT));
+  }
+
   // `closed`: its rows aren't in sight, so Pipeline says its worst state, where the folded
   // sidebar would too.
   heading(t, id, count, closed, onClick, control = null) {
-    const worst = id === "pipeline" && closed && this.worst();
+    const worst = id === "pipeline" && closed && this.worst(), clear = id === "answer" && count === 0 && this.clear(this.answers());
     return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
-      .hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx))
-      .child(TITLES[id]).when(count > 0, (el) => el.child(div().text_color(id === "answer" ? t.ansi9 : t.dim).child(figures(count, TEXT)))).child(div().flex_1())
+      .when(Boolean(onClick), (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
+      .when(clear, (el) => el.child(svg(`${CHROME}/check.svg`).size(ICON).flex_none().mr(2).text_color(t.ansi2)))
+      .child(clear ? CLEAR : onClick ? TITLES[id] : "Nothing to answer").when(count > 0, (el) => el.child(div().text_color(id === "answer" ? t.ansi9 : t.dim).child(figures(count, TEXT)))).child(div().flex_1())
       .when(Boolean(control), (el) => el.child(control))
       .when(Boolean(worst), (el) => el.child(svg(worst.icon).size(ICON).text_color(t[worst.color])))
       .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
@@ -268,7 +303,9 @@ export class Sections {
     }
     const waits = (group) => this.answering.waiting(group).length > 0 || this.answering.sending(group) || this.answering.failed?.group === group.id;
     // With picks for two sessions, the one whose question is open.
-    const bars = headings.includes("answer") ? [] : placed.filter((row) => row.group && waits(row.group) && row.end > end - headings.length * ROW);
+    // While more sits under it, the list's last stretch is faded, and a faded button looks off.
+    const edge = end - headings.length * ROW;
+    const bars = headings.includes("answer") ? [] : placed.filter((row) => row.group && waits(row.group) && row.end > edge - (at > edge ? LIST_FADE : 0));
     const bar = bars.find(({ group }) => this.answering.opened?.startsWith(`${group.id}|`)) ?? bars[0];
     // Where the button would take the heading's own room, the heading is what leads to both.
     const heading = bar && placed.find((row) => row.heading && row.section === "answer");
@@ -285,7 +322,7 @@ export class Sections {
     const { open } = this.answers(), counts = { answer: open, pipeline: this.pipeline.rows().length, finished: finishedList(this.reports, this.ended().ended, Date.now()).length };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
       .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX).pt(6).pb(6).when(headings.length > 0, (bar) => bar.mx(-8).px(16).border_b(1).border_color(t.border))))
-      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = { section: id }; cx.notify(); })));
+      .children(headings.map((id) => { const any = id !== "answer" || this.anyAnswers; return this.heading(t, id, counts[id], any, any ? (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = { section: id }; cx.notify(); } : null); }));
   }
 
   // Redraws only when what is kept there changes, not on every wheel step.
@@ -296,18 +333,17 @@ export class Sections {
   }
 
   // Scrolls to what was asked for by `reveal`: { section } to its end and then back to its heading,
-  // so a section taller than the list starts at its top, or { id } to one row. `first` is how many
-  // of the list's children come before the sections.
+  // so a section taller than the list starts at its top, or { id } to one row, the same way. `first`
+  // is how many of the list's children come before the sections.
   scrollTo(scroll, first, cx) {
     const want = this.reveal, at = (find) => this.laid.findIndex(find) + first;
     this.reveal = null;
     if (!want) return;
-    if (want.id) { if (this.laid.some((row) => row.id === want.id)) scroll.scroll_to_item(at((row) => row.id === want.id)); return; }
-    const end = this.laid.findLastIndex((row) => row.section === want.section);
+    const end = this.laid.findLastIndex((row) => (want.id ? row.id === want.id : row.section === want.section));
     if (end < 0) return;
     scroll.scroll_to_item(end + first);
     // A request runs after layout, and only the last one made before it.
-    cx.timer.after(50, (cx) => { scroll.scroll_to_item(at((row) => row.heading && row.section === want.section)); cx.notify(); });
+    cx.timer.after(50, (cx) => { scroll.scroll_to_item(want.id ? at((row) => row.id === want.id) : at((row) => row.heading && row.section === want.section)); cx.notify(); });
   }
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens
@@ -422,10 +458,15 @@ export class Sections {
   }
 }
 
+// As the Docs homepage says it.
+const CLEAR = "Nothing needs you";
 const TITLES = { answer: "To answer", pipeline: "Pipeline", finished: "Finished" };
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 const keptKey = (headings, group) => [...headings, group?.id].join("|");
 
+// The lists' fades: about a row's two status lines, so a cut that falls between rows still
+// fades text and shows that more sits past it (16px fell on a row's empty padding).
+export const LIST_FADE = 32;
 // A choice's whole reason, where its first sentence isn't all of it.
 const whole = (option) => option.more ?? option.why;
 // An icon where a question's number would be, in the column of every other icon.

@@ -43,10 +43,16 @@ function choicesOf(words, pick) {
 // One line each in the board's "## Needs you" section, like
 // "- 10. nav-menu: menu look (a, pick: one list / b: two lists). See ~/.claude/plans/menu.md".
 // A line with no number isn't waiting on an answer.
+const needsYou = (board) => (/^## Needs you\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "").split("\n");
+// The number can be bold, as chat writes it.
+const QUESTION = /^- (?:\*\*(\d+)\.\*\*|(\d+)\.) ([^:\s]+): (.+)$/;
+
+// Whether a numbered line there isn't in that shape, so a question may be missing from the list.
+export const unreadable = (board) => needsYou(board).some((line) => /^\s*[-*] \**\d+\**[.)]/.test(line) && !QUESTION.test(line));
+
 export function questionsOn(board, home) {
-  const section = /^## Needs you\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "";
-  return section.split("\n").map((line) => {
-    const [, number, who, says] = /^- (\d+)\. ([^:\s]+): (.+)$/.exec(line) ?? [];
+  return needsYou(board).map((line) => {
+    const [, bold, bare, who, says] = QUESTION.exec(line) ?? [], number = bold ?? bare;
     if (!number) return null;
     const options = optionsIn(says), pick = options && pickOf(options.words), doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1];
     // A file it names reads by its name alone, as a path would take both lines.

@@ -30,7 +30,7 @@ export function twoLines(text, size, room, lead = 0) {
 
 function split(text, size, room, lead) {
   const all = text.replace(/\s+/g, " ").trim();
-  if (wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };
+  if (!all || wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };
   let used = 0, end = 0, space = -1;
   for (const c of all) {
     used += px(c, size);

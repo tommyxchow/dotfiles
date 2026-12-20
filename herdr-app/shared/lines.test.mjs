@@ -42,6 +42,10 @@ test("a first word that doesn't fit beside what leads the line goes under it, wh
   assert.deepEqual(twoLines("Refactoring it", 12, 90, 70), { first: "", rest: "Refactoring it", cut: false });
 });
 
+test("no words take no line, however narrow", () => {
+  assert.deepEqual(twoLines("", 12, -10), { first: "", rest: "", cut: false });
+});
+
 test("a line too narrow for one emoji doesn't cut it in half", () => {
   assert.equal(twoLines("🚀🚀 go", 12, 5).first, "🚀");
 });

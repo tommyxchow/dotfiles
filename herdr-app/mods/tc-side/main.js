@@ -29,7 +29,7 @@ import { checking, keys, layout, openOverlay, props, run, setShared, settings, s
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { popupSpot } from "./popup-spot.js";
-import { Sections } from "./sections.js";
+import { LIST_FADE, Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
@@ -39,9 +39,6 @@ import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 // Room under each list, the same as the Agents heading's top margin. It sits outside
 // the scroll area, since padding inside made the block's height jitter.
 const LIST_END = 6;
-// The lists' fades: about a row's two status lines, so a cut that falls between rows still
-// fades text and shows that more sits past it (16px fell on a row's empty padding).
-const LIST_FADE = 32;
 
 export default class SheetSide extends View {
   init(_props, cx) {
