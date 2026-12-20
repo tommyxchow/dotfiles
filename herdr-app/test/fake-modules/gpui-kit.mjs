@@ -10,10 +10,11 @@ export const RAW = Symbol.for("fake-host.raw");
 
 // Real Herdr refuses a null or undefined child with "child(value) expects an
 // element...", so a render that passes one here would pass its tests and still
-// fail Herdr's load. `false`, from a `cond && el()` child, is allowed and skipped.
+// fail Herdr's load. `false`, from a `cond && el()` child, it draws as the word "false"
+// (seen in 0.1.21's window), so it is kept here as that text for a test to catch.
 function addChild(node, c, method) {
   if (c == null) throw new TypeError(`${method}(value) expects an element, got ${c}`);
-  if (c !== false) node.children.push(c);
+  node.children.push(typeof c === "boolean" ? String(c) : c);
 }
 
 export function element(kind, arg) {

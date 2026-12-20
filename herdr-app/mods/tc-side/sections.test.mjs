@@ -751,6 +751,11 @@ const UNDER = {
 };
 const only = (key) => ({ ...UNDER, ...(key === "pipeline" ? { home: undefined } : { localStorage: {} }) });
 
+test("a Pipeline row with only added lines says just those", async () => {
+  const { draw } = await sidebar(362, only("pipeline"));
+  assert.equal(text(find(draw(), "work-lines-/code/nav")), "nav+3");
+});
+
 // Lays the Agents part out: every row of the list as tall as `tall` (28 unless it says), under
 // `above` px of agents, in a list `room` px high scrolled to `y`.
 async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) {

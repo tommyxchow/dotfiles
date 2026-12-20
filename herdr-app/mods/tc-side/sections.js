@@ -77,7 +77,7 @@ export class Sections {
   work(t, row, room) {
     const { icon, color, loud } = stateOf(row.state), words = wordsOf(row), fits = !twoLines(words, TEXT, room - GAP - NAME_PX).rest;
     const short = row.number ? `#${row.number}` : row.count ? String(row.count) : "", count = (text, of) => Boolean(text) && div().text_color(of).child(figures(text, TEXT));
-    const says = row.state === "lines" ? h_flex().gap(4).children([count(row.added, greenText(t)), count(row.removed, t.ansi1)]) : fits ? words : short;
+    const says = row.state === "lines" ? h_flex().gap(4).children([count(row.added, greenText(t)), count(row.removed, t.ansi1)].filter(Boolean)) : fits ? words : short;
     const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).flex_none().items_center().rounded(RADIUS).cursor_pointer()
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
       .child(svg(icon).size(ICON).flex_none().text_color(t[color]))

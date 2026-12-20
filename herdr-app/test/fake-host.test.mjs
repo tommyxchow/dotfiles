@@ -21,9 +21,7 @@ test("children refuses null in place of a list", () => {
   assert.throws(() => div().children(undefined), /children\(value\) expects an array/);
 });
 
-test("false from a cond && el() child is skipped, alone or in a list", () => {
+test("a false child is drawn as the word, alone or in a list", () => {
   const label = div();
-  const el = div().child(false).child(label).children([false, div()]);
-  assert.equal(kids(el).length, 2);
-  assert.equal(kids(el)[0], label);
+  assert.deepEqual(kids(div().child(false).child(label).children([false])), ["false", label, "false"]);
 });
