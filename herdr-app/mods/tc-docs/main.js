@@ -31,7 +31,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, dayOf, faceOf, beside as taskBeside, inWords, rowTitle } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside as taskBeside, inWords, rowTitle } from "./docs.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
 import { asksNow } from "./shared/docs-page.js";
 import { choose } from "./setting.js";
@@ -62,7 +62,6 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits.
 const TIGHT = 560, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
-const CHART = 17; // The day chart's blocks, down to its line.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -124,7 +123,7 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.fonts.closeIfLeft(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.tellTime(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.fonts.closeIfLeft(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -757,11 +756,11 @@ export default class Docs extends View {
     localStorage.setItem("unfolded", JSON.stringify([...this.unfolded]));
   }
 
-  // The list's chart has a dot for now, which moves a pixel about every five minutes.
-  tellTime(cx) {
-    const now = Math.floor(Date.now() / 300000), moved = this.told !== now;
-    this.told = now;
-    if (moved && !this.doc()) cx.notify();
+  // A list left open overnight still has yesterday's docs under Today.
+  newDay(cx) {
+    const today = new Date().toDateString(), turned = this.today && this.today !== today;
+    this.today = today;
+    if (turned && !this.doc()) cx.notify();
   }
 
   // What a row says under its title: one line or two, as long as the words are. A pane too short for
@@ -813,29 +812,23 @@ export default class Docs extends View {
         .children(this.under(t, id, says, needsYou(doc, state()) ? t.muted : t.dim, { less: inside ? text - pad : 0, hit: Boolean(hit?.place) })));
   }
 
-  // Today's docs by the hour they were saved, a bar for each hour split by status, with a dot under
-  // the line for now. What needs you is always tall enough to see, however many share its hour.
-  // Every edge is rounded, since a bar half a pixel off blurs on a 1x screen.
-  dayChart(t, width, tall) {
-    const day = dayOf(this.docs ?? [], state());
-    if (!day) return null;
-    const span = day.to - day.from, x = (hour) => Math.round(((hour - day.from) / span) * width), most = Math.max(...day.piles.map((p) => p.docs.length)), each = Math.min(5, tall / most);
-    const color = { needs: t.blocked, unread: t.accent, read: `${t.dim}80` }, every = span > 16 ? 6 : 4, hour = (h) => when(new Date(2000, 0, 1, h).getTime(), new Date(2000, 0, 1, h).getTime()).replace(":00", "");
-    const marks = []; for (let h = day.from + every / 2; h < day.to; h += every) marks.push(h);
-    const parts = (docs) => {
-      const of = (is) => docs.filter((d) => d.is === is).length, [needs, unread, read] = ["needs", "unread", "read"].map(of), full = Math.max(2, Math.round(docs.length * each));
-      const others = (unread ? 1 : 0) + (read ? 1 : 0), red = needs && Math.max(3, Math.min(full - others, Math.round(needs * each))), left = Math.max(full - red, others), gray = read && Math.min(left - (unread ? 1 : 0), Math.max(1, Math.round((left * read) / (unread + read))));
-      return [["needs", red], ["unread", unread && left - gray], ["read", gray]].filter(([, px]) => px > 0);
-    };
-    return div().id("day").relative().w(width).h(tall + 20).flex_none()
-      .children(day.piles.map(({ hour: h, docs }) => div().id(`hour-${h}`).absolute().left(x(h)).top(0).w(x(h + 1) - x(h)).h(tall).rounded(2).hover((s) => s.bg(t.hover))
-        .tooltip([`${count(docs.length, "doc", "docs")} at ${hour(h)}`, ...[["needs", "needs you", "need you"], ["unread", "unread", "unread"]].map(([is, one, more]) => { const n = docs.filter((d) => d.is === is).length; return n && count(n, one, more); })].filter(Boolean).join(", "))
-        .child(div().absolute().left(1).right(1).bottom(0).flex().flex_col_reverse().children(parts(docs).map(([is, px]) => div().h(px).flex_none().bg(color[is]))))))
-      .child(div().absolute().left(0).right(0).top(tall).h(1).bg(`${t.dim}70`))
-      .child(div().absolute().left(x(day.now) - 2).top(tall + 1).size(4).rounded(2).bg(t.foreground))
-      .children(marks.map((h) => div().absolute().left(x(h) - 20).w(40).top(tall + 4).flex().justify_center().text_size(12).line_height("16px").text_color(t.dim).child(hour(h))));
+  // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
+  // needs you, what is unread and today's docs that are read. Each part is as long as its share,
+  // and never too short to see. The title has the first one's number, so the words under the bar
+  // have the other two.
+  dayBar(t, { needs, unread, read }) {
+    const parts = [
+      ["needs", needs, t.blocked, count(needs, "doc needs you", "docs need you")],
+      ["unread", unread, t.accent, count(unread, "unread doc", "unread docs")],
+      ["read", read, `${t.dim}80`, `${read} of today's docs ${read === 1 ? "is" : "are"} read`],
+    ].filter(([, n]) => n);
+    return v_flex().id("day").pt(5)
+      .child(h_flex().gap(2).children(parts.map(([is, n, color, tip]) => div().id(`day-${is}`).h(16).min_w(6).flex_basis(0).flex_grow(n).flex().items_center().tooltip(tip)
+        .child(div().w_full().h(6).rounded(3).bg(color)))))
+      .child(h_flex().gap(12).text_size(12).line_height(1.3).text_color(t.muted)
+        .when(unread > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.accent).child(String(unread))).child("unread")))
+        .when(read > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(read))).child("read today"))));
   }
-
   list(t) {
     const all = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim()), found = this.matches();
     const { needs, updated } = searching ? { needs: [], updated: [] } : all, listed = searching ? [] : this.docs ?? [];
@@ -843,25 +836,25 @@ export default class Docs extends View {
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
     const under = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
-      : all.needs.length || all.updated.length ? "" : "You're all caught up."); // Unread's heading has the count.
+      : all.needs.length || all.updated.length ? "" : "You're all caught up."); // The bar or Unread's heading has the count.
     // Red while something needs you, green once nothing does, as a doc's own page is.
     const asked = all.needs.length, hue = this.error || !this.docs?.length ? null : needsHue(t, asked > 0), big = column < 560 || short ? 24 : 30;
     const lit = { "Still waiting": t.ansi9, Unread: t.accent };
     const day = (name) => div().pl(edge).pb(4).text_size(13).font_medium().text_color(t.dim).child(name);
+    // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
+    // The longest title and line there are about 210 wide. The bar hangs under it only where it
+    // has its full width and the pane the height.
+    const some = Boolean(this.docs?.length), room = Math.min(190, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === 190 && !searching && !short ? tally(all) : null;
+    // What was asked today or yesterday is large; older asks take a line each, so today's work stays
+    // in view. `said` is a count the bar or the title already has.
+    const fresh = needs.filter((d) => asksNow(d.at)), waiting = needs.filter((d) => !asksNow(d.at)), said = { Unread: Boolean(counts), "Still waiting": !fresh.length };
     const group = (name, docs, body) => docs.length ? [v_flex().pt(short ? 22 : 36)
-      .child(h_flex().pl(edge).pr(pad).pb(6).gap(8).text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).child(div().text_color(lit[name] ?? t.dim).child(String(docs.length))))
+      .child(h_flex().pl(edge).pr(pad).pb(6).gap(8).text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).when(!said[name], (e) => e.child(div().text_color(lit[name] ?? t.dim).child(String(docs.length)))))
       .child(v_flex().gap(2).children(body))] : [];
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks }));
-    // What was asked today or yesterday is large; older asks take a line each, so today's work stays in view.
-    const fresh = needs.filter((d) => asksNow(d.at)), waiting = needs.filter((d) => !asksNow(d.at));
-    // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
-    // The longest title and line there are about 210 wide.
-    const room = Math.min(190, column - 24 - 210), beside = room >= 130;
     const search = () => div().id("find").h(30).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
       .child(svg(`${ICON}/search.svg`).size(13).flex_none().text_color(t.dim))
       .child(Input.new(this.find).h_full().w_full().text_size(13).text_color(t.foreground));
-    // The chart hangs under the search box at its width. A narrower box has no chart.
-    const some = Boolean(this.docs?.length), chart = some && beside && room === 190 && !searching && !short ? this.dayChart(t, room, CHART) : null;
     return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
       // Text starts at the column's edge, like a doc's, after the mark.
       .child(div().w_full().relative().pl(left - edge).when(Boolean(hue), (e) => e.child(wash(hue, WASH - TOP + this.top()))).child(v_flex().w(column + edge + pad).pt(this.top()).pb(64)
@@ -873,8 +866,7 @@ export default class Docs extends View {
               // In the column the list's marks hang in.
               .when(hue && !asked, (e) => e.child(div().absolute().left(pad + 4 - edge - big / 3).top(0).bottom(0).flex().items_center().child(svg(`${ICON}/check.svg`).size(big / 1.5).text_color(t.ansi2)))))
             .when(Boolean(under), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(under))))
-          .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).gap(8).child(search().w(room))
-            .when(Boolean(chart), (e) => e.child(chart)))))
+          .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(fresh.length > 0, (e) => e.child(v_flex().pt(20).gap(8).children(fresh.map((d) => this.needsCard(t, d, fresh.length > 3)))))

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, dayOf, faceOf, beside, inWords, rowTitle } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, inWords, rowTitle } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -394,23 +394,14 @@ const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY +
 const saved = (name, h, kind = "good") => ({ key: name, hash: name, title: name, path: name, at: hours(h), verdict: { kind, text: name } });
 const BEFORE = { since: 0, seen: {}, opened: {}, done: {} };
 
-test("today's docs stack by the hour, with what needs you at the bottom, then what's unread", () => {
-  const read = saved("read", 15.1), day = dayOf([read, saved("old", -9), saved("asks", 15.2, "needs"), saved("new", 15.9), saved("late", 16.4)], { ...BEFORE, seen: { read: "read" } }, MIDDAY);
-  assert.deepEqual([day.from, day.to], [8, 24]);
-  assert.equal(day.now, 16.5);
-  assert.deepEqual(day.piles.map(({ hour, docs }) => [hour, docs.map((d) => [d.doc.key, d.is])]), [[15, [["asks", "needs"], ["new", "unread"], ["read", "read"]]], [16, [["late", "unread"]]]]);
-});
-
-test("the day starts early enough for its first doc, and a day with none has no chart", () => {
-  assert.equal(dayOf([saved("early", 5.5)], BEFORE, MIDDAY).from, 5);
-  assert.equal(dayOf([saved("ahead", 7)], BEFORE, hours(6.5)).from, 6, "now is on the chart too");
-  assert.equal(dayOf([saved("yesterday", -3)], BEFORE, MIDDAY), null);
-  assert.equal(dayOf([saved("tomorrow", 30)], BEFORE, MIDDAY), null, "a file dated ahead by another clock");
-});
-
-test("today runs from one midnight to the next", () => {
-  const midnight = new Date(MIDDAY).setHours(0, 0, 0, 0), next = new Date(MIDDAY).setHours(24, 0, 0, 0), shown = (at) => dayOf([{ ...saved("a", 1), at }], BEFORE, MIDDAY)?.piles[0].hour ?? null;
-  assert.deepEqual([midnight - 1, midnight, next - 1, next].map(shown), [null, 0, 23, null]);
+test("the bar counts every ask and unread doc but only today's read ones, and is gone when it's all one kind", () => {
+  const now = new Date(2026, 11, 20, 15).getTime(), today = D("a", { at: now - 3600000 }), before = D("b", { at: now - 2 * 86400000 });
+  const of = (needs, updated, rest) => tally({ needs, updated, rest }, now);
+  assert.deepEqual(of([before], [today, before], [today, before, before]), { needs: 1, unread: 2, read: 1 });
+  assert.deepEqual(of([before], [], [today]), { needs: 1, unread: 0, read: 1 });
+  const midnight = new Date(2026, 11, 20).getTime();
+  assert.equal(of([before], [], [D("c", { at: midnight }), D("d", { at: midnight - 1 })]).read, 1, "today starts at midnight");
+  for (const one of [[[], [], [today, before]], [[], [today], [before]], [[today], [], []], [[], [], []]]) assert.equal(of(...one), null);
 });
 
 test("a card names its doc's task only when its title doesn't", () => {

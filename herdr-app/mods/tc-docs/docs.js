@@ -313,23 +313,6 @@ function says({ verdict }) {
   return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 
-// Today as the chart beside the title draws it: the hours it runs, how far into it now is, and the
-// docs saved in each hour as { doc, is }, what needs you first. Null for a day with none.
-const DAY_FROM = 8;
-export function dayOf(docs, state, now = Date.now()) {
-  const order = ["needs", "unread", "read"], piles = new Map(), clock = new Date(now), start = new Date(now).setHours(0, 0, 0, 0), end = new Date(now).setHours(24, 0, 0, 0);
-  for (const doc of docs) {
-    if (doc.at < start || doc.at >= end) continue;
-    const hour = new Date(doc.at).getHours(), is = needsYou(doc, state) ? "needs" : statusOf(doc, state) === "read" ? "read" : "unread";
-    piles.set(hour, [...(piles.get(hour) ?? []), { doc, is }]);
-  }
-  if (!piles.size) return null;
-  return {
-    from: Math.min(DAY_FROM, clock.getHours(), ...piles.keys()), to: 24, now: clock.getHours() + clock.getMinutes() / 60,
-    piles: [...piles].sort(([a], [b]) => a - b).map(([hour, of]) => ({ hour, docs: of.sort((a, b) => order.indexOf(a.is) - order.indexOf(b.is) || b.doc.at - a.doc.at) })),
-  };
-}
-
 // A task's folder in words, "Herdr API audit" for herdr-api-audit. A ticket's id stays as it is.
 const SHORT = /\b(?:api|ci|hq|llm|mcp|pr|qa|ui|ux)\b/gi;
 export const inWords = (name) => (/^[A-Z][A-Z0-9]*-\d+$/.test(name) ? name : titleFromFile(name).replace(SHORT, (w) => w.toUpperCase()));
@@ -354,6 +337,14 @@ const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 day
 export function byDay(docs, now = Date.now()) {
   const named = docs.map((doc) => [SPANS.find(([, days]) => daysAgo(doc.at, now) <= days)[0], doc]);
   return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(([, of]) => of.length);
+}
+
+// What the bar under the search box draws, from groupDocs: every doc that needs you and every
+// unread one, as the list has them, and the docs saved today that are read. Null when that's all
+// one kind, which the title already says.
+export function tally({ needs, updated, rest }, now = Date.now()) {
+  const counts = { needs: needs.length, unread: updated.length, read: rest.filter((doc) => daysAgo(doc.at, now) <= 0).length };
+  return Object.values(counts).filter(Boolean).length > 1 ? counts : null;
 }
 
 // Every way a person would write the day a doc was saved.
