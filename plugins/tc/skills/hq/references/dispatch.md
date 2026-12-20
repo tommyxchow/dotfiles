@@ -12,7 +12,7 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    A choice I make "going forward" goes at the top of the board, not into a config file. Workers run in your own harness, except that a non-Claude model needs OpenCode 2; `opencode.md` says how one starts.
 
-   Before starting, read your terminal's `usage` label in `hc get "$HC_TERMINAL_ID" --json`, like `5h 82% 1h48m · 7d 40%`. When either window is at 75% or more, ask me first, with the reset time; no label means there is no limit to check. Ask too before passing about eight live workers, or when free disk is under 30 GB.
+   Before starting, read your terminal's `usage` label in `hc get "$HC_TERMINAL_ID" --json`, like `5h 82% 1h48m · 7d 40%`. When either window is at 75% or more, ask me first, with the reset time; no label means there is no limit to check. At 90% or more on the 5-hour window, start no new worker; running ones finish. At 95% on the 5-hour window, tell running workers to commit what is finished, note what is left, and stop; bring the board up to date and go quiet until the reset, so my own sessions keep some room. At 85% or more on the 7-day window, start no new worker and tell me, since that window takes days to come back. A worker on another company's model doesn't count against these. Ask too before passing about eight live workers, or when free disk is under 30 GB.
 4. **Start the worker**, after deleting any close file under its name in `~/.local/state/hq/closes/` and `closes/seen/`, which would read as this one's:
 
    ```sh
