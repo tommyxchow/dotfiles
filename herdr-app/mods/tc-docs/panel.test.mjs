@@ -323,6 +323,15 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(tinted(draw()).length, 1, "opened again");
 });
 
+test("a command marks docs read or done by path, without showing them", async () => {
+  const { docs } = await open(DOCS, { props: ROW, ...here }); host.ran.length = 0;
+  const status = (name) => { const s = host.state.shared["tc.docs"], doc = docs.doc(key(name)); return [s.seen[doc.key] === doc.hash, s.done[doc.key] === doc.verdict?.text && doc.verdict != null]; };
+  host.command(`tc-docs.mark-read=${PLANS}/asks.md|${PLANS}/report.md|${PLANS}/nope.md`); await settle(); await settle();
+  assert.deepEqual([status("asks.md"), status("report.md")], [[true, false], [true, false]], "one that asks still asks");
+  host.command(`tc-docs.mark-done=${PLANS}/asks.md`); await settle(); await settle();
+  assert.deepEqual([status("asks.md"), host.ran], [[true, true], []]);
+});
+
 test("a doc that was mostly rewritten opens with no highlights, and the button brings them", async () => {
   const name = "rewritten.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page); docs.close(key(name), cx);

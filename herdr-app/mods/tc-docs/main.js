@@ -24,7 +24,8 @@
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
-//   for the sidebar's To answer list.
+//   for the sidebar's To answer list. `mark-read=<path>` and `mark-done=<path>` mark a doc without
+//   showing it, several at once with a | between them; Herdr's log says which paths aren't docs.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg, Background, PathBuilder } from "gpui-kit";
@@ -144,6 +145,8 @@ export default class Docs extends View {
         if (command.startsWith("read=")) { openDoc(command.slice(5)); continue; }
         // The sidebar sent answers to a doc's questions.
         if (command.startsWith("answered=")) { await this.load(cx); const doc = this.named(command.slice(9)); if (doc && needsYou(doc, state())) settle(doc); continue; }
+        const mark = /^mark-(read|done)=(.+)$/.exec(command);
+        if (mark) { await this.load(cx); this.markAll(mark[2].split("|"), mark[1] === "done"); cx.notify(); continue; }
         const words = /^wait=(.+)$/.exec(command)?.[1];
         if (!words) continue;
         const { path, from } = splitAsk(words);
@@ -154,6 +157,13 @@ export default class Docs extends View {
         else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
       }
     });
+  }
+
+  // For a session that read the docs for someone. One that still needs them stays so when it's only read.
+  markAll(paths, done) {
+    const docs = paths.map((path) => this.named(path.trim())), missing = paths.filter((_path, i) => !docs[i]);
+    for (const doc of docs.filter(Boolean)) if (done && needsYou(doc, state())) setDone(doc, true); else markRead(doc);
+    console.log(`tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `, and these aren't docs: ${missing.join(", ")}` : ""}`);
   }
 
   async load(cx) {
