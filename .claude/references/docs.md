@@ -5,7 +5,7 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 ## The top, in this order
 
 - **Title:** what the doc is about in my words, not the task's slug.
-- **Verdict line.**
+- **Verdict line.** Change it in the same turn that what I owe changes, before any other work: when I answer, when my new notes send you back to rework what the doc asked me to look at, when the ask goes moot, or when a new one opens. A doc that says it needs me while you are still changing the thing is a false alarm on my Docs homepage; while reworking it reads like `Verdict: good, nothing for you: reworking on your notes, a new picture follows`.
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names.
 - **One picture,** when the doc is about how something looks or flows.
 - **Open questions.** Each one is a heading like `## 20. Which font?` with its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked.
