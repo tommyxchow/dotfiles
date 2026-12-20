@@ -296,8 +296,8 @@ export const taskName = (doc) => (doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0
 // worker's report only repeats the folder's name.
 export const faceOf = (docs, state) => docs.find((d) => needsYou(d, state)) ?? docs.find((d) => !isReport(d)) ?? docs[0];
 
-// What a row says under a doc's title. `good` is drawn as a check, so a "Nothing for you" that says
-// no more than that is left out, down every row of the list. One with a comma after it, or a word
+// What a row says under a doc's title. A doc that needs you has a red dot, so a "Nothing for you" that
+// says no more than that is left out, down every row of the list. One with a comma after it, or a word
 // that turns it, like "nothing for you; but CI is red", says more and keeps its words.
 const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
 const ALONE = /(^|[.!?] )nothing (?:is )?(?:left )?for you(?: now| here)?\s*(?:[.:;]+(?!\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\b)\s*|$)(.?)/gi;
@@ -308,9 +308,9 @@ export function gist(doc) {
   return gists.get(doc);
 }
 function says({ verdict }) {
-  if (!verdict) return { text: "", good: false };
+  if (!verdict) return "";
   const text = plain(verdict.text), good = verdict.kind !== "needs" && (verdict.kind === "good" || NOTHING.test(text) || text.search(ALONE) >= 0);
-  return { text: good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label, good };
+  return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 
 // Today as the chart beside the title draws it: the hours it runs, how far into it now is, and the
@@ -330,7 +330,12 @@ export function dayOf(docs, state, now = Date.now()) {
   };
 }
 
-// The task a doc's row names beside its title, when the title doesn't already say it.
+// A task's folder in words, "Herdr API audit" for herdr-api-audit. A ticket's id stays as it is.
+const SHORT = /\b(?:api|ci|hq|llm|mcp|pr|qa|ui|ux)\b/gi;
+export const inWords = (name) => (/^[A-Z][A-Z0-9]*-\d+$/.test(name) ? name : titleFromFile(name).replace(SHORT, (w) => w.toUpperCase()));
+// A worker's report is titled with its task's folder, so the list says that one in words too.
+export const rowTitle = (doc) => (isReport(doc) ? doc.title.replace(/^(Report: )(\S+)$/, (_, kind, name) => kind + inWords(name)) : doc.title);
+// A doc's task, when its title doesn't already say it.
 const spaced = (words) => words.toLowerCase().replace(/[-_]+/g, " ");
 export const beside = (doc) => (taskName(doc) && !spaced(doc.title).includes(spaced(doc.task)) ? doc.task : null);
 

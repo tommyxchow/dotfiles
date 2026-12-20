@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, dayOf, faceOf, beside } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, dayOf, faceOf, beside, inWords, rowTitle } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -369,25 +369,25 @@ test("a heading inside a comment isn't part of the doc", () => {
   assert.deepEqual(parseDoc("a.md", "# A\n\n<!--\n## Old\n-->\n\nText").blocks.map((b) => b.text), ["Text"]);
 });
 
-test("a row's line starts with what the doc is, and a check stands for nothing for you", () => {
+test("a row's line starts with what the doc is, without saying there's nothing for you", () => {
   const says = (verdict) => gist(doc(`# T\n\nVerdict: ${verdict}\n`));
-  assert.deepEqual(says("nothing for you; folders go in `~/docs`."), { text: "Folders go in ~/docs.", good: true });
-  assert.deepEqual(says("good, nothing for you"), { text: "", good: true });
-  assert.deepEqual(says("Nothing for you here."), { text: "", good: true });
-  assert.deepEqual(says("nothing for you: all four answered"), { text: "All four answered", good: true });
-  assert.deepEqual(says("nothing for you until the next release"), { text: "Nothing for you until the next release", good: true });
-  assert.deepEqual(says("nothing for you, unless you want the old colors back"), { text: "Nothing for you, unless you want the old colors back", good: true });
-  assert.deepEqual(says("nothing for you; but CI is red"), { text: "Nothing for you; but CI is red", good: true });
-  assert.deepEqual(says("you picked a on 12/19. Nothing for you; the builder adds it."), { text: "You picked a on 12/19. The builder adds it.", good: true });
-  for (const more of ["nothing for you, other than a look at the colors", "nothing for you; after you merge it"]) assert.equal(says(more).text, more.replace("n", "N"));
-  assert.equal(says("pick a font, a or b. Nothing for you after that.").good, false);
-  assert.deepEqual(says("needs you: pick one. Nothing for you after that."), { text: "Pick one. Nothing for you after that.", good: false });
-  assert.deepEqual(says("good."), { text: "", good: true });
-  assert.deepEqual(says("needs you: pick one"), { text: "Pick one", good: false });
-  assert.deepEqual(says("needs you"), { text: "Needs you", good: false });
-  assert.deepEqual(says("paused"), { text: "Paused", good: false });
-  assert.deepEqual(says("parked on your call"), { text: "Parked on your call", good: false });
-  assert.deepEqual(gist(doc("# T\n\nNo verdict.\n")), { text: "", good: false });
+  assert.equal(says("nothing for you; folders go in `~/docs`."), "Folders go in ~/docs.");
+  assert.equal(says("good, nothing for you"), "");
+  assert.equal(says("Nothing for you here."), "");
+  assert.equal(says("nothing for you: all four answered"), "All four answered");
+  assert.equal(says("nothing for you until the next release"), "Nothing for you until the next release");
+  assert.equal(says("nothing for you, unless you want the old colors back"), "Nothing for you, unless you want the old colors back");
+  assert.equal(says("nothing for you; but CI is red"), "Nothing for you; but CI is red");
+  assert.equal(says("you picked a on 12/19. Nothing for you; the builder adds it."), "You picked a on 12/19. The builder adds it.");
+  for (const more of ["nothing for you, other than a look at the colors", "nothing for you; after you merge it"]) assert.equal(says(more), more.replace("n", "N"));
+  assert.equal(says("pick a font, a or b. Nothing for you after that."), "Pick a font, a or b. Nothing for you after that.");
+  assert.equal(says("needs you: pick one. Nothing for you after that."), "Pick one. Nothing for you after that.");
+  assert.equal(says("good."), "");
+  assert.equal(says("needs you: pick one"), "Pick one");
+  assert.equal(says("needs you"), "Needs you");
+  assert.equal(says("paused"), "Paused");
+  assert.equal(says("parked on your call"), "Parked on your call");
+  assert.equal(gist(doc("# T\n\nNo verdict.\n")), "");
 });
 
 const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY + (h - 16.5) * 3600000;
@@ -413,11 +413,17 @@ test("today runs from one midnight to the next", () => {
   assert.deepEqual([midnight - 1, midnight, next - 1, next].map(shown), [null, 0, 23, null]);
 });
 
-test("a row names its task only when its title doesn't", () => {
+test("a card names its doc's task only when its title doesn't", () => {
   const of = (title) => beside({ title, task: "nav", path: "/docs/nav/plan.md", key: "/docs/nav/plan.md" });
   assert.equal(of("A shorter menu"), "nav");
   assert.equal(of("Report: Nav"), null);
   assert.equal(beside({ title: "Old docs triage", task: "docs-triage", path: "/docs/docs-triage/plan.md", key: "/docs/docs-triage/plan.md" }), null);
+});
+
+test("a task's folder reads as words, and a ticket's id stays an id", () => {
+  assert.deepEqual(["herdr-api-audit", "doc-writing", "formats", "hq-waits", "phase-2", "ABC-123", "dotfiles-audit-2026-12-12"].map(inWords), ["Herdr API audit", "Doc writing", "Formats", "HQ waits", "Phase 2", "ABC-123", `Dotfiles audit, December 12${new Date().getFullYear() === 2026 ? "" : ", 2026"}`]);
+  assert.equal(rowTitle({ key: "/docs/docs-sizes/report-docs-sizes.md", title: "Report: docs-sizes" }), "Report: Docs sizes");
+  assert.equal(rowTitle({ key: "/docs/a/plan.md", title: "Report: docs-sizes" }), "Report: docs-sizes", "a title someone wrote stays as written");
 });
 
 test("a folder is shown by the doc that needs you, or else its newest that isn't a worker's report", () => {
