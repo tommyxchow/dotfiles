@@ -174,6 +174,10 @@ git switch -q -c other HEAD~; echo theirs >theirs; git add theirs; git commit -q
 git push -q origin other:main 2>/dev/null; theirs=$(git rev-parse other); git switch -q main
 expect 2 'NOT PUSHED: *refused*' "a branch that moved on isn't forced"
 remote_at main "$theirs"; never_asked_gh
+# The same, while another session fetches in this folder and leaves its own FETCH_HEAD.
+printf '#!/usr/bin/env bash\nPATH=${PATH#*:}\ngit "$@"; status=$?\n[ "$1" != fetch ] || git rev-parse main >"$(git rev-parse --git-path FETCH_HEAD)"\nexit $status\n' >"$tmp/bin/git"; chmod +x "$tmp/bin/git"
+expect 2 'NOT PUSHED: *refused*' "another fetch in the same folder doesn't answer for this one"
+rm "$tmp/bin/git"; remote_at main "$theirs"; never_asked_gh
 
 fresh; : >"$FAKE/offline"
 expect 3 "NO RESULT: couldn't reach origin*" "an unreachable origin"
