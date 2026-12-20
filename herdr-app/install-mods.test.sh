@@ -49,6 +49,17 @@ run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 first="$(run)"
 second="$(run)"
 
+# A file that moved from a mod to shared/ leaves no old copy installed.
+mkdir -p "$DOTFILES/herdr-app/mods/tc-side" "$HERDR_APP_DIR/mods/tc-side"
+cp "$mod"/mod.json "$mod"/main.js "$DOTFILES/herdr-app/mods/tc-side/"
+printf 'old\n' > "$HERDR_APP_DIR/mods/tc-side/lines.js"
+moved="$(run)"
+if [ -e "$HERDR_APP_DIR/mods/tc-side/lines.js" ]; then
+  echo "FAIL  the sidebar's old lines.js is removed once it lives in shared/; got:"
+  printf '%s\n' "$moved" | sed 's/^/        /'
+  failed=1
+fi
+
 if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/mods/demo/main.js"; then
   echo "FAIL  the first run copies the mod's own files; got:"
   printf '%s\n' "$first" | sed 's/^/        /'

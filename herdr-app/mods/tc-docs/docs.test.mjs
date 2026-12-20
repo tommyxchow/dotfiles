@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, dayOf, faceOf, beside } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -262,6 +262,8 @@ test("bold around a verdict, or an ask that comes second, still says the doc nee
   assert.deepEqual(ask("**Verdict: needs you: pick one.**"), ["needs", "Pick one."]);
   assert.deepEqual(ask("Verdict: done; needs Tommy only for one test."), ["needs", "Only for one test."]);
   assert.deepEqual(ask("Verdict: good, nothing needs you"), ["good", "Nothing needs you"]);
+  assert.deepEqual(ask("Verdict: good: needs you to sign in"), ["needs", "To sign in"]);
+  assert.deepEqual(ask("Verdict: done, but needs you for one test"), ["needs", "For one test"]);
 });
 
 test("a doc asks for the full width in its header block, in either of Obsidian's ways", () => {
@@ -365,4 +367,62 @@ test("how far down its block a match sits: by line in code, by length in text", 
 
 test("a heading inside a comment isn't part of the doc", () => {
   assert.deepEqual(parseDoc("a.md", "# A\n\n<!--\n## Old\n-->\n\nText").blocks.map((b) => b.text), ["Text"]);
+});
+
+test("a row's line starts with what the doc is, and a check stands for nothing for you", () => {
+  const says = (verdict) => gist(doc(`# T\n\nVerdict: ${verdict}\n`));
+  assert.deepEqual(says("nothing for you; folders go in `~/docs`."), { text: "Folders go in ~/docs.", good: true });
+  assert.deepEqual(says("good, nothing for you"), { text: "", good: true });
+  assert.deepEqual(says("Nothing for you here."), { text: "", good: true });
+  assert.deepEqual(says("nothing for you: all four answered"), { text: "All four answered", good: true });
+  assert.deepEqual(says("nothing for you until the next release"), { text: "Nothing for you until the next release", good: true });
+  assert.deepEqual(says("nothing for you, unless you want the old colors back"), { text: "Nothing for you, unless you want the old colors back", good: true });
+  assert.deepEqual(says("nothing for you; but CI is red"), { text: "Nothing for you; but CI is red", good: true });
+  assert.deepEqual(says("you picked a on 12/19. Nothing for you; the builder adds it."), { text: "You picked a on 12/19. The builder adds it.", good: true });
+  for (const more of ["nothing for you, other than a look at the colors", "nothing for you; after you merge it"]) assert.equal(says(more).text, more.replace("n", "N"));
+  assert.equal(says("pick a font, a or b. Nothing for you after that.").good, false);
+  assert.deepEqual(says("needs you: pick one. Nothing for you after that."), { text: "Pick one. Nothing for you after that.", good: false });
+  assert.deepEqual(says("good."), { text: "", good: true });
+  assert.deepEqual(says("needs you: pick one"), { text: "Pick one", good: false });
+  assert.deepEqual(says("needs you"), { text: "Needs you", good: false });
+  assert.deepEqual(says("paused"), { text: "Paused", good: false });
+  assert.deepEqual(says("parked on your call"), { text: "Parked on your call", good: false });
+  assert.deepEqual(gist(doc("# T\n\nNo verdict.\n")), { text: "", good: false });
+});
+
+const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY + (h - 16.5) * 3600000;
+const saved = (name, h, kind = "good") => ({ key: name, hash: name, title: name, path: name, at: hours(h), verdict: { kind, text: name } });
+const BEFORE = { since: 0, seen: {}, opened: {}, done: {} };
+
+test("today's docs stack by the hour, with what needs you at the bottom, then what's unread", () => {
+  const read = saved("read", 15.1), day = dayOf([read, saved("old", -9), saved("asks", 15.2, "needs"), saved("new", 15.9), saved("late", 16.4)], { ...BEFORE, seen: { read: "read" } }, MIDDAY);
+  assert.deepEqual([day.from, day.to], [8, 24]);
+  assert.equal(day.now, 16.5);
+  assert.deepEqual(day.piles.map(({ hour, docs }) => [hour, docs.map((d) => [d.doc.key, d.is])]), [[15, [["asks", "needs"], ["new", "unread"], ["read", "read"]]], [16, [["late", "unread"]]]]);
+});
+
+test("the day starts early enough for its first doc, and a day with none has no chart", () => {
+  assert.equal(dayOf([saved("early", 5.5)], BEFORE, MIDDAY).from, 5);
+  assert.equal(dayOf([saved("ahead", 7)], BEFORE, hours(6.5)).from, 6, "now is on the chart too");
+  assert.equal(dayOf([saved("yesterday", -3)], BEFORE, MIDDAY), null);
+  assert.equal(dayOf([saved("tomorrow", 30)], BEFORE, MIDDAY), null, "a file dated ahead by another clock");
+});
+
+test("today runs from one midnight to the next", () => {
+  const midnight = new Date(MIDDAY).setHours(0, 0, 0, 0), next = new Date(MIDDAY).setHours(24, 0, 0, 0), shown = (at) => dayOf([{ ...saved("a", 1), at }], BEFORE, MIDDAY)?.piles[0].hour ?? null;
+  assert.deepEqual([midnight - 1, midnight, next - 1, next].map(shown), [null, 0, 23, null]);
+});
+
+test("a row names its task only when its title doesn't", () => {
+  const of = (title) => beside({ title, task: "nav", path: "/docs/nav/plan.md", key: "/docs/nav/plan.md" });
+  assert.equal(of("A shorter menu"), "nav");
+  assert.equal(of("Report: Nav"), null);
+  assert.equal(beside({ title: "Old docs triage", task: "docs-triage", path: "/docs/docs-triage/plan.md", key: "/docs/docs-triage/plan.md" }), null);
+});
+
+test("a folder is shown by the doc that needs you, or else its newest that isn't a worker's report", () => {
+  const report = { ...saved("docs/nav/report-nav.md", 16), title: "Report: nav" }, plan = saved("plan", 12), picks = saved("picks", 10, "needs");
+  assert.equal(faceOf([report, plan, picks], BEFORE), picks);
+  assert.equal(faceOf([report, plan], BEFORE), plan);
+  assert.equal(faceOf([report], BEFORE), report);
 });

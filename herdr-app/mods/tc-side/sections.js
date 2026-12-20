@@ -10,12 +10,12 @@ import { agents, home, machines, readTextFile, run, settings, shared, terminals,
 import * as fs from "fs/promises";
 import { SHOWN, archived, endedSessions, finishedList, outcome, questionsOn, shortDay } from "./asks.js";
 import { Answering } from "./answering.js";
-import { twoLines } from "./lines.js";
 import { Pipeline, stateOf, tipOf, wordsOf } from "./pipeline.js";
 import { textButton } from "./shared/buttons.js";
 import { openList } from "./shared/docs-open.js";
 import { asksNow, taskOf, NEEDS_DOCS } from "./shared/docs-page.js";
 import { figures } from "./shared/figures.js";
+import { twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";

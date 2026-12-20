@@ -56,7 +56,7 @@ import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
-import { twoLines } from "./lines.js";
+import { twoLines } from "./shared/lines.js";
 import { shownStatus, waitingMark, waitingOn, waitingOnly } from "./shared/waiting.js";
 
 const rank = { blocked: 4, done: 3, working: 2, waiting: 1.5, idle: 1 };

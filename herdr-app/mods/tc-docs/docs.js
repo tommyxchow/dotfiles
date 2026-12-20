@@ -28,8 +28,8 @@ function parseVerdict(raw) {
   // Bold around its first words, or around the whole line, isn't part of what it says.
   let s = raw.replace(/\s+/g, " ").trim().replace(/^\*\*(.+?)\*\*/, "$1");
   if ((s.match(/\*\*/g)?.length ?? 0) % 2) s = s.replace(/\*\*(?!.*\*\*)/, "");
-  // The ask can also come second, like "done; needs you for one test".
-  const needs = /(?:^|[;.] +)needs (?:you|tommy)\b[:;,.]?\s*(.*)$/i.exec(s);
+  // The ask can also come second, like "done; needs you for one test" or "done, but needs you for one".
+  const needs = /(?:^|[;:.,] +(?:but )?)needs (?:you|tommy)\b[:;,.]?\s*(.*)$/i.exec(s);
   if (needs) return { kind: "needs", label: "Needs you", text: capital(needs[1]) };
   const word = /^(good|done|fixed|shipped|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
   if (!word) return { kind: "other", label: "Verdict", text: capital(s) };
@@ -291,6 +291,48 @@ export function byTask(docs) {
 
 // A task's name as the list shows it, or null for a folder a program named with a session's id.
 export const taskName = (doc) => (doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.test(doc.task) ? doc.task : null);
+
+// The doc that says what a task's folder is about: the one that needs you, or else its newest. A
+// worker's report only repeats the folder's name.
+export const faceOf = (docs, state) => docs.find((d) => needsYou(d, state)) ?? docs.find((d) => !isReport(d)) ?? docs[0];
+
+// What a row says under a doc's title. `good` is drawn as a check, so a "Nothing for you" that says
+// no more than that is left out, down every row of the list. One with a comma after it, or a word
+// that turns it, like "nothing for you; but CI is red", says more and keeps its words.
+const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
+const ALONE = /(^|[.!?] )nothing (?:is )?(?:left )?for you(?: now| here)?\s*(?:[.:;]+(?!\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\b)\s*|$)(.?)/gi;
+// Kept for each doc, since the list draws often and a doc saved again is a new one.
+const gists = new WeakMap();
+export function gist(doc) {
+  if (!gists.has(doc)) gists.set(doc, says(doc));
+  return gists.get(doc);
+}
+function says({ verdict }) {
+  if (!verdict) return { text: "", good: false };
+  const text = plain(verdict.text), good = verdict.kind !== "needs" && (verdict.kind === "good" || NOTHING.test(text) || text.search(ALONE) >= 0);
+  return { text: good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label, good };
+}
+
+// Today as the chart beside the title draws it: the hours it runs, how far into it now is, and the
+// docs saved in each hour as { doc, is }, what needs you first. Null for a day with none.
+const DAY_FROM = 8;
+export function dayOf(docs, state, now = Date.now()) {
+  const order = ["needs", "unread", "read"], piles = new Map(), clock = new Date(now), start = new Date(now).setHours(0, 0, 0, 0), end = new Date(now).setHours(24, 0, 0, 0);
+  for (const doc of docs) {
+    if (doc.at < start || doc.at >= end) continue;
+    const hour = new Date(doc.at).getHours(), is = needsYou(doc, state) ? "needs" : statusOf(doc, state) === "read" ? "read" : "unread";
+    piles.set(hour, [...(piles.get(hour) ?? []), { doc, is }]);
+  }
+  if (!piles.size) return null;
+  return {
+    from: Math.min(DAY_FROM, clock.getHours(), ...piles.keys()), to: 24, now: clock.getHours() + clock.getMinutes() / 60,
+    piles: [...piles].sort(([a], [b]) => a - b).map(([hour, of]) => ({ hour, docs: of.sort((a, b) => order.indexOf(a.is) - order.indexOf(b.is) || b.doc.at - a.doc.at) })),
+  };
+}
+
+// The task a doc's row names beside its title, when the title doesn't already say it.
+const spaced = (words) => words.toLowerCase().replace(/[-_]+/g, " ");
+export const beside = (doc) => (taskName(doc) && !spaced(doc.title).includes(spaced(doc.task)) ? doc.task : null);
 
 export function brief(text, max = 150) {
   if (text.length <= max) return text;

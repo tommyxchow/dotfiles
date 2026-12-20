@@ -128,10 +128,15 @@ copy_herdr_app_mods() {
     for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
       copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
     done
-    # tc-changes' own copy of the fade, before it moved to shared/.
-    if [ "$name" = tc-changes ] && [ -f "$HERDR_APP_DIR/mods/$name/fade.js" ]; then
-      rm -f "$HERDR_APP_DIR/mods/$name/fade.js"
-      printf "  PRUNE %s (moved to shared/)\n" "$HERDR_APP_DIR/mods/$name/fade.js"
+    # A mod's own copy of a file, before it moved to shared/.
+    case "$name" in
+      tc-changes) target="$HERDR_APP_DIR/mods/$name/fade.js" ;;
+      tc-side) target="$HERDR_APP_DIR/mods/$name/lines.js" ;;
+      *) target="" ;;
+    esac
+    if [ -n "$target" ] && [ -f "$target" ]; then
+      rm -f "$target"
+      printf "  PRUNE %s (moved to shared/)\n" "$target"
     fi
     link_herdr_badge "$name"
     check_herdr_mod "$name"

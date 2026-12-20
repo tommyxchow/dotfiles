@@ -902,9 +902,11 @@ const readAll = { "tc.docs": { since: NOW + 1000, seen: {}, done: {} } };
 test("a task's folder opens on its docs and stays open after a reload, and what needs you is still on top", async () => {
   const { docs, draw, cx } = await open(NAV, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list"));
   assert.ok(list().includes("All docs3"), list());
-  assert.ok(list().includes("nav2 docs1 needs you"), list());
+  assert.ok(list().includes("nav21 needs you"), "the count is a bare number, since the word would repeat down the list");
+  assert.equal(find(draw(), `many-${PLANS}/nav`).tip, "2 docs");
+  assert.ok(list().includes("Nav picksSolo plan"), "a closed folder names the doc that needs you");
   assert.ok(list().indexOf("Pick a menu.") < list().indexOf("All docs"), "the ask leads the page");
-  assert.ok(list().includes("Solo plansolo"), "a doc alone in its folder is a row that names it");
+  assert.ok(list().includes("Solo plan") && !list().includes("Solo plansolo"), "a doc alone in its folder is a row, and its title names the folder already");
   assert.equal(find(draw(), `doc-${key("nav/plan.md")}`), null);
 
   click(find(draw(), `folder-${PLANS}/nav`), cx);
@@ -1307,6 +1309,101 @@ test("the list puts what needs you first, then what's new, then every doc by day
 
   click(find(draw(), `done-${key("b.md")}`), { ...cx, stop_propagation() {} });
   assert.ok(!text(find(draw(), "docs-list")).includes("Still waiting"), "an older ask can be marked done from its line");
+});
+
+test("under Yesterday a row says only the time, and elsewhere the day too", async () => {
+  const { docs, draw } = await open({ "a/one.md": "# One\n", "a/two.md": "# Two\n", "b.md": "# Bee\n", "c.md": "# Sea\n" }, here), today = new Date().setHours(0, 0, 0, 0), day = 86400000;
+  for (const doc of docs.docs) doc.at = today - (doc.key === key("c.md") ? 3 * day : 12 * 3600000);
+  const words = text(find(draw(), "docs-list")), all = words.slice(words.indexOf("All docs"));
+  assert.equal(all.split("Yesterday").length - 1, 1, all);
+  assert.match(all, /(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+:00[ap]m/);
+});
+
+test("a row says what the doc says under its title, with a check in place of nothing for you", async () => {
+  const { docs, draw } = await open({ "a.md": "# A\n\nVerdict: nothing for you; the cuts are in.\n", "b.md": "# B\n\nVerdict: nothing for you\n" }, here), row = (name) => find(draw(), `doc-${key(name)}`);
+  const checks = (name) => findAll(row(name), (n) => n.kind === "svg" && /check/.test(n.arg)).length;
+  assert.ok(text(row("a.md")).endsWith("The cuts are in."), text(row("a.md")));
+  assert.deepEqual([checks("a.md"), checks("b.md")], [1, 0]);
+  assert.ok(!says(draw(), "Nothing for you"));
+  docs.height = 300;
+  assert.ok(!text(row("a.md")).includes("The cuts"), "a short pane keeps one line a doc");
+});
+
+test("the day chart names an hour's docs and opens the first, and steps aside for a search or a narrow pane", async () => {
+  const { docs, draw, cx } = await open(DOCS, here), noon = new Date().setHours(12, 0, 0, 0);
+  for (const doc of docs.docs) doc.at = noon;
+  assert.equal(find(draw(), "hour-12").tip, "Pick a font and The report");
+  click(find(draw(), "hour-12"), cx);
+  assert.equal(docs.active, key("asks.md"), "what needs you comes first");
+  docs.show(null, cx);
+  docs.query = "font"; assert.equal(find(draw(), "day"), null); docs.query = "";
+  docs.width = 420; assert.equal(find(draw(), "day"), null); docs.width = 1400;
+  for (const doc of docs.docs) doc.at = noon - 86400000;
+  assert.equal(find(draw(), "day"), null, "nothing saved today");
+});
+
+// A chart bar's blocks from the line up, as [color, height].
+const blocks = (tree, hour) => findAll(find(tree, `hour-${hour}`), (n) => style(n, "bg") && Number.isFinite(style(n, "h"))).map((n) => [style(n, "bg"), style(n, "h")]);
+
+test("however many docs share an hour, the one that needs you and the one that's unread show in its bar", async () => {
+  const many = Object.fromEntries(Array.from({ length: 50 }, (_, n) => [`d${n}.md`, `# D${n}\n`]));
+  const { docs, draw } = await open({ ...many, "asks.md": "# Asks\n\nVerdict: needs you: pick.\n", "new.md": "# New\n" }, { ...here, shared: structuredClone(readAll) }), noon = new Date().setHours(12, 0, 0, 0);
+  for (const doc of docs.docs) doc.at = noon;
+  docs.toggleRead(docs.doc(key("new.md")));
+  const t = theme(), bar = blocks(draw(), 12).filter(([, px]) => px < 17);
+  assert.deepEqual(bar.map(([color]) => color), [t.blocked, t.accent, `${t.dim}80`]);
+  assert.ok(bar[0][1] >= 3 && bar[1][1] >= 1, JSON.stringify(bar));
+  assert.equal(bar.reduce((sum, [, px]) => sum + px, 0), 17, "the bar stays as tall as the chart");
+  assert.match(find(draw(), "hour-12").tip, /^Asks, New, and 50 more$/);
+  docs.height = 300;
+  assert.equal(find(draw(), "day"), null, "a short pane has no chart");
+});
+
+test("a bar of mostly asks still leaves a line each for unread and read, inside the chart", async () => {
+  const many = Object.fromEntries(Array.from({ length: 21 }, (_, n) => [`d${n}.md`, `# D${n}\n\nVerdict: needs you: pick ${n}.\n`]));
+  const { docs, draw } = await open({ ...many, "read.md": "# Read\n", "new.md": "# New\n" }, { ...here, shared: structuredClone(readAll) }), noon = new Date().setHours(12, 0, 0, 0);
+  for (const doc of docs.docs) doc.at = noon;
+  docs.toggleRead(docs.doc(key("new.md")));
+  assert.deepEqual(blocks(draw(), 12).filter(([, px]) => px < 17).map(([, px]) => px), [15, 1, 1]);
+});
+
+test("a narrow pane has room for two lines of what a doc says", async () => {
+  const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: good, ${"the cuts are in and ".repeat(6)}the end.\n` }, here);
+  docs.width = 420;
+  assert.ok(findAll(find(draw(), `doc-${key("a.md")}`), (n) => style(n, "line_height") === "20px").length === 2);
+});
+
+test("a closed folder's arrow is blue while a doc in it is unread", async () => {
+  const { docs, draw } = await open({ "nav/a.md": "# Cuts\n", "nav/b.md": "# Menus\n" }, { ...here, shared: structuredClone(readAll) }), arrow = () => style(findAll(find(draw(), `folder-${PLANS}/nav`), (n) => n.kind === "svg" && /chevron/.test(n.arg))[0], "text_color");
+  assert.equal(arrow(), theme().dim);
+  docs.toggleRead(docs.docs[0]);
+  assert.equal(arrow(), theme().accent);
+});
+
+test("a short pane still shows the line a search found", async () => {
+  const { docs, draw } = await open({ "a.md": "# A\n\nThe zebra crossed here.\n" }, here);
+  docs.height = 300; docs.query = "zebra";
+  assert.ok(says(draw(), "The zebra crossed here."));
+});
+
+test("the list draws again as the time moves, and an open doc doesn't", async () => {
+  const { docs, cx } = await open(DOCS, here), real = Date.now; let drew = 0;
+  const tick = (minutes) => { drew = 0; Date.now = () => real() + minutes * 60000; for (const fn of cx.ticks) fn({ ...cx, notify: () => drew++ }); return drew; };
+  try {
+    tick(0);
+    assert.deepEqual([tick(0), tick(6), tick(6)], [0, 1, 0]);
+    docs.show(key("asks.md"), cx);
+    Date.now = () => real() + 12 * 60000; drew = 0;
+    docs.tellTime({ notify: () => drew++ });
+    assert.equal(drew, 0);
+  } finally { Date.now = real; }
+});
+
+test("the list's title is red while a doc needs you and green once none does", async () => {
+  const { docs, draw } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["ansi9", "ansi2"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
+  assert.ok(colors().includes(theme().ansi9));
+  docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md"));
+  assert.ok(colors().includes(theme().ansi2) && !colors().includes(theme().ansi9));
 });
 
 // An enlarged image in a 1000 by 800 page, and the pointer over it.
