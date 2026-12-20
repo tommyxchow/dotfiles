@@ -35,12 +35,14 @@ import { popupSpot } from "./popup-spot.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
 import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
-import { fadeEdges, fades } from "./shared/fade.js";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 
-// Room under each list, the same as the Agents heading's top margin. It sits outside
-// the scroll area, since padding inside made the block's height jitter.
+// Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
+// scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
+// padding on the list, scrolling to the last row would stop short of it and leave that row faded.
+// Spaces folded to its heading has no rows, so its part holds it.
 const LIST_END = 6;
 
 export default class SheetSide extends View {
@@ -230,7 +232,7 @@ export default class SheetSide extends View {
       this.drawnFolded = folded;
       this.revealSpace();
     }
-    return v_flex().id("sheet-spaces-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
+    return v_flex().id("sheet-spaces-part").size_full().min_h(0).when(folded, el => el.pb(LIST_END)).text_size(TEXT)
       .on_size_change((size) => this.sizeChanged(size.height))
       // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
       .on_mouse_move(e => { this.spaces.area = e.bounds; })
@@ -249,11 +251,11 @@ export default class SheetSide extends View {
             cx.notify();
           })
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
+          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); }))
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
           .children((folded ? [] : spaceRows).map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
-            .on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
-        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)));
+            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
+        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))));
   }
 
   // Opens under the sort button, right edges lined up, inside the Agents part of the sidebar
@@ -289,22 +291,22 @@ export default class SheetSide extends View {
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.sortButton = e.bounds; })
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
       .when(empty, el => el.opacity(0.4));
-    return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
+    return v_flex().id("sheet-agents-part").size_full().min_h(0).when(narrow, el => el.pb(LIST_END)).text_size(TEXT)
       .on_size_change((size) => { if (this.persist) tellSplit(size.height / zoom); })
       // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
       .on_mouse_move(e => { this.agentsArea = e.bounds; })
       // Folded, the list is as tall as its icons, so what the sections keep there sits right under them, and no heading
       // holds the first one off the line.
-      .child(v_flex().id("sheet-agents-room").min_h(0).when(!narrow, el => el.flex_1().on_size_change((size, cx) => { this.listHeight = size.height / zoom; cx.notify(); }))
+      .child(v_flex().id("sheet-agents-room").min_h(0).when(!narrow, el => el.flex_1().on_size_change((size, cx) => { this.listHeight = size.height / zoom - LIST_END; cx.notify(); }))
         .child(div().relative().min_h(0).when(!narrow, el => el.flex_1()).when(narrow, el => el.mt(LIST_END).flex().flex_col())
         .child(v_flex().id(narrow ? "sheet-agents-rail" : "sheet-agents").w_full().when(!narrow, el => el.h_full()).when(narrow, el => el.min_h(0)).px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); this.sections.moved(cx); })
+          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); this.sections.moved(cx); }))
           .when(narrow, el => el.children(rows))
           // In one block, whose height says where the sections under it start. The heading scrolls
           // with its rows, since over the other sections it would name the wrong list.
-          .when(!narrow, el => el.child(v_flex().id("agents-block").flex_none()
+          .when(!narrow, el => el.child(v_flex().id("agents-block").flex_none().when(!sectionRows.length, block => block.pb(LIST_END))
             .child(this.heading(t, false, this.agentsTitle(t, folded), folded ? null : sort).mt(LIST_END))
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
@@ -312,9 +314,10 @@ export default class SheetSide extends View {
               .tooltip("Older versions and agents inside tmux may not report it.")
               .child("No agents are reporting their status yet.")))
             .children(folded ? [] : rows)
-            .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); })).children(sectionRows)))
+            .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
+            .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row))))))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
-        .when(Boolean(below), el => el.child(below)))
+        .when(Boolean(below), el => el.child(below.pb(LIST_END))))
       // Under the list, not in it, so what waits on you stays in sight however many agents there are.
       .when(Boolean(rail), el => el.child(rail))
       .when(narrow, el => el.child(div().flex_1()).child(h_flex().h(28).flex_none().items_center().justify_center()

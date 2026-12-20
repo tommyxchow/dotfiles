@@ -87,7 +87,7 @@ import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./share
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
-import { fadeEdges, fades } from "./shared/fade.js";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -996,7 +996,7 @@ export default class Files extends View {
     const edges = this.drawnFades = fadeEdges(scroll);
     this.shownScroll = scroll;
     return div().flex_1().min_h(0).relative()
-      .child(div().absolute().inset_0().on_scroll_wheel((_e, cx) => { if (this.fadesMoved()) cx.notify(); })
+      .child(div().absolute().inset_0().on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.fadesMoved()) cx.notify(); }))
         .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem).track_scroll(scroll)))
       .children(fades(t.background, edges))
       .child(Scrollbar.vertical(id).absolute().inset_0());

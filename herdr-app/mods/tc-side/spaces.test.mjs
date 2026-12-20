@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
 import { tcLayout } from "../../make-layout.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
@@ -347,6 +347,26 @@ test("a row added mid-list makes every row report again, so no height lands unde
   assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 96 }], "66 - 30 + two 30px rows");
 });
 
+test("the last space holds the 6px above the divider, and Spaces folded to its heading keeps it on the part", async () => {
+  const { side } = await sidebarPart("spaces", { view: 400, content: 400 });
+  host.state.spaces.push({ id: "s2", name: "web", folder: "C:/repos/web", active: false, tabs: [] });
+  side.spaces.shown.add("s2"); // as it is once git answers
+  const held = () => { const root = side.render(sideCx); return [kids(find(root, "sheet-spaces")).map((row) => style(row, "pb")), style(find(root, "sheet-spaces-part"), "pb")]; };
+  assert.deepEqual(held(), [[undefined, 6], undefined]);
+  localStorage.setItem("spaces.folded", "true");
+  assert.deepEqual(held(), [[], 6]);
+});
+
+test("one turn of the wheel fades the Spaces list's cut edge, though its handler runs before the list moves", async () => {
+  const { side } = await sidebarPart("spaces", { view: 300, content: 900 }), later = [];
+  let redraws = 0;
+  const cx = { ...sideCx, timer: { every() {}, after: (_ms, fn) => later.push(fn) }, notify: () => { redraws++; } };
+  find(side.render(cx), "sheet-spaces").handlers.on_scroll_wheel({}, cx);
+  side.scroll.y = 63;
+  later.forEach((fn) => fn(cx));
+  assert.equal(redraws, 1);
+});
+
 test("a resize Herdr won't make, like one under the part's least height, isn't asked for again or read as a drag", async () => {
   // Herdr keeps the part at 80px; one 30px row wants 80 - 44 + 30 = 66.
   const { side, root } = await sidebarPart("spaces", { view: 44, content: 44 });
@@ -375,12 +395,11 @@ test("at 150% zoom the Spaces part converts GPUI's window px to the layout's", a
   assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 54 }]);
 });
 
-test("the sidebar lists fade 32px, so a cut between agent rows still fades text", async () => {
+test("the Agents list fades 40px, so a cut between agent rows still fades text", async () => {
   const { side, cx } = await sidebarPart("agents", { view: 400, content: 900 });
   const root = side.render(cx);
-  const fades = findAll(root, (node) => node.kind === "paint_path");
-  assert.equal(fades.length, 1, "more sits below, so the bottom fades");
-  assert.equal(findAll(root, (node) => style(node, "h") === 32 && style(node, "absolute") === true).length, 1);
+  assert.deepEqual(["top", "bottom"].map((edge) => style(find(root, `fade-${edge}`), "opacity")), [0, 1], "more sits below, so the bottom fades");
+  assert.equal(style(find(root, "fade-bottom"), "h"), 40);
 });
 
 test("a folded space's status is a drawn shape, since a font's own ● can be big enough to touch the mark beside it", async () => {

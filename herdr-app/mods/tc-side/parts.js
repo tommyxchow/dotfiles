@@ -19,9 +19,10 @@ export const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
 export const LINE_PX = 18;
 // The space around a heading, which a row's measured height leaves out.
 export const HEADING_TOP = 8, HEADING_BOTTOM = 2;
-// The lists' fades: about a row's two status lines, so a cut that falls between rows still
-// fades text and shows that more sits past it (16px fell on a row's empty padding).
-export const LIST_FADE = 32;
+// How far Inbox's and Agents' fades reach: about a tall row's two status lines, so a cut that
+// falls between rows still fades text and shows that more sits past it (16px fell on a row's
+// empty padding).
+export const LIST_FADE = 40;
 export const CHROME = "mods/workspace-chrome";
 
 export const userHome = () => home().replace(/\\/g, "/");

@@ -53,8 +53,8 @@ export const div = () => element("div");
 export const svg = (path) => element("svg", path);
 export const image = (path) => element("image", path);
 
-// Stand-ins for the painting helpers the fades use. A path is only chained; a
-// gradient records its angle and stops, so a test can read a fade's colors.
+// Stand-ins for the painting helpers the color washes use. A path is only chained; a
+// gradient records its angle and stops, so a test can read a wash's colors.
 const chain = () => new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
 export const PathBuilder = chain();
 export const Background = {

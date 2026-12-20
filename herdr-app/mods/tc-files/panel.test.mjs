@@ -243,6 +243,18 @@ async function panelOnRepo(state = {}) {
   return panel;
 }
 
+test("one turn of the wheel fades the list's cut edge, though its handler runs before the list moves", async () => {
+  const panel = await panelOnRepo(), later = [];
+  let redraws = 0;
+  const wheelCx = { ...cx, timer: { every() {}, after: (_ms, fn) => later.push(fn) }, notify: () => { redraws++; } };
+  const scroll = Object.assign(panel.treeScroll, { y: 0, viewport: 300, content: 1400 });
+  const list = panel.scrollList(theme(), "files-tree", 50, String, () => [], () => {}, scroll);
+  findAll(list, (node) => node.handlers.on_scroll_wheel)[0].handlers.on_scroll_wheel({}, wheelCx);
+  scroll.y = 63;
+  later.forEach((fn) => fn(wheelCx));
+  assert.equal(redraws, 1);
+});
+
 test("Go to file with no match says so in red inside the box, where search says \"No results\"", async () => {
   const panel = await panelOnRepo();
   panel.list = { context: panel.context, paths: ["src/mod1.js", "README.md"] };

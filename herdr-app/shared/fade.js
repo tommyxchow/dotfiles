@@ -1,19 +1,29 @@
-// tc's scroll-edge fade, for tc-side's lists and tc-changes' file list. A clipped edge fades
-// while more sits past it, as an overlay that takes no room and moves nothing. `window` from
-// "herdr" shadows the global one that paints.
+// tc's scroll-edge fade, for tc-side's lists and the file lists of tc-changes and tc-files. A
+// clipped edge fades while more sits past it, as an overlay that takes no room and moves nothing.
 
-import { div, Background, PathBuilder } from "gpui-kit";
+import { div } from "gpui-kit";
+import { v_flex } from "gpui-base";
 
-export const FADE_PX = 16;
-const FADE_RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
-// A stop's position is a fraction from 0 to 1, though the kit's types call it a percentage.
-// The gradient's angle runs from the edge into the list: 180 points down from the top edge.
-const ANGLE = { top: 180, bottom: 0 };
-function fade(color, edge, size) {
-  const toward = Background.linear_gradient(ANGLE[edge], Background.stop(color, 0), Background.stop(`${color}00`, 1));
-  return div().absolute().left(0).right(0).h(size)
+// Most of a file row, so the row at the cut always fades.
+export const FADE_PX = 24;
+// Long enough to see it ease, short enough to be done before the next turn of the wheel.
+const EASE = { duration: 150, easing: "ease-out" };
+
+// One solid line per pixel rather than a gradient: Herdr dithers every gradient, which on the
+// empty part of a list drew a faint checkered strip a step off the surface, plain on an OLED.
+// Curved, so it's solid only at the cut and lands softly where the rows are clear.
+const lines = new Map();
+function alphas(size) {
+  if (!lines.has(size)) lines.set(size, Array.from({ length: size }, (_, i) => Math.round(255 * (1 - (i + 0.5) / size) ** 1.5).toString(16).padStart(2, "0")));
+  return lines.get(size);
+}
+// Drawn at both edges even when neither is cut, since a transition needs something to start from.
+function fade(color, edge, size, on) {
+  const down = alphas(size);
+  return v_flex().id(`fade-${edge}`).absolute().left(0).right(0).h(size)
     .when(edge === "top", (el) => el.top(0)).when(edge === "bottom", (el) => el.bottom(0))
-    .child(globalThis.window.paint_path(FADE_RECT, toward).size_full());
+    .opacity(on ? 1 : 0).transition("opacity", EASE)
+    .children((edge === "top" ? down : down.toReversed()).map((alpha) => div().h(1).flex_none().bg(`${color}${alpha}`)));
 }
 
 // Which edges have more past them, like "top bottom". The sizes are the last layout's, so a
@@ -25,7 +35,13 @@ export function fadeEdges(scroll) {
   return [at > 1 && "top", at + shown < whole - 1 && "bottom"].filter(Boolean).join(" ");
 }
 
-// The fades for the edges `fadeEdges` named when the list was drawn, into `color`: the
-// surface the list sits on, as a hex theme color. `size` is how far each reaches in; a list
-// of tall rows takes more, so a cut that falls in a row's padding still fades text.
-export const fades = (color, edges, size = FADE_PX) => edges.split(" ").filter(Boolean).map((edge) => fade(color, edge, size));
+// Runs `check` once a wheel's scroll has landed. Its own handler still reads the place the list
+// was before, so a check made there missed the last turn and left it to the panel's slow timer.
+// Two frames at 60Hz, since the layout it waits for can take one.
+export const afterScroll = (cx, check) => cx.timer.after(32, check);
+
+// The fades for a list drawn into `color`, the surface it sits on as a hex theme color, shown at
+// the edges `fadeEdges` named and eased in and out as those change. `size` is how far each
+// reaches in; a list of tall rows takes more, so a cut that falls in a row's padding still fades
+// text.
+export const fades = (color, edges, size = FADE_PX) => ["top", "bottom"].map((edge) => fade(color, edge, size, edges.split(" ").includes(edge)));

@@ -199,7 +199,7 @@ import { Reader } from "./reader-view.js";
 import { shortNames } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
-import { fadeEdges, fades } from "./shared/fade.js";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textEm, textPx } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
@@ -2682,7 +2682,7 @@ export default class Changes extends View {
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
           .child(div().absolute().inset_0()
             // Redraw only when an edge's fade comes or goes, not on every wheel step.
-            .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.fileScroll) !== this.fileFades) cx.notify(); })
+            .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.fileScroll) !== this.fileFades) cx.notify(); }))
             .child(v_virtual_list("changes-list", shown.length, ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))

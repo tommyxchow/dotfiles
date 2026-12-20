@@ -155,8 +155,9 @@ test("a session in the picker falls back to its tc.agent label, then its title, 
   assert.match(text(find(root, "session-t5")), /^[^A-Za-z]*site$/);
 });
 
-// The fades a render drew, as { angle, color }: angle 180 fades the top edge, 0 the bottom.
-const fadesIn = (root) => findAll(root, (node) => node.kind === "paint_path").map((node) => ({ angle: node.arg.angle, color: node.arg.stops[0].color }));
+// The edges a render shows faded, and what into. Both are always drawn, so they can ease in and out.
+const fadesIn = (root) => ["top", "bottom"].filter((edge) => style(find(root, `fade-${edge}`), "opacity") === 1)
+  .map((edge) => ({ edge, color: style(kids(find(root, `fade-${edge}`)).at(edge === "top" ? 0 : -1), "bg").slice(0, -2) }));
 
 test("a file list with more above and below fades both edges into the panel's background", async () => {
   host.reset({ props: { bare: true } });
@@ -169,7 +170,7 @@ test("a file list with more above and below fades both edges into the panel's ba
   assert.equal(panel.fadesMoved(), true, "the timer sees fades the last frame didn't draw");
   const root = panel.render(cx);
 
-  assert.deepEqual(fadesIn(root), [{ angle: 180, color: theme().background }, { angle: 0, color: theme().background }]);
+  assert.deepEqual(fadesIn(root), [{ edge: "top", color: theme().background }, { edge: "bottom", color: theme().background }]);
   assert.equal(panel.fadesMoved(), false, "and stops redrawing once they're drawn");
   Object.assign(panel.fileScroll, { y: 1100 });
   assert.equal(panel.fadesMoved(), true, "scrolled to the end, the bottom fade has to go");
@@ -187,8 +188,41 @@ test("a file list scrolled 1px shows no top fade, the same give the bottom edge 
   Object.assign(panel.fileScroll, { y: 2 });
   const scrolled = fadesIn(panel.render(cx));
 
-  assert.deepEqual(nudged, [{ angle: 0, color: theme().background }]);
-  assert.deepEqual(scrolled, [{ angle: 180, color: theme().background }, { angle: 0, color: theme().background }]);
+  assert.deepEqual(nudged, [{ edge: "bottom", color: theme().background }]);
+  assert.deepEqual(scrolled, [{ edge: "top", color: theme().background }, { edge: "bottom", color: theme().background }]);
+});
+
+test("a fade is solid at the cut and clears toward the rows, on both edges", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel();
+  panel.init({ bare: true }, cx);
+  panel.files = Array.from({ length: 40 }, (_, i) => ({ path: `file-${i}.txt`, status: "M", add: 1, del: 0 }));
+  const root = panel.render(cx);
+  const down = (edge) => kids(find(root, `fade-${edge}`)).map((line) => parseInt(style(line, "bg").slice(-2), 16));
+
+  const top = down("top");
+  assert.ok(top[0] > 230 && top.at(-1) < 3, `${top}`);
+  assert.ok(top.every((alpha, i) => !i || alpha < top[i - 1]), `each line clearer than the one before: ${top}`);
+  assert.deepEqual(down("bottom"), top.toReversed());
+});
+
+test("one turn of the wheel shows the file list's fade, though its handler runs before the list moves", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel(), later = [];
+  let redraws = 0;
+  const wheelCx = { ...cx, timer: { every() {}, after: (_ms, fn) => later.push(fn) }, notify: () => { redraws++; } };
+  panel.init({ bare: true }, wheelCx);
+  panel.files = Array.from({ length: 40 }, (_, i) => ({ path: `file-${i}.txt`, status: "M", add: 1, del: 0 }));
+  Object.assign(panel.fileScroll, { y: 0, viewport: 300, content: 1400 });
+  const list = findAll(panel.render(wheelCx), (node) => node.kind === "v_virtual_list" && node.arg.id === "changes-list")[0];
+  const box = findAll(panel.render(wheelCx), (node) => node.handlers.on_scroll_wheel && kids(node).some((kid) => kid.arg?.id === list.arg.id))[0];
+  const turn = (y) => { later.length = redraws = 0; box.handlers.on_scroll_wheel({}, wheelCx); panel.fileScroll.y = y; later.forEach((fn) => fn(wheelCx)); return redraws; };
+
+  assert.equal(turn(63), 1);
+  panel.render(wheelCx);
+  assert.equal(turn(126), 0, "and the next one, with the same edges cut, draws nothing again");
 });
 
 // A diff line's number cells, the right-aligned ones between the comment bar and the code.

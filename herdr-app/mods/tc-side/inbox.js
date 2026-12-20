@@ -14,7 +14,7 @@ import { splitPx, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
-import { fadeEdges, fades } from "./shared/fade.js";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
@@ -217,7 +217,7 @@ export class Inbox {
     return part.border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").flex_1().min_h(0).on_size_change((size, cx) => { this.room = size.height / (settings().zoom ?? 1); this.moved(cx); })
         .child(div().relative().flex_1().min_h(0)
-          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => this.moved(cx)).children(rows))
+          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows))
           .children(fades(t.chrome, this.fadesDrawn = this.edges(), LIST_FADE)))
         .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX).px(16).pt(6).border_t(1).border_color(t.border))));
   }
