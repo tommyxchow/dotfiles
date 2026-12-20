@@ -1,6 +1,16 @@
 import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
+// How much height Inbox and the Agents part split between them, which Inbox takes up to half of. The
+// Agents part tells it, as its own height plus what Inbox has in the layout. Their sum stays put
+// when Inbox grows, so telling it never makes Inbox ask again, as the agents' height alone did.
+const SPLIT_PX = "tc.side.split.px";
+export const splitPx = () => shared(SPLIT_PX);
+export function tellSplit(agentsPx) {
+  const px = Math.round(agentsPx + (findNode(layout(), "inbox")?.size?.px ?? 0));
+  // A pixel of give, since sizes come back rounded at a zoom like 110%.
+  if (Math.abs(px - (splitPx() ?? 0)) > 1) setShared(SPLIT_PX, px);
+}
 export const DEFAULT_SIDEBAR_WIDTH = 268;
 export const expanded = width => typeof width === "number" && width >= 160;
 export const railWidth = () => window()?.platform === "macos" ? 76 : 44;

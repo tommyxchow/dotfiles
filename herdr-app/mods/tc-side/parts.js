@@ -1,0 +1,49 @@
+// What the sidebar's Inbox (inbox.js) and the sections under the agents (sections.js) are both drawn
+// with, so their headings and rows line up.
+
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { agents, home, machines, run } from "herdr";
+import { figures } from "./shared/figures.js";
+import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { ownTitle } from "./shared/titles.js";
+
+// No such folder yet, or too many watches: look again this often, like the Docs page does.
+export const RETRY_MS = 60_000;
+// Often enough that an ended session shows within about 15 seconds; a look only compares lists.
+export const TICK_MS = 5000;
+// A row's text starts after its icon and its gap; its padding and the list's take 16 a side.
+export const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
+// A line of a row's words, as tall as an agent's status line.
+export const LINE_PX = 18;
+// The space around a heading, which a row's measured height leaves out.
+export const HEADING_TOP = 8, HEADING_BOTTOM = 2;
+// The lists' fades: about a row's two status lines, so a cut that falls between rows still
+// fades text and shows that more sits past it (16px fell on a row's empty padding).
+export const LIST_FADE = 32;
+export const CHROME = "mods/workspace-chrome";
+
+export const userHome = () => home().replace(/\\/g, "/");
+export const hqDir = () => `${userHome()}/.local/state/hq`;
+export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
+// While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
+export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
+
+export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
+
+// A heading like the Agents one. `count` takes `color`, `extra` follows it, and `end` sits at its end.
+export function heading(t, id, title, { count = 0, color = t.dim, closed = false, onClick = null, extra = null, end = [] } = {}) {
+  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
+    .when(Boolean(onClick), (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
+    .child(div().flex_none().child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
+    .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
+    .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
+}
+// One of the marks the folded sidebar keeps, as big as its icons' cells.
+export const railCell = (t, id, tip, onClick, child) => h_flex().id(id).w(36).h(26).items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+  .tooltip(tip).on_click((_e, cx) => onClick(cx)).child(child);
+// Three name what it is without a tooltip taller than the rail's rows.
+export const firstFew = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
+
+// Shows a session: its pane, or a peek at one with none.
+export const goTo = (address) => { const pane = agents().find((a) => a.address === address)?.pane; if (pane) run("pane.focus", { pane }); else if (address) run("terminal.peek", { terminal: address }); };

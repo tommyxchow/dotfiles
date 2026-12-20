@@ -1,7 +1,7 @@
 // Answering in the sidebar: the open questions with their choices, what was picked, and the
 // message that sends it. HQ's come from its board and go to HQ; a doc's come from the Docs
 // page's row and go to the session that asked. A doc question's answer is kept where Docs keeps
-// it, so either place shows what the other picked. sections.js draws them.
+// it, so either place shows what the other picked. inbox.js draws them.
 
 import { hc, run, setShared, shared } from "herdr";
 import { answerText, isAnswered } from "./shared/answer-text.js";

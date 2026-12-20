@@ -19,12 +19,19 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
     readTextFile: async (path) => files[path] ?? null, ...state,
   });
-  const { Sections } = await loadMod("tc-side/sections.js");
   const ticks = [], cx = { redraws: 0, after: [], timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => cx.after.push(fn) }, notify() { cx.redraws++; }, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => fn(cx) };
-  const sections = new Sections(cx, true);
+  const sections = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
   return { sections, cx, rows, tick: () => ticks.forEach((t) => t(cx)), ids: () => rows().map((r) => r.elementId), row: (id) => find({ children: rows() }, id) };
+}
+// Inbox and the sections under the agents as one list, from the top of the sidebar down.
+async function panel(cx, persist) {
+  const [{ Inbox }, { Sections }] = [await loadMod("tc-side/inbox.js"), await loadMod("tc-side/sections.js")], inbox = new Inbox(cx, persist), sections = new Sections(cx, persist);
+  return {
+    inbox, under: sections, answering: inbox.answering, load: async (cx) => { await inbox.load(cx); await sections.load(cx); },
+    rows: (t, width) => { const rows = inbox.rows(t, width); return [inbox.rule(t), inbox.heading(t, width), ...rows, ...sections.rows(t, width)]; },
+  };
 }
 // Inbox's line and heading, which are there with nothing under them too.
 const EMPTY = ["rule-answer", "section-answer"];
@@ -174,7 +181,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   click(row("send-hq"), cx);
   await settle();
 
-  const { Sections } = await loadMod("tc-side/sections.js"), again = new Sections(cx, false), at = (id) => find({ children: again.rows(theme(), 362) }, id);
+  const again = await panel(cx, false), at = (id) => find({ children: again.rows(theme(), 362) }, id);
   await again.load(cx);
   assert.equal(text(at("question-row-9")), "Save the ruleSent 9a: yes");
   click(at("question-row-10"), cx);
@@ -323,7 +330,7 @@ test("the tint behind Inbox is red while something waits, green when all is clea
   assert.deepEqual(hues(clear.row("rule-answer")), [theme().ansi2]);
   const starting = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
   assert.deepEqual(hues(starting.row("rule-answer")), []);
-  assert.deepEqual(hues(waiting.sections.rule(theme(), "pipeline", 3)), [], "no other section has one");
+  assert.deepEqual(hues((await open({ ...UNDER })).row("rule-pipeline")), [], "no other section has one");
 });
 
 test("with nothing to answer, one line says so, in green only when nothing anywhere needs you", async () => {
@@ -385,8 +392,7 @@ test("a session that ends shows under Finished with its last words, and still do
     assert.deepEqual(ids().slice(2, 4), ["rule-finished", "section-finished"]);
     assert.match(text(rows()[4]), /^nav-menu\d+:\d\d[ap]mThe menu stays open now$/);
 
-    const { Sections } = await loadMod("tc-side/sections.js");
-    assert.equal(new Sections({}, false).rows(theme(), 362).length, 5);
+    assert.equal((await panel({}, false)).rows(theme(), 362).length, 5);
   } finally { Date.now = real; }
 });
 
@@ -407,8 +413,7 @@ test("a click on a section's heading folds it to its count, and the choice is ke
 
   assert.deepEqual(ids(), ["rule-answer", "section-answer"]);
   assert.equal(text(row("section-answer")), "Inbox3");
-  const { Sections } = await loadMod("tc-side/sections.js");
-  assert.equal(new Sections(cx, false).rows(theme(), 362).length, 2);
+  assert.equal((await panel(cx, false)).rows(theme(), 362).length, 2);
 });
 
 test("a long question takes two lines and no more, with the whole of it on hover", async () => {
@@ -423,61 +428,249 @@ test("a long question takes two lines and no more, with the whole of it on hover
   assert.ok(row("question-row-3").tip.toLowerCase().startsWith(long), "open too, where it has no card");
 });
 
-// The whole Agents part, as the layout draws it, at a width.
-async function sidebar(width, state = {}) {
-  const { cx } = await open({ props: { part: "agents" }, sidebarWidth: width, ...state });
+// A whole part of the sidebar, as the layout draws it, at a width.
+async function sidebar(width, state = {}, part = "agents") {
+  const { cx, tick } = await open({ props: { part }, sidebarWidth: width, ...state });
   host.state.sidebarWidth = width;
   const { default: SheetSide } = await loadMod("tc-side/main.js");
   const side = new SheetSide();
   side.init(null, cx);
-  await side.sections.load(cx);
-  return { side, cx, draw: () => side.render(cx) };
+  await (side.inbox ?? side.sections).load(cx);
+  return { side, cx, tick, draw: () => side.render(cx) };
 }
 
-test("folded, the sidebar keeps the count of what waits on you, under the list, and names the first few on hover", async () => {
-  const { draw } = await sidebar(44);
+test("folded, the sidebar keeps the count of what waits on you, and names the first few on hover", async () => {
+  const { draw } = await sidebar(44, {}, "inbox");
 
   const count = find(draw(), "answer-count");
   assert.equal(text(count), "3");
   assert.equal(count.tip, "Inbox: Save the rule, Menu look, Audit");
   assert.equal(find(draw(), "answer-clear"), null);
-  assert.equal(find(find(draw(), "sheet-agents-rail"), "answer-count"), null, "a long list can't scroll it away");
 });
 
 test("folded with nothing to answer, a green check stands where the count was, unless an agent waits on you", async () => {
-  const { draw } = await sidebar(44, { terminals: [], agents: [], shared: {}, files: {} });
+  const { draw } = await sidebar(44, { terminals: [], agents: [], shared: {}, files: {} }, "inbox");
   assert.equal(find(draw(), "answer-count"), null);
   assert.equal(find(draw(), "answer-clear").tip, "Nothing needs you");
   const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude, seq: 1 };
-  const page = await sidebar(44, { terminals: [{ ...stopped, state: "live" }], agents: [stopped], shared: {}, files: {} });
+  const page = await sidebar(44, { terminals: [{ ...stopped, state: "live" }], agents: [stopped], shared: {}, files: {} }, "inbox");
   assert.equal(find(page.draw(), "answer-clear"), null);
 });
 
-test("a click on the folded count unfolds the sidebar at Inbox, open even if it was folded", async () => {
-  const { side, cx, draw } = await sidebar(44);
+test("a click on the folded count unfolds the sidebar, with Inbox open even if it was folded", async () => {
+  const { cx, draw } = await sidebar(44, {}, "inbox");
   localStorage.setItem("answer.folded", "true");
 
   click(find(draw(), "answer-count"), cx);
-  assert.equal(host.ran.at(-1)[0], "layout.resize");
+  assert.deepEqual([host.ran.at(-1)[0], host.ran.at(-1)[1].id], ["layout.resize", "sidebar"]);
   host.state.sidebarWidth = 362;
-  const list = kids(find(draw(), "sheet-agents")), went = () => side.scroll.scrolledTo.map((at) => list[at].elementId);
-  assert.deepEqual(went(), [`needs-${needs[1].path}`], "its end first");
-  cx.after.forEach((fn) => fn(cx));
-  assert.deepEqual(went(), [`needs-${needs[1].path}`, "section-answer"], "then its heading, in case it's taller than the list");
-  draw();
-  assert.equal(side.scroll.scrolledTo.length, 2, "once, so the list can be scrolled after");
+  assert.ok(find(draw(), "question-9"));
 });
 
-// Lays the sidebar out: every row of the list as tall as `tall` says (28 unless it says), under
-// `agents` px of agents, in a list `room` px high scrolled to `y`.
-async function short(room, { agents = 300, y = 0, tall = {}, ...state } = {}) {
+// Lays Inbox out: its part `part` px high, every row as tall as `tall` says (28 unless it says), in a
+// list `room` px high scrolled to `y`. Three rows by default: two questions and a doc.
+async function tray({ part = 400, agents = 400, room = 300, zoom = 1, tall = {}, shared = { "tc.docs.needs": needs }, ...state } = {}) {
+  const page = await sidebar(362, { settings: { zoom }, shared: { ...shared, ...(agents && { "tc.side.split.px": part + agents }) }, ...state }, "inbox"), { side, cx, draw } = page;
+  const lay = (at = {}) => {
+    side.inbox.scroll.y = at.y ?? 0;
+    const root = draw();
+    find(root, "inbox-room").handlers.on_size_change({ height: (at.room ?? room) * zoom }, cx);
+    for (const row of kids(find(root, "inbox-list"))) row.handlers.on_size_change({ height: (tall[row.elementId] ?? 28) * zoom }, cx);
+    side.inbox.fit();
+    return draw();
+  };
+  const asked = () => host.ran.filter(([name, args]) => name === "layout.resize" && args.id === "inbox").map(([, { px }]) => px);
+  // The Send button kept under the list, not the one in it.
+  const kept = (root) => kids(find(root, "inbox-room")).slice(1).map((el) => el.elementId);
+  return { ...page, lay, asked, kept, inbox: side.inbox };
+}
+
+test("Inbox asks for the height its rows need, once for each height, whatever the zoom", async () => {
+  for (const zoom of [1, 2]) {
+    const { lay, asked, inbox, cx } = await tray({ zoom });
+    lay();
+    // 39 for the line and the heading, three rows of 28, 6 over the doc, and 9 under it.
+    assert.equal(asked().at(-1), 138);
+    const before = asked().length;
+    lay(); inbox.fit();
+    assert.equal(asked().length, before);
+    localStorage.setItem("answer.folded", "true");
+    lay(); inbox.fit();
+    assert.equal(asked().at(-1), 48, "a heading alone");
+    assert.equal(cx.redraws > 0, true);
+  }
+});
+
+test("a long Inbox takes up to half of what it shares with the agents, and one with nothing in it keeps its heading", async () => {
+  const long = { "question-9": 300, "question-10": 300 };
+  const { lay, asked } = await tray({ part: 200, agents: 601, tall: long });
+  lay();
+  assert.equal(asked().at(-1), 400);
+  const unknown = await tray({ part: 200, agents: 0, tall: long });
+  unknown.lay(); unknown.lay();
+  assert.deepEqual(unknown.asked(), [48], "a heading alone until what they share is known");
+  const tiny = await tray({ part: 20, agents: 30 });
+  tiny.lay();
+  assert.equal(tiny.asked().at(-1), 48);
+});
+
+test("folded, Inbox takes a mark's height, with or without one", async () => {
+  const at = async (state) => { const { side, draw } = await sidebar(44, state, "inbox"); draw(); side.inbox.fit(); return host.ran.at(-1); };
+  assert.deepEqual(await at({}), ["layout.resize", { id: "inbox", px: 32 }]);
+  assert.deepEqual(await at({ machines: [{ name: null, layout: "loading" }], terminals: [], agents: [], shared: {}, files: {} }), ["layout.resize", { id: "inbox", px: 32 }]);
+});
+
+// Inbox and the Agents part side by side, as the layout splits `total` px between them: a height
+// Inbox asks for is given, and the Agents part hears what it's left with after that.
+async function pair(total, { docs = 30, zoom = 1 } = {}) {
+  const many = Array.from({ length: docs }, (_, i) => ({ path: `${HOME}/docs/d${i}.md`, title: `Doc ${i}`, ask: "Choose.", at: Date.now() }));
+  const inbox = { id: "inbox", size: { px: 48 } }, page = await sidebar(362, { files: {}, settings: { zoom }, shared: { "tc.docs.needs": many }, layout: { id: "root", children: [{ id: "sidebar", size: { px: 362 }, children: [inbox] }] } }, "inbox");
+  host.state.props = { part: "agents" };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), agents = new SheetSide(), ticks = [];
+  agents.init(null, { ...page.cx, timer: { ...page.cx.timer, every: (_ms, fn) => ticks.push(fn) } });
+  let told = 0;
+  const settle = (px = total) => { total = px; agents.render(page.cx).handlers.on_size_change({ height: (total - inbox.size.px) * zoom }, page.cx); };
+  const step = () => {
+    for (const row of kids(find(page.draw(), "inbox-list"))) row.handlers.on_size_change({ height: 28 * zoom }, page.cx);
+    page.cx.after.splice(0).forEach((fn) => fn(page.cx));
+    const asked = host.ran.filter(([name, args]) => name === "layout.resize" && args.id === "inbox");
+    for (; told < asked.length; told++) { inbox.size.px = asked[told][1].px; settle(); }
+    page.side.inbox.fit();
+    return asked.map(([, { px }]) => px);
+  };
+  return { settle, step, inbox };
+}
+
+test("a long Inbox settles at half at once, and follows the window's height without going back and forth", async () => {
+  for (const zoom of [1, 1.1]) {
+    const { settle, step, inbox } = await pair(900, { zoom });
+    settle();
+    for (let i = 0; i < 20; i++) step();
+    assert.deepEqual(step(), [450], "one request, though every row reports its size");
+    settle(601);
+    for (let i = 0; i < 20; i++) step();
+    assert.deepEqual(step(), [450, 300]);
+    assert.equal(inbox.size.px, 300);
+  }
+});
+
+test("rows that grow in one draw are one request, one that goes is noticed on its own, and a check asks for nothing", async () => {
+  const asked = () => host.ran.filter(([, args]) => args?.id === "inbox").map(([, { px }]) => px), shared = { "tc.docs.needs": [1, 2, 3].map((i) => ({ path: `${HOME}/docs/d${i}.md`, title: `Doc ${i}`, ask: "Choose.", at: Date.now() })), "tc.side.split.px": 900 };
+  const { cx, draw, tick } = await sidebar(362, { files: {}, shared }, "inbox");
+  for (const row of kids(find(draw(), "inbox-list"))) row.handlers.on_size_change({ height: 50 }, cx);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(asked(), [198]);
+  host.state.shared["tc.docs.needs"] = shared["tc.docs.needs"].slice(0, 2);
+  draw(); tick();
+  assert.deepEqual(asked(), [198, 148]);
+
+  const check = await sidebar(362, { files: {}, shared, checking: true }, "inbox");
+  for (const row of kids(find(check.draw(), "inbox-list"))) row.handlers.on_size_change({ height: 50 }, check.cx);
+  check.cx.after.splice(0).forEach((fn) => fn(check.cx));
+  assert.deepEqual(asked(), []);
+});
+
+test("a short Inbox leaves the agents all it doesn't need", async () => {
+  const { settle, step } = await pair(900, { docs: 2 });
+  settle();
+  for (let i = 0; i < 5; i++) step();
+  assert.deepEqual(step(), [104]);
+});
+
+test("folded with the Send button kept, an answer that goes out from Docs asks for no more draws", async () => {
+  const { cx, lay, draw, inbox } = await tray({ part: 100, agents: 100, room: 70 });
+  click(find(draw(), "question-row-10"), cx);
+  click(find(draw(), "choice-10-b"), cx);
+  lay(); lay();
+  assert.equal(inbox.kept, "hq");
+  host.state.sidebarWidth = 44; draw();
+  const [group] = inbox.answers().groups;
+  inbox.answering.keep(group.asks.find((ask) => ask.id === "10"), { pick: "b", sent: Date.now() });
+  const before = cx.redraws;
+  inbox.moved(cx);
+  assert.equal(cx.redraws, before);
+});
+
+test("the agent that needs you opens on a click, with older docs under it that the heading folds", async () => {
+  const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude, seq: 1, pane: "p9" };
+  const { cx, draw } = await sidebar(362, { terminals: [{ ...stopped, state: "live" }], agents: [stopped], files: {}, shared: { "tc.docs.needs": [{ ...needs[1], at: Date.now() - 9 * 86_400_000 }] } }, "inbox");
+  click(find(draw(), "inbox-quiet"), cx);
+  assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p9" }]);
+  assert.notEqual(localStorage.getItem("answer.folded"), "true");
+  click(find(draw(), "section-answer"), cx);
+  assert.equal(localStorage.getItem("answer.folded"), "true");
+  host.state.sidebarWidth = 44;
+  assert.deepEqual([text(find(draw(), "answer-agents")), find(draw(), "answer-agents").tip], ["1", "Inbox: nav-menu needs you"]);
+});
+
+test("in a long Inbox the Send button stays in reach once something is picked, until its own place is in sight", async () => {
+  // Half of 200 is less than its rows need.
+  const { cx, lay, kept, draw } = await tray({ part: 100, agents: 100, room: 70 });
+  assert.deepEqual(kept(lay()), [], "nothing to send yet");
+  click(find(draw(), "question-row-10"), cx);
+  click(find(draw(), "choice-10-b"), cx);
+  lay();
+  assert.deepEqual(kept(lay()), ["send-bar-hq"]);
+  // Two questions and the button end at 84, and the list at 118.
+  assert.deepEqual(kept(lay({ y: 44 })), ["send-bar-hq"], "its own place is in the list's fade, which would gray it");
+  assert.deepEqual(kept(lay({ y: 45 })), []);
+
+  const roomy = await tray({ room: 70 });
+  click(find(roomy.draw(), "question-row-10"), roomy.cx);
+  click(find(roomy.draw(), "choice-10-b"), roomy.cx);
+  roomy.lay();
+  assert.deepEqual(roomy.kept(roomy.lay()), [], "while it's only still growing, nothing is kept");
+});
+
+test("with picks for two sessions, the Send button kept is the open question's", async () => {
+  const { lay, kept, inbox } = await tray({ part: 60, agents: 60, room: 20, shared: { "tc.docs.needs": [], "tc.docs.questions": [asking({ path: `${HOME}/docs/menu.md`, key: "~/docs/menu.md" })] } });
+  lay();
+  const [first, second] = inbox.answers().groups;
+  for (const group of [first, second]) inbox.answering.pick(group, group.asks[0], group.asks[0].options[0].letter);
+  lay();
+  assert.deepEqual(kept(lay()), [`send-bar-${first.id}`]);
+  inbox.answering.opened = `${second.id}|${second.asks[0].key}`;
+  assert.deepEqual(kept(lay()), [`send-bar-${second.id}`]);
+});
+
+test("opening a question scrolls to it, and Inbox draws again when what it keeps changes, not on every step", async () => {
+  const { cx, lay, draw, inbox } = await tray({ part: 100, agents: 100, room: 70 });
+  click(find(draw(), "question-row-10"), cx);
+  draw();
+  assert.deepEqual(inbox.scroll.scrolledTo, [1]);
+  draw();
+  assert.equal(inbox.scroll.scrolledTo.length, 1, "once, so the list can be scrolled after");
+  click(find(draw(), "question-row-10"), cx);
+  draw();
+  assert.equal(inbox.scroll.scrolledTo.length, 1, "closing one moves nothing");
+  click(find(draw(), "question-row-10"), cx);
+  click(find(draw(), "choice-10-b"), cx);
+  lay(); lay();
+  inbox.scroll.content = 9999;
+  const moves = (from, to) => { inbox.scroll.y = from; draw(); const before = cx.redraws; inbox.scroll.y = to; find(draw(), "inbox-list"); inbox.fadesDrawn = inbox.edges(); inbox.kept = from < 45 ? "hq" : undefined; inbox.moved(cx); return cx.redraws - before; };
+  assert.deepEqual([moves(2, 30), moves(30, 45), moves(45, 60)], [0, 1, 0]);
+});
+
+// One session's work on its way out, and one that ended: a row each.
+const UNDER = {
+  terminals: [{ address: "t2", state: "live", name: "nav", program: claude, cwd: "/code/nav", created_ms: 1 }], agents: [], files: {}, shared: {},
+  localStorage: {
+    pipeline: JSON.stringify({ folders: { "/code/nav": { checkout: "/code/nav", repo: "/code/.git", branch: "nav", added: "+3", removed: null, ahead: 0, made: [] } }, repos: {} }),
+    sessions: JSON.stringify({ live: {}, ended: [{ address: "t5", name: "audit", say: "Done.", at: Date.now() }] }),
+  },
+};
+const only = (key) => ({ ...UNDER, localStorage: { [key]: UNDER.localStorage[key] } });
+
+// Lays the Agents part out: every row of the list as tall as `tall` (28 unless it says), under
+// `above` px of agents, in a list `room` px high scrolled to `y`.
+async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) {
   const page = await sidebar(362, state), { side, cx, draw } = page;
   const lay = (at = { y, room }) => {
     side.scroll.y = at.y;
     const root = draw();
-    find(root, "agents-block").handlers.on_size_change({ height: agents }, cx);
+    find(root, "agents-block").handlers.on_size_change({ height: above }, cx);
     find(root, "sheet-agents-room").handlers.on_size_change({ height: at.room ?? room }, cx);
-    for (const row of kids(find(root, "sheet-agents")).slice(1)) row.handlers.on_size_change?.({ height: row.elementId.startsWith("rule") ? 1 : tall[row.elementId] ?? 28 }, cx);
+    for (const row of kids(find(root, "sheet-agents")).slice(1)) row.handlers.on_size_change?.({ height: row.elementId.startsWith("rule") ? 1 : tall }, cx);
     return draw();
   };
   const below = (root) => { const el = find(root, "sections-below"); return el ? kids(el).map((k) => k.elementId) : []; };
@@ -485,72 +678,34 @@ async function short(room, { agents = 300, y = 0, tall = {}, ...state } = {}) {
 }
 
 test("a heading below the edge stays at the bottom with its count, and goes once its own place is in sight", async () => {
-  // Agents end at 300, then a line and the heading: 10 + 1 + 8 + 28 + 2 = 349. Four rows and the Send button follow.
-  // A pixel off is in sight.
-  const { lay, below } = await short(347);
-  assert.deepEqual(below(lay()), ["section-answer"]);
-  assert.equal(text(find(lay(), "sections-below")), "Inbox3");
+  // Agents end at 300, then a line and the heading: 10 + 1 + 8 + 28 + 2 = 349. A pixel off is in sight.
+  const { lay, below } = await short(347, only("pipeline"));
+  assert.deepEqual(below(lay()), ["section-pipeline"]);
+  assert.equal(text(find(lay(), "sections-below")), "Pipeline1");
   assert.deepEqual(below(lay({ y: 1 })), []);
   assert.deepEqual(below(lay({ y: 0, room: 348 })), []);
 });
 
-test("with nothing to answer, the line that says so is kept in sight too, with nothing to press", async () => {
-  const { lay, below } = await short(300, { shared: {}, files: {}, terminals: [] });
-  assert.deepEqual(below(lay()), ["section-answer"]);
-  const kept = find(find(lay(), "sections-below"), "section-answer");
-  assert.equal(text(kept), "InboxNothing needs you");
-  assert.equal(kept.handlers.on_click, undefined);
-});
-
-test("several headings stack in order, and one is only let go when the ones after it leave it room", async () => {
-  const ended = { live: {}, ended: [{ address: "t5", name: "audit", say: "Done.", at: Date.now() }] };
-  const { lay, below } = await short(300, { localStorage: { sessions: JSON.stringify(ended) } });
-  assert.deepEqual(below(lay()), ["section-answer", "section-finished"]);
-  assert.deepEqual(below(lay({ y: 75 })), ["section-answer", "section-finished"], "349 is past 300 + 75 less Finished's 28, and a pixel");
+test("two headings stack in order, and one is only let go when the one after it leaves it room", async () => {
+  const { lay, below } = await short(300);
+  assert.deepEqual(below(lay()), ["section-pipeline", "section-finished"]);
+  assert.deepEqual(below(lay({ y: 75 })), ["section-pipeline", "section-finished"], "349 is past 300 + 75 less Finished's 28, and a pixel");
   assert.deepEqual(below(lay({ y: 76 })), ["section-finished"]);
 });
 
 test("a click on a heading kept at the bottom opens its section and scrolls there", async () => {
-  const { side, cx, lay, draw } = await short(300, { localStorage: { "answer.folded": "true" } });
-  click(find(find(lay(), "sections-below"), "section-answer"), cx);
-  const list = kids(find(draw(), "sheet-agents"));
-  assert.equal(list[side.scroll.scrolledTo.at(-1)].elementId, `needs-${needs[1].path}`);
-  assert.ok(find({ children: list }, "question-9"), "open again");
-});
-
-test("the Send button stays in reach once something is picked, until its own place is in sight", async () => {
-  const { cx, lay, below, draw } = await short(420);
-  assert.deepEqual(below(lay()), [], "nothing to send yet");
-  click(find(draw(), "question-row-10"), cx);
-  click(find(draw(), "choice-10-b"), cx);
-  // 349, two questions of 28, then the button's own 28.
-  assert.deepEqual(below(lay()), ["send-bar-hq"]);
-  assert.equal(text(find(find(lay(), "sections-below"), "send-hq")), "Send 10b to hq");
-  assert.deepEqual(below(lay({ y: 12 })), ["send-bar-hq"], "its own place is in the list's fade, which would gray it");
-  assert.deepEqual(below(lay({ y: 44 })), []);
-
-  // With nothing under it there is no fade, so its own place will do as soon as it's in sight.
-  const last = await short(420, { shared: {} });
-  click(find(last.draw(), "question-row-10"), last.cx);
-  click(find(last.draw(), "choice-10-b"), last.cx);
-  assert.deepEqual([below(last.lay({ y: 11 })), below(last.lay({ y: 12 }))], [["send-bar-hq"], []]);
-  assert.deepEqual(below(lay({ y: 0, room: 340 })), ["section-answer"], "with its section out of sight, the heading leads there");
-  assert.deepEqual(below(lay({ y: 0, room: 375 })), ["section-answer"], "and so it does where the button would cover the heading");
-  assert.deepEqual(below(lay({ y: 0, room: 376 })), ["send-bar-hq"]);
-});
-
-test("with picks for two sessions, the Send button kept is the open question's", async () => {
-  const { side, cx, lay, below } = await short(380, { shared: { "tc.docs.needs": [], "tc.docs.questions": [asking({ path: `${HOME}/docs/menu.md`, key: "~/docs/menu.md" })] } });
-  lay();
-  const [first, second] = side.sections.answers().groups;
-  for (const group of [first, second]) side.sections.answering.pick(group, group.asks[0], group.asks[0].options[0].letter);
-  assert.deepEqual(below(lay()), [`send-bar-${first.id}`]);
-  side.sections.answering.opened = `${second.id}|${second.asks[0].key}`;
-  assert.deepEqual(below(lay()), [`send-bar-${second.id}`]);
+  const { side, cx, lay, draw } = await short(300, { ...UNDER, localStorage: { ...UNDER.localStorage, "pipeline.folded": "true" } });
+  click(find(find(lay(), "sections-below"), "section-pipeline"), cx);
+  const list = kids(find(draw(), "sheet-agents")), went = () => side.scroll.scrolledTo.map((at) => list[at].elementId);
+  assert.deepEqual(went(), ["work-row-lines-/code/nav"], "its end first, and open again");
+  cx.after.forEach((fn) => fn(cx));
+  assert.deepEqual(went(), ["work-row-lines-/code/nav", "section-pipeline"], "then its heading, in case it's taller than the list");
+  draw();
+  assert.equal(side.scroll.scrolledTo.length, 2, "once, so the list can be scrolled after");
 });
 
 test("the list draws again when scrolling changes what is kept at the bottom, not on every step", async () => {
-  const { side, cx, lay, draw } = await short(340);
+  const { side, cx, lay, draw } = await short(340, only("pipeline"));
   lay();
   side.fadesDrawn = "bottom"; side.scroll.content = 9999;
   const wheel = (y) => { const before = cx.redraws; side.scroll.y = y; find(draw(), "sheet-agents").handlers.on_scroll_wheel({}, cx); return cx.redraws - before; };
@@ -561,45 +716,29 @@ test("the list draws again when scrolling changes what is kept at the bottom, no
   assert.equal(wheel(41), 0);
 });
 
-test("with no agents a heading below the edge is still kept, and at 200% zoom the same list keeps the same ones", async () => {
-  const many = Array.from({ length: 10 }, (_, i) => ({ path: `${HOME}/docs/d${i}.md`, title: `Doc ${i}`, ask: "Choose.", at: Date.now() }));
-  const ended = { live: {}, ended: [{ address: "t5", name: "audit", say: "Done.", at: Date.now() }] };
-  const state = { terminals: [], agents: [], files: {}, shared: { "tc.docs.needs": many }, localStorage: { sessions: JSON.stringify(ended) } };
-  const { lay, below } = await short(200, { agents: 0, ...state });
-  assert.deepEqual(below(lay()), ["section-finished"]);
-
-  // Sizes come in window pixels, twice the script's: 56 is a 28px row.
-  const big = await short(400, { agents: 0, settings: { zoom: 2 }, ...state });
-  const tall = (px) => Object.fromEntries(["section-answer", "section-finished", ...many.map((d) => `needs-${d.path}`)].map((id) => [id, px]));
-  const at = await short(800, { agents: 0, settings: { zoom: 2 }, tall: tall(56), ...state });
-  assert.deepEqual(below(big.lay()), ["section-finished"]);
-  // 10 + .5 + 8 + 28 + 2 and ten rows of 28 end at 328.5; the next heading at 377.
-  assert.deepEqual(at.below(at.lay({ y: 0, room: 750 })), ["section-finished"]);
-  assert.deepEqual(at.below(at.lay({ y: 0, room: 754 })), []);
+test("at 200% zoom the same list keeps the same headings", async () => {
+  const { lay, below } = await short(120, { ...UNDER, above: 0 });
+  assert.deepEqual(below(lay()), ["section-finished"], "49, a row of 28 and 49 more end at 126");
+  // Sizes come in window pixels, twice the script's: 56 is a 28px row, and the line is half a pixel.
+  const big = await short(246, { ...UNDER, above: 0, settings: { zoom: 2 }, tall: 56 });
+  assert.deepEqual(big.below(big.lay()), ["section-finished"]);
+  assert.deepEqual(big.below(big.lay({ y: 0, room: 248 })), []);
 });
 
-test("folded with something kept at the bottom, nothing there asks for another draw", async () => {
-  const { side, cx, lay, draw } = await short(420);
-  click(find(draw(), "question-row-10"), cx);
-  click(find(draw(), "choice-10-b"), cx);
+test("folded with a heading kept at the bottom, nothing there asks for another draw", async () => {
+  const { side, cx, lay, draw } = await short(300);
   lay();
   host.state.sidebarWidth = 44; draw();
-  const group = side.sections.answers().groups[0];
-  side.sections.answering.keep(group.asks.find((ask) => ask.id === "10"), { pick: "b", sent: Date.now() });
+  side.sections.pipeline.found = {};
   const before = cx.redraws;
   side.sections.moved(cx);
   assert.equal(cx.redraws, before);
 });
 
-test("opening a question brings its choices into view", async () => {
-  const { side, cx, draw } = await sidebar(362);
-  click(find(draw(), "question-row-10"), cx);
-  const list = kids(find(draw(), "sheet-agents"));
-  assert.equal(list[side.scroll.scrolledTo.at(-1)].elementId, "question-10");
-  const before = side.scroll.scrolledTo.length;
-  click(find(draw(), "question-row-10"), cx);
-  draw();
-  assert.equal(side.scroll.scrolledTo.length, before, "closing one moves nothing");
+test("the Agents part tells Inbox what the two share, and not again for a pixel", async () => {
+  const { cx, draw } = await sidebar(362, { ...UNDER, settings: { zoom: 2 }, layout: { id: "root", children: [{ id: "sidebar", size: { px: 362 }, children: [{ id: "inbox", size: { px: 50 } }] }] } });
+  const told = (height) => { draw().handlers.on_size_change({ height }, cx); return host.state.shared["tc.side.split.px"]; };
+  assert.deepEqual([told(900), told(902), told(904)], [500, 500, 502]);
 });
 
 test("folding and unfolding each keep their own place in the list", async () => {
@@ -669,7 +808,7 @@ test("a board saved before its folder could be watched, or while it's watched, s
     return new Promise((resolve) => saves.push(resolve));
   } });
   const naps = [], cx = { notify() {}, sleep: () => new Promise((resolve) => naps.push(resolve)) }, settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-  sections.watch(cx);
+  sections.inbox.watch(cx);
   await settle();
   assert.equal(rows().length, EMPTY.length);
 
@@ -694,7 +833,7 @@ test("while answers are on their way nothing can change or repeat them, here or 
   const doc = asking(), key = doc.key, real = Date.now, sent = [];
   let finish;
   const page = await open({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] }, hc: (args) => { sent.push(args); return new Promise((resolve) => { finish = resolve; }); } });
-  const { answering } = page.sections, group = () => page.sections.answers().groups[0], kept = () => host.state.shared["tc.docs.answers"][key];
+  const { answering } = page.sections, group = () => page.sections.inbox.answers().groups[0], kept = () => host.state.shared["tc.docs.answers"][key];
   answering.pick(group(), group().asks[0], "a");
   const going = answering.send(group(), page.cx);
 
@@ -727,7 +866,7 @@ test("an answer changed after it was sent stays to be sent, and taking the chang
   // A plain doc that has stopped asking, sent well over a minute ago.
   const doc = asking({ needs: false }), long = Date.now() - 3600_000, kept = () => host.state.shared["tc.docs.answers"][doc.key].said.k1;
   const page = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "a", sent: Date.now() } } } } } });
-  const { answering } = page.sections, [group] = page.sections.answers().groups, [ask] = group.asks;
+  const { answering } = page.sections, [group] = page.sections.inbox.answers().groups, [ask] = group.asks;
   host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: { pick: "a", sent: long } } } };
   assert.deepEqual(page.ids(), EMPTY, "a minute after it went, it's gone");
 
@@ -834,7 +973,7 @@ test("a pick made before Docs had read the doc moves to it", async () => {
 
 test("taking a change back keeps a note written since, which still has to go", async () => {
   const doc = asking(), { sections, row } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "b", note: "after lunch", was: { pick: "a", sent: 1 } } } } } } });
-  const [group] = sections.answers().groups;
+  const [group] = sections.inbox.answers().groups;
   sections.answering.pick(group, group.asks[0], "b");
   assert.deepEqual([docsAnswer().pick, docsAnswer().note, docsAnswer().sent], ["a", "after lunch", null]);
   assert.match(text(row(`send-bar-${PICKS}`)), /Send 1a/);
@@ -852,7 +991,7 @@ test("a question already answered stays answered when the session rewords it in 
   reword("k9");
   assert.match(text(row("question-row-10")), /Sent 10b/);
   assert.ok(!ids().includes(`needs-${PICKS}`), "its new words aren't a second question");
-  const [group] = sections.answers().groups, other = { ...group.asks.find((ask) => ask.id === "10"), id: "11", key: "k2" };
+  const [group] = sections.inbox.answers().groups, other = { ...group.asks.find((ask) => ask.id === "10"), id: "11", key: "k2" };
   assert.equal(sections.answering.asksMore(PICKS, [{ ...group, asks: [...group.asks, other] }]), false, "nor with the doc's other question on the board too");
 });
 
@@ -875,7 +1014,7 @@ test("a doc last saved before yesterday is left to the Docs page, and one from y
   assert.deepEqual(ids(), ["rule-answer", "section-answer", `needs-${a.path}`, "older-docs"]);
   host.state.shared["tc.docs.questions"] = [asking({ at: start.getTime() - 1 })];
   assert.deepEqual(ids(), ["rule-answer", "section-answer", `needs-${a.path}`, "older-docs"], "nor its questions");
-  assert.equal(text(find(sections.rail(theme(), () => {}), "answer-count")), "1");
+  assert.equal(text(sections.inbox.rail(theme())), "1");
 });
 
 test("docs that asked before yesterday are one quiet line the count leaves out, and it opens the Docs list", async () => {
@@ -901,7 +1040,7 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   const alone = await open({ terminals: [], files: {}, shared: { "tc.docs.needs": [old(3)] } });
   assert.deepEqual(alone.ids(), ["rule-answer", "section-answer", "older-docs"]);
   assert.equal(text(alone.row("section-answer")), "Inbox");
-  assert.equal(alone.sections.rail(theme(), () => {}), null);
+  assert.equal(alone.sections.inbox.rail(theme()), null);
 });
 
 test("an answer changed after it was sent stays with its question when the doc is reworded", async () => {

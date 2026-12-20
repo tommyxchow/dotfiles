@@ -5,11 +5,12 @@
 // To tune it, as a work fork would, change what is above the line below: the states, their
 // order and words, which of them show on the folded sidebar, and how long a push stays.
 
-import { exec, machines, terminals, window } from "herdr";
+import { exec, terminals, window } from "herdr";
+import { CHROME, loading } from "./parts.js";
 import { badgeScript, warn } from "./tc.js";
 import { waitingOnly } from "./shared/waiting.js";
 
-const CHROME = "mods/workspace-chrome", OWN = "mods/tc-side";
+const OWN = "mods/tc-side";
 // Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
 // `folded` shows the icon on the folded sidebar, where only what you'd act on or wait for earns one.
 // `stage` is the one below that the state is at.
@@ -131,9 +132,6 @@ export function stagesOf(row) {
 
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))
   .map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, since: k.created_ms ?? 0 }));
-
-// While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
-export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
 // The repos still looked in that the script had no answer about.
 const kept = (folders, repos = {}) => Object.fromEntries(Object.values(folders).filter((at) => at?.repo in repos).map((at) => [at.repo, repos[at.repo]]));

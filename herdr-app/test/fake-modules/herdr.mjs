@@ -82,7 +82,7 @@ export const settings = () => host.state.settings;
 export const window = () => host.state.window;
 export const keys = () => host.state.keys;
 export const updates = () => ({ app: {} });
-export const checking = () => false;
+export const checking = () => Boolean(host.state.checking);
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => host.state.home ?? "/fake/home";
 export const exec = (...args) => host.state.exec(...args);

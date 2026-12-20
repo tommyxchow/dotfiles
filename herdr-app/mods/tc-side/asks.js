@@ -1,6 +1,6 @@
 // What the sidebar's Inbox and Finished sections say: the questions on an HQ session's
 // board, and the sessions that ended, with their last words. No host calls, so Node tests it
-// directly; sections.js reads the files and draws.
+// directly; inbox.js and sections.js read the files and draw.
 
 const plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
 const sentence = (s) => /^.*?[.!?](?=\s|$)/.exec(s)?.[0] ?? s;

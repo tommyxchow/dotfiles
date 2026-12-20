@@ -5,7 +5,7 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels and tc-side for the sidebar's spaces and agents. tc-docs is ours alone: its
+// panels and tc-side for the sidebar's Inbox, spaces and agents. tc-docs is ours alone: its
 // row goes under the sidebar's search box, and it answers clicks on its docs in terminals.
 // The top and foot of the sidebar stay on Herdr's sheet-side, so they keep following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
@@ -29,6 +29,9 @@ const OURS = {
 };
 
 const DOCS_ROW = { id: "docs", type: "block", size: { px: 32 }, content: { mod: "tc-docs", props: { part: "row" } } };
+
+// Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
+const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };
 
 // The least the Spaces part ever needs: one space on the folded rail, a 31px heading, a 26px
 // cell and 6px under it (65 with the sidebar open). Herdr's own 90 left most of a blank row
@@ -63,7 +66,7 @@ export function tcLayout(main, version) {
       ...node,
       ...(content ? { content } : {}),
       ...(node.id === "spaces" ? { min: SPACES_MIN } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW] : [swap(child)])) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW, INBOX] : [swap(child)])) } : {}),
     };
   };
   return { ...swap(main), ui_font: UI_FONT, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };

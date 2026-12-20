@@ -55,9 +55,9 @@ test("the sidebar's spaces and agents parts move to tc-side, top and foot stay o
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "sheet-side", props: { part: "top" } });
-  assert.deepEqual(at(tc, 0, 2, 0).content, { mod: "tc-side", props: { part: "spaces" } });
-  assert.deepEqual(at(tc, 0, 2, 1).content, { mod: "tc-side", props: { part: "agents" } });
-  assert.deepEqual(at(tc, 0, 3).content, { mod: "sheet-side", props: { part: "foot" } });
+  assert.deepEqual(at(tc, 0, 3, 0).content, { mod: "tc-side", props: { part: "spaces" } });
+  assert.deepEqual(at(tc, 0, 3, 1).content, { mod: "tc-side", props: { part: "agents" } });
+  assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
 test("Spaces can shrink to one space on the folded rail, and Agents keeps Herdr's own floor", () => {
@@ -65,15 +65,16 @@ test("Spaces can shrink to one space on the folded rail, and Agents keeps Herdr'
   for (const part of from.children[0].children[1].children) part.min = 90;
   const tc = tcLayout(from, "0.1.20");
 
-  assert.equal(at(tc, 0, 2, 0).min, 63);
-  assert.equal(at(tc, 0, 2, 1).min, 90);
+  assert.equal(at(tc, 0, 3, 0).min, 63);
+  assert.equal(at(tc, 0, 3, 1).min, 90);
 });
 
-test("the Docs row sits right under the sidebar's search box, once", () => {
+test("the Docs row sits right under the sidebar's search box, with Inbox under it, each once", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "docs", "sidebar-lists", "sidebar-footer"]);
+  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "docs", "inbox", "sidebar-lists", "sidebar-footer"]);
   assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
+  assert.deepEqual(at(tc, 0, 2).content, { mod: "tc-side", props: { part: "inbox" } });
 });
 
 test("where the Docs row opens the page is a choice in Settings > Look, a tab of its own at first", () => {

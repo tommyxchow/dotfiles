@@ -4,8 +4,9 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// status lines and its workers' git, and has three sections under it, Inbox, Pipeline and
-// Finished (sections.js), whose count and worst state stay on the folded sidebar; the Agents heading counts every agent, helpers
+// status lines and its workers' git, and has two sections under it, Pipeline and Finished
+// (sections.js), whose worst state stays on the folded sidebar; a part of its own above Spaces,
+// Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
 // sort button dims with no agents to sort; both lists end
@@ -27,11 +28,13 @@ import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
+import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
+import { LIST_FADE } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
-import { LIST_FADE, Sections } from "./sections.js";
+import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, toggleSidebar } from "./sidebar.js";
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
@@ -47,6 +50,11 @@ export default class SheetSide extends View {
     this.part = options?.part ?? "spaces";
     const persist = !checking();
     this.persist = persist;
+    if (this.part === "inbox") {
+      this.inbox = new Inbox(cx, persist);
+      // For what a row's own size doesn't report: one that went, and the room it shares changing.
+      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.fit(); this.inbox.moved(cx); } });
+    }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowsKey = ""; this.rowsDrawn = 0; this.partHeight = 0; }
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); }
     if (this.part === "spaces" || this.part === "agents") {
@@ -217,7 +225,7 @@ export default class SheetSide extends View {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+      .child(this.heading(t, narrow ? "" : "Spaces").mt(narrow ? 1 : LIST_END).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
         .child(this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))))
       .child(div().relative().flex_1().min_h(0)
@@ -257,10 +265,10 @@ export default class SheetSide extends View {
     const rows = this.agents.rows(t, narrow);
     // Folded, nothing is kept at the bottom, so nothing there can change.
     if (narrow) this.sections.look = null;
-    const rail = narrow ? this.sections.rail(t, (section) => { this.sections.reveal = { section }; toggleSidebar(); }) : null;
+    const rail = narrow ? this.sections.rail(t, (section) => { this.sections.reveal = section; toggleSidebar(); }) : null;
     const sectionRows = narrow ? [] : this.sections.rows(t, width);
     if (!narrow) this.sections.scrollTo(this.scroll, 1, cx);
-    const below = narrow ? null : this.sections.bottom(t, width, this.scroll, this.agentsHeight, this.listHeight);
+    const below = narrow ? null : this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const zoom = settings().zoom ?? 1;
     const grouped = groupedBySpace(), empty = listedAgents().length === 0;
     const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
@@ -269,6 +277,7 @@ export default class SheetSide extends View {
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
       .when(empty, el => el.opacity(0.4));
     return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
+      .on_size_change((size) => { if (this.persist) tellSplit(size.height / zoom); })
       // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
       .on_mouse_move(e => { this.agentsArea = e.bounds; })
       // Folded, the list is as tall as its icons, so what the sections keep there sits right under them, and no heading
@@ -311,6 +320,7 @@ export default class SheetSide extends View {
     switch (this.part) {
       case "top": return this.top(t, narrow, window()?.platform === "macos", width);
       case "foot": return this.footer(t, narrow);
+      case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": return this.agents ? this.agentList(t, narrow, width, cx) : div().size_full();
       default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
     }
