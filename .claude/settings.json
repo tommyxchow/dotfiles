@@ -4,7 +4,8 @@
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "env": {
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet",
+    "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS": "60000"
   },
   "permissions": {
     "defaultMode": "auto"
