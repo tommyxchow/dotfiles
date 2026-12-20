@@ -34,11 +34,11 @@ export const loading = () => machines().some((m) => m.name === null && m.layout 
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
-// A heading like the Agents one. `count` takes `color`, `extra` follows it, and `end` sits at its end.
-export function heading(t, id, title, { count = 0, color = t.dim, closed = false, onClick = null, extra = null, end = [] } = {}) {
+// A heading like the Agents one. `title` takes `label`, `count` takes `color`, `extra` follows it, and `end` sits at its end.
+export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = false, onClick = null, extra = null, end = [] } = {}) {
   return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
     .when(Boolean(onClick), (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
-    .child(div().flex_none().child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
+    .child(div().flex_none().text_color(label).child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
     .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
 }

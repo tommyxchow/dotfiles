@@ -1,21 +1,22 @@
-// The sections under the agents: Pipeline, with work on its way out (pipeline.js), and Finished, with
-// the last few sessions that ended. Neither needs HQ: with none running, Finished has the sessions
-// this sidebar saw end. A section isn't drawn with nothing in it.
+// The sections under the agents: Pipeline, with work on its way out (pipeline.js), and Activity, with
+// the newest of what shipped, got decided, went wrong or is ready to read. Neither needs HQ: any
+// session's closing message is in the activity log (shared/activity.js), and the Docs page has all of
+// it. A section isn't drawn with nothing in it.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { readTextFile, settings, terminals, watchFolder } from "herdr";
-import * as fs from "fs/promises";
-import { SHOWN, archived, endedSessions, finishedList, outcome, shortDay } from "./asks.js";
-import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf } from "./parts.js";
+import { run, settings, terminals } from "herdr";
+import { shortDay } from "./asks.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, firstFew, goTo, heading, line, nameOf, railCell } from "./parts.js";
 import { Pipeline, spelled, stagesOf, stateOf, wordsOf } from "./pipeline.js";
+import { dayOf } from "./shared/activity.js";
+import { ActivityLog, ChatCopy, actions, credit, kindIcon, linkTo, linksOf, paragraphs, whose } from "./shared/activity-view.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
-import { twoLines } from "./shared/lines.js";
+import { textPx, twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { bare } from "./shared/titles.js";
-import { shownStatus } from "./shared/waiting.js";
 
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,
 // they shorten to the pull request's number, or go, since the icon and the tooltip say the rest.
@@ -24,72 +25,31 @@ const NAME_PX = 70;
 const DOT = 8, STAGE_PX = 62;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
-const TITLES = { pipeline: "Pipeline", finished: "Finished" };
-
-function stored(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
-}
+const TITLES = { pipeline: "Pipeline", activity: "Activity" };
+// About what a few hours bring: a full day here is 20 to 40, which is the Docs page's to show.
+const SHOWN = 8;
+const SEE_ALL = "See all";
+// From this much room on, a long name is cut to keep the time.
+const NAME_AND_TIME = 160;
+// Room for the report, a commit and a doc on one line beside the copy button.
+const CARD = 360;
+// A week, so Monday still has Friday's.
+const DAYS = 7;
 
 export class Sections {
   constructor(cx, persist) {
-    this.reports = [];
-    this.said = new Map(); // A saved report's file name -> its outcome, since reports don't change.
-    this.missing = new Map();
+    this.log = new ActivityLog(DAYS);
+    this.copy = new ChatCopy();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     if (!persist) return;
-    this.track(cx);
-    cx.timer.every(TICK_MS, (cx) => this.track(cx));
-    cx.spawn((cx) => this.watch(cx));
-  }
-
-  ended() { return stored("sessions", { live: {}, ended: [] }); }
-
-  // Two windows share the store, so each look starts from what it says now.
-  track(cx) {
-    // While Herdr starts, or has lost this computer's terminals, every session would look ended.
-    if (loading()) return;
-    const before = this.ended(), after = endedSessions(before, terminals(), Date.now(), this.missing, (k) => ({ name: nameOf(k), say: sayOf(k), status: shownStatus(k) }));
-    if (after === before) return;
-    localStorage.setItem("sessions", JSON.stringify(after));
-    if (after.ended[0] !== before.ended[0]) cx.notify();
-  }
-
-  async load(cx) {
-    const files = await fs.readdir(`${hqDir()}/closes-archive`).catch(() => []);
-    // Only as many as could be shown, since each is read.
-    const reports = await Promise.all(archived(files).slice(0, SHOWN).map(async (report) => {
-      if (!this.said.has(report.file)) this.said.set(report.file, await readTextFile(`${hqDir()}/closes-archive/${report.file}`).then((text) => outcome(text ?? ""), () => null));
-      return { ...report, say: this.said.get(report.file) };
-    }));
-    if (JSON.stringify(reports) === JSON.stringify(this.reports)) return;
-    this.reports = reports;
-    cx.notify();
-  }
-
-  // Watching starts again before each load, so a save during one isn't missed.
-  async watch(cx) {
-    for (;;) {
-      try {
-        let next = watchFolder(hqDir());
-        next.catch(() => {});
-        // What was there already, or was saved while nothing watched, like a first HQ's report.
-        await this.load(cx);
-        for (;;) {
-          await next;
-          next = watchFolder(hqDir());
-          next.catch(() => {});
-          await cx.sleep(150); // A save is often a few writes.
-          await this.load(cx);
-        }
-      } catch { await cx.sleep(RETRY_MS); }
-    }
+    cx.spawn((cx) => this.log.watch(cx));
   }
 
   // What the folded sidebar keeps of the sections, under the agents' icons: the worst of the pipeline
-  // while it's one to act on or wait for. Finished has nothing there, since nothing in it waits on
+  // while it's one to act on or wait for. Activity has nothing there, since nothing in it waits on
   // anyone. `open` unfolds the sidebar at a section.
   rail(t, open) {
     const rows = this.pipeline.rows().filter((row) => stateOf(row.state).folded), worst = this.worst();
@@ -147,13 +107,17 @@ export class Sections {
 
   rows(t, width) {
     this.laid = [];
-    const now = Date.now(), room = width - SIDES_PX - INDENT_PX;
-    const finished = finishedList(this.reports, this.ended().ended, now);
-    return [
-      ...this.inPipeline(t, width),
-      ...this.section(t, "finished", finished.length > 0, finished.length, () => finished.map((f) => this.lay("finished", `finished ${f.name} ${f.at}`, this.finished(t, f, now, room)))),
-    ];
+    return [...this.inPipeline(t, width), ...this.inActivity(t, width)];
   }
+
+  inActivity(t, width) {
+    const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX;
+    // The newest terminal of a name, since a session started again keeps it.
+    const live = new Map(terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0)).map((k) => [nameOf(k), k.address]));
+    this.width = width;
+    return this.section(t, "activity", entries.length > 0, this.today(), () => entries.slice(0, SHOWN).map((entry) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, now, room, live.get(entry.by)))));
+  }
+  today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 
   // A heading under a line the sidebar's full width, that folds its rows.
   section(t, id, any, count, rows) {
@@ -171,7 +135,16 @@ export class Sections {
   // sidebar would too.
   heading(t, id, count, closed, onClick) {
     const worst = id === "pipeline" && closed && this.worst();
-    return heading(t, id, TITLES[id], { count, closed, onClick, end: [worst && svg(worst.icon).size(ICON).text_color(t[worst.color])] });
+    if (id !== "activity") return heading(t, id, TITLES[id], { count, closed, onClick, end: [worst && svg(worst.icon).size(ICON).text_color(t[worst.color])] });
+    // Its rows can be older than its count, so the count says what it's of, where there's room.
+    const says = `${!closed && count > SHOWN ? `${SHOWN} of ${count}` : count} today`, whole = textPx(`${TITLES[id]} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
+    return heading(t, id, TITLES[id], { count: whole ? 0 : count, closed, onClick, extra: whole && count > 0 && div().id("activity-today").font_normal().child(figures(says, TEXT)), end: [!closed && this.seeAll(t)] });
+  }
+
+  seeAll(t) {
+    return h_flex().id("activity-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(RADIUS).cursor_pointer().font_normal().text_color(t.muted)
+      .hover((s) => s.bg(t.selected).text_color(t.foreground)).active((s) => s.opacity(0.8))
+      .on_click((_e, cx) => { cx.stop_propagation(); run("tc-docs.activity"); }).child(SEE_ALL);
   }
 
   worst() { const state = this.pipeline.rows().map((row) => stateOf(row.state)).find((s) => s.folded); return state ?? null; }
@@ -200,7 +173,7 @@ export class Sections {
     this.look = { scroll, above, room };
     this.kept = headings.join("|");
     if (!headings.length) return null;
-    const counts = { pipeline: this.pipeline.rows().length, finished: finishedList(this.reports, this.ended().ended, Date.now()).length };
+    const counts = { pipeline: this.pipeline.rows().length, activity: this.today() };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
       .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); })));
   }
@@ -224,17 +197,24 @@ export class Sections {
     cx.timer.after(50, (cx) => { scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify(); });
   }
 
-  // As tall as its words, since they no longer change.
-  finished(t, f, now, room) {
-    const { first, rest, cut } = twoLines(f.say ?? "", TEXT, room);
-    // A check only for one that was done: one closed in the middle says so.
-    const left = { working: "Closed while it was working", blocked: "Closed while it waited on you", unseen: "Ended while Herdr was closed" }[f.cut];
-    return v_flex().id(`finished-${f.name}-${f.at}`).px(8).pt(7).pb(8).gap(1).flex_none().when(cut, (el) => el.tooltip(f.say))
-      .child(h_flex().h(20).gap(GAP).items_center()
-        .child(h_flex().id(`end-${f.name}-${f.at}`).w(ICON).flex_none().justify_center().when(Boolean(left), (el) => el.tooltip(left))
-          .child(svg(`${CHROME}/${left ? "minus" : "check"}.svg`).size(ICON).text_color(left ? t.dim : t.ansi2)))
-        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(f.name))
-        .child(div().flex_none().text_color(t.dim).child(shortDay(f.at, now))))
-      .when(Boolean(first), (el) => el.child(v_flex().pl(INDENT_PX).text_color(t.dim).child(line(first)).when(Boolean(rest), (e) => e.child(line(rest)))));
+  // What happened, then whose it was and when, as an Inbox row has them. On a narrow sidebar that can't fit
+  // both the time goes, since the card has it. As tall as its words, since they no longer change. A click opens it on the Docs page, and one on
+  // the name goes to the session while it's live.
+  entry(t, entry, now, room, address) {
+    const { first, rest } = twoLines(entry.title, TEXT, room), name = whose(entry), id = `activity-${entry.id}`, at = shortDay(entry.at, now), both = room >= NAME_AND_TIME || textPx(`${name}${at}`, TEXT) + GAP <= room;
+    const row = v_flex().id(id).px(8).pt(6).pb(7).gap(1).rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click(() => run(`tc-docs.activity=${entry.id}`))
+      .child(h_flex().gap(GAP).items_center().child(kindIcon(t, entry.kind)).child(line(first).flex_1().min_w(0)))
+      .when(Boolean(rest), (el) => el.child(line(rest).ml(INDENT_PX)))
+      .child(h_flex().pl(INDENT_PX).gap(GAP).text_color(t.dim).child(h_flex().flex_1().min_w(0).when(Boolean(name), (el) => el.child(line(name).id(`${id}-by`).min_w(0)
+        .when(Boolean(address), (by) => by.hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); goTo(address); })))))
+        .when(both || !name, (el) => el.child(line(at).flex_none())));
+    return div().id(`activity-row-${entry.id}`).flex_none().child(hoverCard(id, t, row, this.entryCard(t, entry, now), { beside: true, width: CARD }));
+  }
+
+  entryCard(t, entry, now) {
+    const id = `card-${entry.id}`, report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", () => run(`tc-docs.report=${entry.id}`)).flex_none();
+    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(entry.title)).child(div().text_color(t.dim).child(credit(entry, now))))
+      .children(paragraphs(entry).map((words) => div().text_color(t.muted).child(words)))
+      .child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry)));
   }
 }

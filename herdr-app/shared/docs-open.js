@@ -134,6 +134,12 @@ const askForList = () => setShared(HANDOFF, { path: null, at: Date.now() });
 // The page at its list, whatever it was left on: what needs you leads it.
 export function openList() { if (shownDocs()) askForList(); else open(usual(), { path: null }); }
 
+// The page at the activity log, with one entry open when `id` names it, and its whole report too.
+export function openActivity(id = null, report = false) {
+  const want = { activity: { id, report } };
+  if (shownDocs()) setShared(HANDOFF, { ...want, at: Date.now() }); else open(usual(), want);
+}
+
 // The sidebar row opens the page as it was left and closes it again. In a tab of its own,
 // where closing would close the tab, it goes to the list.
 export function toggleDocs() {

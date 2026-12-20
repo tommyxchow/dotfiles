@@ -1,6 +1,5 @@
-// What the sidebar's Inbox and Finished sections say: the questions on an HQ session's
-// board, and the sessions that ended, with their last words. No host calls, so Node tests it
-// directly; inbox.js and sections.js read the files and draw.
+// What the sidebar's Inbox says: the questions on an HQ session's board. No host calls, so Node
+// tests it directly; inbox.js reads the files and draws.
 
 const plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
 const sentence = (s) => /^.*?[.!?](?=\s|$)/.exec(s)?.[0] ?? s;
@@ -59,80 +58,6 @@ export function questionsOn(board, home) {
     const text = plain(options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
     return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), options: pick ? choicesOf(options.words, pick[0]) : [], doc: doc ? home + doc : null };
   }).filter(Boolean).sort((a, b) => a.number - b.number);
-}
-
-// The reports HQ saves as a worker ends, "<name>-<date>-<time>.md", newest first.
-export const archived = (files) => files.map((file) => {
-  const [, name, y, mo, d, h, mi, s] = /^(.+)-(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)(\d\d)\.md$/.exec(file) ?? [];
-  return name ? { name, at: new Date(y, mo - 1, d, h, mi, s).getTime(), file } : null;
-}).filter(Boolean).sort((a, b) => b.at - a.at);
-
-export function outcome(report) {
-  const line = report.split(/\r?\n/).find((l) => l.trim());
-  return line ? sentence(plain(line)) : null;
-}
-
-// A program can drop out of Herdr's list for a moment, so a session counts as ended once two
-// looks in a row (sections.js, every 5 seconds) miss it.
-const GONE_MS = 10_000;
-// The last-seen time is kept to the minute, the finest a row shows, to spare the store a write
-// at every look.
-const SEEN_MS = 60_000;
-// A week, so Monday still shows Friday's and a weekday names one day.
-const KEEP_MS = 7 * 86400000;
-// About what ends on a usual day here: the median over twelve days of December 2026 was 7 to 8.
-export const SHOWN = 8;
-// More than are shown, since some read the same as another or as a saved report.
-const STORED = 3 * SHOWN;
-
-const BUSY = ["working", "blocked"];
-
-// Takes what was known, { live: { address: { name, say, status, worked, seen } }, ended }, and
-// the terminals now, and gives the same back with the sessions that ended moved over, each with
-// `cut` when it wasn't seen to finish: "working" or "blocked" if that's how it was left,
-// "unseen" if it ended while Herdr was closed. `missing` holds since when each
-// one is gone, and `read` gives a terminal's { name, say, status } as a row shows them. It gives
-// back the same object when nothing changed.
-export function endedSessions(known, terminals, now, missing, read) {
-  if (!terminals.length) return known; // Herdr is still starting.
-  const live = { ...known.live }, ended = [];
-  let changed = false;
-  const here = new Set();
-  for (const k of terminals) {
-    if (k.state !== "live" || !k.program?.agent || k.address.includes("/")) continue;
-    here.add(k.address);
-    missing.delete(k.address);
-    const was = live[k.address], { name, say, status = null } = read(k);
-    const is = { name: name || was?.name || k.program.name, say: say || was?.say || null, status, worked: Boolean(was?.worked || say || status === "waiting" || BUSY.includes(status)) };
-    if (was && was.name === is.name && was.say === is.say && was.status === status && was.worked === is.worked && now - was.seen < SEEN_MS) continue;
-    live[k.address] = { ...is, seen: now };
-    changed = true;
-  }
-  for (const [address, was] of Object.entries(live)) {
-    if (here.has(address)) continue;
-    if (!missing.has(address)) missing.set(address, now);
-    if (now - missing.get(address) < GONE_MS) continue;
-    // Gone since before this run started: all that's known is that it ended after it was last
-    // seen (`at`) and by the time it was missed (`by`).
-    const since = missing.get(address), unseen = since - was.seen > 2 * SEEN_MS, cut = BUSY.includes(was.status) && (unseen ? "unseen" : was.status);
-    if (was.worked) ended.push({ address, name: was.name, say: was.say, at: unseen ? was.seen : since, ...(unseen && { by: since }), ...(cut && { cut }) });
-    missing.delete(address);
-    delete live[address];
-    changed = true;
-  }
-  if (!changed) return known;
-  return { live, ended: [...ended, ...known.ended].filter((e) => now - e.at < KEEP_MS).slice(0, STORED) };
-}
-
-// The newest few of both, each session once: a saved report says more than a last status, and
-// two rows that would read the same are one.
-export function finishedList(reports, ended, now) {
-  // HQ saves the report as it ends the worker, so the two times are minutes apart at most.
-  const near = 5 * 60000;
-  const same = (report, e) => report.name === e.name && report.at > e.at - near && report.at < (e.by ?? e.at) + near;
-  return [...reports, ...ended.filter((e) => !reports.some((r) => same(r, e)))]
-    .filter((f) => now - f.at < KEEP_MS).sort((a, b) => b.at - a.at)
-    .filter((f, i, all) => all.findIndex((g) => g.name === f.name && g.say === f.say) === i).slice(0, SHOWN);
 }
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

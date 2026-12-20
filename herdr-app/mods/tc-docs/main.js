@@ -6,6 +6,7 @@
 // - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
 // - It reads the folders in shared/docs-page.js and never edits a doc.
+// - Beside the list is Activity, the log of what agents shipped and what was decided (activity-page.js).
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
@@ -30,7 +31,8 @@
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
-//   for the sidebar's Inbox list. `mark-read=<path>` and `mark-done=<path>` mark a doc without
+//   for the sidebar's Inbox list. `activity` opens Activity there, `activity=<id>` with that entry
+//   open, and `report=<id>` with its whole report. `mark-read=<path>` and `mark-done=<path>` mark a doc without
 //   showing it, several at once with a | between them; Herdr's log says which paths aren't docs.
 // - Icons are Lucide's (ISC).
 
@@ -44,11 +46,13 @@ import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
+import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { ImageView } from "./image-view.js";
 import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
+import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
-import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
+import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
@@ -101,14 +105,15 @@ export default class Docs extends View {
     if (!this.row) {
       this.open = openDocs();
       const active = localStorage.getItem("active");
-      this.active = this.open.includes(active) ? active : null;
+      this.active = active === ACTIVITY || this.open.includes(active) ? active : null;
+      this.activity = new ActivityPage();
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
-      this.scrolls = new Map(["list", ...this.open].map((key) => [key, ScrollHandle.new()]));
+      this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
       this.char = CHAR; this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list.
-      this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
+      this.past = []; this.future = []; // What Back and Forward go to: a doc's key, ACTIVITY, or null for the list.
       this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
@@ -135,7 +140,8 @@ export default class Docs extends View {
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
-    cx.timer.every(TICK, (cx) => { namePanes(); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.spawn((cx) => this.activity.log.watch(cx));
+    cx.timer.every(TICK, (cx) => { namePanes(); this.activity.find(cx); this.takeHandoff(cx); this.followScroll(cx); this.reading(cx); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -156,6 +162,8 @@ export default class Docs extends View {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         if (command.startsWith("read=")) { openDoc(command.slice(5)); continue; }
+        const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
+        if (view) { openActivity(entry, view === "report"); continue; }
         // The sidebar sent answers to a doc's questions.
         if (command.startsWith("answered=")) { await this.load(cx); const doc = this.named(command.slice(9)); if (doc && needsYou(doc, state())) settle(doc); continue; }
         const mark = /^mark-(read|done)=(.+)$/.exec(command);
@@ -211,6 +219,7 @@ export default class Docs extends View {
   runCommand(command, cx) {
     if (command === "home") this.show(null, cx);
     else if (command === "back" || command === "forward") this.go(command, cx);
+    else if (command === "close" && this.active === ACTIVITY) this.show(null, cx);
     else if (command === "close" && this.active) this.close(this.active, cx);
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
@@ -251,6 +260,13 @@ export default class Docs extends View {
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
     if (want.asLeft) { this.from = want.from; return; }
+    if (want.activity) {
+      this.show(ACTIVITY, cx);
+      this.from = want.from ?? null;
+      if (want.activity.id) this.activity.ask(want.activity.id, want.activity.report, cx);
+      cx.notify();
+      return;
+    }
     const key = want.path ? docLink(want.path, want.path, this.docs.map((d) => d.path)) : null;
     this.show(key && this.docs.find((d) => d.path === key).key, cx);
     this.from = want.from ?? null;
@@ -280,7 +296,7 @@ export default class Docs extends View {
   sync() {
     this.open = openDocs();
     // Another page may have closed the doc this one shows; here it stays until it's closed too.
-    if (this.active && !this.open.includes(this.active)) this.open.push(this.active);
+    if (this.active && this.active !== ACTIVITY && !this.open.includes(this.active)) this.open.push(this.active);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
   }
 
@@ -289,18 +305,18 @@ export default class Docs extends View {
     localStorage.setItem("active", this.active ?? "");
   }
 
-  // Shows a doc, opening it if it isn't, or the list for null. Only opening one fades in:
+  // Shows a doc, opening it if it isn't, Activity, or the list for null. Only opening one fades in:
   // going between open docs happens too often to animate.
   show(key, cx, moving = false) {
-    const doc = this.doc(key);
-    if (!moving && this.here() !== (doc ? key : null)) { this.past.push(this.here()); this.future = []; }
-    if (this.here() !== (doc ? key : null)) this.keptUnread = false;
-    if (this.active) lookedAt(this.active);
+    const doc = this.doc(key), to = doc || key === ACTIVITY ? key : null;
+    if (!moving && this.here() !== to) { this.past.push(this.here()); this.future = []; }
+    if (this.here() !== to) this.keptUnread = false;
+    if (this.active && this.active !== ACTIVITY) lookedAt(this.active);
     if (this.doc()) this.answers.keepNotes(this.doc());
     if (key !== this.active) this.answers.told = null;
     this.sync();
     this.over = null; // What it was on goes with the page, and Herdr doesn't say the pointer left it.
-    this.active = doc ? key : null; this.jumpedTo = null; this.held = null; this.contents = false; this.closeImage();
+    this.active = to; this.jumpedTo = null; this.held = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -343,9 +359,9 @@ export default class Docs extends View {
   showTab() { const at = this.tabbed().indexOf(this.doc()); if (at >= 0) this.strip.scroll_to_item(at); }
 
   // What is on screen: the list too when the open doc was deleted.
-  here() { return this.doc() ? this.active : null; }
+  here() { return this.doc() || this.active === ACTIVITY ? this.active : null; }
   // Where Back or Forward would land, passing over a doc that's gone.
-  ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || this.doc(key))); }
+  ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || key === ACTIVITY || this.doc(key))); }
   go(way, cx) {
     if (way === "back" && this.zoomed) { this.closeImage(); return; }
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past], at = this.ahead(way);
@@ -452,7 +468,7 @@ export default class Docs extends View {
     if (this.answers.busy) { notify({ title: "Docs is still sending your answers", body: "Move it once they've gone.", level: "info" }); return; }
     const doc = this.doc();
     if (doc) this.answers.keepNotes(doc);
-    moveDocs(place, { path: doc?.path ?? null, place: this.readAt() });
+    moveDocs(place, this.here() === ACTIVITY ? { activity: this.activity.place() } : { path: doc?.path ?? null, place: this.readAt() });
   }
   switchFont() { this.holdPlace(); choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
 
@@ -630,7 +646,7 @@ export default class Docs extends View {
 
   openLink(url, doc) {
     if (url.startsWith("#")) return (cx) => { const at = sectionAt(doc.blocks, url); if (at >= 0) this.jump(doc, at, cx); cx.notify(); };
-    const path = docLink(url, doc.path, this.docs.map((d) => d.path));
+    const path = docLink(url, doc.path, (this.docs ?? []).map((d) => d.path));
     return (cx) => {
       if (path) this.show(this.docs.find((d) => d.path === path).key, cx);
       else cx.open_url(resolvePath(url, doc.path) ? `file:///${resolvePath(url, doc.path).replace(/^\//, "")}` : url);
@@ -915,9 +931,7 @@ export default class Docs extends View {
       .child(h_flex().pl(edge).pr(pad).pb(6).gap(8).text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).when(!said[name], (e) => e.child(div().text_color(lit[name] ?? t.dim).child(String(docs.length)))))
       .child(v_flex().gap(2).children(body))] : [];
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks }));
-    const search = () => div().id("find").h(30).px(9).flex_none().flex().items_center().gap(7).rounded(7).border_1().border_color(this.finding ? t.accent : `${t.dim}cc`)
-      .child(svg(`${ICON}/search.svg`).size(13).flex_none().text_color(t.dim))
-      .child(Input.new(this.find).h_full().w_full().text_size(13).text_color(t.foreground));
+    const search = () => searchBox(t, "find", this.find, this.finding);
     return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
       // Text starts at the column's edge, like a doc's, after the mark.
       .child(div().w_full().relative().pl(left - edge).when(Boolean(hue), (e) => e.child(wash(hue, WASH - TOP + this.top()))).child(v_flex().w(column + edge + pad).pt(this.top()).pb(64)
@@ -940,6 +954,11 @@ export default class Docs extends View {
         .when(searching && !found.length, (e) => e.child(div().pl(edge).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
   }
 
+  logPage(t, cx) {
+    return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image) => this.openImage(image) }, cx);
+  }
+
   // ---- a doc
 
   tabs(t) {
@@ -957,8 +976,9 @@ export default class Docs extends View {
     return h_flex().h(44).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
-      .child(tight ? tool("all-docs", "file-text", "All docs", !doc, (cx) => this.show(null, cx)) : tab("all-docs", "All docs", !this.active, (cx) => this.show(null, cx)).flex_none())
-      .when(!tight, (e) => e.child(line()))
+      .child(tight ? tool("all-docs", "file-text", "All docs", this.here() === null, (cx) => this.show(null, cx)) : tab("all-docs", "All docs", !this.active, (cx) => this.show(null, cx)).flex_none())
+      .child(tight ? tool("activity", "history", "Activity", this.here() === ACTIVITY, (cx) => this.show(ACTIVITY, cx)) : tab("activity", "Activity", this.here() === ACTIVITY, (cx) => this.show(ACTIVITY, cx)).flex_none())
+      .when(!tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
         .children((doc && this.width < BARE ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
           // The doc being read keeps a readable tab when the others have to shrink.
@@ -1136,8 +1156,8 @@ export default class Docs extends View {
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
       // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
-      .when(this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
-      .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.list(t))))
+      .when(this.here() === ACTIVITY || this.activity.any() || this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
+      .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t))))
       .child(this.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))

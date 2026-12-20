@@ -1,0 +1,255 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { host, loadMod, find, findAll, kids, text, style, theme } from "../../test/fake-host.mjs";
+
+// Waits for what a click or a tick started, and for all that starts in turn. What the page starts as it
+// opens is left out, since it watches for as long as the page is open.
+const started = new Set(), turn = () => new Promise((resolve) => setImmediate(resolve));
+async function settle() {
+  do { await Promise.all([...started].map((work) => work.finally(() => started.delete(work)))); await turn(); } while (started.size);
+}
+const two = (n) => String(n).padStart(2, "0");
+// Noon some days back, so an entry is on the day its test means at any hour.
+const noon = (days, minutes = 0) => { const d = new Date(); d.setHours(12, minutes, 0, 0); d.setDate(d.getDate() - days); return d; };
+function write(home, entries) {
+  const dir = join(home, ".local/state/activity");
+  mkdirSync(join(dir, "reports"), { recursive: true });
+  for (const { days = 1, minutes = 0, ...entry } of entries) {
+    const at = noon(days, minutes);
+    appendFileSync(join(dir, `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}.jsonl`), `${JSON.stringify({ at: at.toISOString(), kind: "shipped", title: `Work ${entry.id}`, ...entry })}\n`);
+  }
+  return dir;
+}
+const SOME = [{ id: "a", days: 2, by: "nav" }, { id: "b", kind: "decided", minutes: 1 }, { id: "c", minutes: 2, more: "First.\nSecond.", report: "2026-12-19-c.md", repo: "app" }];
+
+async function open(entries = SOME, { width = 1400, height = 1000, ...state } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "docs-activity-")), dir = write(home, entries);
+  writeFileSync(join(dir, "reports/2026-12-19-c.md"), "All of it, with **bold** words.\n\n## Checked\n\nYes.\n");
+  host.reset({ home, appHome: home, window: { platform: "macos", visible: true }, exec: async () => ({ code: 0, stdout: "", stderr: "" }), readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, ...state });
+  const { default: Docs } = await loadMod("tc-docs/main.js");
+  const page = async () => {
+    const went = [], after = [], ticks = [], cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), open_url: (url) => went.push(["open", url]), write_to_clipboard: (words) => went.push(["copy", words]), stop_propagation() {}, sleep: (ms) => (ms ? new Promise(() => {}) : Promise.resolve()), focus_handle: () => ({ focus() {} }), timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => after.push(fn) } };
+    cx.spawn = (fn) => { fn(cx); };
+    started.clear();
+    const docs = new Docs(), draw = () => docs.render(cx), at = (id) => find(draw(), id);
+    docs.init(null, cx);
+    while (!docs.activity.log.ready || !docs.docs) await turn();
+    cx.spawn = (fn) => { started.add(Promise.resolve(fn(cx))); };
+    Object.assign(docs, { width, height });
+    return { docs, cx, draw, at, went, after, tick: async () => { for (const tick of ticks) tick(cx); await settle(); }, click: async (id) => { at(id).handlers.on_click({}, cx); await settle(); } };
+  };
+  return { ...await page(), again: page, home };
+}
+// The report's words, which are drawn as Markdown.
+const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text).map((n) => n.arg.text);
+// What the page lists, from the top: days and titles.
+const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) => text(line).trim());
+
+test("Activity is a tab beside All docs, with each day's entries under its date, the newest first", async () => {
+  const page = await open(), day = (days) => (days === 1 ? "Yesterday, " : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  await page.click("activity");
+  assert.deepEqual(lines(page), [day(1), "12:02pmWork cin app", "12:01pmWork b", day(2), "12:00pmWork anav"]);
+  assert.equal(text(kids(page.at("activity-list"))[0]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");
+  await page.click("activity-kind-decided");
+  assert.deepEqual(lines(page), [day(1), "12:01pmWork b"]);
+  await page.click("activity-kind-decided");
+  assert.equal(lines(page).length, 5, "a second click takes the filter off");
+  await page.click("all-docs");
+  assert.equal(page.at("activity-list"), null);
+  await page.click("back");
+  assert.ok(page.at("activity-list"), "Back goes to it as to any page");
+});
+
+test("an entry opens in place with its story and its whole report, and closes again", async () => {
+  const page = await open();
+  await page.click("activity");
+  await page.click("entry-c");
+  const box = () => text(page.at("entry-c-box"));
+  assert.equal(box(), "12:02pmWork cin appFirst.Second.Open the reportCopy for chat");
+  await page.click("entry-c-report");
+  assert.equal(box(), "12:02pmWork cin appHide the reportCopy for chatChecked", "which takes the story's place");
+  assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
+  assert.equal(style(page.at("entry-c-box"), "bg"), theme().hover);
+  await page.click("entry-b");
+  assert.equal(box(), "12:02pmWork cin app", "one at a time");
+  await page.click("entry-b");
+  assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "12:01pmWork b");
+});
+
+test("a link in a report opens only a web address or a doc, and copies any other file", async () => {
+  const page = await open(), { activity } = page.docs;
+  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  const doc = `${page.home.replaceAll("\\", "/")}/docs/a/plan.md`;
+  for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "#checked", "C:/Windows/System32/calc.exe", "javascript:alert(1)", "ms-settings:display", "//host/share/x"]) activity.follow(link, page.cx);
+  assert.deepEqual(page.went, [["open", "https://a.test/x"], ["copy", "C:/Windows/System32/calc.exe"], ["copy", "javascript:alert(1)"], ["copy", "ms-settings:display"], ["copy", "//host/share/x"]]);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${doc}`, undefined], [`tc-docs.read=${doc}`, undefined]]);
+});
+
+test("a report that is open follows its entry to a newer one", async () => {
+  const page = await open();
+  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-d.md"), "What it says now.\n");
+  write(page.home, [{ id: "c", minutes: 5, report: "2026-12-19-d.md" }]);
+  await page.docs.activity.log.load(page.cx);
+  await page.tick();
+  assert.deepEqual(report(page), ["What it says now."]);
+});
+
+test("the close command takes you from Activity to the list, and it opens again after", async () => {
+  const page = await open();
+  await page.click("activity");
+  page.docs.runCommand("close", page.cx);
+  assert.equal(page.at("activity-list"), null);
+  await page.click("activity");
+  assert.ok(page.docs.scrolls.get("activity"));
+  assert.ok(page.at("activity-list"));
+});
+
+test("days with nothing to show are passed over on the way to older ones", async () => {
+  const waits = [...Array(9)].map((_, i) => ({ id: `w${i}`, days: i + 1, closed: true, kind: undefined, ahead: 1 }));
+  const page = await open([{ id: "old", days: 12 }, ...waits]);
+  page.docs.show("activity", page.cx);
+  await page.click("activity-earlier");
+  assert.ok(page.at("entry-old"));
+});
+
+test("a long stretch of days with nothing to show takes one press, and one at the log's end leaves the page as it is", async () => {
+  const waits = (from, count) => [...Array(count)].map((_, i) => ({ id: `w${from + i}`, days: from + i, closed: true, kind: undefined, ahead: 1 }));
+  const far = await open([{ id: "old", days: 40 }, ...waits(1, 30)]);
+  far.docs.show("activity", far.cx);
+  await far.click("activity-earlier");
+  assert.ok(far.at("entry-old"));
+
+  const week = [...Array(7)].map((_, i) => ({ id: `d${i}`, days: i + 1 })), end = await open([...week, ...waits(8, 1)]);
+  await end.click("activity");
+  await end.click("activity-earlier");
+  assert.ok(end.at("entry-d0"));
+  assert.equal(end.at("activity-earlier"), null, "there is nothing older");
+  assert.equal(end.at("activity-latest"), null);
+});
+
+test("a report that has gone says so, and an entry with none has no link to it", async () => {
+  const page = await open([{ id: "a", report: "2026-12-19-gone.md" }, { id: "b" }]);
+  await page.click("activity"); await page.click("entry-a"); await page.click("entry-a-report");
+  assert.match(text(page.at("entry-a-box")), /The report isn't there any more\.$/);
+  await page.click("entry-b");
+  assert.equal(page.at("entry-b-report"), null);
+});
+
+test("the sidebar's ask opens the page at an entry, whatever was filtered, and its report", async () => {
+  const page = await open(), ask = (activity) => { host.state.shared["tc.docs.open"] = { activity, at: Date.now() + (ask.n = (ask.n ?? 0) + 1) }; return page.tick(); };
+  await ask({ id: null });
+  assert.ok(page.at("activity-list"));
+  await page.click("activity-kind-decided");
+  await ask({ id: "c", report: true });
+  assert.equal(report(page).length, 2);
+  page.after.splice(0).forEach((fn) => fn(page.cx));
+  assert.equal(page.docs.scrolls.get("activity").scrolledTo.at(-1), 1, "with its day's heading, since it's the first under it");
+  await ask({ id: "c", report: true });
+  assert.equal(report(page).length, 2, "asked again, it stays open");
+  await ask({ id: "nothing" });
+  assert.ok(page.at("activity-list"), "one that's gone still opens the page");
+});
+
+test("the sidebar row takes the commands, and opens the page where docs open", async () => {
+  const home = mkdtempSync(join(tmpdir(), "docs-activity-"));
+  host.reset({ home, focused: { tab: "t1" } });
+  const { openActivity } = await loadMod("../shared/docs-open.js");
+  openActivity("c", true);
+  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "c", report: true });
+  assert.equal(host.ran[0][0], "tab.new");
+});
+
+test("a reload comes back to Activity with the same entry open, and moving the page takes it along", async () => {
+  const page = await open();
+  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  const again = await page.again();
+  assert.match(text(again.at("entry-c-box")), /First\.Second\./);
+  host.state.focused = { tab: "t1" }; host.state.panes = [{ pane: "p1", mod: "tc-docs", tab: "t1" }, { pane: "p2", terminal: "x", tab: "t1" }];
+  page.docs.move("tab");
+  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "c", report: true });
+});
+
+test("a week shows at a time, and the page goes back to the latest", async () => {
+  const page = await open([...Array(10)].map((_, i) => ({ id: `d${9 - i}`, days: 9 - i })));
+  await page.click("activity");
+  const shown = () => lines(page).filter((line) => line.includes("Work")).map((line) => line.match(/d\d/)[0]);
+  assert.deepEqual(shown(), ["d0", "d1", "d2", "d3", "d4", "d5", "d6"]);
+  await page.click("activity-earlier");
+  assert.deepEqual(shown(), ["d7", "d8", "d9"]);
+  assert.equal(page.at("activity-earlier"), null, "nothing is left to show");
+  assert.equal(page.docs.scrolls.get("activity").scrolledTo?.at(-1) ?? 0, 0);
+  await page.click("activity-latest");
+  assert.equal(shown()[0], "d0");
+  assert.equal(page.at("activity-latest"), null);
+  await page.click("activity-earlier");
+  host.state.shared["tc.docs.open"] = { activity: { id: "d1" }, at: Date.now() + 1 };
+  await page.tick();
+  assert.equal(shown()[0], "d0", "the sidebar's ask comes back to the week it's in");
+});
+
+test("a week too busy to draw in time shows fewer of its days, and the rest are a press away", async () => {
+  const page = await open([0, 1, 2].flatMap((days) => [...Array(180)].map((_, i) => ({ id: `${days}-${i}`, days: days + 1 })))), count = () => lines(page).filter((line) => line.includes("Work")).length;
+  await page.click("activity");
+  assert.equal(count(), 360);
+  await page.click("activity-earlier");
+  assert.equal(count(), 180);
+});
+
+test("search looks in every day kept, at the title, the story, the name, the kind and the day", async () => {
+  const page = await open([...SOME, { id: "old", days: 40, title: "Invoices add the tax", more: "It was folded in." }, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]);
+  await page.click("activity");
+  const type = async (words) => { page.docs.activity.box.set_value(words); page.docs.activity.box.listeners.change({}, page.cx); await settle(); return lines(page).filter((line) => /[ap]m/.test(line)).map((line) => line.replace(/^12:\d\dpm/, "")); };
+  assert.deepEqual(await type("tax folded"), ["Invoices add the tax"]);
+  assert.deepEqual(await type("NAV"), ["Work anav"]);
+  assert.deepEqual(await type("decided yesterday"), ["Work b"]);
+  assert.equal((await type("work")).length, 12, "what it finds isn't held to a week");
+  const real = Date.now; Date.now = () => real() + 86400_000;
+  try { assert.deepEqual(await type("decided yesterday"), [], "a page left open past midnight"); } finally { Date.now = real; }
+  assert.deepEqual(await type("nothing like it"), []);
+  assert.match(text(page.at("activity-list")), /Nothing matches "nothing like it"\./);
+  assert.deepEqual(await type("brand new"), []);
+  write(page.home, [{ id: "n", title: "Brand new" }]);
+  await page.docs.activity.log.load(page.cx);
+  await page.tick();
+  assert.ok(page.at("entry-n"), "one that comes in while a search is up is looked at too");
+  host.state.shared["tc.docs.open"] = { activity: { id: "c" }, at: Date.now() + 1 };
+  await page.tick();
+  assert.equal(page.docs.activity.box.value(), "", "the sidebar's ask clears it");
+  assert.ok(page.at("entry-c"));
+});
+
+test("typing on while the older days are still being read searches those too", async () => {
+  const page = await open([...SOME, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i })), { id: "old", days: 40, title: "Invoices" }]), { box } = page.docs.activity;
+  await page.click("activity");
+  for (const words of ["i", "in", "invoices"]) { box.set_value(words); box.listeners.change({}, page.cx); }
+  await settle();
+  await page.tick();
+  assert.ok(page.at("entry-old"));
+});
+
+test("an entry read while it's still being written shows once it's whole", async () => {
+  const page = await open([]), at = noon(1), file = join(page.home, ".local/state/activity", `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}.jsonl`);
+  const line = `${JSON.stringify({ id: "a", at: at.toISOString(), kind: "shipped", title: "Whole" })}\n`, log = page.docs.activity.log, titles = async () => { await log.load(page.cx); return log.entries.map((entry) => entry.title); };
+  writeFileSync(file, line.slice(0, 30));
+  assert.deepEqual(await titles(), []);
+  appendFileSync(file, line.slice(30));
+  assert.deepEqual(await titles(), ["Whole"]);
+});
+
+test("with nothing logged the page says what will show, and the tab waits until there is something", async () => {
+  const page = await open([]);
+  assert.equal(page.at("activity"), null);
+  page.docs.show("activity", page.cx);
+  assert.equal(text(page.at("activity-list")).trim(), "ActivityWhat your agents ship, what you decide and what goes wrong shows up here.");
+});
+
+test("in a narrow pane the time and the name go under the title, and the tab is an icon", async () => {
+  const page = await open(SOME, { width: 400 });
+  assert.equal(page.at("activity").tip, "Activity");
+  await page.click("activity");
+  assert.equal(text(page.at("entry-c")), "Work c12:02pmin app");
+});

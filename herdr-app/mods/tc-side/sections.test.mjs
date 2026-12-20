@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, style, text as drawn, theme } from "../../test/fake-host.mjs";
@@ -32,7 +32,7 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
 async function panel(cx, persist) {
   const [{ Inbox }, { Sections }] = [await loadMod("tc-side/inbox.js"), await loadMod("tc-side/sections.js")], inbox = new Inbox(cx, persist), sections = new Sections(cx, persist);
   return {
-    inbox, under: sections, answering: inbox.answering, load: async (cx) => { await inbox.load(cx); await sections.load(cx); },
+    inbox, under: sections, answering: inbox.answering, load: async (cx) => { await inbox.load(cx); await sections.log.load(cx); },
     rows: (t, width) => { const rows = inbox.rows(t, width); return [inbox.rule(t), inbox.heading(t, width), ...rows, ...sections.rows(t, width)]; },
   };
 }
@@ -131,6 +131,13 @@ test("a question with a pick goes quiet, so red marks only what is left", async 
   assert.deepEqual([color("9"), color("10")], [theme().ansi9, theme().dim]);
 });
 
+test("on the narrowest sidebar a question's line still says which choice, recommended or picked", async () => {
+  const { sections, row, cx } = await open(), says = (width) => text(find({ children: sections.rows(theme(), width) }, "says-10")), bunched = (words) => words.replaceAll(" ", "");
+  assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Recommended10a:threesections", "nav-menu·Rec10a:threesections"]);
+  for (const id of ["question-row-10", "choice-10-b", "question-row-10"]) click(row(id), cx);
+  assert.deepEqual([says(268), says(160)].map(bunched), ["nav-menu·Yourpick10b:onelist", "nav-menu·Pick10b:onelist"]);
+});
+
 test("the control for every pick gets shorter before it would crowd the heading, and one question has no all", async () => {
   const { sections, cx, row } = await open(), at = (width) => text(find({ children: sections.rows(theme(), width) }, "recommend-all"));
   assert.deepEqual([at(362), at(218), at(160)], ["Use all recommended", "Use recommended", "Use all"]);
@@ -176,6 +183,18 @@ test("picks go to HQ as one message, then the questions say what was sent and st
   assert.equal(text(row("question-row-10")), "Menu looknav-menu · Sent 10b: one list");
   assert.equal(row("send-bar-hq"), null);
   assert.equal(text(row("section-answer")), "Inbox1", "the doc is what's left");
+});
+
+test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
+  const logged = [], exec = async (_command, args) => { if (args[2] === "decided") logged.push(args.slice(3)); return { code: 0, stdout: "{}", stderr: "" }; };
+  const { row, cx } = await answerHQ({ exec });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  assert.deepEqual(logged, [["--more=10. Menu look. Picked b, one list. Over a, three sections.", "--by=nav-menu", `--link=${PICKS}`, "--", "10b: One list. Menu look"]]);
+  const failed = await open({ exec, hc: async () => ({ code: 1, stdout: "", stderr: "no" }) });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(failed.row(id), failed.cx);
+  await settle();
+  assert.equal(logged.length, 1);
 });
 
 test("a sent answer can be changed and sent again, and stays sent after a restart", async () => {
@@ -394,7 +413,7 @@ test("the tint behind Inbox is red while something waits, green when all is clea
 test("with nothing to answer, one line says so, in green only when nothing anywhere needs you", async () => {
   const none = { terminals: [], agents: [], shared: {}, files: {}, localStorage: { pipeline: JSON.stringify({ folders: {}, repos: {} }) } }, check = (el) => findAll(el, (n) => n.kind === "svg").map((n) => [n.arg, style(n, "text_color")]);
   const { ids, row, cx } = await open(none);
-  assert.equal(cx.redraws, 1, "drawn again once that's known");
+  assert.equal(cx.redraws, 2, "drawn again once that's known, and once the log is read");
   assert.deepEqual(ids(), EMPTY);
   assert.equal(text(row("section-answer")), "InboxNothing needs you");
   assert.deepEqual(check(row("section-answer")), [["mods/workspace-chrome/check.svg", theme().ansi2]]);
@@ -453,34 +472,6 @@ test("folded by hand, Inbox still says so once nothing is left", async () => {
   assert.equal(findAll(row("section-answer"), (n) => n.kind === "svg").length, 1, "the check, and no chevron");
 });
 
-test("a session that ends shows under Finished with its last words, and still does after a restart", async () => {
-  const one = { address: "t2", state: "live", program: claude, name: "nav-menu", status: "working", report: { msg: "The menu stays open now" } }, shell = { address: "t3", state: "live", program: { agent: false } };
-  const real = Date.now;
-  try {
-    const { ids, rows, tick } = await open({ terminals: [one, shell], shared: {}, files: {} });
-    assert.deepEqual(ids(), EMPTY);
-    host.state.terminals = [shell];
-    tick();
-    Date.now = () => real() + 15000;
-    tick();
-
-    assert.deepEqual(ids().slice(2, 4), ["rule-finished", "section-finished"]);
-    assert.match(text(rows()[4]), /^nav-menu\d+:\d\d[ap]mThe menu stays open now$/);
-
-    assert.equal((await panel({}, false)).rows(theme(), 362).length, 5);
-  } finally { Date.now = real; }
-});
-
-test("a worker's saved report gives its outcome under Finished", async () => {
-  const home = mkdtempSync(join(tmpdir(), "side-test-")), dir = join(home, ".local/state/hq/closes-archive"), p = (n) => String(n).padStart(2, "0"), d = new Date(Date.now() - 60000);
-  mkdirSync(dir, { recursive: true });
-  const file = `nav-menu-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.md`;
-  writeFileSync(join(dir, file), "");
-  const { rows } = await open({ home, terminals: [], shared: {}, readTextFile: async (path) => (path.endsWith(file) ? "The menu is **fixed**. More follows." : null) });
-
-  assert.match(text(rows()[4]), /The menu is fixed\.$/);
-});
-
 test("a click on a section's heading folds it to its count, and the choice is kept", async () => {
   const { ids, row, cx } = await open();
 
@@ -510,7 +501,7 @@ async function sidebar(width, state = {}, part = "agents") {
   const { default: SheetSide } = await loadMod("tc-side/main.js");
   const side = new SheetSide();
   side.init(null, cx);
-  await (side.inbox ?? side.sections).load(cx);
+  await (side.inbox ?? side.sections.log).load(cx);
   return { side, cx, tick, draw: () => side.render(cx) };
 }
 
@@ -736,15 +727,29 @@ test("opening a question scrolls to it, and Inbox draws again when what it keeps
   assert.deepEqual([moves(2, 30), moves(30, 45), moves(45, 60)], [0, 1, 0]);
 });
 
-// One session's work on its way out, and one that ended: a row each.
+// A home whose activity log has these entries, each some minutes old, and the state that reads it.
+function logged(entries, home = mkdtempSync(join(tmpdir(), "side-test-"))) {
+  const dir = join(home, ".local/state/activity"), two = (n) => String(n).padStart(2, "0");
+  mkdirSync(dir, { recursive: true });
+  for (const { minutes = 1, ...entry } of entries) {
+    const at = new Date(NOW - minutes * 60_000);
+    appendFileSync(join(dir, `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}.jsonl`), `${JSON.stringify({ at: at.toISOString(), kind: "shipped", title: `Work ${entry.id}`, ...entry })}\n`);
+  }
+  return { home, readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } } };
+}
+// Noon, so that a few hours either way are the same day.
+const NOW = new Date().setHours(12, 0, 0, 0);
+const atNoon = async (check) => { const real = Date.now; Date.now = () => NOW; try { return await check(); } finally { Date.now = real; } };
+
+// One session's work on its way out, and one thing that shipped: a row each.
 const UNDER = {
+  ...logged([{ id: "a", title: "Done", by: "audit" }]),
   terminals: [{ address: "t2", state: "live", name: "nav", program: claude, cwd: "/code/nav", created_ms: 1 }], agents: [], files: {}, shared: {},
   localStorage: {
     pipeline: JSON.stringify({ folders: { "/code/nav": { checkout: "/code/nav", repo: "/code/.git", branch: "nav", added: "+3", removed: null, ahead: 0, made: [] } }, repos: {} }),
-    sessions: JSON.stringify({ live: {}, ended: [{ address: "t5", name: "audit", say: "Done.", at: Date.now() }] }),
   },
 };
-const only = (key) => ({ ...UNDER, localStorage: { [key]: UNDER.localStorage[key] } });
+const only = (key) => ({ ...UNDER, ...(key === "pipeline" ? { home: undefined } : { localStorage: {} }) });
 
 // Lays the Agents part out: every row of the list as tall as `tall` (28 unless it says), under
 // `above` px of agents, in a list `room` px high scrolled to `y`.
@@ -773,9 +778,9 @@ test("a heading below the edge stays at the bottom with its count, and goes once
 
 test("two headings stack in order, and one is only let go when the one after it leaves it room", async () => {
   const { lay, below } = await short(300);
-  assert.deepEqual(below(lay()), ["section-pipeline", "section-finished"]);
-  assert.deepEqual(below(lay({ y: 75 })), ["section-pipeline", "section-finished"], "349 is past 300 + 75 less Finished's 28, and a pixel");
-  assert.deepEqual(below(lay({ y: 76 })), ["section-finished"]);
+  assert.deepEqual(below(lay()), ["section-pipeline", "section-activity"]);
+  assert.deepEqual(below(lay({ y: 75 })), ["section-pipeline", "section-activity"], "349 is past 300 + 75 less Activity's 28, and a pixel");
+  assert.deepEqual(below(lay({ y: 76 })), ["section-activity"]);
 });
 
 test("a click on a heading kept at the bottom opens its section and scrolls there", async () => {
@@ -803,10 +808,10 @@ test("the list draws again when scrolling changes what is kept at the bottom, no
 
 test("at 200% zoom the same list keeps the same headings", async () => {
   const { lay, below } = await short(120, { ...UNDER, above: 0 });
-  assert.deepEqual(below(lay()), ["section-finished"], "49, a row of 28 and 49 more end at 126");
+  assert.deepEqual(below(lay()), ["section-activity"], "49, a row of 28 and 49 more end at 126");
   // Sizes come in window pixels, twice the script's: 56 is a 28px row, and the line is half a pixel.
   const big = await short(246, { ...UNDER, above: 0, settings: { zoom: 2 }, tall: 56 });
-  assert.deepEqual(big.below(big.lay()), ["section-finished"]);
+  assert.deepEqual(big.below(big.lay()), ["section-activity"]);
   assert.deepEqual(big.below(big.lay({ y: 0, room: 248 })), []);
 });
 
@@ -834,56 +839,6 @@ test("folding and unfolding each keep their own place in the list", async () => 
   assert.equal(side.scroll.offset().y, 0);
   host.state.sidebarWidth = 362; draw();
   assert.equal(side.scroll.offset().y, 300);
-});
-
-const shell = { address: "t9", state: "live", program: { agent: false } };
-const worker = (extra) => ({ address: "t2", state: "live", program: claude, name: "nav-menu", status: "idle", report: { msg: "The menu stays open" }, ...extra });
-// Opens with `worker` running, closes it, and gives the section two looks to notice.
-async function closed(extra, state = {}) {
-  const real = Date.now;
-  try {
-    const side = await open({ shared: {}, files: {}, terminals: [worker(extra), shell], ...state });
-    side.cx.redraws = 0;
-    host.state.terminals = [shell];
-    side.tick();
-    Date.now = () => real() + 15000;
-    side.tick();
-    return { ...side, drawn: side.rows() };
-  } finally { Date.now = real; }
-}
-const endMark = (rows) => find({ children: rows }, JSON.parse(localStorage.getItem("sessions")).ended.map((e) => `end-${e.name}-${e.at}`)[0]);
-
-test("only a session that was done gets a check; one closed in the middle says so", async () => {
-  assert.equal(endMark((await closed()).drawn).tip, undefined);
-  assert.equal(endMark((await closed({ status: "working" })).drawn).tip, "Closed while it was working");
-  assert.equal(endMark((await closed({ status: "blocked" })).drawn).tip, "Closed while it waited on you");
-  const watching = { status: "working", report: { app: "claude-code", state: "done", msg: "Pushed" }, records: { b1: { app: "claude-code", state: "working", title: "Watch CI" } } };
-  assert.equal(endMark((await closed(watching)).drawn).tip, undefined, "its turn was over, and only a command still ran");
-});
-
-test("a session that ends is drawn at once, even when the list of ended ones is already full", async () => {
-  const ended = [...Array(24)].map((_, i) => ({ address: `e${i}`, name: `e${i}`, say: "x", at: Date.now() - 60000 - i }));
-  const { cx, drawn } = await closed({}, { localStorage: { sessions: JSON.stringify({ live: {}, ended }) } });
-  assert.equal(cx.redraws, 1);
-  assert.match(text(drawn[4]), /^nav-menu/);
-});
-
-test("while Herdr is still loading this computer's terminals, none count as ended", async () => {
-  const { drawn } = await closed({}, { machines: [{ name: null, layout: "loading" }] });
-  assert.deepEqual(drawn.map((r) => r.elementId), EMPTY);
-  assert.deepEqual((await closed({}, { machines: [{ name: null, layout: "unavailable" }] })).drawn.map((r) => r.elementId), EMPTY, "or while it has lost them");
-  assert.equal((await closed({}, { machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "unavailable" }] })).drawn.length, 5, "another machine doesn't matter");
-});
-
-test("a session's last words are its own, not the count of commands it left running", async () => {
-  const real = Date.now;
-  try {
-    const { tick, rows } = await open({ shared: {}, files: {}, terminals: [worker(), shell] });
-    host.state.terminals = [worker({ report: { msg: "1 shell still running" } }), shell]; tick();
-    host.state.terminals = [shell]; tick();
-    Date.now = () => real() + 15000; tick();
-    assert.match(text(rows()[4]), /The menu stays open$/);
-  } finally { Date.now = real; }
 });
 
 test("a board saved before its folder could be watched, or while it's watched, shows without a click", async () => {
@@ -1139,4 +1094,78 @@ test("an answer changed after it was sent stays with its question when the doc i
   click(row("question-row-10"), cx);
   assert.match(text(row("question-row-10")), /10b: one list$/);
   assert.match(text(row("send-bar-hq")), /Send 10b to hq/);
+});
+
+const HOUR = 60;
+const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () => {
+  const page = await sidebar(width, { terminals: [], agents: [], shared: {}, ...logged(entries), ...state });
+  return { ...page, row: (id) => atNoonNow(() => find(page.draw(), id)), ids: () => atNoonNow(() => kids(find(page.draw(), "sheet-agents")).slice(1).map((el) => el.elementId)) };
+});
+const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
+
+test("Activity has the newest eight, each with its session, its time and what happened, under how many are today's", async () => {
+  const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...[...Array(9)].map((_, i) => ({ id: `e${i}`, minutes: 100 - i })), { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }]);
+  assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2].map((i) => `activity-row-e${i}`)]);
+  assert.equal(text(row("section-activity")), "Activity8 of 10 todaySee all");
+  assert.equal(text(row("activity-top")), "The nav waits for the sessionnav11:59am");
+});
+
+test("with nothing in the log there is no section, and its first entry brings one without a click", async () => {
+  const home = mkdtempSync(join(tmpdir(), "side-test-")), naps = [], saves = [];
+  let there = false;
+  const { row } = await activity([], { ...logged([], home), watchFolder: () => (there ? new Promise((resolve) => saves.push(resolve)) : Promise.reject(new Error("no folder"))) });
+  assert.equal(row("section-activity"), null);
+
+  const { ActivityLog } = await loadMod("../shared/activity-view.js"), log = new ActivityLog(7), settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  log.watch({ notify() {}, sleep: (ms) => new Promise((resolve) => naps.push([ms, resolve])) });
+  await settle();
+  assert.ok(naps[0][0] <= 5000, "a first entry shows within about five seconds");
+  there = true; logged([{ id: "a" }], home);
+  naps.shift()[1](); await settle();
+  assert.deepEqual(log.entries.map((entry) => entry.id), ["a"]);
+  logged([{ id: "b", minutes: 0 }, { id: "a", title: "More of it", minutes: 0 }], home);
+  saves.at(-1)(); await settle(); naps.shift()[1](); await settle();
+  assert.deepEqual(log.entries.map((entry) => entry.title).sort(), ["More of it", "Work b"], "and every one after it");
+});
+
+test("a click opens the entry on the Docs page, one on the name goes to its session while it's live, and See all opens the page", async () => {
+  const sessions = [{ address: "t2", state: "live", program: claude, name: "nav", created_ms: 1 }, { address: "t3", state: "live", program: claude, name: "nav", created_ms: 2 }];
+  const { row, cx } = await activity([{ id: "a", by: "nav" }, { id: "b", by: "gone" }, { id: "c", repo: "app" }], { terminals: sessions, agents: [{ address: "t3", pane: "p3" }] });
+  let stopped = 0; cx.stop_propagation = () => { stopped++; };
+  for (const id of ["activity-a", "activity-a-by", "activity-all"]) click(row(id), cx);
+  assert.deepEqual(host.ran, [["tc-docs.activity=a", undefined], ["pane.focus", { pane: "p3" }], ["tc-docs.activity", undefined]]);
+  assert.equal(stopped, 2);
+  assert.equal(row("activity-b-by").handlers?.on_click, undefined, "a session that has closed has nowhere to go");
+  assert.equal(text(row("activity-c-by")), "in app", "with no session known, the repo says whose it is");
+});
+
+test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
+  const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = mkdtempSync(join(tmpdir(), "side-test-"));
+  const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/plan.md`, "https://five.test/x"] };
+  const { row, cx } = await activity([], logged([{ id: "b", title: "Short", minutes: 30 * HOUR, more: "Why.", links: ["https://www.a.test/x"] }, entry], home));
+  const card = (id) => row(`activity-${id}-card`).card;
+  assert.equal(text(card("a")), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runplanCopy for chat`);
+  assert.match(text(card("b")), /^ShortShipped yesterday at 6:00amWhy\.a\.testCopy for chat$/);
+  const copied = []; cx.open_url = (url) => copied.push(["open", url]); cx.write_to_clipboard = (words) => copied.push(["copy", words]);
+  for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card("a"), id), cx);
+  click(find(card("b"), "card-b-copy"), cx);
+  const day = new Date(NOW), before = new Date(NOW - 30 * 3600_000), short = (d) => `${d.getMonth() + 1}/${d.getDate()}`, base = home.replaceAll("\\", "/");
+  assert.deepEqual(copied, [["open", entry.links[0]], ["copy", `About "${title}" (${short(day)}, 11:59am), full report: ${base}/.local/state/activity/reports/2026-12-19-a.md.`], ["copy", `About "Short" (${short(before)}, 6:00am): Why. https://www.a.test/x`]]);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${entry.links[3]}`, undefined], ["tc-docs.report=a", undefined]]);
+});
+
+test("each kind has its own color, and what went wrong is neither the red of what needs you nor the yellow of work", async () => {
+  const { row } = await activity(["shipped", "decided", "wrong", "read"].map((kind) => ({ id: kind, kind }))), t = theme();
+  const color = (kind) => style(findAll(row(`activity-${kind}`), (el) => el.kind === "svg")[0], "text_color");
+  assert.deepEqual(["shipped", "decided", "read"].map(color), [t.ansi2, t.ansi6, t.accent]);
+  assert.equal(new Set([color("wrong"), t.blocked, t.ansi1, t.ansi3, t.ansi9]).size, 5);
+});
+
+test("on the narrowest sidebar the heading keeps the bare count and See all, and folded only the count", async () => {
+  const { row, cx } = await activity([{ id: "a", title: "Hi", by: "nav" }, { id: "b", title: "Hi", by: "calendar-survey" }], { width: 160 });
+  assert.deepEqual([text(row("activity-a")), text(row("activity-b"))], ["Hinav11:59am", "Hicalendar-survey"], "a name too long to share its line with the time has it alone");
+  assert.equal(text(row("section-activity")), "Activity2See all");
+  click(row("section-activity"), cx);
+  assert.equal(text(row("section-activity")), "Activity2");
+  assert.equal(row("activity-a"), null);
 });

@@ -257,7 +257,8 @@ export class Inbox {
   heading(t, width) {
     const answers = this.answers(), { groups, open } = answers, quiet = this.quiet(answers), closed = this.folded();
     const fold = listed(answers) ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); cx.notify(); } : null;
-    return heading(t, "answer", TITLE, { count: quiet ? 0 : open, color: t.ansi9, closed, onClick: fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, width), end: [closed ? null : this.recommendAll(t, groups, open, width - SIDES_PX)] })
+    // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light.
+    return heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.ansi9, closed, onClick: fold ?? (quiet?.go ? () => goTo(quiet.go) : null), extra: quiet && this.quietLine(t, quiet, width), end: [closed ? null : this.recommendAll(t, groups, open, width - SIDES_PX)] })
       .mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM);
   }
 
@@ -329,7 +330,9 @@ export class Inbox {
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
     const words = answer.pick ? named : note, done = Boolean(words) && !answer.sent;
     // Its choices say the rest while they show.
-    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.pick ? `Your pick ${named}` : note ? `Your note: ${note}` : chosen ? `Recommended ${named}${why}` : "";
+    // Shorter on a sidebar where the lead would leave the choice no room on its line.
+    const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
+    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.pick ? `${picked} ${named}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; if (!open) this.reveal = id; cx.notify(); return; }

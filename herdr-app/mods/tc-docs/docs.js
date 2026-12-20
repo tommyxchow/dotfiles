@@ -358,7 +358,7 @@ export function brief(text, max = 150) {
 }
 
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-const daysAgo = (at, now) => Math.round((midnight(new Date(now)) - midnight(new Date(at))) / 86400000);
+export const daysAgo = (at, now) => Math.round((midnight(new Date(now)) - midnight(new Date(at))) / 86400000);
 
 // Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
 const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 days", 30], ["Older", Infinity]];
@@ -376,7 +376,7 @@ export function tally({ needs, updated, rest }, now = Date.now()) {
 }
 
 // Every way a person would write the day a doc was saved.
-function dayWords(at, now) {
+export function dayWords(at, now) {
   const d = new Date(at), days = daysAgo(at, now), [month, date, year] = [d.getMonth(), d.getDate(), d.getFullYear()], two = (n) => String(n).padStart(2, "0");
   return `${MONTHS[month]} ${date} ${LONG_DAYS[d.getDay()]} ${month + 1}/${date} ${year}-${two(month + 1)}-${two(date)} ${days <= 0 ? "today" : days === 1 ? "yesterday" : ""}`.toLowerCase();
 }
@@ -386,8 +386,9 @@ function dayWords(at, now) {
 // It runs on every draw, over every doc, and Herdr stops a draw that takes too long, so it reads
 // the source as it is and leaves findIn to the doc that gets opened.
 const lowered = new WeakMap();
+export const searchWords = (query) => query.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, "")).filter(Boolean);
 export function searchDocs(docs, query, state, now = Date.now()) {
-  const words = query.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, "")).filter(Boolean);
+  const words = searchWords(query);
   if (!words.length) return [];
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
@@ -404,7 +405,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
 }
 
 // Whether `text` holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
-function has(text, word) {
+export function has(text, word) {
   const digit = (c) => c >= "0" && c <= "9";
   for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
     if (!(digit(word[0]) && digit(text[i - 1])) && !(digit(word.at(-1)) && digit(text[i + word.length]))) return true;

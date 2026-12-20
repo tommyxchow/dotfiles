@@ -15,5 +15,5 @@ export const needsHue = (t, needs) => (needs ? t.blocked : t.ansi2);
 // A solid step off the page for a filled card: the page with a little of the text color and of
 // `hue` in it, so it's lighter in dark and darker in light. Solid, since a see-through one changes
 // down the page's own wash.
-const mix = (under, over, part) => `#${[1, 3, 5].map((i) => { const [a, b] = [under, over].map((c) => parseInt(c.slice(i, i + 2), 16)); return Math.round(a + (b - a) * part).toString(16).padStart(2, "0"); }).join("")}`;
+export const mix = (under, over, part) => `#${[1, 3, 5].map((i) => { const [a, b] = [under, over].map((c) => parseInt(c.slice(i, i + 2), 16)); return Math.round(a + (b - a) * part).toString(16).padStart(2, "0"); }).join("")}`;
 export const tinted = (t, hue, step = 0) => mix(mix(t.background, t.foreground, 0.03 + step / 2), hue, 0.1 + step);

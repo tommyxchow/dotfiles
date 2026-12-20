@@ -1,0 +1,217 @@
+// The Docs page's Activity: everything in the activity log, a day at a time, the newest first. A row
+// opens in place to its story, its links and the whole report. The sidebar's section has the newest
+// few, and opens one here. shared/activity.js holds what the log says.
+
+import { div } from "gpui-kit";
+import { InputState, h_flex, v_flex } from "gpui-base";
+import { readTextFile } from "herdr";
+import { KEEP_DAYS, KINDS, clock, dayOf, kindOf } from "./shared/activity.js";
+import { ActivityLog, ChatCopy, actions, follow, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, whose } from "./shared/activity-view.js";
+import { figures, figuresPx } from "./shared/figures.js";
+import { pageOf } from "./shared/markdown.js";
+import { drawPiece, pageFont } from "./shared/page.js";
+import { textButton } from "./shared/buttons.js";
+import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { dayWords, daysAgo, has, searchWords } from "./docs.js";
+import { searchBox } from "./search-box.js";
+
+// What the page shows instead of a doc's key. Those are paths, so none can be this.
+export const ACTIVITY = "activity";
+// A week at a time, and fewer of its days once they come to this many entries: Herdr stopped a draw
+// of 1,100, and 570 took 40ms.
+const DAYS = 7, MOST = 400;
+const BATCH = 200; // Entries a search goes through at once.
+// What a row says, a step under a doc's own text, as the list's rows have it.
+const ROW_TEXT = 14, LINE = 20;
+const PAD = 12, GAP = 12, NAME_MAX = 150;
+const TIME = figuresPx("12:59pm", TEXT);
+
+const texts = new WeakMap(); // An entry -> all a search looks in, and the day that was, since "today" is in it.
+function textOf(entry) {
+  const day = dayOf(Date.now()), known = texts.get(entry);
+  if (known?.day !== day) texts.set(entry, { day, text: [entry.title, entry.more, entry.by, entry.repo, kindOf(entry.kind).says, dayWords(entry.at, Date.now()), ...entry.links].filter(Boolean).join("\n").toLowerCase() });
+  return texts.get(entry).text;
+}
+
+export class ActivityPage {
+  constructor() {
+    this.log = new ActivityLog(DAYS);
+    this.copy = new ChatCopy();
+    this.kind = localStorage.getItem("activity.kind") || null;
+    this.opened = localStorage.getItem("activity.opened") || null;
+    this.reports = new Map(); // An entry's report file -> its pieces, or null for one that's gone.
+    this.reading = null; // The entry whose report is open under it.
+    this.wanted = null; // The entry to open once the log is read.
+    this.before = null; // Midnight after the newest day shown, or null for the latest.
+    this.query = ""; this.hits = null; this.turn = 0; this.finding = false;
+    this.box = InputState.new({ placeholder: "Search activity" });
+    this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
+    for (const [event, on] of [["focus", true], ["blur", false]]) this.box.on(event, (_e, cx) => { this.finding = on; cx.notify(); });
+  }
+
+  any() { return this.log.entries.length > 0; }
+
+  // Opens one entry, from the sidebar.
+  ask(id, report, cx) { this.wanted = { id, report }; this.find(cx); }
+  find(cx) {
+    // The log has grown since the search on screen.
+    if (this.looked !== this.log.entries && searchWords(this.query).length) cx.spawn((cx) => this.look(cx));
+    // Its session has closed again since the report on screen.
+    const reading = this.reading && this.log.entries.find((one) => one.id === this.reading);
+    if (reading) this.fetch(reading, cx);
+    if (!this.wanted || !this.log.ready) return;
+    const { id, report } = this.wanted, entry = this.log.entries.find((one) => one.id === id);
+    this.wanted = null;
+    if (!entry) return;
+    this.before = null; this.query = ""; this.hits = null; this.turn += 1; this.box.set_value("");
+    if (this.kind !== entry.kind) this.pick(null);
+    this.open(id);
+    if (report) this.read(entry, cx);
+    this.scrollTo = id;
+    cx.notify();
+  }
+  // What's open, for the page to take along when it moves.
+  place() { return { id: this.opened, report: Boolean(this.opened) && this.reading === this.opened }; }
+  open(id) { this.opened = id; this.reading = null; localStorage.setItem("activity.opened", id ?? ""); }
+  pick(kind) { this.kind = kind; localStorage.setItem("activity.kind", kind ?? ""); }
+
+  read(entry, cx) {
+    if (this.reading === entry.id) { this.reading = null; return; }
+    this.reading = entry.id;
+    this.fetch(entry, cx);
+  }
+  fetch(entry, cx) {
+    if (!entry.report || this.reports.has(entry.report)) return;
+    this.reports.set(entry.report, undefined); // On its way.
+    cx.spawn(async (cx) => {
+      const text = await readTextFile(reportPath(entry)).catch(() => null);
+      this.reports.set(entry.report, text == null ? null : pageOf(text).blocks);
+      cx.notify();
+    });
+  }
+
+  // A search covers every day kept, which are read as the first one starts.
+  search(query, cx) {
+    this.query = query; this.before = null;
+    if (searchWords(query).length) cx.spawn((cx) => this.look(cx));
+    else { this.hits = null; this.turn += 1; }
+    cx.notify();
+  }
+  // Goes through the log a little at a time and never as the page draws, since it can be thousands
+  // long and Herdr stops a slow draw. What the last search found stays up until this one is done.
+  async look(cx) {
+    const turn = this.turn += 1, words = searchWords(this.query), found = [];
+    if (this.log.days < KEEP_DAYS) { this.log.days = KEEP_DAYS; await this.log.load(cx); }
+    if (this.turn !== turn) return;
+    const { entries } = this.log;
+    this.looked = entries;
+    for (let i = 0; i < entries.length; i += BATCH) {
+      found.push(...entries.slice(i, i + BATCH).filter((entry) => { const text = textOf(entry); return words.every((word) => has(text, word)); }));
+      await cx.sleep(0);
+      if (this.turn !== turn) return; // A newer search has started.
+    }
+    this.hits = found;
+    cx.notify();
+  }
+
+  // The entries on this page, as whole days, and whether any are older. What a search finds takes as
+  // many days as fit.
+  week() {
+    const all = this.hits ?? this.log.entries, from = this.before ? all.findIndex((entry) => entry.at < this.before) : 0, shown = [];
+    let day = null, days = 0, whole = 0;
+    for (let i = from; i >= 0 && i < all.length; i++) {
+      if (dayOf(all[i].at) !== day) {
+        if (!this.hits && days === DAYS) break;
+        day = dayOf(all[i].at); days += 1; whole = shown.length;
+      }
+      shown.push(all[i]);
+      if (whole && shown.length > MOST) { shown.length = whole; break; }
+    }
+    return { shown, more: this.log.more || from + shown.length < all.length };
+  }
+  // Goes past days with nothing to show, which can hold only messages that never went out.
+  earlier(cx) {
+    const last = this.week().shown.at(-1), before = last ? new Date(last.at).setHours(0, 0, 0, 0) : this.before;
+    const older = () => this.log.entries.some((entry) => before === null || entry.at < before);
+    cx.spawn(async (cx) => {
+      do { this.log.days += DAYS; await this.log.load(cx); } while (this.log.more && !older());
+      if (older()) this.goTo(before, cx); else cx.notify();
+    });
+  }
+  goTo(before, cx) { this.before = before; this.toTop = true; cx.notify(); }
+
+  // ---- drawing
+
+  // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
+  // pictures: { picture(block, doc, cx), openPicture(image) }.
+  render(t, scroll, layout, docs, cx) {
+    const { left, column, tight, top } = layout, { shown: all, more } = this.week(), searching = Boolean(this.hits), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
+    const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
+    const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
+    const line = (el) => div().pl(left).w_full().flex_none().child(el);
+    if (this.scrollTo) {
+      const at = rows.findIndex((row) => row.id === this.scrollTo);
+      this.scrollTo = null;
+      // Twice: a request made as the page is first drawn has no layout to go by yet. The day's heading
+      // comes along where the entry is its first.
+      if (at >= 0) for (const ms of [0, 60]) cx.timer.after(ms, (cx) => { scroll.scroll_to_item(rows.length + 1); scroll.scroll_to_item(rows[at - 1].day ? at : at + 1); cx.notify(); });
+    }
+    if (this.toTop) { this.toTop = false; cx.timer.after(0, (cx) => { scroll.scroll_to_item(0); cx.notify(); }); }
+    return v_flex().id("activity-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
+      .child(line(v_flex().w(column).pt(top).gap(tight ? 12 : 18)
+        .child(h_flex().flex_wrap().gap(tight ? 12 : 24).items_center().justify_between()
+          .child(div().text_size(tight ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child("Activity"))
+          .when(this.log.entries.length > 0, (el) => el.child(searchBox(t, "activity-find", this.box, this.finding).w(tight ? column : 190))))
+        .when(this.log.ready && !this.log.entries.length, (el) => el.child(div().text_size(16).line_height(1.45).text_color(t.muted).child("What your agents ship, what you decide and what goes wrong shows up here.")))
+        .when(kinds.length > 1, (el) => el.child(h_flex().flex_wrap().gap(6).child(this.chip(t, null, "All", all.length, !kind)).children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind)))))
+        .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches "${this.query.trim()}".`)))
+        .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))))))
+      .children(rows.map((row) => line(row.day ? this.day(t, row.day, column) : this.entry(t, row, layout, docs, cx))))
+      .child(line(h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))))));
+  }
+
+  chip(t, kind, label, count, on) {
+    return h_flex().id(`activity-kind-${kind ?? "all"}`).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).border_1().border_color(on ? t.selected : t.border).cursor_pointer().text_size(TEXT).font_medium()
+      .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground)).active((s) => s.bg(t.selected)) // A pointed-at one only brightens, since two filled ones read as two picks.
+      .on_click((_e, cx) => { this.pick(on ? null : kind); cx.notify(); })
+      .when(Boolean(kind), (el) => el.child(kindIcon(t, kind))).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(count)));
+  }
+
+  day(t, at, column) {
+    return div().w(column).pt(26).pb(8).child(div().pb(7).border_b(1).border_color(t.border).text_size(TEXT).font_medium().text_color(t.dim).child(`${["Today, ", "Yesterday, "][daysAgo(at, Date.now())] ?? ""}${longDay(at)}`));
+  }
+
+  // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
+  entry(t, entry, layout, docs, cx) {
+    const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
+    const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), by = () => div().max_w(NAME_MAX).truncate().child(name);
+    const time = () => h_flex().id(`${id}-time`).flex_none().tooltip(`${longDay(entry.at)} at ${clock(entry.at)}`).child(figures(clock(entry.at), TEXT));
+    const row = h_flex().id(id).w(column + 2 * PAD).px(PAD).py(6).gap(GAP).items_start().rounded(RADIUS).cursor_pointer().when(!open, (el) => el.hover((s) => s.bg(t.hover))).active((s) => s.bg(t.selected))
+      .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
+      .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time())))
+      .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().tooltip(kindOf(entry.kind).says).child(kindIcon(t, entry.kind)))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(open, (el) => el.font_semibold()).child(entry.title))
+        .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))
+      .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())));
+    const box = v_flex().id(`${id}-box`).ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2);
+    if (!open) return box.child(row);
+    const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), (cx) => this.read(entry, cx)).flex_none();
+    return box.bg(t.hover).child(row).child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5)
+      // The report says the same at length, so it takes the story's place.
+      .children(this.reading === entry.id ? [] : paragraphs(entry).map((words) => div().text_color(t.muted).child(words)))
+      .child(div().text_size(TEXT).child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry))))
+      .when(this.reading === entry.id, (el) => el.child(this.report(t, entry, width, layout, docs, cx))));
+  }
+
+  // A report is kept without the sections a link to one needs.
+  follow(link, cx) { if (!link.startsWith("#")) follow(link, cx); }
+
+  report(t, entry, width, { height }, docs, cx) {
+    const blocks = this.reports.get(entry.report), says = (words) => div().text_color(t.muted).child(words);
+    const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
+    return v_flex().w(width).mt(4).pt(6).border_t(1).border_color(t.border).font_family(pageFont())
+      .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
+      .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: docs.openPicture })));
+  }
+}
