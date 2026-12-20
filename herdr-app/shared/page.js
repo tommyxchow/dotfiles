@@ -41,11 +41,12 @@ const drawn = (path, size, width) => {
 
 // How wide an image's box is, and how far it starts before the text. A wide one takes the room a
 // table of many columns does, up to its real size and as far as all of it still fits in the pane.
-function imageBox(size, { column, reach = 0, past = 0, height }) {
+// It's centered on the text, and moves off that only as far as the pane's edge makes it.
+export function imageBox(size, { column, reach = 0, past = 0, right = past, height }) {
   if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
   const fits = Math.floor((height - AROUND_IMAGE) * size.width / size.height);
-  const wide = Math.max(column, Math.min(reach + column + past, size.width + 2, fits));
-  return { wide, out: past ? Math.round((wide - column) / 2) : wide - column };
+  const wide = Math.max(column, Math.min(reach + column + right, size.width + 2, fits));
+  return { wide, out: Math.min(reach, Math.max(wide - column - right, Math.round((wide - column) / 2))) };
 }
 
 // A title or heading, drawn as text Herdr can mark only while it has a match.
@@ -60,9 +61,9 @@ const front = (t, rows, width) => v_flex().relative().text_size(TEXT).line_heigh
     .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted).child(value))))
   .children(edges(t));
 
-// One piece of a page. `across` is the text's `column`, how far a wide picture or a table of many
-// columns may go past it, `reach` to the left and `past` to the right, and the pane's `height`, which
-// such a picture has to fit in. The last argument is what the mod adds:
+// One piece of a page. `across` is the text's `column`, how far a table of many columns may go past
+// it, `reach` to the left and `past` to the right, and the pane's `height`, which a wide picture has to
+// fit in. The picture goes as far right as `right`, where that isn't `past`. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
 // - `fresh` tints a heading or an image as changed, `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button

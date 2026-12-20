@@ -37,7 +37,7 @@ import { questionsIn, splitAsk } from "./questions.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, folders, slash, shownDocs, toggleDocs, namePanes, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, titleSize, imageBox, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
@@ -83,7 +83,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
-      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.taken = 0; this.query = "";
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, or null for the list.
       this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
@@ -330,18 +330,32 @@ export default class Docs extends View {
     const sections = doc ? doc.blocks.filter((b) => b.kind === "h2").length >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       const outlined = sections && width >= 1000, column = width - 2 * pad - (outlined ? beside : 0);
-      return { left: pad, column, reach: 0, past: 0, sections, outlined, widens };
+      return { left: pad, column, reach: 0, past: 0, right: 0, sections, outlined, widens };
     }
     const full = Math.min(COLUMN, width - 2 * pad), column = doc ? Math.min(TEXT, full) : full;
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
     // Beside its outline a doc starts where the list does. With no outline it's in the middle.
     const left = outlined ? Math.min(Math.round((width - full) / 2), width - pad - beside - column) : Math.round((width - column) / 2);
-    // A table of many columns takes the empty margin on the left, and the right one too where there's no outline.
-    return { left, column, reach: left - pad, past: outlined ? 0 : width - pad - left - column, sections, outlined, widens };
+    // A table of many columns takes the empty margin on the left, and the right one too where there's no
+    // outline. It can run for screens, so it stays off the outline, where a picture passes it.
+    const right = width - pad - left - column;
+    return { left, column, reach: left - pad, past: outlined ? 0 : right, right, sections, outlined, widens };
   }
 
   // Whether every piece has been drawn once, which is when it's known where each one is.
   measured(doc) { return [null, ...doc.blocks].every((_block, i) => this.heights.has(`${doc.key}|${i}`)); }
+
+  // Whether a picture wide enough to reach the outline is beside it now. The outline steps aside until it's past.
+  passing(doc) {
+    const across = this.across(doc), scroll = this.scrolls.get(doc.key);
+    if (!across.outlined || !scroll) return false;
+    const y = scroll.offset().y, tops = this.tops(doc), tall = Math.min(this.outlineTall, scroll.viewport_size().height);
+    return doc.blocks.some((b, i) => {
+      if (b.kind !== "image" || tops[i + 2] <= y || tops[i + 1] >= y + tall) return false;
+      const { wide, out } = imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height });
+      return wide - out - across.column > OUTLINE_GAP / 2;
+    });
+  }
 
   // Where each of a doc's pieces starts in its scroll area; piece 0 is the header.
   tops(doc) {
@@ -439,7 +453,7 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    if (doc && this.drawnSection !== this.section(doc)) cx.notify();
+    if (doc && (this.drawnSection !== this.section(doc) || this.drawnPassing !== this.passing(doc))) cx.notify();
   }
 
   // ---- finding in a doc
@@ -811,9 +825,11 @@ export default class Docs extends View {
   }
 
   outline(t, doc, left) {
-    return v_flex().id("outline").absolute().top(0).bottom(0).left(left).w(OUTLINE).pt(56).pb(24).gap(2).overflow_y_scroll()
-      .child(div().pb(6).px(10).text_size(13).font_medium().text_color(t.dim).child("On this page"))
-      .children(this.sectionLinks(t, doc, (i, cx) => this.jump(doc, i, cx)));
+    return v_flex().id("outline").absolute().top(0).bottom(0).left(left).w(OUTLINE).overflow_y_scroll()
+      .child(v_flex().flex_none().pt(56).pb(24).gap(2)
+        .on_size_change((size, cx) => { this.outlineTall = size.height / (settings().zoom ?? 1); cx.notify(); })
+        .child(div().pb(6).px(10).text_size(13).font_medium().text_color(t.dim).child("On this page"))
+        .children(this.sectionLinks(t, doc, (i, cx) => this.jump(doc, i, cx))));
   }
 
   // A layer over the page. Herdr gives a click or a scroll to everything under the pointer,
@@ -833,7 +849,7 @@ export default class Docs extends View {
 
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
-    this.drawnSection = this.section(doc); this.drawn = true;
+    this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
     this.tinted = this.highlighted(doc) ? marks(doc).lines : new Set(); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
@@ -846,7 +862,7 @@ export default class Docs extends View {
         .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall))))
-      .when(outlined, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))
+      .when(outlined && !this.drawnPassing, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 

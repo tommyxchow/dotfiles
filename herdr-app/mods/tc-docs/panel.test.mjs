@@ -551,8 +551,9 @@ test("a picture the column would draw under half its size goes wider by itself, 
     const at = placed(name, sheet, width);
     assert.deepEqual([at.outlined, at.from, at.to], [false, 40, width - 40], `${name} at ${width}`);
   }
-  const beside = placed("a.md", sheet, 1500);
-  assert.deepEqual([beside.outlined, beside.from, beside.to], [true, 40, beside.right], "off the outline");
+  const beside = placed("a.md", sheet, 1500), between = placed("a.md", { width: 1250, height: 700 }, 1500);
+  assert.deepEqual([beside.outlined, beside.from, beside.to], [true, 40, 1460], "both edges of the pane");
+  assert.equal(between.left - between.from, between.to - between.right, "centered on the text while it fits");
 
   const roomy = placed("b.md", shot, 3000, 4000);
   assert.deepEqual([roomy.from, roomy.to], [540 - 1, 2460 + 1], "never past its real size, and over the text");
@@ -568,6 +569,24 @@ test("a picture the column would draw under half its size goes wider by itself, 
   docs.setWide(docs.doc(), true);
   const page = placed("b.md", sheet, 1500);
   assert.deepEqual([page.from, page.to], [40, 1460], "a page already wide has no more to give");
+});
+
+test("the outline steps aside while a wide picture passes it, and a narrow one leaves it", async () => {
+  const sections = "\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n";
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\nText.\n\n![](a.png)${sections}` }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 2000; docs.outlineTall = 300;
+  const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
+  [200, 400, 500].forEach((tall, i) => docs.heights.set(`${doc.key}|${i}`, tall)); // The picture runs from 600 to 1100.
+  const shown = (y, width = 3000) => { scroll.y = y; docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width, height: width / 3 } }); return Boolean(find(draw(), "outline")); };
+  assert.deepEqual([0, 299, 301, 1099, 1101].map((y) => shown(y)), [true, true, false, false, true]);
+  assert.equal(shown(600, 1200), true);
+  docs.outlineTall = 900;
+  assert.deepEqual([199, 201].map((y) => shown(y)), [true, false], "one still below a 400px view leaves a longer list alone");
+  docs.outlineTall = 300;
+
+  shown(0); let drew = 0; scroll.y = 700;
+  docs.followScroll({ notify() { drew++; } });
+  assert.equal(drew, 1, "a scroll that brings it there draws the page again");
 });
 
 test("a question's cards end at the text's edge too", async () => {
