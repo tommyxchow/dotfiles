@@ -736,7 +736,7 @@ export default class Files extends View {
     const { file, page } = this, zoom = settings().zoom ?? 1, marked = file.mark ? this.pieceOf(file.line) : null;
     // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
     const pad = this.width < 480 ? 14 : 36, column = Math.min(TEXT_WIDTH, this.width - 2 * pad), left = Math.round((this.width - column) / 2);
-    const across = { column, reach: left - pad, past: left - pad, height: this.height };
+    const across = { left, column, reach: left - pad, past: left - pad, height: this.height };
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
     const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
     return div().flex_1().min_h(0).w_full()

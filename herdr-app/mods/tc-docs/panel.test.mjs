@@ -493,6 +493,8 @@ test("the Docs open setting puts the page beside the session, or in one tab of i
   assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "tab2" }]);
 });
 
+const TWO = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }], TERM = { pane: "p1", tab: "tab1", terminal: "t1" };
+
 test("in a tab of its own the sidebar row goes back to the list, since closing the page would close the tab", async () => {
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("report.md"), cx);
@@ -820,12 +822,62 @@ test("a link to a section jumps to its heading, and one to nothing goes nowhere"
   assert.deepEqual(host.ran, []);
 });
 
-test("in a narrow pane the filter box goes away only while it's empty", async () => {
-  const { docs, draw } = await open(DOCS, { ...here });
-  docs.width = 500;
-  assert.equal(find(draw(), "find"), null);
-  docs.query = "report";
-  assert.ok(find(draw(), "find"));
+test("the search box sits beside the list's title, and under it once that leaves it too short", async () => {
+  const { docs, draw } = await open(DOCS, here);
+  const box = (width) => { docs.width = width; return style(find(draw(), "find"), "w"); };
+  assert.deepEqual([box(1400), box(640), box(455)], [190, 190, 173]);
+  assert.deepEqual([box(411), box(240)], [undefined, undefined]);
+});
+
+test("a narrow pane's tab bar drops what leaves no room for the open doc's name, and keeps every tool", async () => {
+  const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], layoutOptions: { docs_font: "figtree" } });
+  docs.show(key("asks.md"), cx);
+  const bar = (width) => { docs.width = width; const page = draw(); return { words: says(page, "All docs"), list: find(page, "all-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open"].every((id) => find(page, id)) }; };
+  assert.deepEqual([1400, 560, 559, 419, 359].map(bar).map(({ words, forward, tab }) => [words, forward, tab]),
+    [[true, true, true], [true, true, true], [false, true, true], [false, false, true], [false, false, false]]);
+  assert.equal(bar(240).list.tip, "All docs");
+  assert.ok(bar(240).tools);
+  docs.show(null, cx);
+  assert.ok(bar(300).tab, "on the list, the tabs are how to get back to a doc");
+});
+
+test("a short pane closes up the top of the page, and a flat one leaves the answers bar out", async () => {
+  const files = { "q.md": "# Q\n\nVerdict: needs you: pick one.\n\nText.\n\n## 1. Which way?\n\n- **1a (recommended): This one.** It's short.\n- **1b: That one.** It's long.\n" };
+  const { docs, draw, cx } = await open(files, here);
+  docs.show(key("q.md"), cx);
+  const at = (height) => { docs.height = height; docs.draws?.clear?.(); const page = draw(); return { title: style(findAll(page, (n) => style(n, "text_size") && text(n) === "Q" && style(n, "font_semibold") !== undefined)[0], "text_size"), bar: says(page, "0 of 1 answered"), hint: says(page, "Copy them to the session that asked.") }; };
+  assert.deepEqual([at(600), at(304), at(120)], [{ title: 30, bar: true, hint: true }, { title: 24, bar: true, hint: false }, { title: 24, bar: false, hint: false }]);
+  docs.height = 304; assert.ok(says(draw(), "Use recommended"), "the shorter label keeps the bar to one line");
+});
+
+test("a table too narrow for its columns keeps them readable and scrolls sideways", async () => {
+  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${row(3)}\n\n${row(6)}\n` }, here);
+  docs.show(key("a.md"), cx);
+  const wide = (width) => { docs.width = width; const page = draw(); return [1, 2].map((i) => Boolean(find(page, `table-${key("a.md")}|${i}`))); };
+  assert.deepEqual([wide(775), wide(455), wide(300)], [[false, false], [false, true], [true, true]]);
+});
+
+test("a table that scrolls sideways beside the outline stops before it", async () => {
+  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${row(12)}\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n` }, here);
+  docs.show(key("a.md"), cx);
+  const ends = (width) => { docs.width = width; const page = draw(), { left, column, outlined } = docs.across(docs.doc()), box = findAll(page, (n) => kids(n).some((k) => k?.elementId === `table-${key("a.md")}|1`)).at(-1); return [outlined, style(box, "w") - left - column]; };
+  assert.deepEqual(ends(1100), [true, 0]);
+  assert.equal(ends(700)[0], false); assert.ok(ends(700)[1] > 0, "with no outline it runs to the pane's edge");
+});
+
+test("a doc's tab keeps its least width at his usual sizes and gets more in a narrow pane", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx);
+  const least = (width) => { docs.width = width; return style(find(draw(), `tab-${key("asks.md")}`), "min_w"); };
+  assert.deepEqual([least(1552), least(775), least(455)], [90, 90, 120]);
+});
+
+test("a narrow list says the day without the clock", async () => {
+  const { docs, draw } = await open({ "old.md": "# Old\n\nText.\n" }, { ...here, exec: async () => ({ code: 0, stdout: `${NOW - 3 * 864e5} 10 ${PLANS}/old.md`, stderr: "" }) });
+  const date = (width) => { docs.width = width; return /(Sun|Mon|Tue|Wed|Thu|Fri|Sat)( \d+:\d\d[ap]m)?/.exec(text(draw()))?.[2] !== undefined; };
+  assert.deepEqual([date(1400), date(455)], [true, false]);
 });
 
 test("a picture whose copy stopped with the page that began it is copied by the next page", async () => {

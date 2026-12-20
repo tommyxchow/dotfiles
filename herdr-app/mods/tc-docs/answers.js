@@ -61,6 +61,8 @@ export function publishQuestions(docs) {
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
 
+const PAIR = 260; // What "Use recommended" and "Copy answers" take together.
+
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone.
   constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
@@ -233,25 +235,28 @@ export class Answers {
   }
 
   // Stays put after everything is sent, to say so, until the doc is left.
-  bar(t, doc, { left, column }, button) {
+  bar(t, doc, { left, column, short, slim }, button) {
     const told = this.told?.key === doc.key ? this.told.text : null, asks = needsYou(doc, state()), questions = questionsIn(doc);
     if (!questions.length || (!asks && !told)) return null;
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), ready = !sending && this.waiting(doc).length > 0;
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
     const gone = to.address ? null : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
-    const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone;
+    const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
+    const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
+    const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     const says = h_flex().flex_wrap().gap_x(12).items_center().text_size(13).font_medium()
       .child(h_flex().flex_none().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told))
-      .when(asks && Boolean(aside), (e) => e.child(div().min_w(0).text_color(failed ? t.ansi9 : t.muted).child(aside)));
+      .when(asks && Boolean(aside) && !hint, (e) => e.child(div().min_w(0).text_color(failed ? t.ansi9 : t.muted).child(aside)));
     const go = h_flex().id("answers-send").h(30).px(14).flex_none().max_w(220).items_center().rounded(7).text_size(13).font_medium()
       .bg(ready ? t.solid : t.raised).text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.opacity(0.85)))
+      .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint))
       .on_click((_e, cx) => { if (ready) cx.spawn((cx) => this.send(doc, cx)); })
       .child(div().min_w(0).truncate().child(sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers"));
-    return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(10)
+    return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
       // A narrow pane gives the buttons a row of their own.
-      .child(h_flex().id("answer-bar").w(column).min_h(30).flex_wrap().gap_x(12).gap_y(8).items_center().child(div().flex_1().min_w(column < 480 ? Math.min(column, 240) : 0).child(says))
-        .when(asks, (e) => e.child(h_flex().flex_none().ml_auto().gap(12)
-          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", "Use all recommended", () => this.recommend(doc)).h(30)))
+      .child(h_flex().id("answer-bar").w(column).min_h(30).when(!line, (e) => e.flex_wrap()).gap_x(12).gap_y(8).items_center().child(line ? div().flex_none().child(says) : div().flex_1().min_w(column < 480 ? Math.min(column, 240) : 0).child(says))
+        .when(asks, (e) => e.child(h_flex().when(line, (e) => e.flex_1().min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().ml_auto().gap(12)
+          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair ? "Use recommended" : "Use all recommended", () => this.recommend(doc)).h(30)))
           .child(go))));
   }
 }

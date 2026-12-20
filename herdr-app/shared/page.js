@@ -3,9 +3,9 @@
 // Herdr's markdown text can't draw images or jump to a heading.
 
 import { div, svg, image, PathBuilder } from "gpui-kit";
-import { h_flex, v_flex, TextView } from "gpui-base";
+import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { layoutOptions } from "herdr";
-import { listOf, manyColumns, literal } from "./markdown.js";
+import { listOf, columnsIn, manyColumns, literal } from "./markdown.js";
 import { TEXT, RADIUS, ICON } from "./look.js";
 
 // Where a full line holds about 80 characters, the most that reads comfortably. Text is 16 to
@@ -15,6 +15,9 @@ export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The fonts Settings > Look offers for a page's text (make-layout.mjs). Figtree is the page's own.
 const READING_FONTS = { libron: "Libron H" };
+// A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
+// for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
+const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
 // A picture over this many pixels wide goes past the text's edge by itself. The text's column would
 // draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
@@ -63,12 +66,13 @@ const front = (t, rows, width) => v_flex().relative().text_size(TEXT).line_heigh
 
 // One piece of a page. `across` is the text's `column`, how far a table of many columns may go past
 // it, `reach` to the left and `past` to the right, and the pane's `height`, which a wide picture has to
-// fit in. The picture goes as far right as `right`, where that isn't `past`. The last argument is what the mod adds:
+// fit in. The picture goes as far right as `right`, where that isn't `past`. A table too wide for all
+// that scrolls sideways, from `left` before the text, the pane's edge, to `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
 // - `fresh` tints a heading or an image as changed, `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = false, marks = [], found = [], copy = null }) {
-  const block = blocks[index], { column: width, reach = 0, past = 0 } = across;
+  const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).child(front(t, block.rows, width));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
@@ -92,7 +96,13 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
   const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
   const font = !wide && READING_FONTS[layoutOptions().docs_font];
-  return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(many ? reach + width + past : width).pt(space(blocks[index - 1])).pb(space(blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  const room = many ? reach + width + past : width, columns = columnsIn(block), full = columns && room / columns < COLUMN_LEAST ? columns * COLUMN_FAIR : 0;
+  // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
+  // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
+  if (full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll().pt(12).pb(14)
+    .child(div().w(left + full + left).px(left).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
+    .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
+  return div().when(Boolean(font), (e) => e.font_family(font)).ml(many ? -reach : 0).w(room).pt(space(blocks[index - 1])).pb(space(blocks[index + 1])).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
 // It keeps its place while hidden, so a heading never moves as the pointer comes.

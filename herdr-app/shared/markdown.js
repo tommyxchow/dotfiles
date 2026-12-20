@@ -373,7 +373,8 @@ export function splitBlocks(body) {
 }
 
 // A table too dense for the text's column, which the page draws wider.
-export const manyColumns = (block) => block.kind === "table" && block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 >= 6;
+export const columnsIn = (block) => (block.kind === "table" ? block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 : 0);
+export const manyColumns = (block) => columnsIn(block) >= 6;
 
 // A link or image source as a full path, from the folder of the doc that holds it; null for
 // anything with a web address or that isn't a path.

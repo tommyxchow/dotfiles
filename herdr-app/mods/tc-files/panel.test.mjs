@@ -611,6 +611,13 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
   assert.ok(panel.page);
 });
 
+test("a page's table too narrow for its columns scrolls sideways", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/T.md": `# T\n\n|${" a |".repeat(5)}\n|${" - |".repeat(5)}\n|${" b |".repeat(5)}\n` });
+  await run((cx) => panel.show({ path: "T.md" }, cx));
+  const scrolls = (width) => { panel.width = width; return findAll(draw(), (n) => n.kind === "scrollbar" && String(n.arg).startsWith("table-")).length; };
+  assert.deepEqual([scrolls(440), scrolls(700)], [1, 0]);
+});
+
 test("a file that isn't Markdown has no Page or Code switch, and one too long for a page opens as code", async () => {
   const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "let a;", "C:/repos/api/LOG.md": `# Log\n\n${"word ".repeat(40001)}` });
   await run((cx) => panel.show({ path: "a.js" }, cx));
