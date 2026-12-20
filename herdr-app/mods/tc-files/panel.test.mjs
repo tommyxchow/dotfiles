@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
-import { ROW, BAR } from "../../shared/look.js";
+import { ROW, BAR, BESIDE_AT } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -339,7 +339,7 @@ test("at the panel's narrowest a long file name cuts inside its own cell, leavin
   panel.show({ path: "src/components/a-very-long-folder-name-for-truncation/an-extremely-long-component-file-name-that-keeps-going-and-going.tsx" }, cx);
 
   const path = find(panel.render(cx), "file-path");
-  const [folder, name] = kids(path);
+  const [name, folder] = kids(path);
 
   assert.equal(style(path, "overflow_hidden"), true, "nothing in the path draws past its cell");
   assert.equal(style(name, "flex_none"), undefined, "the name can shrink once the folder is gone");
@@ -363,10 +363,10 @@ test("a long name in the file header cuts in the middle, so a sibling's extensio
   const panel = await panelOnRepo();
   panel.show({ path: "src/components/very-long-component-name-for-the-check.test.tsx" }, cx);
 
-  const [folder, name] = kids(find(panel.render(cx), "file-path"));
+  const [name, folder] = kids(find(panel.render(cx), "file-path"));
 
   assert.equal(style(name, "text_ellipsis_middle"), true);
-  assert.equal(style(folder, "text_ellipsis_middle"), true, "deep folders that differ only in their last folder keep it");
+  assert.equal(style(folder, "text_ellipsis_start"), true, "deep folders that differ only in their last folder keep it");
   assert.equal(text(name), "very-long-component-name-for-the-check.test.tsx", "the whole name is drawn; the cut is layout's");
 });
 
@@ -427,7 +427,7 @@ test("at a 280px panel the file header drops a folder that would show only a stu
 
   panel.width = 368;
   panel.show({ path: "apps/web/src/form.tsx" }, cx);
-  assert.deepEqual(kids(find(panel.render(cx), "file-path")).map(text), ["apps/web/src/", "form.tsx"]);
+  assert.deepEqual(kids(find(panel.render(cx), "file-path")).map(text), ["form.tsx", "apps/web/src"]);
 });
 
 test("a file with more matches than the 20 a search lists reads 20+, and so does the total", async () => {
@@ -541,6 +541,173 @@ let sizes = new Map();
 const measure = (root, height) => findAll(root, (n) => String(n.elementId).startsWith("piece-")).forEach((n) => {
   if (sizes.get(n.elementId) !== height) n.handlers.on_size_change({ width: 400, height }, cx);
   sizes.set(n.elementId, height);
+});
+
+test("at the side panel's usual width the tree stays beside the open file, with its row marked, and a click on it changes nothing", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/src/deep/a.js": "a();" });
+  const listing = { "": [{ name: "src", dir: true }], src: [{ name: "deep", dir: true }, { name: "z.js", dir: false }], "src/deep": [{ name: "a.js", dir: false }] };
+  panel.loadFolder = async (path) => { panel.entries.set(path, listing[path]); };
+  panel.width = 830;
+
+  await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
+
+  assert.deepEqual(panel.treeRows().map((row) => row.path), ["src", "src/deep", "src/deep/a.js", "src/z.js"], "its folders open to it");
+  assert.deepEqual(panel.treeScroll.scrolledTo, [2]);
+  const root = draw(), tree = findAll(find(root, "list-column"), (n) => n.kind === "v_virtual_list")[0];
+  assert.ok(tree, "the tree is in the column");
+  const [name, folder] = kids(find(root, "file-path"));
+  assert.deepEqual([text(name), text(folder)], ["a.js", "src/deep"], "and the file beside it");
+  assert.equal(style(name, "flex_none"), true, "whose name is never cut to make room for its folder");
+  assert.equal(find(root, "file-back"), null, "with the tree in view there's nothing to go back to");
+  const row = (i) => style(panel.treeRow(panel.treeRows()[i], theme()), "bg");
+  assert.deepEqual([row(2), row(3)], [theme().selected, undefined]);
+
+  const before = panel.file;
+  await run((cx) => tree.handlers.on_item_click("src/deep/a.js", cx));
+  assert.equal(panel.file, before);
+  panel.setView("search", cx);
+  assert.equal(panel.file, before, "nor does a switch to Search close it");
+});
+
+// The same folders as above, for a panel `width` wide, and the paths it read on the way to a file.
+async function treePanel(width) {
+  const made = await docPanel({ "C:/repos/api/src/deep/a.js": "a();", "C:/repos/api/src/z.js": "z();" }), { panel } = made, read = [];
+  const listing = { "": [{ name: "src", dir: true }], src: [{ name: "deep", dir: true }, { name: "z.js", dir: false }], "src/deep": [{ name: "a.js", dir: false }] };
+  panel.loadFolder = async (path) => { read.push(path); panel.entries.set(path, listing[path] ?? []); };
+  panel.width = width;
+  return { ...made, read };
+}
+
+test("the tree stays as it was for a file with no tree beside it, one from outside the folder, and a README nobody picked", async () => {
+  const narrow = await treePanel(BESIDE_AT - 1);
+  await narrow.run((cx) => narrow.panel.show({ path: "src/deep/a.js" }, cx));
+  assert.deepEqual(narrow.read, []);
+
+  const { panel, run, read, draw } = await treePanel(BESIDE_AT);
+  assert.ok(find(draw(), "list-column"), "just enough room for the tree");
+  await run((cx) => panel.show({ abs: "D:/notes/a.md", path: "D:/notes/a.md" }, cx));
+  await run((cx) => panel.show({ path: "README.md", byItself: true }, cx));
+  assert.deepEqual(read, []);
+  assert.deepEqual([...panel.folders], []);
+});
+
+test("widening the panel brings the tree in, open to the file you were reading", async () => {
+  const { panel, run, draw } = await treePanel(440);
+  await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
+
+  await run((cx) => find(draw(), "files").handlers.on_size_change({ width: 830, height: 900 }, cx));
+
+  assert.deepEqual(panel.treeScroll.scrolledTo, [2]);
+});
+
+test("a file opened while the tree is still reaching the last one leaves the tree to the new one", async () => {
+  const { panel, run, read } = await treePanel(830), load = panel.loadFolder;
+  panel.loadFolder = async (path) => { await load(path); if (path === "src" && panel.file.path === "src/deep/a.js") panel.file = { path: "src/z.js" }; };
+
+  await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
+
+  assert.deepEqual(read, ["", "src"]);
+  assert.deepEqual(panel.treeScroll.scrolledTo, []);
+});
+
+test("a folder that's gone closes with those in it, and git's letters still update", async () => {
+  const { panel, run, read } = await treePanel(830), load = panel.loadFolder, gone = new Set();
+  panel.loadFolder = async (path) => {
+    if (gone.has(path)) throw new Error("Cannot list this folder");
+    await load(path);
+    if (gone.has("src/deep") && path === "src") panel.entries.set("src", [{ name: "z.js", dir: false }]);
+  };
+  host.state.exec = async (_cmd, args) => ({ code: 0, stdout: args.includes("rev-parse") ? "C:/repos/api\n\n" : "", stderr: "" });
+  host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
+  panel.context.key = panel.key();
+  await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
+  panel.folders.add("src/deep/er");
+  // Git's answer, already in from another panel.
+  const scans = globalThis[Symbol.for("herdr.repoStatus.v2")], later = Date.now() + 60000;
+  scans.set(JSON.stringify([null, "C:/repos/api"]), { status: { code: 0, stdout: " M src/z.js\0" }, started: later, pollAt: later, watchAt: later });
+  const refresh = () => run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: Date.now(), watch: { root: panel.root } }); panel.refresh(cx); });
+  ["src/deep", "src/deep/er"].forEach((path) => gone.add(path));
+
+  await refresh();
+
+  assert.deepEqual([...panel.folders], ["src"]);
+  assert.deepEqual(panel.marks, { "src/z.js": "M" });
+
+  gone.clear(); gone.add("src"); read.length = 0;
+  await refresh();
+  assert.deepEqual([...panel.folders], ["src"], "one still listed stays open, since it may only have failed this once");
+
+  gone.clear(); read.length = 0;
+  await run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root } }); panel.refresh(cx); });
+  assert.deepEqual(read, ["", "src"], "and the next poll lists it again, with nothing else changed");
+  scans.clear();
+});
+
+test("a link into a folder that isn't there opens nothing in the tree past the last one that is", async () => {
+  const { panel, run } = await treePanel(830), load = panel.loadFolder;
+  panel.loadFolder = async (path) => { if (path.startsWith("src/gone")) throw new Error("Cannot list this folder"); await load(path); };
+
+  await run((cx) => panel.show({ path: "src/gone/for/good.md" }, cx));
+
+  assert.deepEqual([...panel.folders], ["src"]);
+});
+
+test("the side panel saves its width when its layout changes, and the next one draws that layout from its first frame", async () => {
+  const made = async (props, shared) => {
+    host.reset({ props, shared });
+    const { default: Panel } = await loadMod("tc-files/main.js"), panel = new Panel();
+    panel.init(props, cx);
+    return { resize: (width) => find(panel.render(cx), "files").handlers.on_size_change({ width, height: 900 }, cx), columned: () => Boolean(find(panel.render(cx), "list-column")) };
+  };
+  const side = await made({ bare: true }, {});
+  side.resize(830);
+  side.resize(840);
+  assert.equal(host.state.shared["tc.sideWidth"], 830, "not on every step of a drag");
+  const wide = await made({ bare: true }, { "tc.sideWidth": 1300 });
+  wide.resize(830);
+  assert.equal(host.state.shared["tc.sideWidth"], 830, "nor is Changes left to start side by side in a panel too narrow for it");
+
+  assert.equal((await made({ bare: true }, { "tc.sideWidth": 830 })).columned(), true);
+  const tab = await made({}, { "tc.sideWidth": 830 });
+  assert.equal(tab.columned(), false, "a tab has a width of its own");
+  tab.resize(400);
+  assert.equal(host.state.shared["tc.sideWidth"], 830);
+});
+
+test("with no file open the folder's README fills the space beside the tree, and a narrow panel shows only the tree", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README });
+  panel.entries.set("", [{ name: "readme.md", dir: true }, { name: "README.md", dir: false }]);
+
+  await run((cx) => panel.fillBeside(cx));
+  assert.equal(panel.file, null);
+
+  await run((cx) => find(draw(), "files").handlers.on_size_change({ width: 830, height: 900 }, cx));
+  assert.equal(panel.page.title, "Api");
+  panel.width = 440;
+  assert.equal(find(draw(), "file-path"), null, "narrow again, the tree is back rather than a file nobody opened");
+  assert.ok(find(draw(), "quick-open"));
+
+  panel.width = 830;
+  const read = panel.file = { path: "a.js" };
+  await run((cx) => panel.fillBeside(cx));
+  assert.equal(panel.file, read, "never over a file you opened");
+});
+
+test("beside the tree with nothing to open by itself, the space says what it's for", async () => {
+  const { panel, draw } = await docPanel({});
+  panel.width = 830;
+
+  assert.ok(text(draw()).includes("Select a file to read it"));
+});
+
+test("in the column a search's count sits over its results, since the box has no room for it", async () => {
+  const { panel, draw } = await docPanel({});
+  panel.view = "search"; panel.results = { context: panel.context, query: "x", searching: false, groups: [], count: 0 };
+  panel.width = 830;
+  assert.equal(text(find(draw(), "search-summary")), "No results");
+  panel.width = 440;
+  assert.equal(find(draw(), "search-summary"), null);
+  assert.ok(text(find(draw(), "search-text")).includes("No results"));
 });
 
 test("a Markdown file opens as a page, and Code shows its source until you pick Page again", async () => {

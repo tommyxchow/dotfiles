@@ -8,6 +8,11 @@
 //   gitignored files, which are dimmed while they show (kept in localStorage). In a panel too
 //   narrow for the session's name beside them, Files and Search head that menu, whose button then
 //   names the picked one.
+// - From 780px, which a side panel at its usual width has, the tree or the search stays in a column
+//   beside the open file, laid out as tc-changes' list beside its diff (shared/look.js). A file opened
+//   from elsewhere shows in the tree, which opens to it, and with none open the folder's README
+//   does. Back shows only when there's a page or Changes to go back to. Narrower, a file takes the
+//   tree's place as Herdr's does.
 // - Go to file: a box over the tree (Ctrl/Cmd+P while the panel has the keyboard)
 //   ranks the checkout's files by name as you type (files.js, tested in
 //   files.test.mjs); Up/Down pick and Enter opens.
@@ -59,8 +64,9 @@
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
 //   The external-link icon is Lucide's (ISC), like Herdr's own.
-// - Long names and folders cut in the middle, so siblings with a long
-//   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
+// - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
+//   the middle and a folder at its start, so siblings with a long
+//   shared start keep the ends that tell them apart. The list's clipped edges fade, as there. Go to file cuts a name too long for its
 //   row whole, without its marks; one that fits keeps them, and should it still run over,
 //   its longest plain run gives way, never a one-letter mark (which left no ellipsis).
 // - `herdr-app check` renders the first load only: its 500ms timer and command loop start
@@ -80,7 +86,8 @@ import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { TEXT, ROW, BAR, RADIUS, ICON, edge } from "./shared/look.js";
+import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
+import { fadeEdges, fades } from "./shared/fade.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -149,7 +156,8 @@ const wrapping = () => shared(WRAP_KEY) !== false;
 // window for half a second, a 400 KB one for five), so longer files show as plain text.
 const HIGHLIGHT_LIMIT = 100000;
 // The theme's colors for code, the same as tc-changes' diff uses.
-const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 });
+// The editor's own colors for the kinds left out are made for a dark page, too pale on a light one.
+const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, "string.escape": t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, boolean: t.ansi6, operator: t.foreground, punctuation: t.foreground });
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
 const PAGE_LIMIT = 200000;
 const copyImage = imageCopier("files-images"); // Apart from Docs' copies, since each starts by emptying its folder.
@@ -157,6 +165,8 @@ const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", 
 const PER_FOLDER = 500, TOTAL = 5000;
 // The least room worth showing a dim folder in, as tc-changes keeps.
 const FOLDER_MIN = 40;
+// The gap between a name and its folder, as there.
+const FOLDER_GAP = 8;
 // The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
 const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
 const SWITCH_WIDTH = switchPx(["Page", "Code"]);
@@ -209,7 +219,7 @@ export default class Files extends View {
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
-    this.width = 0; this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
+    this.width = props()?.bare === true ? shared(SIDE_WIDTH) ?? 0 : 0; this.treeScroll = VirtualListScrollHandle.new(); this.searchScroll = VirtualListScrollHandle.new(); this.quick = ""; this.quickAt = 0; this.list = null; this.matchScroll = VirtualListScrollHandle.new();
     this.query = ""; this.results = null;
     this.page = null; this.pagesOpened = 0; this.asCode = new Set();
     this.links = new SectionLinks((block) => sectionLink(this.page?.title ?? basename(this.file.path), block.text, this.file.abs));
@@ -228,7 +238,7 @@ export default class Files extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (this.fadesMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");
@@ -259,6 +269,13 @@ export default class Files extends View {
     else if (command === "open-editor") this.openInEditor(cx);
     else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
+
+  // Wide enough, the tree or a search stays in a column beside the open file; else the file takes its place.
+  columned() { return this.width >= BESIDE_AT; }
+  listWidth() { return this.columned() ? listColumn(this.width) - 1 : this.width; } // The column's own line.
+  fileWidth() { return this.columned() ? this.width - listColumn(this.width) : this.width; }
+  // A folder's README opens by itself only in the empty space beside the tree.
+  fileShown() { return this.file && !(this.file.byItself && !this.columned()) ? this.file : null; }
 
   // The folder shown: the pinned session's, else the focused pane's.
   location() {
@@ -319,7 +336,7 @@ export default class Files extends View {
   setView(view, cx) {
     this.view = view;
     localStorage.setItem("view", view);
-    this.show(null, cx);
+    if (!this.columned()) this.show(null, cx);
     if (view === "search" && this.searchAgain && this.isRepo && cx) { this.searchAgain = false; this.search(cx); }
   }
 
@@ -329,13 +346,13 @@ export default class Files extends View {
   }
 
   openQuick(text, cx) {
-    if (this.view !== "files" || this.file) this.setView("files", cx);
+    if (this.view !== "files" || (this.fileShown() && !this.columned())) this.setView("files", cx);
     if (text !== undefined) { this.quickInput.set_value(text); this.setQuick(text, cx); }
     this.quickInput.focus();
   }
 
   openSearch(text, cx) {
-    if (this.view !== "search" || this.file) this.setView("search", cx);
+    if (this.view !== "search" || (this.fileShown() && !this.columned())) this.setView("search", cx);
     if (text !== undefined) { this.searchInput.set_value(text); this.query = text; this.search(cx); }
     this.searchInput.focus();
   }
@@ -399,7 +416,7 @@ export default class Files extends View {
           lines += await grep(["-n", "-m", String(LIMITS.searchPerFile), "-e", query, "--", ...batch]);
         }
         if (this.results !== results) return;
-        Object.assign(results, parseGrep(lines), limited ? { limited } : {});
+        Object.assign(results, parseGrep(lines, undefined, results.query), limited ? { limited } : {});
         // A file with more hits than a search lists reads "20+", and the total gets a "+" too.
         const more = new Set(capped);
         for (const group of results.groups) group.more = more.has(group.path);
@@ -459,6 +476,28 @@ export default class Files extends View {
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
     this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
     if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
+  }
+
+  // Lists an open folder again, or closes one that's gone, which the folder around it no longer
+  // lists: an agent deleted or moved it, or a link led into it. Any other folder that can't be read
+  // stays as it was until the next poll, so it stops neither the rest of the tree nor git's letters
+  // from updating.
+  async relistFolder(path, context) {
+    try { await this.loadFolder(path, context); }
+    catch (e) {
+      if (!this.current(context)) return;
+      if (!path) throw e;
+      const name = basename(path), around = this.entries.get(path.slice(0, -name.length - 1));
+      if (!around?.some((entry) => entry.dir && entry.name === name)) this.closeFolder(path);
+      else context.listedAt = 0;
+    }
+  }
+
+  closeFolder(path) {
+    for (const folder of [...this.folders]) if (folder === path || folder.startsWith(path + "/")) {
+      this.folders.delete(folder);
+      this.entries.delete(folder);
+    }
   }
 
   refresh(cx) {
@@ -525,7 +564,9 @@ export default class Files extends View {
           this.limited = false;
           for (const path of ["", ...this.folders]) {
             if (!this.current(context)) return;
-            await this.loadFolder(path, context);
+            // Closing a folder closes those in it, still ahead in this copy of the list.
+            if (path && !this.folders.has(path)) continue;
+            await this.relistFolder(path, context);
           }
           // The checkout's root and where this folder sits in it, since status paths start at the root.
           context.top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
@@ -561,6 +602,7 @@ export default class Files extends View {
         if (context.dirtyAt <= covered) context.dirtyAt = 0;
         this.marks = marks; this.ignored = ignored; this.isRepo = top?.code === 0; this.error = null;
         if (this.searchAgain && this.view === "search") { this.searchAgain = false; this.search(cx); }
+        this.fillBeside(cx);
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) this.loading = false;
@@ -571,10 +613,7 @@ export default class Files extends View {
 
   toggle(path, cx) {
     if (this.folders.has(path)) {
-      for (const folder of [...this.folders]) if (folder === path || folder.startsWith(path + "/")) {
-        this.folders.delete(folder);
-        this.entries.delete(folder);
-      }
+      this.closeFolder(path);
       // The cap note may have come from this folder: list what's left again to recount.
       if (this.limited && this.context) this.context.catchUp = true;
     } else {
@@ -597,9 +636,10 @@ export default class Files extends View {
     this.code?.release(); this.code = null; this.page = null; this.fileError = null; this.launchError = null;
     // The page a link was followed from keeps its scroll, for Back.
     for (let left = this.file; left && left !== target && left !== target?.prev; left = left.prev) { left.scroll?.release(); left.scroll = null; }
-    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, mark: target.mark ?? false, back: target.back ?? null, prev: target.prev ?? null, scroll: target.scroll ?? null, images: target.images } : null;
+    this.file = target ? { abs: target.abs ?? under(this.root, target.path), path: target.path, line: target.line ?? null, mark: target.mark ?? false, back: target.back ?? null, prev: target.prev ?? null, scroll: target.scroll ?? null, images: target.images, byItself: target.byItself ?? false } : null;
     if (!this.file || !cx) return;
     const file = this.file, context = this.context, on = this.on;
+    this.reveal(file, cx);
     cx.spawn(async cx => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
@@ -633,6 +673,31 @@ export default class Files extends View {
         }
       } catch { if (this.file === file && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
+    });
+  }
+
+  // The space beside the tree starts on the folder's README, as a repo's front page does.
+  fillBeside(cx) {
+    if (!this.columned() || this.file) return;
+    const readme = (this.entries.get("") ?? []).find((entry) => !entry.dir && /^readme\.(md|markdown)$/i.test(entry.name));
+    if (readme) this.show({ path: readme.name, byItself: true }, cx);
+  }
+
+  // Opens the tree to the file beside it and scrolls there, like one from a search or from Changes.
+  reveal(file, cx) {
+    const { context } = this, parts = file.path.split("/").slice(0, -1);
+    if (!this.columned() || file.byItself || /^([a-z]:)?\//i.test(file.path)) return;
+    cx.spawn(async (cx) => {
+      const still = () => this.file === file && this.current(context);
+      for (let depth = 0; depth <= parts.length; depth++) {
+        const path = parts.slice(0, depth).join("/");
+        if (path) this.folders.add(path);
+        if (!this.entries.has(path)) await this.relistFolder(path, context).catch(() => {});
+        if (!still()) return;
+      }
+      const at = this.treeRows().findIndex((row) => row.path === file.path);
+      if (at >= 0) this.treeScroll.scroll_to_item(at);
+      cx.notify();
     });
   }
 
@@ -737,7 +802,7 @@ export default class Files extends View {
   pageView(t, cx) {
     const { file, page } = this, zoom = settings().zoom ?? 1, marked = file.mark ? this.pieceOf(file.line) : null;
     // Wide enough, a page has Docs' margins; in a narrow panel its text starts where the rows' does.
-    const pad = this.width < 480 ? 14 : 36, column = Math.min(TEXT_WIDTH, this.width - 2 * pad), left = Math.round((this.width - column) / 2);
+    const width = this.fileWidth(), pad = width < 480 ? 14 : 36, column = Math.min(TEXT_WIDTH, width - 2 * pad), left = Math.round((width - column) / 2);
     const across = { left, column, reach: left - pad, past: left - pad, height: this.height };
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
     const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
@@ -810,8 +875,9 @@ export default class Files extends View {
   }
 
   treeRow(row, t) {
-    const open = this.folders.has(row.path), mark = this.marks[row.path];
-    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
+    const open = this.folders.has(row.path), mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
+    // The open file's name is the heavier one, as in Changes' list.
+    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().when(here, (e) => e.bg(t.selected).font_medium()).hover(s => s.bg(here ? t.selected : t.hover)).active(s => s.bg(t.selected))
       .when(row.ignored, el => el.opacity(0.45))
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
@@ -870,7 +936,7 @@ export default class Files extends View {
     const bold = (el) => el.text_color(t.accent).font_medium();
     // The row's room past the list's and row's padding, the icon and the gaps; the name takes
     // up to 220 of it and the folder what's left. Either cuts in the middle when it runs over.
-    const room = this.width - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
+    const room = this.listWidth() - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
     const nameCut = overflows(name, nameRoom, TEXT);
     const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
     return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer()
@@ -883,25 +949,26 @@ export default class Files extends View {
 
   searchRow(row, t, size) {
     if (row.group) {
-      const folder = folderOf(row.group.path), name = row.group.path.slice(folder.length), count = `${thousands(row.group.hits.length)}${row.group.more ? "+" : ""}`;
+      const name = basename(row.group.path), folder = row.group.path.slice(0, -name.length - 1), count = `${thousands(row.group.hits.length)}${row.group.more ? "+" : ""}`;
       // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
-      const folderRoom = this.width - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
+      const folderRoom = this.listWidth() - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
       const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT));
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
         .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(t.dim))
         .child(div().flex_none().max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
         // Without its folder the row keeps the space, so the count stays at the right edge.
-        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())
+        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_start().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())
         .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(figures(count, TEXT)));
     }
     // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
     // and at least the file icon's width, so the text starts under the file name.
     const numberWidth = Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2);
     // 4px spare: the plain and marked runs each round up to a whole pixel.
-    const columns = this.width ? Math.floor((this.width - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) : 0;
+    const columns = this.width ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) : 0;
     const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), this.results.query, columns);
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
-    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().hover(s => s.bg(t.hover)).active(s => s.bg(t.selected))
+    const file = this.columned() ? this.file : null, here = file?.path === row.path && file.line === row.hit.line;
+    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().when(here, (e) => e.bg(t.selected)).hover(s => s.bg(here ? t.selected : t.hover)).active(s => s.bg(t.selected))
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
       .child(div().w(numberWidth).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
       // A flex row, so the marked line shrinks to the row's padding and cuts there.
@@ -911,41 +978,49 @@ export default class Files extends View {
   // A text box like tc-changes' "Filter files", with a note at its right edge.
   // px(7) inside the 1px border puts the text and the note 14px in, where the rows below
   // start and where their counts end, so a summary and a "Loading files…" line up with them.
+  // Beside a file it sits in a band level with the file's header, as Changes' filter does.
   box(id, state, focusedNow, note, noteColor, t) {
-    return div().flex_none().px(6).pt(6)
+    return div().flex_none().px(6).when(!this.columned(), (e) => e.pt(6)).when(this.columned(), (e) => e.h(BAR).pt(4).border_b(1).border_color(t.border))
       .child(h_flex().id(id).h(ROW).px(7).gap(8).items_center().rounded(RADIUS).border_1().border_color(focusedNow ? t.accent : edge(t)).cursor_text()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
         .when(Boolean(note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(noteColor).child(figures(note, TEXT)))));
   }
 
+  // Whether the list's cut edges changed since they were drawn faded.
+  fadesMoved() { return Boolean(this.shownScroll && window()?.visible) && fadeEdges(this.shownScroll) !== this.drawnFades; }
+
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
   // Rows of a virtual list can't hold their own click handlers, so the list hands over the row's key.
-  scrollList(id, count, keyOf, renderRange, onItem, scroll) {
-    const list = v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem);
+  scrollList(t, id, count, keyOf, renderRange, onItem, scroll) {
+    const edges = this.drawnFades = fadeEdges(scroll);
+    this.shownScroll = scroll;
     return div().flex_1().min_h(0).relative()
-      .child(div().absolute().inset_0().child(scroll ? list.track_scroll(scroll) : list))
+      .child(div().absolute().inset_0().on_scroll_wheel((_e, cx) => { if (this.fadesMoved()) cx.notify(); })
+        .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem).track_scroll(scroll)))
+      .children(fades(t.background, edges))
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
   fileHeader(t) {
     const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
     // The path's room: the row less its padding, the back button, the VS Code button and the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
-    const pages = isMarkdown(file.path), line = file.line > 1 && !this.page ? `:${file.line}` : "";
-    const full = this.width - 12 - ROW - (pages ? SWITCH_WIDTH + 2 + 2 : 0) - EDITOR_WIDTH - 2 * 2 - 12;
+    // Beside the list, Back only returns to what led here: a page's link or Changes.
+    const goesBack = !this.columned() || Boolean(file.prev || file.back), pages = isMarkdown(file.path), line = file.line > 1 && !this.page ? `:${file.line}` : "";
+    const full = this.fileWidth() - 12 - 2 * (goesBack ? 6 : 8) - (goesBack ? ROW + 2 : 0) - (pages ? SWITCH_WIDTH + 2 + 2 : 0) - EDITOR_WIDTH - 2;
     // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
     // the file's name two letters.
     const iconOnly = pages && this.width > 0 && full < NAME_MIN, room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
-    const folder = !this.width || room - Math.min(220, textPx(name, TEXT)) - textPx(line, TEXT) >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path : "";
+    const folder = !this.width || room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP >= Math.min(FOLDER_MIN, textPx(path, TEXT)) ? path.replace(/\/$/, "") : "";
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
-      .child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files"))
+      .when(goesBack, (e) => e.child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files")))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(6).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
-        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).text_color(t.dim).truncate().text_ellipsis_middle().child(folder)))
-        // Beside a folder the name is capped so both show; alone it takes the row.
-        .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
-        .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
+        // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
+        .child(div().min_w(0).when(Boolean(folder) && this.width > 0, (e) => e.flex_none()).truncate().text_ellipsis_middle().font_medium().child(name))
+        .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folder))))
       .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
@@ -985,15 +1060,15 @@ export default class Files extends View {
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
         .when(!none, (e) => e.child(matches.length
-          ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
+          ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
           : notice(waiting ? "Loading files…" : "Couldn't list this checkout's files", waiting ? t.dim : t.ansi1)));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
-        ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
-            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row) { this.show({ path }, cx); cx.notify(); } })
+        ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
+            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
         : notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : t.dim))
       .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
@@ -1001,11 +1076,14 @@ export default class Files extends View {
   searchView(t) {
     const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
     const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
+    // The column's box has no room for the count beside the words, so it goes over the results.
+    const tone = r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, under = this.columned() && Boolean(note);
     return v_flex().flex_1().min_h(0)
-      .child(this.box("search-text", this.searchInput, this.searchFocused, note, r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, t))
+      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, tone, t))
+      .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(tone).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
-        : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
-            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: true }, cx); cx.notify(); } })
+        : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
+            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: true }, cx); cx.notify(); } }, this.searchScroll)
         : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
@@ -1047,8 +1125,12 @@ export default class Files extends View {
       // Go to file splits a long name for its cut from this width; 0 until the first layout.
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, width = size.width / zoom, height = size.height / zoom;
+        // Saved to disk, so only when the layout changes rather than on every step of a drag.
+        if (bare && layoutAt(width) !== layoutAt(shared(SIDE_WIDTH) ?? 0)) setShared(SIDE_WIDTH, width);
         if (width !== this.width || (this.page && height !== this.height)) cx.notify();
+        const besideBefore = this.columned();
         Object.assign(this, { width, height });
+        if (this.columned() && !besideBefore) { if (this.file) this.reveal(this.file, cx); else this.fillBeside(cx); }
       })
       .on_mouse_down("left", () => this.handle.focus())
       .on_key_down((e, cx) => {
@@ -1063,11 +1145,15 @@ export default class Files extends View {
         }
         if (e.key !== "escape") return;
         if (this.quickFocused && this.quick) { this.quickInput.set_value(""); this.setQuick("", cx); }
-        else if (this.file) this.goBack(cx);
+        else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
       .child(this.header(t))
-      .child(this.file ? this.preview(t, cx) : searching ? this.searchView(t) : this.filesView(t));
+      .when(!this.columned(), (e) => e.child(this.fileShown() ? this.preview(t, cx) : searching ? this.searchView(t) : this.filesView(t)))
+      // h_flex centers its children, so each side takes the full height itself.
+      .when(this.columned(), (e) => e.child(h_flex().flex_1().min_h(0)
+        .child(v_flex().id("list-column").w(listColumn(this.width)).h_full().flex_none().border_r(1).border_color(t.border).child(searching ? this.searchView(t) : this.filesView(t)))
+        .child(v_flex().flex_1().min_w(0).h_full().child(this.file ? this.preview(t, cx) : this.loading || !this.root || this.error ? div() : notice("Select a file to read it", t.dim)))));
   }
 }

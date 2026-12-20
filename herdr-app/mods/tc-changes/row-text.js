@@ -6,7 +6,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { changeOf, segments, breakPieces, wrapIndent } from "./diff.js";
 
 // Files' syntax palette, so a diff reads like the file preview beside it.
-const tokenColor = (kind, t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground);
+// On a tinted line a comment takes the next gray up, since the dim one drops under 4.5:1 there.
+const tokenColor = (kind, t, tinted) => ({ keyword: t.ansi5, string: t.ansi2, comment: tinted ? t.muted : t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground);
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
@@ -14,7 +15,8 @@ const tokenColor = (kind, t) => ({ keyword: t.ansi5, string: t.ansi2, comment: t
 export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, least = 0, marks = [] } = {}) {
   const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }], change = changeOf(row);
   if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
-    if (!breaks) return div().flex_1().min_w(0).truncate().child(row.text);
+    // Cut without a "…", as a line with colors is: side by side it goes on, and the bar under it scrolls.
+    if (!breaks) return div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().child(row.text);
     const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
     return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
   }
@@ -22,8 +24,11 @@ export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, 
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
   const found = { match: t.ansi3 + "55", current: t.ansi3 + "e0" };
-  const draw = (piece) => div().flex_none().text_color(piece.match === "current" ? t.ansi0 : tokenColor(piece.kind, t))
-    .when(piece.changed, (e) => e.bg(strong).rounded(2)).when(Boolean(piece.match), (e) => e.bg(found[piece.match]).rounded(2)).child(piece.text);
+  // A mark runs over several colors as several pieces, so only its two ends are round.
+  const same = (a, b) => Boolean(b) && a.match === b.match && (Boolean(a.match) || a.changed === b.changed);
+  const ends = (e, piece, before, after) => e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
+  const draw = (piece, i, all) => div().flex_none().text_color(piece.match === "current" ? t.ansi0 : tokenColor(piece.kind, t, row.kind !== " "))
+    .when(Boolean(piece.changed || piece.match), (e) => ends(e.bg(piece.match ? found[piece.match] : strong), piece, all[i - 1], all[i + 1])).child(piece.text);
   const pieces = segments(tokens, change, marks);
   if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
   const indent = " ".repeat(wrapIndent(row.text, columns, hang, least));

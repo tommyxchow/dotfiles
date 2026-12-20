@@ -276,6 +276,8 @@ test("a file's line says where its changes are, or the one thing there is to say
 
 test("files with one name keep as much folder as tells them apart", () => {
   assert.deepEqual(shortNames(["x/a/main.js", "y/a/main.js", "z/b/main.js", "readme.md"]), ["x/a/main.js", "y/a/main.js", "b/main.js", "readme.md"]);
+  assert.deepEqual(shortNames(["a/index.ts", "b/a/index.ts", "index.ts"]), ["a/index.ts", "b/a/index.ts", "index.ts"], "one path can end another");
+  assert.deepEqual(shortNames(["a/x.js", "a/x.js"]), ["a/x.js", "a/x.js"], "one listed twice has no more folder to add");
 });
 
 test("a huge change shows the files that fit and leaves deleted and generated ones as lines", () => {

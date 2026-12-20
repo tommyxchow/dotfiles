@@ -543,14 +543,15 @@ export function fileNote(file, { sections = [], rewritten = false, noText = "" }
 
 // The least of each path that tells it from the others: its name, with as many folders as it takes.
 export function shortNames(paths) {
-  const parts = paths.map((path) => path.split("/")), depth = paths.map(() => 1), at = (i) => parts[i].slice(-depth[i]).join("/");
-  for (let moved = true; moved;) {
-    moved = false;
+  const names = paths.map((path) => path.slice(path.lastIndexOf("/") + 1));
+  // Only files still sharing a name take another folder, since thousands can share "index.ts".
+  for (let left = paths.map((_path, i) => i); left.length;) {
     const seen = new Map();
-    paths.forEach((_path, i) => seen.set(at(i), [...(seen.get(at(i)) ?? []), i]));
-    for (const same of seen.values()) if (same.length > 1) for (const i of same) if (depth[i] < parts[i].length) { depth[i]++; moved = true; }
+    for (const i of left) { const same = seen.get(names[i]); if (same) same.push(i); else seen.set(names[i], [i]); }
+    left = [...seen.values()].flatMap((same) => (same.length > 1 ? same.filter((i) => names[i] !== paths[i]) : []));
+    for (const i of left) { const start = paths[i].length - names[i].length; names[i] = paths[i].slice(start > 1 ? paths[i].lastIndexOf("/", start - 2) + 1 : 0); }
   }
-  return paths.map((_path, i) => at(i));
+  return names;
 }
 
 // ---- what the change does

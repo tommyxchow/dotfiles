@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch } from "./diff.js";
-import { TEXT, ROW, BAR } from "../../shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT } from "../../shared/look.js";
+import { textPx } from "../../shared/lines.js";
 
 // These are about List and the header over both views; reader-view.test.mjs has Reader.
 const loadMod = async (path) => {
@@ -203,17 +204,17 @@ async function panelWithDiff(lines) {
 }
 
 // At font size 14 a one-digit number column is 11px wide. Code starts after the 3px bar and
-// a 7px gap, then each column and the 10px after it: 31px with one column, 52px with two.
+// a 7px gap, each column and the 10px after it, and the sign's 9px: 40px with one column, 61px with two.
 // A hunk header's label starts there too, inside its inset band.
 const labelStart = (header) => style(header, "pl") + style(kids(header)[0], "pl");
 test("a new file draws one number column, and its hunk header's label starts where its code does", async () => {
-  const panel = await panelWithDiff(["@@ -0,0 +1,3 @@", "+one", "+two", "+three"]);
+  const panel = await panelWithDiff(["@@ -0,0 +1,3 @@", "+one", "+two", "+three", "@@ -9,0 +12,1 @@", "+twelve"]);
 
-  const header = panel.diffRow(panel.rows[0], 0, theme(), 14, new Set());
+  const header = panel.diffRow(panel.rows[4], 4, theme(), 14, new Set());
   const line = panel.diffRow(panel.rows[1], 1, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(line).map(text), ["1"], "only the new number, with no empty old column before it");
-  assert.equal(labelStart(header), 31);
+  assert.equal(labelStart(header), panel.codeInset(1, 14));
 });
 
 test("a deleted file draws one number column, with no empty new column between its numbers and code", async () => {
@@ -222,13 +223,20 @@ test("a deleted file draws one number column, with no empty new column between i
   const line = panel.diffRow(panel.rows[2], 2, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(line).map(text), ["2"]);
-  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 31);
+  assert.equal(panel.codeInset(1, 14), 40);
 });
 
-test("an empty new file's hunk header lines up with other new files', with no lines to say so", async () => {
-  const panel = await panelWithDiff(["@@ -0,0 +1,0 @@"]);
+test("over a file's first lines no band says which they are, since their numbers do", async () => {
+  const panel = await panelWithDiff(["@@ -1,2 +1,2 @@", " same", "-old", "+new"]);
 
-  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 31);
+  assert.equal(text(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), "");
+});
+
+test("each changed line carries a sign of its own, so a list's dash in an unchanged line doesn't read as a removal", async () => {
+  const panel = await panelWithDiff(["@@ -1,2 +1,2 @@", " - a list item", "-- an old item", "+- a new item"]);
+  const sign = (i) => text(kids(panel.diffRow(panel.rows[i], i, theme(), 14, new Set())).filter((node) => style(node, "ml") === -4)[0]);
+
+  assert.deepEqual([1, 2, 3].map(sign), ["", "\u2212", "+"]);
 });
 
 test("a changed file keeps its old and new number columns", async () => {
@@ -237,7 +245,7 @@ test("a changed file keeps its old and new number columns", async () => {
   const added = panel.diffRow(panel.rows[3], 3, theme(), 14, new Set());
 
   assert.deepEqual(numberCells(added).map(text), ["", "2"], "an added line leaves its old column blank");
-  assert.equal(labelStart(panel.diffRow(panel.rows[0], 0, theme(), 14, new Set())), 52);
+  assert.equal(panel.codeInset(2, 14), 61);
 });
 
 async function panelShowing(path, width) {
@@ -251,8 +259,10 @@ async function panelShowing(path, width) {
   return panel;
 }
 
+const pathOf = (panel) => kids(find(panel.fileHeader(panel.files, theme()), "file-path")).map(text);
+
 test("the open file's place reads n/N between the previous and next file buttons", async () => {
-  const panel = await panelShowing("src/notes.md", 368);
+  const panel = await panelShowing("src/notes.md", 500);
 
   const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
 
@@ -263,39 +273,22 @@ test("the open file's place reads n/N between the previous and next file buttons
 });
 
 test("with one file there is no place to show, only the two buttons", async () => {
-  const panel = await panelShowing("src/notes.md", 368);
+  const panel = await panelShowing("src/notes.md", 500);
   panel.files = [{ path: "src/notes.md", status: "M", add: 1, del: 0 }];
 
   const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
   assert.deepEqual(kids(steps).map(child => child.elementId), ["file-prev", "file-next"]);
 });
 
-test("a short folder shows whole beside the name once it fits, even in less room than a long one needs", async () => {
-  const panel = await panelShowing("src/file-19.js", 384);
+test("a short folder shows whole after the name once it fits, and one of wide glyphs is measured as wide, so it drops", async () => {
+  const shown = async (path) => pathOf(await panelShowing(path, 416));
 
-  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-path")), "src/file-19.js");
-});
-
-test("at the side panel's narrowest the name gets the padding around it, with one file or many", async () => {
-  const panel = await panelShowing("src/notes.md", 280);
-  const pad = () => style(find(panel.fileHeader(panel.files, theme()), "file-path"), "px");
-
-  assert.equal(pad(), 0, "many files, whose count went first");
-  panel.files = [{ path: "src/notes.md", status: "M", add: 1, del: 0 }];
-  assert.equal(pad(), 0, "one file, which has no count");
-  panel.width = 368;
-  assert.equal(pad(), 6);
-});
-
-test("a short folder of wide glyphs is measured as wide, so it drops rather than showing a cut glyph", async () => {
-  const shown = async (path) => { const panel = await panelShowing(path, 360); return text(find(panel.fileHeader(panel.files, theme()), "file-path")); };
-
-  assert.equal(await shown("src/file-19.js"), "src/file-19.js");
-  assert.equal(await shown("文档/file-19.js"), "file-19.js");
+  assert.deepEqual(await shown("src/app-19.js"), ["app-19.js", "src"]);
+  assert.deepEqual(await shown("文档/app-19.js"), ["app-19.js"]);
 });
 
 test("the place keeps the width of its longest value, thousands separators and all, so nothing beside it shifts", async () => {
-  const panel = await panelShowing("src/notes.md", 400);
+  const panel = await panelShowing("src/notes.md", 600);
   panel.files = Array.from({ length: 1200 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
   panel.open = "src/file-2.js";
 
@@ -306,45 +299,53 @@ test("the place keeps the width of its longest value, thousands separators and a
   assert.equal(style(place, "min_w"), 82);
 });
 
-test("at the side panel's narrowest Viewed keeps its box and the n/N count goes, so the name keeps some room", async () => {
-  const panel = await panelShowing("src/huge.txt", 279);
+test("as the panel narrows the header's tools fold into a menu, then the file steps go, then the word Viewed, and the name keeps its room", async () => {
+  const at = async (width) => {
+    const panel = await panelShowing("src/a-longer-name.test.js", width), header = panel.fileHeader(panel.files, theme());
+    return { tools: Boolean(find(header, "open-files")), menu: Boolean(find(header, "file-menu")), steps: Boolean(find(header, "file-steps")), word: text(find(header, "file-viewed")) };
+  };
 
-  const header = panel.fileHeader(panel.files, theme());
-
-  assert.equal(text(find(header, "file-viewed")), "", "the box with no word beside it");
-  assert.equal(find(header, "file-viewed").tip, "Mark as viewed");
-  assert.equal(kids(find(header, "file-steps")).length, 2, "the arrows without \"3/27\" between them");
-  assert.equal(text(find(header, "file-path")), "huge.txt");
+  assert.deepEqual(await at(500), { tools: true, menu: false, steps: true, word: "Viewed" });
+  assert.deepEqual(await at(400), { tools: false, menu: true, steps: true, word: "Viewed" });
+  assert.deepEqual(await at(280), { tools: false, menu: true, steps: false, word: "Viewed" });
+  assert.deepEqual(await at(250), { tools: false, menu: true, steps: false, word: "" });
 });
 
-test("at the side panel's usual width Viewed keeps only its box, so the name gets the room, and the count stays through 999 files", async () => {
-  const panel = await panelShowing("src/huge.txt", 368);
-  panel.files = Array.from({ length: 999 }, (_, i) => ({ path: i === 2 ? "src/huge.txt" : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+test("a short name needs less room, so its header keeps the tools where a long one's folds them", async () => {
+  const folds = async (path) => Boolean(find((await panelShowing(path, 360)).fileHeader([], theme()), "file-menu"));
 
-  const header = panel.fileHeader(panel.files, theme());
-  const viewed = find(header, "file-viewed");
-
-  assert.equal(text(viewed), "");
-  assert.equal(viewed.tip, "Mark as viewed", "hovering the box says what it does");
-  assert.equal(text(kids(find(header, "file-steps"))[1]), "3/999");
+  assert.deepEqual([await folds("src/a-longer-name.test.js"), await folds("src/a.js")], [true, false]);
 });
 
-test("from a 420px diff the file header spells out Viewed beside its box, as in a 440px side panel", async () => {
-  for (const width of [420, 440]) {
-    const panel = await panelShowing("src/huge.txt", width);
+test("the header's menu opens the file in Files and finds in its diff, as the buttons it stands in for do", async () => {
+  const panel = await panelShowing("src/a.js", 280);
 
-    assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "Viewed", `at ${width}px`);
-  }
+  const root = openMenu(panel, panel.fileMenu);
+  assert.equal(text(find(root, "menu-open-files")), "Open in Files");
+  assert.equal(text(find(root, "menu-find")), "Find in this diffCtrl+F");
+  find(root, "menu-find").handlers.on_click(null, cx);
+
+  assert.ok(find(panel.render(cx), "find-text"), "the find bar opens");
 });
 
-test("just under 420px Viewed is its box alone", async () => {
-  const panel = await panelShowing("src/huge.txt", 419);
+test("the header's menu says a deleted file is gone rather than offering to open it", async () => {
+  const panel = await panelShowing("src/a.js", 280);
+  Object.assign(panel.files[2], { status: "D", del: 3 });
 
-  assert.equal(text(find(panel.fileHeader(panel.files, theme()), "file-viewed")), "");
+  const row = find(openMenu(panel, panel.fileMenu), "menu-open-files");
+
+  assert.equal(text(row), "This file was deleted");
+  assert.equal(style(row, "cursor_pointer"), undefined, "it isn't drawn as something to press");
+});
+
+test("beside the list the header has no file steps, since the list is right there", async () => {
+  const panel = await panelShowing("src/a.js", 830);
+
+  assert.equal(find(panel.fileHeader(panel.files, theme()), "file-steps"), null);
 });
 
 test("a ticked box with no word says Viewed when hovered", async () => {
-  const panel = await panelShowing("src/huge.txt", 368);
+  const panel = await panelShowing("src/huge.txt", 230);
   panel.files[panel.files.findIndex((f) => f.path === "src/huge.txt")].viewed = true;
 
   assert.equal(find(panel.fileHeader(panel.files, theme()), "file-viewed").tip, "Viewed");
@@ -353,59 +354,37 @@ test("a ticked box with no word says Viewed when hovered", async () => {
 const longName = "an-extremely-long-component-file-name-that-keeps-going-and-going.tsx";
 const longFolder = "src/components/a-very-long-folder-name-for-truncation/";
 
-test("in a 4K-wide tab a long name and its folder both show whole, not cut at 220px", async () => {
+test("in a wide tab a long name and its folder both show whole", async () => {
   const panel = await panelShowing(longFolder + longName, 3560);
 
-  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
-
-  assert.equal(text(folder), longFolder);
-  assert.ok(style(name, "max_w") >= 468, "room for all 68 characters");
+  assert.deepEqual(pathOf(panel), [longName, longFolder.slice(0, -1)]);
 });
 
-test("with a short folder in a 1,000px tab the name gets what the folder leaves, past 220px", async () => {
-  const panel = await panelShowing(`src/${longName}`, 1000);
+test("in the side panel a name that fills the header drops its folder, instead of drawing over the buttons", async () => {
+  const panel = await panelShowing(longFolder + longName, 400);
 
-  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
+  const cell = find(panel.fileHeader(panel.files, theme()), "file-path"), [name, ...after] = kids(cell);
 
-  assert.equal(text(folder), "src/");
-  assert.ok(style(name, "max_w") > 220);
+  assert.equal(after.length, 0, "no folder squeezed down beside the name");
+  assert.equal(style(cell, "overflow_hidden"), true);
+  assert.equal(style(name, "min_w"), 0, "the name can shrink all the way, with an ellipsis");
 });
 
-test("where a long folder and a long name share short room, the name still stops at 220px", async () => {
-  const panel = await panelShowing(longFolder + longName, 697);
+test("with room to spare, the file header shows the folder after the name", async () => {
+  const panel = await panelShowing("src/components/pnpm-lock.yaml", 600);
 
-  const [folder, name] = kids(find(panel.fileHeader(panel.files, theme()), "file-path"));
-
-  assert.equal(text(folder), longFolder, "the folder keeps the rest, cut");
-  assert.equal(style(name, "max_w"), 220);
+  assert.deepEqual(pathOf(panel), ["pnpm-lock.yaml", "src/components"]);
 });
 
-test("a long name with no folder beside it takes the whole row", async () => {
-  const panel = await panelShowing(longName, 700);
-
-  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
-
-  assert.equal(kids(pathCell).length, 1, "a file at the top of the checkout has no folder");
-  assert.equal(style(kids(pathCell)[0], "max_w"), undefined);
-});
-
-test("in the side panel a name too long for the header drops its folder, instead of drawing over the buttons", async () => {
-  const panel = await panelShowing("src/components/pnpm-lock.yaml", 368);
-
-  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
-  const [name] = kids(pathCell);
-
-  assert.equal(text(pathCell), "pnpm-lock.yaml", "no folder squeezed down beside the name");
-  assert.equal(style(name, "flex_none"), undefined, "the name can shrink");
-  assert.equal(style(name, "min_w"), 0, "all the way, with an ellipsis");
-});
-
-test("with room to spare, the file header shows the folder before the name", async () => {
-  const panel = await panelShowing("src/components/pnpm-lock.yaml", 1000);
-
-  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
-
-  assert.equal(text(pathCell), "src/components/pnpm-lock.yaml");
+test("the file header keeps the name its room as long as a tool or the word Viewed still shows", async () => {
+  // From under the narrowest a panel gets, where the word gives way too.
+  for (let width = 250; width < 500; width++) {
+    const header = (await panelShowing("docs/quarterly-planning-notes.md", width)).fileHeader([], theme());
+    const tools = Boolean(find(header, "open-files")), word = text(find(header, "file-viewed")) === "Viewed";
+    const buttons = (tools ? 4 : 3) * ROW + (word ? 14 + 14 + 5 + textPx("Viewed", TEXT) : ROW), gaps = (tools ? 5 : 4) * 2 + (find(header, "file-steps") ? 2 * ROW + 4 : 0);
+    const room = width - 2 * style(header, "px") - 2 * style(find(header, "file-path"), "px") - buttons - gaps;
+    assert.ok(room >= 80 || (!tools && !word), `at ${width}px the name has ${room}px`);
+  }
 });
 
 test("a refresh whose git answer hasn't changed leaves the open diff as it is, and a new answer redraws it", async () => {
@@ -434,14 +413,6 @@ test("a refresh whose git answer hasn't changed leaves the open diff as it is, a
 
   assert.equal(reads.length, 2);
   assert.equal(panel.rows.find((row) => row.kind === "+").text, "const a = 3;");
-});
-
-test("a name longer than the header ever draws it still leaves its folder room in a wider tab", async () => {
-  const panel = await panelShowing("docs/2026-12-04-herdr-final-check-and-followups.md", 600);
-
-  const pathCell = find(panel.fileHeader(panel.files, theme()), "file-path");
-
-  assert.equal(text(pathCell), "docs/2026-12-04-herdr-final-check-and-followups.md");
 });
 
 test("an untracked file read again with the same text keeps its drawn diff, and new text redraws it", async () => {
@@ -600,7 +571,7 @@ test("the panel's timer shuts a menu left open by a switch to another tab", asyn
   let focused = true;
   const live = { ...cx, focus_handle: () => ({ is_focused: () => focused }), timer: { every: (_ms, fn) => ticks.push(fn), after() {} } };
   panel.init({ bare: true }, live);
-  for (const menu of [panel.picker.menu, panel.viewMenu]) {
+  for (const menu of [panel.picker.menu, panel.viewMenu, panel.fileMenu]) {
     focused = true;
     menu.setOpen(true, live);
     ticks.forEach((tick) => tick(live));
@@ -815,27 +786,52 @@ test("in the side panel a long file name drops its folder from the list row, ins
   assert.equal(text(row), "Man-extremely-long-component-file-name-that-keeps-going.tsx+1−1");
 });
 
-// The 1,512px MacBook window with the side panel open leaves the Changes tab about 866px, one stack.
-test("in a wide list a long name gets the room its folder leaves, not an empty gap before the counts", async () => {
-  const panel = await panelOnRepo([]);
-  panel.width = 866;
+// The name and what follows it in a file's row.
+const rowPath = (panel, file) => kids(kids(panel.fileRow(file, theme(), panel.countSlots([file])))[1]);
 
-  const file = { path: longFolder + longName, status: "M", add: 1, del: 1 };
-  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
-  const [folder, name] = kids(path);
+test("two files of one name each show the folder that tells them apart, and a third shows its own", async () => {
+  const files = ["herdr-app/mods/tc-changes/panel.test.mjs", "herdr-app/mods/tc-files/panel.test.mjs", "herdr-app/mods/tc-files/shown.js"].map((path) => ({ path, status: "M", add: 179, del: 97 }));
+  const panel = await panelOnRepo(files);
+  panel.width = 830;
 
-  assert.equal(text(folder), longFolder);
-  assert.ok(style(name, "max_w") > 260);
+  const parts = files.map((file) => rowPath(panel, file));
+
+  assert.deepEqual(parts.map((row) => text(row[1])), ["tc-changes", "tc-files", "herdr-app/mods/tc-files"]);
+  assert.deepEqual(parts.map((row) => Boolean(style(row[1], "flex_none"))), [true, true, false], "which keeps its place beside a name that has to cut");
+  assert.ok(style(parts[0][1], "max_w") < 100, "and leaves the name over half the row");
+
+  const room = panel.pathRoom(panel.countSlots([files[0]]), files[0]), [name, folder] = parts[0];
+  assert.equal(textPx(text(name), TEXT) + 8 + style(folder, "max_w"), room, "the folder takes what the whole name leaves, and no more");
+
+  const long = ["tc-changes", "tc-files"].map((mod) => ({ path: `herdr-app/mods/${mod}/a-much-longer-name.test.mjs`, status: "M", add: 179, del: 97 }));
+  const tight = await panelOnRepo(long);
+  tight.width = 830;
+  assert.deepEqual(long.map((file) => text(rowPath(tight, file)[1])), ["tc-changes", "tc-files"], "beside a name that has to cut, it stays");
+
+  panel.width = 600; // Stacked, so the rows have the whole panel.
+  assert.equal(text(rowPath(panel, files[0])[1]), "herdr-app/mods/tc-changes", "with room for the whole folder, that says it too");
+  panel.width = 830;
+  panel.files = files.slice(1);
+  assert.equal(text(rowPath(panel, files[1])[1]), "herdr-app/mods/tc-files", "the only one of its name left needs no telling apart");
 });
 
-test("where a long folder and a long name share a row's short room, the name still stops at 260px", async () => {
-  const panel = await panelOnRepo([]);
-  panel.width = 500;
+test("a name that fits shows whole beside its folder, and only the folder cuts", async () => {
+  const file = { path: "herdr-app/mods/tc-docs/answers.js", status: "M", add: 15, del: 9 };
+  const panel = await panelOnRepo([file]);
+  panel.width = 830;
 
-  const file = { path: longFolder + longName, status: "M", add: 1, del: 1 };
-  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
+  const [name, folder] = rowPath(panel, file);
 
-  assert.equal(style(kids(path)[1], "max_w"), 260);
+  assert.deepEqual([text(name), style(name, "flex_none")], ["answers.js", true]);
+  assert.equal(style(folder, "text_ellipsis_start"), true);
+});
+
+test("a file already viewed shows a check in place of its letter, and its name steps back", async () => {
+  const files = [{ path: "a.js", status: "M", add: 1, del: 1, viewed: true }, { path: "b.js", status: "M", add: 1, del: 1 }];
+  const panel = await panelOnRepo(files), [seen, fresh] = files.map((file) => panel.fileRow(file, theme(), panel.countSlots(files)));
+
+  assert.deepEqual([seen, fresh].map((row) => text(kids(row)[0])), ["", "M"]);
+  assert.deepEqual([seen, fresh].map((row) => style(kids(row)[1], "text_color")), [theme().dim, theme().foreground]);
 });
 
 test("a long name alone in its row takes the row up to the counts", async () => {
@@ -843,9 +839,7 @@ test("a long name alone in its row takes the row up to the counts", async () => 
   panel.width = 866;
 
   const file = { path: longName, status: "A", add: 3, del: 0 };
-  const [, path] = kids(panel.fileRow(file, theme(), panel.countSlots([file])));
-
-  assert.equal(style(kids(path)[0], "max_w"), undefined);
+  assert.equal(style(rowPath(panel, file)[0], "max_w"), undefined);
 });
 
 test("a short folder still shows whole beside its name in the list", async () => {
@@ -854,7 +848,7 @@ test("a short folder still shows whole beside its name in the list", async () =>
 
   const file = { path: "src/crlf.txt", status: "M", add: 30, del: 30 };
 
-  assert.equal(text(panel.fileRow(file, theme(), panel.countSlots([file]))), "Msrc/crlf.txt+30−30");
+  assert.equal(text(panel.fileRow(file, theme(), panel.countSlots([file]))), "Mcrlf.txtsrc+30−30");
 });
 
 test("a file row's counts sit in two columns as wide as the list's longest, so they line up down the list", async () => {
@@ -867,15 +861,24 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
   panel.width = 368;
   const slots = panel.countSlots(files);
 
-  const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(-2));
+  const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(2));
 
-  // At 13px a tabular digit is 8.58px, a sign 0.65em and a comma 0.3em: "+1,204" 47px and "−30" 26px.
-  assert.deepEqual(counts.map(([add, del]) => [style(add, "min_w"), style(del, "min_w")]), [[47, 26], [47, 26], [47, 26]]);
-  assert.deepEqual(counts.map(([add, del]) => [text(add), text(del)]), [["+1", "−1"], ["+1,204", ""], ["", "−30"]]);
+  // At 13px a tabular digit is 8.58px and a sign 0.65em and "." and "k" under that: "+1.2k" 37px and "−30" 26px.
+  assert.deepEqual(counts.map((row) => row.map((cell) => style(cell, "min_w"))), [[37, 26], [37, 26], [26]]);
+  assert.deepEqual(counts.map((row) => row.map(text)), [["+1", "−1"], ["+1.2k", ""], ["−30"]], "a file with nothing added leaves that room to its name");
+  assert.deepEqual(files.map((f) => panel.pathRoom(slots, f) - panel.pathRoom(slots, files[0])), [0, 0, 37 + 8]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
   const digitWidths = (node) => findAll(node, (n) => /^\d$/.test(text(n)) && style(n, "w") !== undefined).map((n) => style(n, "w"));
-  assert.deepEqual(digitWidths(counts[1][0]), Array(4).fill(TEXT * 0.66), "each digit of +1,204 in a box as wide as the widest");
+  assert.deepEqual(digitWidths(counts[1][0]), Array(2).fill(TEXT * 0.66), "each digit of +1.2k in a box as wide as the widest");
+});
+
+test("a huge file's counts are shortened in its row, so they don't take the names' room, and its tooltip has them whole", async () => {
+  const files = [[999, 1000], [1250, 9949], [9950, 15000]].map(([add, del], i) => ({ path: `${i}.js`, status: "M", add, del }));
+  const panel = await panelOnRepo(files), rows = files.map((file) => panel.fileRow(file, theme(), panel.countSlots(files)));
+
+  assert.deepEqual(rows.map((row) => kids(row).slice(-2).map(text)), [["+999", "−1k"], ["+1.3k", "−9.9k"], ["+10k", "−15k"]]);
+  assert.equal(rows[2].tip, "2.js\n+9,950 −15,000");
 });
 
 test("the comment count shows only on the row of the session a send would reach", async () => {
@@ -939,36 +942,49 @@ test("with no agent to receive the send, each session in the folder shows the co
   assert.equal(panel.target(), null, "following focus with no agent focused");
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
   assert.equal(text(find(root, "session-t2")), "docs-passapi1");
+  const said = () => /(No agent runs in this folder\. )?Pick a session above to send these to\./.exec(text(panel.render(cx)))?.[0];
+  assert.equal(said(), "Pick a session above to send these to.", "a shell beside them has the focus");
+  host.state.terminals = [];
+  assert.equal(said(), "No agent runs in this folder. Pick a session above to send these to.");
 });
 
 // The box around the file list: the element whose child holds the "changes-list" virtual list.
 const fileListBox = (root) => findAll(root, (node) => kids(node).some((inner) => kids(inner).some((list) => list.kind === "v_virtual_list" && list.arg.id === "changes-list")))[0];
 const fileList = (root) => findAll(root, (node) => node.kind === "v_virtual_list" && node.arg.id === "changes-list")[0];
 
-test("while a file is open the file list is five rows tall and scrolls to keep that file in view", async () => {
+test("while a file is open the file list is five and a half rows tall, so more below shows, and scrolls to keep that file in view", async () => {
   const panel = await panelOnRepo(manyFiles);
-  // The box's 1px bottom line is inside its height, on top of the rows' room.
-  assert.equal(style(fileListBox(panel.render(cx)), "h"), 280 + 1, "with no file open the list keeps its full height");
+  // The list's 6px padding over its rows, then the box's 1px bottom line.
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 6 + 10.5 * ROW + 1, "with no file open the list is taller");
 
   panel.pick("src/file-9.js", cx);
 
-  // Five 28px rows, the list's 6px padding at each end, and the bottom line.
-  assert.equal(style(fileListBox(panel.render(cx)), "h"), 5 * 28 + 12 + 1);
+  assert.equal(style(fileListBox(panel.render(cx)), "h"), 6 + 5.5 * ROW + 1);
   assert.deepEqual(panel.fileScroll.scrolledTo, [9]);
 });
 
-// The left column a wide panel puts the file list in: the element 280px wide.
-const listColumn = (root) => findAll(root, (node) => style(node, "w") === 280)[0];
-
-test("past 900px the filter box and file list sit in a 280px column, and the diff takes the full height beside it", async () => {
+test("narrowing the panel until the list goes back over the diff scrolls to the open file again", async () => {
   const panel = await panelOnRepo(manyFiles);
-  panel.width = 1000;
+  panel.width = 830;
+  panel.pick("src/file-9.js", cx);
+
+  find(panel.render(cx), "changes").handlers.on_size_change({ width: 400 }, cx);
+
+  assert.deepEqual(panel.fileScroll.scrolledTo, [9, 9]);
+});
+
+// The left column a wide panel puts the file list in.
+const listColumn = (root) => find(root, "list-column") ?? undefined;
+
+test("at the side panel's usual 830px the filter box and file list sit in a column, and the diff takes the full height beside it", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  panel.width = 830;
   panel.pick("src/file-9.js", cx);
 
   const root = panel.render(cx);
   const column = listColumn(root);
 
-  assert.ok(column, "a 280px column is drawn");
+  assert.ok(column, "a column is drawn");
   assert.ok(find(column, "file-filter"), "the Filter box is in it");
   assert.ok(fileList(column), "and the file list");
   assert.equal(find(column, "file-viewed"), null, "the file header sits beside it, over the diff");
@@ -977,15 +993,17 @@ test("past 900px the filter box and file list sit in a 280px column, and the dif
   assert.deepEqual(panel.fileScroll.scrolledTo, [9], "it still scrolls to keep the open file in view");
 });
 
-test("just under 900px the panel stays one stack, with the side panel's five rows while a file is open", async () => {
+test("in a panel too narrow for both, the list stays over the diff", async () => {
   const panel = await panelOnRepo(manyFiles);
-  panel.width = 899;
+  panel.width = BESIDE_AT;
+  assert.ok(listColumn(panel.render(cx)), "just enough room");
+  panel.width = BESIDE_AT - 1;
   panel.pick("src/file-9.js", cx);
 
   const root = panel.render(cx);
 
   assert.equal(listColumn(root), undefined, "no column");
-  assert.equal(style(fileListBox(root), "h"), 5 * 28 + 12 + 1);
+  assert.ok(fileListBox(root), "the list is still there");
 });
 
 test("a one-file list's box holds its row and padding inside its bottom line, so it doesn't scroll", async () => {
@@ -1021,7 +1039,7 @@ test("in a wide tab with no files, the empty line sits over the diff instead of 
   const line = stateLine(root, "No uncommitted changes (whitespace hidden)");
 
   assert.ok(line, "the empty line is drawn");
-  assert.equal(findAll(listColumn(root), (node) => node === line).length, 0, "not in the 280px column");
+  assert.equal(findAll(listColumn(root), (node) => node === line).length, 0, "not in the file column");
 });
 
 test("a file's status letter is amber for modified, apart from deleted's red and added's green", async () => {
@@ -1057,11 +1075,11 @@ test("beside the column, side by side waits until the diff itself is 900px wide,
   const panel = await panelOnRepo(manyFiles);
   panel.width = 1000;
   panel.render(cx);
-  assert.equal(panel.split, false, "a 720px diff stays one column");
+  assert.equal(panel.split, false, "a 710px diff stays one column");
 
-  panel.width = 1180;
+  panel.width = 1280;
   panel.render(cx);
-  assert.equal(panel.split, true, "a 900px diff shows before and after");
+  assert.equal(panel.split, true, "a diff past 900px shows before and after");
 });
 
 test("beside the column the side-by-side toggle flips what the diff's own width picked, and flipping back follows the width again", async () => {
@@ -1070,7 +1088,7 @@ test("beside the column the side-by-side toggle flips what the diff's own width 
 
   panel.toggleSplit();
   panel.render(cx);
-  assert.equal(panel.split, true, "turned on, though the 720px diff alone would stay one column");
+  assert.equal(panel.split, true, "turned on, though the 710px diff alone would stay one column");
 
   panel.toggleSplit();
   assert.equal(panel.splitOverride, null, "back to following the width");
@@ -1084,8 +1102,8 @@ test("a Changes tab saves its width only when it crosses into another layout, no
   assert.equal(host.state.shared["tc-changes.tabWidth"], 1000, "the first width is saved");
   resize(1050);
   assert.equal(host.state.shared["tc-changes.tabWidth"], 1000, "a resize inside the same layout writes nothing");
-  resize(1200);
-  assert.equal(host.state.shared["tc-changes.tabWidth"], 1200, "past 1,180 side by side turns on, so it's saved");
+  resize(1300);
+  assert.equal(host.state.shared["tc-changes.tabWidth"], 1300, "side by side turns on, so it's saved");
 });
 
 test("in the column a long file name drops its folder, measured against the column rather than the tab", async () => {
@@ -1104,10 +1122,11 @@ test("a new Changes tab draws its column from the first frame when the last tab 
   assert.ok(listColumn(panel.render(cx)), "no frame of the one-column stack before its width is known");
 });
 
-test("the side panel doesn't take a Changes tab's width as its own", async () => {
-  const panel = await panelOnRepo(manyFiles, { shared: { "tc-changes.tabWidth": 1100 } });
+test("the side panel draws its own last layout from the first frame, not a Changes tab's", async () => {
+  const shown = async (shared) => Boolean(listColumn((await panelOnRepo(manyFiles, { shared })).render(cx)));
 
-  assert.equal(listColumn(panel.render(cx)), undefined);
+  assert.equal(await shown({ "tc-changes.tabWidth": 1100 }), false);
+  assert.equal(await shown({ "tc.sideWidth": 830 }), true);
 });
 
 test("clicking the open file's row again leaves its diff open", async () => {
@@ -1178,8 +1197,14 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   find(folded, "comments-toggle").handlers.on_click(null, cx);
 
   const open = panel.render(cx);
-  assert.equal(text(find(open, "comment-c2")), "a.js:4rename this");
+  assert.equal(text(find(open, "comment-c2")), "a.js \u00b7 line 4rename this", "which lines it's about, then its words under them");
   assert.equal(style(find(open, "comment-remove-c1"), "size"), ROW, "easy to hit beside a row whose own click jumps the diff");
+
+  // At the foot of the file column there's room for the button's word alone.
+  panel.width = 830;
+  const column = find(panel.render(cx), "list-column");
+  assert.equal(text(find(column, "comments-toggle")), "2 commentsSend");
+  assert.equal(find(column, "comments-send").tip, "Send to fix-nav");
 });
 
 test("the change arrows draw a different icon from the find arrows one row below", async () => {
@@ -1264,7 +1289,7 @@ test("side by side keeps two halves the diff's own width, so a long line can't p
   const panel = await splitPanel();
 
   assert.equal(panel.split, true);
-  assert.equal(style(frame(panel), "min_w"), 300, "the frame is no wider than the view");
+  assert.equal(style(frame(panel), "min_w"), 0, "the frame is no wider than the view");
   for (const box of codeBoxes(panel, changedCell(panel))) assert.equal(style(box, "overflow_hidden"), true, "each half cuts its own code");
 });
 
@@ -1822,14 +1847,14 @@ test("the current find match draws its text in the theme's darkest color, readab
   assert.equal(style(current[0], "text_color"), theme().ansi0);
 });
 
-test("a file git rm --cached left on disk says so on its status letter, and still opens in Files", async () => {
+test("a file git rm --cached left on disk says so on its row, and still opens in Files", async () => {
   const panel = await panelOnRepo([{ path: "notes.txt", status: "D", add: 0, del: 1, fresh: false, onDisk: true }, { path: "gone.txt", status: "D", add: 0, del: 1, fresh: false }]);
   panel.open = "notes.txt";
 
   const root = panel.render(cx);
 
-  assert.equal(find(root, "file-status-notes.txt").tip, "Removed from git, still on disk");
-  assert.equal(find(root, "file-status-gone.txt"), null, "a plain deletion's letter has no tooltip");
+  assert.equal(find(root, "file-notes.txt").tip, "notes.txt\nRemoved from git, still on disk");
+  assert.equal(find(root, "file-gone.txt").tip, "gone.txt", "a plain deletion needs no more said");
   assert.equal(find(root, "open-files").tip, "Open in Files");
 });
 
@@ -1885,13 +1910,18 @@ test("a file row cuts its folder and name in the middle, so siblings that differ
   assert.equal(style(path.at(-1), "text_ellipsis_middle"), true);
 });
 
-test("a renamed file's folder cuts in the middle, keeping the old path's start and the new folder", async () => {
-  const panel = await panelShowing("src/new-place/a.js", 900);
+test("a renamed file says where it was after its name, cut at the start so the old name stays in view", async () => {
+  const panel = await panelShowing("src/new-place/a.js", 830);
   panel.files[2] = { ...panel.files[2], status: "R", oldPath: "src/old-place/a.js" };
-  const folder = findAll(panel.fileRow(panel.files[2], theme(), { add: 20, del: 0 }), (n) => text(n) === "src/old-place/a.js → src/new-place/" && style(n, "truncate"))[0];
+  const [name, was] = rowPath(panel, panel.files[2]);
 
-  assert.equal(style(folder, "text_ellipsis_middle"), true);
-  assert.equal(style(folder, "text_ellipsis_start"), undefined);
+  assert.deepEqual([text(name), text(was)], ["a.js", "from src/old-place/a.js"]);
+  assert.equal(style(was, "text_ellipsis_start"), true);
+
+  panel.files.push({ path: "src/other/a.js", status: "M", add: 1, del: 0 });
+  panel.files = [...panel.files];
+  panel.width = 830;
+  assert.equal(text(rowPath(panel, panel.files[2])[1]), "new-place", "unless another file has its name, when its own folder tells them apart");
 });
 
 test("at the side panel's narrowest the file header's name cuts at the start, keeping the end that tells siblings apart", async () => {
@@ -1900,9 +1930,9 @@ test("at the side panel's narrowest the file header's name cuts at the start, ke
   assert.deepEqual(narrow.map(text), [name], "no room for the folder");
   assert.equal(style(narrow[0], "text_ellipsis_start"), true);
 
-  const wide = kids(find((await panelShowing(`docs/${name}`, 400)).render(cx), "file-path"));
-  assert.equal(style(wide.at(-1), "text_ellipsis_middle"), true);
-  assert.equal(style(wide.at(-1), "text_ellipsis_start"), undefined);
+  const [wide] = kids(find((await panelShowing(`docs/${name}`, 500)).render(cx), "file-path"));
+  assert.equal(style(wide, "text_ellipsis_middle"), true);
+  assert.equal(style(wide, "text_ellipsis_start"), undefined);
 });
 
 test("a Changes tab names its pane for the checkout it shows, follows it, and keeps a name you gave", async () => {
@@ -2376,6 +2406,28 @@ test("side by side in a narrow panel, the box spans both halves so its buttons f
   assert.ok(style(box, "left") + style(box, "w") <= 440, "and inside the panel");
 });
 
+test("at the side panel's narrowest the comment box starts over the numbers, so its buttons stay inside it", async () => {
+  const panel = await commentPanel(HUNK, 280);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+
+  const box = find(panel.render(cx), "comment-box");
+
+  assert.ok(style(box, "w") >= 260, `nearly the whole panel (${style(box, "w")}px)`);
+  assert.ok(style(box, "left") >= 0 && style(box, "left") + style(box, "w") <= 280, "and inside it");
+});
+
+test("a comment's card stays inside the narrowest side-by-side diff, on either side", async () => {
+  const panel = await splitPanel();
+  for (const width of [280, 368, 420]) {
+    Object.assign(panel, { width, frameWidth: width, splitOverride: true });
+    panel.render(cx);
+    for (const side of ["before", "after"]) {
+      const { left, width: wide } = panel.inlineBox(side, 14);
+      assert.ok(left >= 0 && left + wide <= width && wide >= 160, `${side} at ${width}: ${left} to ${left + wide}`);
+    }
+  }
+});
+
 // Wrapping long lines, on unless turned off. At font size 14 a column is 8.96px; in a 600px panel
 // with two one-digit number columns the code starts 52px in and keeps 10px clear at the right,
 // so 60 columns fit.
@@ -2389,8 +2441,8 @@ test("with wrapping on, a long line wraps at the panel's width with its numbers 
   const root = panel.render(cx), row = rowPitch(14), at = 3;
   const lines = panel.wrapped(14).lines.get(at);
 
-  assert.equal(panel.wrapColumns(14), 60);
-  assert.equal(lines, 3, `${LONG.length} characters wrap to three lines of at most 60`);
+  assert.equal(panel.wrapColumns(14), 59);
+  assert.equal(lines, 3, `${LONG.length} characters wrap to three lines of at most 59`);
   const line = panel.diffRow(panel.rows[at], at, theme(), 14, new Set());
   assert.equal(style(line, "h"), lines * row, "the row is as tall as its lines");
   assert.equal(style(line, "items_start"), true, "its numbers sit on the first line, not centered");
@@ -2401,7 +2453,7 @@ test("with wrapping on, a long line wraps at the panel's width with its numbers 
   assert.ok(drawn.slice(1).every((piece) => text(piece).startsWith("  ") && !text(piece).startsWith("   ")), "later lines keep the line's 2-space indent");
   assert.ok(drawn.every((piece) => style(piece, "h") === row), "each line keeps the terminal's pitch");
   assert.equal(panel.spans().top(at + 1), panel.spans().top(at) + lines * row, "the next line starts under all of them");
-  assert.equal(style(find(root, "changes-diff-frame"), "min_w"), 300, "the frame is no wider than the view");
+  assert.equal(style(find(root, "changes-diff-frame"), "min_w"), 0, "the frame is no wider than the view");
   const short = panel.diffRow(panel.rows[1], 1, theme(), 14, new Set());
   assert.equal(style(short, "h"), row, "a line that fits keeps one row");
   assert.equal(style(short, "items_start"), undefined);

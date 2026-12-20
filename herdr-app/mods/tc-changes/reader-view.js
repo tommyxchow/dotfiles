@@ -19,7 +19,7 @@ import { textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
-import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, ICON } from "./shared/look.js";
+import { TEXT, ROW, RADIUS, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON } from "./shared/look.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -39,6 +39,7 @@ const SUMMARY_PIECES = 8; // A commit's or a pull request's text shown before th
 const NEXT = 122; // The floating bar's last button, as wide as "Viewed, next file", so the arrows stay under the pointer.
 const LIST_INSET = 22; // Where the kit starts a list item's words, so what one used to say lines up with them.
 
+const BAND_PAD = 4, BAND = ROW + 2 * BAND_PAD; // A file's bar, with its buttons as far from its top as from its end.
 const NARROW = 460; // Narrower than this, a row keeps only its name, its counts and a short note.
 
 const gapOver = ({ alone, close }) => (close ? CLOSE_GAP : alone ? ALONE_GAP : FILE_GAP);
@@ -554,7 +555,7 @@ export class Reader {
     const name = this.names.get(path), folder = path.slice(0, path.length - name.length).replace(/\/$/, ""), small = column < 420;
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room.
     const spare = column - 100 - textPx(name, TEXT), sized = !small || spare >= 70, labeled = !small || spare >= 130;
-    return div().w(column).pt(gapOver({ alone, close })).pb(alone ? 0 : 4).child(h_flex().font_family(UI_FONT).h(BAR).pl(12).pr(4).gap(8).items_center().rounded(CARD_RADIUS).bg(t.hover).text_size(TEXT)
+    return div().w(column).pt(gapOver({ alone, close })).pb(alone ? 0 : 4).child(h_flex().font_family(UI_FONT).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(CARD_RADIUS).bg(t.hover).text_size(TEXT)
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${path}` : path)
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
@@ -562,8 +563,8 @@ export class Reader {
         .when(Boolean(note), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(note))))
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
-        .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`))
-        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List"))));
+        .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`).rounded(CARD_RADIUS - BAND_PAD))
+        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List").rounded(CARD_RADIUS - BAND_PAD))));
   }
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.
@@ -616,15 +617,15 @@ export class Reader {
     const { changes, files, shown } = this.page, at = Math.max(0, this.changeAt()), path = this.place()?.path, file = files.find((each) => each.path === path), left = shown.some((each) => !each.viewed && each !== file), past = files.some((each) => !each.viewed && !shown.includes(each));
     const total = thousands(changes.length), next = file?.viewed ? (left ? "Next file" : past ? "The rest in List" : null) : left ? "Viewed, next file" : "Viewed";
     return h_flex().id("reader-bar").absolute().bottom(14).left(0).w_full().justify_center()
-      .child(h_flex().h(BAR + 3).px(5).gap(2).items_center().rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_size(TEXT)
+      .child(h_flex().p(FLOAT_PAD).gap(2).items_center().rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_size(TEXT)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Not a press on the text under it.
-        .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change"))
+        .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change").rounded(FLOAT_RADIUS))
         .child(h_flex().px(2).gap(4).text_color(t.muted)
           .child(h_flex().min_w(figuresPx(total, TEXT)).justify_end().child(figures(thousands(at + 1), TEXT))).child("of").child(figures(total, TEXT))
           .when(this.panel.width >= 360, (e) => e.child(changes.length === 1 ? "change" : "changes")))
-        .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change"))
+        .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change").rounded(FLOAT_RADIUS))
         .child(div().w(1).h(16).mx(4).bg(t.border))
-        .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(RADIUS).cursor_pointer().font_medium().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.viewedNext(cx)).child(next)
+        .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(FLOAT_RADIUS).cursor_pointer().font_medium().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.viewedNext(cx)).child(next)
           : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed")));
   }
 }

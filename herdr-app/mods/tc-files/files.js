@@ -95,8 +95,8 @@ export function isIgnored(path, dir, ignored) {
 }
 
 // `git grep -n -z` output (path NUL line NUL text, one hit a line) as hits grouped by
-// file in git's order, capped at `limit` hits; very long lines are cut.
-export function parseGrep(stdout, limit = LIMITS.searchHits) {
+// file in git's order, capped at `limit` hits; a very long line is cut to the part around its first match.
+export function parseGrep(stdout, limit = LIMITS.searchHits, query = "") {
   const groups = [];
   let count = 0, limited = false, group = null;
   for (const record of stdout.split("\n")) {
@@ -106,7 +106,10 @@ export function parseGrep(stdout, limit = LIMITS.searchHits) {
     if (count >= limit) { limited = true; break; }
     const path = record.slice(0, first), line = Number(record.slice(first + 1, second));
     let text = record.slice(second + 1).replace(/\r$/, "");
-    if (text.length > LIMITS.searchText) text = text.slice(0, LIMITS.searchText) + "…";
+    if (text.length > LIMITS.searchText) {
+      const from = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()) - LIMITS.searchText / 2);
+      text = (from ? "…" : "") + text.slice(from, from + LIMITS.searchText) + (from + LIMITS.searchText < text.length ? "…" : "");
+    }
     if (group?.path !== path) groups.push(group = { path, hits: [] });
     group.hits.push({ line, text });
     count++;
@@ -148,15 +151,20 @@ export function matchRanges(text, query) {
 const isWide = /[\u1100-\u115f\u2e80-\ud7a3\uf900-\uffef]|\p{Extended_Pictographic}/u;
 const columnsOf = (text) => Array.from(text).reduce((sum, glyph) => sum + (glyph.length === 2 || isWide.test(glyph) ? 2 : 1), 0);
 
+// A line shifts to its match once fewer columns than this would show after it.
+const AFTER_HIT = 6;
 // A search hit's line cut to `columns`, with a "…" at each end that lost text, so the first match
-// is on screen whole and the row never ends mid-letter. A line that fits stays as it is.
+// is on screen whole, with what's around it on both sides, since that is what tells one hit from the
+// next, and the row never ends mid-letter. A line that fits stays as it is.
 export function hitText(text, query, columns) {
   if (!(columns > 2) || columnsOf(text) <= columns) return text;
   const [from, to] = matchRanges(text, query)[0] ?? [0, 0];
+  // The room besides the match, its half and what the line has after it.
+  const spare = columns - 2 - columnsOf(text.slice(from, to)), after = Math.min(Math.floor(spare / 2), columnsOf(text.slice(to)));
   let start = 0;
-  if (columnsOf(text.slice(0, to)) >= columns) {
-    // Up to 16 columns before a match that the row's end would cut, fewer when it needs the room.
-    let room = Math.min(16, columns - 2 - columnsOf(text.slice(from, to)));
+  if (columnsOf(text.slice(0, to)) + Math.min(AFTER_HIT, after) >= columns) {
+    // Up to 16 columns before the match, and at least half of the room after it, or all the line has.
+    let room = Math.min(16, spare - after);
     start = from;
     for (const glyph of Array.from(text.slice(0, from)).reverse()) {
       room -= columnsOf(glyph);

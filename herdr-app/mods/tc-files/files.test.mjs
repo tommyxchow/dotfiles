@@ -91,6 +91,9 @@ test("search stops at the cap and says so, and cuts very long lines", () => {
   assert.equal(limited, true);
   assert.equal(groups[0].hits[0].text.length, 301);
   assert.ok(groups[0].hits[0].text.endsWith("…"));
+
+  const [{ hits: [{ text }] }] = parseGrep(`min.js\u00001\u0000${"x".repeat(900)}Panel${"y".repeat(900)}`, 3, "panel").groups;
+  assert.match(text, /^…x+Panely+…$/, "keeping the part around the match");
 });
 
 test("search fetches lines only from the files its first hits come from, at most 20 a file", () => {
@@ -127,9 +130,10 @@ test("VS Code opens the file at the line, with the Windows launcher named in ful
 test("a search hit's line is cut to its row with the match whole and an ellipsis where text was lost", () => {
   assert.equal(hitText("open the panel", "panel", 14), "open the panel", "a line that fits is left alone");
   assert.equal(hitText("the panel opens wide", "panel", 12), "the panel o…");
-  assert.equal(hitText("a long way in before the panel opens", "panel", 20), "…n before the panel…");
+  assert.equal(hitText("a long way in before the panel opens", "panel", 20), "…re the panel opens", "with what follows it");
+  assert.equal(hitText("card.rounded(RADIUS).border(1).shadow()", "radius", 20), "…unded(RADIUS).bord…", "both sides of it, since the same words often come before each");
   assert.equal(hitText("x".repeat(30) + "panel", "panel", 8), "…xpanel", "a narrow row gives the match its room first");
-  assert.equal(hitText("漢字".repeat(10) + "panel" + "漢字".repeat(10), "panel", 16), "…漢字漢字panel…", "a wide character takes two columns");
+  assert.equal(hitText("漢字".repeat(10) + "panel" + "漢字".repeat(10), "panel", 16), "…漢字panel漢字…", "a wide character takes two columns");
   assert.equal(hitText("😀😀😀😀😀", "", 6), "😀😀…", "never half a surrogate pair");
   assert.equal(hitText("the panel opens wide", "panel", 0), "the panel opens wide", "before the row is measured, nothing is cut");
 });
