@@ -17,6 +17,8 @@ The other sections:
 - **`## Parked`**, while I've set a focus, holds results and questions outside it. Bring me that list once a day, or when I ask.
 - **`## Reminders`** holds each reminder or recurring job you scheduled, with its time and what it does, since a fresh HQ starts with none.
 
+What went live, what I picked, and what went wrong aren't board lines: the activity log keeps those, and `activity <date>` prints a day of it. Closes, pushes, and answers I send from Docs or the sidebar log themselves, so once you've told me something is live, delete its line. Log what I decide in this chat yourself: `activity add decided "<one plain sentence>" --more "<what it beat, and why>" --by <the worker it's for>`.
+
 When I ask for something you can't finish this turn, like a follow-up or a check, write it on the board before you reply, since a compaction can drop an ask that lives only in the conversation. The board holds state, not rules: a rule I give that no file holds yet gets one line at the top until it is saved to one.
 
 Read the board again before a status report and after a compaction, instead of trusting your memory. When you rewrite the whole of it, put any open PR of mine that `pickup.sh` lists with no board line under Needs you.
