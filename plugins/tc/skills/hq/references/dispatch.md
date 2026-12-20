@@ -21,10 +21,10 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
    MSG
    )
    hc run --bg --outlive-parent --no-notify --name <name> --cwd <worktree> \
-     claude --name <name> --disallowedTools "Artifact,Workflow,ReportFindings,ScheduleWakeup,mcp__claude-in-chrome" --model <alias> --effort <level> "$msg"
+     claude --name <name> --disallowedTools "Artifact,Workflow,ReportFindings,ScheduleWakeup,mcp__claude-in-chrome" --settings '{"autoContinueAtUsageLimit":false}' --model <alias> --effort <level> "$msg"
    ```
 
-   The quoted heredoc keeps backticks and `$` in my words from running. With no herdr labels, the worker has no pane and shows only under you. `--outlive-parent` keeps it running when you exit, and `--no-notify` keeps herdr-core from typing into your input box. `--disallowedTools` drops five tools a builder doesn't use, my Chrome among them, since a builder checks screens in a browser of its own, and that takes about 17K tokens off every call (Claude Code 2.1.352). For a worker that only researches, leave `mcp__claude-in-chrome` out of that list, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone. The flag takes a list, so a single-value flag has to follow it, or it reads the message as more tool names.
+   The quoted heredoc keeps backticks and `$` in my words from running. With no herdr labels, the worker has no pane and shows only under you. `--outlive-parent` keeps it running when you exit, and `--no-notify` keeps herdr-core from typing into your input box. `--disallowedTools` drops five tools a builder doesn't use, my Chrome among them, since a builder checks screens in a browser of its own, and that takes about 17K tokens off every call (Claude Code 2.1.352). For a worker that only researches, leave `mcp__claude-in-chrome` out of that list, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone. The flag takes a list, so a single-value flag has to follow it, or it reads the message as more tool names. `--settings` stops the worker from continuing by itself after a usage limit, so you decide who comes back, as `waits.md` says.
 
    A worker in a folder Claude Code doesn't trust stops at a trust prompt, which is mine to answer, never yours. Trusting a repo's main checkout covers its worktrees, so before the first worker in a repo, look up its main checkout:
 
