@@ -144,6 +144,7 @@ Working code is the minimum, not the goal. Fit the repo, even where it differs f
 - Don't cover up type problems with `as`, `!`, or `any`. Model mutually exclusive states as a union (in Dart, a sealed class).
 - Use named exports unless the framework requires a default export. Name new JS/TS files in kebab-case, including components.
 - Prefer Zod when choosing a TS validator.
+- Everything I build for my own setup (scripts, hooks, skills, mods) works on macOS and Windows; say in the close what was only tried on one.
 - Keep security on the server. Never interpolate untrusted input into a shell command, query, filesystem path, or outbound URL, never put secrets in `PUBLIC` env vars or the client, and never log secrets, tokens, or PII. Never read, source, or print an env file that holds production credentials, or run the app locally in a mode that loads it, like a production build.
 - Before writing a migration, query, or mutation, read `~/.claude/references/data.md`, and before building a model call's tool, prompt, or eval, `~/.claude/references/llm-features.md`.
 - Next.js (App Router) security: enforce authentication and authorization for protected operations inside Server Actions and route handlers, not only in a layout, page, or proxy. Intentionally public endpoints enforce their intended access policy. Database access lives in a `server-only` data access layer.
