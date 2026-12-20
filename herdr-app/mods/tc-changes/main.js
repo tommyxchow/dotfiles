@@ -59,7 +59,9 @@
 //   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
 //   comes back after. List rows can't hold handlers or a text field, so the cards are
 //   extra height on their line's row with the buttons found by where they sit, and the box
-//   floats over its place there, moved with each scroll and measured as it grows. Pending
+//   floats over its place there, moved with each scroll and measured as it grows. Removing a
+//   comment, on its card or in the list at the foot, leaves its words with Undo in its
+//   place until a send, another session picked or, on a card, another file picked. Pending
 //   comments are listed per repo folder, kept in Herdr's shared state so the side panel
 //   and a Changes tab list the same ones, open their line
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
@@ -126,6 +128,7 @@
 //   does the same for the file's end. The band lifts on hover and darkens while pressed, and
 //   the lines show on the release over it. Open gaps stay open across a reload while
 //   their hunk is still there, and reset when another file opens.
+// - Small green text, like the counts, takes the theme's deeper green in light (shared/status.js).
 // - Changed lines are tinted (added a step more, since the green reads darker), their changed
 //   words stronger; a selected or hovered line keeps its tint under a neutral layer.
 // - Plan button: the header's "Plan 7 of 12" opens the shown session's plan in Docs, with how many
@@ -202,7 +205,7 @@ import { textEm, textPx } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
-import { statusColor } from "./shared/status.js";
+import { statusColor, greenText } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, FLOAT_RADIUS, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
@@ -322,6 +325,12 @@ const WRAP_MARGIN = 10;
 const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 12, INLINE_GAP = 10, BOX_HEIGHT = 110, BOX_ROWS = 10, INLINE_MAX = 720;
 // The least width that fits the box's lines label beside Copy lines, and Cancel and Add comment.
 const BOX_MIN_WIDTH = 300;
+// A removed comment's line: which one it was, then a 24px Undo button 8px after it.
+const REMOVED_HEIGHT = 24, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
+const removedWords = (c) => `Removed “${c.text.replace(/\s*\n\s*/g, " ")}”`;
+// How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
+// where the x was (29px in). Set rather than left to the layout, since a press finds Undo by where it sits.
+const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c), TEXT)) + 4, width - 11 - UNDO_GAP - UNDO_PX - 29));
 const cardHeight = (lines) => INLINE_GAP + CARD_FRAME + lines.length * CARD_LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
@@ -331,6 +340,13 @@ const linesText = (label) => {
   const words = `${old ? "Old l" : "L"}ine${many ? "s" : ""} ${span.replace("-", "–")}`;
   return /removed/.test(note ?? "") ? `${words}, removed` : words;
 };
+// `items` with a removed comment back in, right after the last of those that were ahead of it.
+const putBack = (items, { c, before }) => {
+  const at = items.reduce((at, item, i) => (before.includes(item.c.id) ? i + 1 : at), 0);
+  return [...items.slice(0, at), { c, removed: true }, ...items.slice(at)];
+};
+// Which file and lines a comment is about, in the list at the foot: "cart.js · line 4".
+const commentPlace = (c) => `${basename(c.path)} · ${linesText(c.lines).toLowerCase()}`;
 // A Changes tab's last width, which a new tab starts from, so it draws its layout from the
 // first frame instead of one frame of the one-column stack before its size is known.
 const TAB_WIDTH = "tc-changes.tabWidth";
@@ -468,6 +484,10 @@ export default class Changes extends View {
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
+    // Comments removed here that Undo can still bring back, oldest first, as { c, before, key, from }:
+    // `before` is the ids of the comments ahead of it, which place it again whatever else was removed
+    // or brought back, and `from` is "card" or "list", since Undo shows where it was removed.
+    this.removed = [];
     this.comment = TextareaState.new({ placeholder: "Comment on these lines" });
     this.comment.set_auto_grow(2, BOX_ROWS);
     this.comment.on("change", (_e, cx) => {
@@ -792,7 +812,8 @@ export default class Changes extends View {
       this.pressedButton = null;
       if (at?.id !== pressed.id || at.action !== pressed.action) return;
       if (at.action === "edit") this.editComment(at.id, cx);
-      else this.removeComment(at.id, cx);
+      else if (at.action === "undo") this.undoRemove(at.id, cx);
+      else this.removeComment(at.id, "card", cx);
       return;
     }
     if (this.pressedHunk !== undefined) {
@@ -954,10 +975,33 @@ export default class Changes extends View {
     this.clearSelection(cx);
   }
 
-  removeComment(id, cx) {
-    if (this.editing === id) this.endEdit();
-    this.setPending(this.pending().filter(c => c.id !== id));
+  // Removes a comment at once. It stays here, not in the shared list, until Undo, a send, another
+  // session picked or, for one removed on its card, another file picked, so a restart or the other
+  // copy never brings back a removed one.
+  removeComment(id, from, cx) {
+    // With its edit open, what was typed goes with it, so Undo brings that back too.
+    if (this.editing === id) { this.keepEdit(); this.endEdit(); }
+    const list = this.pending(), c = list.find(c => c.id === id);
+    if (!c) return;
+    const order = this.withRemoved(list).map(item => item.c.id);
+    this.removed.push({ c, before: order.slice(0, order.indexOf(id)), key: this.commentsKey(), from });
+    this.setPending(list.filter(c => c.id !== id));
     cx.notify();
+  }
+
+  undoRemove(id, cx) {
+    const back = this.removed.find(r => r.c.id === id);
+    if (!back) return;
+    this.removed = this.removed.filter(r => r !== back);
+    this.setPending(putBack(this.pending().map(c => ({ c })), back).map(item => item.c));
+    cx.notify();
+  }
+
+  // The comments as { c }, with the removed ones back in their places as { c, removed: true }: those
+  // removed from `from`, or all of them.
+  withRemoved(comments, from = null) {
+    const key = this.commentsKey();
+    return this.removed.filter(r => r.key === key && (!from || r.from === from)).reduce(putBack, comments.map(c => ({ c })));
   }
 
   openComment(c, cx) {
@@ -1002,6 +1046,7 @@ export default class Changes extends View {
         // Comments added or removed while the send was out are left as they are.
         const sent = new Set(list.map(c => c.id));
         this.setPending(this.pending(root, on).filter(c => !sent.has(c.id)), root, on);
+        this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
         this.sent = `Sent ${plural(list.length, "comment", "comments")} to ${target.label}`;
       } catch (e) {
         this.sendError = `Couldn't send to ${target.label}: ${e?.message ?? e}. Your comments are still here.`;
@@ -1014,7 +1059,7 @@ export default class Changes extends View {
   }
 
   pin(address, cx) {
-    this.pinned = address; this.sent = null; this.sendError = null;
+    this.pinned = address; this.sent = null; this.sendError = null; this.removed = [];
     this.clearSelection(cx);
     this.refresh(cx);
   }
@@ -1765,22 +1810,26 @@ export default class Changes extends View {
   // above. When every line was found, its label (sent with it) names where they are now; one
   // with a line the agent rewrote keeps the label you commented on. Stored only when it changed.
   followComments(path, before) {
-    const list = this.pending();
-    if (!list.some(c => this.commentFile(c) === path)) return;
+    const list = this.pending(), key = this.commentsKey(), gone = this.removed.filter(r => r.key === key);
+    if (![...list, ...gone.map(r => r.c)].some(c => this.commentFile(c) === path)) return;
     const after = lineView(this.diffLines, this.viewLines), beforeView = before?.view();
-    let moved = false;
-    const next = list.map(c => {
+    const follow = (c) => {
       if (this.commentFile(c) !== path) return c;
       // Followed from this panel's last view only when that's where its marks were placed.
       const placedHere = this.placedMarks.get(c.id) === c.marks.join(",");
       const { marks, lines, found } = followMarks(c.marks, c.quote, after, placedHere ? beforeView : null, before?.base === this.diffBase);
       this.placedMarks.set(c.id, marks.join(","));
       const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
-      if (label === c.lines && marks.every((m, i) => m === c.marks[i])) return c;
-      moved = true;
-      return { ...c, marks, lines: label };
-    });
-    if (moved) this.setPending(next);
+      return label === c.lines && marks.every((m, i) => m === c.marks[i]) ? c : { ...c, marks, lines: label };
+    };
+    const next = list.map(follow);
+    if (next.some((c, i) => c !== list[i])) this.setPending(next);
+    // A removed one follows its lines too, so Undo puts it back on them.
+    for (const r of gone) {
+      r.c = follow(r.c);
+      // With its lines rewritten there's no place in the diff for its Undo, so that moves to the list.
+      if (r.from === "card" && this.commentFile(r.c) === path && !r.c.marks.some((m, i) => readsAs(after.at(m)?.text, r.c.quote[i]))) { r.from = "list"; this.commentsOpen = true; }
+    }
   }
 
   // Every 10-second poll and every folder event reloads the open file. When git's answer, the
@@ -1902,6 +1951,8 @@ export default class Changes extends View {
   }
 
   pick(path, cx) {
+    // The list at the foot covers every file, so only a card's Undo goes with its file.
+    if (path !== this.open) this.removed = this.removed.filter(r => r.from === "list");
     this.open = path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
     this.newFile = true; this.stale = false; this.gaps = closedGaps(path);
     this.diffScroll.scroll_to_item(0);
@@ -1984,7 +2035,7 @@ export default class Changes extends View {
       .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
       // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
       // sits midway between the numbers and the code.
-      .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? t.ansi2 : t.ansi1).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
+      .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? greenText(t) : t.ansi1).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
       .child(shift === null ? this.rowText(row, index, t, breaks) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t, breaks).ml(-shift)));
   }
 
@@ -1997,11 +2048,11 @@ export default class Changes extends View {
     const size = settings().font_size, cards = new Map(), extras = new Map();
     const add = (index, height) => extras.set(index, (extras.get(index) ?? 0) + height);
     let box = null, boxSide = null;
-    const mine = this.open ? comments.filter(c => this.commentFile(c) === this.open) : [];
+    const mine = this.open ? this.withRemoved(comments, "card").filter(({ c }) => this.commentFile(c) === this.open) : [];
     if (mine.length && this.indexByMark?.rows !== this.rows) {
       this.indexByMark = { rows: this.rows, map: new Map(this.rows.flatMap((row, i) => row.number === undefined ? [] : [[mark(row), i]])) };
     }
-    for (const c of mine) {
+    for (const { c, removed } of mine) {
       const found = c.marks.map(m => this.indexByMark.map.get(m))
         .filter((index, i) => index !== undefined && readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i]));
       if (!found.length) continue;
@@ -2009,6 +2060,11 @@ export default class Changes extends View {
       // A comment made in one column has no side: a removed line's goes under the before half.
       const side = this.split ? c.side ?? (this.rows[last].kind === "-" ? "before" : "after") : null;
       const index = this.split ? this.cellAt[last] ?? last : last;
+      if (removed) {
+        cards.set(index, [...(cards.get(index) ?? []), { c, side, removed }]);
+        add(index, INLINE_GAP + REMOVED_HEIGHT);
+        continue;
+      }
       if (c.id === this.editing) {
         cards.set(index, [...(cards.get(index) ?? []), { box: true }]);
         add(index, INLINE_GAP + this.boxHeight);
@@ -2092,6 +2148,7 @@ export default class Changes extends View {
   // How tall a card, or the comment box's place, is in its line's row.
   entryHeight(entry) {
     if (entry.space) return INLINE_GAP + this.heldHeight;
+    if (entry.removed) return INLINE_GAP + REMOVED_HEIGHT;
     return entry.box ? INLINE_GAP + this.boxHeight : cardHeight(entry.lines);
   }
 
@@ -2111,10 +2168,16 @@ export default class Changes extends View {
     for (const entry of this.inline.cards.get(index) ?? []) {
       const height = this.entryHeight(entry);
       if (y < height) {
-        if (entry.box || entry.space || y < 9 || y >= 33) return null;
+        // A card's buttons start under its border and padding, a removed one's right at its top.
+        const top = entry.removed ? 4 : 9;
+        if (entry.box || entry.space || y < top || y >= top + 24) return null;
         // The 24px buttons: 4px under the line, past the 1px border and 4px of padding; remove is 4px
         // in from the right edge and Edit 2px left of it.
         const { left, width } = this.inlineBox(entry.side, settings().font_size), right = left + width;
+        if (entry.removed) {
+          const undo = left + 11 + removedPx(entry.c, width) + UNDO_GAP;
+          return x >= undo && x < undo + UNDO_PX ? { id: entry.c.id, action: "undo" } : null;
+        }
         if (x >= right - 29 && x < right - 5) return { id: entry.c.id, action: "remove" };
         if (x >= right - 55 && x < right - 31) return { id: entry.c.id, action: "edit" };
         return null;
@@ -2129,7 +2192,7 @@ export default class Changes extends View {
     const entries = this.inline.cards.get(index) ?? [], held = this.inline.held === index && this.inline.box === null;
     if (!entries.length && !held) return line;
     return v_flex().w_full().flex_none().child(line)
-      .children(entries.map(entry => entry.box ? this.boxPlace(t, size) : entry.space ? div().w_full().h(INLINE_GAP + this.heldHeight).flex_none() : this.commentCard(entry, t, size)))
+      .children(entries.map(entry => entry.box ? this.boxPlace(t, size) : entry.space ? div().w_full().h(INLINE_GAP + this.heldHeight).flex_none() : entry.removed ? this.removedCard(entry, t, size) : this.commentCard(entry, t, size)))
       .when(held, (e) => e.child(div().w_full().h(INLINE_GAP + this.boxHeight).flex_none()));
   }
 
@@ -2138,14 +2201,24 @@ export default class Changes extends View {
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard({ c, side, lines }, t, size) {
     const { left, width } = this.inlineBox(side, size);
-    const button = (icon) => div().size(24).flex_none().flex().items_center().justify_center().rounded(FLOAT_RADIUS).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
+    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(24).flex_none().flex().items_center().justify_center().rounded(FLOAT_RADIUS).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
     return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
       .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.background).text_size(TEXT).line_height(`${CARD_LINE}px`)
         .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(TEXT)
           .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
           // 4px in from the card's line.
-          .child(h_flex().mr(-6).flex_none().gap(2).child(button("mods/tc-changes/pencil.svg")).child(button("mods/workspace-chrome/x.svg"))))
+          .child(h_flex().mr(-6).flex_none().gap(2).child(button("edit", "mods/tc-changes/pencil.svg", "Edit this comment")).child(button("remove", "mods/workspace-chrome/x.svg", "Remove this comment"))))
         .children(lines.map(line => div().h(CARD_LINE).flex_none().truncate().text_color(t.foreground).child(line))));
+  }
+
+  // What a card turns into once removed: its words, where the card's were, and Undo right after them.
+  // Undo isn't where the x was, so a double click on that can't bring the comment straight back.
+  removedCard({ c, side }, t, size) {
+    const { left, width } = this.inlineBox(side, size);
+    return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(4).pl(left + 11)
+      .child(h_flex().h(REMOVED_HEIGHT).gap(UNDO_GAP).items_center().text_size(TEXT).line_height(`${CARD_LINE}px`)
+        .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c)))
+        .child(div().id(`card-undo-${c.id}`).w(UNDO_PX).h(24).flex_none().flex().items_center().justify_center().rounded(RADIUS).border_1().border_color(edge(t)).cursor_pointer().font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child("Undo")));
   }
 
   // The comment box's place in the list, drawn like the box, so a frame where the box lags a
@@ -2154,6 +2227,15 @@ export default class Changes extends View {
     const { left, width } = this.boxRect(size);
     return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(4).pl(left)
       .child(div().w(width).h(this.boxHeight).rounded(CARD_RADIUS).border_1().border_color(this.commenting ? t.accent : t.border).bg(t.background));
+  }
+
+  // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
+  removedRow(c, t) {
+    return v_flex().id(`removed-${c.id}`).h(2 * ROW - 8).flex_none().px(8).pt(4).text_size(TEXT).text_color(t.muted)
+      .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
+      // 2px up, so its words sit where the comment's were.
+      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().child(div().min_w(0).truncate().child(removedWords(c)))
+        .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)));
   }
 
   // The comment box, right under the selected lines or in place of the card it edits. A text
@@ -2183,7 +2265,7 @@ export default class Changes extends View {
       // Laid out as a card is, its lines label in a 24px row 4px under the border and the text 11px
       // in, so a card's label and text keep their places as it turns into the box.
       .child(h_flex().h(24).flex_none().pr(4).gap(4).items_center()
-        .child(div().flex_1().min_w(0).pl(4).truncate().text_size(TEXT).text_color(!edited && this.copied ? t.ansi2 : t.muted).child(label))
+        .child(div().flex_1().min_w(0).pl(4).truncate().text_size(TEXT).text_color(!edited && this.copied ? greenText(t) : t.muted).child(label))
         .when(!edited, (e) => e.child(textButton("selection-copy", "Copy lines", t, (cx) => this.copySelection(cx)).h(24)))
         // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
         .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pr(1).text_size(TEXT).text_color(t.dim)
@@ -2272,7 +2354,7 @@ export default class Changes extends View {
       .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
       .child(h_flex().w(ICON).flex_none().text_color(viewed ? t.dim : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).when(open, (e) => e.font_medium()).children(this.pathParts(f, this.pathRoom(slots, f), t)))
-      .when(f.add > 0, (e) => e.child(count(`+${short(f.add)}`, slots.add, t.ansi2)))
+      .when(f.add > 0, (e) => e.child(count(`+${short(f.add)}`, slots.add, greenText(t))))
       .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(count(f.del > 0 && `−${short(f.del)}`, slots.del, t.ansi1)));
   }
 
@@ -2402,7 +2484,7 @@ export default class Changes extends View {
     if (!path) return null;
     if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(this.planTip()).child(PLAN_MISSING);
     const count = counted && planCount(progress);
-    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? t.ansi2 : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
+    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? greenText(t) : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
       // A quieter outline than a button's usual one, since it's a side trip from the diff.
       .border_color(t.border).tooltip(this.planTip());
   }
@@ -2529,7 +2611,7 @@ export default class Changes extends View {
           .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).truncate().text_color(t.dim).child(baseLabel))))
         .when(parts.count, (e) => e.child(h_flex().id("file-count").flex_none().text_color(t.dim).when(quiet, (e) => e.opacity(0)).child(figures(countLabel, TEXT))))
         .when(parts.totals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(quiet, (e) => e.opacity(0))
-          .child(div().flex_none().text_color(t.ansi2).child(figures(addLabel, TEXT)))
+          .child(div().flex_none().text_color(greenText(t)).child(figures(addLabel, TEXT)))
           .child(div().flex_none().text_color(t.ansi1).child(figures(delLabel, TEXT)))))
         .when(Boolean(plan), (e) => e.child(plan))
         .when(parts.view, (e) => e.child(switcher("view", VIEWS.map(({ icon, ...choice }) => (parts.viewWords ? choice : { ...choice, tip: choice.label, icon })), reading ? "reader" : "list", t, (view, cx) => this.showView(view, cx))))
@@ -2547,9 +2629,12 @@ export default class Changes extends View {
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
+    // Removing the last comment keeps the header row while its Undo shows, so that stays where it was.
+    const listed = this.commentsOpen ? this.withRemoved(comments, "list") : [];
+    const listing = comments.length > 0 || listed.length > 0;
     const sendBar = [
-      (comments.length > 0 || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
-        .when(comments.length > 0, (e) => e
+      (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
+        .when(listing, (e) => e
           // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
@@ -2558,21 +2643,21 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.
             .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
-            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(plural(comments.length, "comment", "comments")))
+            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? plural(comments.length, "comment", "comments") : "No comments"))
             .child(div().id("comments-send").h(ROW).px(14).flex().items_center().rounded(RADIUS).font_medium().max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(TEXT).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => { cx.stop_propagation(); this.send(cx); })
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
               .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
-              .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send"))))
-          // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-          .when(this.commentsOpen, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(comments.map(c => h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT)
+              .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send")))))
+        // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
+        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
             // The words go under the lines they're about, as one row would cut both.
             .child(v_flex().flex_1().min_w(0)
-              .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(`${basename(c.path)} · ${linesText(c.lines).toLowerCase()}`))
+              .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
-          .when(!target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send these to.`))))
-        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi2).child(this.sent)))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+        .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
+        .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
     if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice("Loading changes…", t.dim)), ...sendBar]);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
-import { rowPitch } from "./diff.js";
+import { rowPitch, lineView } from "./diff.js";
 import { TEXT, ROW, BAR, BESIDE_AT } from "../../shared/look.js";
 import { textPx } from "../../shared/lines.js";
 
@@ -942,10 +942,10 @@ test("with no agent to receive the send, each session in the folder shows the co
   assert.equal(panel.target(), null, "following focus with no agent focused");
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
   assert.equal(text(find(root, "session-t2")), "docs-passapi1");
-  const said = () => /(No agent runs in this folder\. )?Pick a session above to send these to\./.exec(text(panel.render(cx)))?.[0];
-  assert.equal(said(), "Pick a session above to send these to.", "a shell beside them has the focus");
+  const said = () => /(No agent runs in this folder\. )?Pick a session above to send comments to\./.exec(text(panel.render(cx)))?.[0];
+  assert.equal(said(), "Pick a session above to send comments to.", "a shell beside them has the focus");
   host.state.terminals = [];
-  assert.equal(said(), "No agent runs in this folder. Pick a session above to send these to.");
+  assert.equal(said(), "No agent runs in this folder. Pick a session above to send comments to.");
 });
 
 // The box around the file list: the element whose child holds the "changes-list" virtual list.
@@ -1714,7 +1714,7 @@ test("a comment left in the side panel shows in the Changes tab, which has its o
   const tab = onRepo({});
 
   assert.deepEqual(tab.pending().map(c => c.text), ["why two?"]);
-  tab.removeComment(tab.pending()[0].id, cx);
+  tab.removeComment(tab.pending()[0].id, "list", cx);
   globalThis.localStorage = sideStore;
   host.state.props = { bare: true };
   assert.deepEqual(side.pending(), [], "removed in the tab, it's gone from the side panel too");
@@ -2048,6 +2048,220 @@ test("the remove button on an inline comment removes it on release over it, and 
   panel.pressRow(remove, cx);
   panel.releaseRow(cx, remove);
   assert.equal(panel.pending().length, 0, "the button 4px in from the card's top right corner removes it on release");
+});
+
+// Presses and lets go `dx` px from a card's left edge, or from its right with a negative one.
+// `dy` is how far under the line the press lands.
+const pressCard = (panel, index, dx, dy = 16) => {
+  const { left, width } = panel.inlineBox(null, 14);
+  const event = { local_position: { x: dx < 0 ? left + width + dx : left + dx, y: panel.spans().top(index) + rowPitch(14) + dy }, modifiers: {} };
+  panel.pressRow(event, cx);
+  panel.releaseRow(cx, event);
+};
+// The middle of Undo as it's drawn: after the words, which start where a card's do.
+const undoAt = (panel, index) => {
+  const item = panel.withInline(panel.diffRow(panel.rows[index], index, theme(), 14, new Set()), index, theme(), 14);
+  const undo = findAll(item, (n) => String(n.elementId).startsWith("card-undo-"))[0], words = findAll(item, (n) => text(n).startsWith("Removed") && style(n, "truncate")).at(-1);
+  return 11 + style(words, "w") + 8 + style(undo, "w") / 2;
+};
+const withComments = async (...notes) => {
+  const panel = await commentPanel(HUNK);
+  for (const [line, note] of notes) {
+    panel.sel = { path: "src/a.js", a: line, b: line };
+    panel.draft = note;
+    panel.addComment(cx);
+  }
+  panel.render(cx);
+  return panel;
+};
+const texts = (panel) => panel.pending().map(c => c.text);
+
+test("a comment removed on its card leaves Undo there, which brings it back with its words, in its old place", async () => {
+  const panel = await withComments([1, "first"], [1, "second"], [4, "third"]);
+  const before = panel.pending();
+
+  pressCard(panel, 1, -17);
+  assert.deepEqual(texts(panel), ["second", "third"]);
+  panel.render(cx);
+  assert.equal(panel.inline.cards.get(1)[0].removed, true, "its line stays where the card was, over the next one");
+
+  pressCard(panel, 1, -17);
+  assert.deepEqual(texts(panel), ["second", "third"], "a second click where the x was does nothing, so a double click can't undo the first");
+
+  pressCard(panel, 1, 40);
+  assert.deepEqual(texts(panel), ["second", "third"], "nor does one on its words");
+
+  pressCard(panel, 1, undoAt(panel, 1));
+  assert.deepEqual(panel.pending(), before);
+  panel.render(cx);
+  assert.equal(panel.inline.cards.get(1).some(entry => entry.removed), false);
+});
+
+test("several removed comments each keep their own Undo, in any order", async () => {
+  const panel = await withComments([1, "first"], [3, "second"], [4, "third"]);
+  const [first, second, third] = panel.pending();
+
+  panel.removeComment(first.id, "card", cx);
+  panel.removeComment(second.id, "card", cx);
+  panel.undoRemove(first.id, cx);
+  assert.deepEqual(texts(panel), ["first", "third"]);
+  panel.undoRemove(second.id, cx);
+  assert.deepEqual(texts(panel), ["first", "second", "third"]);
+
+  // Removed back to front, then brought back front to back, with one added in between.
+  panel.removeComment(third.id, "card", cx);
+  panel.removeComment(second.id, "card", cx);
+  panel.sel = { path: "src/a.js", a: 5, b: 5 };
+  panel.draft = "fourth";
+  panel.addComment(cx);
+  panel.undoRemove(second.id, cx);
+  panel.undoRemove(third.id, cx);
+  assert.deepEqual(texts(panel), ["first", "second", "third", "fourth"]);
+});
+
+test("a comment removed in the list at the foot leaves Undo in its row, even when it was the last one", async () => {
+  const panel = await withComments([1, "first"], [4, "second"]);
+  panel.commentsOpen = true;
+  const [first, second] = panel.pending();
+
+  click(panel.render(cx), `comment-remove-${first.id}`);
+  let root = panel.render(cx);
+  assert.equal(text(find(root, "comments-list")), "a.js · line 1Removed “first”Undoa.js · line 3second");
+  assert.equal(panel.inline.cards.has(1), false, "and only there, not on the line too");
+
+  click(root, `comment-remove-${second.id}`);
+  root = panel.render(cx);
+  assert.ok(text(find(root, "comments-toggle")).startsWith("No comments"), "the rows around it stay, so its Undo doesn't move");
+  assert.ok(text(root).includes("Pick a session above"));
+  click(root, `comment-undo-${second.id}`);
+  assert.deepEqual(texts(panel), ["second"]);
+
+  panel.undoRemove(first.id, cx);
+  assert.deepEqual(texts(panel), ["first", "second"]);
+});
+
+test("Undo takes a press from its top edge to its bottom one, and none past them", async () => {
+  for (const [dy, back] of [[3, 0], [4, 1], [27, 1], [28, 0]]) {
+    const panel = await withComments([1, "first"]);
+    panel.removeComment(panel.pending()[0].id, "card", cx);
+    panel.render(cx);
+    pressCard(panel, 1, undoAt(panel, 1), dy);
+    assert.equal(panel.pending().length, back, `${dy}px under the line`);
+  }
+});
+
+test("on the narrowest card a double click on the x still doesn't undo, and Undo stays on the card", async () => {
+  const panel = await withComments([1, "why is this a constant?"]), { id } = panel.pending()[0];
+  panel.inlineBox = () => ({ left: 10, width: 160 });
+  panel.render(cx);
+
+  pressCard(panel, 1, -17);
+  panel.render(cx);
+  pressCard(panel, 1, -17);
+  assert.equal(panel.pending().length, 0);
+  pressCard(panel, 1, undoAt(panel, 1));
+  assert.equal(panel.pending()[0]?.id, id);
+});
+
+test("when the agent rewrites a removed comment's line, its Undo moves to the list at the foot, opened", async () => {
+  const panel = await withComments([3, "first"]), { id } = panel.pending()[0];
+  panel.viewLines = null;
+  panel.removeComment(id, "card", cx);
+
+  const old = panel.diffLines;
+  panel.setLines(HUNK.map((line) => line === "+const b = 3;" ? "+const size = 30;" : line));
+  panel.followComments("src/a.js", { base: panel.diffBase, view: () => lineView(old, null) });
+
+  click(panel.render(cx), `comment-undo-${id}`);
+  assert.deepEqual(texts(panel), ["first"]);
+});
+
+test("a long removed comment is cut before its Undo, which stays inside the place its card had", async () => {
+  const panel = await withComments([1, "a very long remark ".repeat(20) + "\nthat goes on"]), { id } = panel.pending()[0];
+  panel.width = 300;
+  panel.removeComment(id, "card", cx);
+  panel.render(cx);
+
+  assert.ok(undoAt(panel, 1) + 20 < panel.inlineBox(null, 14).width);
+  pressCard(panel, 1, undoAt(panel, 1));
+  assert.equal(panel.pending().length, 1);
+});
+
+test("focus moving to another checkout shows none of this one's removed comments, and they are there on the way back", async () => {
+  const panel = await withComments([1, "first"]);
+  panel.commentsOpen = true;
+  const { id } = panel.pending()[0];
+  panel.removeComment(id, "list", cx);
+
+  panel.root = "C:/repos/web";
+  assert.equal(find(panel.render(cx), `comment-undo-${id}`), null);
+  panel.root = "C:/repos/api";
+  assert.ok(find(panel.render(cx), `comment-undo-${id}`));
+});
+
+test("removing a comment while its edit is open keeps what was typed, so Undo brings that back", async () => {
+  const panel = await withComments([1, "first"]);
+  pressEdit(panel, 1);
+  panel.draft = "first, and why";
+
+  panel.removeComment(panel.pending()[0].id, "list", cx);
+  assert.equal(panel.editing, null);
+  panel.undoRemove(panel.removed[0].c.id, cx);
+
+  assert.deepEqual(texts(panel), ["first, and why"]);
+});
+
+test("a removed comment's Undo follows its line when the agent adds lines above it", async () => {
+  const panel = await withComments([1, "first"]);
+  panel.viewLines = null;
+  const id = panel.pending()[0].id;
+  panel.removeComment(id, "card", cx);
+
+  const old = panel.diffLines;
+  panel.setLines(["@@ -1,4 +1,6 @@", "+// new", ...HUNK.slice(1)]);
+  panel.followComments("src/a.js", { base: panel.diffBase, view: () => lineView(old, null) });
+  panel.render(cx);
+  assert.equal(panel.inline.cards.get(2)?.[0].removed, true, "still under its line, a row lower now");
+
+  panel.undoRemove(id, cx);
+  assert.equal(panel.pending()[0].lines, "2", "and its label names where the line is now");
+});
+
+test("a card's Undo goes away with another file, and every Undo with another session or a send", async () => {
+  const removed = async () => { const panel = await withComments([1, "first"], [4, "second"]); panel.removeComment(panel.pending()[0].id, "card", cx); return panel; };
+
+  const picks = await removed();
+  picks.pick("src/a.js", cx);
+  assert.equal(picks.removed.length, 1);
+  picks.removeComment(picks.pending()[0].id, "list", cx);
+  picks.pick("src/b.js", cx);
+  assert.deepEqual(picks.removed.map(r => r.c.text), ["second"], "the list covers every file, so one removed there can still come back");
+
+  const pins = await removed();
+  pins.refresh = () => {};
+  pins.pin("t2", cx);
+  assert.equal(pins.removed.length, 0);
+
+  for (const [code, left] of [[0, 0], [1, 1]]) {
+    const sends = await removed();
+    let sent;
+    host.state.hc = async () => ({ code, stdout: "", stderr: "offline" });
+    sends.removed.push({ ...sends.removed[0], key: "elsewhere" });
+    sends.target = () => ({ address: "t1", label: "api" });
+    sends.context = { key: sends.key() };
+    sends.send({ ...cx, spawn: (run) => { sent = run(cx); } });
+    await sent;
+    assert.equal(sends.removed.filter(r => r.key === "elsewhere").length, 1, "another folder's Undo is left alone");
+    assert.equal(sends.removed.length - 1, left, code ? "a send that failed keeps it" : "one that went out clears it");
+  }
+});
+
+test("the card's pencil and x say what they do", async () => {
+  const panel = await withComments([1, "first"]), { id } = panel.pending()[0];
+  const item = panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14);
+
+  assert.equal(find(item, `card-edit-${id}`).tip, "Edit this comment");
+  assert.equal(find(item, `card-remove-${id}`).tip, "Remove this comment");
 });
 
 test("a press on a line under an inline comment picks that line, not the one the card pushed down", async () => {

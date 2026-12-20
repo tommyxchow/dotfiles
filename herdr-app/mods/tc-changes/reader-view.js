@@ -17,7 +17,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
-import { statusColor } from "./shared/status.js";
+import { statusColor, greenText } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { TEXT, ROW, RADIUS, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON } from "./shared/look.js";
 
@@ -512,7 +512,7 @@ export class Reader {
   counts(file, t, slots = null) {
     const one = (text, color, width) => h_flex().flex_none().when(Boolean(width), (e) => e.w(width)).justify_end().text_color(color).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
     return h_flex().flex_none().font_family(UI_FONT).gap(8).text_size(TEXT)
-      .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", t.ansi2, slots?.add)))
+      .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", greenText(t), slots?.add)))
       .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.ansi1, slots?.del)));
   }
 
