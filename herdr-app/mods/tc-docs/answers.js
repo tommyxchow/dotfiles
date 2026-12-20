@@ -204,9 +204,10 @@ export class Answers {
       .when(needsYou(doc, state()), (e) => e.child(h_flex().id(`change-${q.key}`).flex_none().h(28).px(8).mr(-6).items_center().rounded(6).text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
         .hover((s) => s.bg(t.selected).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
+  // On the same line as the choice's words, at their size, so the two share a baseline. A ring
+  // around it drew soft.
   letter(t, letter, on) {
-    return div().size(22).mt(1).flex_none().rounded_full().flex().items_center().justify_center().text_size(13).line_height(1).font_semibold()
-      .when(on, (e) => e.bg(t.solid).text_color(t.solid_foreground)).when(!on, (e) => e.border_1().border_color(t.dim).text_color(t.muted)).child(letter);
+    return div().w(14).flex_none().line_height(1.5).when(on, (e) => e.font_semibold()).text_color(on ? t.foreground : t.dim).child(letter);
   }
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
