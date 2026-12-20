@@ -32,3 +32,18 @@ export function textButton(id, label, t, onClick, icon = null) {
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
     .when(Boolean(icon), (e) => e.child(svg(icon).size(ICON).flex_none())).child(label);
 }
+
+// A few choices of which one holds, side by side in one track, like Branch, Uncommitted and Last
+// commit. Only the picked one is filled and a pointed-at one just brightens its words, since two
+// filled ones read as two picks. Each choice is { id, label } and maybe a `tip`.
+const CHOICE_PAD = 9;
+export const switchPx = (labels) => 4 + labels.reduce((sum, label) => sum + 2 * CHOICE_PAD + Math.ceil(label.length * TEXT * 0.55), 0);
+export function switcher(name, choices, picked, t, onPick) {
+  // 24px choices inside 2px of track, so the whole thing is a row tall like its neighbors.
+  return h_flex().h(ROW).p(2).flex_none().items_center().rounded(RADIUS).bg(t.hover)
+    .children(choices.map(({ id, label, tip }) => h_flex().id(`${name}-${id}`).h(ROW - 4).px(CHOICE_PAD).flex_none().items_center().rounded(RADIUS - 2).cursor_pointer()
+      .text_size(TEXT).font_medium().text_color(id === picked ? t.foreground : t.muted).when(id === picked, (e) => e.bg(t.raised))
+      .hover((s) => s.text_color(t.foreground)).active((s) => s.bg(id === picked ? t.raised : t.selected))
+      .when(Boolean(tip), (e) => e.tooltip(tip))
+      .on_click((_e, cx) => onPick(id, cx)).child(label)));
+}

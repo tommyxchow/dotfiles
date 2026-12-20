@@ -3,16 +3,11 @@
 //
 // Modified by tc from Herdr's shipped `files` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
-// - Sessions: the same strip as tc-changes under the header, "Follow focus" first
-//   and then every live agent whose folder is a git checkout, labelled by its name,
-//   else its tc.agent label, else its title (an OpenCode one without its "OC | "),
-//   else its folder, so a worker's worktree is one click away.
-//   One row that scrolls sideways, chips in the order their sessions started, each at
-//   most 172px with the full name on hover; picking one scrolls it into view. The strip
-//   is shared/sessions.js, which the dotfiles installer copies into each panel.
-// - The header is a Files | Search switch.
-// - Ignored files: gitignored entries are dimmed, and the header's eye button
-//   hides them (kept in localStorage).
+// - One header row, the same as tc-changes': the session picker (shared/sessions.js), a Files |
+//   Search switch, and a View menu (shared/menu.js) with two switches, for wrapping and for the
+//   gitignored files, which are dimmed while they show (kept in localStorage). In a panel too
+//   narrow for the session's name beside them, Files and Search head that menu, whose button then
+//   names the picked one.
 // - Go to file: a box over the tree (Ctrl/Cmd+P while the panel has the keyboard)
 //   ranks the checkout's files by name as you type (files.js, tested in
 //   files.test.mjs); Up/Down pick and Enter opens.
@@ -33,21 +28,20 @@
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
 //   tinted on the page, and a page follows its file as it changes. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters opens as Code.
-// - Wrap lines: a toggle in the file header wraps lines too long for the preview instead of
+// - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
 //   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
-//   state, and on unless turned off. Its icon is Lucide's (ISC).
+//   state, and on unless turned off.
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
 // - tc-changes' "Open in Files" hands over its session and file through shared state,
 //   and the preview's back button then reads "Back to changes" and hands them back.
 // - Go to file's "No files match" sits inside the box in red, as search's "No results"
-//   does, and Search view keeps the hide-ignored eye's slot empty so the folder holds still;
-//   the search and match notes and the hit counts draw tabular digits (shared/figures.js).
+//   does; the search and match notes and the hit counts draw tabular digits (shared/figures.js).
 // - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
 //   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
-//   or fill), with no line under its header; elsewhere, as a tab, a filled background without
+//   or fill); elsewhere, as a tab, a filled background without
 //   the old card's border. One text size, so a name and its details differ by color; empty,
 //   loading and error lines sit in the slot of the first row of the list they stand in for
 //   (shared/notice.js). The back button is Lucide's chevron, as in tc-changes; a
@@ -64,8 +58,8 @@
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
-//   The eye and external-link icons are Lucide's (ISC), like Herdr's own.
-// - Long names, folders and the checkout's name cut in the middle, so siblings with a long
+//   The external-link icon is Lucide's (ISC), like Herdr's own.
+// - Long names and folders cut in the middle, so siblings with a long
 //   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
 //   row whole, without its marks; one that fits keeps them, and should it still run over,
 //   its longest plain run gives way, never a one-letter mark (which left no ellipsis).
@@ -76,10 +70,11 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, textPx, overflows, LIMITS } from "./files.js";
-import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
+import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
-import { iconButton, toggleButton } from "./shared/buttons.js";
+import { iconButton, switcher, switchPx } from "./shared/buttons.js";
+import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
@@ -163,9 +158,11 @@ const PER_FOLDER = 500, TOTAL = 5000;
 const FOLDER_MIN = 40;
 // The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
 const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
-// The Page and Code chips: 10px padding each side, their words, and a 2px gap.
-const SWITCH_WIDTH = 4 * 10 + textPx("Page", TEXT) + textPx("Code", TEXT) + 2;
+const SWITCH_WIDTH = switchPx(["Page", "Code"]);
 const NAME_MIN = 100; // About "README.md" with its padding.
+const VIEWS = { files: "Files", search: "Search" };
+// The header's gap, as in tc-changes.
+const HEADER_GAP = 8;
 // Go to file reads the checkout's file list again when it's older than this.
 const LIST_TTL = 15000;
 // The tree lists its open folders again at least this often, even with a quiet folder watch.
@@ -207,7 +204,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
-    this.saved = new Map(); this.repos = new Map(); this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.handle = cx.focus_handle();
+    this.saved = new Map(); this.repos = new Map(); this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.pinned = null; this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
     this.hideIgnored = localStorage.getItem("hideIgnored") === "true";
@@ -230,7 +227,7 @@ export default class Files extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); if (this.strip.fadesMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");
@@ -266,7 +263,7 @@ export default class Files extends View {
   location() {
     if (this.pinned) {
       const t = terminals().find(t => t.address === this.pinned);
-      if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address) };
+      if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address), target: t.address };
       this.pinned = null; // It ended: fall back to following focus.
     }
     const space = spaces().find(s => s.active), f = focused();
@@ -274,11 +271,14 @@ export default class Files extends View {
     // A mod pane has no folder: keep showing the terminal focused before it.
     if (pane?.mod && this.lastFocus) return this.lastFocus;
     const on = f?.pane === null ? machineOf(f.terminal) : space?.machine ?? null;
-    this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on };
+    this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on, target: f?.terminal ?? null };
     return this.lastFocus;
   }
 
-  key() { return JSON.stringify(this.location()); }
+  key() {
+    const { cwd, on } = this.location();
+    return JSON.stringify({ cwd, on });
+  }
 
   // tc-changes' "Open in Files" leaves its session and file; a fresh one is taken once.
   // The file opens now when that folder is already shown, else once refresh visits it.
@@ -928,10 +928,9 @@ export default class Files extends View {
 
   fileHeader(t) {
     const file = this.file, path = folderOf(file.path), name = file.path.slice(path.length), remote = Boolean(this.on);
-    // The path's room: the row less its padding, the back and wrap buttons, the VS Code button and
-    // the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
+    // The path's room: the row less its padding, the back button, the VS Code button and the gaps. As in Changes, a folder left under FOLDER_MIN drops rather than showing a stub "d…/".
     const pages = isMarkdown(file.path), line = file.line > 1 && !this.page ? `:${file.line}` : "";
-    const full = this.width - 12 - (this.page ? 1 : 2) * ROW - (pages ? SWITCH_WIDTH + 2 : 0) - EDITOR_WIDTH - 3 * 2 - 12;
+    const full = this.width - 12 - ROW - (pages ? SWITCH_WIDTH + 2 + 2 : 0) - EDITOR_WIDTH - 2 * 2 - 12;
     // Beside the Page and Code switch a narrow panel keeps VS Code's icon alone, since its words left
     // the file's name two letters.
     const iconOnly = pages && this.width > 0 && full < NAME_MIN, room = full + (iconOnly ? EDITOR_WIDTH - ROW : 0);
@@ -945,11 +944,8 @@ export default class Files extends View {
         // Beside a folder the name is capped so both show; alone it takes the row.
         .child(div().min_w(0).when(Boolean(folder), (e) => e.max_w(220)).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line))))
-      // A page always wraps. Its button goes before the switch, so the switch holds still under the pointer.
-      .when(!this.page, (e) => e.child(toggleButton("wrap-lines", "mods/tc-files/wrap-text.svg", wrapping(), wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { setShared(WRAP_KEY, !wrapping()); cx.notify(); })))
-      .when(pages, (e) => e.child(h_flex().flex_none().gap(2).mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
-        .child(chip("as-page", "Page", Boolean(this.page), null, t, (cx) => { this.showAs("page", cx); cx.notify(); }, { tip: file.long ? "Too long to show as a page" : undefined }))
-        .child(chip("as-code", "Code", !this.page, null, t, (cx) => { this.showAs("code", cx); cx.notify(); }))))
+      .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
+        .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
@@ -1012,13 +1008,36 @@ export default class Files extends View {
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 
+  // The same row as tc-changes' header: the session first, then what the panel shows, and View last.
+  header(t) {
+    const { target, cwd } = this.location(), here = { target, folder: this.root ?? cwd }, sessions = this.sessions();
+    const pickerPx = this.picker.px(sessions, this.pinned, here), menuPx = (label) => MENU_BUTTON_PX + textPx(label, TEXT);
+    const room = this.width - 12 - switchPx(Object.values(VIEWS)) - menuPx("View") - 2 * HEADER_GAP;
+    // In a panel too narrow for the session's name beside them, Files and Search head the View menu,
+    // whose button names the picked one, as Changes' compare choices do.
+    const merged = this.width > 0 && room < Math.min(pickerPx, PICKER_FLOOR);
+    const choose = (view, cx) => { this.setView(view, cx); if (view === "search") this.searchInput.focus(); cx.notify(); };
+    return h_flex().id("files-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(HEADER_GAP)
+        .child(this.picker.render(t, sessions, this.pinned, here, {
+          room: !this.width ? undefined : merged ? this.width - 12 - menuPx(VIEWS[this.view]) - HEADER_GAP : room, width: this.width,
+          onPin: (address, cx) => this.pin(address, cx),
+        }))
+        .when(!merged, (e) => e.child(switcher("view", Object.entries(VIEWS).map(([id, label]) => ({ id, label })), this.view, t, choose))))
+      .child(this.viewMenu.render(t, div().flex_none().child(merged ? VIEWS[this.view] : "View"), [
+        ...(merged ? Object.entries(VIEWS).map(([id, label]) => ({ id: `view-${id}`, label, checked: this.view === id, line: id === "search", action: (cx) => choose(id, cx) })) : []),
+        { id: "wrap-lines", label: "Wrap long lines", on: wrapping(), action: () => setShared(WRAP_KEY, !wrapping()) },
+        { id: "show-ignored", label: "Ignored files", on: !this.hideIgnored, action: () => this.toggleIgnored() },
+      ], { width: 200, align: "right" }));
+  }
+
   render(cx) {
     if (shared(HANDOFF)) this.takeHandoff(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     // A query typed before the folder was known to be a checkout still gets its file list.
     if (this.quick.trim()) this.loadList(cx);
-    const t = theme(), sessions = this.sessions(), searching = this.view === "search";
+    const t = theme(), searching = this.view === "search";
     this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
@@ -1046,16 +1065,7 @@ export default class Files extends View {
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
       })
-      // A BAR with no line under it, the folder in the controls' size; padded
-      // 6px like the rows under it so its chips and its eye button line up with theirs.
-      .child(h_flex().h(BAR - 1).flex_none().px(6).gap(8).items_center().text_size(TEXT)
-        .child(h_flex().flex_none().gap(2)
-          .child(chip("view-files", "Files", !searching, null, t, (cx) => { this.setView("files", cx); cx.notify(); }))
-          .child(chip("view-search", "Search", searching, null, t, (cx) => { this.setView("search", cx); this.searchInput.focus(); cx.notify(); })))
-        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_right().text_color(t.dim).child(this.root ? basename(this.root) : ""))
-        // In Search view the eye's slot stays, empty, so the folder name beside it holds still.
-        .child(searching ? div().size(ROW).flex_none() : toggleButton("hide-ignored", "mods/tc-files/eye-off.svg", this.hideIgnored, this.hideIgnored ? "Ignored files hidden" : "Hide ignored files", t, (cx) => { this.toggleIgnored(); cx.notify(); })))
-      .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx)))
+      .child(this.header(t))
       .child(this.file ? this.preview(t, cx) : searching ? this.searchView(t) : this.filesView(t));
   }
 }

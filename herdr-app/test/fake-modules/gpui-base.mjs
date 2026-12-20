@@ -53,3 +53,5 @@ export class EditorState {
 }
 export const Editor = { new: (state) => element("editor", state) };
 export const TextView = { markdown: (id, text) => element("text_view", { id, text }) };
+// A popover keeps its button and its open content as children, so a test finds both.
+export const Popover = { new: (id) => element("popover").id(id) };

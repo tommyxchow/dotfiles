@@ -2,19 +2,19 @@
 //
 // Modified by tc from Herdr's shipped `changes` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
-// - Sessions: a strip under the header, "Follow focus" first and then every live
-//   agent whose folder is a git checkout, labelled by its name, else its tc.agent
-//   label, else its title (an OpenCode one without its "OC | "), else its folder,
-//   as tc-side's agents list names a row, with Herdr's agent status mark (tc's still
-//   clock for a session that only waits on a background command), so an hq worker's
-//   worktree is one click away.
-//   One row that scrolls sideways, chips in the order their sessions started, each at
-//   most 172px with the full name on hover; picking one scrolls it into view. The strip
-//   is shared/sessions.js, which the dotfiles installer copies into each panel.
+// - One header row, the same in both panels: the session picker, the compare choices, the
+//   counts, the plan, View and the tab button. The picker's menu has "Follow focus" first and
+//   then every live agent whose folder is a git checkout, in the order they started, labelled by
+//   its name, else its tc.agent label, else its title (an OpenCode one without its "OC | "), else
+//   its folder, as tc-side's agents list names a row, with Herdr's agent status mark (tc's still
+//   clock for a session that only waits on a background command), its folder and its pending
+//   comments. The button names the session on screen, with a pin while it's picked rather than
+//   followed. What gives way as the panel narrows is GIVE_WAY, below. The picker, the menu and the
+//   switch are shared/sessions.js, menu.js and buttons.js, which the dotfiles installer copies in.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
-//   tree, plus untracked files, so a worker's committed slices show too; the header
-//   names that base and the commit count when it isn't HEAD.
+//   tree, plus untracked files, so a worker's committed slices show too; the header,
+//   Branch's tooltip or its row in View names that base and the commit count when it isn't HEAD.
 // - Big changes: the file list is a virtual list of up to 5,000 files with a
 //   "Filter files" box past 8, its match count or "No files match" inside at the right
 //   as in tc-files' boxes; lockfiles, minified, map and snapshot files, deleted
@@ -34,8 +34,7 @@
 //   where Herdr's closes the diff.
 // - Wide, past 900px (a Changes tab, or the side panel dragged to its widest): the Filter
 //   box and file list sit in a 280px column beside the diff, which gets the full height,
-//   and the list fills the column while still scrolling to the open file. The compare row
-//   spans both, so its diff switches sit over the diff. The Filter box sits in a 37px band
+//   and the list fills the column while still scrolling to the open file. The Filter box sits in a 37px band
 //   level with the file header, so the line under both runs straight across and their text
 //   shares a baseline. A new tab starts from the last tab's width, so it draws no frame of
 //   the one-column stack first.
@@ -58,16 +57,14 @@
 //   when clicked, follow their lines when the agent edits around them (the bar shows only
 //   where a line still reads as quoted), and go as one `hc send` message to the shown session's agent
 //   (the pinned one, or the focused pane's agent when following focus). In the shown
-//   folder only that session's chip carries the count; Send's tooltip has its full
+//   folder only that session's row in the picker carries the count; Send's tooltip has its full
 //   name, and each comment's remove button is a 28px target. The list starts folded to its
 //   header row ("3 comments", Send) and opens on a click, so it doesn't take the diff's height;
 //   with the cards in the diff it is the Send bar and the way to comments on other files.
 // - View options, kept in localStorage: compare against the branch base (the
-//   default), uncommitted changes (HEAD) or the last commit (HEAD~1); hide
-//   whitespace changes (`git diff -w`), on unless saved off, since formatters own
-//   whitespace, so its button reads "Show whitespace changes" and is lit only while
-//   they show; show the whole file around the changes.
-//   The whitespace and whole-file icons are Lucide's (ISC), like Herdr's own.
+//   default), uncommitted changes (HEAD) or the last commit (HEAD~1). The View menu's switches
+//   hold the rest: side by side, wrapping, the whole file around the changes, and whitespace
+//   changes (`git diff -w` while off), off unless saved on, since formatters own whitespace.
 // - Review: previous/next change buttons in the file header, wrapping within
 //   the file, drawn as Lucide's double chevrons so they don't read as the find bar's
 //   arrows one row below; a Viewed checkbox per file, remembered per repo and compare option
@@ -82,13 +79,13 @@
 //   renamed while open stays open under its new name, and its comments mark and open it.
 // - Side by side: once the diff itself is past 900px wide (1,180px for a panel with the
 //   file list beside it) it shows the old lines on the left and the new on the right, paired
-//   like the changed-word marks, with a toggle that overrides the width until reload; a
+//   like the changed-word marks, with a switch in View that overrides the width until reload; a
 //   selection and its comment stay on one side, and a before-side comment is labelled in
 //   the old numbering. Each half is half the diff's width and cuts its long lines; a
 //   sideways swipe, shift with the wheel, or the thumb under the diff scrolls both halves'
 //   code together while the line numbers stay, and find and the change arrows scroll to
 //   what they land on.
-// - Wrap lines: a toggle beside side by side, on unless turned off, wraps a line too long for
+// - Wrap lines: a switch in View, on unless turned off, wraps a line too long for
 //   the diff's width (each half's side by side) onto more lines of the same row, breaking after
 //   a space, comma, semicolon or closing bracket where one leaves the line half full, else at the
 //   edge; later lines keep the line's indent, its numbers stay on the first line, and nothing
@@ -138,7 +135,7 @@
 //   ticking number's digits don't shift either.
 // - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
 //   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
-//   or fill), with no line under its header; as a tab of its own, a filled background without
+//   or fill); as a tab of its own, a filled background without
 //   the old card's border. One text size, so a name and its details differ by color; empty,
 //   loading and error lines sit in the slot of the first row of the list they stand in for, so
 //   each starts and centers where that row would (shared/notice.js). Every icon and box has an
@@ -148,8 +145,7 @@
 //   are padded 6px, not Herdr's 14 or 10, so their chips, buttons and boxes share the edges
 //   of the rows below; a file row's counts sit in right-aligned columns as wide as the
 //   list's longest, so they line up down the list;
-//   a pressed control takes the selected color, a press response that moves nothing; the
-//   strips under the header keep their separator lines.
+//   a pressed control takes the selected color, a press response that moves nothing.
 //   A diff line's numbers sit 10px from the code, as in Herdr's changes mod, after our 3px
 //   comment bar and a 7px gap; two number columns sit 10px apart.
 // - debug-delay=<ms> (a command, below) is a test tool: it holds each file list, diff and
@@ -161,18 +157,16 @@
 //   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, open-tab,
 //   open-plan, open-files, toggle-gap=<n> (the nth row that
 //   shows or hides lines, counting the end row; the click's keyboard path).
-//   The split, wrap and tab icons are Lucide's (ISC) too.
+//   The tab icons are Lucide's (ISC) too.
 // - Open in Files: a file header button shows the file in tc-files, on the same
 //   session, at the first line on screen (handed over through shared state); its
 //   "Back to changes" hands the session and file back the same way. From a Changes
 //   tab, Back focuses the tab again and puts the side panel back as it was.
-// - An empty panel hides its "0 files" and "+0 −0" and fades the three diff switches
-//   that are off.
+// - An empty panel hides its "0 files" and "+0 −0".
 // - An untracked file's lines count in the header's totals before it's opened, so they
 //   match the sidebar's: up to 200 such files a refresh, each read once a visit and again
 //   only when the folder watch reports it changed.
-// - At the side panel's narrowest the readouts give way to the controls: the header's
-//   totals before the open-in-a-tab button, and the file header's n/N count before the
+// - At the side panel's narrowest the file header's n/N count gives way before the
 //   name. Below a 480px diff the file header's Viewed is its box alone, with the word as
 //   its tooltip, so the name gets the room.
 // - Scroll-edge fades: the file list's clipped edges fade into the
@@ -181,8 +175,7 @@
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
 // - Paths cut in the middle: a row's and the header's folder and name, and
-//   the `name:lines` labels, so siblings that differ only at the end read apart. On a
-//   branch the header's ref cuts in the middle and its commit count drops whole.
+//   the `name:lines` labels, so siblings that differ only at the end read apart.
 // - `herdr-app check` renders the first load only: its 500ms timer and command loop start
 //   in a live window, so the check has no task left waiting to report as stranded.
 
@@ -194,13 +187,14 @@ import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { notice } from "./shared/notice.js";
-import { iconButton, toggleButton, textButton } from "./shared/buttons.js";
+import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
+import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, ICON, edge } from "./shared/look.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
-import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, chip, SessionStrip } from "./shared/sessions.js";
+import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
@@ -377,6 +371,18 @@ async function compareBase(git, compare, head, memo) {
 }
 
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
+// The gap between the header's parts.
+const HEADER_GAP = 8;
+// What Branch shows, from the header's "vs main · 2 commits".
+const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3)}`;
+// Fits "Whitespace changes" beside its switch, and with the compare choices in it, "Branch" beside
+// "origin/main · 12 commits".
+const VIEW_WIDTH = 220, MERGED_WIDTH = 264;
+// What leaves the header as the panel narrows, first to last. The base and the totals only repeat
+// what Branch's tooltip and the rows say. Then the compare choices move into the View menu, whose
+// button names the picked one, so it's always in sight; the plan's count goes, and last its button,
+// to a row of the same menu. The readouts go as soon as the session's name would cut.
+const GIVE_WAY = ["base", "totals", "count", "compare", "planCount", "plan"], READOUTS = ["base", "totals", "count", "planCount"];
 const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
 
 // Where plans live on this computer, and a file's folder.
@@ -418,7 +424,7 @@ const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Gener
 export default class Changes extends View {
   init(_props, cx) {
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
-    this.roots = savedRoots(); this.strip = new SessionStrip(); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
+    this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
     this.editing = null; this.stash = null; this.boxHeight = BOX_HEIGHT;
@@ -470,7 +476,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); if (this.fadesMoved() || this.strip.fadesMoved() || this.boxMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (this.fadesMoved() || this.boxMoved()) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -1144,8 +1150,9 @@ export default class Changes extends View {
   }
 
   showInFiles(root, path, line = null, revealed = false) {
-    const { cwd, on } = this.location();
-    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on }, root, path, line, from: "changes", tab: this.tabReturn(), revealed, at: Date.now() });
+    // With its agent, which Files' header names while a Changes tab has the focus.
+    const { cwd, on, target } = this.location();
+    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on, target }, root, path, line, from: "changes", tab: this.tabReturn(), revealed, at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "files" });
     run("layout.show", { id: "panel" });
   }
@@ -1853,7 +1860,7 @@ export default class Changes extends View {
       // Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
       ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.accent + "80" : t.accent + "24").hover((s) => s.bg(pressed ? t.accent + "80" : t.accent + "5c"))
         // The icon's right edge sits on the numbers' right edge, 10px before the code.
-        // Chevrons rather than the whole-file toggle's unfold icon, since this shows one gap.
+        // Chevrons, since this opens one gap.
         .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(14).absolute().left(inset - 4 - 10 - 14).top((height - 2 - 14) / 2))
         .text_size(size - 1.5).child(action)
       : band.bg(t.hover);
@@ -2151,7 +2158,7 @@ export default class Changes extends View {
       .when(slots.del > 0, (e) => e.child(h_flex().flex_none().min_w(slots.del).justify_end().text_size(TEXT).text_color(t.ansi1).when(f.del > 0, (e) => e.child(figures(`−${thousands(f.del)}`, TEXT)))));
   }
 
-  // A session chip's comment count. In the folder on screen it goes only on the session a
+  // A session's comment count in the picker's menu. In the folder on screen it goes only on the session a
   // send would reach, since the others in that folder wouldn't get the comments. With no
   // receiver yet, or in another folder, it shows on each session: picking any one makes it
   // the receiver.
@@ -2160,21 +2167,42 @@ export default class Changes extends View {
     return this.pending(s.root, s.on).length;
   }
 
-  // With no files the diff switches that are off fade, except Show whitespace (below).
-  optionsRow(t, empty) {
+  // Which of the header's parts fit at this width, given how wide each draws, and the room left for
+  // the session's button. The readouts give way to its whole name, and the controls only until it has
+  // PICKER_FLOOR. The View and expand buttons, `fixed` wide given what shows, always stay.
+  headerFit(px, pickerPx, fixed) {
+    const shown = Object.fromEntries(GIVE_WAY.map((part) => [part, px[part] > 0]));
+    const besides = () => 12 + [...fixed(shown), ...["base", "totals", "count", "compare"].filter((part) => shown[part]).map((part) => px[part]),
+      ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : [])].reduce((sum, w) => sum + w + HEADER_GAP, 0);
+    const over = (part) => besides() + (READOUTS.includes(part) ? pickerPx : Math.min(pickerPx, PICKER_FLOOR)) > this.width;
+    if (!this.width) return { shown, room: undefined };
+    for (const part of GIVE_WAY) if (over(part)) shown[part] = false;
+    // A wide part leaving can make room again for a small one that left before it.
+    for (const part of GIVE_WAY.toReversed()) {
+      if (shown[part] || !px[part]) continue;
+      shown[part] = true;
+      if (over(part)) shown[part] = false;
+    }
+    return { shown, room: this.width - besides() };
+  }
+
+  // Everything that changes how a diff is drawn. While the header has no room for the compare
+  // choices they head this menu, as the plan ends it once its button goes.
+  viewRows(shown, canCompare, baseLabel) {
     const o = this.options;
-    return h_flex().flex_none().flex_wrap().gap(2).px(6).py(4).items_center().border_b(1).border_color(t.border)
-      .children(Object.entries(COMPARE_LABELS).map(([value, label]) => chip(`compare-${value}`, label, o.compare === value, null, t, (cx) => this.setOption("compare", value, cx))))
-      // One group pushed right, so in a side panel under about 390px, where it wraps under the
-      // compare chips, the four buttons stay at the right edge they hold on one line. Spaced
-      // like the file header's buttons below (2px), so the two rows' icons share columns.
-      .child(h_flex().ml_auto().gap(2).items_center()
-        .child(toggleButton("split-view", "mods/tc-changes/columns-2.svg", this.split, this.split ? "Showing before and after side by side" : "Show before and after side by side", t, (cx) => { this.toggleSplit(); cx.notify(); }, empty))
-        .child(toggleButton("wrap-lines", "mods/tc-changes/wrap-text.svg", this.wrapping(), this.wrapping() ? "Wrapping long lines" : "Wrap long lines", t, (cx) => { this.toggleWrap(); cx.notify(); }, empty))
-        // Lit only when whitespace shows, so at rest it reads off like the others. It never fades:
-        // with whitespace hidden it can be what emptied the list, and it is the way back.
-        .child(toggleButton("show-whitespace", "mods/tc-changes/space.svg", !o.hideWhitespace, o.hideWhitespace ? "Show whitespace changes" : "Whitespace changes shown", t, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)))
-        .child(toggleButton("whole-file", "mods/tc-changes/unfold-vertical.svg", o.wholeFile, o.wholeFile ? "Showing the whole file" : "Show the whole file", t, (cx) => this.setOption("wholeFile", !o.wholeFile, cx), empty)));
+    const flip = (id, label, on, action) => ({ id, label, on, action });
+    return [
+      ...(canCompare && !shown.compare ? COMPARE.map((value, i) => ({
+        id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: baseLabel.slice(3), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
+        action: (cx) => this.setOption("compare", value, cx),
+      })) : []),
+      flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
+      flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
+      flip("whole-file", "Whole file", o.wholeFile, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)),
+      flip("show-whitespace", "Whitespace changes", !o.hideWhitespace, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)),
+      ...(!this.plan?.path || shown.plan ? [] : this.plan.error ? [{ id: "plan-missing", label: PLAN_MISSING, tip: this.planTip() }]
+        : [{ id: "open-plan", label: "Open plan", tip: this.planTip(), action: () => this.openPlan() }]),
+    ];
   }
 
   // GitHub's per-file Viewed checkbox.
@@ -2256,18 +2284,25 @@ export default class Changes extends View {
       .child(div().flex_none().py(6).child(textButton("show-diff", "Show diff", t, (cx) => this.reveal(cx))));
   }
 
+  planTip() {
+    const { path, error, guessed } = this.plan;
+    return error ? `${error}. This session named it as its plan.` : `Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`;
+  }
   // "Plan 7 of 12", or "Plan" for one with no checklist. A label whose file can't be read says so.
-  planButton(t) {
-    const { path, error, guessed, progress } = this.plan ?? {};
+  planButton(t, counted = true) {
+    const { path, error, progress } = this.plan ?? {};
     if (!path) return null;
-    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(`${error}. This session named it as its plan.`).child(PLAN_MISSING);
-    const count = planCount(progress);
+    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(this.planTip()).child(PLAN_MISSING);
+    const count = counted && planCount(progress);
     return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? t.ansi2 : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
-      .tooltip(`Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`);
+      // A quieter outline than a button's usual one, since it's a side trip from the diff.
+      .border_color(t.border).tooltip(this.planTip());
   }
   planPx() {
     const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
-    return !path ? 0 : error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + (count ? 5 + figuresPx(count.text, TEXT) : 0);
+    if (!path) return { plan: 0, planCount: 0 };
+    const planCountPx = !error && count ? 5 + figuresPx(count.text, TEXT) : 0;
+    return { plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx, planCount: planCountPx };
   }
 
   // Whether a fade on the file list should come or go since the last draw,
@@ -2338,23 +2373,22 @@ export default class Changes extends View {
     // The file count's digits are tabular and its width follows its length, so the base beside
     // it holds still while digits tick ("12 files" to "13 files").
     const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files");
-    // The open-in-a-tab button is a control and the totals only a readout (each row has its own),
-    // so when the header runs short the totals go, rather than pushing the button off the edge.
     const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
-    // The count is its text plus 5px after it. On a branch, "vs main · 2 commits" goes
-    // beside it. Both are mostly lowercase letters and spaces and draw under 0.46em a character
-    // (measured), narrower than textPx's average, which would drop the commits at 368px.
-    const baseLabel = branchDiff ? `vs ${this.base.ref}` : "", aheadLabel = branchDiff ? ` · ${plural(this.base.ahead, "commit", "commits")}` : "";
-    const labelPx = (text) => Math.ceil(text.length * TEXT * HEADER_EM);
-    const totalsPx = countPx(addLabel) + 8 + countPx(delLabel);
+    // "vs main · 2 commits" is mostly lowercase letters and spaces and draws under 0.46em a
+    // character (measured), narrower than textPx's average.
+    const baseLabel = branchDiff ? `vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}` : "";
     // " files" is all narrow letters, under 0.4em; " of 12 viewed" isn't.
     const countWidth = figuresPx(countLabel, TEXT, viewedCount ? HEADER_EM : 0.4);
-    const plan = this.planButton(t);
-    const fixedPx = 12 + 8 + countWidth + 5 + 8 * (2 + (branchDiff ? 1 : 0) + (plan ? 1 : 0)) + this.planPx() + ROW;
-    // The base's commit count shows nowhere else, so it keeps its room before the totals, which
-    // repeat the rows' counts; it drops whole, never cut mid-word ("2 co…"), and "vs main" stays.
-    const showAhead = branchDiff && (!this.width || fixedPx + labelPx(baseLabel + aheadLabel) <= this.width);
-    const showTotals = !this.width || fixedPx + labelPx(baseLabel + aheadLabel) + 8 + totalsPx <= this.width;
+    const here = this.location(), following = { target: here.target, folder: this.root ?? here.cwd };
+    const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
+    // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
+    const { shown: parts, room } = this.headerFit({
+      base: baseLabel && layout.options ? Math.ceil(baseLabel.length * TEXT * HEADER_EM) : 0,
+      totals: countPx(addLabel) + 8 + countPx(delLabel), count: countWidth,
+      compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0, ...this.planPx(),
+    }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);
+    const merged = layout.options && !parts.compare, plan = parts.plan && this.planButton(t, parts.planCount);
+    const quiet = counting || empty;
     const panel = v_flex().id("changes").size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
@@ -2372,27 +2406,28 @@ export default class Changes extends View {
         if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
         else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
-      // A BAR with no line under it, padded 6px like the rows under it so
-      // its chips and its right-hand button line up with theirs.
-      .child(h_flex().h(BAR - 1).flex_none().px(6).gap(8).items_center().text_size(TEXT)
-        // Should a guess at text widths run short, the readouts clip here; the button never does.
-        .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(8).items_center()
-          // Its text starts 14px in, where the rows' letters do.
-          .child(h_flex().id("file-count").flex_none().min_w(countWidth + 5).ml(8).pr(5).text_size(TEXT).text_color(t.dim).when(counting || empty, (e) => e.opacity(0)).child(figures(countLabel, TEXT)))
-          // The ref gives way first, cut in the middle.
-          .when(branchDiff, (e) => e.child(h_flex().id("branch-base").min_w(0).text_size(TEXT).text_color(t.dim)
-            .child(div().min_w(0).truncate().text_ellipsis_middle().child(baseLabel))
-            .when(showAhead, (e) => e.child(div().flex_none().child(aheadLabel)))))
-          .child(div().flex_1())
-          .when(showTotals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(counting || empty, (e) => e.opacity(0))
-            .child(div().flex_none().text_size(TEXT).text_color(t.ansi2).child(figures(addLabel, TEXT)))
-            .child(div().flex_none().text_size(TEXT).text_color(t.ansi1).child(figures(delLabel, TEXT)))))
-          // After the totals, which belong with the counts before them.
-          .when(Boolean(plan), (e) => e.child(plan)))
+      // The one row over the change, padded 6px like the rows under it so its buttons line up with theirs.
+      .child(h_flex().id("changes-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT)
+        // Should a guess at text widths run short, this half clips; the buttons after it never do.
+        .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(HEADER_GAP).items_center()
+          .child(this.picker.render(t, sessions, this.pinned, following, {
+            room, width: this.width,
+            onPin: (address, cx) => this.pin(address, cx), countOf: (s) => this.chipCount(s, comments, target),
+          }))
+          .when(parts.compare, (e) => e.child(switcher("compare", COMPARE.map((value) => ({ id: value, label: COMPARE_LABELS[value], tip: value === "branch" && baseLabel ? sinceTip(baseLabel) : undefined })), this.options.compare, t, (value, cx) => this.setOption("compare", value, cx))))
+          .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).truncate().text_color(t.dim).child(baseLabel))))
+        .when(parts.count, (e) => e.child(h_flex().id("file-count").flex_none().text_color(t.dim).when(quiet, (e) => e.opacity(0)).child(figures(countLabel, TEXT))))
+        .when(parts.totals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(quiet, (e) => e.opacity(0))
+          .child(div().flex_none().text_color(t.ansi2).child(figures(addLabel, TEXT)))
+          .child(div().flex_none().text_color(t.ansi1).child(figures(delLabel, TEXT)))))
+        .when(Boolean(plan), (e) => e.child(plan))
+        .child(this.viewMenu.render(t, div().flex_none().child(merged ? picked : "View"), this.viewRows(parts, layout.options, baseLabel), {
+          // Its right edge is the button's, so this much keeps its left edge inside the panel.
+          width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
+        }))
         .child(reviewTab
           ? iconButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
-          : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")))
-      .child(this.strip.render(t, sessions, this.pinned, (address, cx) => this.pin(address, cx), (s) => this.chipCount(s, comments, target)));
+          : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
     // Past WIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in the side panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned(), slots = this.countSlots(shown);
@@ -2485,10 +2520,9 @@ export default class Changes extends View {
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi2).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
-    const body = panel.when(layout.options, (e) => e.child(this.optionsRow(t, empty)));
-    if (!columned) return body.children(listSide).children(diffSide);
+    if (!columned) return panel.children(listSide).children(diffSide);
     // h_flex centers its children, so each side takes the full height itself.
-    return body.child(h_flex().flex_1().min_h(0)
+    return panel.child(h_flex().flex_1().min_h(0)
       .child(v_flex().w(COLUMN_WIDTH).h_full().flex_none().border_r(1).border_color(t.border).children(listSide))
       .child(v_flex().flex_1().min_w(0).h_full().children(diffSide)));
   }

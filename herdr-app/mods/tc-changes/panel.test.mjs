@@ -5,6 +5,9 @@ import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch } from "./diff.js";
 import { TEXT, ROW, BAR } from "../../shared/look.js";
 
+// The rows a header menu lists, drawn open.
+// Opened the way a press opens it, through the popover, then shut again.
+const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
 const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
 async function render(props, state = {}) {
@@ -12,7 +15,7 @@ async function render(props, state = {}) {
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init(props, cx);
-  return panel.render(cx);
+  return state.menu ? openMenu(panel, state.menu === "session" ? panel.picker.menu : panel.viewMenu) : panel.render(cx);
 }
 
 test("inside the layout's sheet the panel is bare, under a header in the shared bar height", async () => {
@@ -20,7 +23,7 @@ test("inside the layout's sheet the panel is bare, under a header in the shared 
 
   assert.equal(style(root, "bg"), undefined, "a bare panel draws no fill of its own");
   assert.equal(style(root, "border_1"), undefined, "a bare panel draws no border");
-  assert.equal(style(kids(root)[0], "h"), BAR - 1, "a bar without its line");
+  assert.equal(style(kids(root)[0], "h"), BAR, "one bar, its line included");
 });
 
 test("opened as a tab of its own, the panel keeps a filled background", async () => {
@@ -29,19 +32,28 @@ test("opened as a tab of its own, the panel keeps a filled background", async ()
   assert.equal(style(root, "bg"), theme().background);
 });
 
-test("a new copy of the panel shows the session chips it saw last time on its first frame", async () => {
+test("a new copy of the panel names the focused session on its first frame", async () => {
   const root = await render({ bare: true }, {
-    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api/src", name: "api", status: "working" }],
+    focused: { terminal: "t1", cwd: "C:/repos/api/src" },
+    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api/src", name: "nav-flicker", status: "working" }],
     localStorage: { roots: JSON.stringify([[JSON.stringify([null, "C:/repos/api/src"]), "C:/repos/api"]]) },
   });
 
-  assert.ok(find(root, "session-t1"), "the api session's chip is drawn before git answers");
+  assert.equal(text(find(root, "session-menu-button")), "nav-flicker", "before git answers");
+  assert.equal(find(root, "session-menu-button").tip, "Following focus: nav-flicker, in api");
 });
 
-test("a session chip spins while its session works and holds still once it only waits on a background command", async () => {
+test("the header names the folder when the focused pane has no agent", async () => {
+  const root = await render({ bare: true }, { spaces: [{ id: "s1", name: "api", active: true, folder: "C:/repos/api", tabs: [] }] });
+
+  assert.equal(text(find(root, "session-menu-button")), "api");
+});
+
+test("a session in the picker spins while its session works and holds still once it only waits on a background command", async () => {
   const roots = { roots: JSON.stringify([[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]]) };
   const shell = { bq7w2k9xe: { app: "claude-code", state: "working", title: "Watch the CI run" } };
   const root = await render({ bare: true }, {
+    menu: "session",
     terminals: [
       { address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "api", status: "working", report: { app: "claude-code", msg: "Running the tests", state: "working" }, records: shell },
       { address: "t2", state: "live", agent: "claude", cwd: "C:/repos/api", name: "web", status: "working", report: { app: "claude-code", msg: "Pushed; CI running", state: "done" }, records: shell },
@@ -114,9 +126,10 @@ test("the panel offers no way to commit, even on an unpinned checkout of its own
   assert.equal(commitButtons.length, 0, "no control is labelled Commit");
 });
 
-test("a session chip falls back to its tc.agent label, then its title, before its folder's name", async () => {
+test("a session in the picker falls back to its tc.agent label, then its title, before its folder's name", async () => {
   const roots = ["api", "web", "docs", "site"].map((repo) => [JSON.stringify([null, `C:/repos/${repo}`]), `C:/repos/${repo}`]);
   const root = await render({ bare: true }, {
+    menu: "session",
     terminals: [
       { address: "t1", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/api", labels: { "tc.agent": "hq" }, title: "✳ Watch the workers", status: "working" },
       { address: "t2", state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: "C:/repos/web", title: "✳ Fix the nav flicker", status: "idle" },
@@ -128,10 +141,10 @@ test("a session chip falls back to its tc.agent label, then its title, before it
     localStorage: { roots: JSON.stringify(roots) },
   });
 
-  assert.match(text(find(root, "session-t1")), /^[^A-Za-z]*hq$/);
+  assert.match(text(find(root, "session-t1")), /^hqapi$/);
   assert.match(text(find(root, "session-t2")), /Fix the nav flicker/);
   assert.match(text(find(root, "session-t3")), /docs/);
-  assert.match(text(find(root, "session-t4")), /^[^O]*Fix the export$/);
+  assert.match(text(find(root, "session-t4")), /^Fix the exportapi$/);
   assert.match(text(find(root, "session-t5")), /^[^A-Za-z]*site$/);
 });
 
@@ -487,43 +500,40 @@ async function panelOnRepo(files, state = {}) {
   return panel;
 }
 
-test("an empty panel hides its zero counts and fades the diff switches that are off", async () => {
+test("an empty panel hides its zero counts, and its View menu still reaches hidden whitespace", async () => {
   const panel = await panelOnRepo([]);
-  panel.options = { ...panel.options, hideWhitespace: true };
 
-  const root = panel.render(cx);
-  const countChip = find(root, "file-count");
+  const root = openMenu(panel, panel.viewMenu);
 
-  assert.equal(text(countChip), "0 files");
-  assert.equal(style(countChip, "opacity"), 0, "\"0 files\" is hidden but keeps its place");
-  assert.equal(style(countChip, "border_1"), undefined, "a readout, not a button, so no border");
-  const totals = findAll(root, (node) => text(node) === "+0−0" && style(node, "gap") === 8)[0];
-  assert.equal(style(totals, "opacity"), 0, "\"+0 −0\" too");
-  assert.equal(style(find(root, "whole-file"), "opacity"), 0.4);
-  assert.equal(style(find(root, "show-whitespace"), "opacity"), undefined, "Show whitespace stays bright, since hidden whitespace can be what emptied the list");
+  assert.equal(text(find(root, "file-count")), "0 files");
+  assert.equal(style(find(root, "file-count"), "opacity"), 0, "\"0 files\" is hidden but keeps its place");
+  assert.equal(style(find(root, "changes-totals"), "opacity"), 0, "\"+0 −0\" too");
+  assert.ok(find(root, "show-whitespace"), "hidden whitespace can be what emptied the list");
 });
 
-test("the whitespace button rests unlit while whitespace is hidden, the default, and lights once it shows", async () => {
+// Whether a View row's switch draws on: the knob at the right, on the accent color.
+const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().accent && style(n, "justify_end") === true).length === 1;
+
+test("the View menu's switches show what's on, and flipping one keeps the menu open", async () => {
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+  panel.viewMenu.open = true;
+  const row = (id) => find(panel.render(cx), id);
 
-  const hidden = find(panel.render(cx), "show-whitespace");
-  assert.equal(panel.options.hideWhitespace, true, "hidden with nothing saved");
-  assert.equal(style(hidden, "bg"), undefined, "unlit, like the other switches at rest");
-  assert.equal(hidden.tip, "Show whitespace changes");
+  assert.deepEqual(["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))), [false, true, false, false], "as they start out");
+  row("show-whitespace").handlers.on_click({}, cx);
+  row("whole-file").handlers.on_click({}, cx);
+  row("split-view").handlers.on_click({}, cx);
 
-  panel.options = { ...panel.options, hideWhitespace: false };
-  const shown = find(panel.render(cx), "show-whitespace");
-  assert.equal(style(shown, "bg"), theme().selected);
-  assert.equal(shown.tip, "Whitespace changes shown");
+  assert.equal(panel.viewMenu.open, true);
+  assert.deepEqual(["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))), [true, true, true, true]);
+  assert.equal(panel.options.hideWhitespace, false);
 });
 
-test("with files, the counts and switches show as usual", async () => {
-  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+test("with files, the counts show", async () => {
+  const root = (await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }])).render(cx);
 
-  const root = panel.render(cx);
-
-  assert.equal(style(find(root, "whole-file"), "opacity"), undefined);
-  assert.ok(findAll(root, (node) => text(node) === "+2" && style(node, "flex_none")).length, "the +2 total shows");
+  assert.equal(style(find(root, "file-count"), "opacity"), undefined);
+  assert.equal(text(find(root, "changes-totals")), "+2−1");
 });
 
 // The big change from the narrow-panel report: 28 files, one of them 5,000 new lines.
@@ -533,17 +543,119 @@ const bigChange = [{ path: "huge.txt", status: "A", add: 5000, del: 0 },
 // As the panel is once it has read the shown session's plan.
 const withPlan = (panel, plan = {}) => Object.assign(panel, { plan: { key: panel.planWant().key, on: null, path: "C:\\Users\\me\\.claude\\plans\\fix-nav.md", guessed: false, error: null, progress: { done: 7, dropped: 0, total: 12 }, ...plan } });
 
-test("at the side panel's narrowest the totals give way, so the open-in-a-tab button stays whole", async () => {
-  const panel = withPlan(await panelOnRepo(bigChange));
-  panel.width = 279;
+// What the header draws at a width, following the api folder with nothing focused.
+const headerAt = async (width, { files = bigChange, plan = {}, pinned = null } = {}) => {
+  const panel = withPlan(await panelOnRepo(files, pinned ? { terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: pinned, status: "idle" }], localStorage: { roots: JSON.stringify([[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]]) } } : {}), plan);
+  Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } });
+  if (pinned) { panel.pinned = "t1"; panel.context = { key: panel.key() }; panel.plan.key = panel.planWant().key; }
+  const root = openMenu(panel, panel.viewMenu), header = find(root, "changes-header");
+  return { header, root, panel, has: (id) => Boolean(find(header, id)), view: text(find(header, "view-menu-button")) };
+};
+const IN_HEADER = ["compare-branch", "branch-base", "file-count", "changes-totals"];
 
-  const header = kids(panel.render(cx))[0];
+test("as the header narrows the readouts go first, then the compare choices move into the View menu", async () => {
+  const at = async (width) => { const h = await headerAt(width, { plan: { path: null } }); const button = find(h.header, "view-menu"); return IN_HEADER.filter((id) => h.has(id) && !find(button, id)); };
 
-  assert.equal(find(header, "changes-totals"), null, "\"+5,054 −108\" is left out at 279px");
-  assert.ok(findAll(header, (node) => text(node) === "28 files").length, "the file count stays");
-  assert.equal(kids(header).at(-1), find(header, "open-tab"), "the button sits outside the part that can clip");
-  assert.equal(style(kids(header)[0], "overflow_hidden"), true, "everything before it clips inside its own box");
-  assert.equal(style(kids(header)[0], "min_w"), 0, "and that box can shrink, so it never pushes the button out");
+  assert.deepEqual(await at(0), IN_HEADER, "before the panel is measured");
+  assert.deepEqual(await at(830), IN_HEADER, "at the width I keep it");
+  assert.deepEqual(await at(620), ["compare-branch", "file-count", "changes-totals"]);
+  assert.deepEqual(await at(530), ["compare-branch", "file-count"]);
+  assert.deepEqual(await at(470), ["compare-branch"]);
+  assert.deepEqual(await at(368), ["file-count", "changes-totals"], "the choices' room brings the counts back");
+});
+
+test("with the compare choices in it, the View button names the picked one and its menu changes it", async () => {
+  const wide = await headerAt(830), narrow = await headerAt(368);
+
+  assert.equal(wide.view, "View");
+  assert.equal(find(find(wide.header, "view-menu-list"), "compare-branch"), null, "one copy of the choices");
+  assert.equal(narrow.view, "Branch");
+
+  find(narrow.root, "compare-last").handlers.on_click({}, cx);
+
+  assert.equal(narrow.panel.options.compare, "last");
+  assert.equal(narrow.panel.viewMenu.open, false, "a pick closes the menu");
+  assert.equal(text(find(narrow.panel.render(cx), "view-menu-button")), "Last commit");
+});
+
+test("a file opened in Files from a Changes tab keeps naming the session it follows", async () => {
+  const panel = await panelOnRepo(bigChange, { terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "nav-flicker", status: "idle" }], focused: { terminal: "t1", cwd: "C:/repos/api" } });
+
+  panel.showInFiles("C:/repos/api", "src/a.js");
+
+  assert.deepEqual(host.state.shared["tc-files.open"].location, { cwd: "C:/repos/api", on: null, target: "t1" });
+});
+
+test("the panel's timer shuts a menu left open by a switch to another tab", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const panel = new Panel(), ticks = [];
+  let focused = true;
+  const live = { ...cx, focus_handle: () => ({ is_focused: () => focused }), timer: { every: (_ms, fn) => ticks.push(fn), after() {} } };
+  panel.init({ bare: true }, live);
+  for (const menu of [panel.picker.menu, panel.viewMenu]) {
+    focused = true;
+    menu.setOpen(true, live);
+    ticks.forEach((tick) => tick(live));
+    assert.equal(menu.open, true, "in use");
+    focused = false;
+    ticks.forEach((tick) => tick(live));
+    assert.equal(menu.open, false);
+  }
+});
+
+test("in a narrow panel the menu's Branch row says what it compares against, since the header can't", async () => {
+  const { panel, has } = await headerAt(368);
+  panel.base = { ...panel.base, ref: "origin/main" };
+  const root = openMenu(panel, panel.viewMenu);
+
+  assert.equal(has("branch-base"), false);
+  assert.equal(text(find(root, "compare-branch")), "Branchorigin/main · 2 commits");
+  assert.equal(find(root, "compare-branch").tip, "Everything since origin/main · 2 commits");
+  assert.equal(style(find(root, "view-menu-list"), "w"), 264);
+  panel.width = 280;
+  assert.equal(style(find(openMenu(panel, panel.viewMenu), "view-menu-list"), "w"), 232, "6px from the panel's left edge");
+  assert.equal(text(find(root, "compare-last")), "Last commit");
+});
+
+test("the readouts give way before the session's name cuts, and the name gives way before the controls", async () => {
+  let cut = 0;
+  for (let width = 280; width <= 830; width += 10) {
+    const { header, panel, has } = await headerAt(width, { pinned: "a-sixteen-letter" });
+    const name = style(kids(find(header, "session-menu-button"))[0], "max_w") + 34, whole = panel.picker.px(panel.sessions?.() ?? [{ address: "t1", label: "a-sixteen-letter", root: "C:/repos/api" }], "t1", {});
+    const readouts = ["branch-base", "file-count", "changes-totals"].filter((id) => has(id));
+    if (readouts.length) assert.ok(name >= whole, `at ${width}px ${readouts} show beside a name cut to ${name} of ${whole}px`);
+    else if (name < whole) cut++;
+    assert.ok(name >= 120 || width < 320, `at ${width}px the name has ${name}px`);
+  }
+  assert.ok(cut, "some widths do cut it");
+});
+
+test("the session's button leaves room for the longer compare choice the View button can name", async () => {
+  const { panel } = await headerAt(300, { pinned: "a-sixteen-letter" });
+  const name = (compare) => { panel.options = { ...panel.options, compare }; return style(kids(find(panel.render(cx), "session-menu-button"))[0], "max_w"); };
+
+  assert.ok(name("uncommitted") < name("branch") - 20);
+});
+
+test("the Plan button loses its count and then moves into the menu, where it still opens", async () => {
+  const shown = async (width) => { const { header } = await headerAt(width, { pinned: "a-sixteen-letter" }); return find(header, "open-plan"); };
+
+  assert.equal(text(await shown(830)), "Plan7 of 12");
+  assert.equal(text(await shown(320)), "Plan");
+  const row = await shown(279);
+  assert.equal(text(row), "Open plan");
+  host.ran = [];
+  row.handlers.on_click({}, cx);
+  assert.equal(host.state.shared["tc-files.open"]?.path, "fix-nav.md", "this one isn't a doc Docs lists");
+});
+
+test("the open-in-a-tab button stays whole, outside the part of the header that can clip", async () => {
+  const { header } = await headerAt(279);
+
+  assert.equal(kids(header).at(-1), find(header, "open-tab"));
+  assert.equal(style(kids(header)[0], "overflow_hidden"), true);
+  assert.equal(style(kids(header)[0], "min_w"), 0, "that part can shrink, so it never pushes the button out");
 });
 
 test("the Plan button counts what's done, and is green once everything is", async () => {
@@ -558,6 +670,17 @@ test("the Plan button counts what's done, and is green once everything is", asyn
   assert.equal(green(all), true);
   assert.equal(text(await button({ progress: null })), "Plan", "a plan with no checklist");
   assert.equal(await button({ path: null }), null, "a session with no plan");
+});
+
+test("in a panel too narrow for it, an unreadable plan says so in the View menu", async () => {
+  const { root, header } = await headerAt(279, { pinned: "a-sixteen-letter", plan: { progress: null, error: "Couldn't read C:/plans/gone.md" } });
+  const row = find(root, "plan-missing");
+
+  assert.ok(find(find(header, "view-menu-list"), "plan-missing"), "in the menu, not beside it");
+  assert.equal(text(row), "Can't read plan");
+  assert.match(row.tip, /C:\/plans\/gone\.md/);
+  assert.equal(row.handlers.on_click, undefined, "nothing to open");
+  assert.equal(style(row, "text_color"), theme().dim);
 });
 
 test("a plan its session named but Changes can't read says so, and opens nothing", async () => {
@@ -650,13 +773,6 @@ test("the command that opens the plan opens it once, though the side panel and a
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(opened.length, 1);
-});
-
-test("with room for them, the totals stay beside the button", async () => {
-  const panel = withPlan(await panelOnRepo(bigChange));
-  panel.width = 368;
-
-  assert.equal(text(find(panel.render(cx), "changes-totals")), "+5,054−108");
 });
 
 const manyFiles = Array.from({ length: 12 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
@@ -755,7 +871,7 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
   assert.deepEqual(digitWidths(counts[1][0]), Array(4).fill(TEXT * 0.66), "each digit of +1,204 in a box as wide as the widest");
 });
 
-test("the comment count shows only on the chip of the session a send would reach", async () => {
+test("the comment count shows only on the row of the session a send would reach", async () => {
   const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
   const agent = (address, name) => ({ address, state: "live", agent: "claude", cwd: "C:/repos/api", name, status: "idle" });
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
@@ -765,10 +881,10 @@ test("the comment count shows only on the chip of the session a send would reach
   panel.pinned = "t1";
   panel.context = { key: panel.key() };
 
-  const root = panel.render(cx);
+  const root = openMenu(panel, panel.picker.menu);
 
-  assert.equal(text(find(root, "session-t1")), "fix-nav1");
-  assert.equal(text(find(root, "session-t2")), "docs-pass", "the other session in the folder wouldn't get the comments");
+  assert.equal(text(find(root, "session-t1")), "fix-navapi1");
+  assert.equal(text(find(root, "session-t2")), "docs-passapi", "the other session in the folder wouldn't get the comments");
   assert.equal(find(root, "comments-send").tip, "Send to fix-nav");
 });
 
@@ -811,11 +927,11 @@ test("with no agent to receive the send, each session in the folder shows the co
     localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([{ id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" }]) },
   });
 
-  const root = panel.render(cx);
+  const root = openMenu(panel, panel.picker.menu);
 
   assert.equal(panel.target(), null, "following focus with no agent focused");
-  assert.equal(text(find(root, "session-t1")), "fix-nav1");
-  assert.equal(text(find(root, "session-t2")), "docs-pass1");
+  assert.equal(text(find(root, "session-t1")), "fix-navapi1");
+  assert.equal(text(find(root, "session-t2")), "docs-passapi1");
 });
 
 // The box around the file list: the element whose child holds the "changes-list" virtual list.
@@ -1771,38 +1887,6 @@ test("a renamed file's folder cuts in the middle, keeping the old path's start a
   assert.equal(style(folder, "text_ellipsis_start"), undefined);
 });
 
-// The header's "vs main · 2 commits", at a panel width, on a branch two commits ahead.
-async function branchLabel(width, count = 1) {
-  const panel = await panelOnRepo(Array.from({ length: count }, (_, i) => ({ path: `src/${i}.js`, status: "M", add: 12, del: 3 })));
-  withPlan(Object.assign(panel, { width, base: { sha: "abc123", ref: "main", ahead: 2 } }));
-  panel.options = { ...panel.options, compare: "branch" };
-  const root = panel.render(cx);
-  return Object.assign(find(root, "branch-base"), { root });
-}
-
-test("a wide header shows the base and its commit count, the ref cut in the middle should it run long", async () => {
-  const label = await branchLabel(460);
-
-  assert.equal(text(label), "vs main · 2 commits");
-  assert.equal(style(kids(label)[0], "text_ellipsis_middle"), true);
-});
-
-test("as the header narrows the totals go first, since the commit count shows nowhere else", async () => {
-  const label = await branchLabel(368, 12);
-
-  assert.equal(text(label), "vs main · 2 commits", "the usual side panel keeps the commits with a two-digit file count");
-  assert.equal(find(label.root, "changes-totals"), null);
-  assert.ok(find(await branchLabel(460).then((l) => l.root), "changes-totals"), "with room, the totals come back");
-});
-
-test("a narrow header drops the commit count whole rather than cutting it mid-word", async () => {
-  for (const width of [280, 340]) {
-    const label = await branchLabel(width);
-    assert.equal(text(label), "vs main", `at ${width}px`);
-    assert.equal(find(label.root, "changes-totals"), null, "the totals never take the room the commits gave up");
-  }
-});
-
 test("at the side panel's narrowest the file header's name cuts at the start, keeping the end that tells siblings apart", async () => {
   const name = "2026-12-06-quarterly-planning-notes-for-the-platform-team-v2.md";
   const narrow = kids(find((await panelShowing(`docs/${name}`, 280)).render(cx), "file-path"));
@@ -2359,18 +2443,16 @@ test("side by side, each half wraps in its own width and the taller half sets th
   assert.equal(panel.diffX, 0);
 });
 
-test("the wrap button is lit while wrapping, the default, and turning it off goes back to one row a line, in every copy", async () => {
+test("turning Wrap long lines off in the View menu goes back to one row a line, in every copy", async () => {
   const panel = await commentPanel(WRAP_HUNK);
   panel.hasHead = true;
-  const button = () => find(panel.render(cx), "wrap-lines");
-  assert.equal(style(button(), "bg"), theme().selected);
-  assert.equal(button().tip, "Wrapping long lines");
+  const row = () => find(openMenu(panel, panel.viewMenu), "wrap-lines");
+  assert.equal(isOn(row()), true, "on until turned off");
 
-  button().handlers.on_click({}, cx);
+  row().handlers.on_click({}, cx);
 
   assert.equal(host.state.shared["tc.wrapLines"], false, "kept in shared state, which every copy reads and Herdr saves");
-  assert.equal(style(button(), "bg"), undefined);
-  assert.equal(button().tip, "Wrap long lines");
+  assert.equal(isOn(row()), false);
   assert.equal(panel.wrapped(14).lines.size, 0);
   assert.equal(style(panel.diffRow(panel.rows[3], 3, theme(), 14, new Set()), "h"), rowPitch(14));
   assert.ok(style(find(panel.render(cx), "changes-diff-frame"), "min_w") > 600, "the long line scrolls sideways again");

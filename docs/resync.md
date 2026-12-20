@@ -298,12 +298,12 @@ changes, at most every 10 seconds, and the agents list every 90 seconds. When a
 badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by hand: it
 prints the same JSON the lists read, with the reason in `error` when the PR
 lookup failed.
-The installer also copies `tc-changes`, Herdr's Changes panel with a strip of sessions
-under its header: every live agent whose folder is a git checkout, so an `hq`
-worker's worktree is one click away. Its diff runs from where the branch left
+The installer also copies `tc-changes`, Herdr's Changes panel with a session picker
+in its header: every live agent whose folder is a git checkout, so an `hq`
+worker's worktree is two clicks away. Its diff runs from where the branch left
 the default branch, so committed slices show too, and comments left on diff
 lines go to that session as one `hc send` message. And it copies `tc-files`,
-Herdr's Files panel with the same session strip, gitignored entries dimmed, a
+Herdr's Files panel with the same session picker, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. Last, it copies `tc-docs`, our own Docs page: the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
@@ -335,7 +335,7 @@ them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
 `menus.js`, `sidebar.js`), `mods/changes/main.js`, or `mods/files/main.js`.
-The session strip, title rules and scroll-edge fade moved out of those copies
+The session picker, header menus, title rules and scroll-edge fade moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
 Herdr's update: port it into the repo copy, bump the version, and rerun the

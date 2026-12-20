@@ -1,5 +1,5 @@
 // How tc names an agent from its terminal's title, so tc-side's agents list and the
-// panels' session chips call a session the same thing.
+// panels' session picker call a session the same thing.
 
 // Keep the same title rules as the shipped Agents list.
 const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();

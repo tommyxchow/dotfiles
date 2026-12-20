@@ -21,7 +21,7 @@ test("inside the layout's sheet the panel is bare, under a header in the shared 
 
   assert.equal(style(root, "bg"), undefined, "a bare panel draws no fill of its own");
   assert.equal(style(root, "border_1"), undefined, "a bare panel draws no border");
-  assert.equal(style(kids(root)[0], "h"), BAR - 1, "a bar without its line");
+  assert.equal(style(kids(root)[0], "h"), BAR, "one bar, its line included");
 });
 
 test("the Go to file box's text and count sit 14px in, where the rows start and their counts end", async () => {
@@ -45,15 +45,6 @@ test("the Go to file box is there before git has answered, so the tree doesn't j
   assert.ok(find(root, "quick-open"), "the box shows while the first folder loads");
 });
 
-test("a new copy of the panel shows the session chips it saw last time on its first frame", async () => {
-  const root = await render({ bare: true }, {
-    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api/src", name: "api", status: "working" }],
-    localStorage: { roots: JSON.stringify([[JSON.stringify([null, "C:/repos/api/src"]), "C:/repos/api"]]) },
-  });
-
-  assert.ok(find(root, "session-t1"), "the api session's chip is drawn before git answers");
-});
-
 // Live agents, one per checkout under C:/repos, with each checkout already found.
 function agentsIn(...sessions) {
   return {
@@ -61,210 +52,186 @@ function agentsIn(...sessions) {
     localStorage: { roots: JSON.stringify(sessions.map(({ address }) => [JSON.stringify([null, `C:/repos/${address}`]), `C:/repos/${address}`])) },
   };
 }
-const chipIds = (strip) => kids(strip).map((chip) => chip.elementId).filter(Boolean);
-
-test("the session chips stay on one row that scrolls sideways, however many sessions run", async () => {
-  const nine = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"].map((address, i) => ({ address, title: `✳ Worker number ${i + 1} on a long task`, started: i }));
-  const root = await render({ bare: true }, agentsIn(...nine));
-  const strip = find(root, "session-strip");
-
-  assert.equal(style(strip, "overflow_x_scroll"), true);
-  assert.equal(style(strip, "flex_wrap"), undefined, "the row never wraps onto a second line");
-  assert.equal(chipIds(strip).length, 10, "Follow focus and all nine chips sit in the one row");
-  assert.ok(findAll(root, (node) => node.kind === "scrollbar" && node.arg === "session-strip").length, "a scrollbar lets a pointer reach chips past the edge");
-});
-
-test("a long session title is cut at 172px, and hovering its chip shows the whole name", async () => {
-  const root = await render({ bare: true }, agentsIn({ address: "t2", title: "✳ Fix the sign-in redirect loop on Safari and Firefox", started: 1 }));
-  const chip = find(root, "session-t2");
-
-  assert.equal(style(chip, "max_w"), 172);
-  assert.equal(chip.tip, "Fix the sign-in redirect loop on Safari and Firefox");
-});
-
-test("session chips shrink to a 72px floor before the strip scrolls, so three sessions fit a 368px panel uncut", async () => {
-  host.reset({ props: { bare: true }, ...agentsIn(
-    { address: "t1", title: "✳ Review the gamma check", started: 1 },
-    { address: "t2", title: "✳ Port the sidebar", started: 2 },
-    { address: "t3", title: "✳ Tidy the readme", started: 3 },
-  ) });
+async function panelWith(state) {
+  host.reset({ props: { bare: true }, ...state });
   const { default: Panel } = await loadMod("tc-files/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  panel.strip.scroll.width = 356;
-  const root = panel.render(cx);
-  for (const id of ["session-t1", "session-t2", "session-t3"]) {
-    const chip = find(root, id);
-    assert.deepEqual([style(chip, "flex_shrink"), style(chip, "min_w")], [1, 72], id);
-  }
-  assert.equal(style(find(root, "session-follow"), "flex_shrink"), undefined, "Follow focus keeps its whole label");
-  assert.equal(style(find(root, "view-files"), "flex_shrink"), undefined, "the header's switches don't shrink");
-});
+  return panel;
+}
+// Opened the way a press opens it, through the popover, then shut again.
+const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
+const rowIds = (root, menu) => kids(find(root, `${menu}-rows`)).map((row) => kids(row).find((n) => n.elementId).elementId);
 
-test("when the chips wouldn't all fit at their floor, they keep their width and the strip scrolls", async () => {
-  const eight = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
-  host.reset({ props: { bare: true }, ...agentsIn(...eight) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  panel.strip.scroll.width = 356;
-  const root = panel.render(cx);
-
-  assert.equal(style(find(root, "session-t1"), "flex_shrink"), undefined, "a stub of every name reads worse than a few whole ones");
-  assert.equal(style(find(root, "session-t1"), "max_w"), 172);
-});
-
-test("chips past an end show as a count in its solid band, naming them on hover and scrolling the nearest in on a click", async () => {
-  const eight = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
-  host.reset({ props: { bare: true }, ...agentsIn(...eight) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  // Follow focus 96px, then 100px session chips 3px apart from x 105, in a 356px row scrolled
-  // 320px: t1 to t3 reach into the left end's 53px fade (t3 draws from 321, before 373), t6
-  // to t8 into the right's (t6 draws to 710, past 623), and t4 and t5 show whole.
-  const strip = () => find(panel.render(cx), "session-strip");
-  const scroll = style(strip(), "track_scroll");
-  for (const chip of kids(strip()).filter((node) => node.elementId?.startsWith("session-t"))) chip.handlers.on_size_change({ width: 100, height: 24 }, cx);
-  Object.assign(scroll, { x: 320, width: 356, contentWidth: 920 });
-  assert.equal(panel.strip.fadesMoved(), true, "the timer sees the counts the last frame didn't draw");
-  const root = panel.render(cx);
-  const left = find(root, "session-more-left"), right = find(root, "session-more-right");
-
-  assert.deepEqual([text(left), text(right)], ["+3", "+3"]);
-  // An end with a count stays solid for 41px, so the last chip showing ends clear of "+3".
-  const bands = findAll(root, (node) => node.kind === "paint_path").map((node) => node.arg.stops[0].position);
-  assert.deepEqual(bands, [41 / 53, 41 / 53]);
-  // A chip past an end keeps its width but draws nothing, its mark included, since a working
-  // spinner paints over the fade.
-  const slot = (id) => kids(find(root, id))[0];
-  assert.equal(style(find(root, "session-t3"), "opacity"), 0);
-  assert.equal(kids(slot("session-t8")).length, 0);
-  assert.equal(style(slot("session-t8"), "w"), 14, "the slot keeps its width, so nothing moves");
-  assert.equal(style(find(root, "session-t4"), "opacity"), undefined, "a chip in view draws");
-  assert.equal(kids(slot("session-t4")).length, 1, "with its mark");
-  assert.deepEqual([style(right, "top"), style(right, "h")], [4, ROW], "the count sits on the chips' line");
-  assert.equal(right.tip, "Worker 6, Worker 7, Worker 8");
-  right.handlers.on_click(null, cx);
-  assert.equal(scroll.scrolledTo.at(-1), 7, "the click reveals Worker 6, the nearest past the right end");
-  left.handlers.on_click(null, cx);
-  assert.equal(scroll.scrolledTo.at(-1), 4, "and on the left, Worker 3");
-});
-
-test("a short session name keeps its own width as its floor, not 72px", async () => {
-  host.reset({ props: { bare: true }, ...agentsIn({ address: "t1", title: "✳ hq", started: 1 }, { address: "t2", title: "✳ Port the sidebar", started: 2 }) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  panel.strip.scroll.width = 356;
-  const root = panel.render(cx);
-
-  // 20px padding, the 14px slot, a 6px gap and "hq" at about 7px a letter.
-  assert.equal(style(find(root, "session-t1"), "min_w"), 55);
-  assert.equal(style(find(root, "session-t2"), "min_w"), 72);
-});
-
-test("closing a session in the middle leaves each chip's width with its own session", async () => {
-  const four = ["t1", "t2", "t3", "t4"].map((address, i) => ({ address, title: `✳ Worker ${i + 1}`, started: i }));
-  host.reset({ props: { bare: true }, ...agentsIn(...four) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  const root = panel.render(cx);
-  [80, 90, 100, 110].forEach((width, i) => find(root, `session-t${i + 1}`).handlers.on_size_change({ width, height: 24 }, cx));
-
-  host.state.terminals = host.state.terminals.filter((t) => t.address !== "t2");
-  panel.render(cx);
-  assert.deepEqual([...panel.strip.widths], [["t1", 80], ["t3", 100], ["t4", 110]]);
-});
-
-test("with every chip in view, no end shows a count", async () => {
-  const root = await render({ bare: true }, agentsIn({ address: "t1", title: "✳ One", started: 1 }));
-  assert.equal(find(root, "session-more-right"), null);
-  assert.equal(find(root, "session-more-left"), null);
-});
-
-test("chips keep the order their sessions started in, not their names or addresses", async () => {
-  const root = await render({ bare: true }, agentsIn(
+test("the session menu lists Follow focus, then each session in the order it started, not by name or address", async () => {
+  const panel = await panelWith(agentsIn(
     { address: "t5", title: "✳ Alpha", started: 1796515058000 },
     { address: "t2", title: "✳ Zeta", started: 1796515050000 },
     { address: "t9", title: "✳ Mid", started: 1796515054000, status: "working" },
   ));
 
-  assert.deepEqual(chipIds(find(root, "session-strip")), ["session-follow", "session-t2", "session-t9", "session-t5"]);
+  const root = openMenu(panel, panel.picker.menu);
+
+  assert.deepEqual(rowIds(root, "session-menu"), ["session-follow", "session-t2", "session-t9", "session-t5"]);
+  assert.equal(text(find(root, "session-t2")), "Zetat2", "its name, then its folder");
+  assert.equal(find(panel.render(cx), "session-menu-list"), null, "closed, only the button draws");
 });
 
-test("picking a session scrolls its chip into view", async () => {
-  host.reset({ props: { bare: true }, ...agentsIn(
-    { address: "t1", title: "✳ First", started: 1 },
-    { address: "t2", title: "✳ Second", started: 2 },
-    { address: "t3", title: "✳ Third", started: 3 },
-  ) });
+test("picking a session shows it with a pin and closes the menu, and Follow focus lets go", async () => {
+  const panel = await panelWith({ ...agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }), focused: { terminal: "t1", cwd: "C:/repos/t1" } });
+  const checked = () => { const root = openMenu(panel, panel.picker.menu); return rowIds(root, "session-menu").filter((id) => findAll(find(root, id), (n) => n.kind === "svg" && n.arg.endsWith("/check.svg")).length); };
+  const button = () => find(panel.render(cx), "session-menu-button"), pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin.svg")).length === 1;
+  const pick = (id) => { panel.picker.menu.open = true; find(panel.render(cx), id).handlers.on_click({}, cx); };
+  assert.equal(text(button()), "First", "following the focused pane");
+  assert.equal(pinned(), false);
+  assert.deepEqual(checked(), ["session-follow"]);
+
+  pick("session-t2");
+
+  assert.equal(panel.pinned, "t2");
+  assert.equal(panel.picker.menu.open, false);
+  assert.equal(text(button()), "Second");
+  assert.equal(pinned(), true);
+  assert.deepEqual(checked(), ["session-t2"]);
+  assert.equal(button().tip, "Stays on Second, in t2");
+
+  pick("session-follow");
+  assert.equal(panel.pinned, null);
+  assert.equal(text(button()), "First");
+});
+
+test("the arrow keys walk a menu's rows, wrapping at both ends, and Enter picks one", async () => {
+  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }));
+  const menu = panel.picker.menu;
+  menu.setOpen(true, cx);
+  const list = () => find(panel.render(cx), "session-menu-list");
+  const press = (key) => list().handlers.on_key_down({ key }, cx);
+  assert.equal(style(list(), "track_focus"), menu.handle, "the open list holds the keyboard");
+
+  press("enter");
+  assert.equal(menu.open, true, "with no row chosen, Enter does nothing");
+  press("up");
+  assert.equal(style(find(panel.render(cx), "session-t2"), "bg"), theme().selected, "up starts from the last row");
+  press("down"); press("down");
+  press("enter");
+
+  assert.equal(panel.pinned, "t1");
+  assert.equal(menu.open, false);
+});
+
+test("a menu is the popover's to open and close, holds its keyboard, and lines up with its button", async () => {
+  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ First", started: 1 }));
+  for (const [menu, corner] of [[panel.picker.menu, "top_left"], [panel.viewMenu, "top_right"]]) {
+    const popover = () => find(panel.render(cx), menu.id);
+    assert.deepEqual([style(popover(), "open"), style(popover(), "anchor")], [false, corner]);
+    assert.equal(style(popover(), "track_focus"), menu.handle, "opening gives its list the keyboard");
+
+    popover().handlers.on_open_change(true, cx);
+    assert.equal(style(popover(), "open"), true);
+    find(panel.render(cx), `${menu.id}-list`).handlers.on_key_down({ key: "down" }, cx);
+    assert.equal(menu.at, 0);
+
+    popover().handlers.on_open_change(false, cx);
+    assert.equal(style(popover(), "open"), false);
+    popover().handlers.on_open_change(true, cx);
+    assert.equal(menu.at, -1, "it opens with no row chosen");
+    menu.setOpen(false, cx);
+  }
+});
+
+test("an open menu keeps every key from the panel behind it, scrolls to the arrow keys' row, and shuts on Escape", async () => {
+  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ First", started: 1 }));
+  const menu = panel.picker.menu, scrolled = [];
+  menu.scroll = { scroll_to_item: (i) => scrolled.push(i) };
+  menu.setOpen(true, cx);
+  const press = (key) => { let stopped = false; find(panel.render(cx), "session-menu-list").handlers.on_key_down({ key }, { ...cx, stop_propagation() { stopped = true; } }); return stopped; };
+
+  assert.deepEqual(["down", "down", "p", "f", "enter"].map((key) => press(key)), [true, true, true, true, true]);
+  assert.deepEqual(scrolled, [0, 1]);
+  menu.setOpen(true, cx);
+  assert.equal(press("escape"), true);
+  assert.equal(menu.open, false);
+});
+
+test("a menu left open by a switch to another tab is shut on the way back", async () => {
+  const menu = (await panelWith({})).viewMenu;
+  let focused = false;
+  menu.handle = { is_focused: () => focused };
+  menu.setOpen(true, cx);
+
+  menu.closeIfLeft(cx);
+  assert.equal(menu.open, true, "it may not have the keyboard yet");
+  focused = true; menu.closeIfLeft(cx);
+  assert.equal(menu.open, true);
+  focused = false; menu.closeIfLeft(cx);
+
+  assert.equal(menu.open, false);
+});
+
+test("the panel's timer shuts a menu left open by a switch to another tab", async () => {
+  host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-
-  const strip = () => find(panel.render(cx), "session-strip");
-
-  panel.pin("t2", cx);
-  const scroll = style(strip(), "track_scroll");
-  const revealed = kids(strip())[scroll.scrolledTo.at(-1)];
-  assert.ok(find(revealed, "session-t2"));
-  // A fade's width of room each side, so neither end's fade covers it, that takes no space.
-  assert.deepEqual([style(revealed, "px"), style(revealed, "mx")], [53, -53]);
-
-  // The first and last chips bring the row's end margin with them.
-  panel.pin("t3", cx);
-  strip();
-  assert.equal(scroll.scrolledTo.at(-1), kids(strip()).length - 1, "the last session reveals the row's end");
-  panel.pin(null, cx);
-  strip();
-  assert.equal(scroll.scrolledTo.at(-1), 0, "Follow focus reveals the row's start");
+  const panel = new Panel(), ticks = [];
+  let focused = true;
+  const live = { ...cx, focus_handle: () => ({ is_focused: () => focused }), timer: { every: (_ms, fn) => ticks.push(fn), after() {} } };
+  panel.init({ bare: true }, live);
+  for (const menu of [panel.picker.menu, panel.viewMenu]) {
+    focused = true;
+    menu.setOpen(true, live);
+    ticks.forEach((tick) => tick(live));
+    assert.equal(menu.open, true, "in use");
+    focused = false;
+    ticks.forEach((tick) => tick(live));
+    assert.equal(menu.open, false);
+  }
 });
 
-test("a picked chip is revealed again when the row narrows or a chip before it grows", async () => {
-  host.reset({ props: { bare: true }, ...agentsIn(
-    { address: "t1", title: "✳ First", started: 1 },
-    { address: "t2", title: "✳ Second", started: 2 },
-    { address: "t3", title: "✳ Third", started: 3 },
-  ) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  panel.pin("t2", cx);
-  const strip = find(panel.render(cx), "session-strip");
-  const scroll = style(strip, "track_scroll");
+test("many sessions scroll inside the menu, and it stays inside a narrow panel", async () => {
+  const panel = await panelWith(agentsIn(...Array.from({ length: 30 }, (_, i) => ({ address: `t${i}`, title: `✳ Worker number ${i} on a long task`, started: i }))));
+  panel.width = 280;
 
-  strip.handlers.on_size_change({ width: 200, height: 36 }, cx);
-  assert.ok(find(kids(strip)[scroll.scrolledTo.at(-1)], "session-t2"), "the row narrowed");
+  const root = openMenu(panel, panel.picker.menu);
 
-  find(strip, "session-t1").handlers.on_size_change({ width: 120, height: 24 }, cx);
-  assert.ok(find(kids(strip)[scroll.scrolledTo.at(-1)], "session-t2"), "t1 grew with a new title");
+  assert.equal(rowIds(root, "session-menu").length, 31);
+  assert.equal(style(find(root, "session-menu-rows"), "max_h"), 18 * ROW);
+  assert.equal(style(find(root, "session-menu-rows"), "overflow_y_scroll"), true);
+  assert.equal(style(find(root, "session-menu-list"), "w"), 268, "6px in from each side");
 });
 
-test("a session row scrolled partway fades both ends into the panel's background", async () => {
-  const sessions = ["t1", "t2", "t3", "t4", "t5"].map((address, i) => ({ address, title: `✳ Worker number ${i + 1} on a long task`, started: i }));
-  host.reset({ props: { bare: true }, ...agentsIn(...sessions) });
-  const { default: Panel } = await loadMod("tc-files/main.js");
-  const panel = new Panel();
-  panel.init({ bare: true }, cx);
-  Object.assign(panel.strip.scroll, { x: 90, width: 368, contentWidth: 700 });
+test("a long session title cuts in the button, which names it whole on hover", async () => {
+  const panel = await panelWith(agentsIn({ address: "t2", title: "✳ Fix the sign-in redirect loop on Safari and Firefox", started: 1 }));
+  panel.pinned = "t2"; panel.width = 830;
 
-  assert.equal(panel.strip.fadesMoved(), true, "the timer sees fades the last frame didn't draw");
-  // Each fade is the box holding the gradient: where it sits, and how it shades.
-  const fades = findAll(panel.render(cx), (node) => kids(node)[0]?.kind === "paint_path")
-    .map((box) => ({ side: style(box, "left") === 0 ? "left" : style(box, "right") === 0 ? "right" : "?", width: style(box, "w"), top: style(box, "top"), bottom: style(box, "bottom"), angle: kids(box)[0].arg.angle, color: kids(box)[0].arg.stops[0].color }));
+  const button = find(panel.render(cx), "session-menu-button");
 
-  assert.deepEqual(fades, [
-    { side: "left", width: 40, top: 0, bottom: 0, angle: 90, color: theme().background },
-    { side: "right", width: 40, top: 0, bottom: 0, angle: 270, color: theme().background },
-  ]);
-  // A chip cut before its name leaves its status mark in the outer 14px, inside the solid 24.
-  assert.equal(findAll(panel.render(cx), (node) => node.kind === "paint_path")[0].arg.stops[0].position, 24 / 40);
-  assert.equal(panel.strip.fadesMoved(), false, "and stops redrawing once they're drawn");
-  Object.assign(panel.strip.scroll, { x: 332 });
-  assert.equal(panel.strip.fadesMoved(), true, "scrolled to the end, the right fade has to go");
+  assert.equal(style(kids(button)[0], "max_w") + 34, 200, "its words, beside 34px of padding and chevron");
+  assert.match(button.tip, /Fix the sign-in redirect loop on Safari and Firefox/);
 });
+
+test("Files and Search sit in the header, and head the View menu once a session's name needs their room", async () => {
+  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ nav-flicker", started: 1 }));
+  panel.pinned = "t1";
+  const at = (width) => { panel.width = width; const root = openMenu(panel, panel.viewMenu); return { name: text(find(root, "view-menu-button")), inMenu: rowIds(root, "view-menu") }; };
+
+  assert.deepEqual(at(368), { name: "View", inMenu: ["wrap-lines", "show-ignored"] });
+  assert.deepEqual(at(280), { name: "Files", inMenu: ["view-files", "view-search", "wrap-lines", "show-ignored"] });
+  panel.viewMenu.open = true;
+  find(panel.render(cx), "view-search").handlers.on_click({}, cx);
+  assert.deepEqual([panel.view, at(280).name], ["search", "Search"]);
+});
+
+test("Ignored files is on while they show, and turning it off hides them", async () => {
+  const panel = await panelWith({});
+  panel.viewMenu.open = true;
+  const row = () => find(panel.render(cx), "show-ignored");
+  assert.equal(isOn(row()), true);
+
+  row().handlers.on_click({}, cx);
+
+  assert.deepEqual([isOn(row()), panel.hideIgnored, localStorage.getItem("hideIgnored")], [false, true, "true"]);
+});
+// Whether a menu row's switch draws on: the knob at the right, on the accent color.
+const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().accent && style(n, "justify_end") === true).length === 1;
 
 // A panel showing C:/repos/api's tree, as a finished refresh leaves it.
 async function panelOnRepo(state = {}) {
@@ -326,18 +293,6 @@ test("back in a folder already seen outside git, the loading frame keeps the box
 
   assert.equal(panel.loading, true);
   assert.equal(find(loading, "quick-open"), null);
-});
-
-test("Search view keeps the eye's slot, so the folder name doesn't shift when the view changes", async () => {
-  const panel = await panelOnRepo();
-  const header = (root) => kids(root)[0];
-
-  const files = kids(header(panel.render(cx)));
-  panel.view = "search";
-  const search = kids(header(panel.render(cx)));
-
-  assert.equal(files.length, search.length);
-  assert.equal(style(search.at(-1), "size"), ROW, "an empty slot where the eye was");
 });
 
 test("a file opened from Changes' file header goes back to Changes, on the same session and file", async () => {
@@ -536,25 +491,24 @@ async function previewPanel(state = {}) {
   return panel;
 }
 
-test("the preview wraps long lines by default, and the file header's wrap button turns it off for every panel", async () => {
+test("the preview wraps long lines by default, and the View menu turns it off for every panel", async () => {
   const panel = await previewPanel();
-  const button = () => find(panel.render(cx), "wrap-lines");
+  panel.viewMenu.open = true;
+  const row = () => find(panel.render(cx), "wrap-lines");
 
   assert.equal(panel.code.options.soft_wrap, true, "a new preview starts wrapped");
-  assert.equal(style(button(), "bg"), theme().selected);
-  assert.equal(button().tip, "Wrapping long lines");
+  assert.equal(isOn(row()), true);
 
-  button().handlers.on_click({}, cx);
+  row().handlers.on_click({}, cx);
 
   assert.equal(host.state.shared["tc.wrapLines"], false, "the setting Changes reads too");
-  assert.equal(button().tip, "Wrap long lines");
+  assert.equal(isOn(row()), false);
   assert.equal(panel.code.options.soft_wrap, false, "the open preview stops wrapping on the draw a shared change brings");
 });
 
 test("with wrapping turned off in Changes, a preview opens unwrapped and follows when it's turned back on", async () => {
   const panel = await previewPanel({ shared: { "tc.wrapLines": false } });
   assert.equal(panel.code.options.soft_wrap, false);
-  assert.equal(style(find(panel.render(cx), "wrap-lines"), "bg"), undefined);
 
   host.state.shared["tc.wrapLines"] = true;
   panel.render(cx);
@@ -596,11 +550,9 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
   assert.equal(text(pieceAt(draw(), 0)), "Api");
   assert.equal(text(pieceAt(draw(), 2)), "Install");
   assert.deepEqual(pieces(draw()), ["Start here, or see [the guide](docs/guide.md).", "Run `pnpm i`.", "Push to main."]);
-  assert.equal(find(draw(), "wrap-lines"), null, "a page always wraps");
 
   await run((cx) => find(draw(), "as-code").handlers.on_click({}, cx));
   assert.equal(panel.codeText, README);
-  assert.ok(find(draw(), "wrap-lines"));
 
   await run((cx) => panel.show({ path: "NOTES.md" }, cx));
   assert.ok(panel.page, "the pick is for that file alone");

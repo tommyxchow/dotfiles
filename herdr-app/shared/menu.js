@@ -1,0 +1,109 @@
+// The menu a panel's header opens: the session picker and View. The kit's Popover opens it on
+// a press, places it, and closes it on Escape or a press outside; this draws the button, the
+// rows and the arrow keys.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
+import { TEXT, ROW, RADIUS, CARD_RADIUS, ICON, edge } from "./look.js";
+
+// The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
+const LIST_MAX = 18 * ROW;
+
+// The room a menu's button takes besides its words: 8px each side, a 4px gap and the chevron.
+export const MENU_BUTTON_PX = 2 * 8 + 4 + ICON;
+
+// An on or off switch, drawn only: the whole row it sits in is what's pressed. Drawn as Herdr's
+// own settings draw one, at a row's size, with an outline so one that's off still reads as a switch.
+function onOff(on, t) {
+  return h_flex().w(28).h(16).p(1).flex_none().rounded(8).border_1().border_color(on ? t.accent : edge(t)).bg(on ? t.accent : t.selected).when(on, (e) => e.justify_end())
+    .child(div().size(12).flex_none().rounded(6).bg(on ? t.accent_foreground : t.muted));
+}
+
+// One open menu's state. A panel makes each in init(), since the focus handle is made there.
+export class Menu {
+  constructor(id, cx) {
+    this.id = id;
+    this.open = false;
+    this.at = -1; // The row the arrow keys are on; none until one is pressed.
+    this.held = false; // Whether it has had the keyboard since it opened.
+    this.handle = cx.focus_handle();
+    this.scroll = ScrollHandle.new();
+  }
+
+  setOpen(open, cx) {
+    this.open = open;
+    this.at = -1;
+    this.held = false;
+    cx.notify();
+  }
+
+  // A panel's timer calls this. An open menu holds the keyboard, so one that has lost it was left
+  // behind, like by a switch to another tab, and would be open again on the way back.
+  closeIfLeft(cx) {
+    if (!this.open) return;
+    if (this.handle.is_focused()) this.held = true;
+    else if (this.held) this.setOpen(false, cx);
+  }
+
+  // Picking a row closes the menu, except a switch, since more than one is often changed at once.
+  choose(row, cx) {
+    if (!row?.action) return;
+    if (row.on === undefined) this.setOpen(false, cx);
+    row.action(cx);
+    cx.notify();
+  }
+
+  // Every key stops here, so none reaches the panel behind the menu, like Ctrl+P.
+  key(e, rows, cx) {
+    cx.stop_propagation();
+    if (e.key === "up" || e.key === "down") {
+      this.at = this.at < 0 ? (e.key === "down" ? 0 : rows.length - 1) : (this.at + (e.key === "down" ? 1 : rows.length - 1)) % rows.length;
+      this.scroll.scroll_to_item(this.at);
+    } else if (e.key === "enter" && this.at >= 0) this.choose(rows[this.at], cx);
+    else if (e.key === "escape") this.setOpen(false, cx);
+    cx.notify();
+  }
+
+  // `face` is what the button shows before its chevron. Each row is { id, label, action } and any
+  // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `count`,
+  // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
+  // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's.
+  render(t, face, rows, { width, tip, align = "left" }) {
+    const button = h_flex().id(`${this.id}-button`).h(ROW).px(8).gap(4).flex_none().items_center().rounded(RADIUS).cursor_pointer()
+      .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
+      .hover((s) => s.bg(this.open ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .when(Boolean(tip) && !this.open, (e) => e.tooltip(tip))
+      .child(face)
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim));
+    return Popover.new(this.id).anchor(align === "right" ? "top_right" : "top_left").open(this.open).track_focus(this.handle)
+      .on_open_change((open, cx) => this.setOpen(open, cx))
+      .trigger(button)
+      .when(this.open, (e) => e.content(this.list(t, rows, width)));
+  }
+
+  list(t, rows, width) {
+    const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
+    // It holds the focus the popover hands over on opening, so the arrow keys reach it.
+    return v_flex().id(`${this.id}-list`).track_focus(this.handle).w(width).mt(8).p(5).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .text_size(TEXT).text_color(t.foreground)
+      .on_key_down((e, cx) => this.key(e, rows, cx))
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation())
+      .child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX).overflow_y_scroll().track_scroll(this.scroll)
+        // One child a row, title and divider included, so the arrow keys scroll to the right one.
+        .children(rows.map((row, i) => v_flex().flex_none()
+          .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(t.dim).child(row.title)))
+          .child(h_flex().id(row.id).h(ROW).px(8).gap(8).items_center().rounded(RADIUS).when(i === this.at, (e) => e.bg(t.selected))
+            .when(Boolean(row.action), (e) => e.cursor_pointer().hover((s) => s.bg(i === this.at ? t.selected : t.hover)).active((s) => s.bg(t.selected))
+              .on_click((_e, cx) => this.choose(row, cx)))
+            .when(!row.action, (e) => e.text_color(t.dim))
+            .when(Boolean(row.tip), (e) => e.tooltip(row.tip))
+            .when(led, (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().when(Boolean(row.lead), (slot) => slot.child(row.lead))))
+            .child(h_flex().flex_1().min_w(0).gap(8)
+              .child(div().min_w(0).truncate().child(row.label))
+              .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(t.dim).child(row.note))))
+            .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.accent).child(row.count)))
+            .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
+            .when(picks && row.on === undefined, (e) => e.child(div().w(ICON).flex_none().when(Boolean(row.checked), (slot) => slot.child(svg("mods/workspace-chrome/check.svg").size(ICON))))))
+          .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(t.border))))));
+  }
+}
