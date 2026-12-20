@@ -1,0 +1,32 @@
+# Writing a doc
+
+Read this before writing or updating a doc in `~/docs`. The global file keeps the verdict line and the TL;DR, `plan.md` keeps where docs live and what a plan carries, and `next-block.md` and `herdr.md` keep how I answer a question. This file holds a doc's order and its Markdown.
+
+## The top, in this order
+
+- **Title:** what the doc is about in my words, not the task's slug.
+- **Verdict line.**
+- **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names.
+- **One picture,** when the doc is about how something looks or flows.
+- **Open questions.** Each one is a heading like `## 20. Which font?` with its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked.
+
+## The body, by kind
+
+Leave out a section with nothing to say, and add one the doc needs.
+
+- **Plan:** Where it stands (done, left, not checked, as checkboxes). Decisions. How it works. Done when. Out of scope. Then a rule line, and under it For the next session (files, scripts, commit ids) and History, newest first.
+- **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first.
+- **Research:** the answer by question. What this rests on. Sources.
+- **Report:** a verdict line, what works now, what is not tried, Built this way, Checks.
+- **Retro:** Picks. What went wrong, with counts. Spend. Already handled.
+
+## Markdown
+
+- **Bold** opens a list item with its label and marks nothing else.
+- *Italics* mark the standing of a claim in passing, like *not checked* or *can't be undone*, and a word used as a word.
+- A quote block holds my words word for word, or the one warning a doc has, opened with a bold label. Two a doc at most.
+- Checkboxes for what is done or left. A numbered list only for steps in order or items I'll name by number.
+- A table only for a grid: three or more facts about each row, and no cell past two sentences. Otherwise a list.
+- A heading says what its section found. Three levels at most.
+- Link a doc, commit or page on its name, and embed a picture, never its path.
+- Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.
