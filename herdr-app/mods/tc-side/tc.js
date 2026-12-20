@@ -11,10 +11,10 @@ export const badgeScript = () => `${appHome()}/mods/tc-side/badge.mjs`;
 // the plain amber has 3:1 contrast on the sidebar and this has 4.3:1. Marks keep the plain one.
 export const amberText = (t) => t.ansi11;
 
-// A badge's colors: red for a failed check or requested changes, orange while
+// A badge's colors: red for a failed or cancelled check or requested changes, orange while
 // checks run, green once approved.
 export function badgeColor(t, text) {
-  if (/✗|changes/.test(text)) return t.ansi1;
+  if (/✗|⊘|changes/.test(text)) return t.ansi1;
   if (text.includes("◌")) return amberText(t);
   if (text.includes("approved")) return t.ansi2;
   // Merged and closed are history, so they fade; an open PR or a CI result reads
@@ -26,7 +26,7 @@ export function badgeColor(t, text) {
 // The badge in words for its tooltip: "#12 approved ✓" reads "Pull request #12:
 // approved, CI passed", and "CI ✗" reads "Default branch: CI failed".
 export function badgeTip(text) {
-  const ci = { "✓": "CI passed", "✗": "CI failed", "◌": "CI running" }[text.match(/[✓✗◌]/u)?.[0]];
+  const ci = { "✓": "CI passed", "✗": "CI failed", "◌": "CI running", "⊘": "CI cancelled" }[text.match(/[✓✗◌⊘]/u)?.[0]];
   if (text.startsWith("CI")) return `Default branch: ${ci ?? "no CI"}`;
   const [, number, state] = text.match(/^#(\d+) (\w+)/) ?? [];
   if (!number) return text;

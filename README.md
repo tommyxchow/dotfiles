@@ -235,7 +235,7 @@ it over the current tab, one wait covers all of them, and the screen stays on hq
 
 The mods in `herdr-app/` add git info to the sidebar from
 `herdr-app/badge.mjs`: the branch's pull request with its CI, like
-`#12 draft ◌` while checks run, `✓` once they pass, or `✗` when one failed;
+`#12 draft ◌` while checks run, `✓` once they pass, `⊘` when one was cancelled, or `✗` when one failed;
 `CI ✓` and the like on the default branch, which has no pull request; and the
 uncommitted lines added and removed, like `+12 −3`, with new files counted as
 added. The pull request comes from `gh`, so without `gh` signed in only the

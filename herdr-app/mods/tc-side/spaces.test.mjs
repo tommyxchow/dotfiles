@@ -56,6 +56,13 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(find(row, "lines-s1").tip, "Not committed yet: 12 added, 2 removed lines");
 });
 
+test("a cancelled check says so on hover, in the color of one to act on", async () => {
+  const { badgeColor, badgeTip } = await loadMod("tc-side/tc.js"), t = theme();
+  assert.deepEqual([badgeTip("#12 open ⊘"), badgeTip("CI ⊘").endsWith("CI cancelled")], ["Pull request #12: open, CI cancelled", true]);
+  assert.equal(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✗"));
+  assert.notEqual(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✓"));
+});
+
 test("the row keeps its height whether or not the badge has answered", async () => {
   const withBadge = await spaceRow();
   const withoutBadge = await spaceRow({ badge: { pr: null, added: "", removed: "" } });

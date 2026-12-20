@@ -36,20 +36,21 @@ function prState(pr) {
 }
 
 // The worst state across a set of checks: ✗ when any failed, ◌ while any is
-// still running, ✓ when all passed, and null when there are none.
+// still running, ⊘ when one was cancelled, ✓ when all passed, and null when
+// there are none.
 function ciMark(checks) {
   if (checks.length === 0) return null;
   if (checks.some((check) => FAILED_CHECKS.has(check.conclusion ?? check.state))) return "✗";
   const running = checks.some((check) => (check.status ? check.status !== "COMPLETED" : PENDING_STATES.has(check.state)));
-  return running ? "◌" : "✓";
+  return running ? "◌" : checks.some((check) => check.conclusion === "CANCELLED") ? "⊘" : "✓";
 }
 
 // Short on purpose: the sidebar clips long values. A PR number under 10000 keeps
 // the longest badge, "#1234 approved ✗", at 16 characters.
-function formatBadge(pr) {
+export function formatBadge(pr) {
   const state = prState(pr);
   // CI on a merged or closed PR is history, not something to act on.
-  const mark = state === "merged" || state === "closed" ? null : ciMark(pr.statusCheckRollup ?? []);
+  const mark = state === "merged" || state === "closed" ? null : ciMark(standingChecks(pr.statusCheckRollup ?? []));
   return mark ? `#${pr.number} ${state} ${mark}` : `#${pr.number} ${state}`;
 }
 
@@ -57,11 +58,11 @@ function formatBadge(pr) {
 // going, so this maps them onto the check-run shape ciMark reads. Dependabot's
 // update jobs run on the default branch's commit and fail on their own, so they
 // don't count toward its CI.
-function runsBadge(runs) {
+export function runsBadge(runs) {
   const checks = runs
     .filter((run) => !run.workflowName.startsWith("Dependabot"))
-    .map((run) => ({ status: run.status.toUpperCase(), conclusion: (run.conclusion ?? "").toUpperCase() || null }));
-  const mark = ciMark(checks);
+    .map((run) => ({ ...run, status: run.status.toUpperCase(), conclusion: (run.conclusion ?? "").toUpperCase() || null }));
+  const mark = ciMark(standingChecks(checks));
   return mark ? `CI ${mark}` : null;
 }
 
@@ -78,7 +79,7 @@ function defaultBranchBadge(checkout) {
   const sha = run("git", ["-C", checkout, "rev-parse", "HEAD"]);
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
-  const found = run("gh", ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName"], checkout);
+  const found = run("gh", ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt"], checkout);
   return runsBadge(JSON.parse(found));
 }
 
@@ -267,10 +268,8 @@ function remoteAt(checkout, place) {
 
 // What a set of checks comes to: "failed", "running", "stopped" when one was cancelled, "passed",
 // or null with none.
-function checksState(checks) {
-  const mark = ciMark(checks);
-  return mark && { "✗": "failed", "◌": "running", "✓": checks.some((check) => check.conclusion === "CANCELLED") ? "stopped" : "passed" }[mark];
-}
+const STATES = { "✗": "failed", "◌": "running", "⊘": "stopped", "✓": "passed" };
+const checksState = (checks) => STATES[ciMark(checks)] ?? null;
 
 // The pushes behind a list of runs, newest first: each commit on a branch once, with the worst
 // of its runs.

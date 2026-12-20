@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { folderState, pushesFrom, standingChecks } from "./badge.mjs";
+import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "badge-test-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -100,6 +100,19 @@ test("a check cancelled for a newer run of itself doesn't count, and a failed on
 });
 
 const run = (headSha, status, conclusion, minute = 0, more = {}) => ({ headSha, headBranch: "main", status, conclusion, displayTitle: `feat: ${headSha}`, createdAt: `2026-12-19T10:0${minute}:00Z`, updatedAt: `2026-12-19T10:1${minute}:00Z`, url: `https://example.com/${headSha}/${conclusion || status}`, ...more });
+
+test("a badge says a cancelled check was cancelled, unless a newer run took its place or something is worse", () => {
+  const job = (conclusion, startedAt, name = "test") => ({ name, workflowName: "check", status: conclusion ? "COMPLETED" : "IN_PROGRESS", conclusion, startedAt }), badge = (...checks) => formatBadge({ number: 12, state: "OPEN", statusCheckRollup: checks });
+  const off = job("CANCELLED", "2026-12-19T10:00:00Z");
+  assert.equal(badge(off, job("SUCCESS", "2026-12-19T10:00:00Z", "lint")), "#12 open ⊘");
+  assert.equal(badge(off, job("SUCCESS", "2026-12-19T10:05:00Z")), "#12 open ✓");
+  assert.equal(badge(off, job(null, "2026-12-19T10:00:00Z", "lint")), "#12 open ◌");
+  assert.equal(badge(off, job("FAILURE", "2026-12-19T10:00:00Z", "lint")), "#12 open ✗");
+
+  const made = (conclusion, startedAt) => ({ workflowName: "check", status: "completed", conclusion, startedAt });
+  assert.equal(runsBadge([made("cancelled", "2026-12-19T10:00:00Z")]), "CI ⊘");
+  assert.equal(runsBadge([made("cancelled", "2026-12-19T10:00:00Z"), made("success", "2026-12-19T10:05:00Z")]), "CI ✓");
+});
 
 test("a push is as bad as its worst run, and opens that one", () => {
   const states = (...runs) => pushesFrom(runs).map(({ sha, state, url }) => [sha, state, url.split("/").at(-1)]);
