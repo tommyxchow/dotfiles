@@ -12,6 +12,8 @@ dir="$HOME/.local/state/hq"
 input=$(cat)
 
 [ -n "$HC_TERMINAL_ID" ] || exit 0
+# A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
+case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
 
 # A worker hq started carries an hc name; a session it picked up only a label.
 # hq clears a stale label to an empty string, which counts as no name. A failed

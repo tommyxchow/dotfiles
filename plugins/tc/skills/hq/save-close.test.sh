@@ -71,6 +71,9 @@ reset; started test-oc-build; stop "$close_plain"
 expect "a test-… session saves no close" test-oc-build none
 reset; picked_up test-quit; stop "$close_plain"
 expect "a test-… label saves no close either" test-quit none
+# On 2026-12-20 one in a private test window, named like a worker, wrote nav-flicker.md there.
+reset; started nav-flicker; HC_SESSION=try-1-2 stop "$close_plain"
+expect "a session in a private test window saves no close" nav-flicker none
 reset; started hq; stop "$close_plain"
 expect "hq's own message is never saved" hq none
 reset; started research; HC_TERMINAL_ID= stop "$close_plain"

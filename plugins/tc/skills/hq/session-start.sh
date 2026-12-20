@@ -12,6 +12,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 input=$(cat)
 
 [ -n "$HC_TERMINAL_ID" ] || exit 0
+# One labeled hq in a private test window (herdr-app/try.sh) isn't the real HQ.
+case "${HC_SESSION:-}" in try-*) exit 0 ;; esac
 me=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null) || exit 0
 [ "$(printf '%s' "$me" | jq -r '.labels["tc.agent"] // empty' 2>/dev/null | tr -d '\r')" = hq ] || exit 0
 

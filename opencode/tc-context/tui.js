@@ -114,6 +114,8 @@ function logClose(sessionID, text) {
 }
 
 async function saveClose(terminal, text) {
+  // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
+  if (process.env.HC_SESSION?.startsWith("try-")) return;
   try {
     await stat(HQ_STATE);
   } catch {

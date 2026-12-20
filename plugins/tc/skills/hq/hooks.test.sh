@@ -108,6 +108,7 @@ guard false "the message also goes to me" '"systemMessage": *"No background'
 guard false "the hook event is named" '"hookEventName": *"Stop"'
 procs "$claude_exe" "$wrapper" "$inner"
 guard false "shells whose command lines name the wait aren't the wait" 'No background hc wait'
+HC_SESSION=try-1-2 guard false "one labeled hq in a private test window" quiet
 guard true "stop_hook_active set" quiet
 procs
 guard false "a process list that can't be read" quiet
@@ -285,6 +286,8 @@ has "^finished-workers.sh --apply ran" "a new HQ terminal's first compaction cou
 HC_TERMINAL_ID=t5 start resume s6
 has "this session \(s6\) isn't the one HQ recorded \(s5\)" "then another conversation resumed in that terminal is warned about"
 start startup s1
+HC_SESSION=try-1-2 start startup s4
+[ -z "$out" ] && [ "$(cat "$session_file")" = s1 ] || { echo "FAIL  session start, one labeled hq in a private test window leaves HQ's record alone, got: $out, $(cat "$session_file")"; failed=1; }
 
 start compact s1
 has "^finished-workers.sh --apply ran" "it reports what --apply did"
