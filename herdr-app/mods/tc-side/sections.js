@@ -8,12 +8,13 @@ import { readTextFile, settings, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import { SHOWN, archived, endedSessions, finishedList, outcome, shortDay } from "./asks.js";
 import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf } from "./parts.js";
-import { Pipeline, bare, spelled, stagesOf, stateOf, wordsOf } from "./pipeline.js";
+import { Pipeline, spelled, stagesOf, stateOf, wordsOf } from "./pipeline.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
 import { twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { bare } from "./shared/titles.js";
 import { shownStatus } from "./shared/waiting.js";
 
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,

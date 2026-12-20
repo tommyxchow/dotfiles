@@ -4,6 +4,9 @@
 // Keep the same title rules as the shipped Agents list.
 const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
 
+// "feat(files): show a page" reads "Show a page": the kind of change is for a repo's history.
+export const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
+
 // The terminal's title when it names the work, like Claude Code's own session title;
 // null when it only repeats the program, its terminal's address, a path, or user@host.
 // An OpenCode title drops OpenCode's leading "OC | ", since its icon says so.

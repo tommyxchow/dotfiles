@@ -1,13 +1,15 @@
 // The sidebar's Pipeline section: work on its way out, a row each, worst first. It looks in the
 // folder of every agent on this computer, and asks GitHub for your recent pushes and open pull
-// requests in those repos (`node badge.mjs --pipeline`). sections.js draws the rows.
+// requests in those repos (`node badge.mjs --pipeline`). sections.js draws the rows. What went live or
+// failed there is handed to the activity log, which is how a pull request merged on GitHub gets in it.
 //
 // To tune it, as a work fork would, change what is above the line below: the states, their
 // order and words, which of them show on the folded sidebar, and how long a push stays.
 
-import { exec, terminals, window } from "herdr";
-import { CHROME, loading } from "./parts.js";
+import { exec, readTextFile, terminals, window } from "herdr";
+import { CHROME, loading, userHome } from "./parts.js";
 import { badgeScript, warn } from "./tc.js";
+import { bare } from "./shared/titles.js";
 import { waitingOnly } from "./shared/waiting.js";
 
 const OWN = "mods/tc-side";
@@ -29,9 +31,9 @@ export const STATES = [
 // The way out, as the hover card draws it. Work pushed with no pull request ends at CI.
 export const STAGES = ["Edit", "Commit", "CI", "Review", "Merge"];
 const PUSH_STAGES = STAGES.slice(0, 3);
-// Long enough to be seen between two looks at the sidebar; after that Finished tells it.
+// Long enough to be seen between two looks at the sidebar; after that Activity tells it.
 const PASSED_MS = 60 * 60_000;
-// A week, like Finished, so Monday still shows Friday's. One nobody fixed by then was left.
+// A week, so Monday still shows Friday's. One nobody fixed by then was left.
 const FAILED_MS = 7 * 86400_000;
 // A run here takes three minutes or more, so a minute late still catches it running.
 const EVERY_MS = 60_000;
@@ -39,12 +41,11 @@ const EVERY_MS = 60_000;
 
 // Past the script's own limits on each call to GitHub, three in a row at most.
 const LOOK_MS = 60_000;
+// What the activity log was told, so it's told once. Far more than a week has in every repo.
+const TOLD = "pipeline.told", TOLD_MOST = 1000, TELL_MS = 20_000;
 
 const rankOf = new Map(STATES.map((state, i) => [state.id, i]));
 export const stateOf = (id) => STATES[rankOf.get(id)];
-
-// "feat(files): show a page" reads "Show a page": the kind of change is for the log.
-export const bare = (title) => { const says = title.replace(/^[a-z]+(\([^)]*\))?!?: /, ""); return says.charAt(0).toUpperCase() + says.slice(1); };
 
 // A pull request's state: its CI counts over a review only when that is worse.
 function prStateOf(pr) {
@@ -131,6 +132,24 @@ export function stagesOf(row) {
   return stages.map((name, i) => ({ name, at: i < now && (name !== "CI" || row.ci === "passed") ? "done" : i === now ? "now" : "next" }));
 }
 
+// What the activity log should hear of, from what the script answered: each push CI is done with, and
+// each merged pull request, as { key, folder, args } for the `activity` command. Words that could start
+// with a dash go after an =, or it would take them for an option. It leaves out what
+// isn't on a main branch, and knows a push that push-watch told it of already.
+export function newsOf({ folders = {}, repos = {} }, sessions, now) {
+  const news = [], names = (all) => all.map((s) => s.name).join(", "), recent = (one) => now - one.at < FAILED_MS;
+  for (const [repo, { pushes = [], merged = [] }] of Object.entries(repos)) {
+    const here = sessions.filter((s) => folders[s.folder]?.repo === repo), folder = here.length && folders[here[0].folder].checkout;
+    if (!folder) continue;
+    for (const push of pushes.filter((one) => recent(one) && ["passed", "failed"].includes(one.state))) {
+      const by = names(here.filter((s) => (folders[s.folder].made ?? []).some(([sha, at]) => sha === push.sha && s.since <= at * 1000 + 999)));
+      news.push({ key: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
+    }
+    for (const pr of merged.filter(recent)) news.push({ key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
+  }
+  return news.sort((a, b) => a.at - b.at);
+}
+
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))
   .map((k) => ({ address: k.address, name: nameOf(k), folder: k.cwd, since: k.created_ms ?? 0 }));
 
@@ -183,6 +202,7 @@ export class Pipeline {
         // And so does what a folder last was, when git couldn't say this time.
         const now = Object.fromEntries(Object.entries(found.folders).map(([folder, said]) => [folder, said?.error ? this.folders[folder] ?? null : said]));
         const next = { folders: now, repos: { ...kept(now, this.found.repos), ...repos } };
+        cx.spawn(() => this.tell(found));
         if (JSON.stringify(next) === JSON.stringify(this.found)) return;
         this.found = next;
         localStorage.setItem("pipeline", JSON.stringify(next));
@@ -192,6 +212,23 @@ export class Pipeline {
         if (this.again) this.refresh(cx);
       }
     });
+  }
+
+  // One at a time, oldest first, as they happened. Without the log on this computer there is nobody to tell.
+  async tell(found) {
+    if (this.telling) return;
+    this.telling = true;
+    try {
+      const told = () => { try { return JSON.parse(localStorage.getItem(TOLD)) ?? []; } catch { return []; } };
+      const known = new Set(told()), news = newsOf(found, asked(this.nameOf), Date.now()).filter(({ key }) => !known.has(key)), activity = `${userHome()}/.local/bin/activity`;
+      if (!news.length || (await readTextFile(activity).catch(() => null)) == null) return;
+      for (const { key, folder, args } of news) {
+        const r = await exec("node", [activity, ...args], { cwd: folder, timeout: TELL_MS }).catch((err) => warn("node activity", err));
+        // What it calls misuse (64) never gets better. Anything else is told again with the next look.
+        if (r?.code === 0 || r?.code === 64) localStorage.setItem(TOLD, JSON.stringify([...told(), key].slice(-TOLD_MOST)));
+        if (r?.code) warn("activity", r.stderr.trim().split("\n")[0]);
+      }
+    } finally { this.telling = false; }
   }
 
   async look(folders) {

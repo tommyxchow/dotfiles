@@ -11,22 +11,28 @@
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
-// Two more are run by programs, and write nothing they aren't sure of:
+// Three more are run by programs, and write nothing they aren't sure of:
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
 //                                 message counts when it has the `Checks:` line every finished task ends with.
 //   activity pushed <passed|failed> --branch <name> [--commit <sha>] [--since <seconds>] [--link <url>]
 //                                 what CI said of a commit, from push-watch. Only a repo's main branch counts.
+//                                 With --by <name> someone else saw it, so no session is named. Then --at <ms> says
+//                                 when, and --title what it's called, since the commit may not be fetched here.
+//   activity merged <url> --branch <name> --title "<title>" [--at <ms>] [--by <name>]
+//                                 a pull request that went in, from the sidebar's Pipeline, once for each.
 //
 // The log is a file a day in ~/.local/state/activity, on this computer only. Its format, its kinds
 // and how long it is kept are in herdr-app/shared/activity.js.
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, entriesIn, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { bare, ownTitle } from "../herdr-app/shared/titles.js";
+import { titleIn, transcriptTail } from "./transcript.mjs";
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
@@ -61,24 +67,27 @@ function ifThere(read, none) {
   try { return read(); } catch (err) { if (err.code === "ENOENT") return none; throw err; }
 }
 
-// The text of every day kept, the oldest first. A day's file can go while this reads, when a new day begins.
-function dayTexts(dir) {
-  const files = ifThere(() => fs.readdirSync(dir, { withFileTypes: true }), []).filter((file) => file.isFile() && file.name.endsWith(".jsonl") && dayIn(file.name));
-  return files.map((file) => file.name).sort().map((name) => ifThere(() => fs.readFileSync(path.join(dir, name), "utf8"), ""));
-}
+// The files of the days kept, the oldest first.
+const dayFiles = (dir) => ifThere(() => fs.readdirSync(dir, { withFileTypes: true }), []).filter((file) => file.isFile() && file.name.endsWith(".jsonl") && dayIn(file.name)).map((file) => file.name).sort();
+// The text of each, of which one can go while this reads, when a new day begins.
+const dayTexts = (dir) => dayFiles(dir).map((name) => ifThere(() => fs.readFileSync(path.join(dir, name), "utf8"), ""));
+// What the sidebar sees later, like a merge while Herdr was closed, still counts, back to the day the
+// log began: filling in the days before it would be a pile of old news.
+const tooOld = (at, dir) => dayOf(at) < (dayIn(dayFiles(dir)[0] ?? "") ?? dayOf(Date.now()));
 // Every entry kept, the newest first.
 export const allEntries = (dir = logDir()) => entriesIn(dayTexts(dir));
 export const entriesOn = (day, dir) => allEntries(dir).filter((entry) => dayOf(entry.at) === day);
 
 export const newId = (now = Date.now()) => `${now.toString(36)}-${randomBytes(3).toString("hex")}`;
 
-// Who is writing: in Herdr the session's name there, as its lists say it. Elsewhere nothing says.
+// Who is writing: in Herdr the session's name there, as its lists say it. Elsewhere only a hook knows
+// its session, by its title.
 function whoami() {
   const terminal = process.env.HC_TERMINAL_ID;
   if (!terminal) return "";
   try {
     const me = JSON.parse(execFileSync("hc", ["get", terminal, "--json"], { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }));
-    return me.name || me.labels?.["tc.agent"] || "";
+    return me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address) || "";
   } catch { return ""; }
 }
 
@@ -169,43 +178,65 @@ function repoAt(cwd) {
 }
 const mainBranch = (cwd) => git(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "") || ["main", "master"].find((name) => git(cwd, "rev-parse", "-q", "--verify", `refs/remotes/origin/${name}`)) || "main";
 
-// What a push and a closing message of one session share. Claude Code gives both the session's id,
-// and an OpenCode session its terminal's.
-const sessionHere = () => process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || "";
+// What a push and a closing message of one session share: the id that Claude Code and OpenCode each give
+// the commands a session runs, and its terminal's for anything else.
+const sessionHere = () => process.env.OPENCODE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || "";
 
 function close(input, now = Date.now()) {
   const said = JSON.parse(input), cwd = said.cwd || process.cwd(), message = said.last_assistant_message ?? "";
   // One entry a day, however many sessions it stops.
   const limit = said.hook_event_name === "StopFailure" && said.error === "rate_limit";
   if (!limit && (said.hook_event_name === "StopFailure" || !CHECKS.test(uncoded(message)))) return;
-  const by = whoami(), repo = repoAt(cwd);
+  const by = whoami() || oneLine(said.name || titleIn(transcriptTail(said.transcript_path))), repo = repoAt(cwd);
   if (leaves(cwd, by, repo)) return;
   if (limit) return append({ id: `limit-${dayOf(now)}`, kind: "wrong", title: "The usage limit stopped work", ...(message && { more: cut(oneLine(message), STORY_MAX) }), ...(by && { by }) }, now);
 
   const session = oneLine(said.session_id), { title, more, links } = storyIn(message);
   if (!title) return;
-  const dir = logDir(), before = session && linesIn(dayTexts(dir).slice(-2)).findLast((line) => line.closed && line.session === session);
+  const dir = logDir(), lines = session ? linesIn(dayTexts(dir).slice(-2)) : [], before = lines.findLast((line) => line.closed && line.session === session && (line.repo ?? "") === repo);
   const main = `origin/${mainBranch(cwd)}`, waiting = (commit) => Number(git(cwd, "rev-list", "--count", `${main}..${commit}`));
   const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"), ahead = waiting("HEAD");
   // A doc handed over while its work still waits to go out is that work's plan, not something new to read.
   const doc = !ahead && links.some(isDoc);
-  // Commits that wait after the last message's own went out are other work, and so is a doc after a message with none.
-  const other = (ahead && !(before?.sha && waiting(before.sha))) || (doc && !before?.doc?.is);
-  const same = before && now - before.at < SAME_WORK_MS && !other, id = same ? before.id : newId(now), report = (same && before.report) || `${dayOf(now)}-${id}.md`;
+  // Commits that wait after the last message's own went out are other work, and so is a doc
+  // after one that isn't still there to read.
+  const other = (ahead && !(before?.sha && waiting(before.sha))) || (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
+  const same = before && now - before.at < SAME_WORK_MS && !other, id = same ? before.id : newId(now);
+  // On another commit it may never go live, and one with no doc doesn't take a doc's place. The entry
+  // then still shows the last message and its report.
+  const report = (same && before.sha === sha && (doc || !before.doc?.is) && before.report) || `${dayOf(now)}-${same ? newId(now) : id}.md`;
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
   fs.writeFileSync(path.join(dir, REPORTS, report), message);
-  append({ id, closed: true, session, sha, ahead, title, more, by, repo, links, report, doc }, now);
+  append({ id, closed: true, session, sha, branch: git(cwd, "branch", "--show-current"), ahead, title, more, by, repo, links, report, doc }, now);
 }
 
 function pushed(args) {
-  const { values, positionals: [result] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, commit: { type: "string", default: "HEAD" }, since: { type: "string" }, link: { type: "string", multiple: true } } });
+  const { values, positionals: [result] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, commit: { type: "string", default: "HEAD" }, since: { type: "string" }, at: { type: "string" }, by: { type: "string" }, title: { type: "string" }, link: { type: "string", multiple: true } } });
   if (!["passed", "failed"].includes(result) || !values.branch) throw new Misuse("pushed takes passed or failed, and --branch");
-  const cwd = process.cwd(), repo = repoAt(cwd), by = whoami();
-  if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo)) return;
-  const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`);
+  const cwd = process.cwd(), repo = repoAt(cwd), by = values.by ?? whoami(), at = Number(values.at) || Date.now();
+  if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo) || tooOld(at, logDir())) return;
+  const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) || (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
-  const since = Number(values.since) * 1000 || Date.now();
-  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), session: sessionHere(), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha), links: values.link ?? [] });
+  const since = Number(values.since) * 1000 || at;
+  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: values.title ?? git(cwd, "log", "-1", "--format=%s", sha), links: values.link ?? [] }, at);
+}
+
+// The work in a merged pull request is told best by the last message of a session on its branch, since
+// the one before it merged. With none, like one made on GitHub, its own title says it.
+function merged(args) {
+  const { values, positionals: [url = ""] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, title: { type: "string" }, at: { type: "string" }, by: { type: "string" } } });
+  if (!/^https?:\/\/\S+$/i.test(url) || !values.branch || !oneLine(values.title)) throw new Misuse("merged takes the pull request's address, --branch and --title");
+  const cwd = process.cwd(), repo = repoAt(cwd), by = values.by ?? "", at = Number(values.at) || Date.now(), dir = logDir();
+  if (leaves(cwd, by, repo) || tooOld(at, dir)) return;
+  const lines = linesIn(dayTexts(dir)), here = lines.filter((line) => line.repo === repo && line.branch === values.branch);
+  if (lines.some((line) => line.merged === url)) return;
+  const before = Math.max(0, ...here.filter((line) => line.merged && line.at <= at).map((line) => line.at));
+  // One that closes a little after the merge, like "it's merged", is still about it.
+  const last = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS).at(-1);
+  // Two windows can tell of one merge at once, so without a message its address names the entry.
+  const whole = bare(oneLine(values.title)), short = cut(whole, TITLE_MAX - 1);
+  const { id = `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`, title = short, more = short === whole ? "" : whole, links = [], report = "", sha = "", session = "" } = last ?? {};
+  append({ id, kind: "shipped", merged: url, title, more, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
 }
 
 function list(args) {
@@ -221,9 +252,12 @@ function list(args) {
 
 function main(argv) {
   try {
+    // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
+    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "close", "pushed", "merged"].includes(argv[0])) return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));
+    else if (argv[0] === "merged") merged(argv.slice(1));
     else list(argv);
     return 0;
   } catch (err) {

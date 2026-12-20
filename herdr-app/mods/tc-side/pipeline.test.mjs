@@ -10,7 +10,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { STATES, pipelineRows, stagesOf, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
+const { STATES, newsOf, pipelineRows, stagesOf, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
 // Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -91,6 +91,17 @@ test("two sessions in one checkout share its lines and both are named, the newes
 
 // ---- in the sidebar
 
+test("the activity log hears of each push CI is done with and each merged pull request, oldest first, with whose it likely is", () => {
+  const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/menu": folder("/code/menu", { branch: "menu" }) }, sessions = [session("nav"), session("menu")];
+  const merged = [{ title: "feat: the menu", branch: "menu", url: "https://pr/9", at: NOW - 90 * MIN }, { title: "Old", branch: "x", url: "https://pr/1", at: NOW - 8 * DAY }];
+  const news = newsOf({ folders, repos: { [REPO]: { pushes: [push("a", "failed", 30), push("b", "running", 5), push("c", "passed", 60), push("d", "stopped", 70), push("e", "passed", 9 * 24 * 60)], merged }, "/elsewhere": { pushes: [push("z", "failed", 1)] } } }, sessions, NOW);
+  assert.deepEqual(news.map((one) => one.key), ["https://pr/9", "c passed", "a failed"]);
+  const said = (args, name) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? args[args.indexOf(name) + 1];
+  assert.deepEqual(news.map(({ args }) => [args[0], said(args, "--by"), said(args, "--branch")]), [["merged", "menu", "menu"], ["pushed", "", "main"], ["pushed", "nav", "main"]]);
+  assert.deepEqual(news[2].args.slice(0, 2), ["pushed", "failed"]);
+  assert.deepEqual([news[0].args[1], said(news[0].args, "--title"), said(news[0].args, "--at"), news[0].folder], ["https://pr/9", "feat: the menu", String(NOW - 90 * MIN), "/code/nav"]);
+});
+
 const claude = { name: "Claude Code", key: "claude", agent: true };
 const nav = { address: "t2", name: "nav", state: "live", status: "working", program: claude, cwd: "/code/nav", created_ms: 1 };
 const answer = (pushes, more = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": folder("/code/nav", { made: [["a", Date.now() / 1000]], ...more }) }, repos: { [REPO]: pushes ? { pushes, prs: [] } : { error: "gh: offline" } } }) });
@@ -106,6 +117,15 @@ async function sidebar(exec, { width = 362, ...state } = {}) {
   await settle();
   return { side, cx, asked, settle, draw: () => side.render(cx), row: (id) => find(side.render(cx), id), minute: () => timers.filter(([ms]) => ms === 60_000).forEach(([, fn]) => fn(cx)) };
 }
+
+test("a title or a name that starts with a dash reaches the log as words", () => {
+  const news = newsOf({ folders: { "/code/nav": folder("/code/nav") }, repos: { [REPO]: { pushes: [{ ...push("a", "failed", 5), title: "- drop the nav" }], merged: [{ url: "https://pr/9", title: "-x", branch: "topic", at: NOW }] } } }, [{ name: "-n", folder: "/code/nav", since: 0 }], NOW);
+  for (const { args } of news) {
+    assert.ok(args.some((arg) => arg.startsWith("--title=-")), args.join(" "));
+    assert.ok(args.some((arg) => arg.startsWith("--by=")) && !args.includes("--by"));
+  }
+  assert.equal(news.length, 2);
+});
 
 test("the section sits under Inbox with its count, and a click opens the run, or the session while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
@@ -199,6 +219,21 @@ test("it looks again when a session stops or starts waiting on CI, and at a new 
   assert.equal(await looks([waits]), 1, "waiting on CI");
   assert.equal(await looks([{ ...nav, status: "done" }]), 1, "done");
   assert.equal(await looks([{ ...nav, status: "done" }, { ...nav, address: "t3", cwd: "/code/new" }]), 1, "a folder the script says nothing of is asked about once");
+});
+
+test("each piece of news is told once, told again when that failed, and not at all without the log", async () => {
+  let code = 1;
+  const there = { readTextFile: async (path) => (path.endsWith("/.local/bin/activity") ? "#!" : null) }, calls = [];
+  const exec = async (_command, args) => (args[1] === "--pipeline" ? answer([fresh("a", "passed"), fresh("b", "running")]) : (calls.push(args.slice(1, 3)), { code, stdout: "", stderr: "later" }));
+  const { minute, settle, side } = await sidebar(null, { ...there, exec }), look = async () => { calls.length = 0; minute(); for (let i = 0; i < 8; i++) await settle(); return calls; };
+  assert.deepEqual(await look(), [["pushed", "passed"]]);
+  code = 0;
+  assert.equal((await look()).length, 1);
+  assert.deepEqual(await look(), []);
+  assert.ok(side);
+  const without = [], other = await sidebar(null, { exec: async (_c, args) => { without.push(args[1]); return answer([fresh("a", "passed")]); } });
+  other.minute(); for (let i = 0; i < 8; i++) await other.settle();
+  assert.deepEqual(without, ["--pipeline", "--pipeline"]);
 });
 
 test("a new copy of the sidebar draws what was last found at once", async () => {

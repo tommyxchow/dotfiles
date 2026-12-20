@@ -294,6 +294,13 @@ async function openPrs(checkout) {
   return found.map((pr) => ({ number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci: checksState(standingChecks(pr.statusCheckRollup ?? [])), url: pr.url, at: Date.parse(pr.updatedAt) }));
 }
 
+// The ones that went in, for the activity log. The newest by number, so one opened long before
+// thirty others and merged today is missed.
+async function mergedPrs(checkout) {
+  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "merged", "--limit", String(PRS), "--json", "title,headRefName,mergedAt,url"], checkout));
+  return found.map((pr) => ({ title: pr.title, branch: pr.headRefName, url: pr.url, at: Date.parse(pr.mergedAt) }));
+}
+
 // GitHub lists every run of a check on the commit, so one cancelled for a newer run of itself is
 // still there beside it, and doesn't count. A failed one does: the newer check of its name can be
 // the same workflow run for another event, which GitHub's answer doesn't tell apart.
@@ -313,10 +320,10 @@ async function printPipeline(folders) {
     if (at?.repo) byCheckout.set(at.repo, at.checkout);
   }
   await Promise.all([...byCheckout].map(async ([repo, checkout]) => {
-    if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [] }; return; }
+    if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [], merged: [] }; return; }
     try {
-      const [pushed, prs] = await Promise.all([pushes(checkout), openPrs(checkout)]);
-      out.repos[repo] = { pushes: pushed, prs };
+      const [pushed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
+      out.repos[repo] = { pushes: pushed, prs, merged };
       // Only the pushed ones matter, and the sidebar goes through the list on every draw.
       const sent = new Set(pushed.map((push) => push.sha));
       for (const at of Object.values(out.folders)) if (at?.repo === repo) at.made = at.made.filter(([sha]) => sent.has(sha));

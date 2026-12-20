@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { titleIn, transcriptTail } from "./transcript.mjs";
 
 const DOCS = path.join(os.homedir(), "docs");
 const HISTORY = path.join(os.homedir(), ".local", "state", "docs-history");
@@ -27,9 +28,6 @@ const EXCLUDE = ["node_modules/", "*.mp4", "*.webm", "*.mov"];
 const WAIT_MS = 10_000;
 // A lock older than this was left by a save that was killed, since no save takes near as long.
 const STALE_MS = 5 * 60_000;
-
-// The end of a transcript is enough to find the turn that just ended.
-const TRANSCRIPT_TAIL = 16 * 1024 * 1024;
 
 // The user's git settings stay out of it: signing could ask for a passphrase, hooks could refuse,
 // and fsmonitor would leave a process running. So do GIT_DIR and the like from a calling git.
@@ -124,8 +122,7 @@ function says(staged, by, session) {
 // The hook's session: its name, a line to find it by, and whether it changed a doc in the turn that ended.
 function sessionOf(hook) {
   const lines = transcriptTail(hook.transcript_path);
-  const named = (key) => lines.findLast((line) => line.includes(`"${key}":`))?.match(new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`))?.[1];
-  const title = hook.name || ["agentName", "customTitle", "aiTitle"].map(named).filter(Boolean).map((text) => JSON.parse(text))[0];
+  const title = hook.name || titleIn(lines);
   const harness = hook.harness ?? "Claude Code", folder = hook.cwd ? path.basename(hook.cwd) : "";
   const name = String(title || `a ${harness} session${folder ? ` in ${folder}` : ""}`).replace(/\s+/g, " ").slice(0, 60);
   const wrote = turnWrites(lines);
@@ -134,17 +131,6 @@ function sessionOf(hook) {
     line: `Session: ${hook.session_id ?? "unknown"} (${harness}${hook.cwd ? `, in ${hook.cwd}` : ""})`,
     changed: (file) => wrote.has(key(path.join(DOCS, file))),
   };
-}
-
-function transcriptTail(file) {
-  try {
-    const fd = fs.openSync(file, "r");
-    try {
-      const { size } = fs.fstatSync(fd), length = Math.min(size, TRANSCRIPT_TAIL), buffer = Buffer.alloc(length);
-      fs.readSync(fd, buffer, 0, length, size - length);
-      return buffer.toString("utf8").split("\n");
-    } finally { fs.closeSync(fd); }
-  } catch { return []; } // OpenCode has no such file.
 }
 
 // One spelling for a path, since Windows takes either slash and any case.

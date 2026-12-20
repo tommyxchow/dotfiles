@@ -104,13 +104,14 @@ async function lastReply(sessionID) {
 }
 
 // The end of a turn as Claude Code's hook tells it, so `activity close` has one
-// shape to read. Commands the session runs see the same id, which is how a push
-// finds its closing message.
-function logClose(sessionID, text) {
+// shape to read. Commands the session runs see the same id, in
+// OPENCODE_SESSION_ID, which is how a push finds its closing message.
+async function logClose(sessionID, text) {
   if (!/Checks[^\n]*:/.test(text)) return;
+  const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "close"], { windowsHide: true, timeout: 20_000 }, () => {});
   child.stdin?.on("error", () => {}); // No node, or no log on this machine.
-  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || sessionID, cwd: process.cwd(), last_assistant_message: text }));
+  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: process.cwd(), name: session?.title, last_assistant_message: text }));
 }
 
 async function saveClose(terminal, text) {

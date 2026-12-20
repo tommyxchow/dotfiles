@@ -150,21 +150,21 @@ function withGh(name, answers) {
   return { look: (...folders) => JSON.parse(execFileSync(process.execPath, [script, "--pipeline", ...folders], { encoding: "utf8", env })), asked: () => readFileSync(log, "utf8").trim().split("\n") };
 }
 
-test("GitHub is asked for my pushes and my open pull requests only, once for a repo in two folders", () => {
+test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
   const { mine, theirs } = repos("asks"), sha = git(mine, "rev-parse", "HEAD");
   const { look, asked } = withGh("asks", { "config get": "someone", "run list": JSON.stringify([run(sha, "completed", "failure"), run("gone", "completed", "failure", 1, { headBranch: "deleted" })]),
-    "pr list": JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
+    "pr list": JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", mergedAt: "2026-12-19T11:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
   const out = look(mine, theirs), [repo, ...others] = Object.values(out.repos);
 
   assert.equal(others.length, 0);
   assert.deepEqual(repo.pushes.map((push) => [push.branch, push.state]), [["main", "failed"]], "a failed push on a branch deleted since is over");
   assert.deepEqual(repo.prs.map((pr) => [pr.number, pr.review, pr.ci]), [[7, "approved", "stopped"]]);
+  assert.deepEqual(repo.merged, [{ title: "Seven", branch: "topic", url: "https://example.com/7", at: Date.parse("2026-12-19T11:00:00Z") }]);
   assert.deepEqual(out.folders[mine].made.map(([one]) => one), [sha]);
   const runs = asked().filter((line) => line.startsWith("run list")), prs = asked().filter((line) => line.startsWith("pr list"));
   assert.equal(runs.length, 1);
-  assert.equal(prs.length, 1);
+  assert.deepEqual(prs.map((line) => /--author @me --state \w+/.exec(line)?.[0]).sort(), ["--author @me --state merged", "--author @me --state open"]);
   assert.match(runs[0], /--user someone --event push/);
-  assert.match(prs[0], /--author @me --state open/);
 });
 
 test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
