@@ -50,7 +50,7 @@ dotfiles checkout.
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
-| `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse, `foreground-wait-guard.sh` blocks a foreground wait past 60 seconds or one chunked under a 30-60 second timeout, `merge-guard.sh` asks before merging a PR whose body names a migration or release step, `push-guard.sh` blocks an hq worker pushing `main` by name instead of by sha) |
+| `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; `pnpm-guard.sh` blocks npm, npx, and yarn in a pnpm project, `shell-parse-guard.sh` blocks a Bash command zsh can't parse, `merge-guard.sh` asks before merging a PR whose body names a migration or release step, `push-guard.sh` blocks an hq worker pushing `main` by name instead of by sha) |
 | `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
 | `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' messages and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |
 | `.claude/agents/*.md` | `~/.claude/agents/<name>.md` (Claude Code agent definitions; `reviewer` is the fresh-context final review, `lookup` the cheap read-only helper, `critic` the fresh look at a finished screen) |
@@ -185,7 +185,6 @@ what a session must not change about them.
 | Event | Script | What it does | Test |
 |---|---|---|---|
 | `PreToolUse`, Bash | `.claude/hooks/shell-parse-guard.sh` | Parses the command with `zsh -n` under Claude Code's shell options and blocks one that doesn't parse. With no zsh, as on Windows, or a Claude Code shell other than zsh, it lets everything run, so it only works on a Mac; a `bash -n` branch for Git Bash is a follow-up with no replay behind it yet. | `shell-parse-guard.test.sh` |
-| `PreToolUse`, Bash and Monitor | `.claude/hooks/foreground-wait-guard.sh` | The global "wait on a signal" rule as a check: blocks a foreground `gh run watch`, `gh pr checks --watch`, `push-watch`, or `sleep` loop that can wait past 60 seconds and says to rerun it in the background. A Monitor script always runs in the background and passes. It sits in its own `Bash|Monitor` group because a group matched only as Bash gets a Monitor call renamed to Bash, which reads as a foreground loop (2026-12-12). It also blocks an `until` loop with `sleep` under a `timeout` of 30 to 60 seconds (2026-12-09), the one shape sessions used on 12/7 and 12/9 to chunk a long wait under the line; a `while` under the same timeout stays allowed until it shows up twice. Known limit: a pipeline or subshell that ends in `&`, like `push-watch main \| tee ci.log &` or `(gh run watch 1) &`, is still blocked, since only the command right before the `&` counts as backgrounded. Its replay was tuned on 2026-12-09: 38 blocks in 13,558 distinct commands, 22 of them chunked `until` waits, all real waits but one self-contained 60-second repro. | `foreground-wait-guard.test.sh`, and `foreground-wait-guard.test.sh replay` |
 | `PreToolUse`, Bash and PowerShell | `.claude/hooks/pnpm-guard.sh` | Blocks a bare `npm`, `npx`, or `yarn` where the nearest lockfile is `pnpm-lock.yaml`, and allows `npm view`. The global pnpm line keeps the rule in words for OpenCode, which runs no such hook. | `pnpm-guard.test.sh` |
 | `PreToolUse`, Bash and PowerShell | `.claude/hooks/push-guard.sh` | Blocks a `git push` that publishes the default branch by name from any terminal with an ancestor labeled `tc.agent=hq` or `hq-retired` (read with `hc ls`, since `hc get` marks a worker's news seen), and says to push `<sha>:<dest>`. | `push-guard.test.sh` |
 | `PreToolUse`, Bash and PowerShell | `.claude/hooks/merge-guard.sh` | Reads the PR body before each `gh pr merge` and asks, never denies, when it names a migration, release step, data load, or Risk and rollback section, or when `gh` can't answer within 10 seconds. | `merge-guard.test.sh` |
@@ -199,8 +198,8 @@ what a session must not change about them.
 
 The guards' tests sit beside them in `.claude/hooks/`, and the hq hooks' tests
 in `plugins/tc/skills/hq/`. `stdin.test.mjs` feeds each guard from node to
-check it blocks or asks. `foreground-wait-guard.sh`, `merge-guard.sh`, and
-`push-guard.sh` read their `jq` programs from `.jq` files beside them, with
+check it blocks or asks. `merge-guard.sh` and `push-guard.sh` read their `jq`
+programs from `.jq` files beside them, with
 the shell parsing they share in `shell-words.jq`. The desktop app needs no hook of its own, since it reads
 Claude Code's status by itself. OpenCode 2 runs none of these; there,
 `opencode/tc-context` sets the desktop app's context labels and saves an

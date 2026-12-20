@@ -71,11 +71,6 @@ for (const guard of guards) {
   });
 }
 
-test("the wait guard blocks a loop piped from node", () => {
-  const result = feed("foreground-wait-guard.sh", "while true; do sleep 5; done");
-  assert.equal(result.status, 2, result.stderr);
-});
-
 test("the merge guard asks about a migration piped from node", () => {
   const result = feed("merge-guard.sh", "gh pr merge 7 --squash");
   assert.equal(result.status, 0, result.stderr);

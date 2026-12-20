@@ -59,16 +59,6 @@
         ]
       },
       {
-        "matcher": "Bash|Monitor",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "s=\"$HOME/.claude/hooks/foreground-wait-guard.sh\"; if [ -f \"$s\" ]; then bash \"$s\"; fi",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           {

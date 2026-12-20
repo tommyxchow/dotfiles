@@ -84,9 +84,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   already gets the hour, so the key only matters for paid usage there.
 
 - **The hooks in `.claude/settings.json` are ours and stay.** What each one
-  does and its test are in the README's Hooks table. A false block sends a
-  session into a retry loop, so a change to `foreground-wait-guard.sh` reruns
-  `foreground-wait-guard.test.sh replay` over the transcripts it was tuned on.
+  does and its test are in the README's Hooks table. A long foreground command
+  has no hook: `CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS` moves it to the
+  background after 60 seconds. That replaced `foreground-wait-guard.sh` on
+  2026-12-19, since it covers builds and tests too. It leaves two gaps the hook caught: a
+  wait chunked into timeouts under 60 seconds, and a wait in a subagent.
+  Reverting the removal commit brings the hook back.
   Every guard reads its input with `cat`, since Git Bash has no `/dev/stdin`
   when Claude Code pipes it. A guard keeps a long `jq` program in a `.jq` file
   beside it, because passing one as an argument costs about 300ms in Git Bash.
