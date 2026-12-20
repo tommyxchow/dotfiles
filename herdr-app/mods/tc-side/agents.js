@@ -18,7 +18,8 @@
 // - On the folded sidebar each helper gets a smaller icon and mark under its parent's, a parent
 //   with its helpers folded away shows their most urgent mark, and tooltips say what the row would.
 // - Text, rows, corners and icons take the sizes our mods share (shared/look.js). Red and amber
-//   words are the theme's brighter ones (ansi9, ansi11), which read better in light mode.
+//   words are the theme's brighter ones (ansi9, ansi11), which read better in light mode, and the
+//   added-lines count takes the darker of its two greens (shared/status.js).
 // - An agent with no pane whose parent has closed has a row of its own, since it's under nobody.
 // - A helper that runs an ordinary program and reports nothing isn't counted as an agent.
 // - The context percent, line counts, section counts and the helper fold's count draw
@@ -54,6 +55,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
+import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { twoLines } from "./shared/lines.js";
@@ -381,7 +383,7 @@ export class AgentList {
   status(t, k, status, { room, where = null, focused = false }) {
     const g = (k?.parent && this.git[k.cwd]) || {};
     const id = k?.address ?? "none";
-    const counts = [g.added && div().flex_none().text_color(t.ansi2).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, TEXT))].filter(Boolean);
+    const counts = [g.added && div().flex_none().text_color(greenText(t)).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, TEXT))].filter(Boolean);
     const changed = [g.added && `${g.added.slice(1)} added`, g.removed && `${g.removed.slice(1)} removed`].filter(Boolean).join(", ");
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.

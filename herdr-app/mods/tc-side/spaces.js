@@ -18,7 +18,8 @@
 // badge and the line counts; git's and the badge's last answers kept in storage, so a
 // new copy of the list draws its rows as they were instead of flat and bare for a
 // moment; the tail (repo and branch, and the marks) is the name's size, not Herdr's 11.5, so it
-// sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js);
+// sits on the name's baseline, and its numbers draw tabular digits (shared/figures.js), the added
+// lines in the darker of the theme's two greens (shared/status.js);
 // the repo and branch cut at the start, so branches with a long shared prefix like tommyxchow/ keep their ends;
 // a space's menu opens 4px under its row from the pointer's x and stays inside the Spaces
 // part, flipping above the row near its bottom and opening beside the rail, not at the
@@ -29,6 +30,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, settings } from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
@@ -661,7 +663,7 @@ export class SpaceList {
         .tooltip(`${commits(g.behind)} behind upstream: pull to catch up`).child(figures(`\u2193${g.behind}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).tooltip(badgeTip(b.pr)).child(b.pr)))
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).tooltip(`Not committed yet: ${changed} lines`)
-        .when(Boolean(b.added), (el) => el.child(div().text_color(t.ansi2).child(figures(b.added, TEXT))))
+        .when(Boolean(b.added), (el) => el.child(div().text_color(greenText(t)).child(figures(b.added, TEXT))))
         .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, TEXT))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
