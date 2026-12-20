@@ -20,7 +20,7 @@ Leave out a section with nothing to say, and add one the doc needs.
 - **Plan:** Where it stands (done, left, not checked, as checkboxes). Decisions. How it works. Done when. Out of scope. Then a rule line, and under it For the next session (files, scripts, commit ids) and History, newest first.
 - **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first.
 - **Research:** the answer by question. What this rests on. Sources.
-- **Report:** a verdict line, what works now, what is not tried, Built this way, Checks.
+- **Report:** a verdict line, what works now, what is not tried, Built this way, Turned down, Checks.
 - **Retro:** Picks. What went wrong, with counts. Spend. Already handled.
 
 ## Markdown

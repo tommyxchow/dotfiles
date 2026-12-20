@@ -4,12 +4,12 @@ Read this before ending a close with a Next block, as the global instructions sa
 
 Write the block as text even where a question tool exists, so the close doesn't turn into a blocking question card. I may read only the latest message, so every block lists every open choice, even when my latest message was about something else, most urgent first whatever its number.
 
-**With several choices open, or one whose options are long or need a picture, each choice takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, and gives your pick in a few words with how to answer it:
+**With several choices open, or one whose options are long or need a picture, each choice takes one line in chat and its options go in a doc I can click to answer.** The line names the repo or task when I might be juggling several, says what is decided, gives your pick in a few words with how to answer it, and ends with what that pick turns down, or `Drops: nothing` when that's true, since I often answer `g` after a skim:
 
 ```
 Next (reply like `4a 2b`, or `g` for all recommended; every option is in the Docs tab "Picks 2026-12-19")
-- **4.** Nav fix: push it to `main` now? I'd push it (`4a`), since the check is green.
-- **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked.
+- **4.** Nav fix: push it to `main` now? I'd push it (`4a`), since the check is green. Drops: trying it by hand first.
+- **2.** ABC-123: which dates does the ticket promise? I'd say code Monday and prod the week after (`2a`), the plan's estimate, unchecked. Drops: a same-week release.
 ```
 
 Put the options in the task's plan file or living doc, or else in `picks.md` in the task's folder, which `~/.claude/references/plan.md` describes. Write and open it the way `~/.claude/references/herdr.md` says. Update the doc before you send the reply: add a new choice under the same number and open the doc again, and once a choice is answered or moot, replace its options with one line saying what was picked. A line for a choice that deletes something or can't be undone says so and names the exact target, since my answer has to cover it.
@@ -19,14 +19,14 @@ Put the options in the task's plan file or living doc, or else in `picks.md` in 
 ```
 Next (reply 4a or 4b)
 - **4.** Push the nav fix. The check is green and nothing is left, so this is whether it goes to `main` now.
-  - **a.** It's pushed to `main`. *Recommended: nothing is waiting on it.*
+  - **a.** It's pushed to `main`. *Recommended: nothing is waiting on it; drops trying it by hand first.*
   - **b.** It stays local until you say.
 ```
 
 **Where I can't answer on a doc, every choice goes whole in chat in that same shape**, under the header ``Next (reply like `4a 2b`, or `g` for all recommended)``. That means outside the Herdr desktop app, or when the command that opens the doc fails. Repeat each choice's title sentence and every option in every block, whether or not an earlier message showed them, with each choice and option on one short line so the block still fits a screen.
 
-In the doc or in chat, each choice has a title and one plain sentence on what is decided, then `a` and `b`, each saying what I'd end up with. `a` is your pick and the only one marked recommended, with a reason that says what it rests on: a source checked this turn, "the plan says, unchecked", or "taste". Show a taste call's options side by side and mark the pick as a lean. Add `c` or `d` only when it changes what I end up with. Long text a choice approves, like a post or a review body, goes in a draft file the choice names, never inline.
+In the doc or in chat, each choice has a title and one plain sentence on what is decided, then `a` and `b`, each saying what I'd end up with. `a` is your pick and the only one marked recommended, with a reason that says what it rests on: a source checked this turn, "the plan says, unchecked", or "taste". What it drops goes in that same sentence, since Herdr's sidebar shows only the first one. Show a taste call's options side by side and mark the pick as a lean. Add `c` or `d` only when it changes what I end up with. Long text a choice approves, like a post or a review body, goes in a draft file the choice names, never inline.
 
-Number choices from 1 in each new session, never restarting at midnight. An open choice keeps its number, and a new one takes the next number above the highest used in that session, open or cleared, so no number means two things in one session's replies. A choice still open from an earlier session keeps its number too, and new ones start above the highest still open. Write the number in bold at the start of a bullet, never as `1.` or `1)`, which markdown renumbers. A worker `hq` started doesn't number or open a picks doc: its close gives the choice, every option, and its pick, with no number and no reply header, since HQ numbers it when it brings it to me.
+Number choices from 1 in each new session, never restarting at midnight. An open choice keeps its number, and a new one takes the next number above the highest used in that session, open or cleared, so no number means two things in one session's replies. A choice still open from an earlier session keeps its number too, and new ones start above the highest still open. Write the number in bold at the start of a bullet, never as `1.` or `1)`, which markdown renumbers. A worker `hq` started doesn't number or open a picks doc: its close gives the choice, every option, and its pick with what that drops, with no number and no reply header, since HQ numbers it when it brings it to me.
 
 I answer like `4a 2b`, in chat or from the doc; a bare number takes its `a`, and `go` or `g` takes every `a`. The header's `g` part shows only with two or more choices open. Restate each pick in a few words as you act on it. When I push back, change a pick only for a reason you can name, and name it. Drop a choice once it is answered or moot, and say so in a few words.
