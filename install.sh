@@ -134,9 +134,11 @@ link "bin/push-watch"                "$HOME/.local/bin/push-watch"
 link "bin/token-spend.mjs"           "$HOME/.local/bin/token-spend"
 link "bin/leak-check.mjs"            "$HOME/.local/bin/leak-check"
 link "bin/docs-history.mjs"          "$HOME/.local/bin/docs-history"
+link "bin/activity.mjs"              "$HOME/.local/bin/activity"
+[ "$WINDOWS" != 1 ] || link "bin/activity.ps1" "$HOME/.local/bin/activity.ps1"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf "  OK    ~/.local/bin on PATH\n" ;;
-  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, and docs-history resolve\n" ;;
+  *) printf "  WARN  ~/.local/bin not on PATH; add export PATH=\"\$HOME/.local/bin:\$PATH\" to your shell profile so wait-for, push-watch, token-spend, leak-check, docs-history, and activity resolve\n" ;;
 esac
 
 for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do
