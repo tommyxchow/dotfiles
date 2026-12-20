@@ -1342,12 +1342,14 @@ test("the day chart names an hour's docs and opens the first, and steps aside fo
   assert.equal(find(draw(), "day"), null, "nothing saved today");
 });
 
+// Everything read, also a doc placed at noon by a test that runs in the morning.
+const readAllDay = () => ({ "tc.docs": { since: NOW + 864e5, seen: {}, done: {} } });
 // A chart bar's blocks from the line up, as [color, height].
 const blocks = (tree, hour) => findAll(find(tree, `hour-${hour}`), (n) => style(n, "bg") && Number.isFinite(style(n, "h"))).map((n) => [style(n, "bg"), style(n, "h")]);
 
 test("however many docs share an hour, the one that needs you and the one that's unread show in its bar", async () => {
   const many = Object.fromEntries(Array.from({ length: 50 }, (_, n) => [`d${n}.md`, `# D${n}\n`]));
-  const { docs, draw } = await open({ ...many, "asks.md": "# Asks\n\nVerdict: needs you: pick.\n", "new.md": "# New\n" }, { ...here, shared: structuredClone(readAll) }), noon = new Date().setHours(12, 0, 0, 0);
+  const { docs, draw } = await open({ ...many, "asks.md": "# Asks\n\nVerdict: needs you: pick.\n", "new.md": "# New\n" }, { ...here, shared: readAllDay() }), noon = new Date().setHours(12, 0, 0, 0);
   for (const doc of docs.docs) doc.at = noon;
   docs.toggleRead(docs.doc(key("new.md")));
   const t = theme(), bar = blocks(draw(), 12).filter(([, px]) => px < 17);
@@ -1361,7 +1363,7 @@ test("however many docs share an hour, the one that needs you and the one that's
 
 test("a bar of mostly asks still leaves a line each for unread and read, inside the chart", async () => {
   const many = Object.fromEntries(Array.from({ length: 21 }, (_, n) => [`d${n}.md`, `# D${n}\n\nVerdict: needs you: pick ${n}.\n`]));
-  const { docs, draw } = await open({ ...many, "read.md": "# Read\n", "new.md": "# New\n" }, { ...here, shared: structuredClone(readAll) }), noon = new Date().setHours(12, 0, 0, 0);
+  const { docs, draw } = await open({ ...many, "read.md": "# Read\n", "new.md": "# New\n" }, { ...here, shared: readAllDay() }), noon = new Date().setHours(12, 0, 0, 0);
   for (const doc of docs.docs) doc.at = noon;
   docs.toggleRead(docs.doc(key("new.md")));
   assert.deepEqual(blocks(draw(), 12).filter(([, px]) => px < 17).map(([, px]) => px), [15, 1, 1]);
