@@ -121,12 +121,16 @@ export function namePanes() {
   for (const { mod, name, pane } of panes()) if (mod === "tc-docs" && !name) run("pane.rename", { pane, name: "Docs" });
 }
 
+const askForList = () => setShared(HANDOFF, { path: null, at: Date.now() });
+// The page at its list, whatever it was left on: what needs you leads it.
+export function openList() { askForList(); if (!shownDocs()) open(); }
+
 // The sidebar row opens the page as it was left and closes it again. In a tab of its own,
 // where closing would close the tab, it goes to the list.
 export function toggleDocs() {
   const shown = shownDocs();
   if (!shown) open();
-  else if (shown.alone) setShared(HANDOFF, { path: null, at: Date.now() });
+  else if (shown.alone) askForList();
   else run("pane.close", { pane: shown.pane });
 }
 

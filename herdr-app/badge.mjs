@@ -1,11 +1,16 @@
 // Prints the sidebar values for the git checkout around a folder, as JSON:
 // `branch`, `pr`, the state of the branch's pull request and its CI (or just the
 // CI on the default branch, which has no pull request), and `added` and
-// `removed`, the uncommitted lines. The Herdr desktop app's tc mods run it as
-// `node badge.mjs <folder>`, so both show one badge.
-import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
+// `removed`, the uncommitted lines. The sidebar's Spaces list runs it as
+// `node badge.mjs <folder>`.
+//
+// `node badge.mjs --pipeline <folder>...` prints what the sidebar's Pipeline section shows:
+// `folders`, each one's branch, uncommitted lines, commits to push and the commits made in it,
+// and `repos`, my recent pushes with their CI and my open pull requests, asked once per repo.
+import { execFile, spawnSync } from "node:child_process";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const FAILED_CHECKS = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 // Commit statuses have only a state; check runs have a status and a conclusion.
@@ -136,7 +141,8 @@ function diffCounts(checkout) {
     // A nested repo shows up as a folder and a symlink has no lines of its own.
     // Anything big, like a dump or a video, is left out rather than read whole
     // on every refresh.
-    if (stat?.isFile() && stat.size <= MAX_UNTRACKED_BYTES) added += lineCount(readFileSync(path));
+    // One another program holds locked, like an open database on Windows, can't be read.
+    try { if (stat?.isFile() && stat.size <= MAX_UNTRACKED_BYTES) added += lineCount(readFileSync(path)); } catch {}
   }
   return {
     added: added ? `+${compact(added)}` : null,
@@ -167,8 +173,163 @@ function printJson(folder) {
   console.log(JSON.stringify(values));
 }
 
-try {
-  printJson(process.argv[2] ?? process.cwd());
+// How far back to look for a checkout's own commits and for pushes. A push can start several
+// workflows, so 40 runs is about the last ten pushes in a repo with four of them.
+const MADE_HERE = 200;
+const RUNS = 40;
+const PRS = 30;
+
+const lines = (text) => text.split("\n").filter(Boolean);
+
+// The commits made in this checkout, newest first, as [sha, when in seconds]. Git's own log of
+// what this checkout's HEAD did tells them from commits it only moved to, like a rebase onto
+// someone else's push.
+function madeHere(checkout) {
+  const made = new Map();
+  for (const line of lines(run("git", ["-C", checkout, "log", "-g", `-${MADE_HERE}`, "--format=%H%x09%ct%x09%gs", "HEAD"]))) {
+    const [sha, at, did] = line.split("\t");
+    if (/^(commit|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)|Merge made by/.test(did)) made.set(sha, Number(at));
+  }
+  return [...made];
+}
+
+// Commits no remote has. None in a repo with no remote, where every commit would count, or on a
+// branch whose own remote branch is gone, as it is once a squash merge has cleaned up. Git only
+// remembers that branch for one pushed with -u, and not for a detached HEAD, so those still count.
+function toPush(checkout, branch) {
+  if (!run("git", ["-C", checkout, "remote"])) return 0;
+  if (branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]") return 0;
+  return Number(run("git", ["-C", checkout, "rev-list", "--count", "HEAD", "--not", "--remotes"]));
+}
+
+// Where a repo is on its server, so two clones of one are one repo, however each was cloned, and
+// its own folder with no origin.
+function repoOf(checkout, gitFolder) {
+  const url = spawnSync("git", ["-C", checkout, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout?.trim();
+  return url ? placeOf(url) : gitFolder;
+}
+
+// "github.com/owner/name" for any way of writing a repo's address. Only one with a scheme can
+// have a port: in git@host:1234/app, 1234 is the owner.
+const placeOf = (url) => (/^\w+:\/\//.test(url) ? url.replace(/^\w+:\/\//, "").replace(/^[^@/]+@/, "").replace(/^([^/:]+):\d+\//, "$1/") : url.replace(/^[^@/]+@/, "").replace(/^([^/:]{2,}):/, "$1/")).replace(/(?:\.git)?\/?$/, "").toLowerCase();
+
+// Null for a folder outside git, or in a repo with no commits yet.
+export function folderState(folder) {
+  const found = spawnSync("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--verify", "HEAD"], { encoding: "utf8" });
+  if (found.status !== 0) return null;
+  const [checkout, gitFolder] = found.stdout.trim().split(/\r?\n/);
+  const branch = run("git", ["-C", checkout, "branch", "--show-current"]) || null;
+  return { checkout, repo: repoOf(checkout, gitFolder), branch, ...diffCounts(checkout), ahead: toPush(checkout, branch), made: madeHere(checkout) };
+}
+
+// A network that drops packets can hold a call for minutes, and the line counts wait with it.
+const ASK_MS = 10_000;
+const ask = (args, cwd) => new Promise((resolve, reject) => {
+  execFile("gh", args, { cwd, timeout: ASK_MS, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => (error ? reject(new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${stderr.trim() || error.message}`)) : resolve(stdout.trim())));
+});
+
+// gh keeps the name it signed in with, so this rarely asks GitHub; a token in the environment
+// has none kept.
+async function me(checkout) {
+  const url = spawnSync("git", ["-C", checkout, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout ?? "";
+  const server = /^(?:\w+:\/\/)?(?:[^@/]+@)?([^:/\s]+)/.exec(url)?.[1] ?? "github.com";
+  return (await ask(["config", "get", "user", "-h", server], checkout).catch(() => "")) || ask(["api", "user", "-q", ".login"], checkout);
+}
+
+// A scheduled run, or one for a pull request, isn't a push's.
+async function pushes(checkout) {
+  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url";
+  return stillThere(checkout, pushesFrom(JSON.parse(await ask(["run", "list", "--user", await me(checkout), "--event", "push", "--limit", String(RUNS), "--json", fields], checkout))));
+}
+
+// Without the failed pushes of branches since deleted, like one merged anyway: no later push there
+// can pass. A tag's push has the tag's name as its branch. Asked only when there is one, and with
+// no answer they stay.
+async function stillThere(checkout, all) {
+  const bad = (push) => push.state === "failed" || push.state === "stopped", refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`], asked = all.filter(bad);
+  // In a fork's checkout GitHub can answer for the repo it was forked from, so the runs' own repo is the one to ask.
+  const remote = asked.length && remoteAt(checkout, placeOf(asked[0].url.replace(/\/actions\/runs\/.*/, "")));
+  if (!remote) return all;
+  const found = await new Promise((resolve) => {
+    execFile("git", ["-C", checkout, "ls-remote", remote, ...new Set(asked.flatMap(refs))], { timeout: ASK_MS, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }, (error, stdout) => resolve(error ? null : stdout));
+  });
+  if (found === null) return all;
+  const there = new Set(lines(found).map((line) => line.split("\t")[1].trim()));
+  return all.filter((push) => !bad(push) || refs(push).some((ref) => there.has(ref)));
+}
+
+// The remote for a repo, or the only one there is, since an SSH alias hides the server's name.
+function remoteAt(checkout, place) {
+  // One that is only a setting, like a fetch rule in the global config, has no address: git fails, or gives its name back.
+  const remotes = lines(run("git", ["-C", checkout, "remote"])).map((name) => [name, spawnSync("git", ["-C", checkout, "remote", "get-url", name], { encoding: "utf8" }).stdout?.trim()]).filter(([name, url]) => url && url !== name);
+  return (remotes.find(([, url]) => placeOf(url) === place) ?? (remotes.length === 1 ? remotes[0] : [null]))[0];
+}
+
+// What a set of checks comes to: "failed", "running", "stopped" when one was cancelled, "passed",
+// or null with none.
+function checksState(checks) {
+  const mark = ciMark(checks);
+  return mark && { "✗": "failed", "◌": "running", "✓": checks.some((check) => check.conclusion === "CANCELLED") ? "stopped" : "passed" }[mark];
+}
+
+// The pushes behind a list of runs, newest first: each commit on a branch once, with the worst
+// of its runs.
+export function pushesFrom(runs) {
+  const found = new Map();
+  for (const one of runs) {
+    const key = `${one.headBranch} ${one.headSha}`;
+    found.set(key, [...(found.get(key) ?? []), one]);
+  }
+  return [...found.values()].map((all) => {
+    const checks = all.map((one) => ({ ...one, status: one.status.toUpperCase(), conclusion: (one.conclusion ?? "").toUpperCase() || null }));
+    const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED");
+    // The run to open is the one that says why.
+    const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped }[state] ?? checks[0];
+    return { sha: shown.headSha, branch: shown.headBranch, title: shown.displayTitle, state, url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
+  }).sort((a, b) => b.pushed - a.pushed);
+}
+
+async function openPrs(checkout) {
+  const fields = "number,title,state,isDraft,reviewDecision,statusCheckRollup,headRefName,url,updatedAt";
+  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields], checkout));
+  return found.map((pr) => ({ number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci: checksState(standingChecks(pr.statusCheckRollup ?? [])), url: pr.url, at: Date.parse(pr.updatedAt) }));
+}
+
+// GitHub lists every run of a check on the commit, so one cancelled for a newer run of itself is
+// still there beside it, and doesn't count. A failed one does: the newer check of its name can be
+// the same workflow run for another event, which GitHub's answer doesn't tell apart.
+export function standingChecks(checks) {
+  const key = (check) => `${check.workflowName ?? ""}|${check.name ?? check.context}`, began = (check) => Date.parse(check.startedAt ?? "") || 0;
+  return checks.filter((check) => check.conclusion !== "CANCELLED" || !checks.some((other) => other !== check && other.conclusion !== "CANCELLED" && key(other) === key(check) && began(other) >= began(check)));
+}
+
+// A repo GitHub can't be asked about, like one kept elsewhere or while offline, has its reason
+// in `error`, so the caller keeps what it knew.
+async function printPipeline(folders) {
+  process.env.GIT_OPTIONAL_LOCKS = "0";
+  const out = { folders: {}, repos: {} }, byCheckout = new Map();
+  for (const folder of folders) {
+    try { out.folders[folder] = folderState(folder); } catch (error) { out.folders[folder] = { error: error.message }; }
+    const at = out.folders[folder];
+    if (at?.repo) byCheckout.set(at.repo, at.checkout);
+  }
+  await Promise.all([...byCheckout].map(async ([repo, checkout]) => {
+    if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [] }; return; }
+    try {
+      const [pushed, prs] = await Promise.all([pushes(checkout), openPrs(checkout)]);
+      out.repos[repo] = { pushes: pushed, prs };
+      // Only the pushed ones matter, and the sidebar goes through the list on every draw.
+      const sent = new Set(pushed.map((push) => push.sha));
+      for (const at of Object.values(out.folders)) if (at?.repo === repo) at.made = at.made.filter(([sha]) => sent.has(sha));
+    } catch (error) { out.repos[repo] = { error: error.message }; }
+  }));
+  console.log(JSON.stringify(out));
+}
+
+// Run as a program, which may be through the installer's link, and not imported by its test.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
+  if (process.argv[2] === "--pipeline") await printPipeline(process.argv.slice(3));
+  else printJson(process.argv[2] ?? process.cwd());
 } catch (error) {
   console.error(error.message);
   process.exit(1);

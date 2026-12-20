@@ -3,8 +3,8 @@
 
 import { appHome } from "herdr";
 
-// The dotfiles badge script, linked into this folder by the dotfiles installer, so
-// both lists compute the same badge and line counts.
+// The dotfiles badge script, linked into this folder by the dotfiles installer, so the
+// spaces list and the pipeline count lines the same way.
 export const badgeScript = () => `${appHome()}/mods/tc-side/badge.mjs`;
 
 // Amber as words: the theme's brighter amber, which is its darker one in light mode, where

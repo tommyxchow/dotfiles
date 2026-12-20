@@ -7,9 +7,8 @@
 //   soft ceiling, and its mark; how long it has been in that state is the mark's tooltip
 //   (Herdr prints the age). On hover the pin takes the context's
 //   place, in a slot as wide, so the name doesn't move.
-// - The status sits under the name, in the same size: a paneless worker's PR badge (a passing
-//   default-branch CI badge is left off, since it says nothing about the worker), then what
-//   the agent reports it's doing, or last did, red when it waits on you; with no report,
+// - The status sits under the name, in the same size: what the agent reports it's doing, or
+//   last did, red when it waits on you; with no report,
 //   where it runs (a named tab, the space when no space header is above, or a paneless
 //   worker's branch and uncommitted lines, since it has no space row of its own); and failing
 //   those, the model and effort, like "Fable · medium".
@@ -46,17 +45,14 @@
 //   kept in storage as working.open, and the line's tooltip names everyone in it,
 //   helpers included.
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
-// - Tooltips in plain words for the context, the age, the badge, the line counts,
-//   and a status cut short.
-// - Workers' git answers are kept in storage, so a new copy of the list draws the
-//   badge on its first frame and looks again at once.
+// - Tooltips in plain words for the context, the age, the line counts, and a status cut short.
 // - A worker's branch cuts at the start, keeping the end that differs.
 // The scroll-edge fades are in main.js.
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions, exec } from "herdr";
-import { amberText, badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
@@ -128,9 +124,6 @@ const CTX_TIGHT_PX = 28;
 const CTX_FROM_PX = 200;
 // The pin that takes the context's place on hover: its icon and 2px around it.
 const PIN_PX = ICON + 4;
-// The workers' git is looked at this often, and whenever one settles.
-const GIT_EVERY_MS = 90_000;
-
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
 // automatic tab number only where two rows in one space would otherwise read the
@@ -216,22 +209,6 @@ function contextMeter(t, k, bar, on) {
     .child(h_flex().when(bar, el => el.w(CTX_PCT_PX)).when(!bar, el => el.min_w(CTX_TIGHT_PX)).flex_none().justify_end().child(figures(`${pct}%`, TEXT)));
 }
 
-// Folders of live paneless workers on this computer: the only rows that show git,
-// since an agent with a pane has its space's row for that. Another machine's would need `on`.
-const gitFolders = (all = terminals()) => [...new Set(all
-  .filter(k => k.state === "live" && k.cwd && k.parent && !k.address.includes("/"))
-  .map(k => k.cwd))];
-
-// What the badge script last said per worker folder, kept so a new copy of the list
-// draws it on its first frame. The last hundred folders, so old ones don't pile up.
-function remembered() {
-  try {
-    const value = JSON.parse(localStorage.getItem("agents.git") ?? "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch { return {}; }
-}
-const recent = answers => Object.fromEntries(Object.entries(answers).slice(-100));
-
 const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address });
 
 const helperName = k => k.name || k.template || k.program?.name || k.address;
@@ -302,72 +279,10 @@ export class AgentList {
     try { this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}"); }
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
-    this.git = remembered(); // worker folder -> { branch, pr, added, removed }
+    this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
 
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && listedAgents().length) cx.notify(); });
-    if (persist) cx.timer.every(GIT_EVERY_MS, cx => { if (window()?.visible) this.refreshGit(cx); });
-    // Remembered answers draw at once, and are looked at again right away.
-    if (persist) this.refreshGit(cx);
-  }
-
-  // Each worker folder's branch, badge and uncommitted lines. A folder outside git,
-  // or a branch with no PR, simply shows less.
-  refreshGit(cx) {
-    // Asked again mid-run (a worker settled): run once more after, rather than drop it.
-    if (this.refreshing) {
-      this.again = true;
-      return;
-    }
-    this.refreshing = true;
-    this.again = false;
-    const folders = gitFolders();
-    // Known until its lookup lands, so draws meanwhile don't see it as new and ask again.
-    for (const cwd of folders) this.git[cwd] ??= {};
-    cx.spawn(async cx => {
-      // finally: one bad folder must not leave refreshing stuck and stop every later refresh.
-      try {
-        // In parallel, so one folder whose gh call hangs (offline) doesn't hold up the rest.
-        await Promise.all(folders.map(async cwd => {
-          const values = await this.lookup(cwd);
-          // gh signed out or offline: keep the last badge, but take the new counts.
-          if (values) this.git[cwd] = { ...values, pr: values.error ? this.git[cwd]?.pr ?? null : values.pr };
-        }));
-        if (this.persist) localStorage.setItem("agents.git", JSON.stringify(recent(this.git)));
-      } finally {
-        this.refreshing = false;
-        if (this.again) this.refreshGit(cx);
-        cx.notify();
-      }
-    });
-  }
-
-  // { branch, pr, added, removed, error? } from the badge script, or null when it can't run.
-  async lookup(cwd) {
-    const r = await exec("node", [badgeScript(), cwd]).catch(err => warn("node badge.mjs", err));
-    if (!r) return null;
-    if (r.code !== 0) return warn(`badge.mjs in ${cwd}`, r.stderr.trim());
-    try {
-      const values = JSON.parse(r.stdout);
-      if (values.error) warn(`PR badge in ${cwd}`, values.error);
-      return values;
-    } catch (err) {
-      return warn(`badge.mjs output in ${cwd}`, err);
-    }
-  }
-
-  // A worker that just started, or just finished a turn (a commit, a pushed PR),
-  // or a folder not looked at yet, shouldn't wait for the next timer.
-  gitDue(all, cx) {
-    if (!this.persist) return;
-    // A worker settles when its turn ends, and again when the wait after it, like a CI watch, ends.
-    const busy = s => s === "working" || s === "waiting";
-    const settled = all.some(k => {
-      const was = this.kidWas?.[k.address], now = shownStatus(k);
-      return k.parent && ((was === "working" && now !== "working") || (was === "waiting" && !busy(now)));
-    });
-    this.kidWas = Object.fromEntries(all.filter(k => k.parent).map(k => [k.address, shownStatus(k)]));
-    if (settled || gitFolders(all).some(cwd => !(cwd in this.git))) this.refreshGit(cx);
   }
 
   restorePins(all) {
@@ -462,8 +377,8 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
-  // The line or two under the name: what the agent says it's doing, or last said, after a
-  // worker's PR badge; failing that where it runs, and failing both, its model and effort.
+  // The line or two under the name: what the agent says it's doing, or last said; failing that
+  // where it runs, and failing both, its model and effort.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide they are.
   status(t, k, status, { room, where = null, focused = false }) {
     const g = (k?.parent && this.git[k.cwd]) || {};
@@ -476,20 +391,15 @@ export class AgentList {
       counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).tooltip(`Not committed yet: ${changed} lines`).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const says = status === "waiting" ? waitingOn(k) : activity(k);
-    // A passing default branch says nothing about this worker; a red or running one still shows.
-    const pr = g.pr && g.pr !== "CI ✓" ? g.pr : null;
-    // The badge leads the first line and keeps its width, so only the sentence gives way.
-    const badge = pr ? div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, pr)).tooltip(badgeTip(pr)).child(pr) : null;
     const model = !says && !place.length ? modelLine(k) : null;
-    const said = says && twoLines(says, TEXT, room, badge ? textPx(pr) + 5 : 0);
-    const leads = said ? [badge, said.first] : [badge, model, ...place];
-    if (!leads.some(Boolean)) return null;
+    if (!says && !model && !place.length) return null;
+    const said = says && twoLines(says, TEXT, room);
     const line = children => h_flex().h(STATUS_LINE_PX).gap(5).items_center().children(children.filter(Boolean));
     const text = words => Boolean(words) && div().min_w(0).truncate().child(words);
     return v_flex().id(`status-${id}`).flex_none().line_height(`${STATUS_LINE_PX}px`)
       .text_color(says && status === "blocked" ? t.ansi9 : says || focused ? t.muted : t.dim)
       .when(Boolean(said?.cut), el => el.tooltip(says))
-      .child(line(said ? [badge, text(said.first)] : [badge, ...(model ? [text(model)] : place)]))
+      .child(line(said ? [text(said.first)] : model ? [text(model)] : place))
       .when(Boolean(said?.rest), el => el.child(line([text(said.rest)])));
   }
 
@@ -593,8 +503,7 @@ export class AgentList {
       .child(mark(t, status, true)));
   }
 
-  // cx: the view's, so a worker that settled starts its git lookup from the draw.
-  rows(t, rail, cx) {
+  rows(t, rail) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
     this.byAddr = new Map(all.map(k => [k.address, k]));
@@ -610,7 +519,6 @@ export class AgentList {
       return { ...agent, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
-    if (cx) this.gitDue(all, cx);
     const helpers = helperTrees(list, all);
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);

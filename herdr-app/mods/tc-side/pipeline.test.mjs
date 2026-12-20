@@ -1,0 +1,212 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod, find, text, theme } from "../../test/fake-host.mjs";
+
+const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const REPO = "/code/app/.git";
+const session = (name, folder = `/code/${name}`, since = NOW - 5 * HOUR) => ({ address: `t-${name}`, name, folder, since });
+const folder = (checkout, more = {}) => ({ checkout, repo: REPO, branch: "topic", added: null, removed: null, ahead: 0, made: [], ...more });
+const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
+const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
+const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
+
+const { pipelineRows, wordsOf, tipOf } = await loadMod("tc-side/pipeline.js");
+// Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
+const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
+  pipelineRows({ folders, repos }, sessions, NOW);
+const rows = (state) => told(state).map((row) => `${row.name}: ${wordsOf(row)}`);
+
+test("the worst comes first, whatever order it was found in", () => {
+  assert.deepEqual(rows({
+    folders: { "/code/lines": folder("/code/lines", { added: "+88", removed: "−12" }), "/code/ahead": folder("/code/ahead", { ahead: 2 }) },
+    pushes: [push("a", "running", 1), push("b", "passed", 5, { branch: "other" }), push("c", "failed", 9, { branch: "third" })],
+    prs: [pr(1, "draft"), pr(2, "open"), pr(3, "approved"), pr(4, "changes")],
+  }), ["Add c: CI failed", "Title 4: #4 changes asked", "Title 3: #3 approved", "Add a: CI running", "Title 2: #2 in review", "Title 1: #1 draft", "ahead: 2 to push", "lines: +88 −12", "Add b: CI passed"]);
+});
+
+test("a pull request's failed CI outranks its review, and a running one only shows with no review in yet", () => {
+  const state = (review, ci) => wordsOf(told({ prs: [pr(1, review, { ci })] })[0]);
+  assert.deepEqual([state("approved", "failed"), state("approved", "stopped"), state("changes", "running"), state("approved", "running"), state("open", "running"), state("open", null)], ["#1 CI failed", "#1 CI cancelled", "#1 changes asked", "#1 approved", "#1 CI running", "#1 in review"]);
+});
+
+test("a push takes the name of the session that made its commit, and the commit's title otherwise", () => {
+  const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/other": folder("/code/other") };
+  assert.deepEqual(rows({ folders, pushes: [push("a", "running", 1), push("b", "running", 2)] }), ["nav: CI running", "Add b: CI running"]);
+  // Git can't say which session in a checkout it was, so each that had started by then is named.
+  const at = (since) => session(`from-${since}`, "/code/nav", NOW - since * MIN);
+  assert.deepEqual(rows({ folders, sessions: [at(300), at(90), at(10)], pushes: [push("a", "running", 1)] }), ["from-90, from-300: CI running"]);
+  assert.deepEqual(rows({ folders, sessions: [at(10)], pushes: [push("a", "running", 1)] }), ["Add a: CI running"]);
+});
+
+test("a passed push shows for an hour and only the newest on its branch; a failed one until a later one passes", () => {
+  assert.deepEqual(rows({ pushes: [push("a", "passed", 59)] }), ["Add a: CI passed"]);
+  assert.deepEqual(rows({ pushes: [push("a", "passed", 60)] }), []);
+  assert.deepEqual(rows({ pushes: [push("b", "passed", 5), push("a", "passed", 9)] }), ["Add b: CI passed"]);
+  assert.deepEqual(rows({ pushes: [push("b", "passed", 90), push("a", "failed", 95)] }), [], "fixed, though the fix is no longer shown");
+  assert.deepEqual(rows({ pushes: [push("b", "running", 1), push("a", "failed", 9)] }), ["Add a: CI failed", "Add b: CI running"]);
+  assert.deepEqual(rows({ pushes: [push("b", "passed", 1, { branch: "other" }), push("a", "failed", 9)] }), ["Add a: CI failed", "Add b: CI passed"]);
+  assert.deepEqual(rows({ pushes: [push("a", "failed", 7 * DAY / MIN)] }), []);
+  assert.deepEqual(rows({ pushes: [push("b", "passed", 1), push("a", "running", 2)] }), ["Add a: CI running", "Add b: CI passed"]);
+});
+
+test("a run cancelled because a newer push took its place isn't shown, and one cancelled on its own is", () => {
+  assert.deepEqual(rows({ pushes: [push("b", "running", 1), push("a", "stopped", 2)] }), ["Add b: CI running"]);
+  assert.deepEqual(rows({ pushes: [push("a", "stopped", 2)] }), ["Add a: CI cancelled"]);
+});
+
+test("one session's work is one row, its worst state, with the rest on hover", () => {
+  const [row, ...more] = told({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), ahead: 1, added: "+3" }) }, pushes: [push("a", "failed", 5)] });
+  assert.equal(more.length, 0);
+  assert.equal(`${row.name}: ${wordsOf(row)}`, "nav: CI failed");
+  assert.equal(tipOf(row), "nav: feat(app): add a. CI failed. 1 commit to push. 3 lines added, not committed");
+  // Passed is the one state that says less than work still here.
+  assert.deepEqual(rows({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), added: "+3" }) }, pushes: [push("a", "passed", 5)] }), ["nav: +3"]);
+});
+
+test("a session's own fix takes the place of the push that failed", () => {
+  const folders = { "/code/nav": folder("/code/nav", { made: made("b", "a") }) };
+  assert.deepEqual(rows({ folders, pushes: [push("b", "running", 1), push("a", "failed", 9)] }), ["nav: CI running"]);
+  assert.deepEqual(told({ folders, pushes: [push("b", "running", 1), push("a", "failed", 9)] })[0].also, []);
+  // A run stopped for a newer push of someone else's is over, and so is what the session pushed before it.
+  assert.deepEqual(rows({ folders, pushes: [push("c", "running", 1), push("b", "stopped", 5), push("a", "failed", 9)] }), ["Add c: CI running"]);
+});
+
+test("a pull request stands for its branch's pushes, and takes the name of the session on that branch", () => {
+  const folders = { "/code/nav": folder("/code/nav", { branch: "pr-7", made: made("a"), ahead: 2 }) };
+  assert.deepEqual(rows({ folders, prs: [pr(7, "open")], pushes: [push("a", "failed", 1, { branch: "pr-7" })] }), ["nav: #7 in review"]);
+});
+
+test("a branch of the same name in another repo isn't the pull request's", () => {
+  const folders = { "/code/nav": folder("/code/nav", { branch: "pr-7" }), "/code/docs": folder("/code/docs", { branch: "main", repo: "/code/docs/.git" }) };
+  const repos = { [REPO]: { prs: [] }, "/code/docs/.git": { prs: [pr(7, "open")] } };
+  assert.deepEqual(rows({ folders, repos }), ["Title 7: #7 in review"]);
+});
+
+test("two sessions in one checkout share its lines and both are named, the newest first, and nothing shows for a repo with no session", () => {
+  const folders = { "/code/nav": folder("/code/nav", { added: "+3" }), "/code/nav/src": folder("/code/nav", { added: "+3" }) };
+  assert.deepEqual(rows({ folders, sessions: [session("old", "/code/nav", 1), session("new", "/code/nav/src", 2)] }), ["new, old: +3"]);
+  assert.deepEqual(rows({ folders, sessions: [], pushes: [push("a", "failed", 1)], prs: [pr(1, "open")] }), []);
+  assert.deepEqual(rows({ folders: { "/home": null, "/broken": { error: "git" } } }), [], "a folder outside git");
+});
+
+// ---- in the sidebar
+
+const claude = { name: "Claude Code", key: "claude", agent: true };
+const nav = { address: "t2", name: "nav", state: "live", status: "working", program: claude, cwd: "/code/nav", created_ms: 1 };
+const answer = (pushes, more = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": folder("/code/nav", { made: [["a", Date.now() / 1000]], ...more }) }, repos: { [REPO]: pushes ? { pushes, prs: [] } : { error: "gh: offline" } } }) });
+const fresh = (sha, state) => push(sha, state, 0, { at: Date.now() });
+
+async function sidebar(exec, { width = 362, ...state } = {}) {
+  const asked = [], timers = [], tasks = [];
+  host.reset({ props: { part: "agents" }, sidebarWidth: width, terminals: [nav], exec: async (command, args) => { asked.push(args.slice(1)); return exec(); }, ...state });
+  const cx = { timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
+  side.init(null, cx);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  return { side, cx, asked, settle, draw: () => side.render(cx), row: (id) => find(side.render(cx), id), minute: () => timers.filter(([ms]) => ms === 60_000).forEach(([, fn]) => fn(cx)) };
+}
+
+test("the section sits under To answer with its count, and a click opens the run, or the session while the work is only here", async () => {
+  const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
+  assert.equal(text(row("section-pipeline")), "Pipeline1");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
+  assert.deepEqual(cx.opened, ["https://ci/a"]);
+
+  const local = await sidebar(() => answer([], { ahead: 1 }));
+  local.row("work-to-push-/code/nav").handlers.on_click({}, local.cx);
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t2" }]);
+});
+
+test("with no agents, or nothing on its way out, there is no section", async () => {
+  assert.equal((await sidebar(() => answer([]))).row("section-pipeline"), null);
+  const { row, asked } = await sidebar(() => answer([fresh("a", "failed")]), { terminals: [] });
+  assert.equal(row("section-pipeline"), null);
+  assert.deepEqual(asked, [], "and nothing is looked up");
+});
+
+test("folded, the worst state keeps a mark while it's one to act on or wait for, and a click opens the section", async () => {
+  for (const [state, shows] of [["failed", true], ["running", true], ["passed", false]]) {
+    const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 44 });
+    assert.equal(Boolean(row("pipeline-mark")), shows, state);
+  }
+  const { row, cx, side } = await sidebar(() => answer([fresh("a", "failed")]), { width: 44, localStorage: { "pipeline.folded": "true" } });
+  assert.equal(row("pipeline-mark").tip, "Pipeline: nav CI failed");
+  row("pipeline-mark").handlers.on_click({}, cx);
+  host.state.sidebarWidth = 362;
+  assert.ok(row("work-push-/code/app/.git-main-a"));
+  assert.equal(side.scroll.scrolledTo.length, 1);
+});
+
+test("while GitHub can't be asked, what it said last stays beside the new counts", async () => {
+  let says = answer([fresh("a", "failed")]);
+  const { row, minute, settle } = await sidebar(() => says);
+  says = answer(null, { added: "+9" });
+  minute(); await settle();
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  assert.match(row("work-push-/code/app/.git-main-a").tip, /9 lines added/);
+});
+
+test("it looks again when a session stops or starts waiting on CI, and at a new folder, but not on every draw", async () => {
+  const { draw, asked, settle } = await sidebar(() => answer([]));
+  const looks = async (terminals) => { const before = asked.length; host.state.terminals = terminals; draw(); await settle(); draw(); await settle(); return asked.length - before; };
+  assert.equal(await looks([nav]), 0);
+  const waits = { ...nav, report: { app: "claude-code", msg: "Pushed", state: "done" }, records: { b1: { app: "claude-code", state: "working", title: "Watch CI" } } };
+  assert.equal(await looks([waits]), 1, "waiting on CI");
+  assert.equal(await looks([{ ...nav, status: "done" }]), 1, "done");
+  assert.equal(await looks([{ ...nav, status: "done" }, { ...nav, address: "t3", cwd: "/code/new" }]), 1, "a folder the script says nothing of is asked about once");
+});
+
+test("a new copy of the sidebar draws what was last found at once", async () => {
+  const { found } = { found: JSON.parse(answer([fresh("a", "failed")]).stdout) };
+  const { row } = await sidebar(() => new Promise(() => {}), { localStorage: { pipeline: JSON.stringify(found) } });
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+});
+
+test("where a state's words would squeeze the name, the number or the icon says it", async () => {
+  const { row } = await sidebar(() => answer([fresh("a", "failed")], { ahead: 1 }), { width: 160 });
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "nav");
+  const wide = await sidebar(() => answer([fresh("a", "failed")]), { width: 268 });
+  assert.equal(text(wide.row("work-push-/code/app/.git-main-a")), "navCI failed");
+});
+
+test("a hidden window looks nothing up, and neither does an agent on another machine", async () => {
+  const { minute, asked, settle } = await sidebar(() => answer([]), { terminals: [nav, { ...nav, address: "vps/t3", cwd: "/srv/app" }] });
+  assert.deepEqual(asked, [["--pipeline", "/code/nav"]]);
+  minute(); await settle();
+  assert.equal(asked.length, 2);
+  host.state.window = { ...host.state.window, visible: false };
+  minute(); await settle();
+  assert.equal(asked.length, 2);
+});
+
+test("a commit that lands during a look is looked at right after it", async () => {
+  let finish;
+  const { draw, asked, settle } = await sidebar(() => new Promise((resolve) => { finish = resolve; }));
+  draw(); // The first look is still going.
+  host.state.terminals = [{ ...nav, status: "done" }];
+  draw(); draw();
+  assert.equal(asked.length, 1);
+  finish(answer([])); await settle();
+  assert.equal(asked.length, 2);
+});
+
+test("a look while Herdr is still loading its terminals keeps what was known, and the next draw after it looks", async () => {
+  const found = JSON.parse(answer([fresh("a", "failed")]).stdout), machines = (layout) => [{ name: null, layout }];
+  const { row, asked, settle, draw } = await sidebar(() => answer(null), { terminals: [], machines: machines("loading"), localStorage: { pipeline: JSON.stringify(found) } });
+  draw(); await settle();
+  assert.deepEqual(asked, []);
+  host.state.terminals = [nav]; host.state.machines = machines("ready");
+  draw(); await settle();
+  assert.equal(asked.length, 1);
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+});
+
+test("a folder git can't read this time keeps its counts and its repo's rows", async () => {
+  let says = answer([fresh("a", "failed")], { added: "+3" });
+  const { row, minute, settle } = await sidebar(() => says);
+  says = { code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": { error: "index.lock" } }, repos: {} }) };
+  minute(); await settle();
+  assert.match(row("work-push-/code/app/.git-main-a").tip, /3 lines added/);
+});

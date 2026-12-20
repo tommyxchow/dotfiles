@@ -18,8 +18,8 @@ const reset = (state) => host.reset(state);
 const space = (tabs) => [{ id: "s1", name: "api", tabs: tabs.map((id) => ({ id, name: "1" })) }];
 
 const WORKER = "C:/repos/api-search";
-// HQ (t1, with a pane) and its paneless worker t2 in a checkout with an approved PR.
-function hqWithWorker({ badge = { branch: "search-endpoint", pr: "#12 approved ✓", added: "+12", removed: "−2" }, worker = {} } = {}) {
+// HQ (t1, with a pane) and its paneless worker t2 in a checkout of its own.
+function hqWithWorker({ worker = {} } = {}) {
   return {
     agents: [agent("t1", "working")],
     terminals: [
@@ -27,9 +27,6 @@ function hqWithWorker({ badge = { branch: "search-endpoint", pr: "#12 approved �
       { address: "t2", state: "live", parent: "t1", cwd: WORKER, status: "working", name: "search", program: claude, ...worker },
     ],
     spaces: space(["tab-t1"]),
-    exec: async (command, args) => (command === "node" && args[1] === WORKER
-      ? { code: 0, stdout: JSON.stringify(badge), stderr: "" }
-      : { code: 1, stdout: "", stderr: "not in this test" }),
   };
 }
 
@@ -48,37 +45,19 @@ test("rows are grouped by status, most urgent first, and that order drives agent
   assert.deepEqual(host.order, ["t2", "t1"]);
 });
 
-test("a paneless worker's row shows its PR badge, branch and uncommitted lines from the badge script, each explained on hover", async () => {
+test("a paneless worker with nothing to report shows its branch and uncommitted lines, explained on hover", async () => {
   reset(hqWithWorker({ worker: { status: "idle" } }));
   const { AgentList } = await loadMod("tc-side/agents.js");
-  const { cx, settle } = context();
-  const list = new AgentList(cx, true);
-  await settle();
+  const list = new AgentList(context().cx, true);
+  list.git = { [WORKER]: { branch: "search-endpoint", added: "+12", removed: "−2" } };
 
   const worker = list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
 
-  assert.equal(text(find(worker, "badge-t2")), "#12 approved ✓");
-  assert.equal(find(worker, "badge-t2").tip, "Pull request #12: approved, CI passed");
   assert.match(text(find(worker, "status-t2")), /search-endpoint/);
   const branch = findAll(find(worker, "status-t2"), (n) => text(n) === "search-endpoint" && style(n, "truncate"))[0];
   assert.equal(style(branch, "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
   assert.equal(text(find(worker, "lines-t2")), "+12−2");
   assert.equal(find(worker, "lines-t2").tip, "Not committed yet: 12 added, 2 removed lines");
-});
-
-test("a passing default-branch CI badge is left off a worker's row, but a failed one shows", async () => {
-  reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✓", added: "", removed: "" } }));
-  const { AgentList } = await loadMod("tc-side/agents.js");
-  const passing = context();
-  const quiet = new AgentList(passing.cx, true);
-  await passing.settle();
-  reset(hqWithWorker({ badge: { branch: "main", pr: "CI ✗", added: "", removed: "" } }));
-  const failing = context();
-  const loud = new AgentList(failing.cx, true);
-  await failing.settle();
-
-  assert.equal(find(quiet.rows(theme(), false)[2], "badge-t2"), null);
-  assert.equal(find(loud.rows(theme(), false)[2], "badge-t2").tip, "Default branch: CI failed");
 });
 
 test("a row is as tall as its words: two status lines, one, or its name alone", async () => {
@@ -408,34 +387,6 @@ test("once every session only waits on background commands, nothing in the list 
   assert.equal(rows.some(spins), false);
 });
 
-test("a worker that leaves its CI wait and settles gets its badge looked at again", async () => {
-  const asked = [];
-  const waiting = {
-    address: "t2", state: "live", parent: "t1", cwd: WORKER, status: "working", name: "search", program: claude,
-    report: { app: "claude-code", msg: "Pushed 1a2b3c4; CI running", state: "done" },
-    records: { bk2m9x7qa: { app: "claude-code", state: "working", title: "Watch the CI run for 1a2b3c4" } },
-  };
-  reset({
-    agents: [agent("t1", "idle")],
-    terminals: [{ address: "t1", state: "live" }, waiting],
-    spaces: space(["tab-t1"]),
-    exec: async (_command, args) => { asked.push(args[1]); return { code: 0, stdout: JSON.stringify({ branch: "search-endpoint", pr: "#12 CI running" }), stderr: "" }; },
-  });
-  const { AgentList } = await loadMod("tc-side/agents.js");
-  const { cx, settle } = context();
-  const list = new AgentList(cx, true);
-  await settle();
-  list.rows(theme(), false, cx);
-  await settle();
-  const before = asked.length;
-
-  host.state.terminals[1] = { ...waiting, status: "done", report: { app: "claude-code", msg: "CI green on 1a2b3c4", state: "done" }, records: {} };
-  list.rows(theme(), false, cx);
-  await settle();
-
-  assert.equal(asked.length, before + 1, "the settled worker's folder is looked at once more");
-});
-
 test("a row leads with the agent's own name, then its own title, before the program", async () => {
   reset({
     agents: [agent("t1", "idle", { title: "✳ Fix the nav flicker" }), agent("t2", "idle"), agent("t3", "idle", { title: "C:\\Users\\me" })],
@@ -522,23 +473,6 @@ test("helpers start folded under the layout's Helpers option, except one that ne
 
   assert.deepEqual(quiet, ["agent-section-status-working", "agent-t1"]);
   assert.ok(stuck.includes("helper-t1-t2"));
-});
-
-test("a new copy of the list draws a worker's badge from what the badge script said last time, then asks again at once", async () => {
-  const asked = [];
-  reset({
-    ...hqWithWorker(),
-    exec: async (command, args) => { asked.push(args[1]); return { code: 1, stdout: "", stderr: "offline" }; },
-    localStorage: { "agents.git": JSON.stringify({ [WORKER]: { branch: "search-endpoint", pr: "#12 approved ✓", added: "", removed: "" } }) },
-  });
-  const { AgentList } = await loadMod("tc-side/agents.js");
-  const { cx } = context();
-
-  const list = new AgentList(cx, true);
-  const worker = list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
-
-  assert.equal(text(find(worker, "badge-t2")), "#12 approved ✓");
-  assert.deepEqual(asked, [WORKER]);
 });
 
 test("the Agents heading counts helpers too, folded or not, so it never reads fewer than a section under it", async () => {
@@ -814,9 +748,10 @@ test("on the folded sidebar a parent with its helpers folded away shows their mo
 
 test("a helper running an ordinary program is its name alone and isn't counted, until it reports", async () => {
   const helper = { address: "t2", state: "live", parent: "t1", name: "pwsh", cwd: WORKER, program: { key: "shell", name: "pwsh", shell: true, agent: false } };
-  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, helper], spaces: space(["tab-t1"]), localStorage: { "agents.git": JSON.stringify({ [WORKER]: { branch: "main" } }) } });
+  reset({ agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live" }, helper], spaces: space(["tab-t1"]) });
   const { AgentList, agentCount } = await loadMod("tc-side/agents.js");
   const list = new AgentList(context().cx, true), row = () => list.rows(theme(), false).find((r) => r.elementId === "helper-t1-t2");
+  list.git = { [WORKER]: { branch: "main" } };
   assert.equal(text(row()), "pwsh");
   assert.equal(find(row(), "context-slot-t2"), null, "its name has the whole line");
   assert.equal(agentCount(host.state.agents, host.state.terminals), 1);

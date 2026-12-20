@@ -26,4 +26,4 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **The other `herdr-app/mods` are Apache-2.0 copies of Herdr's own mods.** Keep each
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
-  `herdr-app/badge.mjs`, which both of `tc-side`'s lists run.
+  `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its Pipeline section run.

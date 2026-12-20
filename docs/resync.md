@@ -286,18 +286,25 @@ into it. Its spaces list shows each space's branch, PR or CI badge, and
 uncommitted lines. Its agents list gives each agent a name line, with its
 context and mark, and two lines for what it is doing (from Claude Code's own
 status report) or where it runs, or else its model and effort (from the status
-line's `model` and `effort` labels), plus the branch and badge on a paneless
-`hq` worker, which has no space row of its own. Under the agents, To answer
+line's `model` and `effort` labels), plus the branch and line counts on a paneless
+`hq` worker with nothing to report, which has no space row of its own. Under the agents, To answer
 lists the numbered questions on a running `hq` session's board and the docs from
-today or yesterday that need me, and Finished the last sessions that ended. A
+today or yesterday that need me, with older ones counted in one line; Pipeline
+lists work on its way out, a row each: uncommitted lines, commits to push, my
+pushes with their CI, and my open pull requests; and Finished the last sessions
+that ended. A
 question opens there to its choices and a button that sends my pick. Without
 `hq`, To answer has only the docs, and one whose session is still running shows
 its questions the same way.
 The spaces list reruns the badge when a checkout
-changes, at most every 10 seconds, and the agents list every 90 seconds. When a
-badge or count looks wrong, run `node herdr-app/badge.mjs <folder>` by hand: it
-prints the same JSON the lists read, with the reason in `error` when the PR
-lookup failed.
+changes, at most every 10 seconds, and Pipeline looks every minute and when an
+agent's turn ends. When a badge or count looks wrong, run
+`node herdr-app/badge.mjs <folder>` by hand, or
+`node herdr-app/badge.mjs --pipeline <folder>...` for a Pipeline row: each prints
+the same JSON the sidebar reads, with the reason in `error` when the GitHub
+lookup failed. Pipeline's states, their order and words, and how long a push
+stays are at the top of `herdr-app/mods/tc-side/pipeline.js`, the one place a
+work fork tunes them.
 The installer also copies `tc-changes`, Herdr's Changes panel with a session picker
 in its header: every live agent whose folder is a git checkout, so an `hq`
 worker's worktree is two clicks away. Its diff runs from where the branch left

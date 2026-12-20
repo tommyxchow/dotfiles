@@ -4,8 +4,8 @@
 // sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// status lines and its workers' git, and has two sections under it, To answer and Finished
-// (sections.js), whose To answer count stays on the folded sidebar; the Agents heading counts every agent, helpers
+// status lines and its workers' git, and has three sections under it, To answer, Pipeline and
+// Finished (sections.js), whose count and worst state stay on the folded sidebar; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
 // sort button dims with no agents to sort; both lists end
@@ -63,6 +63,7 @@ export default class SheetSide extends View {
         if (!window()?.visible) return;
         if (this.part === "spaces") this.fitSpaces();
         if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify();
+        this.sections?.moved(cx);
       });
     }
   }
@@ -253,13 +254,17 @@ export default class SheetSide extends View {
   agentList(t, narrow, width, cx) {
     this.agents.width = width;
     this.scroll = narrow ? this.railScroll : this.openScroll;
-    const rows = this.agents.rows(t, narrow, cx);
-    // The folded sidebar's count was clicked: bring the end of To answer into view.
-    if (this.showAnswers && !narrow) {
-      this.showAnswers = false;
-      this.scroll.scroll_to_item(rows.length + this.sections.answerRows(t, width) - 1);
-    }
-    const count = narrow ? this.sections.railCount(t, () => { this.showAnswers = true; toggleSidebar(); }) : null;
+    // The agents' rows show the git the pipeline looked up, so one lookup serves both.
+    this.sections.pipeline.due(cx);
+    this.agents.git = this.sections.pipeline.folders;
+    const rows = this.agents.rows(t, narrow);
+    // Folded, nothing is kept at the bottom, so nothing there can change.
+    if (narrow) this.sections.look = null;
+    const rail = narrow ? this.sections.rail(t, (section) => { this.sections.reveal = { section }; toggleSidebar(); }) : null;
+    const sectionRows = narrow ? [] : this.sections.rows(t, width);
+    if (!narrow) this.sections.scrollTo(this.scroll, 1, cx);
+    const below = narrow ? null : this.sections.bottom(t, width, this.scroll, this.agentsHeight, this.listHeight);
+    const zoom = settings().zoom ?? 1;
     const grouped = groupedBySpace(), empty = listedAgents().length === 0;
     const sort = this.headingButton(t, narrow, "sheet-agent-sort", SORT_GLYPHS[grouped ? "grouped" : "priority"],
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, () => this.openSortMenu())
@@ -269,24 +274,30 @@ export default class SheetSide extends View {
     return v_flex().id("sheet-agents-part").size_full().min_h(0).pb(LIST_END).text_size(TEXT)
       // The part's box, for the sort menu to stay inside; the pointer crosses it on the way to the button.
       .on_mouse_move(e => { this.agentsArea = e.bounds; })
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(LIST_END).child(sort)))
-      // In the slot of the status header it stands in for: 5px above and below an 18px line make
-      // its 28px, so the first line centers where that header's text would, wrapped or not.
-      .when(!narrow && empty, el => el.child(div().mt(4).py(5).px(16).line_height("18px").text_color(t.dim)
-        .tooltip("Older versions and agents inside tmux may not report it.")
-        .child("No agents are reporting their status yet.")))
-      // Folded, the list is as tall as its icons, so the count sits right under them, and no heading
+      // Folded, the list is as tall as its icons, so what the sections keep there sits right under them, and no heading
       // holds the first one off the line.
-      .child(div().relative().min_h(0).when(!narrow, el => el.flex_1()).when(narrow, el => el.mt(LIST_END).flex().flex_col())
+      .child(v_flex().id("sheet-agents-room").min_h(0).when(!narrow, el => el.flex_1().on_size_change((size, cx) => { this.listHeight = size.height / zoom; cx.notify(); }))
+        .child(div().relative().min_h(0).when(!narrow, el => el.flex_1()).when(narrow, el => el.mt(LIST_END).flex().flex_col())
         .child(v_flex().id(narrow ? "sheet-agents-rail" : "sheet-agents").w_full().when(!narrow, el => el.h_full()).when(narrow, el => el.min_h(0)).px(narrow ? 0 : 8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
           // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); })
-          .children(rows)
-          .when(!narrow, el => el.children(this.sections.rows(t, width))))
+          .on_scroll_wheel((_e, cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); this.sections.moved(cx); })
+          .when(narrow, el => el.children(rows))
+          // In one block, whose height says where the sections under it start. The heading scrolls
+          // with its rows, since over the other sections it would name the wrong list.
+          .when(!narrow, el => el.child(v_flex().id("agents-block").flex_none()
+            .child(this.heading(t, this.agentsTitle(t)).mt(LIST_END).child(sort))
+            // In the slot of the status header it stands in for: 5px above and below an 18px line make
+            // its 28px, so the first line centers where that header's text would, wrapped or not.
+            .when(empty, block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
+              .tooltip("Older versions and agents inside tmux may not report it.")
+              .child("No agents are reporting their status yet.")))
+            .children(rows)
+            .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); })).children(sectionRows)))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
+        .when(Boolean(below), el => el.child(below)))
       // Under the list, not in it, so what waits on you stays in sight however many agents there are.
-      .when(Boolean(count), el => el.child(count))
+      .when(Boolean(rail), el => el.child(rail))
       .when(narrow, el => el.child(div().flex_1()).child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("sheet-agents-expand").text_color(t.dim).hover(s => s.text_color(t.foreground)).tooltip("Expand sidebar")
           .on_click(toggleSidebar).child("»"))));

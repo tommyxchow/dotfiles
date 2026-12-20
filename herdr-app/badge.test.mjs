@@ -1,0 +1,189 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { folderState, pushesFrom, standingChecks } from "./badge.mjs";
+
+const root = mkdtempSync(join(tmpdir(), "badge-test-"));
+process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
+const who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...who, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const commit = (cwd, file) => { writeFileSync(join(cwd, file), "one\n"); git(cwd, "add", file); git(cwd, "commit", "-m", `feat: ${file}`); return git(cwd, "rev-parse", "HEAD"); };
+
+// A bare remote and two clones of it, `mine` and `theirs`.
+function repos(name) {
+  const at = (part) => join(root, `${name}-${part}`);
+  git(root, "init", "--bare", "-b", "main", at("remote"));
+  git(root, "clone", at("remote"), at("mine"));
+  const mine = at("mine"), theirs = at("theirs");
+  git(mine, "checkout", "-B", "main");
+  commit(mine, "first");
+  git(mine, "push", "-u", "origin", "main");
+  git(root, "clone", at("remote"), theirs);
+  return { mine, theirs };
+}
+const madeIn = (folder) => folderState(folder).made.map(([sha]) => sha);
+
+test("a commit counts as made in the checkout that made it, not in one that moved onto it", () => {
+  const { mine, theirs } = repos("made"), sha = commit(theirs, "second");
+  git(theirs, "push", "origin", "main");
+  git(mine, "fetch");
+  git(mine, "rebase", "origin/main");
+  assert.ok(madeIn(theirs).includes(sha));
+  assert.ok(!madeIn(mine).includes(sha));
+
+  commit(mine, "third");
+  commit(theirs, "fourth");
+  git(theirs, "push", "origin", "main");
+  git(mine, "pull", "--rebase");
+  assert.ok(madeIn(mine).includes(git(mine, "rev-parse", "HEAD")), "a rebase makes the commit again under a new name");
+  git(theirs, "checkout", "-b", "side");
+  commit(theirs, "fifth");
+  git(theirs, "checkout", "main");
+  git(theirs, "merge", "--no-ff", "side", "-m", "merge side");
+  assert.equal(madeIn(theirs)[0], git(theirs, "rev-parse", "HEAD"), "a merge made here");
+});
+
+test("commits no remote has are the ones to push, and uncommitted lines count apart", () => {
+  const { mine } = repos("push");
+  assert.equal(folderState(mine).ahead, 0);
+  commit(mine, "second");
+  git(mine, "checkout", "-b", "topic");
+  commit(mine, "third");
+  writeFileSync(join(mine, "first"), "one\ntwo\nthree\n");
+  const { ahead, added, removed, branch } = folderState(mine);
+  assert.deepEqual({ ahead, added, removed, branch }, { ahead: 2, added: "+2", removed: null, branch: "topic" });
+
+  // push-watch sends a branch's work straight to main, with no branch of its own there.
+  git(mine, "push", "origin", "HEAD:main");
+  assert.equal(folderState(mine).ahead, 0);
+});
+
+test("a branch merged as one commit and deleted there has nothing to push, and neither has a repo with no remote", () => {
+  const { mine } = repos("gone"), alone = join(root, "alone");
+  git(mine, "checkout", "-b", "topic");
+  commit(mine, "second");
+  git(mine, "push", "-u", "origin", "topic");
+  git(mine, "push", "origin", "--delete", "topic");
+  git(mine, "fetch", "--prune");
+  assert.equal(folderState(mine).ahead, 0);
+
+  git(root, "init", "-b", "main", alone);
+  assert.equal(folderState(alone), null, "no commits yet");
+  commit(alone, "first");
+  assert.equal(folderState(alone).ahead, 0);
+  assert.equal(folderState(root), null, "not a repo");
+  // A remote nothing was ever sent to has none of it.
+  git(alone, "remote", "add", "origin", join(root, "nowhere"));
+  assert.equal(folderState(alone).ahead, 1);
+});
+
+test("two clones of one repo are one repo, however each was cloned", () => {
+  const { mine, theirs } = repos("clones"), at = (url, folder = mine) => { git(folder, "remote", "set-url", "origin", url); return folderState(folder).repo; };
+  assert.equal(folderState(mine).repo, folderState(theirs).repo);
+  const name = "example.com/someone/app";
+  for (const url of ["https://example.com/Someone/app.git", "git@example.com:someone/app.git", "ssh://git@example.com/someone/app", "ssh://git@example.com:22/someone/app.git", "https://token@example.com/someone/app/"]) assert.equal(at(url), name, url);
+  assert.equal(at("git@example.com:1234/app.git"), "example.com/1234/app");
+});
+
+test("a check cancelled for a newer run of itself doesn't count, and a failed one always does", () => {
+  const check = (name, conclusion, minute) => ({ workflowName: "ci", name, conclusion, startedAt: `2026-12-19T10:0${minute}:00Z` });
+  const left = (...checks) => standingChecks(checks).map((one) => one.conclusion ?? one.state);
+  assert.deepEqual(left(check("test", "SUCCESS", 5), check("test", "CANCELLED", 0), check("lint", "SUCCESS", 0), { context: "deploy", state: "PENDING" }), ["SUCCESS", "SUCCESS", "PENDING"]);
+  assert.deepEqual(left(check("test", "SUCCESS", 0), check("test", "CANCELLED", 5)), ["SUCCESS", "CANCELLED"]);
+  assert.deepEqual(left(check("test", "CANCELLED", 0), check("lint", "SUCCESS", 5)), ["CANCELLED", "SUCCESS"]);
+  // The same workflow run for the push and for the pull request.
+  assert.deepEqual(left(check("test", "FAILURE", 0), check("test", "SUCCESS", 2)), ["FAILURE", "SUCCESS"]);
+});
+
+const run = (headSha, status, conclusion, minute = 0, more = {}) => ({ headSha, headBranch: "main", status, conclusion, displayTitle: `feat: ${headSha}`, createdAt: `2026-12-19T10:0${minute}:00Z`, updatedAt: `2026-12-19T10:1${minute}:00Z`, url: `https://example.com/${headSha}/${conclusion || status}`, ...more });
+
+test("a push is as bad as its worst run, and opens that one", () => {
+  const states = (...runs) => pushesFrom(runs).map(({ sha, state, url }) => [sha, state, url.split("/").at(-1)]);
+  assert.deepEqual(states(run("b", "in_progress", "", 2), run("b", "completed", "success", 2), run("a", "completed", "success", 1), run("a", "completed", "failure", 1), run("a", "queued", "", 1)),
+    [["b", "running", "in_progress"], ["a", "failed", "failure"]]);
+  assert.deepEqual(states(run("a", "completed", "cancelled"), run("a", "completed", "success")), [["a", "stopped", "cancelled"]]);
+  assert.deepEqual(states(run("a", "completed", "skipped"), run("a", "completed", "success")), [["a", "passed", "skipped"]]);
+  assert.equal(pushesFrom([run("a", "completed", "success"), run("a", "completed", "success", 0, { headBranch: "topic" })]).length, 2, "the same commit on two branches is two pushes");
+});
+
+test("run as a program, it answers for each folder, and for a repo that isn't on GitHub gives the reason", () => {
+  const { mine } = repos("program"), script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
+  const out = JSON.parse(execFileSync("node", [script, "--pipeline", mine, root], { encoding: "utf8" }));
+  assert.equal(out.folders[root], null);
+  assert.equal(out.folders[mine].branch, "main");
+  assert.match(Object.values(out.repos)[0].error, /^gh /);
+});
+
+// A `gh` that is node under another name, so it starts on Windows too, where only a real program
+// does. It notes what it was asked and gives the answer kept for it.
+function withGh(name, answers) {
+  const bin = join(root, `${name}-bin`), log = join(bin, "log"), fake = join(bin, "fake.cjs"), win = process.platform === "win32";
+  mkdirSync(bin);
+  if (win) copyFileSync(process.execPath, join(bin, "gh.exe")); else symlinkSync(process.execPath, join(bin, "gh"));
+  writeFileSync(log, "");
+  writeFileSync(fake, `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
+    const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
+    require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
+    process.stdout.write(${JSON.stringify(answers)}[args.slice(0, 2).join(" ")] ?? "");
+    process.exit(0);
+  }`);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}` };
+  delete env.Path;
+  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
+  return { look: (...folders) => JSON.parse(execFileSync(process.execPath, [script, "--pipeline", ...folders], { encoding: "utf8", env })), asked: () => readFileSync(log, "utf8").trim().split("\n") };
+}
+
+test("GitHub is asked for my pushes and my open pull requests only, once for a repo in two folders", () => {
+  const { mine, theirs } = repos("asks"), sha = git(mine, "rev-parse", "HEAD");
+  const { look, asked } = withGh("asks", { "config get": "someone", "run list": JSON.stringify([run(sha, "completed", "failure"), run("gone", "completed", "failure", 1, { headBranch: "deleted" })]),
+    "pr list": JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
+  const out = look(mine, theirs), [repo, ...others] = Object.values(out.repos);
+
+  assert.equal(others.length, 0);
+  assert.deepEqual(repo.pushes.map((push) => [push.branch, push.state]), [["main", "failed"]], "a failed push on a branch deleted since is over");
+  assert.deepEqual(repo.prs.map((pr) => [pr.number, pr.review, pr.ci]), [[7, "approved", "stopped"]]);
+  assert.deepEqual(out.folders[mine].made.map(([one]) => one), [sha]);
+  const runs = asked().filter((line) => line.startsWith("run list")), prs = asked().filter((line) => line.startsWith("pr list"));
+  assert.equal(runs.length, 1);
+  assert.equal(prs.length, 1);
+  assert.match(runs[0], /--user someone --event push/);
+  assert.match(prs[0], /--author @me --state open/);
+});
+
+test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
+  const { mine } = repos("tags"), up = join(root, "tags-upstream");
+  git(mine, "tag", "v1");
+  git(mine, "push", "origin", "v1");
+  git(root, "init", "--bare", "-b", "main", up);
+  const failed = (sha, headBranch, at) => run(sha, "completed", "failure", 0, { headBranch, url: `${at}/actions/runs/1` });
+  const left = (name, ...runs) => Object.values(withGh(name, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]" }).look(mine).repos)[0].pushes.map((push) => push.branch);
+  assert.deepEqual(left("tag", failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")), ["v1"], "the one remote is the one to ask");
+
+  git(mine, "push", up, "main:theirs-only");
+  git(mine, "remote", "add", "upstream", up);
+  assert.deepEqual(left("fork", failed("a", "theirs-only", up), failed("b", "v1", up)), ["theirs-only"]);
+  assert.deepEqual(left("elsewhere", failed("a", "gone", "https://example.com/app")), ["gone"], "a repo that is neither can't say");
+
+  // A repo can be called actions, like the part of a run's address after it.
+  const named = `${root}/tags/actions`.replaceAll("\\", "/");
+  git(root, "clone", "--bare", up, named);
+  git(mine, "remote", "add", "named", named);
+  assert.deepEqual(left("named", failed("a", "theirs-only", named), failed("b", "v1", named)), ["theirs-only"]);
+  for (const name of ["upstream", "named"]) git(mine, "remote", "remove", name);
+
+  // Git also lists a remote that is only a setting, with no address: here, or in the global config.
+  const one = [failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")], rule = ["remote.nowhere.fetch", "+refs/pull/*/head:refs/pull/*"];
+  git(mine, "config", ...rule);
+  assert.match(git(mine, "remote"), /nowhere/);
+  assert.deepEqual(left("nowhere", ...one), ["v1"]);
+  git(mine, "config", "--unset", rule[0]);
+  const before = process.env.GIT_CONFIG_GLOBAL, config = join(root, "tags-gitconfig");
+  git(mine, "config", "--file", config, ...rule);
+  process.env.GIT_CONFIG_GLOBAL = config;
+  try { assert.match(git(mine, "remote"), /nowhere/); assert.deepEqual(left("global", ...one), ["v1"]); }
+  finally { if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; }
+});
