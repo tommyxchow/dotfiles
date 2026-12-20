@@ -76,7 +76,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     if (!live.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
-      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, name: checkout && names(checkout.sessions), title: pr.title, number: pr.number, url: pr.url, at: pr.at });
+      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, name: checkout && names(checkout.sessions), title: pr.title, number: pr.number, ci: pr.ci, url: pr.url, at: pr.at });
     }
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)), passed = new Set(), later = new Set(), told = new Set();
@@ -124,10 +124,11 @@ export function spelled(row) {
   return wordsOf(row);
 }
 
-// The stages a row goes through, with the one it's at: { name, at } where `at` is "done", "now" or "next".
+// The stages a row goes through, with the one it's at: { name, at } where `at` is "done", "now" or
+// "next". A review can start before CI passes, which then isn't done.
 export function stagesOf(row) {
   const stages = row.number ? STAGES : PUSH_STAGES, now = stages.indexOf(stateOf(row.state).stage);
-  return stages.map((name, i) => ({ name, at: i < now ? "done" : i === now ? "now" : "next" }));
+  return stages.map((name, i) => ({ name, at: i < now && (name !== "CI" || row.ci === "passed") ? "done" : i === now ? "now" : "next" }));
 }
 
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))

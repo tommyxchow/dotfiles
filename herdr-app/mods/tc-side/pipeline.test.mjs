@@ -165,9 +165,12 @@ test("resting on a row shows whose work it is, its whole title, and every state 
 test("a row's stages fill up to the one it's at, and only a pull request goes on to review and merge", () => {
   // Filled, lit, and still to come.
   const drawn = (row) => stagesOf(row).map(({ at }) => ({ done: "●", now: "◉", next: "○" })[at]).join("");
-  const at = (state, number) => drawn({ state, number });
+  const at = (state, number, ci = "passed") => drawn({ state, number, ci });
   assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["◉○○", "●◉○", "●●◉", "●●◉", "●●◉", "●●◉"]);
   assert.deepEqual(["running", "failed", "draft", "open", "changes", "approved"].map((state) => at(state, 7)), ["●●◉○○", "●●◉○○", "●●●◉○", "●●●◉○", "●●●◉○", "●●●◉○"]);
+  assert.deepEqual([at("changes", 7, "running"), at("open", 7, null)], ["●●○◉○", "●●○◉○"], "CI that hasn't passed isn't behind it");
+  const [row] = told({ prs: [pr(1, "changes", { ci: "running" })] });
+  assert.equal(drawn(row), "●●○◉○");
   for (const { id } of STATES) assert.equal(stagesOf({ state: id, number: 7 }).filter((stage) => stage.at === "now").length, 1, id);
 });
 

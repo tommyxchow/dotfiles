@@ -7,13 +7,13 @@ import { h_flex, v_flex } from "gpui-base";
 import { readTextFile, settings, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import { SHOWN, archived, endedSessions, finishedList, outcome, shortDay } from "./asks.js";
-import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell } from "./parts.js";
+import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf } from "./parts.js";
 import { Pipeline, bare, spelled, stagesOf, stateOf, wordsOf } from "./pipeline.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
 import { twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
-import { SHELLS_ONLY, shownStatus } from "./shared/waiting.js";
+import { shownStatus } from "./shared/waiting.js";
 
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,
 // they shorten to the pull request's number, or go, since the icon and the tooltip say the rest.
@@ -23,9 +23,6 @@ const DOT = 8, STAGE_PX = 62;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
 const TITLES = { pipeline: "Pipeline", finished: "Finished" };
-
-// A session's last words, not Claude Code's count of the commands it left running.
-const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
 
 function stored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -130,15 +127,15 @@ export class Sections {
   // All that one row stands for: whose work it is, what it's called, each state it is in, and how far
   // along the first of them, the one its row shows, has come.
   workCard(t, row) {
-    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(row.name)).when(Boolean(row.title) && bare(row.title) !== row.name, (el) => el.child(div().text_color(t.muted).child(row.title))))
+    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(row.name)).when(Boolean(row.title) && bare(row.title).toLowerCase() !== row.name.toLowerCase(), (el) => el.child(div().text_color(t.muted).child(row.title))))
       .child(v_flex().gap(4).children([row, ...row.also].map((one) => { const { icon, color } = stateOf(one.state); return h_flex().gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(t[color])).child(div().flex_1().min_w(0).child(spelled(one))); })))
       .child(this.stages(t, row));
   }
 
   // A dot for each stage, joined by a line, filled as far as the work has come. The one it's at takes
-  // its state's color, as its icon does.
+  // its state's color, as its icon does, or the text's where that is the gray of the ones it passed.
   stages(t, row) {
-    const all = stagesOf(row), color = t[stateOf(row.state).color];
+    const all = stagesOf(row), its = stateOf(row.state).color, color = its === "muted" ? t.foreground : t[its];
     return h_flex().id(`stages-${row.id}`).pt(4).children(all.map(({ name, at }, i) => v_flex().w(STAGE_PX).flex_none().gap(4)
       .child(h_flex().h(DOT).items_center()
         .child(div().size(DOT).flex_none().rounded_full().when(at === "next", (dot) => dot.border_1().border_color(t.dim)).when(at !== "next", (dot) => dot.bg(at === "now" ? color : t.muted)))

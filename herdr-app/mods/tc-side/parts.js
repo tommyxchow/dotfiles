@@ -7,6 +7,7 @@ import { agents, home, machines, run } from "herdr";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { ownTitle } from "./shared/titles.js";
+import { SHELLS_ONLY } from "./shared/waiting.js";
 
 // No such folder yet, or too many watches: look again this often, like the Docs page does.
 export const RETRY_MS = 60_000;
@@ -26,6 +27,8 @@ export const CHROME = "mods/workspace-chrome";
 export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
+// A session's last words, not Claude Code's count of the commands it left running.
+export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
