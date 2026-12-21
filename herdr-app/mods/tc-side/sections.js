@@ -24,6 +24,7 @@ import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { bare } from "./shared/titles.js";
+import { Clicks } from "./shared/work-rows.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
@@ -51,6 +52,7 @@ export class Sections {
     this.log = new ActivityLog(DAYS);
     this.copy = new ChatCopy();
     this.cards = new HoverCards();
+    this.clicks = new Clicks();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
     this.within = null; // As the agents' (agents.js).
@@ -98,10 +100,11 @@ export class Sections {
   loosely(t, row, room) {
     const { icon, loud } = stateOf(row.state), said = loud ? stateColor(t, "wrong") : t.muted, steps = stepsFor(row);
     const el = v_flex().id(`work-${row.id}`).px(8).pt(7).pb(8).mb(lookOf(t).apart).gap(1).rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `work-${row.id}`)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); this.within?.hide(cx); })
+      .map(lights(t, `work-${row.id}`))
+      .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
       .child(h_flex().h(20).gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.name))
         .child(h_flex().w(ICON).flex_none().justify_center().children([loud && stateMark(t, "wrong")].filter(Boolean))))
-      .child(h_flex().h(LINE_PX).pl(INDENT_PX).gap(GAP).items_center().text_color(said).child(line(spelled(row)).flex_1().min_w(0))
+      .child(h_flex().h(LINE_PX).pl(INDENT_PX).gap(GAP).items_center().text_color(said).child(line(this.clicks.says(row.id) ?? spelled(row)).flex_1().min_w(0))
         .when(room >= 130, (at) => at.child(stepBar(t, row.id, steps, nowHue(t, row)))));
     return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, steps), { beside: true }));
   }

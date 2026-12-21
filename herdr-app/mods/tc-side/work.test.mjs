@@ -33,7 +33,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
   const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
   const markOf = (id) => { const [mark] = kids(row(`mark-${id}`)); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
   const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
-  return { side, cx, asked, row, rest, away, settle, slots, markOf };
+  return { side, cx, asked, row, rest, away, settle, slots, markOf, fire: () => { for (const fn of timers.splice(0)) fn(cx); } };
 }
 
 test("work shows on its own agent's row, as the six steps and what went wrong, and isn't listed again", async () => {
@@ -50,6 +50,36 @@ test("work in a checkout two agents share is neither's, and has a row that names
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
   assert.match(text(row(`work-push-${REPO}-main-shared`)), /^(nav, menu|menu, nav)CI failed/);
   assert.match(text(row("section-loose")), /^Other work/);
+});
+
+test("a click on work no one agent has always says something, and only one that leads to a session goes there", async () => {
+  const at = (address) => ({ address, status: "idle", pane: `p-${address}`, tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false });
+  const open = async (terminal, more = {}) => { const page = await sidebar({ workers: [worker("nav", { created_ms: 2 }), worker("menu", { cwd: "/code/nav" })], agents: [at("nav"), at("menu")], focused: { tab: "t2", ...terminal }, ...more }); return { ...page, press: (id) => page.row(id).handlers.on_click({}, page.cx) }; };
+  const shared = `work-lines-/code/nav`, lines = { folders: { nav: { added: "+3" } } }, front = await open({ terminal: "nav" }, lines);
+  front.press(shared);
+  assert.match(text(front.row(shared)), /Already open/);
+  assert.deepEqual(host.ran, [], "it's in front already");
+  front.fire();
+  assert.doesNotMatch(text(front.row(shared)), /Already open/);
+
+  // One with no pane of its own shows over the tab that has the focus.
+  const over = await open({ terminal: "menu", shown: "nav" }, lines);
+  over.press(shared);
+  assert.match(text(over.row(shared)), /Already open/);
+
+  const behind = await open({ terminal: "menu" }, lines);
+  behind.press(shared);
+  assert.deepEqual(host.ran, [["pane.focus", { pane: "p-nav" }]]);
+  assert.doesNotMatch(text(behind.row(shared)), /Already open/);
+
+  const gone = `work-push-${REPO}-main-gone`, online = await open({}, { pushes: [push("gone", "failed")] }), opened = [];
+  online.cx.open_url = (url) => opened.push(url);
+  online.press(gone);
+  assert.deepEqual(opened, ["https://ci/gone"]);
+  assert.match(text(online.row(gone)), /Opening…/);
+  online.cx.open_url = () => { throw new Error("expects an absolute HTTP(S) URL"); };
+  online.press(gone);
+  assert.match(text(online.row(gone)), /Couldn't open it/);
 });
 
 test("a helper in its parent's checkout is on the parent's work", async () => {

@@ -24,6 +24,7 @@ import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { DRIFT } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
+import { Clicks } from "./shared/work-rows.js";
 
 export const HOME = "home", AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
@@ -39,7 +40,7 @@ const AWAKE_MS = 3000;
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
-    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards();
+    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards(); this.clicks = new Clicks();
     this.allNeeds = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
@@ -98,7 +99,7 @@ export class HomePage {
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; // For this draw only.
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, commits: data.commits, cards: this.cards, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);

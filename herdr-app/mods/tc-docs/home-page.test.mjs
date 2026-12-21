@@ -158,6 +158,7 @@ test("work no agent has is a line under the cards, on Home and on Agents, and op
     assert.equal(text(page.at("section-loose")), "Other workFix uploads#3 in review, no agent on it", name);
     page.click("loose-pr");
     assert.deepEqual(page.opened, ["https://x/pull/3"]);
+    assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
   }
 });
 

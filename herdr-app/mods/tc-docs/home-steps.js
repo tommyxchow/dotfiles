@@ -32,11 +32,11 @@ const AFTER_BAR = 16; // Between the last piece and how it stands, so the two do
 // The bar with a piece under each of the table's columns. A skipped one says why on hover.
 const stepsOf = (t, row, step, color) => h_flex().w(6 * step).flex_none().child(stepBar(t, row.id, row.steps, color, slotUnder(step), { tall: 20, each: ({ name, why }, cell) => cell.when(Boolean(why), (e) => e.map(tipOn(t, `skipped-${row.id}-${name}`, `${name} skipped: ${why}`))) }));
 
-function line(t, row, columns, table) {
-  const [who, color] = nowOf(t, row), app = row.app && appIcon(row.app, ICON, t), own = row.app || row.taken ? row.task : NO_AGENT, under = columns.who > 0 ? own : own === NO_AGENT ? `${NO_AGENT}, ${who}` : who; // Never the same words twice on a row.
+function line(t, row, columns, table, clicks) {
+  const [stands, color] = nowOf(t, row), who = clicks.says(row.id) ?? stands, app = row.app && appIcon(row.app, ICON, t), own = row.app || row.taken ? row.task : NO_AGENT, under = columns.who > 0 ? own : own === NO_AGENT ? `${NO_AGENT}, ${who}` : who; // Never the same words twice on a row.
   const hue = workColor(t, row.state === "shipped" ? "idle" : row.state, row.wrong);
   const quiet = columns.who > 0 ? t.dim : color === t.muted ? t.dim : color;
-  return pressable(t, `work-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(TABLE_ROW).flex_none().items_center()
+  return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(TABLE_ROW).flex_none().items_center()
     .child(h_flex().when(table, (e) => e.w(columns.name).flex_none()).when(!table, (e) => e.flex_1().min_w(0)).pr(16).gap(8).items_start()
       .child(h_flex().size(20).w(ICON).flex_none().items_center().child(app ?? icon(row.icon, t.dim)))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, row.name)).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
@@ -47,22 +47,22 @@ function line(t, row, columns, table) {
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { work, at }) {
+export function steps(t, { work, at, clicks }) {
   const rows = [...work.agents.map((agent) => ({ ...agent, steps: agent.steps ?? NONE })), ...work.loose].map((row) => ({ ...row, id: row.id ?? row.address })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
   return section("steps", v_flex().when(table, (el) => el.child(h_flex().h(20).text_size(SMALL).text_color(t.dim).child(div().w(columns.name).flex_none())
     .children(STEPS.map(({ id, name }) => div().w(columns.step).flex_none().whitespace_nowrap().child(name)))
-    .when(columns.who > 0, (e) => e.child(div().ml(AFTER_BAR).child("Now"))))).children(rows.map((row) => line(t, row, columns, table))));
+    .when(columns.who > 0, (e) => e.child(div().ml(AFTER_BAR).child("Now"))))).children(rows.map((row) => line(t, row, columns, table, clicks))));
 }
 
 // "Retry failed uploads  #37 in review, no agent on it": what it is, how it stands, and that nobody has it, unless someone does.
 // Only one has its heading beside it, where that fits, so Home's Today stays in sight under it.
-export function loose(t, { work, at }) {
+export function loose(t, { work, at, clicks }) {
   if (!work?.loose?.length) return null;
   const rows = work.loose.map((row) => {
     const [who, color] = nowOf(t, row);
-    return pressable(t, `loose-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(ROW).gap(8).items_center()
+    return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(ROW).gap(8).items_center()
       .child(icon(row.icon, t.dim)).child(div().id(`loose-name-${row.id}`).min_w(0).truncate().when(!row.name.includes(", "), (e) => e.text_ellipsis_middle()).map(tipOn(t, `loose-name-${row.id}`, row.name)).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
-      .child(div().flex_none().text_color(color === t.muted ? t.dim : color).child(row.taken ? who : `${who}, ${NO_AGENT.toLowerCase()}`)).when(Boolean(row.url), (e) => e.child(leaves(t)));
+      .child(div().flex_none().text_color(color === t.muted ? t.dim : color).child(clicks.says(row.id) ?? (row.taken ? who : `${who}, ${NO_AGENT.toLowerCase()}`))).when(Boolean(row.url), (e) => e.child(leaves(t)));
   });
   if (rows.length === 1 && (at.two || at.abreast)) return section("loose", h_flex().gap(20).items_center().child(heading(t, "loose", "Other work")).child(rows[0].flex_1().min_w(0)));
   return section("loose", heading(t, "loose", "Other work", rows.length), v_flex().children(rows));
