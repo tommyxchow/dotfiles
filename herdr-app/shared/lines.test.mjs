@@ -122,3 +122,10 @@ test("a folder too long for its room loses its first parts, never half a name", 
   assert.equal(folderIn("invoices", 1, 13), "invoices");
   assert.equal(folderIn(path, 0, 13), path, "before the first layout");
 });
+
+test("a path too long for a line starts on the one it's named on, and breaks after a slash", () => {
+  const { first, rest } = twoLines("Approve C:/Users/someone/worktrees/shop/src/customers/verification/banner.js", 16, 400);
+  assert.match(first, /^Approve C:\/Users\/.+\/$/);
+  assert.equal(first + rest, "Approve C:/Users/someone/worktrees/shop/src/customers/verification/banner.js");
+  assert.equal(twoLines("Approve src/customers/banner.js for the shop", 16, 200).first, "Approve", "one that fits a line of its own goes there whole");
+});

@@ -72,7 +72,9 @@ function split(text, size, room, lead) {
   }
   // A first word that only fits without what leads the line goes under it, whole.
   if (space < 0 && lead) return { first: "", rest: all, cut: wide(all, size) > room };
-  // One too long for any line breaks where the line ends, after a whole letter or emoji.
-  const at = space > 0 ? space : end || [...all][0].length, rest = all.slice(at).trimStart();
+  // One too long for any line, like a path, breaks where this line ends instead of leaving it half empty: after a slash
+  // or a dash where it has one there, or else after a whole letter or emoji.
+  const next = space > 0 ? all.slice(space + 1).split(" ", 1)[0] : all, mark = Math.max(...["/", "\\", "-"].map((c) => all.lastIndexOf(c, end - 1))) + 1;
+  const at = space > 0 && wide(next, size) <= room ? space : mark > space + 1 ? mark : end || [...all][0].length, rest = all.slice(at).trimStart();
   return { first: all.slice(0, at), rest, cut: wide(rest, size) > room };
 }

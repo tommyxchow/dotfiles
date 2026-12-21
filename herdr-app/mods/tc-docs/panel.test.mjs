@@ -2228,7 +2228,7 @@ test("resting on a time says it in full, and how long ago is right as the pointe
 
 test("each doc that needs you is its own card with one button, in a soft red with a fine edge", async () => {
   const t = theme(), asks = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i}.md`, i ? `# Q${i}\n\nVerdict: needs you: look at ${i}.\n` : "# Q0\n\nVerdict: needs you: pick one.\n\n## Questions\n\n**1. Which one?**\n\n- **a.** This (recommended)\n- **b.** That\n"]));
-  for (const n of [1, 3, 6]) {
+  for (const n of [1, 3, 5]) {
     const { docs, draw, cx } = await open(asks(n), here), button = (i) => find(draw(), `open-${key(`q${i}.md`)}`);
     for (const doc of docs.docs) doc.at = Date.now();
     for (let i = 0; i < n; i++) {
@@ -2249,15 +2249,36 @@ test("each doc that needs you is its own card with one button, in a soft red wit
   }
 });
 
-test("a card that needs you says all of a long ask, and puts a long next step under it where the two would crowd it", async () => {
+test("a card that needs you gives a long ask two lines, and puts a long next step under it where the two would crowd it", async () => {
   const ask = `Pick one of the two menus. ${"Then say why it wins over the other one. ".repeat(6).trim()}`, step = "# A\n\nVerdict: needs you: start it.\n\nPaste this into the `nav` session:\n\n```text\nRead the whole plan and then run the check again.\n```\n";
   const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}\n`, "b.md": step }, { ...here, terminals: [NAV_SESSION] }), card = (name) => find(draw(), `doc-${key(name)}`), beside = (name) => card(name)[RAW].children.some((part) => find({ children: [part] }, `done-${key(name)}`) && !text(part).includes("min read"));
   for (const doc of docs.docs) doc.at = Date.now();
-  assert.ok(text(card("a.md")).startsWith(ask));
+  const lines = () => findAll(card("a.md"), (n) => style(n, "line_height") === "22px");
+  for (const width of [1200, 700, 420]) {
+    docs.width = width;
+    assert.equal(lines().length, 2, `${width} wide`);
+    const tip = find(draw(), `doc-${key("a.md")}`).tip;
+    assert.ok(tip.startsWith("Pick one of the two menus. Then say why") && tip.length <= 301, "more of it is on hover, and that ends too");
+  }
   assert.ok(find(draw(), `next-${key("b.md")}`), "it has a next step");
   docs.width = 1200; assert.deepEqual(["a.md", "b.md"].map(beside), [true, true]);
   docs.width = 560; assert.deepEqual(["a.md", "b.md"].map(beside), [true, false]);
-  docs.width = 330; assert.ok(style(find(draw(), `next-${key("b.md")}`), "max_w") < 300, "and never wider than the card");
+  docs.width = 330; assert.ok(style(find(draw(), `next-${key("b.md")}`), "max_w") + (await loadMod("../shared/lines.js")).textPx("Mark done", 13) + 26 < 330 - 40, "and it leaves Mark done its place beside it");
+});
+
+test("past four cards the rest wait behind a button, and opened they stay so when you come back", async () => {
+  const { docs, draw, cx } = await open(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`q${i}.md`, `# Q${i}\n\nVerdict: needs you: look at ${i}.\n`])), here), cards = () => findAll(draw(), (n) => /^card-.*-lift$/.test(n.elementId ?? "")).length, more = () => find(draw(), "needs-more");
+  for (const doc of docs.docs) doc.at = Date.now();
+  assert.deepEqual([cards(), text(more())], [4, "Show 36 more"]);
+  click(more(), cx);
+  assert.deepEqual([cards(), text(more())], [40, "Show fewer"]);
+  docs.show(key("q3.md"), cx); draw(); docs.show(null, cx);
+  assert.equal(cards(), 40);
+  click(more(), cx);
+  assert.equal(cards(), 4, "at once, not folding away one by one as if they were done");
+
+  for (const doc of docs.docs.slice(5)) doc.verdict = null;
+  assert.deepEqual([cards(), more()], [5, null], "it never hides just one");
 });
 
 test("every section folds under its heading, and a new page keeps it folded", async () => {

@@ -168,7 +168,7 @@ const BARE = /^(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/
 export function askOf(doc) {
   const words = doc.verdict.text, said = plain(words);
   if (!BARE.test(said)) return words;
-  const asked = questionsIn(doc), spelled = ({ id, title }) => `${id}. ${title}${/[.?!…:]$/.test(title) ? "" : "."}`;
+  const asked = questionsIn(doc), spelled = ({ id, title }) => `${id}. ${title}${/[.?!…:][)"”’]*$/.test(title) ? "" : "."}`;
   // One the doc doesn't have, like one only on HQ's board, keeps its number. Between a range's two ends only the doc's own count.
   const all = [...said.matchAll(/(\d+)(?:(?: to |-|–)(\d+))?/g)].map(([, from, to]) => {
     const some = asked.filter(({ id }) => (to ? Number(id) >= Number(from) && Number(id) <= Number(to) : id === from)), named = some.length > 0;

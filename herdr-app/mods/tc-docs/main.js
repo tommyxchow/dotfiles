@@ -66,6 +66,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
+import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
@@ -205,7 +206,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.pictures = new Pictures(cx, () => this.handle.focus()); this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
@@ -1092,7 +1093,7 @@ export default class Docs extends View {
   button(t, id, label, onClick, glyph = null, quiet = false) { return textButton(id, label, t, onClick, glyph && `${ICON}/${glyph}.svg`, quiet); }
 
   // A doc that needs you is a card, so it reads as something to press and not as more of the title above.
-  // It leads with what it asks, in full, over the doc's title. Its session is on the title's tooltip.
+  // It leads with what it asks, over the doc's title. Its session is on the title's tooltip.
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
   needsCard(t, doc, done = false) {
     const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
@@ -1104,20 +1105,21 @@ export default class Docs extends View {
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) => row.id(`acts-${doc.key}`).opacity(done ? 0 : 1).transition("opacity", PICK);
     // Under the words in a narrow pane, or beside a next step so long that they'd wrap every word or two.
-    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + (next ? Math.min(textPx(next.label, TEXT_PX) + 26, NEXT) : SOLID), under = tight || column - buttons - gap < ASK;
+    const aside = textPx("Mark done", TEXT_PX) + 20 + 6, buttons = aside + (next ? Math.min(textPx(next.label, TEXT_PX) + 26, NEXT) : SOLID), under = tight || column - buttons - gap < ASK;
+    const room = column - gap - (under ? 2 : buttons), { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(box).cursor_pointer().border_1().border_color(edgeRed(t))
       // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
-      .on_click((_e, cx) => open(cx)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
+      .on_click((_e, cx) => open(cx)).map(tipOn(t, `doc-${doc.key}`, tip)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
       .child(glow(t, box - 1))
       .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it done")))))
       .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(askOf(doc)) || "Open it to see what it asks."))
+        .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
           .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
           .child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
-        .when(under, (e) => e.child(acts(h_flex()).flex_wrap().pt(8).gap(6).child(next ? go.max_w(Math.min(NEXT, column - 8 - gap)) : go).child(mark))))
-      .when(!under, (e) => e.child(acts(h_flex()).flex_none().self_center().gap(6).child(mark).child(go))), open);
+        .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(next ? go.max_w(Math.min(NEXT, room - aside)) : go).child(mark))))
+      .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none().gap(6)).child(mark).child(go))), open);
   }
 
   solid(t, id, label, onClick, tip = null) { return solidButton(id, label, t, (cx) => { onClick(cx); cx.notify(); }).map(tipOn(t, id, tip)); }
@@ -1466,7 +1468,7 @@ export default class Docs extends View {
     const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view. Until the last card has folded away the page still counts it, so the all clear comes after it.
-    const fresh = needs.filter((d) => asksNow(d.at)), cards = searching ? [] : this.motion.leaving("needs", fresh, cx), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
+    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, this.short(), this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -1518,6 +1520,7 @@ export default class Docs extends View {
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, going }) => this.motion.folded(`needs-${item.key}`, !going, () => [this.needsCard(t, item, going && listed.some((d) => d.key === item.key && !needsYou(d, state())))], 8)))))
+        .when(!searching && Boolean(folds), (e) => e.child(h_flex().pl(edge - 10).pt(8).child(this.button(t, "needs-more", folds, () => { this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
         .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match "${this.query.trim()}"`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
       hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
