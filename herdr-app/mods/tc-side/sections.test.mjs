@@ -629,6 +629,26 @@ test("Inbox asks for the height its rows need, once for each height, whatever th
   }
 });
 
+test("a question HQ words another way keeps its row whole, though Herdr says nothing of a height that stayed", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await sidebar(362, { files, shared: { "tc.docs.needs": [], "tc.side.split.px": 900 } }, "inbox"), { side, cx, draw } = page, said = new Map();
+  // As Herdr does: a size is said for an element that is new, or whose size changed, by its id.
+  const settle = () => {
+    const rows = kids(find(draw(), "inbox-list"));
+    for (const id of said.keys()) if (!rows.some((row) => row.elementId === id)) said.delete(id);
+    for (const row of rows) if (said.get(row.elementId) !== 86) { said.set(row.elementId, 86); row.handlers.on_size_change({ height: 86 }, cx); }
+    side.inbox.fit();
+    return host.ran.filter(([name, args]) => name === "layout.resize" && args.id === "inbox").at(-1)[1].px;
+  };
+  const whole = 39 + 2 * 86 + 9;
+  assert.equal(settle(), whole);
+  for (const [was, now] of [["menu look", "the look of the menu"], ["three sections", "three parts"]]) {
+    files[BOARD] = files[BOARD].replace(was, now);
+    await side.inbox.load(cx);
+    assert.match(text(draw()), new RegExp(now, "i"));
+    assert.equal(settle(), whole);
+  }
+});
+
 test("a long Inbox takes up to half of what it shares with the agents, and one with nothing in it keeps its heading", async () => {
   const long = { "question-9": 300, "question-10": 300 };
   const { lay, asked } = await tray({ part: 200, agents: 601, tall: long });

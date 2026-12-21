@@ -205,7 +205,9 @@ export class Inbox {
     this.fitting = true;
     cx.timer.after(0, () => { this.fitting = false; this.fit(); });
   }
-  // Each row is drawn through here, which notes what it is and how tall it comes out.
+  // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
+  // only when it changes, by the element's own id, so `id` has to change exactly when that one does: a
+  // question HQ reworded, noted under its words, had no height and was cut off after its first line.
   lay(id, el, { margin = 0, group = null } = {}) {
     this.laid.push({ id, margin, group });
     return el.on_size_change((size, cx) => { this.heights.set(id, size.height / (settings().zoom ?? 1)); this.fitSoon(cx); this.moved(cx); });
@@ -280,7 +282,7 @@ export class Inbox {
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX, { stopped, groups, docs, older } = this.answers(), row = (id, el, more) => el && this.lay(id, el, more);
     return [
       ...stopped.map((agent) => row(`stopped ${agent.address}`, this.stoppedRow(t, agent))),
-      ...groups.flatMap((group) => [...group.asks.map((ask) => row(idOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
+      ...groups.flatMap((group) => [...group.asks.map((ask) => row(rowOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
       ...docs.map((doc, i) => { const apart = i === 0 && groups.length + stopped.length > 0; return row(`doc ${doc.path}`, this.doc(t, doc, now, apart, room), { margin: apart ? APART : 0 }); }),
       ...(older ? [row("older", this.older(t, older))] : []),
       ...(this.holding && hqTerminal() ? [row("holding", this.held(t, room), { margin: APART })] : []),
@@ -376,7 +378,7 @@ export class Inbox {
     const says = answer.sent ? (open ? `Sent ${shortDay(answer.sent, Date.now())}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
-      if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = id; cx.notify(); return; }
+      if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = rowOf(group, ask); cx.notify(); return; }
       if (ask.path) openDoc(ask.path, ask); else goTo(group.to.address);
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(RADIUS).cursor_pointer().map(lights(t, `question-row-${name}`))
@@ -437,7 +439,7 @@ export class Inbox {
         this.answering.pick(group, ask, option.letter);
         // The Send button's room comes off the list, which could cover this question. Only a pick asks for
         // that: the button also comes and goes as the list scrolls, and following it would fight the wheel.
-        if (!this.kept) this.reveal = idOf(group, ask);
+        if (!this.kept) this.reveal = rowOf(group, ask);
         cx.notify();
       }))
       // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
@@ -516,6 +518,8 @@ export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || nul
 // Whether it has rows to fold.
 const listed = ({ stopped, groups, docs, older }) => stopped.length + groups.length + docs.length + older > 0;
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
+// Its row in the list, named as the row's element is, which its words aren't in.
+const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
 // A choice's whole reason, where its first sentence isn't all of it.
 const whole = (option) => option.more ?? option.why;
 // An icon where a question's number would be, in the column of every other icon.
