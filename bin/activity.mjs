@@ -283,14 +283,14 @@ function readJson(file) {
 const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".config", "herdr-app");
 
 // The questions open now: those in docs, which Docs keeps in the app's shared state, and those on HQ's
-// board. One on both is the doc's, but where the board words a choice another way its own is there too, since HQ is
+// board. One on both is the doc's, but where the board words it or a choice another way its own is there too, since HQ is
 // answered by its letters: see `heardOf`. Each is { id, key, title, options, path, to, who, board }.
 export function openQuestions(shared, board, home = os.homedir()) {
   const docs = (shared?.["tc.docs.questions"] ?? []).filter((doc) => doc.needs)
     .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "", kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] })));
   const own = Object.values(shared?.["tc.side.answers"]?.said ?? {});
   const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
-  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => q.options.some((one) => one.label && !sameChoice(one.letter, q.options, doc.options));
+  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => !sameQuestion(q.text, plain(doc.title)) || q.options.some((one) => one.label && !sameChoice(one.letter, q.options, doc.options));
   return [...docs, ...listed.filter((q) => !inDocs(q) || other(q, inDocs(q))).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number) }))];
 }
 const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
@@ -307,7 +307,7 @@ const TAKEN_MS = 60_000;
 function unsaid(found, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    const [now] = recorded([ask], { [ask.key]: { pick, note } }, {}), again = last && sameQuestion(last.title, now.title) && alike(last.says) === alike(now.says ?? "");
+    const [now] = recorded([ask], { [ask.key]: { pick, note } }, {}), again = last && !(ask.board && last.who && last.who !== ask.who) && sameQuestion(last.title, now.title) && alike(last.says) === alike(now.says ?? "");
     return last && ((last.typedAt ?? last.at) > typedAt || (again && (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
   return found.filter((one) => !same(one));
@@ -378,7 +378,7 @@ function answersNamed(title, now = Date.now()) {
   let open;
   try { open = questionsNow(); } catch { return null; } // The decision is still logged, and its question stays asked.
   const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
-  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
+  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.corrects || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
   const found = named.flatMap(([, id, pick]) => {
     const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);
     if (asks.length !== 1 || !option || !says(words, optionWords(option)) || answered(ask) || isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)) return [];

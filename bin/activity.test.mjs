@@ -830,7 +830,7 @@ test("HQ hears an answer to any agent's question and to its board's, and a plain
 test("a letter typed to HQ for a question a doc has too is the choice on HQ's board", () => {
   const HQ = { address: "t4", labels: { "tc.agent": "hq" } }, docIn = ({ home }) => `${home.replaceAll("\\", "/")}/docs/a.md`;
   const ask = (more, me = HQ) => {
-    const where = asked([], { board: `## Needs you\n\n- 20. nav: ship it (${more} / b: Two). In ~/docs/a.md\n`, me });
+    const where = asked([], { board: `## Needs you\n\n- 20. nav: question 20 (${more} / b: Two). In ~/docs/a.md\n`, me });
     writeFileSync(join(where.home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": [questionAt(docIn(where), "20")] }));
     return where;
   };
@@ -880,6 +880,22 @@ test("the same letter for a question that took over the number is an answer of i
   assert.equal(says().length, 2, "its choices changed");
   now("the [menu](x.md)", "**deploy**"); type(where, "20a"); type(where, "20a");
   assert.equal(says().length, 3, "it asks something else");
+});
+
+test("HQ's line that asks something else than its doc is answered as the line, and a line given to another worker again", () => {
+  const board = (who, title) => `## Needs you\n\n- 20. ${who}: ${title} (a, pick: One / b: Two). In ~/docs/a.md\n`, where = asked([], { board: board("one", "enable sharing"), me: { address: "t4", labels: { "tc.agent": "hq" } } });
+  const doc = `${where.home.replaceAll("\\", "/")}/docs/a.md`, open = { "tc.docs.questions": [{ ...questionAt(doc, "20"), questions: [{ ...questionAt(doc, "20").questions[0], title: "Disable sharing?" }] }] }, file = join(where.home, ".config/herdr-app/shared.json");
+  writeFileSync(file, JSON.stringify(open));
+  type(where, "20a"); type(where, "20a");
+  assert.deepEqual(answersOf(where).map((one) => [one.key, one.title]), [["board-20", "Enable sharing"]]);
+  writeFileSync(join(where.home, ".local/state/hq/board.md"), board("two", "enable sharing"));
+  type(where, "20a");
+  assert.deepEqual(answersOf(where).map((one) => one.who), ["one", "two"]);
+
+  const own = asked([questionAt("/d/a.md", "20")]);
+  writeFileSync(join(own.home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": [questionAt("/d/a.md", "20")], "tc.docs.answers": { "/d/a.md": { said: { k20: { pick: null, note: "", corrects: { sent: 5, note: "" } } } } } }));
+  cli(["add", "decided", "20a: One"], own);
+  assert.deepEqual(answersOf(own), [], "one being changed is still to be answered by hand");
 });
 
 test("a message read late doesn't undo what was answered after it was typed", () => {
