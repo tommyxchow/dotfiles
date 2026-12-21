@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON, edge } from "./look.js";
-import { lit, pop, NEXT } from "./motion.js";
+import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
@@ -73,7 +73,7 @@ export class Menu {
   // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's.
   render(t, face, rows, { width, tip, align = "left", icon = false }) {
-    const button = lit(t, `${this.id}-button`, h_flex()).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
+    const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
       .hover((s) => s.text_color(t.foreground))
       .when(Boolean(tip) && !this.open, (e) => e.tooltip(tip))
@@ -96,7 +96,7 @@ export class Menu {
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
         .children(rows.map((row, i) => v_flex().flex_none()
           .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(t.dim).child(row.title)))
-          .child((row.action ? lit(t, row.id, h_flex(), { radius: FLOAT_RADIUS }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(FLOAT_RADIUS).when(i === this.at, (e) => e.bg(t.selected))
+          .child((row.action ? lit(t, row.id, h_flex(), { radius: FLOAT_RADIUS, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(FLOAT_RADIUS).when(i === this.at, (e) => e.bg(t.selected))
             .when(Boolean(row.action), (e) => e.cursor_pointer()
               .on_click((_e, cx) => this.choose(row, cx)))
             .when(!row.action, (e) => e.text_color(t.dim))

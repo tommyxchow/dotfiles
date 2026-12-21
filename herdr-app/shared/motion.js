@@ -20,7 +20,7 @@ const DRAW = { duration: 260, easing: "ease-out" };
 // What only follows along behind something else, like the page's tint and the bar of today's docs.
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away.
-const SEEN = 420;
+const SEEN = 480;
 export const GONE_MS = GONE.duration;
 // How far a card or a menu travels as it comes, and a card as the pointer lifts it.
 const RISE = 6, LIFT = 2;
@@ -61,11 +61,11 @@ export function pop(el, shown, from = { top: RISE }) {
 }
 
 // A check that draws itself in when `on` turns true, over `under` that fades out, in the same square.
-// `under` is an icon's path, anything else to draw there, or null. What moves needs an id of its own, or
+// `under` is an icon's path, anything else to draw there, or null, and it goes first. What moves needs an id of its own, or
 // Herdr tells one from another by its place, and a row that goes away hands its motion to the next.
 export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", size = ICON) => div().relative().size(size).flex_none()
   .when(Boolean(under), (e) => e.child(div().id(`${id}-under`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 0 : 1).transition("opacity", on ? GONE : POP).child(typeof under === "string" ? svg(under).size(size) : under)))
-  .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? DRAW : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.ansi2))));
+  .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? { ...DRAW, delay: under ? GONE_MS : 0 } : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.ansi2))));
 
 // Two icons in one square, fading from one to the other, like a fold's arrow.
 export const swap = (id, on, first, second, size = ICON) => div().relative().size(size).flex_none()
@@ -152,7 +152,9 @@ export class Motion {
   // The room above such a list, which closes as the last of it does.
   room(name, px) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Set() }, open = was.length > going.size;
-    return div().id(`${name}-room`).flex_none().h(open ? px : 0).when(!open && !still, (e) => e.transition("height", { ...SHUT, delay: SEEN }));
+    return div().id(`${name}-room`).flex_none().h(open ? px : 0)
+      // A policy while it's open too: Herdr moves only what had one before it changed.
+      .when(!still, (e) => e.transition("height", open ? { duration: 1 } : { ...SHUT, delay: SEEN }));
   }
   forget(name) {
     for (const key of this.lists.get(name)?.going ?? []) this.folds.delete(`${name}-${key}`);
@@ -176,16 +178,20 @@ export class Motion {
   }
 }
 
-// The highlight of something picked, which has its own fill already.
+// The highlight of something picked, which has its own fill already. Our themes' fills are see-through,
+// so a highlight over one adds to it: without this a picked row would darken under the pointer.
 export const NO_FILL = "#00000000";
+// The highlight of something that rests on the hover color, up to the selected one.
+export const more = (t) => ({ color: `${t.foreground}08`, press: `${t.foreground}0d` });
 
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
 // one id take turns on a page, so the second doesn't come up already lit.
 export const lit = (t, id, el, { radius = RADIUS, layer = id, ...rest } = {}) => el.id(id).rounded(radius).map(lights(t, layer, { radius, ...rest }));
 // The same highlight for something already drawn with its id and corners: `.map(lights(t, id))` before
-// its children, where a hover style would go. Every view makes a Motion; only a test's bare theme has none.
-export const lights = (t, id, { radius = RADIUS, color = t.hover, press = t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
+// its children, where a hover style would go. Not on a row of a virtual list, which takes no handlers
+// and keeps its hover style. Every view makes a Motion; only a test's bare theme has none.
+export const lights = (t, id, { radius = RADIUS, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
 
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
 // card would leave a pointer at its bottom edge and shake there. The strip the card rises off takes the

@@ -1,5 +1,5 @@
 // Fake "gpui-base": the layout helpers and widgets the tc mods use.
-import { element } from "./gpui-kit.mjs";
+import { element, rowsOf } from "./gpui-kit.mjs";
 
 export const h_flex = () => element("h_flex");
 export const v_flex = () => element("v_flex");
@@ -20,7 +20,8 @@ export class VirtualListScrollHandle extends ScrollHandle {}
 export const v_virtual_list = (id, count, rowHeight, keyOf, renderRange) => {
   const list = element("v_virtual_list", { id, count, rowHeight });
   // Renders every row, as a list tall enough to show them all would.
-  for (const row of renderRange({ start: 0, end: count })) list.child(row);
+  rowsOf.list = true;
+  try { for (const row of renderRange({ start: 0, end: count })) list.child(row); } finally { rowsOf.list = false; }
   return list;
 };
 export const Scrollbar = { vertical: (id) => element("scrollbar", id), horizontal: (id) => element("scrollbar", id) };

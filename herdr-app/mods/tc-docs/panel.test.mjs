@@ -57,7 +57,7 @@ test("the list names what needs you, and marking it done clears it until the ask
   const { docs, draw, cx } = await open(files);
 
   assert.ok(says(draw(), "1 doc needs you"));
-  click(find(draw(), `done-${key("asks.md")}`), cx);
+  hurry(cx); click(find(draw(), `done-${key("asks.md")}`), cx);
 
   assert.ok(says(draw(), "Nothing needs you"));
 
@@ -550,12 +550,13 @@ test("the sidebar row counts the unread docs, since the sidebar lists the ones t
   assert.equal(text(find(draw(), "docs-row")), "Docs1 unread");
   docs.width = 44;
   assert.equal(find(draw(), "docs-row").tip, "1 unread doc");
-  assert.equal(kids(find(draw(), "docs-row")).length, 2, "the icon and its dot");
+  const inRow = (tree) => kids(find(tree, "docs-row")).filter((node) => node.elementId !== "docs-row-lit").length;
+  assert.equal(inRow(draw()), 2, "the icon and its dot");
 
   const { docs: one, draw: only } = await open({ "asks.md": DOCS["asks.md"] }, { props: ROW, width: 268, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
   assert.equal(text(find(only(), "docs-row")), "Docs");
   one.width = 44;
-  assert.equal(kids(find(only(), "docs-row")).length, 1, "no dot");
+  assert.equal(inRow(only()), 1, "no dot");
 });
 
 const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
@@ -1765,6 +1766,25 @@ test("a card marked done shows a check, folds away in its place, and only then j
   assert.ok(!asks().includes("Pick b") && find(draw(), id), "then it's a row below");
 });
 
+test("the all clear waits for the last card to go, whose buttons do nothing meanwhile, and no hover card opens until the pointer moves", async () => {
+  const name = key("a.md"), { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nText.\n" }, here), waits = [];
+  for (const doc of docs.docs) doc.at = Date.now();
+  const cards = () => findAll(draw(), (n) => n.kind === "hover_card").length;
+  assert.ok(cards() > 0);
+  cx.timer.after = (_ms, then) => waits.push(then);
+  click(find(draw(), `done-${name}`), cx);
+  assert.ok(says(draw(), "1 doc needs you"), "still going");
+  assert.equal(style(find(draw(), `acts-${name}`), "opacity"), 0);
+  click(find(draw(), `open-${name}`), cx);
+  assert.ok(!docs.doc(), "its button is over");
+  find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
+  assert.equal(cards(), 0, "a move while it folds");
+  for (let i = 0; waits.length && i < 50; i++) waits.shift()(cx);
+  assert.deepEqual([says(draw(), "Nothing needs you"), cards()], [true, 0], "the pointer is still");
+  find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
+  assert.ok(cards() > 0);
+});
+
 test("a doc whose ask ends on its own, or grows old, is on the page once while its card folds away", async () => {
   const files = { "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nVerdict: needs you: pick b.\n" }, { docs, draw, cx } = await open(files, here), waits = [];
   const times = (name) => findAll(draw(), (n) => n.elementId === `doc-${key(name)}`).length;
@@ -1840,9 +1860,9 @@ test("a short pane still shows the line a search found", async () => {
 });
 
 test("the list's title is red while a doc needs you and green once none does", async () => {
-  const { docs, draw } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["ansi9", "ansi2"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
+  const { docs, draw, cx } = await open(DOCS, here), colors = () => findAll(find(draw(), "docs-list"), (n) => ["ansi9", "ansi2"].some((c) => style(n, "text_color") === theme()[c])).map((n) => style(n, "text_color"));
   assert.ok(colors().includes(theme().ansi9));
-  docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md"));
+  hurry(cx); docs.docs = docs.docs.filter((doc) => doc.key !== key("asks.md"));
   assert.ok(colors().includes(theme().ansi2) && !colors().includes(theme().ansi9));
 });
 

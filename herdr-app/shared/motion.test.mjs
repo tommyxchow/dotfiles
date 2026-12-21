@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { loadMod, find, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, lit } = await loadMod("../shared/motion.js");
+const { Motion, NO_FILL, lit } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
+
+const pressed = (node) => { let bg; for (const [name, args] of node.calls) if (name === "active") args[0]({ bg: (color) => { bg = color; } }); return bg; };
 
 // A view's motion, with a clock that runs what is due when told to.
 function moving() {
@@ -19,6 +21,11 @@ test("a row lights up under the pointer, and one that went away there comes back
   assert.equal(draw(), 1);
   m.on(); m.on(); // A page without it.
   assert.equal(draw(), 0);
+});
+
+test("a picked row, which has its own fill, stays as it is under the pointer and pressed", () => {
+  const m = moving(), layer = (color) => find(lit(m.on(), "a", div(), { color }), "a-lit");
+  assert.deepEqual([style(layer(NO_FILL), "bg"), pressed(layer(NO_FILL)), pressed(layer("#111"))], [NO_FILL, NO_FILL, "#222"]);
 });
 
 test("a section opens to the height its rows measure, and its rows stay until it has closed", () => {

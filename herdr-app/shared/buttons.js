@@ -5,16 +5,16 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { TEXT, ROW, RADIUS, ICON, edge } from "./look.js";
 import { textPx } from "./lines.js";
-import { lit } from "./motion.js";
+import { NO_FILL, lit } from "./motion.js";
 
 // A pressed button sinks a pixel, the nearest Herdr comes to one that gives a little.
 const sink = (s) => s.top(1);
-const square = (id, tip, base = div().id(id)) => base.size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip));
+const square = (id, tip, base = div().id(id).rounded(RADIUS)) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip));
 const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(ICON) : icon);
 
-// `icon` is an svg's path, or anything else to draw there. Disabled, it dims and ignores clicks.
-export function iconButton(id, icon, enabled, t, onClick, tip) {
-  return square(id, tip, enabled ? lit(t, id, div()) : undefined).text_color(enabled ? t.muted : t.dim + "80")
+// `icon` is an svg's path, or anything else to draw there. Disabled, it dims and ignores clicks. `radius` is for one inside a rounder or tighter box.
+export function iconButton(id, icon, enabled, t, onClick, tip, radius = RADIUS) {
+  return square(id, tip, enabled ? lit(t, id, div(), { radius }) : undefined).text_color(enabled ? t.muted : t.dim + "80")
     .when(enabled, (e) => e.relative().cursor_pointer().hover((s) => s.text_color(t.foreground)).active(sink))
     .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(glyph(icon));
 }
@@ -22,7 +22,7 @@ export function iconButton(id, icon, enabled, t, onClick, tip) {
 // An icon that stays highlighted while its option is on. Faded, it still works: it only
 // says there's nothing for it to act on right now.
 export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
-  return square(id, tip, lit(t, id, div())).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
+  return square(id, tip, lit(t, id, div(), { color: on ? NO_FILL : t.hover })).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
     .when(faded && !on, (e) => e.opacity(0.4)).when(on, (e) => e.bg(t.selected))
     .hover((s) => s.text_color(t.foreground)).active(sink)
     .on_click((_e, cx) => onClick(cx)).child(glyph(icon));

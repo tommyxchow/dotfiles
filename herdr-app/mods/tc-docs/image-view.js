@@ -13,6 +13,7 @@ import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
+import { lit } from "./shared/motion.js";
 
 const STEP = 1.5, ARROW = 80;
 export const GROW = 260, BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
@@ -131,8 +132,8 @@ export class ImageView {
     const view = size && this.shown(), inside = view && this.zoomedIn();
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
     const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    const word = (id, label, tip, onClick) => div().id(id).h(28).px(8).flex().items_center().justify_center().rounded(7).text_size(13).text_color(t.muted).cursor_pointer().tooltip(tip)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
+    const word = (id, label, tip, onClick) => lit(t, id, div(), { radius: 7 }).h(28).px(8).flex().items_center().justify_center().text_size(13).text_color(t.muted).cursor_pointer().tooltip(tip)
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.

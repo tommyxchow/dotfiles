@@ -17,6 +17,10 @@ function addChild(node, c, method) {
   node.children.push(typeof c === "boolean" ? String(c) : c);
 }
 
+// Real Herdr throws at a handler on a row of a virtual list, which then draws no rows at all and says so
+// nowhere. The list takes the clicks for them, and a row lights up by its hover style alone.
+export const rowsOf = { list: false };
+
 export function element(kind, arg) {
   const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, handlers: {} };
   const proxy = new Proxy(node, {
@@ -41,6 +45,7 @@ export function element(kind, arg) {
         case "tooltip": return (tip) => { node.tip = tip; return proxy; };
         default:
           if (prop in target) return target[prop];
+          if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);
           if (prop.startsWith("on_")) return (...args) => { node.handlers[prop] = args.at(-1); return proxy; };
           return (...args) => { node.calls.push([prop, args]); return proxy; };
       }

@@ -19,6 +19,7 @@ import { cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, went as sent
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
+import { NO_FILL, PICK, checkOver, lit } from "./shared/motion.js";
 
 // How strong a picked choice's fill is, in hex: under 3%, since its border and its letter already say it.
 const PICKED = "07";
@@ -303,13 +304,13 @@ export class Answers {
   line(t, doc, q) {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
     const says = [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
-    return h_flex().id(`answered-${q.key}`).w_full().h(44).px(13).gap(12).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
-      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
+    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().h(44).px(13).gap(12).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
+      .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       .when(Boolean(option), (e) => e.child(this.letter(t, option.letter, true)))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(says))
       .child(div().flex_none().pt(2).text_size(13).font_medium().text_color(t.dim).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`))
-      .when(needsYou(doc, state()), (e) => e.child(h_flex().id(`change-${q.key}`).flex_none().h(28).px(8).mr(-6).items_center().rounded(6).text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
-        .hover((s) => s.bg(t.selected).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { radius: 6, color: t.selected }).flex_none().h(28).px(8).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
+        .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring
   // around it drew soft. Picking it only brightens it, since a change of weight nudges the letter.
@@ -326,9 +327,12 @@ export class Answers {
     // Find can land on the word the tag stands for.
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
-    const card = h_flex().id(`choice-${q.key}-${option.letter}`).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1()
-      .border_color(on ? `${t.foreground}90` : t.border).when(on, (e) => e.bg(`${t.foreground}${PICKED}`)).when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
-      .when(open, (e) => e.cursor_pointer().hover((s) => s.bg(`${t.foreground}${PICKED}`)).active((s) => s.bg(t.hover)).on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
+    // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
+    const spot = `choice-${q.key}-${option.letter}`, fill = `${t.foreground}${PICKED}`;
+    const card = (open ? lit(t, spot, h_flex(), { radius: 7, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative()).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1().border_color(t.border)
+      .child(div().id(`${spot}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(8).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
+      .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
+      .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
       .child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         // The tag ends the choice's first line, its name or else its only text.
@@ -359,9 +363,11 @@ export class Answers {
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,
     // and what went wrong or to look out for on a line above.
-    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told);
-    const go = h_flex().id("answers-send").h(30).px(14).flex_none().max_w(220).items_center().rounded(7).text_size(13).font_medium()
-      .bg(ready ? t.solid : t.raised).text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.opacity(0.85)))
+    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
+    // It fills in once there's something to send.
+    const base = h_flex().bg(t.raised).child(div().id("answers-ready").absolute().inset_0().rounded(7).bg(t.solid).opacity(ready ? 1 : 0).transition("opacity", PICK));
+    const go = (ready ? lit(t, "answers-send", base, { radius: 7, color: `${t.background}24`, press: `${t.background}3d` }) : base.id("answers-send").relative().rounded(7)).h(30).px(14).flex_none().max_w(220).items_center().text_size(13).font_medium()
+      .text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.top(1)))
       .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint))
       .on_click((_e, cx) => { if (ready) cx.spawn((cx) => this.send(doc, cx)); })
       .child(div().min_w(0).truncate().child(sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers"));

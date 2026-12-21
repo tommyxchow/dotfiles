@@ -206,9 +206,10 @@ test("what was picked still shows once the session writes that it's settled", as
 
 test("a picked choice looks picked", async () => {
   const page = await open();
-  const before = style(page.at(page.choice(0, "b")), "border_color");
+  const picked = (letter) => style(page.at(`${page.choice(0, letter)}-picked`), "opacity");
+  assert.equal(picked("b"), 0);
   await page.click(page.choice(0, "b"));
-  assert.notEqual(style(page.at(page.choice(0, "b")), "border_color"), before);
+  assert.deepEqual([picked("a"), picked("b")], [0, 1]);
 });
 
 test("find marks a word inside a choice, also in a question already answered", async () => {
