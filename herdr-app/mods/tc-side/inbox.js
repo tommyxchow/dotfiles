@@ -341,7 +341,7 @@ export class Inbox {
     const says = answer.sent ? `Sent ${words}` : open ? "" : answer.pick ? `${picked} ${named}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
-      if (can) { answering.opened = open ? null : id; if (!open) this.reveal = id; cx.notify(); return; }
+      if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = id; cx.notify(); return; }
       if (ask.path) openDoc(ask.path, ask); else goTo(group.to.address);
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover))

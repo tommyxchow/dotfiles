@@ -48,6 +48,7 @@ async function page(width = 1400) {
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
+const oneNew = (tree) => /, 1 part new to you/.test(text(find(tree, "highlights") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
 
@@ -228,8 +229,9 @@ test("switching a doc to unread shows what changed after the switch, so the swit
   docs.close(key(name), cx); docs.show(key(name), cx);
   assert.equal(find(draw(), "highlights"), null);
   click(find(draw(), "read-mark"), cx);
-  const order = findAll(draw(), (n) => ["read-mark", "highlights"].includes(n.elementId)).map((n) => n.elementId);
-  assert.deepEqual(order, ["read-mark", "highlights"]);
+  // At the end of its line, past a box that takes all the room there is, whatever is in it.
+  const [line] = findAll(draw(), (n) => n[RAW].children.some((c) => c?.elementId === "read-mark" || c?.[RAW]?.elementId === "read-mark")).slice(-1), [before, mark] = line[RAW].children;
+  assert.ok(find(before, "highlights") && style(before, "flex_1") !== undefined); assert.equal(text(mark), "Unread");
 });
 
 test("a doc marked unread in one page isn't read by another page that had read it", async () => {
@@ -253,13 +255,13 @@ test("marking a doc unread brings back what had changed in it", async () => {
   files[name] = files[name].replace("Second line.", "A longer second line.");
   await docs.load(cx); pass(31, page);
   click(find(draw(), "read-mark"), cx);
-  assert.ok(says(draw(), "1 part changed since you read it"));
+  assert.ok(oneNew(draw()));
   docs.close(key(name), cx); docs.show(key(name), cx); pass(31, page);
-  assert.ok(says(draw(), "1 part changed since you read it"), "still marked as it's read again");
+  assert.ok(oneNew(draw()), "still marked as it's read again");
   docs.close(key(name), cx); docs.show(key(name), cx);
-  assert.ok(!says(draw(), "1 part changed since you read it"));
+  assert.ok(!oneNew(draw()));
   click(find(draw(), "read-mark"), cx);
-  assert.ok(says(draw(), "1 part changed since you read it"), "opened again since, and they still come back");
+  assert.ok(oneNew(draw()), "opened again since, and they still come back");
 });
 
 test("each row has one mark, red when it needs you, blue when it's unread and gray once it's read", async () => {
@@ -294,12 +296,12 @@ test("a doc opened for the first time marks no changes, and one saved while open
   click(find(draw(), `doc-${key("report.md")}`), cx);
   pass(31, { docs, draw, cx });
 
-  assert.equal(findAll(draw(), (n) => /changed since you read it/.test(text(n))).length, 0);
+  assert.equal(findAll(draw(), (n) => /new to you/.test(text(n))).length, 0);
 
   files["report.md"] = files["report.md"].replace("Second line.", "A longer second line.");
   await docs.load(cx);
 
-  assert.ok(says(draw(), "1 part changed since you read it"));
+  assert.ok(oneNew(draw()));
 });
 
 test("a change stays marked while it is being read, and is gone when the doc is opened again", async () => {
@@ -311,12 +313,12 @@ test("a change stays marked while it is being read, and is gone when the doc is 
   await docs.load(cx);
   pass(31, { docs, draw, cx });
 
-  assert.ok(says(draw(), "1 part changed since you read it"), "still marked once read");
+  assert.ok(oneNew(draw()), "still marked once read");
 
   docs.close(key("report.md"), cx);
   click(find(draw(), `doc-${key("report.md")}`), cx);
 
-  assert.ok(!says(draw(), "1 part changed since you read it"));
+  assert.ok(!oneNew(draw()));
 });
 
 // The pieces of the open doc with a bar beside them, as their words.
@@ -336,7 +338,7 @@ test("the highlights on what changed go off and on from the button beside the co
 
   click(find(draw(), "highlights"), cx);
   assert.equal(barred(draw()).length, 0);
-  assert.ok(says(draw(), "1 part changed since you read it"), "the line stays");
+  assert.ok(oneNew(draw()), "the line stays");
   docs.show(null, cx); docs.show(key(name), cx);
   assert.equal(barred(draw()).length, 0, "back from the list");
   click(find(draw(), "highlights"), cx);
@@ -351,10 +353,10 @@ test("the line about changes is the switch itself, without a border, and says wh
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const line = () => { const control = find(draw(), "highlights"); return [text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
-  assert.deepEqual(line(), ["1 part changed since you read itHide highlights", undefined, 1]);
+  const line = () => { const control = find(draw(), "highlights"); return [text(control).replace(/^Updated \d+:\d\d[ap]m, /, ""), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
+  assert.deepEqual(line(), ["1 part new to youHide highlights", undefined, 1]);
   click(find(draw(), "highlights"), cx);
-  assert.deepEqual(line(), ["1 part changed since you read itShow highlights", undefined, 0], "the square empties");
+  assert.deepEqual(line(), ["1 part new to youShow highlights", undefined, 0], "the square empties");
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {
@@ -372,7 +374,7 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
   await docs.load(cx); docs.show(key(name), cx);
 
-  assert.ok(says(draw(), "Mostly rewritten since you read it"));
+  assert.match(text(find(draw(), "highlights")), /, mostly new to you/);
   assert.equal(barred(draw()).length, 0);
   click(find(draw(), "highlights"), cx);
   assert.equal(barred(draw()).length, 2, "the heading and the line");
@@ -390,7 +392,7 @@ test("a doc marked read from the list and never opened doesn't show as changed",
     assert.equal(find(draw(), "highlights"), null, button);
 
     files[name] += "\nAnother line.\n"; await docs.load(cx);
-    assert.ok(says(draw(), "1 part changed since you read it"), "read by now, so this one counts");
+    assert.ok(oneNew(draw()), "read by now, so this one counts");
   }
 });
 
@@ -407,7 +409,7 @@ test("a doc marked read from the list counts as opened once someone is there, ho
   pass(1, page);
   assert.equal(seen(), true);
   files[name] += "\nA new line.\n"; await docs.load(cx);
-  assert.ok(says(draw(), "1 part changed since you read it"));
+  assert.ok(oneNew(draw()));
 });
 
 test("a doc read before opened docs were kept still shows as changed", async () => {
@@ -491,7 +493,7 @@ test("a doc marked read from the list, then opened, shows what changes after tha
   docs.show(key(name), cx); pass(1, page); docs.close(key(name), cx);
   files[name] += "\nA new line.\n"; await docs.load(cx);
   docs.show(key(name), cx);
-  assert.ok(says(draw(), "1 part changed since you read it"));
+  assert.ok(oneNew(draw()));
 });
 
 test("a link to another doc opens it here, and a website goes to the browser", async () => {
@@ -642,7 +644,7 @@ test("a long doc opens where it was left, after its tab closed, and its row says
   docs.scrolls.get(id).content = 2700; docs.held = null;
   rest(1067); // The view is 400 tall, so what's a third of the way down it is the middle of the fourth part.
   docs.close(id, cx);
-  assert.match(row(), /, 3 min left/);
+  assert.match(row(), /3 min left, \d/);
 
   const handle = fresh();
   assert.deepEqual([docs.held.piece, docs.held.share.toFixed(1)], [4, "0.0"]);
@@ -657,7 +659,7 @@ test("a long doc opens where it was left, after its tab closed, and its row says
   assert.equal(docs.held, null, "a place of its own here stays");
   rest(2300);
   docs.close(id, cx);
-  assert.match(row(), /, 5 min read/, "read to its end, it starts over");
+  assert.match(row(), /5 min read, \d/, "read to its end, it starts over");
   fresh();
   assert.equal(docs.held, null);
 });
@@ -1015,7 +1017,7 @@ test("a doc moved into a folder keeps its read, opened and done marks, its answe
   assert.deepEqual({ asks: stateOf("font/asks.md"), report: stateOf("font/report.md") }, before);
   assert.deepEqual(host.state.shared["tc.docs.answers"][key("font/asks.md")].said, { 1: { pick: "a" } });
   click(find(draw(), `doc-${key("font/report.md")}`), cx);
-  assert.ok(says(draw(), "1 part changed since you read it"));
+  assert.ok(oneNew(draw()));
 });
 
 test("a doc with the same text as one that's gone or missing for a moment takes none of its marks", async () => {
@@ -1447,7 +1449,7 @@ test("a row says its session once and keeps to one line, and words that don't fi
 
 test("a narrow pane gives a title two lines, what kind it is and whose a line, and its words the next", async () => {
   const { docs, draw } = await open({ "bar/plan.md": `# ${"Picking up after a reset ".repeat(3).trim()}\n\nVerdict: good, ${"the cuts are in and ".repeat(6)}the end.\n` }, here), row = () => find(draw(), `doc-${key("bar/plan.md")}`);
-  assert.match(text(row()), /reset ?Plan.*barThe cuts/, "wide: beside its title");
+  assert.match(text(row()), /reset ?Plan.*The cuts.*bar$/, "wide: at the end of its words' line");
   docs.width = 420;
   assert.match(text(row()), /reset.*reset.*PlanbarThe cuts/);
   assert.equal(findAll(row(), (n) => style(n, "text_size") === 16).length, 2);
@@ -1458,7 +1460,7 @@ test("what a doc asks or says takes two lines on a row, and resting on it has th
   for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
   assert.match(find(draw(), `says-${key("ask.md")}`).tip, /^Pick one .* say why\.$/);
   const row = `row-doc-${key("says.md")}`; find(draw(), row).handlers.on_hover(true, cx);
-  assert.match(text(find(draw(), `doc-${key("says.md")}-card`).card), /say why\.$/);
+  assert.match(text(find(draw(), `doc-${key("says.md")}-card`).card), /say why\.[A-Z][a-z]+day, .*, 5 days ago$/);
 });
 
 // A task with three finished docs, one of each kind but the plan, which is two.
@@ -1477,7 +1479,7 @@ test("the last part switches between days and kinds, and keeps the pick", async 
 });
 
 test("both views show recent docs and fold older ones with their count, until they're opened", async () => {
-  const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open({ ...files, "t5/more.md": "# More\n\nText.\n" }, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)/.test(n.elementId ?? "")).length;
+  const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open({ ...files, "t5/more.md": "# More\n\nText.\n" }, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)(?!.*-card)/.test(n.elementId ?? "")).length;
   const noon = new Date().setHours(12, 0, 0, 0), days = [0, 1, 4, 100, 100, 100, 100];
   docs.docs.forEach((doc, i) => { doc.at = noon - days[i] * 86400000; });
   assert.equal(rows(), 2);
@@ -1508,13 +1510,14 @@ test("a row's chip says its doc's kind, dimmer on one that's read", async () => 
   assert.ok(chip("nav/plan.md"));
 });
 
-test("a doc that leads the page says what it's about and then where it stands, and the rest keep to a line", async () => {
+test("every row says one line under its title, and one that waits on you says what it asks", async () => {
   const body = "# Menus\n\nVerdict: keep the old menu.\n\n**TL;DR**\n\n- Ten menus were tried.\n- Two were close.\n", files = { "nav/plan.md": body, "bar/ask.md": body.replace("keep the old menu", "needs you: pick a menu") }, { docs, draw, cx } = await open(files, here), row = (name) => text(find(draw(), `doc-${key(name)}`));
   for (const doc of docs.docs) doc.at = Date.now();
-  assert.match(row("nav/plan.md"), /navTen menus were tried\. Two were close\.Keep the old menu\.$/);
+  assert.match(row("nav/plan.md"), /^MenusPlan1 min read, [^ ]+mKeep the old menu\.nav$/);
   assert.match(row("bar/ask.md"), /Ten menus were tried\. Two were close\.Pick a menu\./, "on a card too");
   docs.toggleRead(docs.doc(key("nav/plan.md")));
-  assert.match(row("nav/plan.md"), /navKeep the old menu\.$/, "once read it's a line again");
+  assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "once read it no longer says how long it is");
+
   docs.height = 300;
   assert.ok(!row("bar/ask.md").includes("Ten menus"), "a short pane has room for the ask only");
 });
@@ -1540,11 +1543,57 @@ test("only the row last pointed at has a filled card, which has the next three p
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);
-  assert.match(card(), /^Plan1 min readIt opens on hover\.It closes on Esc\.It has icons\.It's live\.$/, "past the one the row says, and then where it stands");
+  assert.match(card(), /^Plan1 min readIt opens on hover\.It closes on Esc\.It has icons\.It's live\.[A-Z][a-z]+day, .*, just now$/, "past the one the row says, and then where it stands");
   find(draw(), `row-${folder}`).handlers.on_hover(false, cx);
   assert.notEqual(card(), "", "the pointer may be on the card by now");
   for (const doc of docs.docs) if (doc.title === "Menus") doc.title = "Menus and more menus ".repeat(8).trim();
   assert.match(card(), /^Menus and .*menusPlan/, "a title the row cuts is whole on the card");
+});
+
+test("a row's card has a very long verdict whole, and says it once", async () => {
+  const long = `${"keep them all ".repeat(20).trim()} the end.`, points = "\n\n**TL;DR**\n\n- One menu, not two.\n- It closes on Esc.\n";
+  const { docs, draw, cx } = await open({ "long.md": `# Long\n\nVerdict: ${long}\n`, "both.md": `# Both\n\nVerdict: ${long}${points}`, "short.md": `# Short\n\nVerdict: keep the old menu.${points}` }, { ...here, shared: readAll });
+  const card = (name) => { find(draw(), `row-doc-${key(name)}`).handlers.on_hover(true, cx); return text(find(draw(), `doc-${key(name)}-card`).card); };
+  assert.match(card("long.md"), /the end\.[A-Z]/); assert.match(card("both.md"), /Esc\..*the end\.[A-Z]/);
+  assert.doesNotMatch(card("short.md"), /old menu/, "its row has it all");
+  docs.show(key("short.md"), cx); docs.show(null, cx);
+  assert.equal(text(find(draw(), `doc-${key("short.md")}-card`).card), "", "back from a doc, no row is pointed at");
+});
+
+test("whatever a row's line leaves out is on its card: the opening, where the doc stands, and words cut for room", async () => {
+  const fits = "word ".repeat(17).trim(), files = {
+    "kept.md": "# Kept\n\nVerdict: keep the old menu.\n\nTen menus were tried over a week.\n", "live.md": "# Live\n\nVerdict: good, all live but the Mac build.\n\nIt opens on hover.\n",
+    "asked.md": "# Asked\n\nVerdict: needs you: pick a menu.\n\nThere are two.\n", "nav/plan.md": `# Nav plan\n\n${fits}.\n`, "nav/old.md": "# Nav old\n\nText.\n" };
+  const { docs, draw, cx } = await open(files, { ...here, shared: { "tc.docs": { ...readAll["tc.docs"], done: {} } } });
+  const card = (id) => { find(draw(), `row-${id}`).handlers.on_hover(true, cx); return text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card); }, of = (name) => card(`doc-${key(name)}`);
+  assert.match(of("kept.md"), /Ten menus were tried/); assert.doesNotMatch(of("kept.md"), /old menu/, "its row has that");
+  assert.match(of("live.md"), /All live but the Mac build/); assert.doesNotMatch(of("live.md"), /opens on hover/);
+  click(find(draw(), `done-${key("asked.md")}`), cx);
+  assert.doesNotMatch(of("asked.md"), /pick a menu/i, "an ask that's done is over"); assert.match(of("asked.md"), /There are two/);
+  const { wide } = await loadMod("../shared/lines.js"), line = docs.across.bind(docs);
+  click(find(draw(), `folder-${PLANS}/nav`), cx);
+  docs.across = (...args) => ({ ...line(...args), column: wide(`${fits}.`, 14) + 10 });
+  assert.match(of("nav/plan.md"), /word word/, "a row inside a folder has less room");
+  docs.across = line; docs.height = 300;
+  assert.match(of("kept.md"), /old menu/i, "a short pane's rows have no line");
+});
+
+test("a row that opens in place under the pointer leaves the next card to wait again", async () => {
+  const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, waits = [], timed = { ...cx, timer: { ...cx.timer, after: (_ms, fn) => waits.push(fn) } };
+  find(draw(), `row-${folder}`).handlers.on_hover(true, timed); click(find(draw(), folder), cx);
+  waits.forEach((fn) => fn(cx));
+  const card = findAll(draw(), (n) => n.kind === "hover_card")[0];
+  assert.equal(card.calls.find(([name]) => name === "open_delay")[1][0], 600);
+});
+
+test("resting on a time says it in full, and how long ago is right as the pointer comes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nText.\n" }, here); let drawn = 0;
+  docs.show(key("a.md"), cx); docs.doc().at = Date.now();
+  assert.match(find(draw(), "updated").tip, /day, .* at .*, just now$/);
+  t.mock.timers.tick(5 * 60000);
+  find(draw(), "updated").handlers.on_hover(true, { ...cx, notify: () => { drawn++; } });
+  assert.equal(drawn, 1); assert.match(find(draw(), "updated").tip, /, 5 minutes ago$/);
 });
 
 test("each doc that needs you is its own filled card with one button, and no border", async () => {
@@ -1618,7 +1667,7 @@ test("a card starts with its session's name, and a row with it unless the title 
   assert.equal(text(at("nav/plan.md")), "nav"); assert.equal(text(at("bare/plan.md")), "bare", "also on a doc with nothing else to say");
   assert.equal(text(at("doc-chart/plan.md")), "doc-chart", "spelled out, the title isn't the name to look for"); assert.equal(at("solo/plan.md"), null);
   const says = text(find(tree, `says-${key("nav/plan.md")}`));
-  assert.ok(says.startsWith("nav") && /it's in/i.test(says), says);
+  assert.ok(says.endsWith("nav") && /it's in/i.test(says), says);
 });
 
 test("an ask marked done no longer says itself in the list", async () => {
@@ -2179,7 +2228,7 @@ test("what changed since a doc was read in a waiting tab is marked in the other 
   const main = new (await docsMod()).default();
   main.init(null, cx); await settle(); await main.load(cx);
   main.width = 1400; main.show(key("asks.md"), cx);
-  assert.ok(says(main.render(cx), "1 part changed since you read it"));
+  assert.ok(oneNew(main.render(cx)));
 });
 
 test("the page's pane is named Docs, unless the person named it", async () => {
@@ -2350,6 +2399,7 @@ test("every block of code copies without its fences, and says so for a moment", 
   click(button(), copy);
   assert.equal(copied, "pnpm dev");
   assert.equal(button().tip, "Copied"); assert.equal(text(button()), "Copy", "its width holds still");
+  assert.equal(style(findAll(button(), (n) => n.kind === "svg")[0], "text_color"), theme().ansi2, "on the icon, since the button's own color changes under the pointer");
   wake(); await settle();
   assert.equal(button().tip, undefined);
 });

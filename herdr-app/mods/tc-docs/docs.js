@@ -482,6 +482,13 @@ export function when(at, now = Date.now()) {
   return `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}${d.getFullYear() === n.getFullYear() ? "" : `, ${d.getFullYear()}`}`;
 }
 
+// A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
+export function inFull(at, now = Date.now()) {
+  const d = new Date(at), days = daysAgo(at, now), minutes = Math.floor((now - at) / 60000), hours = Math.floor(minutes / 60), said = (many, unit) => `${many} ${unit}${many === 1 ? "" : "s"} ago`;
+  const ago = minutes < 1 ? "just now" : hours < 1 ? said(minutes, "minute") : hours < 24 ? said(hours, "hour") : said(days, "day");
+  return `${LONG_DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${when(at, at)}, ${ago}`;
+}
+
 // One "<ms since the epoch> <bytes> <path>" line per file.
 export const parseListing = (out) => out.split(/\r?\n/).map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l)).filter(Boolean)
   .map((m) => ({ at: Number(m[1]), size: Number(m[2]), path: m[3].replace(/\\/g, "/") }));

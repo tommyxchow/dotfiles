@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -231,6 +231,13 @@ test("a long verdict is cut at a sentence, else at a word", () => {
   assert.equal(brief("Short enough. Two sentences.", 60), "Short enough. Two sentences.");
   assert.equal(brief("alpha beta gamma delta", 12), "alpha beta…");
   assert.equal(brief("Uses v5.3 of it. More here to read now.", 20), "Uses v5.3 of it.");
+});
+
+test("a time in full says how long ago it was", () => {
+  const now = new Date(2026, 11, 20, 15, 30).getTime(), full = (...at) => inFull(new Date(2026, 11, ...at).getTime(), now);
+  assert.equal(full(20, 15, 30), "Sunday, December 20, 2026 at 3:30pm, just now");
+  assert.match(full(20, 15, 29), /3:29pm, 1 minute ago$/); assert.match(full(20, 14, 31), /, 59 minutes ago$/); assert.match(full(20, 14, 30), /, 1 hour ago$/);
+  assert.match(full(19, 15, 31), /^Saturday.*, 23 hours ago$/); assert.match(full(19, 9, 0), /, 1 day ago$/); assert.match(full(6, 23, 59), /, 14 days ago$/);
 });
 
 test("times read the way a person says them", () => {
