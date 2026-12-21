@@ -11,9 +11,6 @@ import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
 import { plain } from "./shared/markdown.js";
 
-// Room for a word or two, or a short command, on a button. Anything longer is named instead.
-const SHORT = 24;
-export const quoted = (words, name) => (words.length <= SHORT && !words.includes("\n") ? `“${words}”` : name);
 // A doc that says anywhere that something in it is for good, in the ways a writer puts it. One caught by
 // mistake only opens to be answered there, so this leans wide.
 const FINAL = /(?:\b(?:not|cannot|never|no|impossible|without)|n['’]?t)\b[^.]{0,60}\b(?:undo|undone|revers\w+|revert\w*|restor\w+|recover\w*|roll(?:ed)? back|(?:going|way) back|(?:get|take|taken)\b[^.]{0,20}\bback)\b|irreversibl|unrecoverabl|non-?reversibl|permanent|one[- ]way door|\bfor good\b|\bforever\b|\bis final\b|\b(?:lose|lost|delet(?:es?|ed|ing)|eras(?:es?|ed|ing)|wip(?:es?|ed|ing)|destroy\w*|purg(?:e|es|ed|ing)|overwrit\w*|force[- ]push\w*)\b/i;
@@ -27,22 +24,27 @@ function forGood(doc, question) {
   return checked.get(doc);
 }
 
-// `sessions` is doc-session.js's finder, `own` the doc's session and `to` the one its answers go to,
-// each { name, address } or null. `left` is which questions "Use recommended" would still answer.
+const said = (words) => `“${words.trim().replace(/\s+/g, " ")}”`;
+
+// { kind, does }, where `kind` is one of ACTIONS in shared/actions.js and `does` says what a press does, the part that
+// matters most first, since a card cuts what has no room: who gets an answer, or else the words. A step also has its `words`, and `to` is the session that gets them or the answer. Null when all there is to do
+// is open the doc. `sessions` is doc-session.js's finder, `own` the doc's session and `to` the one its answers go to, each
+// { name, address } or null. `left` is which questions "Use recommended" would still answer.
 export function nextOf(doc, state, { sessions, own, to, left }) {
   if (!needsYou(doc, state)) return null;
   const { step } = doc;
-  if (step?.kind === "run") return { kind: "copy", words: step.words, label: `Copy ${quoted(step.words, "the command")}` };
+  if (step?.kind === "run") return { kind: "copy", words: step.words, does: `Copies ${said(step.words)}` };
   if (step) {
-    const found = step.session === null ? own : sessions.named(step.session), name = found?.name ?? step.session;
-    if (found?.address) return { kind: "type", words: step.words, to: found, label: `Open ${name} with ${quoted(step.words, "the prompt")} typed` };
-    return { kind: "copy", words: step.words, label: `Copy ${quoted(step.words, "the prompt")}`, ...(step.sure && name && { closed: name }) };
+    const { words } = step, found = step.session === null ? own : sessions.named(step.session), name = found?.name ?? step.session;
+    if (found?.address) return { kind: "type", words, to: found, does: `Types ${said(words)} in ${name}, unsent` };
+    const closed = step.sure && name;
+    return { kind: "copy", words, does: `Copies ${said(words)}${closed ? `, since ${name} isn't running` : ""}`, ...(closed && { closed }) };
   }
   const questions = questionsIn(doc);
   if (!questions.length || !to?.address || !left.length || missedSome(doc) || questions.some((q) => !q.options.some((o) => o.recommended))) return null;
-  if (questions.length > 1) return { kind: "fill", label: left.length === questions.length ? `Use all ${left.length} recommended` : `Use ${left.length} recommended` };
+  if (questions.length > 1) return { kind: "fill", does: `Picks ${left.length < questions.length ? `${left.length} more` : left.length === 2 ? "both" : `all ${left.length}`} recommended answers, unsent` };
   const option = questions[0].options.find((o) => o.recommended), words = plain(option.label.text).replace(/\.$/, "");
   // One found only by its name might be another session, so it's sent from the doc, where the bar says who gets it.
   if (forGood(doc, questions[0]) || to.guessed) return null;
-  return { kind: "answer", to, label: `Send ${option.letter}${words ? `: ${words}` : ""}` };
+  return { kind: "send", to, does: `Sends ${to.name} ${said(`${option.letter}${words ? `. ${words}` : ""}`)}` };
 }

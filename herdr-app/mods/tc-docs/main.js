@@ -66,7 +66,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
-import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
+import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
@@ -79,7 +79,8 @@ import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, spaceAround, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
-import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
+import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { findKey } from "./shared/shortcut.js";
@@ -99,9 +100,9 @@ import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
-const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
+const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
-const SOLID = 76; // A red card's button, so "Open" and "Answer" end up as wide.
+const TITLE = 0.4; // The most of its line a card's title takes beside what the button does.
 const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
@@ -1101,11 +1102,12 @@ export default class Docs extends View {
     // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
     // Until it shows, a tap there is one on the card.
     const over = this.motion.has(`card-${doc.key}-lift`), mark = this.button(t, `done-${doc.key}`, "Mark done", over ? () => setDone(doc, true) : open, null, true).opacity(over ? 1 : 0).transition("opacity", PICK);
-    const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next, done) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", done ? () => {} : open).min_w(SOLID);
+    const action = this.actionOf(doc), go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) => row.id(`acts-${doc.key}`).opacity(done ? 0 : 1).transition("opacity", PICK);
-    // Under the words in a narrow pane, or beside a next step so long that they'd wrap every word or two.
-    const aside = textPx("Mark done", TEXT_PX) + 20 + 6, buttons = aside + (next ? Math.min(textPx(next.label, TEXT_PX) + 26, NEXT) : SOLID), under = tight || column - buttons - gap < ASK;
+    // Under the words in a narrow pane, where beside them they'd wrap every word or two. One too narrow for both has the
+    // main one, and Mark done in its menu and its doc.
+    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + ACTION_WIDTH, under = tight || column - buttons - gap < ASK;
     const room = column - gap - (under ? 2 : buttons), { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(box).cursor_pointer().border_1().border_color(edgeRed(t))
       // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
@@ -1116,25 +1118,30 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
-          .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
-          .child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
-        .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(next ? go.max_w(Math.min(NEXT, room - aside)) : go).child(mark))))
+          .child(div().id(`title-${doc.key}`).map((e) => (action.does ? e.flex_none().max_w(Math.round(room * TITLE)) : e.min_w(0))).truncate().text_size(13).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
+          .when(!(under && action.does), (e) => e.child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && !action.does && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
+          // What the button acts on, since its own words never say. In a narrow pane it has the time's room.
+          .when(Boolean(action.does), (e) => e.child(div().min_w(0).truncate().text_size(13).text_color(t.muted).child(action.does))))
+        .when(under, (e) => e.child(acts(h_flex()).pt(8).gap(6).child(go).when(room >= buttons, (e) => e.child(mark)))))
       .when(!under, (e) => e.child(besideAsk(acts(h_flex()).flex_none().gap(6)).child(mark).child(go))), open);
   }
-
-  solid(t, id, label, onClick, tip = null) { return solidButton(id, label, t, (cx) => { onClick(cx); cx.notify(); }).map(tipOn(t, id, tip)); }
 
   // ---- the one thing a doc asks for
 
   nextOf(doc) {
     return nextOf(doc, state(), { sessions: this.sessions, own: this.ownOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
   }
-  // `NEXT` is the most room its words take, about a long session's name and a short word to type.
-  nextButton(t, doc, next, off = false) {
-    const copied = this.copies.at(`next-${doc.key}`, next.words), sending = next.kind === "answer" && this.answers.sending(doc), label = sending ? "Sending…" : next.kind === "copy" && copied.done ? "Copied" : next.label;
-    const tip = next.kind === "type" ? "You send it from there" : next.closed ? `${next.closed} isn't running` : next.kind === "answer" ? `Sends it to ${next.to.name}` : null;
-    return this.solid(t, `next-${doc.key}`, label, (cx) => { if (!sending && !off) this.doNext(doc, next, cx); }, [textPx(next.label, TEXT_PX) > NEXT - 26 && next.label, tip].filter(Boolean).join(". ") || null).max_w(NEXT);
+  // What a doc's main button does, here and on Home: { kind, does, now, press }, for actionButton. With no next step it opens
+  // the doc. `ask` and `asks` are the doc's words and its first question's key, for a card drawn from an older list.
+  actionOf(doc) {
+    const next = this.nextOf(doc), of = { ask: askOf(doc).replaceAll("`", ""), asks: questionsIn(doc)[0]?.key };
+    // First, since the answer is picked as it goes out, and then there's no next step.
+    if (this.answers.sending(doc)) return { ...of, kind: "send", now: "Sending…", press: () => {} };
+    if (!next) return { ...of, kind: questionsIn(doc).length ? "answer" : "open", press: (cx) => this.show(doc.key, cx) };
+    const copied = next.kind === "copy" && this.copies.at(`next-${doc.key}`, next.words).done;
+    return { ...of, kind: next.kind, does: tipFor(next.does), now: copied ? "Copied" : null, press: (cx) => this.doNext(doc, next, cx) };
   }
+  mainButton(t, doc, { kind, does, now, press }, off = false) { return actionButton(t, `act-${doc.key}`, kind, (cx) => { if (!off) press(cx); cx.notify(); }, { does, now }); }
   doNext(doc, next, cx) {
     if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
     else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash }, cx, this.press));
@@ -1145,7 +1152,7 @@ export default class Docs extends View {
       this.sessions = sessionFinder();
       const now = this.docs.find((d) => d.key === doc.key);
       if (now) follow([now]); // A note can still be under the doc's older words.
-      const still = now && this.nextOf(now), same = still?.kind === "answer" && still.label === next.label && still.to.address === next.to.address && questionsIn(now)[0].key === questionsIn(doc)[0].key;
+      const still = now && this.nextOf(now), same = still?.kind === "send" && still.does === next.does && still.to.address === next.to.address && questionsIn(now)[0].key === questionsIn(doc)[0].key;
       if (same) this.answers.recommend(now);
       const went = same && await this.answers.send(now, cx, { only: true });
       // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
@@ -1591,7 +1598,7 @@ export default class Docs extends View {
     const verdict = () => {
       const own = div().px(CARD_SIDE).py(14).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
-      if (next?.words) return own.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.nextButton(t, doc, next))
+      if (next?.words) return own.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
         .child(this.button(t, "mark-done", "Mark done", () => setDone(doc, true), null, true))
         .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
@@ -2027,7 +2034,7 @@ export default class Docs extends View {
       .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
       // Home has only the button, over its top right corner.
       .when(this.here() !== HOME, (e) => e.child(this.tabs(t)))
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(div().flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - (this.here() === HOME ? 0 : TABS), top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx) }, cx)))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(div().flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - (this.here() === HOME ? 0 : TABS), top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx)))
         .when(this.here() === HOME, (e) => e.children([this.placeMenu(t)].filter(Boolean).map((menu) => div().absolute().top((TABS - ROW) / 2).right(12).child(menu)))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))

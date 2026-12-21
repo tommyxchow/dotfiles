@@ -8,7 +8,6 @@ import { closeOverlay, focused, hc, notify, openOverlay, props, run, terminals }
 import { goToSession } from "./shared/doc-session.js";
 import { isAgent } from "./shared/sessions.js";
 import { iconButton } from "./shared/buttons.js";
-import { quoted } from "./next.js";
 import { textPx } from "./shared/lines.js";
 import { CARD_RADIUS, RADIUS, ROW, TEXT } from "./shared/look.js";
 
@@ -20,6 +19,10 @@ const PASTED_MS = 400;
 const find = (address) => terminals().find((k) => k.address === address && isAgent(k)) ?? null;
 // Whether what's typed goes to it: a pane can show another terminal in place of its own for a while.
 const there = (address) => { const at = focused(); return (at?.shown ?? at?.terminal) === address; };
+
+// Room for a word or two, or a short command, in the bar. It leaves out anything longer.
+const SHORT = 24;
+const quoted = (words) => (words.length <= SHORT && !words.includes("\n") ? `“${words}”` : null);
 
 let typing = false; // One at a time, or a second click would type the words again.
 export async function typeInto(to, words, doc, cx, press = null) {
@@ -41,7 +44,7 @@ async function type(to, words, doc, cx, press) {
   const kept = cx.read_from_clipboard();
   cx.write_to_clipboard(words);
   run("terminal.paste");
-  const bar = { part: "send", to, doc, said: quoted(words, null), copied: kept === undefined };
+  const bar = { part: "send", to, doc, said: quoted(words), copied: kept === undefined };
   // One bar at a time. With no press it's in the middle, and once dragged it stays put.
   openOverlay({ kind: "window", key: "tc-docs-send", frame: "none", ...(press && { at: under(press, bar) }), mod: "tc-docs", props: bar });
   await cx.sleep(PASTED_MS);

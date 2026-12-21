@@ -92,14 +92,14 @@ export class HomePage {
       .child(v_flex().gap(SECTION).children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)));
   }
 
-  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, show(id) }, where `top` is
+  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, show(id), actionOn(path) }, where `top` is
   // how far under the bar a page starts, which Home hasn't got.
-  draw(t, id, { width, height, top, motion, show }, cx) {
+  draw(t, id, { width, height, top, motion, show, actionOn }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; // For this draw only.
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);

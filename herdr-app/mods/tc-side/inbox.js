@@ -232,7 +232,7 @@ export class Inbox {
       open, older, quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items: [
         ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, ...this.ran({ app, address }) })),
-        ...waiting.map((ask) => ({ id: `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`, kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null })),
+        ...waiting.map((ask) => ({ id: `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`, kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null, onBoard: Boolean(ask.boardKey), asks: ask.key ?? null })),
         ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
       ],
     };

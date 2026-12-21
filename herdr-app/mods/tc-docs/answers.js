@@ -574,9 +574,10 @@ export class Answers {
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,
     // and what went wrong or to look out for on a line above.
     const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks || comments ? figures([asks && `${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
-    // Flat until there's something to send.
-    const go = solidButton("answers-send", sending ? "Sending…" : to.address ? `Send to ${to.name}` : !comments ? "Copy answers" : picked ? "Copy both" : "Copy comments", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
-      .when(pair, (e) => e.flex_shrink(1).min_w(0)).map(tipOn(t, "answers-send", hint));
+    // Flat until there's something to send. A name too long for the button is on its tooltip instead.
+    const named = to.address && `Send to ${to.name}`, long = named && textPx(named, 13) > 220 - 26;
+    const go = solidButton("answers-send", sending ? "Sending…" : long ? "Send" : named ? named : !comments ? "Copy answers" : picked ? "Copy both" : "Copy comments", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
+      .when(pair, (e) => e.flex_shrink(1).min_w(0)).map(tipOn(t, "answers-send", [long && named, hint].filter(Boolean).join(". ") || null));
     return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
       .child(v_flex().id("answer-bar").w(column).gap(6)
         .when((asks || comments > 0) && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))

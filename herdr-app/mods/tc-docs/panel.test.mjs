@@ -2229,7 +2229,7 @@ test("resting on a time says it in full, and how long ago is right as the pointe
 test("each doc that needs you is its own card with one button, in a soft red with a fine edge", async () => {
   const t = theme(), asks = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i}.md`, i ? `# Q${i}\n\nVerdict: needs you: look at ${i}.\n` : "# Q0\n\nVerdict: needs you: pick one.\n\n## Questions\n\n**1. Which one?**\n\n- **a.** This (recommended)\n- **b.** That\n"]));
   for (const n of [1, 3, 5]) {
-    const { docs, draw, cx } = await open(asks(n), here), button = (i) => find(draw(), `open-${key(`q${i}.md`)}`);
+    const { docs, draw, cx } = await open(asks(n), here), button = (i) => find(draw(), `act-${key(`q${i}.md`)}`);
     for (const doc of docs.docs) doc.at = Date.now();
     for (let i = 0; i < n; i++) {
       const card = find(draw(), `doc-${key(`q${i}.md`)}`);
@@ -2249,9 +2249,9 @@ test("each doc that needs you is its own card with one button, in a soft red wit
   }
 });
 
-test("a card that needs you gives a long ask two lines, and puts a long next step under it where the two would crowd it", async () => {
+test("a card that needs you gives a long ask two lines, and has one button as wide as any other, whatever its step says", async () => {
   const ask = `Pick one of the two menus. ${"Then say why it wins over the other one. ".repeat(6).trim()}`, step = "# A\n\nVerdict: needs you: start it.\n\nPaste this into the `nav` session:\n\n```text\nRead the whole plan and then run the check again.\n```\n";
-  const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}\n`, "b.md": step }, { ...here, terminals: [NAV_SESSION] }), card = (name) => find(draw(), `doc-${key(name)}`), beside = (name) => card(name)[RAW].children.some((part) => find({ children: [part] }, `done-${key(name)}`) && !text(part).includes("min read"));
+  const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}\n`, "b.md": step }, { ...here, terminals: [NAV_SESSION] }), card = (name) => find(draw(), `doc-${key(name)}`), beside = (name) => card(name)[RAW].children.some((part) => find({ children: [part] }, `done-${key(name)}`) && !find({ children: [part] }, `title-${key(name)}`));
   for (const doc of docs.docs) doc.at = Date.now();
   const lines = () => findAll(card("a.md"), (n) => style(n, "line_height") === "22px");
   for (const width of [1200, 700, 420]) {
@@ -2260,10 +2260,12 @@ test("a card that needs you gives a long ask two lines, and puts a long next ste
     const tip = find(draw(), `doc-${key("a.md")}`).tip;
     assert.ok(tip.startsWith("Pick one of the two menus. Then say why") && tip.length <= 301, "more of it is on hover, and that ends too");
   }
-  assert.ok(find(draw(), `next-${key("b.md")}`), "it has a next step");
+  assert.ok(find(draw(), `act-${key("b.md")}`), "it has a next step");
   docs.width = 1200; assert.deepEqual(["a.md", "b.md"].map(beside), [true, true]);
-  docs.width = 560; assert.deepEqual(["a.md", "b.md"].map(beside), [true, false]);
-  docs.width = 330; assert.ok(style(find(draw(), `next-${key("b.md")}`), "max_w") + (await loadMod("../shared/lines.js")).textPx("Mark done", 13) + 26 < 330 - 40, "and it leaves Mark done its place beside it");
+  docs.width = 420; assert.deepEqual(["a.md", "b.md"].map(beside), [false, false]);
+  const button = (name) => find(draw(), `act-${key(name)}`);
+  assert.deepEqual([text(button("a.md")), text(button("b.md")), style(button("a.md"), "w") === style(button("b.md"), "w")], ["Open", "Go to session", true]);
+  assert.match(text(card("b.md")), /Types “Read the whole plan and then run the check again\.” in nav, unsent/, "what it types is beside it");
 });
 
 test("past four cards the rest wait behind a button, and opened they stay so when you come back", async () => {
@@ -2417,7 +2419,7 @@ test("the all clear waits for the last card to go, whose buttons do nothing mean
   markDone(draw, name, cx);
   assert.ok(says(draw(), "1 doc needs you"), "still going");
   assert.equal(style(find(draw(), `acts-${name}`), "opacity"), 0);
-  click(find(draw(), `open-${name}`), cx);
+  click(find(draw(), `act-${name}`), cx);
   assert.ok(!docs.doc(), "its button is over");
   find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
   assert.equal(cards(), 0, "a move while it folds");
@@ -3806,30 +3808,79 @@ test("a step in a block of code has its Copy there, and a question is answered o
   const body = "# Nav\n\nVerdict: needs you: start it.\n\nPaste this into the `nav` session:\n\n```text\nRead it.\n```\n";
   const { docs, draw, cx } = await open({ "a.md": body, "b.md": "# Menu\n\nVerdict: needs you: pick.\n\n## 20. Which?\n\n- **a. The list.** Recommended: quick.\n- **b. The grid.** Nice.\n" }, { terminals: [NAV_SESSION] });
   docs.show(key("a.md"), cx);
-  assert.equal(text(find(draw(), `next-${key("a.md")}`)), "Open nav with “Read it.” typed");
+  assert.equal(text(find(draw(), `act-${key("a.md")}`)), "Go to session");
   assert.equal(find(draw(), "copy-words"), null);
   assert.ok(find(draw(), `type-${blockId(docs, 0)}`));
   docs.show(key("b.md"), cx);
-  assert.equal(find(draw(), `next-${key("b.md")}`), null);
+  assert.equal(find(draw(), `act-${key("b.md")}`), null);
 });
 
 test("a step for a running session is the solid button on its card and under its verdict", async () => {
-  const { docs, draw, cx } = await open({ "a.md": STEP }, { terminals: [NAV_SESSION] }), id = `next-${key("a.md")}`;
-  assert.equal(text(find(draw(), id)), "Open nav with “yes” typed");
+  const { docs, draw, cx } = await open({ "a.md": STEP }, { terminals: [NAV_SESSION] }), id = `act-${key("a.md")}`;
+  assert.equal(text(find(draw(), id)), "Go to session");
   docs.show(key("a.md"), cx);
-  assert.equal(text(find(draw(), id)), "Open nav with “yes” typed");
+  assert.equal(text(find(draw(), id)), "Go to session");
   assert.ok(find(draw(), "copy-words") && find(draw(), "mark-done"));
   host.state.terminals = [];
-  assert.equal(text(find(draw(), id)), "Copy “yes”");
+  assert.equal(text(find(draw(), id)), "Copy");
   assert.match(text(draw()), /nav isn't running\./);
+});
+
+test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async () => {
+  const ONE = "# Menu\n\nVerdict: needs you: answer question 20.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n", LONG = `# Long\n\nVerdict: needs you: start it.\n\nPaste this into the \`nav\` session:\n\n\`\`\`text\n${"word ".repeat(500)}\n\`\`\`\n`;
+  const { docs, draw, cx } = await open({ "a.md": STEP, "b.md": "# B\n\nVerdict: needs you: merge?\n", "c.md": ONE, "d.md": LONG }, { terminals: [NAV_SESSION], shared: { "tc.docs.answers": { [key("c.md")]: { from: { address: "t7", name: "nav" }, said: {} } } } });
+  const { askOf, questionsIn } = await loadMod("tc-docs/questions.js"), named = (name) => docs.docs.find((doc) => doc.key === key(name));
+  const item = (id, name, more) => ({ id, kind: "doc", title: askOf(named(name)), doc: id, at: Date.now(), path: named(name).path, ...more }), question = { kind: "question", number: "20", question: "20", asks: questionsIn(named("c.md"))[0].key };
+  const items = [item("a", "a.md"), item("b", "b.md"), item("c", "c.md", question), item("board", "c.md", { ...question, onBoard: true }), item("d", "d.md")];
+  host.state.shared["tc.home.needs"] = { at: Date.now(), open: items.length, older: 0, quiet: null, items };
+  docs.show("home", cx);
+  const label = (id) => text(find(draw(), `needs-${id}-go`));
+  assert.deepEqual(items.map(({ id }) => label(id)), ["Go to session", "Open", "Send answer", "Answer", "Go to session"]);
+  assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in nav, unsent/);
+  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “a\. The list”/);
+  assert.equal(find(draw(), "needs-d-go").tip.length, 301, "a long prompt's tooltip ends");
+  click(find(draw(), "needs-b-go"), cx);
+  assert.equal(docs.active, key("b.md"));
+});
+
+test("a card on Home sends nothing for a doc saved with another question since it was listed", async () => {
+  const body = (id, title) => `# Menu\n\nVerdict: needs you: answer question ${id}.\n\n## ${id}. ${title}\n\n- **a. Yes.** Recommended: it's quicker.\n- **b. No.** Nicer.\n`, sent = [], files = { "a.md": body(20, "Which menu?") };
+  const { docs, draw, cx } = await open(files, { terminals: [NAV_SESSION], hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } } });
+  const { askOf, questionsIn } = await loadMod("tc-docs/questions.js"), [doc] = docs.docs, more = { at: Date.now(), path: doc.path };
+  const items = [{ id: "q", kind: "question", number: "20", title: "Which menu?", question: "20", asks: questionsIn(doc)[0].key, ...more }, { id: "d", kind: "doc", title: askOf(doc), ...more }], label = (id) => text(find(draw(), `needs-${id}-go`));
+  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 2, older: 0, quiet: null, items };
+  docs.show("home", cx);
+  assert.deepEqual([label("q"), label("d")], ["Send answer", "Send answer"]);
+  for (const [id, title] of [[20, "Push it to main?"], [21, "Which menu?"]]) {
+    files["a.md"] = body(id, title); await docs.load(cx);
+    assert.deepEqual([label("q"), label("d")], ["Answer", "Answer"], title);
+    click(find(draw(), "needs-q-go"), cx); await settle(); await settle();
+  }
+  assert.deepEqual(sent, []);
+});
+
+test("a card says Sending… until its answer is out", async () => {
+  let out;
+  const { docs, draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" }, { terminals: [NAV_SESSION], hc: () => new Promise((done) => { out = done; }), shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } } });
+  const button = () => text(find(draw(), `act-${key("a.md")}`));
+  click(find(draw(), `act-${key("a.md")}`), cx); await settle();
+  assert.equal(button(), "Sending…");
+  out({ code: 0, stdout: "", stderr: "" }); await settle(); await settle();
+  assert.notEqual(docs.answers.sending(docs.docs[0]), true);
+});
+
+test("a pane too narrow for both of a card's buttons has only the main one", async () => {
+  const { docs, draw } = await open({ "a.md": STEP }, { terminals: [NAV_SESSION] });
+  for (const doc of docs.docs) doc.at = Date.now();
+  for (const [width, both] of [[234, false], [420, true]]) { docs.width = width; assert.deepEqual([Boolean(find(draw(), `act-${key("a.md")}`)), Boolean(find(draw(), `done-${key("a.md")}`))], [true, both], String(width)); }
 });
 
 test("one question's recommended answer goes out from its card, and a note says where", async () => {
   const sent = [], notes = [];
   const { draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" },
     { terminals: [NAV_SESSION], shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, notify: (note) => notes.push(note) });
-  const button = find(draw(), `next-${key("a.md")}`);
-  assert.equal(text(button), "Send a: The list");
+  const button = find(draw(), `act-${key("a.md")}`);
+  assert.equal(text(button), "Send answer");
   click(button, cx); await settle(); await settle();
   assert.deepEqual(sent.map(([verb, to, words]) => [verb, to, words.split("\n")[0]]), [["send", "t7", "20a"]]);
   assert.equal(notes[0].title, "Sent to nav");
@@ -3850,7 +3901,7 @@ test("a card's one-click answer sends nothing when what it was drawn from has ch
     const sent = [], notes = [], copied = [], files = { "a.md": BODY };
     const { docs, draw, cx } = await open(files, { terminals: [NAV_SESSION, { ...NAV_SESSION, address: "t8", name: "menu" }], shared: { "tc.docs.answers": { [KEY]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, notify: (note) => notes.push(note) });
     cx.write_to_clipboard = (words) => copied.push(words);
-    const button = find(draw(), `next-${KEY}`);
+    const button = find(draw(), `act-${KEY}`);
     await change(docs, cx, files);
     click(button, cx); await settle(); await settle();
     assert.deepEqual([sent, notes, copied], [[], [], []], name);
@@ -3862,7 +3913,7 @@ test("a card's one-click answer leaves a comment still being written", async () 
   const sent = [], comment = { id: "c1", on: { kind: "text", text: "The list.", section: "", index: 0 }, text: "Half a thou" };
   const { draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" },
     { terminals: [NAV_SESSION], shared: { "tc.docs.comments": { [key("a.md")]: { list: [], drafts: [comment] } }, "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; } });
-  click(find(draw(), `next-${key("a.md")}`), cx); await settle(); await settle();
+  click(find(draw(), `act-${key("a.md")}`), cx); await settle(); await settle();
   assert.equal(sent.length, 1);
   assert.doesNotMatch(sent[0][2], /Half a thou/);
   assert.deepEqual(host.state.shared["tc.docs.comments"][key("a.md")].drafts, [comment]);

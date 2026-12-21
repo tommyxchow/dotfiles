@@ -5,7 +5,8 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run } from "herdr";
 import { glow, edgeRed } from "./glow.js";
-import { solidButton, textButton } from "./shared/buttons.js";
+import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { textButton } from "./shared/buttons.js";
 import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
 import { NAME_GAP } from "./shared/activity-view.js";
@@ -44,33 +45,41 @@ export function agentsLine(work, all = false) {
   return all ? said.join(", ") : said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
 }
 
-// What pressing a card does, and the word on its button. An answer goes where the question is asked in full.
-function actOf({ kind, path, question, address }) {
-  if (kind === "agent") return ["Go to session", () => goTo(address)];
-  if (path) return ["Answer", () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)];
-  return ["Go to HQ", () => address && goTo(address)];
+// What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
+// one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
+// saved since the sidebar listed it, so a button never answers what its card doesn't ask.
+function actOf({ kind, path, question, address, title, onBoard, asks }, actionOn) {
+  const go = kind === "agent" ? () => goTo(address) : path ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`) : () => address && goTo(address);
+  const own = path && !onBoard ? actionOn?.(path) : null;
+  const same = own && (kind === "doc" ? own.ask === title : own.kind === "send" && own.asks === asks);
+  return { go, action: same ? own : { kind: kind === "agent" ? "session" : path ? "answer" : "hq", press: go } };
 }
 
 // Several of a doc's questions in one title, "41. When? 42. Which?".
 const SEVERAL = /^\d+\. .+ (?:Questions? )?\d+\. ?/;
 
 // `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight.
-function card(t, item, room, tight, done, one) {
-  const [label, act] = actOf(item), go = done ? () => {} : act, name = `needs-${item.id}`;
-  const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" ? item.from : null, item.at && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
-  const under = room < BESIDE_AT, over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
+function card(t, item, room, tight, done, one, actionOn) {
+  const { go: act, action } = actOf(item, actionOn), go = done ? () => {} : act, name = `needs-${item.id}`;
+  // What the button does names the session, and in a narrow pane it has the time's room.
+  const under = room < BESIDE_AT;
+  const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" && !action.does ? item.from : null, item.at && !(under && action.does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
+  const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
-  const words = room - 28 - 8 - 12 - (under ? 0 : textPx(label, TEXT) + 40 + (mark ? textPx("Mark done", TEXT) + 26 : 0) + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title;
+  const marking = textPx("Mark done", TEXT) + 26, besides = ACTION_WIDTH + 14 + marking; // The buttons' room, Mark done's own even where a card has none, so words end at one edge.
+  const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title;
+  const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));
-  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => solidButton(`${name}-go`, label, t, (cx) => { go(cx); cx.notify(); });
+  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, action);
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
     .map(tipOn(t, `${name}-card`, tip)).on_click((_e, cx) => { go(cx); cx.notify(); })
     .child(glow(t, box - 1))
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.blocked), done, CHECK).mx(-3)))
-    .child(v_flex().flex_1().min_w(0)
+    .child(v_flex().flex_1().min_w(0).when(!under && !mark, (e) => e.pr(marking))
       .children(lines)
-      .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : div().min_w(0).truncate().text_color(t.muted); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }))))
-      .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark), (row) => row.child(mark)))))
+      .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!action.does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().text_color(t.muted); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }))
+        .when(Boolean(action.does), (row) => row.child(div().min_w(0).truncate().text_color(t.muted).child(action.does)))))
+      .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark) && words >= besides, (row) => row.child(mark)))))
     .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !facts.length).when(Boolean(mark), (row) => row.child(mark)).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
 
@@ -93,6 +102,6 @@ export function needs(t, view, cx) {
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
-    .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key), !at.tall && !at.two && cards.length > 1)], 8)))
+    .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key), !at.tall && !at.two && cards.length > 1, view.actionOn)], 8)))
     .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10))));
 }

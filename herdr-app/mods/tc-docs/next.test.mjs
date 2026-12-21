@@ -13,10 +13,10 @@ function next(body, { running = [NAV], own = null, to = NAV, left } = {}) {
 }
 
 test("words for a running session are typed there, and copied once it has closed", () => {
-  assert.equal(next("Type `yes` in the `nav` session.").label, "Open nav with “yes” typed");
-  assert.deepEqual(next("Type `yes` in the `nav` session.", { running: [] }), { kind: "copy", words: "yes", label: "Copy “yes”", closed: "nav" });
+  assert.equal(next("Type `yes` in the `nav` session.").does, "Types “yes” in nav, unsent");
+  assert.deepEqual(next("Type `yes` in the `nav` session.", { running: [] }), { kind: "copy", words: "yes", does: "Copies “yes”, since nav isn't running", closed: "nav" });
   assert.equal(next("Type `yes` in this session.", { own: NAV }).to, NAV);
-  assert.equal(next("Type `the whole long prompt with every word in it` in `nav`.").label, "Open nav with the prompt typed");
+  assert.equal(next("Type `the whole long prompt with every word in it` in `nav`.").does, "Types “the whole long prompt with every word in it” in nav, unsent");
 });
 
 test("a folder or file a line names isn't a session that has closed", () => {
@@ -26,12 +26,12 @@ test("a folder or file a line names isn't a session that has closed", () => {
 });
 
 test("a command is copied", () => {
-  assert.deepEqual(next("Run `pnpm dev`."), { kind: "copy", words: "pnpm dev", label: "Copy “pnpm dev”" });
+  assert.deepEqual(next("Run `pnpm dev`."), { kind: "copy", words: "pnpm dev", does: "Copies “pnpm dev”" });
 });
 
 test("one question sends its recommended answer, several fill theirs in, and a step comes before both", () => {
-  assert.deepEqual([next(ONE).kind, next(ONE).label], ["answer", "Send a: The list"]);
-  assert.deepEqual([next(ONE + TWO).kind, next(ONE + TWO).label], ["fill", "Use all 2 recommended"]);
+  assert.deepEqual([next(ONE).kind, next(ONE).does], ["send", "Sends nav “a. The list”"]);
+  assert.deepEqual([next(ONE + TWO).kind, next(ONE + TWO).does], ["fill", "Picks both recommended answers, unsent"]);
   assert.equal(next(`Type \`20a\` in the \`nav\` session.\n\n${ONE}`).kind, "type");
 });
 
@@ -42,7 +42,7 @@ test("there's no button to answer with when nothing would get it, or a choice is
   assert.equal(next(ONE.replace("Recommended: ", "")), null);
   for (const why of ["it can't be undone", "it can't be\n  undone", "it **can't** be undone", "it can't easily be undone", "there's no undo", "deleting is permanent", "it is impossible to undo", "it destroys all data", "it purges the archive", "it overwrites the old file"]) assert.equal(next(ONE.replace("quicker", `quicker, but ${why}`)), null, why);
   for (const why of ["isn't reversible", "can never be undone", "can't be rolled back", "has no going back", "can't get the data back", "deletes the branch for good", "is gone forever", "is final", "cannot be reverted", "can't be taken back", "is unrecoverable", "is non-reversible", "is a one way door", "means we lose the old data", "is not something you can easily and safely undo"]) assert.equal(next(ONE.replace("Which?\n", `Which?\n\nThis ${why}.\n`)), null, `the line above says it ${why}`);
-  assert.equal(next(ONE.replace("quicker", "quicker, and you can undo it")).kind, "answer");
+  assert.equal(next(ONE.replace("quicker", "quicker, and you can undo it")).kind, "send");
   for (const why of ["the old rows are deleted", "it wiped the disk", "it drops the table", "it removes every backup", "this is a one-way change", "you can't change it later", "it publishes the package to npm"]) assert.equal(next(ONE.replace("quicker", `quicker, but ${why}`)), null, why);
-  assert.equal(next(`We removed the old page and published the notes.\n\n${ONE}`).kind, "answer", "common words count only in the question itself");
+  assert.equal(next(`We removed the old page and published the notes.\n\n${ONE}`).kind, "send", "common words count only in the question itself");
 });

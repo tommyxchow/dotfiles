@@ -222,6 +222,8 @@ test("each question after the first is set off where it begins: at its picture, 
 test("a verdict that's only numbers gives way to the questions it means", () => {
   const says = (verdict, body = PICKS) => askOf(parseDoc("x.md", `# Picks\n\nVerdict: needs you: ${verdict}\n\n${body}`, 2026));
   assert.equal(says("20 and 21"), "20. Which direction for Files? 21. Answer from the doc?");
+  assert.equal(says("answer question 21."), "21. Answer from the doc?");
+  assert.equal(says("answer 41"), "Question 41");
   assert.equal(says("21."), "21. Answer from the doc?");
   assert.equal(says("questions 20 to 21"), "20. Which direction for Files? 21. Answer from the doc?");
   assert.equal(says("19 to 20"), "Question 19. 20. Which direction for Files?", "a range's ends are named, so neither drops");

@@ -163,8 +163,8 @@ export function breaksIn(doc) {
 export const missedSome = (doc) => read(doc).missed;
 
 // What a doc asks, for a list that shows it away from the doc: its verdict's words, or where those are only numbers, as in
-// "needs you: 41 and 42", the questions themselves.
-const BARE = /^(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/i;
+// "needs you: 41 and 42" or "answer question 41", the questions themselves.
+const BARE = /^(?:(?:please )?answer )?(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/i;
 export function askOf(doc) {
   const words = doc.verdict.text, said = plain(words);
   if (!BARE.test(said)) return words;
@@ -176,7 +176,7 @@ export function askOf(doc) {
     const lost = (id) => (!id || some.some((q) => q.id === id) ? [] : [`Question ${id}.`]);
     return { named, words: [...lost(from), ...some.map(spelled), ...lost(to)].join(" ") };
   });
-  const bare = said.replace(/^questions? |\.$/gi, "");
+  const bare = said.replace(/^(?:please )?(?:answer )?(?:questions? )?|\.$/gi, "");
   return all.some(({ named }) => named) ? all.map(({ words }) => words).join(" ") : `${/^\d+$/.test(bare) ? "Question" : "Questions"} ${bare}`;
 }
 
