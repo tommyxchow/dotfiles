@@ -709,7 +709,7 @@ test("a link to another doc opens it here, and a website goes to the browser", a
 test("open docs and the one showing come back after a restart", async () => {
   const { draw, cx } = await open();
   click(find(draw(), `doc-${key("asks.md")}`), cx);
-  click(find(draw(), "all-docs"), cx);
+  click(find(draw(), "to-docs"), cx);
   click(find(draw(), `doc-${key("report.md")}`), cx);
 
   const again = await page();
@@ -800,7 +800,19 @@ test("a press shows the page at once, Docs comes back on the doc it was left on,
   assert.ok(find(draw(), "back"));
   const back = () => { docs.go("back", cx); return docs.active; };
   assert.deepEqual([back(), back(), back()], ["activity", "agents", "home"]);
-  assert.equal(find(draw(), "back"), null, "Home has no bar");
+});
+
+test("every page's own bar goes to the other three, and from a doc back to the list", async () => {
+  const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] });
+  const go = (page) => { click(find(draw(), `to-${page}`), cx); return docs.active; };
+  docs.show(key("asks.md"), cx);
+  assert.deepEqual(["home", "agents", "activity", "docs", "docs", "docs"].map(go), ["home", "agents", "activity", key("asks.md"), null, null], "Docs comes back on its doc, and pressed there goes to the list");
+  const words = (width) => { docs.width = width; return ["home", "agents", "docs", "activity"].map((page) => text(find(draw(), `to-${page}`))); };
+  assert.deepEqual(words(1400), ["Home", "Agents", "Docs", "Activity"]);
+  docs.show("agents", cx);
+  assert.deepEqual([words(700), words(400)], [["Home", "Agents", "Docs", "Activity"], ["", "Agents", "", ""]], "with little room only the page you're on keeps its word");
+  docs.width = 400; docs.show(key("asks.md"), cx);
+  assert.deepEqual([find(draw(), "to-home"), go("docs")], [null, null], "a doc in a narrow pane keeps only the way to the list");
 });
 
 test("only the page in the tab that was asked turns to what was asked for", async () => {
@@ -1806,7 +1818,7 @@ test("the search box sits beside the list's title, and under it once that leaves
 test("a narrow pane's tab bar drops what leaves no room for the open doc's name, and keeps every tool", async () => {
   const { docs, draw, cx } = await open(DOCS, { ...here, ...SESSION, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab1", mod: "tc-docs" }], layoutOptions: { docs_font: "figtree" } });
   docs.show(key("asks.md"), cx); docs.at = "tab1";
-  const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "all-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
+  const bar = (width) => { docs.width = width; const page = draw(); return { list: find(page, "to-docs"), forward: Boolean(find(page, "forward")), tab: Boolean(find(page, `tab-${key("asks.md")}`)), tools: ["back", "read-mark", "find-open", "font", "place-button"].every((id) => find(page, id)) }; };
   assert.deepEqual([1400, 560, 559, 419, 359].map(bar).map(({ forward, tab }) => [forward, tab]),
     [[true, true], [true, true], [true, true], [false, true], [false, false]]);
   assert.equal(bar(240).list.tip, "All docs");

@@ -25,14 +25,14 @@ export const SECTION = 32;
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
-// Where everything goes at one size: { left, main, side, two, abreast, top, short, tall, headline, gap }. `side` is one chart's width.
+// Where everything goes at one size: { left, main, side, two, abreast, short, tall, headline, gap }. `side` is one chart's width.
 export function layoutOf(width, height) {
   const two = width >= TWO_AT, short = height > 0 && height < SHORT, edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
   const all = Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST), left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40, abreast = !two && all >= ABREAST_AT;
   const side = two ? Math.min(SIDE_MOST, Math.max(SIDE_LEAST, Math.round(all * 0.29))) : abreast ? Math.floor((all - gap) / 2) : all;
   const main = two ? all - side - gap : all;
-  return { left, main, side, two, abreast, gap, short, tall: height >= TALL, top: short ? 20 : 38, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
+  return { left, main, side, two, abreast, gap, short, tall: height >= TALL, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
 }
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.

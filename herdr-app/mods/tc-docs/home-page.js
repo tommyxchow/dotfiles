@@ -93,7 +93,7 @@ export class HomePage {
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, show(id), actionOn(path) }, where `top` is
-  // how far under the bar a page starts, which Home hasn't got.
+  // how far under the bar a page starts.
   draw(t, id, { width, height, top, motion, show, actionOn }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
@@ -107,7 +107,7 @@ export class HomePage {
       .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.edges(id) !== this.fadesDrawn) cx.notify(); }))
       .child(div().relative().w_full().flex_none()
         .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
-        .child(div().pl(at.left).pt(id === HOME ? at.top : top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
+        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
       .children(fades(t.background, this.fadesDrawn = this.edges(id)));
   }
 }

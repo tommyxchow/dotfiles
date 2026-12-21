@@ -1,6 +1,7 @@
 // The sidebar's line of buttons, one for each page, right under its search box (shared/pages.js has them). They share
 // the width evenly. Where the words don't fit only the page on screen keeps its own, and folded the same four stand in
-// a column. Docs says how many docs are unread, since the ones that need you have the Inbox.
+// a column. Docs says how many docs are unread, since the ones that need you have the Inbox. The page has the same four
+// in its bar, so you can go from one to the next without looking away from it, or with the sidebar hidden.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -31,6 +32,18 @@ export function fitPages(narrow) {
 
 // How wide a button with this in it is.
 const wideOf = ({ name }, note) => 2 * PAD + ICON + INSIDE + textPx(name, TEXT) + (note ? INSIDE + textPx(note, TEXT) : 0);
+
+// The page's own, for its bar: { on, words, press, doc }. `words` is whether there's room for all four. With a doc open the
+// fill is its tab's, and Docs goes back to the list.
+export function pageSwitch(t, { on, words, doc, press }) {
+  return h_flex().id("page-switch").flex_none().gap(2).children(PAGES.map((page) => {
+    const here = page.id === on, back = here && doc, lit = here && !doc, says = words || here;
+    return h_flex().id(`to-${page.id}`).relative().h(ROW).flex_none().items_center().justify_center().gap(INSIDE).rounded(lookOf(t).corner).text_size(TEXT).font_medium().accessibility_label(back ? "All docs" : page.name)
+      .when(says, (e) => e.px(PAD + 1)).when(!says, (e) => e.w(ROW)).map(lights(t, `to-${page.id}`, { color: lit ? NO_FILL : t.hover })).when(lit, (e) => e.bg(t.selected)).when(!lit, (e) => e.cursor_pointer())
+      .text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).map(tipOn(t, `to-${page.id}`, back ? "All docs" : says ? null : page.name))
+      .on_click((_e, cx) => { press(page.id, cx); cx.notify(); }).child(svg(page.icon).size(ICON).flex_none()).when(says, (e) => e.child(div().flex_none().child(page.name)));
+  }));
+}
 
 export function pagesRow(t, { width, narrow, unread }) {
   const on = shownPage(), note = unread ? String(unread) : "", noteOf = (page) => (page.id === "docs" ? note : ""), { corner } = lookOf(t);

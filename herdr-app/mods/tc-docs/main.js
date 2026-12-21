@@ -62,7 +62,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./home-usage.js";
-import { fitPages, pagesRow } from "./pages-row.js";
+import { fitPages, pageSwitch, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
@@ -120,9 +120,9 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // half of a 1080 window (480), so that one keeps its air: the page's top closes up and the answers
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
 // and the changes bar waits a strip earlier, since both can be there.
-const TIGHT = 560, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
+const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
-const TABS = 44; // The bar over a doc.
+const TABS = 44; // The bar over every page, with the way to the others.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -1684,8 +1684,10 @@ export default class Docs extends View {
     return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
-      // Back to the list, which a press on the sidebar's Docs doesn't do while a doc is open beside a terminal.
-      .when(docs && this.tabbed().length > 0, (e) => e.child(tool("all-docs", "file-text", "All docs", this.here() === null, (cx) => this.turn(-1, null, cx))).when(!tight, (e) => e.child(line())))
+      // A doc in a narrow pane needs the room for its own name and tools, so only the way back to the list stays.
+      .child(doc && tight ? tool("to-docs", "file-text", "All docs", false, (cx) => this.turn(-1, null, cx))
+        : pageSwitch(t, { on: this.pageId(), words: this.width >= (docs && this.tabbed().length ? WORDED : WORDED_ALONE), doc: Boolean(doc), press: (id, cx) => (id === "docs" && doc ? this.turn(-1, null, cx) : this.showPage(id, cx)) }))
+      .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
         .children((!docs || (doc && this.width < BARE) ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
           // The doc being read keeps a readable tab when the others have to shrink.
@@ -2225,10 +2227,8 @@ export default class Docs extends View {
       .on_mouse_move((_e, cx) => { if (this.glance) this.glance.idle = 0; this.drawWhole(cx); })
       // The scrollbar keeps its presses to itself, and a press outside an empty piece is seen all the same.
       .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
-      // Home has only the button, over its top right corner.
-      .when(this.here() !== HOME, (e) => e.child(this.tabs(t)))
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - (this.here() === HOME ? 0 : TABS), top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx)))
-        .when(this.here() === HOME, (e) => e.children([this.placeMenu(t)].filter(Boolean).map((menu) => div().absolute().top((TABS - ROW) / 2).right(12).child(menu)))))
+      .child(this.tabs(t))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
