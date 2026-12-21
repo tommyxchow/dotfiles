@@ -909,8 +909,11 @@ test("the outline steps aside while a wide picture passes it, and a narrow one l
   docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 2000; docs.outlineTall = 300;
   const doc = docs.doc(), scroll = docs.scrolls.get(doc.key);
   [200, 400, 500].forEach((tall, i) => docs.heights.set(`${doc.key}|${i}`, tall)); // The picture runs from 600 to 1100.
-  const shown = (y, width = 3000) => { scroll.y = y; docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width, height: width / 3 } }); return Boolean(find(draw(), "outline")); };
-  assert.deepEqual([0, 299, 301, 1099, 1101].map((y) => shown(y)), [true, true, false, false, true]);
+  const shown = (y, width = 3000) => { scroll.y = y; docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, path: "a.png", size: { width, height: width / 3 } }); draw(); return docs.outlineShows(doc); };
+  assert.deepEqual([0, 299, 301, 1098, 1101].map((y) => shown(y)), [true, true, false, false, true]);
+  docs.heights.set(`${doc.key}|2`, 500.4);
+  assert.equal(shown(1100), true, "a jump to the section right under it lands on a whole pixel");
+  docs.heights.set(`${doc.key}|2`, 500);
   assert.equal(shown(600, 1200), true);
   docs.outlineTall = 900;
   assert.deepEqual([199, 201].map((y) => shown(y)), [true, false], "one still below a 400px view leaves a longer list alone");
@@ -919,6 +922,71 @@ test("the outline steps aside while a wide picture passes it, and a narrow one l
   shown(0); let drew = 0; scroll.y = 700;
   docs.followScroll({ notify() { drew++; } });
   assert.equal(drew, 1, "a scroll that brings it there draws the page again");
+});
+
+test("a jump lets go of find's match, and a save on the way never leaves the page asking for a piece it hasn't got", async () => {
+  const files = { "a.md": "# A\n\nText.\n\n## One\n\na\n\n## Two\n\nb\n" }, { docs, draw, cx } = await open(files, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 800; draw();
+  const scroll = docs.scrolls.get(key("a.md")), waits = { ...cx, sleep: () => new Promise(() => {}) };
+  waits.spawn = (fn) => { fn(waits); };
+  scroll.content = 5000;
+  for (let i = 0; i < 6; i++) docs.heights.set(`${key("a.md")}|${i}`, 900);
+  docs.openFind(); docs.search.anchor = { top: 4000, tall: 300 };
+  docs.jump(docs.doc(), 3, waits);
+  assert.equal(docs.search.anchor, null);
+  assert.equal(scroll.scrolledTo.at(-1), docs.doc().blocks.length + 2);
+  files["a.md"] = "# A\n\nText.\n\n## Two\n\nb\n";
+  await docs.load(cx); draw();
+  assert.equal(docs.doc().blocks.length, 3);
+  assert.equal(scroll.scrolledTo.at(-1), 5, "its number in the shorter doc");
+});
+
+test("a doc opened again is laid out before its list shows", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nText.\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n" }, here);
+  docs.show(key("a.md"), cx); docs.width = 1500; docs.height = 800;
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
+  const list = () => style(find(draw(), "outline"), "opacity");
+  assert.equal(list(), 1);
+  docs.close(key("a.md"), cx); docs.show(key("a.md"), cx);
+  const scroll = docs.scrolls.get(key("a.md"));
+  scroll.viewport = 0;
+  assert.equal(list(), 0);
+  scroll.viewport = 400;
+  assert.equal(list(), 1);
+});
+
+test("the list beside the text fades for a wide picture, behind the page and past pressing, and is just there or not on a new page", async () => {
+  const body = (picture) => `# A\n\nText.\n\n${picture}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n`;
+  const { docs, draw, cx } = await open({ "a.md": body("![](a.png)"), "b.md": body("Words.") }, here);
+  const measure = (name) => [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key(name)}|${i}`, i === 2 ? 500 : 200));
+  const show = (name) => { docs.show(key(name), cx); docs.width = 1500; docs.height = 2000; };
+  const list = (page) => { const el = find(page, "outline"); return el && [style(el, "opacity"), Boolean(find(page, "to-2")?.handlers.on_click)]; };
+  show("a.md"); docs.outlineTall = 300;
+  assert.deepEqual(list(draw()), [0, false], "nobody knows yet what it's beside");
+  measure("a.md");
+  docs.images.set(`${key("a.md")}|a.png`, { hash: docs.doc().hash, path: "a.png", size: { width: 3000, height: 1000 } });
+  const scroll = docs.scrolls.get(key("a.md"));
+  assert.deepEqual(list(draw()), [1, true]);
+  const page = draw(), order = findAll(page, (n) => ["outline", `scroll-${key("a.md")}`].includes(n.elementId)).map((n) => n.elementId);
+  assert.deepEqual(order, ["outline", `scroll-${key("a.md")}`], "what is wide is drawn over it");
+  scroll.y = 500;
+  assert.deepEqual(list(draw()), [0, false], "on its way out");
+  docs.motion.asides.get("outline").until = 0;
+  assert.equal(list(draw()), null);
+  scroll.y = 0;
+  assert.deepEqual(list(draw()), [0, true], "back from nothing");
+  scroll.y = 500; draw();
+  show("b.md"); measure("b.md");
+  assert.deepEqual(list(draw()), [1, true], "a new page has it from the start");
+});
+
+test("the toolbar's button for the list stays put, and opens the list only while it isn't beside the text", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx); docs.height = 2000;
+  const menu = (width) => { docs.width = width; find(draw(), "contents").handlers.on_click?.({}, cx); return Boolean(find(draw(), "contents-menu")); };
+  assert.deepEqual([menu(1500), menu(800)], [false, true]);
+  docs.width = 1500; draw(); docs.width = 800;
+  assert.equal(find(draw(), "contents-menu"), null, "it doesn't open again by itself after the list was there");
 });
 
 test("a question's cards end at the text's edge too", async () => {

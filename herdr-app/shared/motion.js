@@ -22,6 +22,8 @@ export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away.
 const SEEN = 480;
 export const GONE_MS = GONE.duration;
+// Something large at the side of a page, which leaves as something else needs its room.
+const ASIDE = { duration: 200, easing: "ease-out" }, AWAY = { duration: 140, easing: "ease-out" };
 // How far a card or a menu travels as it comes, and a card as the pointer lifts it.
 const RISE = 6, LIFT = 2;
 // Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
@@ -75,7 +77,7 @@ export const swap = (id, on, first, second, size = ICON) => div().relative().siz
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.turn = 0; }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; }
 
   on(t, cx) {
     // Herdr never says the pointer left something that went away under it, so what the last draw
@@ -106,6 +108,19 @@ export class Motion {
     if (this.settled.has(id) || !this.cx) return true;
     if (!this.coming.has(id)) { this.coming.add(id); this.cx.timer.after(NEXT, (cx) => { this.coming.delete(id); this.settled.add(id); cx.notify(); }); }
     return false;
+  }
+
+  // Something that comes and goes by fading, like a list that makes room for a wide table: null once it's
+  // gone, or what to put on it. `at` is the page it's on, since on a new page it's there or not from the start.
+  aside(id, on, at) {
+    const was = this.asides.get(id), now = Date.now();
+    if (!was || was.at !== at) { this.asides.set(id, { at, on, up: on, until: 0 }); return on ? (el) => el.opacity(1).transition("opacity", ASIDE) : null; }
+    if (was.on !== on) {
+      was.on = on; was.until = on ? 0 : now + AWAY.duration + NEXT;
+      this.cx?.timer.after(on ? (was.up ? 0 : NEXT) : AWAY.duration + NEXT, (cx) => { if (was.on === on) { was.up = on; cx.notify(); } });
+    }
+    if (!on && now >= was.until) { was.up = false; return null; }
+    return (el) => el.opacity(on && was.up ? 1 : 0).transition("opacity", on ? ASIDE : AWAY);
   }
 
   // Something that arrives: `arrive` as it opens, then `arrived` is false for its first frames.

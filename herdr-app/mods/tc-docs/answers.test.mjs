@@ -50,6 +50,7 @@ test("a click picks a choice, another replaces it, and the bar counts the answer
 
 test("the sidebar's button opens the doc at its question, once the doc is drawn", async () => {
   const page = await open(), { docs, cx, q } = page, scrolled = docs.scrolls.get(KEY).scrolledTo, { blocks } = docs.doc();
+  docs.scrolls.get(KEY).content = 1e4;
   const ask = (question, at) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at }; docs.takeHandoff(cx); docs.arrive(cx); };
   const title = (words) => blocks.findIndex((block) => block.text?.includes(words)) + 1;
   ask("21", Date.now());
@@ -72,6 +73,7 @@ test("a doc opened at a question starts at the picture above it, or above the fi
   const ask = (n, words) => `## ${n}. ${words}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
   const body = `# Picks\n\nVerdict: needs you: five questions.\n\n![Old](old.png)\n\nWords under it.\n\n${ask(1, "Alone")}![New](new.png)\n\n${ask(2, "First")}${ask(3, "Second")}That was the picture.\n\n${ask(4, "After")}| a | b |\n|---|---|\n| 1 | 2 |\n\n${ask(5, "By table")}`;
   const { docs, cx } = await open({ body }), { blocks } = docs.doc(), scrolled = docs.scrolls.get(KEY).scrolledTo;
+  docs.scrolls.get(KEY).content = 1e4;
   [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
   const piece = (words) => blocks.findIndex((block) => (block.text ?? "").includes(words)) + 1;
   let at = Date.now();

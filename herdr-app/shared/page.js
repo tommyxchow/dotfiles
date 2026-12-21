@@ -8,7 +8,7 @@ import { layoutOptions, settings } from "herdr";
 import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
-import { lit, checkOver } from "./motion.js";
+import { lit, checkOver, isStill } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD } from "./look.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
@@ -45,7 +45,8 @@ const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: th
 const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ? 0 : "100%", y).curve_to(x, y ? 0 : "100%", x, y).close().build();
 const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
 const edges = (t) => [0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
-const rounded = (t, child) => div().relative().child(div().overflow_hidden().child(div().m(-1).child(child)))
+// It hides what is behind it, since a wide one can pass over the contents list as that fades.
+const rounded = (t, child) => div().relative().rounded(ROUND).bg(t.background).child(div().overflow_hidden().child(div().m(-1).child(child)))
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
   .children(edges(t));
 
@@ -311,3 +312,59 @@ export async function scrollToTop(scroll, tops, at, cx) {
   scroll.scroll_to_item(at);
   cx.notify();
 }
+
+// Slides there instead, so the eye keeps its place. Herdr can't animate a scroll area, so it's stepped: an
+// empty child as tall as the view moves a little with each draw, and the area scrolls to it. A space that
+// closes by Herdr's own animation would need no draws, but a scroll lands a frame after it's asked for, so the
+// page would flash at another place as it starts or ends. A near place is reached sooner, and a far one no later
+// than GLIDE_MOST. The page draws `anchor(scroll)` as the child numbered `item`, and calls `stop` when the person
+// scrolls or presses a key. `goal` is where it's going, while it is.
+const GLIDE_LEAST = 140, GLIDE_MOST = 240, GLIDE_FAR = 3000, STEP = 8, LEAD = 30; // LEAD is about a draw, so the first one already moves.
+const settling = (part) => 1 - (1 - part) ** 4; // Off at once and slow to stop: "ease-out" is too weak for a way this long.
+const LAST = 3; // An area sent to a child that's gone goes to the top, so the child stays for the draws the last step may take to land.
+export class Glide {
+  constructor() { this.turn = 0; this.goal = null; this.at = new WeakMap(); }
+  // Whether it's moving `scroll` now, and the child to draw in it. Call `anchor` once a draw.
+  moving(scroll) { return this.goal !== null && this.scroll === scroll; }
+  anchor(scroll) {
+    const anchor = this.at.get(scroll);
+    if (anchor && !this.moving(scroll) && ++anchor.drawn > LAST) this.at.delete(scroll);
+    return this.at.get(scroll) ?? null;
+  }
+  stop() { this.turn++; this.goal = null; }
+  // `place` says where to: { item, tops, at }, the place in `tops` to go to. It's asked at each step, since
+  // a picture that comes in moves what's under it. A save can take the place away, and then `at` is null, or it's all null once the page is gone.
+  async to(scroll, place, cx) {
+    this.stop();
+    const turn = this.turn, first = place();
+    if (first?.at == null) return;
+    if (isStill()) return scrollToTop(scroll, first.tops, first.at, cx);
+    const from = scroll.offset().y, tall = scroll.viewport_size().height, began = Date.now() - LEAD;
+    const aim = ({ tops, at }) => (this.goal = Math.max(0, Math.min(Math.round(tops[at]), scroll.content_size().height - tall)));
+    this.scroll = scroll;
+    const ms = GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
+    for (let part = 0, tries = 0; part < 1 || (tries++ < 10 && Math.abs(scroll.offset().y - this.goal) > 1);) {
+      const now = place();
+      if (now?.at == null) {
+        // The step before asked for a child by the number it had, so it's asked for by its new one, where it is.
+        if (now) { scroll.scroll_to_item(now.item); cx.notify(); }
+        this.stop();
+        break;
+      }
+      part = Math.min(1, (Date.now() - began) / ms);
+      this.at.set(scroll, { top: Math.round(from + (aim(now) - from) * settling(part)), tall, drawn: 0 });
+      scroll.scroll_to_item(now.item);
+      cx.notify();
+      await cx.sleep(STEP);
+      if (this.turn !== turn) break;
+    }
+    if (this.turn === turn) {
+      const missed = Math.abs(scroll.offset().y - this.goal) > 1, last = place();
+      this.stop();
+      if (missed && last?.at != null) return scrollToTop(scroll, last.tops, last.at, cx);
+    }
+    // Drawn until the child can go, unless another page took this one's place, which lets it go when it's back.
+    for (let tries = 0; tries < 10 && this.at.has(scroll) && !this.moving(scroll); tries++) { cx.notify(); await cx.sleep(STEP); }
+  }
+}
+export const scrollAnchor = ({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall);
