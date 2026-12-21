@@ -53,7 +53,9 @@ are unpinned in this machine's settings, looking the ids up in the provider's
 model list. A missing-tool `WARN` or `NOTE` is the exception: don't run
 its install line, since nothing gets installed without Tommy seeing it. Quote each such
 line in the close for him to run, then re-run the installer once he has.
-Re-running is safe. This is the step that makes Claude Code and
+Re-running is safe, and two at once take turns: the second prints `WAIT` and
+starts when the first ends. After ten minutes it stops with a `WARN` and exit
+code 75, having changed nothing, so run it again. This is the step that makes Claude Code and
 OpenCode 2 pick up the instructions and every skill under `plugins/tc/skills`
 on a new machine.
 

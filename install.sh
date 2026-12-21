@@ -7,6 +7,20 @@
 set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
+
+# One install at a time: a second one waits here for the first, then runs this
+# file from the top, so it installs what the repo holds by then. Ten minutes
+# covers several in a row, at about a minute each. install-turn.pl says how.
+if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
+  if [ -x /usr/bin/perl ]; then
+    DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
+      "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || exit $?
+    exit 0
+  fi
+  printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"
+fi
+unset DOTFILES_INSTALL_TURN
+
 WINDOWS=0
 PLATFORM=other
 

@@ -33,6 +33,10 @@ the folders the installer manages, a link that points into this repo but was
 not made on this run is removed, and so is a dangling link left by a deleted
 dotfiles checkout.
 
+Two installs at once take turns. The second waits up to ten minutes for the
+first, then stops without changing anything (`install-turn.pl`; test:
+`bash install-turn.test.sh`).
+
 ## What gets linked
 
 | Repo path | Target |
