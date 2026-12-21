@@ -484,12 +484,48 @@ test("Send's line is there from when a question is opened, as tall, so a pick mo
   assert.match(text(row("send-bar-hq")), /Pick another$/);
 });
 
-test("the search box's icon is in line with the rows' under it", async () => {
-  host.reset({ props: { part: "top" }, sidebarWidth: 362 });
+// One part of the sidebar, drawn at a width, in a window like `on`. Its layout has the place Herdr gives macOS's own buttons.
+const MAC = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
+async function partAt(part, width, on, zoom = 1) {
+  host.reset({ props: { part }, window: on, settings: { font_size: 14, zoom }, layout: { id: "root", traffic_lights: [12, 16], children: [{ id: "sidebar", size: { px: width } }] } });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
   side.init(null, cx);
-  const top = side.render(cx), search = find(top, "sheet-search");
-  assert.equal(style(top, "px") + 1 + style(search, "pl"), 16, "its icon, past the box's line, starts where a row's does");
+  return side.render(cx);
+}
+
+test("on macOS the search box and the fold button share the top row, clear of the window's own buttons", async () => {
+  const top = await partAt("top", 268, MAC);
+  assert.ok(find(top, "sheet-search") && find(top, "sheet-sidebar-toggle"));
+  assert.ok(style(top, "pl") >= 12 + 52, "past the last of the three");
+  assert.equal(find(await partAt("spaces", 268, MAC), "sheet-search"), null, "and nowhere else");
+  // Zoomed in, our px are bigger and the buttons aren't.
+  assert.ok(style(await partAt("top", 268, MAC, 2), "pl") * 2 >= 12 + 52);
+  assert.ok(style(await partAt("top", 268, MAC, 2), "pl") < style(top, "pl"));
+});
+
+test("where macOS's own buttons aren't over the sidebar, its top row is the one Windows has", async () => {
+  const windows = style(await partAt("top", 268, { platform: "windows", titlebar: "none", fullscreen: false }), "pl");
+  for (const on of [{ ...MAC, fullscreen: true }, { ...MAC, titlebar: "system" }]) {
+    assert.equal(style(await partAt("top", 268, on), "pl"), windows);
+    assert.ok(find(await partAt("top", 76, on), "sheet-sidebar-toggle"), "folded, the button is at the top");
+    assert.equal(find(await partAt("agents", 76, on), "sheet-agents-expand"), null, "so not at the foot too");
+  }
+  assert.equal(find(await partAt("top", 76, MAC), "sheet-sidebar-toggle"), null, "folded under them, there's no room");
+  assert.ok(find(await partAt("agents", 76, MAC), "sheet-agents-expand"));
+});
+
+test("beside macOS's own buttons, a sidebar too narrow for the search box's words has it as a button", async () => {
+  const words = async (width) => text(find(await partAt("top", width, MAC), "sheet-search"));
+  assert.match(await words(268), /Search or run/, "the width it starts at");
+  assert.doesNotMatch(await words(200), /Search/);
+  const small = await partAt("top", 200, MAC), cx = { stop_propagation() {}, notify() {} };
+  click(find(small, "sheet-search"), cx);
+  assert.deepEqual(host.ran.at(-1)?.[0], "app.palette");
+});
+
+test("the search box's icon is in line with the rows' under it", async () => {
+  const top = await partAt("top", 362, { platform: "windows", visible: true }), search = find(top, "sheet-search");
+  assert.equal(style(top, "pl") + 1 + style(search, "pl"), 16, "its icon, past the box's line, starts where a row's does");
 });
 
 test("the tint behind Inbox is red while something waits, green when all is clear, and gone until that's known", async () => {

@@ -2,12 +2,19 @@
 // the tab bar (tc-tabs), whose button brings a hidden one back. Out of Herdr's sheet-side and sheet-tabs, which
 // each have their own copy (Apache License 2.0, herdr-app/LICENSE in the dotfiles repo).
 
-import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
+import { layout, layoutOptions, run, setShared, settings, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
 export const expanded = width => typeof width === "number" && width >= 160;
 export const railWidth = () => window()?.platform === "macos" ? 76 : 48;
+// How far in from the window's left edge macOS's own close, minimize and expand buttons reach over the layout, with the
+// room after them: three take 52, and 12 is what the layout leaves before them. 0 where they aren't over it, which is on
+// Windows, in full screen and under a system title bar. They don't grow with the zoom, so zoomed in they take fewer of a mod's px.
+export function lightsRoom(root = layout()) {
+  const w = window(), at = root?.traffic_lights;
+  return w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && at ? (at[0] + 52 + 12) / (settings().zoom ?? 1) : 0;
+}
 export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
 export const resizeSidebar = px => run("layout.resize", { ...SIDEBAR, px });
