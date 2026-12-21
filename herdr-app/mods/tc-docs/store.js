@@ -141,7 +141,7 @@ function reopen(doc) {
   if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).map(([key, { pick, note }]) => [key, { pick, note }])) });
 }
 
-// The lines each doc had when it was read (`lines`) and the time before that (`before`). They are
+// The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
 // props, so a doc read in a waiting tab would look unread in the other: they get a file.
 const LINES = "docs-read.json";
@@ -177,29 +177,29 @@ export function markOpened(doc) {
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
-  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body) });
+  if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now() });
 }
 export function markRead(doc) {
   const s = state();
   if (s.seen[doc.key] === doc.hash) return false;
-  if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), before: readLines[doc.key]?.lines });
+  if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
   write(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
   return true;
 }
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
   const s = state(), read = readLines[doc.key], before = read?.before ?? read?.seenBefore;
-  if (before != null) keepLines(doc.key, { lines: before });
+  if (before != null) keepLines(doc.key, { lines: before, at: read.beforeAt });
   write(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
 }
 // Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
-export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines, seenBefore: read.before }); };
+export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines, at: read.at, seenBefore: read.before, beforeAt: read.beforeAt }); };
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
-const marked = new Map();
+const marked = new Map(), seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
 export function marks(doc) {
-  const read = state().seen[doc.key] === doc.hash;
+  const read = seenAsIs(doc);
   const before = readLines[doc.key]?.[read ? "before" : "lines"];
   const known = marked.get(doc.key);
   // The hash leaves out a header block, and adding one moves every piece.
@@ -209,6 +209,8 @@ export function marks(doc) {
   marked.set(doc.key, { hash: doc.hash, blocks: doc.blocks, before, marks: found });
   return found;
 }
+// When the version that marks() compares with was read, or undefined for one read before times were kept.
+export const lastRead = (doc) => readLines[doc.key]?.[seenAsIs(doc) ? "beforeAt" : "at"];
 
 // Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
 // that waits with one doc has a list of its own.

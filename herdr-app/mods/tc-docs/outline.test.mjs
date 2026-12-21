@@ -5,7 +5,7 @@ import { loadMod } from "../../test/fake-host.mjs";
 const { outlineOf, readingAt } = await loadMod("tc-docs/outline.js");
 // "2" and "3" are headings of those levels, and "." is a paragraph.
 const blocks = [..."2.3.3.2.3.2."].map((c) => ({ kind: { 2: "h2", 3: "h3" }[c] ?? "text" }));
-const rows = (...of) => outlineOf(blocks, ...of).map(({ at, sub, mark }) => `${at}${sub ? " sub" : ""}${mark ? ` ${mark}` : ""}`);
+const rows = (...of) => outlineOf(blocks, ...of).map(({ at, sub, fresh, answered }) => `${at}${sub ? " sub" : ""}${fresh ? " changed" : ""}${answered ? " answered" : ""}`);
 
 test("only the section being read lists its sub-headings", () => {
   assert.deepEqual(rows(0), ["0", "2 sub", "4 sub", "6", "10"]);
@@ -18,10 +18,10 @@ test("a heading is marked for a change anywhere under it, and a sub-heading only
   assert.deepEqual(rows(0, { changed: (i) => i === 11 }), ["0", "2 sub", "4 sub", "6", "10 changed"]);
 });
 
-test("a check means every question under it is answered, and a change says more", () => {
+test("a check means every question under it is answered, and it says so beside a change", () => {
   const questions = [{ at: 0, answered: true }, { at: 4, answered: false }, { at: 6, answered: true }];
   assert.deepEqual(rows(0, { questions }), ["0", "2 sub", "4 sub", "6 answered", "10"]);
-  assert.deepEqual(rows(0, { questions: questions.map((q) => ({ ...q, answered: true })), changed: (i) => i === 7 }), ["0 answered", "2 sub", "4 sub answered", "6 changed", "10"]);
+  assert.deepEqual(rows(0, { questions: questions.map((q) => ({ ...q, answered: true })), changed: (i) => i === 7 }), ["0 answered", "2 sub", "4 sub answered", "6 changed answered", "10"]);
 });
 
 test("the place being read is the last headings passed, and the first section before any", () => {

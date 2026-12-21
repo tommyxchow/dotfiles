@@ -107,7 +107,7 @@ export const copyable = (id, text, color = null, onSelect = null) => TextView.ma
 // A title or heading, with find's matches marked.
 export const markedWords = (id, text, found, onSelect = null) => found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), copyable(`${id}-words`, text, null, onSelect));
 
-export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
+export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest. It's the blue of anything unread, since amber means working.
 
 // A title or heading with its copy button right after its last word. Over more than one line only Herdr
 // knows where that word ends, so the words are laid out again, unseen, one by one, and the last one
@@ -181,14 +181,14 @@ const COPY = textPx("Copy", TEXT) + ICON + 6 + 20; // With its icon and its side
 const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT).line_height(1.5)
   .children(rows.map(([name, value], i) => h_flex().items_start().px(10).py(7).gap(12).when(i > 0, (e) => e.border_t(1).border_color(t.border))
     .child(div().w(width < 400 ? 80 : 110).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).text_color(t.muted)
-      .child(freshNames.includes(name) ? h_flex().child(div().min_w(0).px(4).ml(-4).rounded(3).bg(`${t.working}${CHANGED}`).child(value)) : value))))
+      .child(freshNames.includes(name) ? h_flex().child(div().min_w(0).px(4).ml(-4).rounded(3).bg(`${t.accent}${CHANGED}`).child(value)) : value))))
   .children(edges(t));
 
 // The bar beside what changed, in the margin, so the text it's about stays as easy to read as the rest.
 // `top` and `bottom` are the piece's own space, which the bar leaves out at the end of a run, and `x` is
 // where its text starts.
 const BAR = 2, BAR_OFF = 14;
-export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.working));
+export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.accent));
 
 // One piece of a page. `across` is the text's `column`, how far a wide picture or table may
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
@@ -386,7 +386,8 @@ export class Glide {
     return this.at.get(scroll) ?? null;
   }
   stop() { this.turn++; this.goal = null; }
-  // `place` says where to: { item, tops, at }, the place in `tops` to go to. It's asked at each step, since
+  // `place` says where to: { item, tops, at }, the place in `tops` to go to, and maybe `down`, how far down the
+  // view it lands, which the caller sees to when a step is missed. It's asked at each step, since
   // a picture that comes in moves what's under it. A save can take the place away, and then `at` is null, or it's all null once the page is gone.
   async to(scroll, place, cx) {
     this.stop();
@@ -394,7 +395,7 @@ export class Glide {
     if (first?.at == null) return;
     if (isStill()) return scrollToTop(scroll, first.tops, first.at, cx);
     const from = scroll.offset().y, tall = scroll.viewport_size().height, began = Date.now() - LEAD;
-    const aim = ({ tops, at }) => (this.goal = Math.max(0, Math.min(Math.round(tops[at]), scroll.content_size().height - tall)));
+    const aim = ({ tops, at, down = 0 }) => (this.goal = Math.max(0, Math.min(Math.round(tops[at] - down), scroll.content_size().height - tall)));
     this.scroll = scroll;
     const ms = GLIDE_LEAST + (GLIDE_MOST - GLIDE_LEAST) * Math.min(1, Math.abs(aim(first) - from) / GLIDE_FAR);
     for (let part = 0, tries = 0; part < 1 || (tries++ < 10 && Math.abs(scroll.offset().y - this.goal) > 1);) {
@@ -405,7 +406,8 @@ export class Glide {
         this.stop();
         break;
       }
-      part = Math.min(1, (Date.now() - began) / ms);
+      const gone = Date.now() - began;
+      part = gone < 0 ? 1 : Math.min(1, gone / ms); // A clock that was set back would keep it going for as long.
       this.at.set(scroll, { top: Math.round(from + (aim(now) - from) * settling(part)), tall, drawn: 0 });
       scroll.scroll_to_item(now.item);
       cx.notify();
@@ -415,7 +417,7 @@ export class Glide {
     if (this.turn === turn) {
       const missed = Math.abs(scroll.offset().y - this.goal) > 1, last = place();
       this.stop();
-      if (missed && last?.at != null) return scrollToTop(scroll, last.tops, last.at, cx);
+      if (missed && last?.at != null && !last.down) return scrollToTop(scroll, last.tops, last.at, cx);
     }
     // Drawn until the child can go, unless another page took this one's place, which lets it go when it's back.
     for (let tries = 0; tries < 10 && this.at.has(scroll) && !this.moving(scroll); tries++) { cx.notify(); await cx.sleep(STEP); }

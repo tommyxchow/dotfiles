@@ -12,8 +12,8 @@ export function readingAt(blocks, last) {
   return { section: h2, sub: sub < 0 ? -1 : h2 + sub };
 }
 
-// Each row is { at, sub, mark }, `at` its heading's piece. `changed` says whether a piece did, and
-// `questions` are { at, answered }. A change comes first: it's what to look at on the way back.
+// Each row is { at, sub, fresh, answered }, `at` its heading's piece. `changed` says whether a piece did, and
+// `questions` are { at, answered }.
 export function outlineOf(blocks, section, { changed = () => false, questions = [] } = {}) {
   let open = false;
   return blocks.flatMap((block, at) => {
@@ -22,7 +22,6 @@ export function outlineOf(blocks, section, { changed = () => false, questions = 
     if (!level || (level === 3 && !open)) return [];
     const next = blocks.findIndex((b, i) => i > at && levelOf(b) && levelOf(b) <= level), end = next < 0 ? blocks.length : next;
     const asked = questions.filter((q) => q.at >= at && q.at < end);
-    const mark = blocks.slice(at, end).some((_, i) => changed(at + i)) ? "changed" : asked.length && asked.every((q) => q.answered) ? "answered" : null;
-    return [{ at, sub: level === 3, mark }];
+    return [{ at, sub: level === 3, fresh: blocks.slice(at, end).some((_, i) => changed(at + i)), answered: asked.length > 0 && asked.every((q) => q.answered) }];
   });
 }

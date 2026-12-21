@@ -49,7 +49,7 @@ async function page(width = 1400) {
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
-const oneNew = (tree) => /, 1 part new to you/.test(text(find(tree, "updated") ?? {}));
+const oneNew = (tree) => /, 1 change since you read it/.test(text(find(tree, "updated") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
 
@@ -323,11 +323,11 @@ test("a change stays marked while it is being read, and is gone when the doc is 
 });
 
 // The pieces of the open doc with a bar beside them, as their words.
-const isBar = (n) => style(n, "bg") === theme().working && style(n, "w") === 2;
+const isBar = (n) => style(n, "bg") === theme().accent && style(n, "w") === 2;
 const barred = (node) => findAll(node, (n) => kids(n).some(isBar));
 // The words tinted as new inside them.
 const tinted = (node) => findAll(node, (n) => n.arg?.text)
-  .flatMap((n) => n.calls.filter(([name, args]) => name === "highlight_range" && args[2].startsWith(theme().working)).map(([, [from, to]]) => n.arg.text.slice(from, to)));
+  .flatMap((n) => n.calls.filter(([name, args]) => name === "highlight_range" && args[2].startsWith(theme().accent)).map(([, [from, to]]) => n.arg.text.slice(from, to)));
 
 test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
   const name = "toggled.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
@@ -354,10 +354,120 @@ test("the switch for highlights sits beside what's new, without a border, and sa
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "updated")).replace(/^Updated \d+:\d\d[ap]m, /, ""), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
-  assert.deepEqual(line(), ["1 part new to you", "Hide highlights", undefined, 1]);
+  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "updated")).replace(/^Updated \d+:\d\d[ap]m, /, ""), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  assert.deepEqual(line(), ["1 change since you read it", "Hide highlights", undefined, 1]);
   click(find(draw(), "highlights"), cx);
-  assert.deepEqual(line(), ["1 part new to you", "Show highlights", undefined, 0], "the square empties");
+  assert.deepEqual(line(), ["1 change since you read it", "Show highlights", undefined, 0], "the square empties");
+});
+
+// A doc read, then saved with changes, as { page, ... }: every piece 200 tall in a view of 400.
+async function reread(name, was, now) {
+  const files = { [name]: was }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.height = 900; docs.show(key(name), cx); pass(31, page);
+  files[name] = now; await docs.load(cx);
+  const scroll = docs.scrolls.get(key(name)), measure = (tall = () => 200) => {
+    const all = [null, ...docs.doc().blocks]; all.forEach((_b, i) => docs.heights.set(`${key(name)}|${i}`, tall(i)));
+    Object.assign(scroll, { viewport: 400, content: docs.tops(docs.doc()).at(-1) + 96 });
+  };
+  measure(); draw(); draw();
+  const bar = () => { const drawn = find(draw(), "changes-bar"); return drawn && text(drawn); };
+  const lands = () => docs.heldAt(docs.doc(), docs.held).top;
+  return { ...page, files, scroll, measure, bar, lands, press: (id) => click(find(draw(), id), cx), wheel: () => find(draw(), `scroll-${key(name)}`).handlers.on_scroll_wheel({}, cx) };
+}
+const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
+const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
+
+test("the bar counts what changed since the doc was read, and steps to each with its section's name", async () => {
+  const { docs, scroll, bar, press, lands } = await reread("long.md", LONG, LONGER);
+  assert.match(bar(), /^3 changes since \d+:\d\d[ap]m$/);
+  assert.match(text(find(docs.render(context()), "updated")), /, 3 changes since you read it/, "the same count at the top");
+  press("changes-next");
+  assert.equal(bar(), "1 of 3One");
+  // Its piece starts 800 down, and it lands a quarter down a view of 400.
+  assert.equal(lands(), 700); scroll.y = 700;
+  press("changes-next");
+  assert.deepEqual([bar(), lands()], ["2 of 3Two", 976], "with its heading in view, 1000 down, and higher since the two fill the view");
+  press("changes-next"); press("changes-next");
+  assert.equal(bar(), "3 of 3Three", "past the last it stays there");
+  press("changes-back");
+  assert.equal(bar(), "2 of 3Two");
+});
+
+test("scrolled away from by hand, the bar goes back to its count, and steps on from there", async () => {
+  const { docs, cx, scroll, bar, press, wheel } = await reread("long.md", LONG, LONGER);
+  press("changes-next"); scroll.y = 900; wheel();
+  assert.equal(bar(), "1 of 3One", "still in view");
+  scroll.y = 1400; wheel();
+  assert.match(bar(), /^3 changes since/);
+  press("changes-back");
+  assert.equal(bar(), "2 of 3Two");
+  docs.jump(docs.doc(), 1, cx);
+  assert.match(bar(), /^3 changes since/, "a press in the contents list goes elsewhere too");
+});
+
+test("there's no bar with every change in view, with none, before the page is measured, or in a sliver of a pane", async () => {
+  const { docs, cx, files, scroll, measure, bar } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n"));
+  assert.match(bar(), /^1 change since/);
+  scroll.y = 900; docs.motion.asides.clear();
+  assert.equal(bar(), null);
+  scroll.y = 0; docs.height = 140; docs.motion.asides.clear();
+  assert.equal(bar(), null);
+  docs.height = 900; docs.heights.delete(`${key("long.md")}|3`); docs.motion.asides.clear();
+  assert.equal(bar(), null);
+  files["long.md"] = LONG; await docs.load(cx); measure(); docs.motion.asides.clear();
+  assert.equal(bar(), null, "changed back");
+});
+
+test("a changed point of the TL;DR counts, and the arrow goes back up to it in the card", async () => {
+  const was = LONG.replace("Top.", "## TL;DR\n\n- First.\n- Second."), page = await reread("card.md", was, was.replace("Second.", "Second, and more.").replace("\n\nf", "\n\nf!"));
+  const { docs, draw, bar, press, scroll, lands } = page, { at, to } = docs.doc().tldr;
+  docs.heights.set(`${key("card.md")}|0`, 1000); for (let i = at; i < to; i++) { docs.heights.set(`${key("card.md")}|${i + 1}`, 0); docs.heights.set(`${key("card.md")}|tldr|${i}`, i === at ? 0 : 60); }
+  draw(); assert.match(bar(), /^2 changes since/);
+  press("changes-next"); assert.equal(bar(), "1 of 2TL;DR");
+  assert.equal(lands(), docs.inCard(docs.doc(), to - 1).top - 100, "a quarter down the view");
+  press("changes-next"); press("changes-back"); assert.equal(bar(), "1 of 2TL;DR");
+});
+
+test("a change in the card stays in view as the page takes another width on the way to it", async () => {
+  const was = LONG.replace("Top.", "## TL;DR\n\n- First.\n- Second."), { docs, draw, press } = await reread("wraps.md", was, was.replace("Second.", "Second, and more.").replace("\n\nf", "\n\nf!"));
+  const doc = docs.doc(), { at, to } = doc.tldr, head = (tall) => docs.heights.set(`${key("wraps.md")}|0`, tall);
+  head(1000); for (let i = at; i < to; i++) { docs.heights.set(`${key("wraps.md")}|${i + 1}`, 0); docs.heights.set(`${key("wraps.md")}|tldr|${i}`, i === at ? 0 : 60); }
+  draw(); press("changes-next");
+  head(500); assert.equal(docs.heldAt(doc, docs.held).top, docs.inCard(doc, to - 1).top - 100);
+  const { held } = docs; docs.jump(doc, 999, context()); assert.equal(docs.held, held, "a place past the end is none");
+});
+
+test("closing the bar keeps it closed for what changed so far, until the highlights are shown again or more changes", async () => {
+  const { docs, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER);
+  const gone = () => { docs.motion.asides.clear(); return bar() === null; };
+  press("changes-close");
+  assert.ok(gone());
+  press("highlights"); assert.ok(gone(), "nor with nothing highlighted"); press("highlights");
+  assert.ok(!gone());
+  press("changes-close"); files["long.md"] = LONGER.replace("\n\nd\n", "\n\nd!\n"); await docs.load(cx); measure();
+  assert.ok(!gone());
+  press("changes-close"); docs.close(key("long.md"), cx); docs.show(key("long.md"), cx); docs.render(cx);
+  assert.ok(!gone());
+});
+
+test("a save while stepping counts the changes again", async (t) => {
+  const { docs, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER);
+  t.after(() => docs.glide.stop());
+  press("changes-next"); press("changes-next");
+  files["long.md"] = LONGER.replace("\n\nTop.\n", "\n\nTop!\n"); await docs.load(cx); measure();
+  assert.match(bar(), /^4 changes since/);
+});
+
+test("the time in the bar is when the version it compares with was read, through read and unread", async (t) => {
+  const read = new Date(); read.setDate(read.getDate() - 1); read.setHours(22, 49);
+  const real = Date.now, back = real() - read.getTime(), clock = t.mock.method(Date, "now", () => real() - back); // It still runs.
+  const { docs, cx, files, measure, bar } = await reread("timed.md", LONG, LONGER), said = "3 changes since yesterday 10:49pm";
+  clock.mock.restore();
+  assert.equal(bar(), said);
+  docs.toggleRead(docs.doc()); assert.equal(bar(), said, "read now, and still against the version before");
+  docs.toggleRead(docs.doc()); assert.equal(bar(), said, "and unread again");
+  docs.toggleRead(docs.doc()); files["timed.md"] = LONGER.replace("\n\nd\n", "\n\nd!\n"); await docs.load(cx); measure();
+  assert.match(bar(), /^1 change since \d/, "against the version read just now");
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {

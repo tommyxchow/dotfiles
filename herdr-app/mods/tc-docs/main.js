@@ -1,7 +1,8 @@
 // Docs: the plans and reports agents write, as a page in Herdr, usually in a split under a
 // session. The list opens with the docs that need you, each with what it asks, then what is
 // worth reading, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
-// of its own, with a bar beside what changed since you read it.
+// of its own, with a bar beside what changed since you read it
+// and a small one at the bottom that steps through those (changes.js).
 //
 // - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
 //   the page.
@@ -27,7 +28,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; next-change and prev-change for what changed since you read it; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -46,7 +47,7 @@ import { theme, settings, shared, setShared, nextCommand, checking, props, watch
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -72,6 +73,7 @@ import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
+import { ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, RAIL_W, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
@@ -104,6 +106,7 @@ export function pictureAfter(before, after, index) {
   const same = now.filter((one) => one.block.src === src), nth = was.slice(0, at).filter((one) => one.block.src === src).length;
   return (same[nth] ?? same.at(-1) ?? now[Math.min(at, now.length - 1)])?.index ?? -1;
 }
+const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
@@ -171,7 +174,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
@@ -307,6 +310,7 @@ export default class Docs extends View {
     else if (/^move=(below|beside|tab)$/.test(command)) this.move(command.slice(5));
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
+    else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
     else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
@@ -432,7 +436,7 @@ export default class Docs extends View {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
       if (state().seen[key] === doc.hash) forgetMarks(doc);
-      localStorage.removeItem(`highlights:${key}`);
+      localStorage.removeItem(`highlights:${key}`); this.changed.open(marks(doc).pieces);
       this.entering = true;
       cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
     }
@@ -509,7 +513,22 @@ export default class Docs extends View {
     const set = localStorage.getItem(`highlights:${doc.key}`);
     return set == null ? !marks(doc).rewritten : set === "1";
   }
-  setHighlighted(doc, on) { localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0"); }
+  setHighlighted(doc, on) { localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0"); if (on) this.changed.open(marks(doc).pieces); }
+
+  // The changes to step through and what the bar for it says now, or null when there's none to show.
+  tintedIn(doc) { return this.highlighted(doc) ? marks(doc).pieces : NOTHING; }
+  changesAt(doc) {
+    const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.height >= FLAT && this.measured(doc);
+    return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall } : null, this.glide.moving(scroll) || Boolean(this.holding()));
+  }
+  goToChange(doc, stop, cx) {
+    const down = landing(stop, this.scrolls.get(doc.key).viewport_size().height);
+    this.jump(doc, stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
+  }
+  stepChange(doc, on, cx) {
+    const now = this.changesAt(doc);
+    if (now) this.changed.step(now.stops, on ? now.next : now.back, (stop) => this.goToChange(doc, stop, cx));
+  }
 
   // Where things go across the page, for the list or a doc.
   across(doc = null) {
@@ -553,18 +572,27 @@ export default class Docs extends View {
     return topsOf([null, ...doc.blocks].map((_block, i) => this.heights.get(`${doc.key}|${i}`)));
   }
 
-  // `from` is where it scrolls to, for a section best read from a little above it.
-  // It stays there while pictures above come in, which make the page longer.
-  jump(doc, index, cx, from = index) {
-    this.jumpedTo = index; this.held = { hash: doc.hash, piece: from + 1, share: 0, down: 0, moved: false, anchor: null, jumped: true, until: Date.now() + HOLD };
+  // `from` is where it scrolls to, for a section best read from a little above it, and `down` how far
+  // down the view that lands. It stays there while pictures above come in, which make the page longer.
+  jump(doc, index, cx, from = index, down = 0) {
+    if (from >= doc.blocks.length) return;
+    this.changed.at = -1;
+    const card = from < 0 ? index : -1; // Asked where it is each time, as the header wraps again at another width.
+    const held = { hash: doc.hash, piece: from + 1, card, share: 0, down, moved: down > 0 && isStill(), anchor: null, jumped: true, until: Date.now() + HOLD };
+    this.jumpedTo = index; this.held = held;
     this.search.anchor = null; // Find's last match would take the page back to itself.
     // A save on the way there can move the section, or take it out, and then it stops where it is.
-    const { kind, text } = doc.blocks[from];
+    const { kind, text } = doc.blocks[from] ?? {}; // The header, at -1, is always there.
     const place = () => {
-      const now = this.doc(doc.key), at = now?.hash === doc.hash ? from : now?.blocks.findIndex((b) => b.kind === kind && b.text === text) ?? -1;
-      return now && { item: now.blocks.length + 2, tops: this.tops(now), at: at < 0 ? null : at + 1 };
+      const now = this.doc(doc.key), at = from < 0 || now?.hash === doc.hash ? from : now?.blocks.findIndex((b) => b.kind === kind && b.text === text) ?? -1;
+      return now && { item: now.blocks.length + 2, tops: this.tops(now), at: at < 0 && from >= 0 ? null : at + 1, down: down - (this.inCard(now, card)?.top ?? 0) };
     };
-    cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
+    if (held.moved) { this.glide.stop(); cx.notify(); return; }
+    cx.spawn(async (cx) => {
+      await this.glide.to(this.scrolls.get(doc.key), place, cx);
+      // A draw that was cut off can leave it short of there.
+      if (down && this.held === held) { held.moved = true; cx.notify(); }
+    });
   }
 
   // A new width gives wide pictures, dense tables and wrapped text new heights, which would move the
@@ -671,7 +699,7 @@ export default class Docs extends View {
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
     const tall = this.scrolls.get(doc.key).viewport_size().height, tops = this.tops(doc);
-    const top = tops[held.piece] + (this.heights.get(`${doc.key}|${held.piece}`) ?? 0) * held.share - (held.down ?? tall / 3);
+    const top = tops[held.piece] + (this.heights.get(`${doc.key}|${held.piece}`) ?? 0) * held.share + (this.inCard(doc, held.card)?.top ?? 0) - (held.down ?? tall / 3);
     return { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + AFTER - tall)), tall };
   }
 
@@ -729,7 +757,7 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc) || this.blanksOther(doc) || (this.zoomed?.phase !== "open" && this.pieces.near(this.scrolls.get(doc.key).offset().y)))) cx.notify();
+    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc) || this.changed.moved(this.changesAt(doc)) || this.blanksOther(doc) || (this.zoomed?.phase !== "open" && this.pieces.near(this.scrolls.get(doc.key).offset().y)))) cx.notify();
   }
 
   // ---- finding in a doc
@@ -775,16 +803,19 @@ export default class Docs extends View {
     this.search.at = (this.search.at + by + hits.length) % hits.length;
     this.reveal(doc, hits[this.search.at], cx);
   }
+  // Where a block of the TL;DR is on the page, in the card that ends the header, or null for any other.
+  inCard(doc, at) {
+    if (!(at >= doc.tldr?.at && at < doc.tldr.to)) return null;
+    const tall = (i) => this.heights.get(`${doc.key}|tldr|${i}`) ?? 0, below = Array.from({ length: doc.tldr.to - at }, (_, i) => tall(at + i)).reduce((sum, px) => sum + px, 0);
+    // Never above the page: a doc that just opened isn't measured yet, and Find would skip a match in it.
+    return { top: Math.max(0, (this.heights.get(`${doc.key}|0`) ?? 0) - HEAD_FOOT - CARD_FOOT - below), tall: tall(at) };
+  }
 
   // About how far down the page a match is drawn. Herdr says how tall a piece is, not where
   // its lines are.
   place(doc, hit) {
-    if (hit.piece > doc.tldr?.at && hit.piece <= doc.tldr.to) { // In the card, which ends the header.
-      const tall = (i) => this.heights.get(`${doc.key}|tldr|${i}`) ?? 0, from = hit.piece - 1;
-      const below = Array.from({ length: doc.tldr.to - from }, (_, i) => tall(from + i)).reduce((sum, px) => sum + px, 0);
-      // Never above the page: a doc that just opened isn't measured yet, and Find would skip the match.
-      return Math.max(0, (this.heights.get(`${doc.key}|0`) ?? 0) - HEAD_FOOT - CARD_FOOT - below + tall(from) * shareAbove(doc.blocks[from], hit.from));
-    }
+    const card = this.inCard(doc, hit.piece - 1);
+    if (card) return card.top + card.tall * shareAbove(doc.blocks[hit.piece - 1], hit.from);
     const height = this.heights.get(`${doc.key}|${hit.piece}`) ?? 0, block = doc.blocks[hit.piece - 1];
     const share = !block ? (hit.in === "title" ? 0.4 : 0.7) : block.kind === "h2" || block.kind === "h3" ? 0.6 : shareAbove(block, hit.from);
     return this.tops(doc)[hit.piece] + height * share;
@@ -1363,7 +1394,7 @@ export default class Docs extends View {
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts, rewritten } = marks(doc), size = short ? 24 : titleSize(width);
+    const { parts, rewritten, pieces } = marks(doc), stops = parts ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i)).length : 0, size = short ? 24 : titleSize(width);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
@@ -1387,8 +1418,8 @@ export default class Docs extends View {
     // When it changed and what is new in it are one thing to know, so they sit together. The line is over
     // the card, so it stays by the title however long the TL;DR is.
     const about = h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
-      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
-        .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
+      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly new to you" : `${stops ? counted(stops) : "changed"} since you read it`}` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
+        .children(stops ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
       .child(this.readMark(t, doc));
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
@@ -1406,7 +1437,7 @@ export default class Docs extends View {
       // On its label's line it starts small, and it gets back the stars its label opened.
       const lead = i === at ? open : "", text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words), moved = i === at ? skip - lead.length : 0;
       const parts = this.tinted[i], fresh = parts ? { above: i > at && Boolean(this.tinted[i - 1]), below: i + 1 < to && Boolean(this.tinted[i + 1]) } : null;
-      const marks = [...(parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
+      const marks = [...(parts ?? []).map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
       return [div().id(`tldr-${id}`).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e)).on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
         .child(marks.reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.tldr(i)))))];
     };
@@ -1441,7 +1472,7 @@ export default class Docs extends View {
     const marked = this.highlighted(doc);
     return lit(t, "highlights", h_flex()).flex_none().gap(7).items_center().px(8).py(4).mx(-8).my(-4).line_height(20 / 13).cursor_pointer().text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.setHighlighted(doc, !marked); cx.notify(); })
-      .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.working).when(marked, (e) => e.bg(t.working))).child(marked ? "Hide highlights" : "Show highlights");
+      .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.accent).when(marked, (e) => e.bg(t.accent))).child(marked ? "Hide highlights" : "Show highlights");
   }
 
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip); }
@@ -1451,7 +1482,7 @@ export default class Docs extends View {
     if (inCard(index)) return div(); // At the top, with the verdict.
     const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];
     const beside = (i) => Boolean(pieces[i]) && !inCard(i), fresh = parts ? { above: beside(index - 1), below: beside(index + 1) } : null;
-    const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]);
+    const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks), within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
     if (within && !this.search.open && this.answers.folded(doc, within)) return div(); // A picture or code that goes with its choices.
@@ -1500,13 +1531,14 @@ export default class Docs extends View {
   sectionLinks(t, doc, onPick) {
     const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
     const rows = outlineOf(doc.blocks, section, { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
-    // Small and at the end, so the headings still read as one list.
-    const marks = { changed: () => ["Changed since you read it", div().size(6).rounded(3).bg(t.working)], answered: () => ["You answered it", svg(`${ICON}/check.svg`).size(12).text_color(t.dim)] };
-    return rows.map(({ at, sub, mark }) => {
-      const here = !sub && at === section, now = here || at === reading, [tip, drawn] = marks[mark]?.() ?? [];
-      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).pl(sub ? 22 : 10).pr(10).py(sub ? 3 : 5).gap(8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
-        .text_color(now ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
-        .child(div().flex_1().min_w(0).child(doc.blocks[at].text)).when(Boolean(mark), (e) => e.child(div().id(`mark-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().tooltip(tip).child(drawn)));
+    // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
+    return rows.map(({ at, sub, fresh, answered }) => {
+      const here = !sub && at === section, now = here || at === reading;
+      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(10).py(sub ? 3 : 5).gap(8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
+        .text_color(now || (fresh && !sub) ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
+        .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().tooltip("Changed since you read it").child(div().size(6).rounded(3).bg(t.accent))))
+        .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
+        .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().tooltip("You answered it").child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
     });
   }
 
@@ -1517,7 +1549,7 @@ export default class Docs extends View {
       // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
       .child(v_flex().id(`outline-in-${doc.key}`).flex_none().pt(this.top() + 4).pb(24).gap(2)
         .on_size_change((size, cx) => { this.outlineTall = size.height / (settings().zoom ?? 1); cx.notify(); })
-        .child(div().pb(6).px(10).text_size(13).font_medium().text_color(t.dim).child("On this page"))
+        .child(div().pb(6).px(16).text_size(13).font_medium().text_color(t.dim).child("On this page"))
         .children(this.sectionLinks(t, doc, shows ? (i, cx) => this.jump(doc, i, cx) : null)));
   }
 
@@ -1585,13 +1617,15 @@ export default class Docs extends View {
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
+    const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;
+    this.changed.now = now; if (now) this.changed.last = now;
     // Until each piece has been drawn once nobody knows what the outline is beside, so it waits a frame, unseen.
     if (this.measured(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
     const shows = outlined && !this.drawnPassing;
     if (shows) this.contents = false; // The menu isn't needed, and shouldn't be back when this one goes.
     if (shows) this.outlineLeft = left + column + OUTLINE_GAP; // On its way out it stays where it was.
     const put = this.laidOut === doc.key ? this.motion.aside("outline", shows, doc.key) : outlined ? (el) => el.opacity(0) : null;
-    this.tinted = this.highlighted(doc) ? marks(doc).pieces : []; this.asks = this.answers.shown(doc); // Asked once a draw, not for every piece.
+    this.tinted = this.tintedIn(doc); this.asks = this.answers.shown(doc); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
@@ -1612,6 +1646,7 @@ export default class Docs extends View {
         .children(this.inTime(doc, cx, across, (i) => (blank(i) ? space(i) : child(i, apart(i - 1, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx))))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(scrollAnchor)))
+      .when(Boolean(putBar && says), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, go: (stop, cx) => this.goToChange(doc, stop, cx) })))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }

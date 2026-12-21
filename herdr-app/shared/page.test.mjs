@@ -51,6 +51,14 @@ test("a jump follows a place that moves, and one to where it is goes nowhere", a
   assert.ok(g.seen.every((y) => y === 6000));
 });
 
+test("a clock set back in the middle of a jump ends it, instead of keeping it going", async (t) => {
+  const g = gliding(t);
+  g.during((n) => { if (n === 5) t.mock.timers.setTime(Date.now() - 86400000); if (n > 1000) throw new Error("It never ends."); });
+  t.mock.timers.setTime(2 * 86400000);
+  await g.to(2);
+  assert.equal(g.at(), 5000);
+});
+
 test("a wheel or a key stops a jump where it has got to, not at the top", async (t) => {
   const g = gliding(t, { from: 5000 });
   g.during((n) => { if (n === 5) g.glide.stop(); });

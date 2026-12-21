@@ -480,7 +480,7 @@ export class Reader {
     if (kind === "code") return this.code(item, t, column);
     if (kind === "gone") return this.gone(item, t, column);
     if (kind === "piece") {
-      const block = item.blocks[item.index], marks = item.marks.map(([from, to]) => [from, to, `${t.working}${CHANGED}`]), head = block.kind === "h2" || block.kind === "h3";
+      const block = item.blocks[item.index], marks = item.marks.map(([from, to]) => [from, to, `${t.accent}${CHANGED}`]), head = block.kind === "h2" || block.kind === "h3";
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
         onLink: (url, cx) => this.openLink(url, item.path, cx), picture: (b) => this.picture(b, item.path, cx),
         fresh: item.fresh, marks: head || block.kind === "front" ? [] : marks, found: head ? marks : [], freshNames: item.names,
