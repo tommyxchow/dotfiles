@@ -13,7 +13,7 @@ import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
-import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, noteWent, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, landed, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc, sameQuestion } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -236,7 +236,7 @@ function reword(doc) {
   for (const q of questions.filter((q) => !now[q.key] || now[q.key].sent)) {
     const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)) && !(now[q.key]?.sent >= one.sent))?.[1];
     // The old one stays too, since the sidebar may still know the question by it.
-    if (answer) say(doc, q, answer);
+    if (answer) keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: answer } });
   }
   const { settled } = answersTo(doc), moved = questions.filter((q) => !now[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
   if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
@@ -449,7 +449,8 @@ export class Answers {
       for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.map((q) => [q.key, noteWent(now[q.key], went[q.key], began)]).filter(([, answer]) => answer)), ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
+        const sent = Object.fromEntries(list.map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])), same = unchanged(went, now);
+        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.map((q) => [q.key, same(q) ? sent[q.key] : landed(now[q.key], went[q.key], sent[q.key], began)]).filter(([, answer]) => answer)) } };
       });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
@@ -466,9 +467,9 @@ export class Answers {
   }
   // An answer already sent, open again to change and send once more.
   change(doc, q) {
-    const { pick, note, sent } = answersTo(doc).said[q.key];
+    const { pick, note, sent, copied } = answersTo(doc).said[q.key];
     this.unfolded.delete(this.noteKey(doc, q));
-    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note } } } });
+    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note, copied } } } });
   }
 
   // ---- drawing

@@ -5,7 +5,7 @@ import { read, write } from "./one-read.js";
 
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
-// `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
+// `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note, copied } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
 // with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs.
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
@@ -41,19 +41,21 @@ export function takeEarly(doc, ids) {
 // sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
 // was changed since, and a note written in the doc meanwhile still has to go.
 export function merged(there, early) {
-  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied ? 0 : answer?.sent || correctsAt(answer));
+  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));
   if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: words(there?.note) ? there.note : early.note };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
-  // One it was changed from went with that answer.
-  if (!words(there?.note) || [early, there.was, there.corrects].some((one) => one && words(there.note) === words(one.note)) || there.sent) return early;
+  // One it was changed from went with that answer, unless that was only copied.
+  if (!words(there?.note) || [early, there.was, there.corrects].some((one) => one && !one.copied && words(there.note) === words(one.note)) || there.sent) return early;
   const { pick, note, words: said, sent } = early;
   return { ...early, note: there.note, words: null, sent: null, was: sent ? { pick, note, words: said, sent } : early.was };
 }
 
-// An answer typed in chat since the send began at `from` stands over the one that went, and this is it once that one's
-// note has gone too. Null where nothing like that happened.
-export function noteWent(now, went, from) {
-  const words = (note) => (note ?? "").trim();
+// What stands once `went` has gone, as `sent`, where an answer typed in chat was heard during the send, which began at
+// `from`: one typed since does, with the note that went, and else what went, with any other note still to go. Null where
+// none was heard.
+export function landed(now, went, sent, from) {
+  const words = (note) => (note ?? "").trim(), heard = now?.sent || now?.was?.sent;
+  if (heard && heard !== went.was?.sent && heard < from) return merged({ note: now.sent ? "" : now.note }, sent);
   return now && !now.sent && now.was?.sent >= from && now.pick === now.was.pick && words(now.note) && words(now.note) === words(went.note) ? { ...now, sent: now.was.sent, words: now.was.words ?? null, was: null } : null;
 }
 

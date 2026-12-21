@@ -5,7 +5,7 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
-import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, leaveEarly, merged, noteWent, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, landed, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -244,9 +244,9 @@ export class Answering {
       const at = Date.now();
       for (const ask of list) for (const doc of ask.doc ? sentAs(ask.doc, idIn(going.id, ask.doc)) : [null]) {
         const there = doc ? { ...ask, doc } : ask;
-        const chat = noteWent(this.answer(there), went[ask.key], began);
-        if (chat) this.keep(there, chat);
-        if (unchanged(went, { [ask.key]: this.answer(there) })(ask)) this.keep(there, sentNow(asAsked(ask), { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }));
+        const now = this.answer(there), sent = sentNow(asAsked(ask), { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) });
+        const stands = unchanged(went, { [ask.key]: now })(ask) ? sent : landed(now, went[ask.key], sent, began);
+        if (stands) this.keep(there, stands);
       }
       // Docs takes these as it reads their doc, or it could send them again, and the doc would ask on.
       for (const ask of list) if (ask.path && !ask.doc && !ask.apart) for (const place of sentAs(docAt(ask.path), idIn(going.id, docAt(ask.path)))) {

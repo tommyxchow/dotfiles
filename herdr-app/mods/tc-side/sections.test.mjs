@@ -1860,6 +1860,16 @@ test("a note HQ got with an answer counts as gone, though another was typed in c
   assert.deepEqual([docsAnswer().pick, docsAnswer().note, Boolean(docsAnswer().sent)], ["b", "Until March", true]);
 });
 
+test("what went to HQ stands over an answer typed before it and heard while it was going", async () => {
+  let finish;
+  const page = await answerHQ({ shared: worded("three sections", "one list"), hc: () => new Promise((resolve) => { finish = resolve; }) });
+  for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(page.row(id), page.cx);
+  page.sections.answering.hear([typedAt(Date.now() - 60_000, { title: "Menu look" })], page.sections.inbox.answers().groups);
+  assert.equal(docsAnswer().pick, "b");
+  finish({ code: 0, stdout: "", stderr: "" }); await settle();
+  assert.deepEqual([docsAnswer().pick, Boolean(docsAnswer().sent)], ["a", true]);
+});
+
 test("an answer that waited for HQ leaves a newer one alone, though that was changed since", async () => {
   const { sections, row, tick } = await answerHQ({ terminals: [] });
   sections.inbox.heard = [typedAt(5000), typedAt(6000, { id: "1", key: "k1", pick: "a", says: "", title: "Where does sign-in go?", doc: PICKS, to: "t5", typed: "t5" })];

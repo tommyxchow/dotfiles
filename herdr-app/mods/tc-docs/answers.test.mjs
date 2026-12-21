@@ -969,9 +969,10 @@ test("a pick asked again with Undo goes along when its question is worded anothe
 });
 
 test("an older answer to other words of a question never comes back over a newer one", async () => {
-  const [ONE, TWO, THREE] = ["Keep the tabs?", "Should we keep the tabs?", "Should we keep tabs?"], start = async (both) => {
+  const [ONE, TWO, THREE] = ["Keep the tabs?", "Should we keep the tabs?", "Should we keep tabs?"], { say } = await loadMod("../shared/doc-answers.js"), start = async (both) => {
     const page = await open({ body: PICKS.replace("Which direction?", ONE) });
     await page.click(page.choice(0, "a")); if (both) await page.click(page.choice(1, "a")); await page.click("answers-send");
+    say({ key: KEY }, { key: page.q[0] }, { words: "Said on the board" });
     await saved(page, ONE, TWO);
     return [page, (await keysNow(page))[0]];
   };
@@ -988,7 +989,7 @@ test("an older answer to other words of a question never comes back over a newer
     await page.click(`change-${first}`); await page.click(`choice-${first}-b`); await page.click("answers-send");
     await saved(page, TWO, next);
     const now = kept()[(await keysNow(page))[0]];
-    assert.deepEqual([now.pick, Boolean(now.sent)], ["b", true], next);
+    assert.deepEqual([now.pick, Boolean(now.sent), now.words ?? null], ["b", true, null], next);
   }
 });
 
@@ -1030,6 +1031,42 @@ test("a note that went while its question was answered in chat isn't asked for a
   await send.arrive();
   const { pick, note, sent, was } = answersTo(doc).said[page.q[0]];
   assert.deepEqual([pick, note, sent, was ?? null], ["b", "Until March", at, null]);
+});
+
+test("what a send delivered stands over an answer typed in chat before it, that was heard meanwhile", async () => {
+  const { merged } = await loadMod("../shared/doc-answers.js");
+  for (const more of [null, "And tell Sam"]) {
+    const send = slow(), page = await open({ hc: send.hc }), [key] = page.q, set = (answer) => { const all = host.state.shared["tc.docs.answers"]; host.state.shared["tc.docs.answers"] = { ...all, [KEY]: { ...all[KEY], said: { ...all[KEY].said, [key]: answer } } }; };
+    await page.click(page.choice(0, "a")); page.type(0, "Until March"); page.docs.answers.keepNotes(page.docs.doc());
+    await page.click("answers-send");
+    set(merged({ ...kept()[key], ...(more && { note: more }) }, { pick: "b", note: "", sent: Date.now() - 60_000 }));
+    await send.arrive();
+    const now = kept()[key];
+    assert.deepEqual([now.pick, now.note, Boolean(now.sent), now.was?.pick ?? null], more ? ["a", more, false, "a"] : ["a", "Until March", true, null]);
+  }
+});
+
+test("a note that was only copied still has to go after Undo or Change, whatever is typed in chat", async () => {
+  const { merged } = await loadMod("../shared/doc-answers.js");
+  for (const how of ["Undo", "Change"]) {
+    const page = await open({ terminals: [] });
+    await page.click(page.choice(0, "a")); page.type(0, "Until March"); if (how === "Undo") await page.click(page.choice(1, "a")); await page.click("answers-send");
+    assert.equal(kept()[page.q[0]].copied, true);
+    if (how === "Undo") (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false); else await page.click(`change-${page.q[0]}`);
+    const { pick, note, sent } = merged(kept()[page.q[0]], { pick: "b", note: "", sent: Date.now() + 1000 });
+    assert.deepEqual([pick, note, sent], ["b", "Until March", null], how);
+  }
+});
+
+test("every doc of a big folder that moves is followed", async () => {
+  const page = await open(), { keyNow } = await loadMod("tc-docs/store.js"), body = page.files["picks.md"];
+  for (let i = 0; i < 60; i++) page.files[`d${i}.md`] = `# Doc ${i}\n`;
+  await page.docs.load(page.cx);
+  for (const name of Object.keys(page.files)) { page.files[`new-${name}`] = page.files[name]; delete page.files[name]; }
+  await page.docs.load(page.cx);
+  assert.equal(page.files["new-picks.md"], body);
+  assert.equal(keyNow(KEY), KEY.replace("picks.md", "new-picks.md"));
+  assert.equal(Object.keys(host.state.shared["tc.docs.moved"]).length, 61);
 });
 
 test("a note that went stays gone from its box when the question gets other choices", async () => {

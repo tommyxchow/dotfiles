@@ -109,7 +109,7 @@ function followMoves(docs) {
   }
   for (const doc of docs) if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`) moved.set(doc.key, null);
   // One that's listed is where it says.
-  const went = shared(MOVED) ?? {}, going = [...Object.entries(went).filter(([from]) => !here.has(from)), ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to])].slice(-MOST_MOVED);
+  const went = shared(MOVED) ?? {}, going = [...Object.entries(went).filter(([from]) => !here.has(from)).slice(-MOST_MOVED), ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to])];
   if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
   if (moved.size) {
     const s = state(), carry = (all) => {
@@ -154,7 +154,7 @@ function reopen(doc) {
   const { said } = answersTo(doc), here = new Set(questionsIn(doc).map((q) => q.key));
   if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).filter(([key, answer]) => here.has(key) || !answer.sent).map(([key, answer]) => {
     const { pick, note, asked } = answer, went = answer.sent ? answer : answer.was ?? answer.corrects;
-    return [key, { pick, note, asked, ...(went?.sent && { corrects: { sent: went.sent, note: went.note } }) }];
+    return [key, { pick, note, asked, ...(went?.sent && { corrects: { sent: went.sent, note: went.note, copied: went.copied } }) }];
   })) });
 }
 
