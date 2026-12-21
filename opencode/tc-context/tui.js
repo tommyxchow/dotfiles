@@ -190,6 +190,12 @@ async function saveDocs(sessionID) {
   child.stdin.end(JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: folderOf(session), name: session?.title }));
 }
 
+// The session `-s` names, which its server can be working on before this window shows it.
+function askedFor(argv) {
+  const at = argv.findIndex((arg) => /^(-s|--session)(=|$)/.test(arg));
+  return at < 0 ? undefined : argv[at].split("=")[1] ?? argv[at + 1];
+}
+
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
 function setup(api) {
   opened = Date.now();
@@ -201,9 +207,16 @@ function setup(api) {
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   // The server tells of every window's sessions. This window's are any that began a turn on screen, and the one
   // it was started for, as with `-s`, since HQ starts a worker's first turn before its window opens. It shows
-  // that one a moment after this runs. They stay its own when another is on screen, where a subagent that ends
-  // can wake one for one more turn. A subagent's reply is no close.
-  const own = new Set(), startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
+  // that one a moment after this runs, and with `-c` only that says which it is. They stay its own when another
+  // is on screen, where a subagent that ends can wake one for one more turn. A subagent's reply is no close.
+  const own = new Set([askedFor(process.argv)].filter(Boolean)), startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
+  const finished = async (sessionID) => {
+    // Before one is on screen, only the server knows whose subagent it is.
+    if (!api.data.session.get(sessionID) && (await server("session.get", "--param", `sessionID=${sessionID}`))?.parentID) return;
+    const text = await lastReply(sessionID);
+    logClose(sessionID, text);
+    if (terminal) await saveClose(terminal, sessionID, text);
+  };
   const stopSaving = api.data.listen(({ details: event }) => {
     const sessionID = event.data?.sessionID, shown = routeSession(), started = event.type === "session.execution.started";
     if (shown && ((startedFor && !own.size) || (started && sessionID === shown)) && !api.data.session.get(shown)?.parentID) own.add(shown);
@@ -215,10 +228,7 @@ function setup(api) {
     saveDocs(sessionID).catch(() => {});
     // Only a turn that finished leaves a close; an interrupted or failed one
     // may end mid-sentence.
-    if (event.type === "session.execution.succeeded" && !isSubagent) lastReply(sessionID).then((text) => {
-      logClose(sessionID, text);
-      return terminal && saveClose(terminal, sessionID, text);
-    }).catch(() => {});
+    if (event.type === "session.execution.succeeded" && !isSubagent) finished(sessionID).catch(() => {});
   });
 
   if (!terminal) return stopSaving;

@@ -147,7 +147,7 @@ function records(t, steps, ...args) {
   fs.writeFileSync(path.join(home, "api"), `
     const id = process.argv.find((arg) => arg.startsWith("sessionID=")).slice(10), list = process.argv[2] === "session.message.list";
     const reply = process.argv.includes("type=assistant") ? [{ type: "assistant", content: [{ type: "text", text: id + " is done.\\n\\nChecks: ran." }] }] : [];
-    console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id } } }));`);
+    console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id }, parentID: id === "sub" ? "a" : undefined } }));`);
   const named = JSON.stringify({ name: "nav" });
   fs.writeFileSync(path.join(home, "get"), `console.log(${JSON.stringify(named)})`);
   if (process.platform === "win32") fs.copyFileSync(process.execPath, path.join(programs, "hc.exe"));
@@ -157,7 +157,7 @@ function records(t, steps, ...args) {
     const { default: plugin } = await import(process.argv[1]);
     let shown;
     const listeners = new Set();
-    const stop = plugin.setup({ ui: { router: { current: () => (shown ? { type: "session", sessionID: shown } : { type: "home" }) } }, data: { listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, session: { get: (id) => ({ id, parentID: id === "sub" ? "a" : undefined }) } } });
+    const stop = plugin.setup({ ui: { router: { current: () => (shown ? { type: "session", sessionID: shown } : { type: "home" }) } }, data: { listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, session: { get: (id) => (shown ? { id, parentID: id === "sub" ? "a" : undefined } : undefined) } } }); // It knows none until one is on screen.
     for (const [on, how, sessionID] of ${JSON.stringify(steps)}) { shown = on; for (const fn of listeners) fn({ details: { type: "session." + how, data: { sessionID } } }); }
     stop();`;
   const result = spawnSync(process.execPath, ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
@@ -175,6 +175,12 @@ test("a turn that ends after you switched to another session is recorded like on
 test("a session this window was started for, or that a subagent wakes for one more turn, is recorded off screen too", (t) => {
   for (const args of [["-s", "a"], ["--session=a"], ["--continue"]]) assert.deepEqual(records(t, [[undefined, text, "a"], ["a", text, "a"], ["b", succeeded, "a"]], ...args).log, ["a in /moved/a"], "HQ starts a worker's turn before its window opens");
   assert.deepEqual(records(t, [["b", started, "b"], ["a", started, "a"], ["a", succeeded, "a"], ["b", started, "a"], ["b", succeeded, "a"]]).log, ["a in /moved/a", "a in /moved/a"]);
+});
+
+test("a session this window was started for is recorded when its turn ends before it's on screen", (t) => {
+  for (const args of [["-s", "a"], ["--session", "a"], ["--session=a"]]) assert.deepEqual(records(t, [[undefined, succeeded, "a"]], ...args), { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
+  assert.deepEqual(records(t, [[undefined, succeeded, "b"]], "-s", "a"), { docs: [], log: [], close: undefined }, "another window's isn't");
+  assert.deepEqual(records(t, [[undefined, succeeded, "sub"]], "-s", "sub"), { docs: ["sub in /moved/sub"], log: [], close: undefined }, "a subagent's reply is still no close");
 });
 
 test("another window's session, looked at here for a moment, isn't recorded, and neither is a subagent", (t) => {
