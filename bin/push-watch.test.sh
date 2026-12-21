@@ -32,18 +32,28 @@ cat >"$tmp/bin/gh" <<'STUB'
 # holds `fail` is an error, and one that holds `hang` never answers. Runs are narrowed by commit and branch, as GitHub does.
 # `api graphql` answers others/1.json the same way: a list of commits, newest
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
+# `api repos/o/r/check-runs/<id>/annotations` answers a job's notes, from notes-<id>.json:
+# none without the file. A file called <name>-once.json is an error the first time it's asked for,
+# which the real one prints on stdout as well.
 echo "$*" >>"$FAKE/gh.log"
+once() { [ ! -e "$FAKE/$1-once.json" ] || { mv "$FAKE/$1-once.json" "$FAKE/$1.json"; echo '{"message": "Bad Gateway"}'; echo "gh: HTTP 502" >&2; exit 1; }; }
 args=" $* "
-verb=$2 id=$3 repo= commit= branch= filter= looks=looks count=n
+verb=$2 id=$3 at= repo= commit= branch= filter= looks=looks count=n
 while [ $# -gt 0 ]; do
   case "$1" in
+    repos/*) at=${1#repos/} at=${at%%/check-runs/*} ;;
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
-    --hostname) repo=$2 ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
+    --hostname) repo=$2${at:+/$at} ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
   esac
   shift
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
-if [ "$verb" = view ]; then jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
+if [ "$verb" = view ]; then once "jobs-$id"; jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
+case "$verb" in */annotations)
+  id=${verb%/annotations} id=${id##*/}
+  once "notes-$id"
+  if [ -e "$FAKE/notes-$id.json" ]; then cat "$FAKE/notes-$id.json"; else echo '[]'; fi | jq -r "$filter" | tr -d '\r'; exit ;;
+esac
 [ "$verb" = list ] || { looks=others count=others-n; }
 n=$(($(cat "$FAKE/$count") + 1)); echo "$n" >"$FAKE/$count"
 while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
@@ -73,7 +83,7 @@ git config --global core.autocrlf input
 # commit ahead of it
 fresh() {
   cd "$tmp" || exit 1
-  rm -rf remote.git clone looks others jobs-*.json offline drop-* gh.log noted note-exit home/.claude
+  rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit home/.claude
   mkdir looks others; echo 0 >n; echo 0 >others-n; : >gh.log
   others 1 "$(on)"
   git init -q --bare remote.git
@@ -152,6 +162,41 @@ for bad in cancelled timed_out startup_failure action_required; do
   fresh; look 1 "[${passed/success/$bad}]"; jobs 1 ''
   expect 1 "RED: *check $bad*" "a run that ended $bad is red"
 done
+
+# A job GitHub found no machine for: cancelled with no step run, in a run that says failure.
+no_runner() {
+  echo '[{"annotation_level": "failure", "message": "The job was not acquired by Runner of type hosted even after multiple attempts"}, {"annotation_level": "notice", "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]' >"$FAKE/notes-$1.json"
+}
+lost='{"name": "test (macos)", "conclusion": "cancelled", "databaseId": 11, "steps": []}'
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"; no_runner 11
+expect 3 "NO RESULT: *never started test (macos) on ${sha:0:7} (main)*no runner was free*gh run rerun 1 -R github.com/o/r --failed*push-watch main*runs/1" "a job no runner was free for isn't a failure"
+has "check / test (macos): never started"; has "check / test (windows): success"
+case "$out" in *"Failed log"*) fail "points at the log of a job that has none" ;; esac
+noted ''
+for read in jobs-1 notes-11; do
+  mv "$FAKE/$read.json" "$FAKE/$read-once.json"
+  expect 3 'NO RESULT: *no runner was free*' "one failed read of $read is retried"
+done
+look 2 "[$running]"; look 3 "[$passed]"; echo 1 >"$FAKE/n"; jobs 1 "$mac,$win"
+expect 0 'GREEN: *' "watching again after a rerun gives the rerun's result"
+noted "pushed passed *"
+
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/failure}"; no_runner 11
+expect 1 'RED: *check failure (test (macos) never started, test (windows) failure)*' "a real failure beside it is still red"
+noted "pushed failed *"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,${win/success/}"; no_runner 11
+expect 1 'RED: *test (windows) none*' "a job queued again since is still named"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"
+expect 1 'RED: *(test (macos) cancelled)*' "a job cancelled for any other reason is still red"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "${lost/cancelled/failure},$win"; no_runner 11
+expect 1 'RED: *(test (macos) failure)*' "a job that failed is red, whatever its notes quote"
+fresh; look 1 "[${passed/success/failure}, {\"databaseId\": 2, \"status\": \"completed\", \"conclusion\": \"failure\", \"workflowName\": \"deploy\"}]"
+jobs 1 "$lost"; no_runner 11; jobs 2 "${win/success/failure}"
+expect 1 'RED: CI did not pass on * (main): deploy failure (*' "another workflow that failed is red, and the only one blamed"
+fresh; look 1 "[${passed/success/failure}]"; jobs 1 "$lost,$win"; no_runner 11; others 1 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when a job never got a runner"
+others 1 "$(on "$(posted SUCCESS)")"
+expect 3 'NO RESULT: *no runner was free*' "a deploy that passed doesn't stand in for the job"
 
 fresh
 look 1 "[${passed/success/skipped}]"; jobs 1 "${mac/success/skipped}"

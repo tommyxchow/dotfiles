@@ -9,7 +9,9 @@
 #   RED         exit 1   a run or check failed, was cancelled, or timed out
 #   NOT PUSHED  exit 2   origin doesn't have the commit
 #   NO RESULT   exit 3   a run or check wasn't found, finished, or readable in time,
-#                        or origin couldn't be asked whether it has the commit
+#                        origin couldn't be asked whether it has the commit, or
+#                        GitHub had no machine free for a job, so it never started.
+#                        That line gives the command that runs the job again.
 # 64 is a usage error and 69 means gh is missing, both before any push. A
 # commit origin already has is only watched, so running it again picks the
 # watch back up. It never forces: force a rebased branch by hand, then run this.
@@ -94,6 +96,24 @@ limited() {
   status=$?
   kill "$watcher" 2>/dev/null
   return "$status"
+}
+
+# twice <command...>: once more when a read fails, since a run whose jobs or notes
+# can't be read is counted as a failure. Only the read that worked is printed,
+# since `gh api` puts GitHub's error on stdout too.
+twice() {
+  local said
+  said=$(limited 30 "$@" </dev/null) || said=$(limited 30 "$@" </dev/null) || return
+  echo "$said"
+}
+
+# no_runner <job id>: true when GitHub gave up finding a machine for a cancelled
+# job. The run is then marked failed, though nothing in it was, and only this note
+# on the job tells it from one cancelled for another reason. badge.mjs, which the
+# sidebar runs, goes by the same note.
+no_runner() {
+  [ "$(twice gh api "repos/${repo#*/}/check-runs/$1/annotations" --hostname "${repo%%/*}" \
+    --jq 'any(.[]; .message | contains("was not acquired by Runner"))')" = true ]
 }
 
 has_ci=
@@ -262,28 +282,44 @@ started=$(cut -f5 <<<"$runs" | grep '^[0-9]' | sort -n | head -n 1)
 [ -z "$started" ] || ((since && since < started - 5)) || since=$((started - 5))
 [ -z "$stuck" ] || runs=
 
-red= green= notes= urls=
+red= green= notes= urls= lost= rerun=
 while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
   [ -n "$id" ] || continue
   urls="$urls $run_url"
+  jobs=$(twice gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [(if .conclusion == "" then "none" else .conclusion end), .name, .databaseId] | @tsv') ||
+    echo "$workflow: $conclusion (its jobs couldn't be read)"
+  waiting= broke=  # its jobs that never got a machine, and whether any went wrong otherwise
+  while IFS=$'\t' read -r result job job_id; do
+    [ -n "$job" ] || continue
+    if [ "$result" = cancelled ] && no_runner "$job_id"; then
+      waiting="$waiting, $job" result="never started"
+      echo "$workflow / $job: never started, since no runner was free"
+    else
+      echo "$workflow / $job: $result"
+    fi
+    case "$result" in success | skipped | neutral | "never started") ;; *) broke=1 ;; esac
+    [ "$result" = success ] || notes="$notes, $job $result"
+  done <<<"$jobs"
   case "$conclusion" in
     success) green=1 ;;
     skipped | neutral) ;;
-    *) red="$red, $workflow $conclusion"
-       echo "Failed log: gh run view $id -R $repo --log-failed" ;;
+    *) if [ -n "$waiting" ] && [ -z "$broke" ]; then
+         lost="$lost$waiting" rerun="$rerun, then gh run rerun $id -R $repo --failed"
+       else
+         red="$red, $workflow $conclusion"
+         echo "Failed log: gh run view $id -R $repo --log-failed"
+       fi ;;
   esac
-  jobs=$(limited 30 gh run view "$id" -R "$repo" --json jobs --jq '.jobs[] | [.conclusion, .name] | @tsv' </dev/null) ||
-    echo "$workflow: $conclusion (its jobs couldn't be read)"
-  while IFS=$'\t' read -r result job; do
-    [ -n "$job" ] || continue
-    echo "$workflow / $job: $result"
-    [ "$result" = success ] || notes="$notes, $job $result"
-  done <<<"$jobs"
 done <<<"$runs"
 aside() { [ -z "$notes" ] || echo " (${notes#, })"; }
 
 [ -z "$red" ] || note failed
 [ -z "$red" ] || finish 1 "RED: CI did not pass on $short ($branch): ${red#, }$(aside)$urls"
+
+# A job that never started tested nothing, so there is no result from CI, and the
+# activity log hears nothing until a rerun has one.
+[ -z "$lost" ] ||
+  stuck="GitHub never started ${lost#, } on $short ($branch), since no runner was free. No other CI job failed. To rerun: ${rerun#, then }, then push-watch $branch.$urls"
 
 # Now the other apps' checks, until all are in or one has failed. With no result
 # from CI one look is enough, since only a failed check changes that verdict.

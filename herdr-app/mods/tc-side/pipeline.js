@@ -37,7 +37,7 @@ const FAILED_MS = 7 * 86400_000;
 const EVERY_MS = 60_000;
 // ---------------------------------------------------------------------------------------------
 
-// Past the script's own limits on each call to GitHub, three in a row at most.
+// Past the script's own limits on each call to GitHub, five in a row at most.
 const LOOK_MS = 60_000;
 // What the activity log was told, so it's told once. Far more than a week has in every repo.
 const TOLD = "pipeline.told", TOLD_MOST = 1000, TELL_MS = 20_000;

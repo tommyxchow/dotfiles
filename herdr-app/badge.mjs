@@ -75,16 +75,16 @@ function defaultBranch(checkout) {
 
 // The default branch has no pull request, so its badge is the CI of the checked-out
 // commit. Nothing shows before that commit is pushed or in a repo without CI.
-function defaultBranchBadge(checkout) {
+async function defaultBranchBadge(checkout) {
   const sha = run("git", ["-C", checkout, "rev-parse", "HEAD"]);
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
-  const found = run("gh", ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt"], checkout);
-  return runsBadge(JSON.parse(found));
+  const found = run("gh", ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"], checkout);
+  return runsBadge(await excused(checkout, JSON.parse(found)));
 }
 
 // Returns the badge text, or null for a detached HEAD or a branch with no pull request.
-function prBadge(checkout) {
+async function prBadge(checkout) {
   const branch = run("git", ["-C", checkout, "branch", "--show-current"]);
   if (!branch) return null;
   if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout);
@@ -155,7 +155,7 @@ function diffCounts(checkout) {
 // A folder outside git prints all nulls. A failed PR lookup (gh missing, signed
 // out, offline, or not a GitHub repo) still prints the counts, with the reason
 // in `error` so the caller can log it.
-function printJson(folder) {
+async function printJson(folder) {
   // The app's spaces mod watches .git and reruns this on a change, so its git
   // calls must not write there (an index refresh would wake the watch again).
   process.env.GIT_OPTIONAL_LOCKS = "0";
@@ -167,7 +167,7 @@ function printJson(folder) {
   const checkout = top.stdout.trim();
   const values = { branch: run("git", ["-C", checkout, "branch", "--show-current"]) || null, ...diffCounts(checkout), pr: null };
   try {
-    values.pr = prBadge(checkout);
+    values.pr = await prBadge(checkout);
   } catch (error) {
     values.error = error.message;
   }
@@ -245,7 +245,29 @@ async function me(checkout) {
 // A scheduled run, or one for a pull request, isn't a push's.
 async function pushes(checkout) {
   const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url";
-  return stillThere(checkout, pushesFrom(JSON.parse(await ask(["run", "list", "--user", await me(checkout), "--event", "push", "--limit", String(RUNS), "--json", fields], checkout))));
+  const runs = JSON.parse(await ask(["run", "list", "--user", await me(checkout), "--event", "push", "--limit", String(RUNS), "--json", fields], checkout));
+  return stillThere(checkout, pushesFrom(await excused(checkout, runs)));
+}
+
+// GitHub calls a run failed when it found no machine for one of its jobs, though nothing in it
+// failed. Such a run is given back as cancelled, which is what its job says. Only the job's note
+// tells it from one cancelled for another reason, and bin/push-watch goes by the same note.
+// Asked only when a run failed, all of them at once, and with no answer they stay failed.
+const NO_RUNNER = "was not acquired by Runner";
+// GitHub charges by how many jobs a query could return, and the sidebar asks every minute. A run
+// with more bad ones than this stays failed.
+const JOBS = 20;
+async function excused(checkout, runs) {
+  const failed = runs.filter((one) => one.conclusion === "failure");
+  if (!failed.length) return runs;
+  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { conclusion annotations(first: 20) { nodes { message } } } }`;
+  const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { ${jobsOf} } } }`).join(" ")} }`;
+  const answer = await ask(["api", "graphql", "--hostname", new URL(failed[0].url).host, "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
+  const lost = new Set(failed.filter((_, i) => {
+    const { totalCount, nodes: jobs } = answer?.data?.[`r${i}`]?.checkSuite?.checkRuns ?? {};
+    return totalCount > 0 && totalCount === jobs.length && jobs.every((job) => job.conclusion === "CANCELLED" && job.annotations.nodes.some((note) => note.message.includes(NO_RUNNER)));
+  }));
+  return runs.map((one) => (lost.has(one) ? { ...one, conclusion: "cancelled" } : one));
 }
 
 // Without the failed pushes of branches since deleted, like one merged anyway: no later push there
@@ -346,7 +368,7 @@ async function printPipeline(folders) {
 // Run as a program, which may be through the installer's link, and not imported by its test.
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
   if (process.argv[2] === "--pipeline") await printPipeline(process.argv.slice(3));
-  else printJson(process.argv[2] ?? process.cwd());
+  else await printJson(process.argv[2] ?? process.cwd());
 } catch (error) {
   console.error(error.message);
   process.exit(1);

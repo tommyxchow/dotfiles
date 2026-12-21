@@ -147,7 +147,8 @@ function withGh(name, answers) {
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}` };
   delete env.Path;
   const script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
-  return { look: (...folders) => JSON.parse(execFileSync(process.execPath, [script, "--pipeline", ...folders], { encoding: "utf8", env })), asked: () => readFileSync(log, "utf8").trim().split("\n") };
+  const print = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", env }));
+  return { look: (...folders) => print("--pipeline", ...folders), badge: (folder) => print(folder).pr, asked: () => readFileSync(log, "utf8").trim().split("\n") };
 }
 
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
@@ -180,6 +181,30 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
   git(source, "remote", "set-url", "origin", "git@work:me/source.git");
   git(fork, "remote", "set-url", "origin", "git@work:me/forked.git");
   assert.deepEqual(shas(source, fork), { "work/me/source": ["a"], "work/me/forked": [] });
+});
+
+test("a push whose only trouble is a job GitHub found no machine for is cancelled, not failed", () => {
+  const { mine } = repos("machine"), sha = git(mine, "rev-parse", "HEAD");
+  const lost = { conclusion: "CANCELLED", annotations: { nodes: [{ message: "The job was not acquired by Runner of type hosted even after multiple attempts" }, { message: "Due to capacity constraints, jobs may experience longer queue times." }] } };
+  const plain = (conclusion) => ({ conclusion, annotations: { nodes: [{ message: "Process completed with exit code 1." }] } });
+  const failed = (url) => run(sha, "completed", "failure", 0, { url, workflowName: "check" }), one = failed("https://example.com/me/app/actions/runs/1"), other = { ...failed("https://example.com/me/app/actions/runs/2"), headSha: "b" };
+  const answer = (...jobs) => JSON.stringify({ data: Object.fromEntries(jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }])) });
+  const said = (name, runs, graphql) => {
+    const gh = withGh(`machine-${name}`, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]", "api graphql": graphql });
+    return [Object.values(gh.look(mine).repos)[0].pushes.map((push) => push.state), gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql"))];
+  };
+  const [states, badge, asked] = said("lost", [one], answer([lost]));
+  assert.deepEqual([states, badge], [["stopped"], "CI ⊘"]);
+  assert.match(asked[0], /--hostname example\.com .*actions\/runs\/1/);
+  assert.deepEqual(said("each", [other, one], answer([plain("FAILURE")], [lost]))[0], ["failed", "stopped"], "each run has its own answer");
+  assert.deepEqual(said("both", [one], answer([lost, plain("FAILURE")])).slice(0, 2), [["failed"], "CI ✗"]);
+  assert.deepEqual(said("by-hand", [one], answer([plain("CANCELLED")]))[0], ["failed"]);
+  assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed"]);
+  assert.deepEqual(said("no-jobs", [one], answer([]))[0], ["failed"], "a workflow that couldn't start has no job to excuse it");
+  assert.deepEqual(said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0], ["failed"], "one with more bad jobs than it read may hide a real failure");
+  assert.deepEqual(said("unknown", [one], answer(null))[0], ["failed"]);
+  assert.deepEqual(said("silent", [one], "")[0], ["failed"], "with no answer the run's own word stands");
+  assert.deepEqual(said("fine", [{ ...one, conclusion: "success" }], "")[2], [], "asked only about a failed run");
 });
 
 test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
