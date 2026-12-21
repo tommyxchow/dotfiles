@@ -12,6 +12,7 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names.
 - **One picture,** when the doc is about how something looks or flows.
 - **Other questions.** Each one is a heading like `## 20. Which font?` with its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked.
+- A picture or table that a question depends on sits right above that question, never below it or under an older picture, so I look first and pick second.
 
 ## The body, by kind
 
