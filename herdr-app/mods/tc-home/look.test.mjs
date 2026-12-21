@@ -24,7 +24,6 @@ function repo(name) {
   return folder;
 }
 const one = async (agent) => (await look([{ id: "a", docs: [], since: START, ...agent }])).a.seen;
-const past = Date.now() + 5000; // Past the commit each repo starts with.
 
 test("the newest of a change and a picture is what it's looking at, and the same one isn't sent again", async () => {
   const folder = repo("newest"), docs = join(root, "docs");
@@ -61,7 +60,8 @@ test("with nothing pending it's the last commit made there, the code ahead of it
   const seen = await one({ folder });
   assert.deepEqual([seen.name, seen.key, seen.lines], ["app.js", git(folder, "rev-parse", "HEAD").trim(), [["+", "four"]]]);
   assert.deepEqual(await one({ folder, known: seen.key }), { same: true });
-  assert.equal(await one({ folder, since: past }), null, "one made before it started isn't its own");
+  // A cutoff taken after the commit above, so it's in the past however long the file's earlier tests took.
+  assert.equal(await one({ folder, since: Date.now() + 1000 }), null, "one made before it started isn't its own");
 });
 
 test("a commit the checkout only moved to isn't its work", async () => {
