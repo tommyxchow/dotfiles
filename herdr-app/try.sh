@@ -286,7 +286,7 @@ cmd_up() {
       # down ends this process: on macOS, closing the last window leaves the app
       # running with its own Dock icon. Its start time goes beside the pid, so
       # down never stops a process that reused the pid.
-      printf '%s %s\n' "$!" "$(started_at "$!")" > "$dir/app.pid"
+      printf '%s %s\n' "$!" "$(settled_start "$!")" > "$dir/app.pid"
     fi
     printf 'opening the window (log: %s)\n' "$dir/app.log"
   fi
@@ -435,6 +435,22 @@ started_at() {
   else
     ps -p "$1" -o lstart= 2>/dev/null | sed 's/ *$//'
   fi
+}
+
+# The same for a process just started, once two reads agree: Git Bash gives one a
+# new start time when the real program takes over, which a busy machine puts off,
+# and `down` would then never know it again.
+settled_start() {
+  local was="" now
+  now="$(started_at "$1")"
+  if [ -r "/proc/$1/stat" ]; then
+    until [ "$was" = "$now" ]; do
+      sleep 0.3
+      was="$now"
+      now="$(started_at "$1")"
+    done
+  fi
+  printf '%s\n' "$now"
 }
 
 # Ends the process `up` started, only while its start time still matches.
