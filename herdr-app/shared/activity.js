@@ -143,6 +143,10 @@ export function entriesOf(lines) {
 // A commit's page, from the address of a run on it.
 const commitAt = ({ links = [], sha }) => { const repo = sha && links.map((link) => /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/actions\/runs\//.exec(link)?.[1]).find(Boolean); return repo && `${repo}/commit/${sha}`; };
 
+// The same commit can be pushed in a repo and in its fork, and each is a push of its own. The id has only the
+// commit, so lines written before this read right too.
+const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
+
 // The closing messages that are live, each with when that was and its commit's page. A push that
 // passed speaks for the first message of its session after it began, when that left nothing unpushed
 // and no later push had begun. With no such message, it speaks for one that ended on the very commit it
@@ -151,7 +155,10 @@ const commitAt = ({ links = [], sha }) => { const repo = sha && links.map((link)
 function shipped(lines) {
   const live = new Map(), closes = lines.filter((line) => line.closed), pushes = new Map();
   // Watching a commit again is still the same push, which began when it first did.
-  for (const line of lines) if (line.push) pushes.set(line.id, { ...line, ...pushes.get(line.id), ...(line.push === "passed" && { push: "passed", at: pushes.get(line.id)?.push === "passed" ? pushes.get(line.id).at : line.at }) });
+  for (const line of lines.filter((one) => one.push)) {
+    const was = pushes.get(pushOf(line));
+    pushes.set(pushOf(line), { ...line, ...was, ...(line.push === "passed" && { push: "passed", at: was?.push === "passed" ? was.at : line.at }) });
+  }
   const all = [...pushes.values()].map((push) => ({ ...push, since: push.since || push.at }));
   // Looked up rather than gone through for each push, since Herdr stops what takes it too long, and the
   // whole log is thousands of lines.
@@ -171,9 +178,9 @@ function shipped(lines) {
 function failures(lines) {
   const open = new Map(), passes = new Map(), began = new Map(), all = [];
   for (const push of lines.filter((line) => line.push)) {
-    const where = `${push.repo} ${push.branch}`, run = open.get(where);
-    if (!began.has(push.id)) began.set(push.id, push.since || push.at); // Watching it again isn't another push.
-    const since = began.get(push.id);
+    const where = `${push.repo} ${push.branch}`, run = open.get(where), one = pushOf(push);
+    if (!began.has(one)) began.set(one, push.since || push.at); // Watching it again isn't another push.
+    const since = began.get(one);
     if (push.push === "passed") {
       passes.set(where, Math.max(passes.get(where) ?? 0, since));
       if (run && since >= run.since) { run.passed = push.at; open.delete(where); }
@@ -184,7 +191,7 @@ function failures(lines) {
   return all.map(({ at, pushes, passed }) => {
     const [first] = pushes, names = [...new Set(pushes.map((push) => push.title).filter(Boolean))], count = new Set(pushes.map((push) => push.id)).size;
     return {
-      id: `failed-${first.id}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
+      id: `failed-${[first.repo, first.branch, first.id].filter(Boolean).join("-")}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
       more: [...names, passed ? `Passed again at ${clock(passed)}.` : "It hasn't passed since."].join("\n"),
     };

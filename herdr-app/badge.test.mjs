@@ -167,6 +167,21 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
   assert.match(runs[0], /--user someone --event push/);
 });
 
+test("a push GitHub lists for a fork's checkout as well is only its own repo's, while that one is asked about too", () => {
+  const source = repos("source").mine, fork = repos("forked").mine, [ours, theirs] = ["source", "forked"].map((name) => `https://example.com/me/${name}`);
+  git(source, "remote", "set-url", "origin", ours);
+  git(fork, "remote", "set-url", "origin", theirs);
+  const { look } = withGh("both", { "config get": "someone", "pr list": "[]", "run list": JSON.stringify([run("a", "completed", "success", 0, { url: `${ours}/actions/runs/1` })]) });
+  const shas = (...folders) => Object.fromEntries(Object.entries(look(...folders).repos).map(([repo, { pushes }]) => [repo, pushes.map((push) => push.sha)]));
+  assert.deepEqual(shas(source, fork), { "example.com/me/source": ["a"], "example.com/me/forked": [] });
+  assert.deepEqual(shas(fork), { "example.com/me/forked": ["a"] }, "with nobody else to list it, it's still shown");
+  assert.equal(Object.values(look(fork).repos)[0].pushes[0].from, "example.com/me/source", "and says whose it is");
+  // An SSH alias hides the server's name, and its own pushes are still its own.
+  git(source, "remote", "set-url", "origin", "git@work:me/source.git");
+  git(fork, "remote", "set-url", "origin", "git@work:me/forked.git");
+  assert.deepEqual(shas(source, fork), { "work/me/source": ["a"], "work/me/forked": [] });
+});
+
 test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
   const { mine } = repos("tags"), up = join(root, "tags-upstream");
   git(mine, "tag", "v1");

@@ -445,6 +445,47 @@ test("a session's push in another repo doesn't hide what it shipped in this one"
   assert.deepEqual(told(push("1", "passed", 9, 10), push("2", "passed", 9, 12, { repo: "docs" }), closed("a", 9, 20)), ["shipped: Work a"]);
 });
 
+test("the same commit in a source repo and in its fork is two pushes", () => {
+  const source = push("1", "failed", 9, 10, { sha: "one", session: "s1" }), fork = push("1", "passed", 9, 12, { sha: "one", session: "s2", repo: "fork" });
+  const work = closed("a", 9, 20, { sha: "one", session: "s2", repo: "fork" }), both = ["shipped: Work a", "wrong: CI failed on a push to main in app"];
+  assert.deepEqual(told(source, fork, work).sort(), both);
+  assert.deepEqual(told(fork, source, work).sort(), both, "whichever was told first");
+  assert.match(only(source, fork)[0].more, /It hasn't passed since/);
+  // The source's push began first, and says nothing of when the fork's did.
+  const passed = push("0", "passed", 9, 0, { repo: "fork", since: iso(8, 50) });
+  assert.deepEqual(told(push("1", "failed", 8, 40, { since: iso(8, 30) }), passed, push("1", "failed", 9, 12, { repo: "fork" })).sort(), ["wrong: CI failed on a push to main in app", "wrong: CI failed on a push to main in fork"]);
+  const failed = only(source, push("1", "failed", 9, 12, { repo: "fork" }));
+  assert.equal(new Set(failed.map((entry) => entry.id)).size, 2, "each opens on its own");
+});
+
+test("the same commit on two main branches is two pushes", () => {
+  assert.deepEqual(told(push("1", "failed", 9, 10, { branch: "master" }), push("1", "passed", 9, 12, { session: "s2" }), closed("a", 9, 20, { session: "s2" })).sort(), ["shipped: Work a", "wrong: CI failed on a push to master in app"]);
+});
+
+test("work merged in a source repo still waits in its fork, whose session goes on with its entry", () => {
+  const { home, folder, env, git, commit, close, merge, said } = project(), fork = join(temp(), "fork"), run = (...args) => assert.equal(spawnSync("git", args, { cwd: fork, encoding: "utf8" }).status, 0);
+  git("checkout", "-q", "-b", "nav"); commit("feat: nav"); git("checkout", "-q", "main");
+  assert.equal(spawnSync("git", ["clone", "-q", folder, fork]).status, 0);
+  run("checkout", "-q", "nav"); git("checkout", "-q", "nav");
+  close("The nav is built.\n\nChecks: ran.");
+  const inFork = (message) => ended(home, message, { cwd: fork, session_id: "s2" }, env);
+  inFork("The fork's nav is built.\n\nChecks: ran.");
+  merge("nav", 12);
+  run("-c", "user.name=t", "-c", "user.email=t@t.test", "commit", "-q", "--allow-empty", "-m", "feat: more nav");
+  inFork("The fork's nav has more.\n\nChecks: ran.");
+  const [first, second] = said().filter((line) => line.closed && line.repo === "fork");
+  assert.equal(second.id, first.id);
+});
+
+test("what shipped in a fork is in the log though the same commit failed in its source repo", () => {
+  const { home, folder, env, first, pushed, list } = project(), fork = join(temp(), "fork");
+  assert.equal(spawnSync("git", ["clone", "-q", folder, fork]).status, 0);
+  pushed("failed", "--branch", "main", "--commit", first);
+  assert.equal(cli(["pushed", "passed", "--branch", "main", "--commit", first], { home, cwd: fork, env: { ...env, CLAUDE_CODE_SESSION_ID: "s2" } }).status, 0);
+  ended(home, DONE, { cwd: fork, session_id: "s2" }, env);
+  assert.deepEqual(list().sort(), ["shipped: The nav no longer flickers", "wrong: CI failed on a push to main in app"]);
+});
+
 test("work that waited for a go and went out with a plain git push is one entry, told by its session's last message", () => {
   const waits = closed("a", 9, 0, { sha: "one", ahead: 1 }), plain = push("1", "passed", 9, 45, { sha: "one", session: undefined });
   assert.deepEqual(told(waits, plain, closed("b", 9, 50, { sha: "one" })), ["shipped: Work b"]);

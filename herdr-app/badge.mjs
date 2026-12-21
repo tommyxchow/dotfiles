@@ -214,6 +214,11 @@ function repoOf(checkout, gitFolder) {
 // have a port: in git@host:1234/app, 1234 is the owner.
 const placeOf = (url) => (/^\w+:\/\//.test(url) ? url.replace(/^\w+:\/\//, "").replace(/^[^@/]+@/, "").replace(/^([^/:]+):\d+\//, "$1/") : url.replace(/^[^@/]+@/, "").replace(/^([^/:]{2,}):/, "$1/")).replace(/(?:\.git)?\/?$/, "").toLowerCase();
 
+// The repo a push's runs are in.
+const runsIn = (push) => placeOf(push.url.replace(/\/actions\/runs\/.*/, ""));
+// Its owner and name alone, since an SSH alias hides the server's name.
+const ownerAndName = (place) => place.replace(/^[^/]+\//, "");
+
 // Null for a folder outside git, or in a repo with no commits yet.
 export function folderState(folder) {
   const found = spawnSync("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--verify", "HEAD"], { encoding: "utf8" });
@@ -249,7 +254,7 @@ async function pushes(checkout) {
 async function stillThere(checkout, all) {
   const bad = (push) => push.state === "failed" || push.state === "stopped", refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`], asked = all.filter(bad);
   // In a fork's checkout GitHub can answer for the repo it was forked from, so the runs' own repo is the one to ask.
-  const remote = asked.length && remoteAt(checkout, placeOf(asked[0].url.replace(/\/actions\/runs\/.*/, "")));
+  const remote = asked.length && remoteAt(checkout, asked[0].from);
   if (!remote) return all;
   const found = await new Promise((resolve) => {
     execFile("git", ["-C", checkout, "ls-remote", remote, ...new Set(asked.flatMap(refs))], { timeout: ASK_MS, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }, (error, stdout) => resolve(error ? null : stdout));
@@ -284,7 +289,7 @@ export function pushesFrom(runs) {
     const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED");
     // The run to open is the one that says why.
     const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped }[state] ?? checks[0];
-    return { sha: shown.headSha, branch: shown.headBranch, title: shown.displayTitle, state, url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
+    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
   }).sort((a, b) => b.pushed - a.pushed);
 }
 
@@ -322,7 +327,11 @@ async function printPipeline(folders) {
   await Promise.all([...byCheckout].map(async ([repo, checkout]) => {
     if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [], merged: [] }; return; }
     try {
-      const [pushed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
+      const [listed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
+      // In a fork's checkout GitHub can list the pushes of the repo it was forked from. With that one asked about
+      // too, they are its own.
+      const asked = new Set([...byCheckout.keys()].map(ownerAndName));
+      const pushed = listed.filter((push) => { const from = ownerAndName(push.from); return from === ownerAndName(repo) || !asked.has(from); });
       // A push that passed on the main branch is live; on any other it still has to get there.
       const main = new Set(["main", "master", defaultBranch(checkout)]);
       out.repos[repo] = { pushes: pushed.map((push) => ({ ...push, main: main.has(push.branch) })), prs, merged };

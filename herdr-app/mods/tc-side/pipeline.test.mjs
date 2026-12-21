@@ -7,7 +7,7 @@ const REPO = "/code/app/.git";
 const session = (name, folder = `/code/${name}`, since = NOW - 5 * HOUR) => ({ address: `t-${name}`, name, folder, since });
 const folder = (checkout, more = {}) => ({ checkout, repo: REPO, branch: "topic", added: null, removed: null, ahead: 0, made: [], ...more });
 const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
-const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
+const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, from: "github.com/me/app", url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
 const { STATES, newsOf, pipelineRows, stepsFor, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
@@ -76,6 +76,27 @@ test("a pull request stands for its branch's pushes, and takes the name of the s
   assert.deepEqual(rows({ folders, prs: [pr(7, "open")], pushes: [push("a", "failed", 1, { branch: "pr-7" })] }), ["nav: #7 in review"]);
 });
 
+test("a fork's push of the same commit is its own work, not the session's that made it in the source repo", () => {
+  const FORK = "/code/fork/.git", folders = { "/code/app": folder("/code/app", { made: made("a") }), "/code/fork": folder("/code/fork", { repo: FORK }) };
+  const repos = { [REPO]: { pushes: [push("a", "failed", 9)] }, [FORK]: { pushes: [push("a", "passed", 5)] } };
+  assert.deepEqual(rows({ folders, repos }), ["app: CI failed", "Add a: CI passed"]);
+  // Each repo's own session has its own, whichever was looked in first.
+  folders["/code/fork"].made = made("a");
+  assert.deepEqual(rows({ folders, repos }), ["app: CI failed", "fork: CI passed"]);
+  assert.deepEqual(rows({ folders, repos, sessions: [session("fork"), session("app")] }), ["app: CI failed", "fork: CI passed"]);
+});
+
+test("a repo cloned through an SSH alias and by its address is one repo, so its push has the session that made it", () => {
+  const folders = { "/code/app": folder("/code/app", { repo: "github.com/me/app", made: made("a") }), "/code/app2": folder("/code/app2", { repo: "work/me/app" }) };
+  const pushes = [push("a", "failed", 9)], [row, ...more] = told({ folders, repos: { "github.com/me/app": { pushes }, "work/me/app": { pushes } } });
+  assert.deepEqual([row.name, more], ["app", []]);
+  // The log hears of it once, from the one with that session, whichever GitHub answered for first.
+  for (const order of [["github.com/me/app", "work/me/app"], ["work/me/app", "github.com/me/app"]]) {
+    const news = newsOf({ folders, repos: Object.fromEntries(order.map((repo) => [repo, { pushes }])) }, [session("app"), session("app2")], NOW);
+    assert.deepEqual(news.map((one) => [one.folder, one.args.at(-1)]), [["/code/app", "--by=app"]]);
+  }
+});
+
 test("a branch of the same name in another repo isn't the pull request's", () => {
   const folders = { "/code/nav": folder("/code/nav", { branch: "pr-7" }), "/code/docs": folder("/code/docs", { branch: "main", repo: "/code/docs/.git" }) };
   const repos = { [REPO]: { prs: [] }, "/code/docs/.git": { prs: [pr(7, "open")] } };
@@ -95,7 +116,7 @@ test("the activity log hears of each push CI is done with and each merged pull r
   const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/menu": folder("/code/menu", { branch: "menu" }) }, sessions = [session("nav"), session("menu")];
   const merged = [{ title: "feat: the menu", branch: "menu", url: "https://pr/9", at: NOW - 90 * MIN }, { title: "Old", branch: "x", url: "https://pr/1", at: NOW - 8 * DAY }];
   const news = newsOf({ folders, repos: { [REPO]: { pushes: [push("a", "failed", 30), push("b", "running", 5), push("c", "passed", 60), push("d", "stopped", 70), push("e", "passed", 9 * 24 * 60)], merged }, "/elsewhere": { pushes: [push("z", "failed", 1)] } } }, sessions, NOW);
-  assert.deepEqual(news.map((one) => one.key), ["https://pr/9", "c passed", "a failed"]);
+  assert.deepEqual(news.map((one) => one.key), ["https://pr/9", "github.com/me/app c main passed", "github.com/me/app a main failed"]);
   const said = (args, name) => args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1) ?? args[args.indexOf(name) + 1];
   assert.deepEqual(news.map(({ args }) => [args[0], said(args, "--by"), said(args, "--branch")]), [["merged", "menu", "menu"], ["pushed", "", "main"], ["pushed", "nav", "main"]]);
   assert.deepEqual(news[2].args.slice(0, 2), ["pushed", "failed"]);
@@ -244,6 +265,32 @@ test("each piece of news is told once, told again when that failed, and not at a
   const without = [], other = await sidebar(null, { exec: async (_c, args) => { without.push(args[1]); return answer([fresh("a", "passed")]); } });
   other.minute(); for (let i = 0; i < 8; i++) await other.settle();
   assert.deepEqual(without, ["--pipeline", "--pipeline"]);
+});
+
+test("the log hears of one commit again when it reaches another branch or another repo", async () => {
+  const at = Date.now(), topic = { ...fresh("a", "passed"), branch: "topic" }, main = fresh("a", "passed"), calls = [];
+  const fork = { ...nav, address: "t3", name: "fork", cwd: "/code/fork" };
+  let pushes = [topic], forked = [];
+  const says = () => ({ code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": folder("/code/nav"), "/code/fork": folder("/code/fork", { repo: "/code/fork/.git" }) }, repos: { [REPO]: { pushes }, "/code/fork/.git": { pushes: forked } } }) });
+  const exec = async (_command, args, { cwd } = {}) => { if (args[1] === "--pipeline") return says(); calls.push(`${cwd} ${args[args.indexOf("--branch") + 1]}`); return { code: 0, stdout: "", stderr: "" }; };
+  // What a sidebar from before this kept: a commit and its state, with no repo or branch.
+  const { minute, settle } = await sidebar(null, { terminals: [nav, fork], readTextFile: async (path) => (path.endsWith("/.local/bin/activity") ? "#!" : null), exec, localStorage: { "pipeline.told": JSON.stringify(["old passed"]) } });
+  const look = async () => { calls.length = 0; minute(); for (let i = 0; i < 12; i++) await settle(); return [...calls]; };
+  await look();
+  assert.deepEqual(await look(), [], "told once");
+  pushes = [main, topic];
+  assert.deepEqual(await look(), ["/code/nav main"], "the branch's result doesn't use up the main one's");
+  forked = [{ ...main, from: "github.com/you/app" }];
+  assert.deepEqual(await look(), ["/code/fork main"]);
+  assert.deepEqual(await look(), []);
+  // In a fork's checkout GitHub can list the source's pushes, which were told already, or are by the source's own.
+  forked = [main, { ...fresh("b", "failed") }]; pushes = [main, fresh("b", "failed")];
+  assert.deepEqual(await look(), ["/code/nav main"], "one push is told once, however many list it");
+  host.state.terminals = [fork];
+  assert.deepEqual(await look(), [], "nor again once the source's agent is gone");
+  host.state.terminals = [nav, fork];
+  pushes = [{ ...fresh("old", "passed"), at }];
+  assert.deepEqual(await look(), [], "nor is a week of old news told again");
 });
 
 test("a new copy of the sidebar draws what was last found at once", async () => {

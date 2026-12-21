@@ -223,7 +223,7 @@ function close(input, now = Date.now()) {
   const doc = !ahead && links.some(isDoc);
   // Commits that wait after the last message's own went out are other work, and so is a doc after one that isn't
   // still there to read. The log can know of a merge before a fetch does.
-  const waits = (commit) => !lines.some((line) => line.merged && line.sha === commit) && !has(main, commit);
+  const waits = (commit) => !lines.some((line) => line.merged && line.sha === commit && (line.repo ?? "") === repo) && !has(main, commit);
   const other = (ahead && before?.sha !== sha && !(before?.sha && waits(before.sha))) || (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
   // Two OpenCode windows can tell of one message at once, so a session's new entry is named by what it said that day.
   const same = before && !other, id = same ? before.id : session ? createHash("sha256").update([dayOf(now), session, sha, message].join("\n")).digest("hex").slice(0, 12) : newId(now);

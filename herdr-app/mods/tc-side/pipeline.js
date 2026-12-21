@@ -42,6 +42,10 @@ const LOOK_MS = 60_000;
 // What the activity log was told, so it's told once. Far more than a week has in every repo.
 const TOLD = "pipeline.told", TOLD_MOST = 1000, TELL_MS = 20_000;
 
+// A fork has its source's commits, so a commit is only told apart within its repo, by the owner and name alone,
+// since an SSH alias hides the server's name.
+const commitIn = (repo, sha) => `${repo.replace(/^[^/]+\//, "")} ${sha}`;
+
 const rankOf = new Map(STATES.map((state, i) => [state.id, i]));
 export const stateOf = (id) => STATES[rankOf.get(id)];
 
@@ -67,7 +71,8 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
   const made = new Map();
   for (const checkout of checkouts) for (const [sha, at] of checkout.at.made ?? []) {
     const could = checkout.sessions.filter((s) => s.since <= at * 1000 + 999);
-    if (could.length && !made.has(sha)) made.set(sha, { checkout, name: names(could), whose: could.map((s) => s.address) });
+    const commit = commitIn(checkout.at.repo, sha);
+    if (could.length && !made.has(commit)) made.set(commit, { checkout, name: names(could), whose: could.map((s) => s.address) });
   }
 
   const rows = [], live = new Set(checkouts.map(({ at }) => at.repo));
@@ -81,7 +86,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     const inReview = new Set(prs.map((pr) => pr.branch)), passed = new Set(), later = new Set(), told = new Set();
     for (const push of pushes) {
       if (inReview.has(push.branch)) continue;
-      const own = made.get(push.sha), mine = own && `${own.checkout.at.checkout} ${push.branch}`;
+      const own = made.get(commitIn(repo, push.sha)), mine = own && `${own.checkout.at.checkout} ${push.branch}`;
       // Once a later push passed, everything in the ones before it did too.
       const old = now - push.at >= (push.state === "passed" ? PASSED_MS : FAILED_MS);
       const over = push.state !== "running" && (passed.has(push.branch) || old || (push.state === "stopped" && later.has(push.branch)));
@@ -145,21 +150,25 @@ export function stepsFor(row, { plan = false, label = null, shipped = null } = {
 }
 
 // What the activity log should hear of, from what the script answered: each push CI is done with, and
-// each merged pull request, as { key, folder, args } for the `activity` command. Words that could start
+// each merged pull request, as { key, was, by, folder, args } for the `activity` command, where `was` is the key a push
+// had before it named the repo and the branch, so what was told by it isn't told again. Words that could start
 // with a dash go after an =, or it would take them for an option. It leaves out what
 // isn't on a main branch, and knows a push that push-watch told it of already.
 export function newsOf({ folders = {}, repos = {} }, sessions, now) {
-  const news = [], names = (all) => all.map((s) => s.name).join(", "), recent = (one) => now - one.at < FAILED_MS;
+  const news = new Map(), names = (all) => all.map((s) => s.name).join(", "), recent = (one) => now - one.at < FAILED_MS;
   for (const [repo, { pushes = [], merged = [] }] of Object.entries(repos)) {
     const here = sessions.filter((s) => folders[s.folder]?.repo === repo), folder = here.length && folders[here[0].folder].checkout;
     if (!folder) continue;
     for (const push of pushes.filter((one) => recent(one) && ["passed", "failed"].includes(one.state))) {
       const by = names(here.filter((s) => (folders[s.folder].made ?? []).some(([sha, at]) => sha === push.sha && s.since <= at * 1000 + 999)));
-      news.push({ key: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
+      // By the repo its runs are in, since a fork's checkout can list its source's pushes too. Of two checkouts that
+      // list it, the one with the session that made it tells it.
+      const key = `${push.from} ${push.sha} ${push.branch} ${push.state}`;
+      if (!news.has(key) || (by && !news.get(key).by)) news.set(key, { key, by, was: `${push.sha} ${push.state}`, folder, at: push.at, args: ["pushed", push.state, "--branch", push.branch, "--commit", push.sha, "--since", String(Math.floor(push.pushed / 1000)), "--at", String(push.at), "--link", push.url, `--title=${push.title}`, `--by=${by}`] });
     }
-    for (const pr of merged.filter(recent)) news.push({ key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
+    for (const pr of merged.filter(recent)) news.set(pr.url, { key: pr.url, folder, at: pr.at, args: ["merged", pr.url, "--branch", pr.branch, "--at", String(pr.at), `--title=${pr.title}`, `--by=${names(here.filter((s) => folders[s.folder].branch === pr.branch))}`] });
   }
-  return news.sort((a, b) => a.at - b.at);
+  return [...news.values()].sort((a, b) => a.at - b.at);
 }
 
 const asked = (nameOf) => terminals().filter((k) => k.state === "live" && k.program?.agent && k.cwd && !k.address.includes("/"))
@@ -232,7 +241,7 @@ export class Pipeline {
     this.telling = true;
     try {
       const told = () => { try { return JSON.parse(localStorage.getItem(TOLD)) ?? []; } catch { return []; } };
-      const known = new Set(told()), news = newsOf(found, asked(this.nameOf), Date.now()).filter(({ key }) => !known.has(key)), activity = `${userHome()}/.local/bin/activity`;
+      const known = new Set(told()), news = newsOf(found, asked(this.nameOf), Date.now()).filter(({ key, was }) => !known.has(key) && !known.has(was)), activity = `${userHome()}/.local/bin/activity`;
       if (!news.length || (await readTextFile(activity).catch(() => null)) == null) return;
       for (const { key, folder, args } of news) {
         const r = await exec("node", [activity, ...args], { cwd: folder, timeout: TELL_MS }).catch((err) => warn("node activity", err));
