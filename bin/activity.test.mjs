@@ -351,10 +351,12 @@ test("a finished task's last message is written down whole, and the next one wit
 });
 
 test("after half an hour the same session's next message is new work", () => {
-  const home = temp(), log = join(home, ".local/state/activity");
-  append({ id: "old", closed: true, session: "s1", title: "Earlier" }, Date.now() - 31 * 60_000, log);
-  ended(home, DONE);
-  assert.equal(new Set(written(log).map((said) => said.id)).size, 2);
+  for (const [minutes, entries] of [[29, 1], [31, 2]]) {
+    const { home, close, said, first } = project();
+    append({ id: "old", closed: true, session: "s1", repo: "app", sha: first, title: "Earlier" }, Date.now() - minutes * 60_000, join(home, ".local/state/activity"));
+    close(DONE);
+    assert.equal(new Set(said().map((one) => one.id)).size, entries, `${minutes} minutes later`);
+  }
 });
 
 test("a turn that finished nothing, a trial session, and what isn't a message write nothing", () => {
@@ -388,13 +390,18 @@ function project() {
   const home = temp(), folder = join(temp(), "app"), env = { CLAUDE_CODE_SESSION_ID: "s1", TMPDIR: home, TEMP: home, TMP: home };
   mkdirSync(folder);
   const git = (...args) => { const r = spawnSync("git", args, { cwd: folder, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
-  const commit = (title) => { git("-c", "user.name=t", "-c", "user.email=t@t.test", "commit", "-q", "--allow-empty", "-m", title); return git("rev-parse", "HEAD"); };
+  const as = ["-c", "user.name=t", "-c", "user.email=t@t.test"];
+  const commit = (title) => { writeFileSync(join(folder, title.replace(/\W+/g, "-")), title); git("add", "."); git(...as, "commit", "-q", "-m", title); return git("rev-parse", "HEAD"); };
+  // As GitHub does it, and the session's next look at main has it.
+  const squash = (name) => { git("checkout", "-q", "main"); git(...as, "merge", "-q", "--squash", name); git(...as, "commit", "-q", "-m", `${name} squashed`); push(); };
   const push = () => git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("init", "-q", "-b", "main");
   const first = commit("feat(nav): wait");
   push();
   return {
-    home, folder, env, git, commit, push, first,
+    home, folder, env, git, commit, push, squash, first,
+    merge: (name, number, when = Date.now()) => cli(["merged", `https://github.com/me/app/pull/${number}`, "--branch", name, "--title", name, "--at", String(when)], { home, env, cwd: folder }),
+    links: () => cli(["--json"], { home }).stdout.split("\n").filter(Boolean).map((text) => JSON.parse(text)).map((entry) => [entry.title, ...entry.links]).sort(),
     pushed: (...args) => cli(["pushed", ...args], { home, env, cwd: folder }),
     close: (message, cwd = folder) => ended(home, message, { cwd }, env),
     said: () => written(join(home, ".local/state/activity")),
@@ -529,6 +536,118 @@ test("a merged pull request ships the last message of its branch, once, at the t
   assert.deepEqual(list(), ["shipped: Wait for the session", "shipped: The nav no longer flickers"]);
 });
 
+const PULL = "https://github.com/me/app/pull/";
+// A session that closed on two branches, the second on top of the first when `stacked`, with nothing out yet.
+function twoBranches(stacked = false) {
+  const all = project(), { git, commit, close } = all;
+  const sha = Object.fromEntries(["nav", "search"].map((name) => { git("checkout", "-q", "-b", name, ...(stacked ? [] : ["main"])); const at = commit(`feat: ${name}`); close(`The ${name} is built.\n\nChecks: ran.`); return [name, at]; }));
+  return { ...all, sha };
+}
+
+test("two branches a session closes together are two entries once both are merged, stacked or not", () => {
+  for (const stacked of [false, true]) {
+    const { merge, links } = twoBranches(stacked);
+    merge("nav", 12); merge("search", 13);
+    assert.deepEqual(links(), [["The nav is built", `${PULL}12`], ["The search is built", `${PULL}13`]]);
+  }
+});
+
+test("two branches pushed to main are two entries, in either order, whether the session says so or not", () => {
+  const plain = twoBranches();
+  for (const name of ["nav", "search"]) { plain.git("checkout", "-q", name); plain.push(); plain.pushed("passed", "--branch", "main", "--commit", plain.sha[name], "--by", ""); }
+  assert.deepEqual(plain.list().sort(), ["shipped: The nav is built", "shipped: The search is built"]);
+  for (const order of [["nav", "search"], ["search", "nav"]]) {
+    const { squash, pushed, close, list } = twoBranches();
+    for (const name of order) { squash(name); pushed("passed", "--branch", "main"); close(`The ${name} is live.\n\nChecks: ran.`); }
+    close("All clean.\n\nChecks: ran.");
+    assert.deepEqual(list().sort(), ["shipped: The nav is live", "shipped: The search is live"].map((one) => one.replace(`The ${order[1]} is live`, "All clean")).sort(), order.join());
+  }
+});
+
+test("what a session says on main after one of its pull requests merged is that one's, told of before or after", () => {
+  for (const early of [true, false]) {
+    const { squash, merge, pushed, close, links } = twoBranches();
+    squash("nav");
+    if (early) merge("nav", 12);
+    close("The nav is live.\n\nChecks: ran.");
+    pushed("passed", "--branch", "main", "--by", "");
+    if (!early) merge("nav", 12);
+    assert.deepEqual(links(), [[early ? "The nav is live" : "The nav is built", `${PULL}12`]]);
+  }
+});
+
+test("a second pull request never takes the first one's entry, told of before or after its session speaks", () => {
+  // The second is on top of the first, or the next from its branch, and began before the first merged, after, or before a fetch.
+  for (const [next, began] of [["search", "before"], ["search", "after"], ["nav", "after"], ["nav", "unfetched"]]) {
+    const { git, commit, close, squash, merge, pushed, links } = project(), first = () => { if (began !== "unfetched") squash("nav"); merge("nav", 12); };
+    git("checkout", "-q", "-b", "nav"); commit("feat: nav");
+    close("The nav is built.\n\nChecks: ran.");
+    if (began !== "before") first();
+    git("checkout", "-q", "nav");
+    if (next !== "nav") git("checkout", "-q", "-b", next);
+    commit("feat: search");
+    close("The search is built.\n\nChecks: ran.");
+    if (began === "before") first();
+    squash(next);
+    close("The search is merged.\n\nChecks: ran.");
+    pushed("passed", "--branch", "main", "--by", "");
+    const nav = ["The nav is built", `${PULL}12`];
+    assert.deepEqual(links(), [nav, ["The search is merged"]], `${next}, ${began}`);
+    merge(next, 13);
+    assert.deepEqual(links(), [nav, ["The search is built", `${PULL}13`]], `${next}, ${began}`);
+  }
+});
+
+test("a session still on its branch goes on with its entry, after another commit and after the merge", () => {
+  const { git, commit, close, squash, merge, said, links } = project();
+  git("checkout", "-q", "-b", "nav"); commit("feat: nav");
+  close("The nav is built.\n\nChecks: ran.");
+  commit("feat: shorter nav");
+  close("The nav is shorter.\n\nChecks: ran.");
+  squash("nav"); merge("nav", 12);
+  git("checkout", "-q", "nav");
+  close("It's merged.\n\nChecks: ran.");
+  assert.equal(new Set(said().map((one) => one.id)).size, 1);
+  assert.deepEqual(links(), [["It's merged", `${PULL}12`]]);
+});
+
+test("a second pull request from a branch keeps out of the first one's entry when that merge was told of late", () => {
+  const { git, commit, close, merge, links } = project();
+  git("checkout", "-q", "-b", "nav"); commit("feat: nav");
+  close("The nav is built.\n\nChecks: ran.");
+  const when = Date.now();
+  commit("feat: search");
+  close("The search is built.\n\nChecks: ran.");
+  merge("nav", 12, when); merge("nav", 13);
+  assert.deepEqual(links(), [["The nav is built", `${PULL}12`], ["The search is built", `${PULL}13`]]);
+});
+
+test("work that moves to another branch, like main, stays one entry", () => {
+  const { git, close, commit, push, pushed, list } = project();
+  git("checkout", "-q", "-b", "nav");
+  commit("feat: nav");
+  close("The nav is built.\n\nChecks: ran.");
+  git("checkout", "-q", "-b", "renamed");
+  close("The nav's branch has a better name.\n\nChecks: ran.");
+  git("checkout", "-q", "main"); git("merge", "-q", "--ff-only", "nav");
+  close("The nav is on main. Push it?\n\nChecks: ran.");
+  push(); pushed("passed", "--branch", "main", "--by", "");
+  assert.deepEqual(list(), ["shipped: The nav is on main"]);
+});
+
+test("two windows that tell of one message at once make one entry", () => {
+  const { home, folder, env, close } = project(), ids = [0, 1].map(() => { const to = temp(); ended(to, DONE, { cwd: folder }, { ...env, TMPDIR: to, TEMP: to, TMP: to }); return written(join(to, ".local/state/activity"))[0].id; });
+  assert.equal(ids[0], ids[1], "each wrote it without seeing the other's");
+});
+
+test("the same words on the next day are a new entry, and the first day keeps its own", () => {
+  const { home, folder, env, close, said } = project();
+  ended(home, DONE, { cwd: folder }, { ...env, NODE_OPTIONS: "--import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()-864e5" });
+  close(DONE);
+  assert.equal(new Set(said().map((one) => dayOf(one.at))).size, 2);
+  assert.equal(new Set(said().map((one) => one.id)).size, 2);
+});
+
 test("what went out before the log began, or somewhere it leaves out, isn't written", () => {
   const { home, folder, env, said } = project(), run = (...args) => cli(args, { home, env, cwd: folder });
   const old = String(Date.now() - 3 * 86400_000), args = ["merged", "https://github.com/me/app/pull/1", "--branch", "x", "--title", "Old", "--at", old];
@@ -591,7 +710,7 @@ test("OpenCode's add-on writes down a finished task, and not a question or a sto
   const drive = `const { default: plugin } = await import(${JSON.stringify(new URL("../opencode/tc-context/tui.js", import.meta.url).href)});
     let shown;
     const listeners = [], tell = (said) => listeners.forEach((fn) => fn(said));
-    plugin.setup({ ui: { router: { current: () => ({ type: "session", sessionID: shown }) } }, data: { listen: (fn) => { listeners.push(fn); return () => {}; } } });
+    plugin.setup({ ui: { router: { current: () => ({ type: "session", sessionID: shown }) } }, data: { listen: (fn) => { listeners.push(fn); return () => {}; }, session: { get: () => undefined } } });
     for (const [sessionID, how] of [["asks", "succeeded"], ["stopped", "interrupted"], ["done", "succeeded"], ["second", "succeeded"]]) { shown = sessionID; tell({ details: { type: "session.execution." + how, data: { sessionID } } }); }`;
   // Without hc, so it can't reach a Herdr that runs on this machine.
   const PATH = process.env.PATH.split(delimiter).filter((dir) => !["hc", "hc.exe", "hc.cmd"].some((name) => existsSync(join(dir, name)))).join(delimiter);

@@ -207,21 +207,32 @@ function close(input, now = Date.now()) {
 
   const session = oneLine(said.session_id), { title, more, links } = storyIn(message);
   if (!title) return;
-  const dir = logDir(), lines = session ? linesIn(dayTexts(dir).slice(-2)) : [], before = lines.findLast((line) => line.closed && line.session === session && (line.repo ?? "") === repo);
-  const main = `origin/${mainBranch(cwd)}`, waiting = (commit) => Number(git(cwd, "rev-list", "--count", `${main}..${commit}`));
-  const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"), ahead = waiting("HEAD");
+  const dir = logDir(), lines = session ? linesIn(dayTexts(dir).slice(-2)) : [], main = `origin/${mainBranch(cwd)}`;
+  const missing = (at, commit) => Number(git(cwd, "rev-list", "--count", `${at}..${commit}`));
+  // Whether `at` has a commit's work. A squash merge leaves the commit itself out, and then merging it changes nothing.
+  const has = (at, commit) => !missing(at, commit) || git(cwd, "merge-tree", "--write-tree", at, commit) === git(cwd, "rev-parse", `${at}^{tree}`);
+  const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"), branch = git(cwd, "branch", "--show-current"), ahead = missing(main, "HEAD");
+  const recent = lines.filter((line) => line.closed && line.session === session && (line.repo ?? "") === repo && now - line.at < SAME_WORK_MS);
+  // The message this one goes on from. While commits wait, that's one from this branch or on this very commit, so a
+  // branch begun on top of another is work of its own. With none waiting, it's the last one whose work went out since
+  // the session last spoke with none waiting.
+  const goesOn = (line) => line.sha === sha || (branch && line.branch === branch);
+  const spoke = recent.findLast((line) => !line.ahead), wentOut = (line) => has("HEAD", line.sha) && !(spoke && has(spoke.sha, line.sha));
+  const before = ahead ? recent.findLast(goesOn) : recent.findLast(wentOut) ?? recent.at(-1);
   // A doc handed over while its work still waits to go out is that work's plan, not something new to read.
   const doc = !ahead && links.some(isDoc);
-  // Commits that wait after the last message's own went out are other work, and so is a doc
-  // after one that isn't still there to read.
-  const other = (ahead && !(before?.sha && waiting(before.sha))) || (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
-  const same = before && now - before.at < SAME_WORK_MS && !other, id = same ? before.id : newId(now);
+  // Commits that wait after the last message's own went out are other work, and so is a doc after one that isn't
+  // still there to read. The log can know of a merge before a fetch does.
+  const waits = (commit) => !lines.some((line) => line.merged && line.sha === commit) && !has(main, commit);
+  const other = (ahead && before?.sha !== sha && !(before?.sha && waits(before.sha))) || (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
+  // Two OpenCode windows can tell of one message at once, so a session's new entry is named by what it said that day.
+  const same = before && !other, id = same ? before.id : session ? createHash("sha256").update([dayOf(now), session, sha, message].join("\n")).digest("hex").slice(0, 12) : newId(now);
   // On another commit it may never go live, and one with no doc doesn't take a doc's place. The entry
   // then still shows the last message and its report.
   const report = (same && before.sha === sha && (doc || !before.doc?.is) && before.report) || `${dayOf(now)}-${same ? newId(now) : id}.md`;
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
   fs.writeFileSync(path.join(dir, REPORTS, report), message);
-  append({ id, closed: true, session, sha, branch: git(cwd, "branch", "--show-current"), ahead, title, more, by, repo, links, report, doc }, now);
+  append({ id, closed: true, session, sha, branch, ahead, title, more, by, repo, links, report, doc }, now);
 }
 
 function pushed(args) {
@@ -245,11 +256,14 @@ function merged(args) {
   const lines = linesIn(dayTexts(dir)), here = lines.filter((line) => line.repo === repo && line.branch === values.branch);
   if (lines.some((line) => line.merged === url)) return;
   const before = Math.max(0, ...here.filter((line) => line.merged && line.at <= at).map((line) => line.at));
-  // One that closes a little after the merge, like "it's merged", is still about it.
-  const last = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS).at(-1);
-  // Two windows can tell of one merge at once, so without a message its address names the entry.
+  // One that closes a little after the merge, like "it's merged", is still about it, unless it's on a later commit.
+  const about = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS), was = about.findLast((line) => line.at <= at);
+  const last = about.findLast((line) => !was || line.at <= at || line.sha === was.sha);
+  // Two windows can tell of one merge at once, so without a message its address names the entry. So it does
+  // when another pull request has the message's entry, as when the last one from this branch was told of late.
   const whole = bare(oneLine(values.title)), short = cut(whole, TITLE_MAX - 1);
-  const { id = `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`, title = short, more = short === whole ? "" : whole, links = [], report = "", sha = "", session = "" } = last ?? {};
+  const id = last && !lines.some((line) => line.merged && line.id === last.id) ? last.id : `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
+  const { title = short, more = short === whole ? "" : whole, links = [], report = "", sha = "", session = "" } = last ?? {};
   append({ id, kind: "shipped", merged: url, title, more, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
 }
 
