@@ -20,10 +20,15 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and the spending comes from `token-spend --json`.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, a hover that
-  carries more than a line from `hover-card.js`,
+  carries more than a line from `hover-card.js`, a list's rows from `row.js`, a text box from `field.js`,
   anything that lights up, fades, rises or folds from `motion.js`,
   anything else from `tc-docs`, and colors from Herdr's theme unless ours would be better, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. Herdr's default icons, rows and marks are a starting point, not a limit: replace one when ours would be better, and say so in the close. Look at Herdr's own design again only when it ships a redesign or a design update: then check what we still take from its defaults and whether to base ours on the new one. A total overhaul of Herdr's look is fine when it's needed, too.
+- **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** The panels take
+  it one at a time, Files first: a panel puts it on with `const t = dress(...)` in `render`, draws
+  with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
+  `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
+  that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
 - Build a mod so changing it is cheap: each panel stands alone on the shared code, and a list a person might change, like kinds, steps, sections and their order, or colors, is data in one place with its default in code, read from the machine's settings where one exists, never scattered through the drawing code. That is structure, not options: don't add a setting nobody asked for, and don't split a list into its own file until another mod needs it.
 - A `tooltip` is a plain string that names an icon button or gives a value's full form; when a hover has to carry more, like a reason, several fields, or a link, use a `HoverCard`, and a `Popover` when it holds controls.
 - Herdr can animate opacity, width, height, left and top, and a `.hover()` style never fades, so a hover that should fade is `lit` or `lights` from `shared/motion.js`. Give everything that moves its own `.id()`, since Herdr otherwise tells parts apart by place and a removed row hands its motion to the next. A row inside `v_virtual_list` takes no handlers: one makes the whole list draw blank with no error, so those rows keep `.hover()`. Keyboard picks, row selection, tab switches and diff lines stay instant.

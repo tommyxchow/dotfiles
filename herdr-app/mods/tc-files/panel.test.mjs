@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
-import { ROW, BAR, BESIDE_AT } from "../../shared/look.js";
+import { ROW, BAR, BESIDE_AT, dress } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -24,12 +24,12 @@ test("inside the layout's sheet the panel is bare, under a header in the shared 
   assert.equal(style(kids(root)[0], "h"), BAR, "one bar, its line included");
 });
 
-test("the Go to file box's text and count sit 14px in, where the rows start and their counts end", async () => {
+test("the Go to file box's icon and count sit 14px in, where the rows start and their counts end", async () => {
   const root = await render({ bare: true }, { spaces: [{ id: "s1", name: "api", active: true, folder: "C:/repos/api" }] });
   const box = find(root, "quick-open");
 
   // 6px outside the box, its 1px border, then 7px: the list's 6px padding plus a row's 8px.
-  assert.equal(style(box, "px"), 7);
+  assert.deepEqual([style(box, "pl"), style(box, "pr")], [7, 7]);
   assert.equal(style(box, "border_1"), true);
 });
 
@@ -111,7 +111,7 @@ test("the arrow keys walk a menu's rows, wrapping at both ends, and Enter picks 
   press("enter");
   assert.equal(menu.open, true, "with no row chosen, Enter does nothing");
   press("up");
-  assert.equal(style(find(panel.render(cx), "session-t2"), "bg"), theme().selected, "up starts from the last row");
+  assert.equal(style(find(panel.render(cx), "session-t2"), "bg"), dress(theme()).selected, "up starts from the last row");
   press("down"); press("down");
   press("enter");
 
@@ -261,10 +261,53 @@ test("Go to file with no match says so in red inside the box, where search says 
   panel.quick = "zzzz";
 
   const box = find(panel.render(cx), "quick-open");
-  const [, note] = kids(box);
+  const note = kids(box).find((part) => text(part) === "No files match");
 
-  assert.equal(text(note), "No files match");
   assert.equal(style(note, "text_color"), theme().ansi1);
+});
+
+test("the x in a text box empties it and brings back what was there before", async () => {
+  const panel = await panelOnRepo();
+  panel.list = { context: panel.context, paths: ["src/mod1.js", "README.md"] };
+  assert.equal(find(panel.render(cx), "quick-open-clear"), null, "nothing to clear in an empty box");
+  panel.quickInput.set_value("mod"); panel.setQuick("mod", cx);
+
+  find(panel.render(cx), "quick-open-clear").handlers.on_click({}, cx);
+  assert.deepEqual([panel.quick, panel.quickInput.value()], ["", ""]);
+  assert.equal(panel.matches().length, 0, "the tree is back");
+
+  panel.view = "search"; panel.query = "zzzz"; panel.searchInput.set_value("zzzz");
+  panel.results = { query: "zzzz", context: panel.context, count: 0, groups: [], rows: [] };
+  assert.ok(text(find(panel.render(cx), "search-text")).includes("No results"));
+  find(panel.render(cx), "search-text-clear").handlers.on_click({}, cx);
+  assert.deepEqual([panel.query, panel.results, panel.searchInput.value()], ["", null, ""]);
+});
+
+test("a search still running when its box is cleared leaves the list empty", async () => {
+  const panel = await panelOnRepo();
+  let calls = 0, counted;
+  // Only the first call waits, so a search that wrongly carries on fails here rather than hanging.
+  host.state.exec = () => (++calls === 1 ? new Promise((done) => { counted = done; }) : Promise.resolve({ code: 0, stdout: "", stderr: "" }));
+  panel.view = "search"; panel.query = "total"; panel.searchInput.set_value("total");
+  panel.context.cwd = "C:/repos/api";
+  const tasks = [], running = { ...cx, spawn: (fn) => tasks.push(fn(running)) };
+  panel.search(running);
+  assert.equal(calls, 1, "git is counting");
+
+  find(panel.render(cx), "search-text-clear").handlers.on_click({}, cx);
+  counted({ code: 0, stdout: "src/a.js\0" + "2\n", stderr: "" });
+  await Promise.all(tasks);
+  assert.equal(panel.results, null);
+  assert.equal(calls, 1, "and it asks for no lines");
+});
+
+test("a narrow panel puts a long count under the box, so there's room to type", async () => {
+  const panel = await panelOnRepo();
+  panel.view = "search"; panel.query = "total"; panel.height = 800;
+  const at = (width, count, files) => { panel.width = width; panel.results = { query: "total", context: panel.context, count, groups: Array(files).fill({ path: "a", hits: [], more: false }), rows: [] }; return Boolean(find(panel.render(cx), "search-summary")); };
+  assert.equal(at(280, 2000, 243), true);
+  assert.equal(at(500, 2000, 243), false, "with the room, it stays in the box");
+  assert.equal(at(368, 23, 2), false);
 });
 
 test("from a folder outside git into a checkout, the loading frame already has the Go to file box, so the tree doesn't move down", async () => {
@@ -463,7 +506,7 @@ test("a file with more matches than the 20 a search lists reads 20+, and so does
 
   assert.equal(text(kids(big).at(-1)), "20+");
   assert.equal(text(kids(small).at(-1)), "3");
-  assert.equal(text(kids(find(panel.render(cx), "search-text"))[1]), "23+ results in 2 files");
+  assert.ok(text(find(panel.render(cx), "search-text")).includes("23+ results in 2 files"));
 });
 
 test("at a 280px panel a search group drops a folder only an ellipsis would fit, keeping its count at the right", async () => {
@@ -572,8 +615,8 @@ test("at the side panel's usual width the tree stays beside the open file, with 
   assert.deepEqual([text(name), text(folder)], ["a.js", "src/deep"], "and the file beside it");
   assert.equal(style(name, "flex_none"), true, "whose name is never cut to make room for its folder");
   assert.equal(find(root, "file-back"), null, "with the tree in view there's nothing to go back to");
-  const row = (i) => style(panel.treeRow(panel.treeRows()[i], theme()), "bg");
-  assert.deepEqual([row(2), row(3)], [theme().selected, undefined]);
+  const row = (i) => style(panel.treeRow(panel.treeRows()[i], dress(theme())), "bg");
+  assert.deepEqual([row(2), row(3)], [dress(theme()).selected, undefined]);
 
   const before = panel.file;
   await run((cx) => tree.handlers.on_item_click("src/deep/a.js", cx));

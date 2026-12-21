@@ -4,7 +4,8 @@
 const THEME = new Proxy({}, {
   // Each color is its own name after a "#", like "#dim", so a test can tell them apart
   // and a mod's `+ "26"` alpha suffix still makes a string.
-  get: (_t, name) => (typeof name === "string" ? `#${name}` : undefined),
+  // A panel's look isn't a color: a theme has one only once a panel has dressed it.
+  get: (_t, name) => (typeof name === "string" && name !== "look" ? `#${name}` : undefined),
 });
 
 function defaults() {

@@ -15,7 +15,8 @@
 //   tree's place as Herdr's does.
 // - Go to file: a box over the tree (Ctrl/Cmd+P while the panel has the keyboard)
 //   ranks the checkout's files by name as you type (files.js, tested in
-//   files.test.mjs); Up/Down pick and Enter opens.
+//   files.test.mjs); Up/Down pick and Enter opens. The box, and Search's, is the one our mods
+//   share (shared/field.js), with an x that empties it once something is typed.
 // - Search in files: `git grep` over tracked and untracked files, ignoring case,
 //   with hits grouped by file, the query tinted, and a cap with a note; a file with
 //   more hits than the 20 it lists reads "20+"; clicking a hit opens the file with
@@ -44,8 +45,10 @@
 //   and the preview's back button then reads "Back to changes" and hands them back.
 // - Go to file's "No files match" sits inside the box in red, as search's "No results"
 //   does; the search and match notes and the hit counts draw tabular digits (shared/figures.js).
-// - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
-//   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
+// - Look: the first panel in the approved look, which is all in shared/look.js; the rows, text box,
+//   switch, buttons and menus are the shared pieces that read it (shared/row.js, field.js, buttons.js,
+//   menu.js). The open file's row has a clearly stronger fill than one under the pointer, and its name
+//   keeps its weight. Bare in the layout's sheet (no border, corners
 //   or fill); elsewhere, as a tab, a filled background without
 //   the old card's border. One text size, so a name and its details differ by color; empty,
 //   loading and error lines sit in the slot of the first row of the list they stand in for
@@ -73,7 +76,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, InputState, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
 import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
@@ -82,11 +85,13 @@ import { textPx, overflows } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
-import { statusColor } from "./shared/status.js";
+import { amberText, statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
+import { row as listRow } from "./shared/row.js";
+import { field } from "./shared/field.js";
 import { Motion, lights } from "./shared/motion.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 
@@ -172,6 +177,8 @@ const FOLDER_GAP = 8;
 const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
 const SWITCH_WIDTH = switchPx(["Page", "Code"]);
 const NAME_MIN = 100; // About "README.md" with its padding.
+// What a text box's line, padding, icon, x and gaps take of the panel, and the least it leaves for the words.
+const BOX_TAKES = 79, QUERY_MIN = 100;
 const VIEWS = { files: "Files", search: "Search" };
 // The header's gap, as in tc-changes.
 const HEADER_GAP = 8;
@@ -232,7 +239,7 @@ export default class Files extends View {
     this.quickInput.on("focus", (_e, cx) => { this.quickFocused = true; this.loadList(cx); cx.notify(); });
     this.quickInput.on("blur", (_e, cx) => { this.quickFocused = false; cx.notify(); });
     this.searchInput = InputState.new({ placeholder: "Search in files, Enter to search" });
-    this.searchInput.on("change", (_e, cx) => { this.query = this.searchInput.value(); });
+    this.searchInput.on("change", (_e, cx) => { this.query = this.searchInput.value(); cx.notify(); });
     this.searchInput.on("submit", (_e, cx) => this.search(cx));
     this.searchInput.on("focus", (_e, cx) => { this.searchFocused = true; cx.notify(); });
     this.searchInput.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
@@ -365,6 +372,10 @@ export default class Files extends View {
     this.matchScroll.scroll_to_item(0);
     if (text.trim()) this.loadList(cx);
   }
+
+  // Empty again, a box shows what it did before anything was typed: the tree, or what Search looks through.
+  clearQuick(cx) { this.quickInput.set_value(""); this.setQuick("", cx); }
+  clearSearch(cx) { this.searchInput.set_value(""); this.query = ""; this.results = null; cx.notify(); }
 
   // The checkout's files under the shown folder, for Go to file, read again when stale.
   loadList(cx) {
@@ -880,15 +891,15 @@ export default class Files extends View {
 
   treeRow(row, t) {
     const open = this.folders.has(row.path), mark = this.marks[row.path], here = this.fileShown()?.path === row.path;
-    // The open file's name is the heavier one, as in Changes' list.
-    return h_flex().h(ROW).flex_none().pl(8 + row.depth * 18).pr(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().when(here, (e) => e.bg(t.selected).font_medium()).hover(s => s.bg(here ? t.selected : t.hover)).active(s => s.bg(t.selected))
+    return listRow(t, here).pl(8 + row.depth * 18)
       .when(row.ignored, el => el.opacity(0.45))
+      // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
       // A file's git letter goes in the slot a folder's chevron takes, before its name as in
       // Changes: at the top level that is 14px in, the column Changes' letters sit in.
       .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(ICON).flex_none().text_color(t.dim)
-        : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(statusColor(mark, t)).child(mark)))
+        : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? amberText(t) : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
-      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(ICON).flex_none().text_color(row.dir ? t.accent : t.dim))
+      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(ICON).flex_none().text_color(row.dir ? t.accent : here ? lookOf(t).faint : t.dim))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
@@ -937,18 +948,19 @@ export default class Files extends View {
 
   matchRow(m, index, t) {
     const folder = folderOf(m.path), name = m.path.slice(folder.length);
-    const bold = (el) => el.text_color(t.accent).font_medium();
     // The row's room past the list's and row's padding, the icon and the gaps; the name takes
     // up to 220 of it and the folder what's left. Either cuts in the middle when it runs over.
     const room = this.listWidth() - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
     const nameCut = overflows(name, nameRoom, TEXT);
     const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
-    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer()
-      .when(index === this.quickAt, el => el.bg(t.selected)).hover(s => s.bg(index === this.quickAt ? t.selected : t.hover)).active(s => s.bg(t.selected))
-      .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(t.dim))
+    const on = index === this.quickAt, dim = on ? lookOf(t).faint : t.dim;
+    // The theme's stronger blue on the picked row, whose fill leaves the plain one too close to it.
+    const bold = (el) => el.text_color(on ? t.ansi12 : t.accent).font_medium();
+    return listRow(t, on)
+      .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(dim))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
       // A folder squeezed under FOLDER_MIN would show only a stray "…", so it drops instead, as in Changes.
-      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), t.dim, bold, overflows(folder, folderRoom, TEXT)))));
+      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), dim, bold, overflows(folder, folderRoom, TEXT)))));
   }
 
   searchRow(row, t, size) {
@@ -972,23 +984,19 @@ export default class Files extends View {
     const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), this.results.query, columns);
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
     const file = this.columned() ? this.file : null, here = file?.path === row.path && file.line === row.hit.line;
-    return h_flex().h(ROW).flex_none().px(8).gap(7).items_center().rounded(RADIUS).cursor_pointer().when(here, (e) => e.bg(t.selected)).hover(s => s.bg(here ? t.selected : t.hover)).active(s => s.bg(t.selected))
+    return listRow(t, here)
       .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-      .child(div().w(numberWidth).flex_none().text_right().text_color(t.dim).child(String(row.hit.line)))
+      .child(div().w(numberWidth).flex_none().text_right().text_color(here ? lookOf(t).faint : t.dim).child(String(row.hit.line)))
       // A flex row, so the marked line shrinks to the row's padding and cuts there.
       .child(h_flex().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
   }
 
-  // A text box like tc-changes' "Filter files", with a note at its right edge.
-  // px(7) inside the 1px border puts the text and the note 14px in, where the rows below
-  // start and where their counts end, so a summary and a "Loading files…" line up with them.
-  // Beside a file it sits in a band level with the file's header, as Changes' filter does.
-  box(id, state, focusedNow, note, noteColor, t) {
-    return div().flex_none().px(6).when(!this.columned(), (e) => e.pt(6)).when(this.columned(), (e) => e.h(BAR).pt(4).border_b(1).border_color(t.border))
-      .child(h_flex().id(id).h(ROW).px(7).gap(8).items_center().rounded(RADIUS).border_1().border_color(focusedNow ? t.accent : edge(t)).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().min_w(0).h_full().child(Input.new(state).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
-        .when(Boolean(note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(noteColor).child(figures(note, TEXT)))));
+  // The text box over the list, with a note at its right edge. Its icon and its note start and end 14px
+  // in, where the rows below do, so a summary and a "Loading files…" line up with them. Beside a file it
+  // sits in a band level with the file's header, as Changes' filter does.
+  box(id, state, focusedNow, note, tone, clear, t) {
+    return div().flex_none().px(6).pt(4).h(this.columned() ? BAR : BAR - 1).when(this.columned(), (e) => e.border_b(1).border_color(t.border))
+      .child(field(t, id, state, focusedNow, { note, tone, clear }));
   }
 
   // Whether the list's cut edges changed since they were drawn faded.
@@ -1027,7 +1035,7 @@ export default class Files extends View {
         .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folder))))
       .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
-      .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
+      .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(lookOf(t).corner).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().map(lights(t, "open-editor")).hover((s) => s.text_color(t.foreground)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
         .on_click((_e, cx) => this.openInEditor(cx))
@@ -1060,7 +1068,7 @@ export default class Files extends View {
     const waiting = !this.list || this.list.context !== this.context;
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
     const note = quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : none ? "No files match" : "";
-    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, none ? t.ansi1 : t.dim, t) : null;
+    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, none ? t.ansi1 : undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
         .when(!none, (e) => e.child(matches.length
@@ -1080,11 +1088,12 @@ export default class Files extends View {
   searchView(t) {
     const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
     const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
-    // The column's box has no room for the count beside the words, so it goes over the results.
-    const tone = r && !r.searching && !r.error && !r.count ? t.ansi1 : t.dim, under = this.columned() && Boolean(note);
+    // Where the box has no room for the count beside the words, it goes over the results: in the column
+    // always, and in a narrow panel when it would leave less than QUERY_MIN to type in.
+    const none = r && !r.searching && !r.error && !r.count, under = Boolean(note) && (this.columned() || (this.width > 0 && this.width - BOX_TAKES - figuresPx(note, TEXT) < QUERY_MIN));
     return v_flex().flex_1().min_h(0)
-      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, tone, t))
-      .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(tone).child(figures(note, TEXT))))
+      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, none ? t.ansi1 : undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
+      .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(none ? t.ansi1 : t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: true }, cx); cx.notify(); } }, this.searchScroll)
@@ -1121,7 +1130,7 @@ export default class Files extends View {
     else this.refreshIfDue(cx);
     // A query typed before the folder was known to be a checkout still gets its file list.
     if (this.quick.trim()) this.loadList(cx);
-    const t = this.motion.on(theme(), cx), searching = this.view === "search";
+    const t = dress(this.motion.on(theme(), cx)), searching = this.view === "search";
     this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;
@@ -1148,7 +1157,7 @@ export default class Files extends View {
           cx.stop_propagation(); cx.notify(); return;
         }
         if (e.key !== "escape") return;
-        if (this.quickFocused && this.quick) { this.quickInput.set_value(""); this.setQuick("", cx); }
+        if (this.quickFocused && this.quick) this.clearQuick(cx);
         else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();

@@ -1,6 +1,6 @@
-// One set of sizes for our mods, taken from Docs, so a panel, a page and a list read as one
-// app. Colors aren't here: every one comes from Herdr's theme. Code is drawn at Herdr's own
-// font size, and Docs keeps its larger sizes for headings.
+// What our mods look like, in one place: the sizes every panel shares, taken from Docs, then the look,
+// which is every color and corner that isn't simply the theme's own. Code is drawn at Herdr's own font
+// size, and Docs keeps its larger sizes for headings.
 
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
@@ -38,3 +38,69 @@ export const layoutAt = (width) => Number(width >= BESIDE_AT) + Number(width - l
 // The width a side panel had when its layout last changed, in Herdr's shared state, so a panel made
 // later draws the right layout from its first frame.
 export const SIDE_WIDTH = "tc.sideWidth";
+
+// ---- The look
+//
+// A look is a set of values worked out from the theme, each named for its job, so a new theme is new
+// values and no code. A panel puts it on with `const t = dress(theme)` and draws with that `t`: the shared
+// pieces read the look off it, and a panel types in no color or corner of its own. One that isn't dressed
+// is drawn as `today`, so the panels change over one at a time.
+//
+// Three parts have no values here, since each was picked to stay close to today and still has its own code:
+// a section's heading (260a: today's, with its totals at the right over the numbers they add up, no line and
+// no big number), "Nothing needs you" (262a: today's, with a bolder check and no arc) and a doc's kind
+// (261a: today's chips). The session that restyles one names what it changes in every look.
+
+// `over` laid on `under` at `part` of its strength, as a solid color.
+const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
+const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
+
+// Picked as 185a. Fills and lines lean toward the theme's own yellow and the page stays neutral. What you
+// press stands up from the page, on a darker lower edge, and what you type in is sunk into it.
+const approved = (t) => {
+  const dark = isDark(t), tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36), step = (part) => mix(t.background, tint, part);
+  const on = `${tint}${dark ? "22" : "24"}`, field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
+  return {
+    // Under the pointer, then selected or open: far enough apart to tell at a glance. `picked` is a switch's chosen side.
+    over: `${tint}14`, on, picked: on,
+    // A gray detail on any of these, where the theme's dim is too faint to read.
+    faint: mix(t.dim, t.muted, 0.5),
+    // The edge of what floats, and a fine line on the page, which is also a step still ahead.
+    line: `${tint}2e`, rule: step(dark ? 0.2 : 0.22),
+    card: step(0.07), cardOver: step(0.11),
+    // The second button, and the lower edge of it and of the solid one.
+    key: step(0.12), keyOver: step(0.17), keySide: dark ? "#000000" : step(0.32), solidSide: mix(t.solid, dark ? "#000000" : "#ffffff", 0.32),
+    // A text box, resting and pointed at. In light it's a step past the card, or only its edge would tell the two apart.
+    field, fieldOver: field, fieldLine: `${tint}${dark ? "2e" : "5c"}`, fieldLineOver: edge(t),
+    // Corners: a control or a row, then what holds them. One set inside another is that much less, so the two curves run level.
+    corner: 9, box: 14,
+    // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
+    apart: 1, drop: 4,
+    // The six steps: one is `w` by `h`, and the one it's on is `nowW` by `nowH`.
+    steps: { w: 7, h: 4, nowW: 18, nowH: 6, gap: 3 },
+  };
+};
+
+// What was there before the sheet, and what a panel not dressed yet still draws: the theme's own fills,
+// and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
+const NONE = "#00000000";
+const today = (t) => ({
+  over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, card: t.hover, cardOver: t.selected,
+  key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
+  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowW: 10, nowH: 4, gap: 2 },
+});
+
+// The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
+const original = (t) => {
+  const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
+  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border };
+};
+
+// The one word to change to go back: `original`, or `today`.
+const LOOK = approved;
+
+// The theme wearing the look. Its hover and selected fills are the look's, so all that lights up follows.
+export const dress = (t, look = LOOK(t)) => Object.assign(Object.create(t), { hover: look.over, selected: look.on, look });
+export const lookOf = (t) => t.look ?? today(t);
+export const LOOKS = { approved, original, today };

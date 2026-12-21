@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { exec, settings, window } from "herdr";
-import { RADIUS, ICON } from "./look.js";
+import { ICON, lookOf } from "./look.js";
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.
@@ -187,11 +187,11 @@ export const more = (t) => ({ color: `${t.foreground}08`, press: `${t.foreground
 // Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
 // look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
 // one id take turns on a page, so the second doesn't come up already lit.
-export const lit = (t, id, el, { radius = RADIUS, layer = id, ...rest } = {}) => el.id(id).rounded(radius).map(lights(t, layer, { radius, ...rest }));
+export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest } = {}) => el.id(id).rounded(radius).map(lights(t, layer, { radius, ...rest }));
 // The same highlight for something already drawn with its id and corners: `.map(lights(t, id))` before
 // its children, where a hover style would go. Not on a row of a virtual list, which takes no handlers
 // and keeps its hover style. Every view makes a Motion; only a test's bare theme has none.
-export const lights = (t, id, { radius = RADIUS, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
+export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
 
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
 // card would leave a pointer at its bottom edge and shake there. The strip the card rises off takes the

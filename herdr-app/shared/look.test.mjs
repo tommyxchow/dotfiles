@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BESIDE_AT, listColumn } from "./look.js";
+import { readFileSync } from "node:fs";
+import { BESIDE_AT, listColumn, dress, lookOf, LOOKS } from "./look.js";
 
 test("a list's column grows with its panel, stops before names sit far from their counts, and is always even", () => {
   const widths = Array.from({ length: 3000 }, (_, i) => BESIDE_AT + i), columns = widths.map(listColumn);
@@ -10,4 +11,44 @@ test("a list's column grows with its panel, stops before names sit far from thei
   assert.equal(Math.max(...columns), 360);
   assert.ok(columns.every((column) => column % 2 === 0));
   assert.ok(BESIDE_AT - listColumn(BESIDE_AT) >= 500, "the diff keeps nearly 50 characters a line");
+});
+
+// Our two themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
+const themes = ["dark", "light"].map((name) => { const { background, colors } = JSON.parse(readFileSync(new URL(`../themes/flexoki-${name}.json`, import.meta.url), "utf8")); return [name, { background, ...colors }]; });
+const channels = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const on = (under, color) => { const alpha = color.length > 7 ? parseInt(color.slice(7), 16) / 255 : 1; return `#${channels(under).map((a, i) => Math.round(a + (channels(color)[i] - a) * alpha).toString(16).padStart(2, "0")).join("")}`; };
+const light = (c) => channels(c).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+const away = (page, fill) => channels(page).reduce((sum, a, i) => sum + Math.abs(a - channels(on(page, fill))[i]), 0);
+
+test("in either theme an open row stands well apart from one under the pointer, and a text box is sunk below the page", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme, LOOKS.approved(theme)); // The looks kept to go back to don't promise this.
+    assert.ok(away(t.background, t.selected) >= 1.5 * away(t.background, t.hover), `${name}: open against pointed at`);
+    assert.ok(light(t.look.field) < light(t.background), `${name}: a sunk box is darker than its page`);
+  }
+});
+
+test("words stay readable on everything the look fills, a small gray detail included", () => {
+  for (const [name, theme] of themes) for (const [look, make] of Object.entries(LOOKS)) {
+    if (look === "today") continue; // Its gray on a filled row is what the sheet set out to fix.
+    const t = dress(theme, make(theme)), { over, on: open, card, key, keyOver, field } = t.look;
+    for (const fill of [over, open, card, key, keyOver, field, t.popover]) for (const word of ["foreground", "muted"]) {
+      assert.ok(contrast(t[word], on(t.background, fill)) >= 4.5, `${name} ${look}: ${word} on ${fill}`);
+    }
+    for (const fill of [over, open, field, t.popover]) assert.ok(contrast(t.look.faint, on(t.background, fill)) >= 4.5, `${name} ${look}: a detail on ${fill}`);
+  }
+});
+
+test("each look sets the same values, so changing the one in use leaves nothing undrawn", () => {
+  const [[, theme]] = themes, names = (look) => Object.keys(look(theme)).sort();
+  for (const look of Object.values(LOOKS)) {
+    assert.deepEqual(names(look), names(LOOKS.approved));
+    assert.ok(Object.values(look(theme)).every((value) => value !== undefined && !String(value).includes("NaN")));
+  }
+});
+
+test("a panel that isn't dressed keeps the theme's own fills, and the corners and gaps it had", () => {
+  const [[, theme]] = themes, look = lookOf(theme);
+  assert.deepEqual([look.over, look.on, look.picked, look.line, look.corner, look.box, look.apart, look.drop], [theme.hover, theme.selected, theme.raised, theme.border, 7, 10, 0, 8]);
 });

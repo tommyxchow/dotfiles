@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { TEXT, ROW, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON, edge } from "./look.js";
+import { TEXT, ROW, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
@@ -87,27 +87,28 @@ export class Menu {
 
   list(t, rows, width) {
     const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
+    const { box, line, faint, drop } = lookOf(t), corner = box - FLOAT_PAD - 1; // Its padding and its own line in from the edge.
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
-    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(8).p(FLOAT_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(drop).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg()
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
       .child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX).overflow_y_scroll().track_scroll(this.scroll)
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
         .children(rows.map((row, i) => v_flex().flex_none()
-          .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(t.dim).child(row.title)))
-          .child((row.action ? lit(t, row.id, h_flex(), { radius: FLOAT_RADIUS, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(FLOAT_RADIUS).when(i === this.at, (e) => e.bg(t.selected))
+          .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)))
+          .child((row.action ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(corner).when(i === this.at, (e) => e.bg(t.selected))
             .when(Boolean(row.action), (e) => e.cursor_pointer()
               .on_click((_e, cx) => this.choose(row, cx)))
-            .when(!row.action, (e) => e.text_color(t.dim))
+            .when(!row.action, (e) => e.text_color(faint))
             .when(Boolean(row.tip), (e) => e.tooltip(row.tip))
             .when(led, (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().when(Boolean(row.lead), (slot) => slot.child(row.lead))))
             .child(h_flex().flex_1().min_w(0).gap(8)
               .child(div().min_w(0).truncate().child(row.label))
-              .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(t.dim).child(row.note))))
+              .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(faint).child(row.note))))
             .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.accent).child(row.count)))
             .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
             .when(picks && row.on === undefined, (e) => e.child(div().w(ICON).flex_none().when(Boolean(row.checked), (slot) => slot.child(svg("mods/workspace-chrome/check.svg").size(ICON))))))
-          .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(t.border))))));
+          .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(line))))));
   }
 }

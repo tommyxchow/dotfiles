@@ -3,18 +3,18 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, RADIUS, ICON, edge } from "./look.js";
+import { TEXT, ROW, ICON, edge, lookOf } from "./look.js";
 import { textPx } from "./lines.js";
 import { NO_FILL, lit } from "./motion.js";
 
 // A pressed button sinks a pixel, the nearest Herdr comes to one that gives a little.
 const sink = (s) => s.top(1);
-const square = (id, tip, base = div().id(id).rounded(RADIUS)) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip));
+const square = (id, tip, base) => base.size(ROW).flex_none().flex().items_center().justify_center().text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip));
 const glyph = (icon) => (typeof icon === "string" && icon.endsWith(".svg") ? svg(icon).size(ICON) : icon);
 
 // `icon` is an svg's path, or anything else to draw there. Disabled, it dims and ignores clicks. `radius` is for one inside a rounder or tighter box.
-export function iconButton(id, icon, enabled, t, onClick, tip, radius = RADIUS) {
-  return square(id, tip, enabled ? lit(t, id, div(), { radius }) : undefined).text_color(enabled ? t.muted : t.dim + "80")
+export function iconButton(id, icon, enabled, t, onClick, tip, radius = lookOf(t).corner) {
+  return square(id, tip, enabled ? lit(t, id, div(), { radius }) : div().id(id).rounded(radius)).text_color(enabled ? t.muted : t.dim + "80")
     .when(enabled, (e) => e.relative().cursor_pointer().hover((s) => s.text_color(t.foreground)).active(sink))
     .on_click((_e, cx) => { if (enabled) onClick(cx); }).child(glyph(icon));
 }
@@ -33,7 +33,8 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
 // something that should be read first, or that repeats down a list.
 export function textButton(id, label, t, onClick, icon = null, quiet = false) {
   const glyph = typeof icon === "string" ? svg(icon).size(ICON).flex_none() : icon;
-  return lit(t, id, h_flex(), { radius: quiet ? RADIUS : RADIUS - 1 }).relative().h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).when(!quiet, (e) => e.border_1().border_color(edge(t))).cursor_pointer()
+  const { corner } = lookOf(t);
+  return lit(t, id, h_flex(), { radius: quiet ? corner : corner - 1 }).relative().h(ROW).px(10).gap(6).flex_none().items_center().rounded(corner).when(!quiet, (e) => e.border_1().border_color(edge(t))).cursor_pointer()
     .text_size(TEXT).font_medium().text_color(t.muted).hover((s) => s.text_color(t.foreground)).active(sink)
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
     .when(Boolean(glyph), (e) => e.child(glyph)).child(label);
@@ -47,11 +48,12 @@ const CHOICE_PAD = 9, CHOICE_ICON = 28;
 export const iconSwitchPx = (count) => 4 + count * CHOICE_ICON;
 export const switchPx = (labels) => 4 + labels.reduce((sum, label) => sum + 2 * CHOICE_PAD + textPx(label, TEXT), 0);
 export function switcher(name, choices, picked, t, onPick) {
+  const { corner, picked: fill } = lookOf(t);
   // 24px choices inside 2px of track, so the whole thing is a row tall like its neighbors.
-  return h_flex().h(ROW).p(2).flex_none().items_center().rounded(RADIUS).bg(t.hover)
-    .children(choices.map(({ id, label, tip, icon }) => h_flex().id(`${name}-${id}`).h(ROW - 4).when(Boolean(icon), (e) => e.w(CHOICE_ICON).justify_center()).when(!icon, (e) => e.px(CHOICE_PAD)).flex_none().items_center().rounded(RADIUS - 2).cursor_pointer()
-      .text_size(TEXT).font_medium().text_color(id === picked ? t.foreground : t.muted).when(id === picked, (e) => e.bg(t.raised))
-      .hover((s) => s.text_color(t.foreground)).active((s) => s.bg(id === picked ? t.raised : t.selected))
+  return h_flex().h(ROW).p(2).flex_none().items_center().rounded(corner).bg(t.hover)
+    .children(choices.map(({ id, label, tip, icon }) => h_flex().id(`${name}-${id}`).h(ROW - 4).when(Boolean(icon), (e) => e.w(CHOICE_ICON).justify_center()).when(!icon, (e) => e.px(CHOICE_PAD)).flex_none().items_center().rounded(corner - 2).cursor_pointer()
+      .text_size(TEXT).font_medium().text_color(id === picked ? t.foreground : t.muted).when(id === picked, (e) => e.bg(fill))
+      .hover((s) => s.text_color(t.foreground)).active((s) => s.bg(id === picked ? fill : t.selected))
       .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_click((_e, cx) => onPick(id, cx)).child(icon ? svg(icon).size(ICON) : label)));
 }
