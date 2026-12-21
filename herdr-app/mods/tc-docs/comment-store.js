@@ -48,6 +48,7 @@ function sectionAt(doc, index) {
   return doc.blocks.slice(0, Math.max(0, index)).findLast((block) => (kind === "h3" ? block.kind === "h2" : isHeading(block)))?.text ?? null;
 }
 
+const RULE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/; // A divider, which many parts can be beside.
 const LONG = 60; // Words enough that no other part is likely to say the same.
 const QUOTE = 400; // How much of a part is kept, which is plenty to find it by. Every mod reads the shared state.
 export function anchorOf(doc, index) {
@@ -59,7 +60,7 @@ export function anchorOf(doc, index) {
 function around(doc, index) {
   const above = keyAt(doc, index - 1), below = keyAt(doc, index + 1), same = index === VERDICT ? [] : withKey(doc, keyAt(doc, index)), top = topAt(doc, index);
   const nth = (some) => `${some.indexOf(index)}/${some.length}`, alone = same.every((i) => i === index || keyAt(doc, i - 1) !== above || keyAt(doc, i + 1) !== below);
-  return { index, section: sectionAt(doc, index), above, below, twins: same.length > 1 ? [nth(same), nth(same.filter((i) => topAt(doc, i) === top)), nth(same.filter((i) => topAt(doc, i) === top && sectionAt(doc, i) === sectionAt(doc, index))), alone ? "alone" : "", top ?? ""].join("|") : null };
+  return { index, section: sectionAt(doc, index), top, above, below, twins: same.length > 1 ? [nth(same), nth(same.filter((i) => topAt(doc, i) === top)), nth(same.filter((i) => topAt(doc, i) === top && sectionAt(doc, i) === sectionAt(doc, index))), alone ? "alone" : "", top ?? ""].join("|") : null };
 }
 // Which of those that say the same now is the one `twins` was: the one with the same parts around it, if only one ever had
 // them, or the one that comes at the same turn while as many still do. Words can pass from one part to the next, as a
@@ -82,7 +83,7 @@ function twinAt(doc, { key, section, above, below, twins }) {
 const places = new WeakMap(); // Every comment is placed on every draw.
 export function placeOf(doc, on) {
   if (!places.has(doc)) places.set(doc, new Map());
-  const known = places.get(doc), id = [on.key, on.index, on.section, on.above, on.below, on.twins].join("|");
+  const known = places.get(doc), id = [on.key, on.index, on.section, on.top, on.above, on.below, on.twins].join("|");
   if (!known.has(id)) known.set(id, find(doc, on));
   return known.get(id);
 }
@@ -99,11 +100,17 @@ function seek(doc, on) {
   const fits = (i) => 2 * (sectionAt(doc, i) === on.section) + (keyAt(doc, i - 1) === on.above) + (keyAt(doc, i + 1) === on.below);
   const same = on.twins ? twinAt(doc, on) : near(all(on.key), fits);
   // The same few words in another place can be another part that says them now. It's still this one next to a part it was
-  // next to, in its own section while nothing else is right where it was, or anywhere once its old place closed up.
-  const by = (i) => keyAt(doc, i - 1) === on.above || keyAt(doc, i + 1) === on.below, closed = () => keys.some((key, i) => key === on.above && keyAt(doc, i + 1) === on.below);
-  const replaced = () => keys.some((key, i) => key !== on.key && keyAt(doc, i - 1) === on.above && keyAt(doc, i + 1) === on.below);
-  if (same !== undefined && (on.text.length >= LONG || by(same) || closed() || (sectionAt(doc, same) === on.section && !replaced()))) return { index: same, changed: false };
-  const above = near(all(on.above)), below = near(all(on.below).filter((i) => above === undefined || i > above));
+  // next to, in its own section while nothing else is right where it was, or anywhere once its old place closed up. While
+  // its section is still there, one in another section has to have a real neighbor of it, not a divider or the doc's end,
+  // and nothing else where it was.
+  const over = (i) => (keyAt(doc, i - 1) !== on.above && i > 1 && isHeading(doc.blocks[i - 1]) ? i - 2 : i - 1); // Past a heading put right above it.
+  const by = (i, counts = () => true) => (keyAt(doc, over(i)) === on.above && counts(over(i))) || (keyAt(doc, i + 1) === on.below && counts(i + 1)), closed = () => keys.some((key, i) => key === on.above && keyAt(doc, i + 1) === on.below);
+  const real = (i) => keyAt(doc, i) !== null && !RULE.test(doc.blocks[i]?.text ?? ""), home = (i) => sectionAt(doc, i) === on.section && (on.top === undefined || topAt(doc, i) === on.top);
+  const left = [on.section, on.top].some((words) => words && words !== "TL;DR" && !doc.blocks.some((block) => isHeading(block) && block.text === words));
+  const replaced = () => keys.some((key, i) => key !== on.key && (left || home(i)) && keyAt(doc, i - 1) === on.above && keyAt(doc, i + 1) === on.below);
+  const stays = (i) => (left || home(i) ? by(i) : by(i, real) && !replaced()) || (home(i) && !replaced());
+  if (same !== undefined && (on.text.length >= LONG || closed() || stays(same))) return { index: same, changed: false };
+  const above = near(all(on.above), (i) => home(i + 1)), below = near(all(on.below).filter((i) => above === undefined || i > above), (i) => home(i - 1));
   if (above !== undefined) return { index: Math.min(above + 1 === below ? above : above + 1, keys.length - 1), changed: true };
   if (below !== undefined) return { index: Math.max(0, below - 1), changed: true };
   const heading = doc.blocks.findIndex((block) => isHeading(block) && block.text === on.section);

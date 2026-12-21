@@ -100,6 +100,26 @@ test("one of several that say the same is never taken for another, however alike
   ]) assert.deepEqual(placeOf(doc(now), anchorOf(doc(was), index)), { index: at, changed: false }, now);
 });
 
+test("a comment doesn't pass to another section on a divider they share", () => {
+  const page = (one, two, more = "") => `## Login\n\n${one}\n\n---\n\n## Search\n\n${two}\n\n---${more}`, was = doc(page("Done.", "Waiting.")), on = anchorOf(was, at(was, "Done"));
+  for (const now of [page("Waiting.", "Done."), page("Now this.\n\nAnd this.", "Done.")]) {
+    const next = doc(now), { index, changed } = placeOf(next, on);
+    assert.deepEqual([index, changed], [1, true], now);
+    assert.match(commentsText(next, [{ id: "c", on, text: "Why?" }]), /in "Login", which has changed/);
+  }
+  const nested = (one, two) => `## Login\n\n### Status\n\n${one}\n\n---\n\n## Search\n\n### Status\n\n${two}\n\n---`, deep = doc(nested("Done.", "Waiting."));
+  assert.deepEqual(placeOf(doc(nested("Waiting.", "Done.")), anchorOf(deep, at(deep, "Done"))), { index: 2, changed: true }, "nor under a heading they share");
+  // The nearest divider can be the other section's once parts above went.
+  const far = `${"Para.\n\n".repeat(5)}`, was2 = doc(far + nested("Done.", "Waiting.")), on2 = anchorOf(was2, at(was2, "Done"));
+  for (const now of [nested("Waiting.", "Done."), nested("New words.", "Waiting.")]) assert.deepEqual(placeOf(doc(now), on2), { index: 2, changed: true }, "the section it was in, however far it moved");
+  // A heading put right above it changes nothing it says.
+  const plain = doc("## One\n\nIntro.\n\nShort para."), headed = doc("## One\n\nIntro.\n\n## Status\n\nShort para.");
+  assert.deepEqual(placeOf(headed, anchorOf(plain, 2)), { index: 3, changed: false });
+  // A section with a new name still has its own words, and one that moved whole keeps them.
+  assert.deepEqual(placeOf(doc(page("Done.", "Waiting.").replace("Login", "Sign in")), on), { index: 1, changed: false });
+  assert.deepEqual(placeOf(doc("## Search\n\nWaiting.\n\n---\n\n## Login\n\nDone.\n\n---"), on), { index: 4, changed: false });
+});
+
 test("a doc with nothing left but its verdict keeps a comment there", () => {
   const now = parseDoc("Plan.md", "# Plan\n\nVerdict: good, nothing for you.\n");
   assert.deepEqual(placeOf(now, anchorOf(doc("## One\n\nText."), 1)), { index: -1, changed: true });
