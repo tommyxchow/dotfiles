@@ -475,6 +475,9 @@ const READER_STEPS = {
   "toggle-viewed": (reader, cx) => reader.viewedNext(cx),
 };
 
+// The side a selection's lines are on, kept through a look at one column too, where they still have that side's numbers.
+const sideOf = (sel) => sel.side ?? sel.whole?.side;
+
 export default class Changes extends View {
   init(_props, cx) {
     this.motion = new Motion(); this.codeFont = codeFont();
@@ -1043,7 +1046,7 @@ export default class Changes extends View {
     const id = commentId();
     const marks = rows.map(mark);
     this.placedMarks.set(id, marks.join(","));
-    this.setPending([...this.pending(), { id, path: this.sel.path, side: this.sel.side, lines: lineLabel(rows, this.sel.side), quote: quoteRows(rows), marks, text }]);
+    this.setPending([...this.pending(), { id, path: this.sel.path, side: sideOf(this.sel), lines: lineLabel(rows, sideOf(this.sel)), quote: quoteRows(rows), marks, text }]);
     this.clearSelection(cx);
   }
 
@@ -2357,7 +2360,7 @@ export default class Changes extends View {
     const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
     const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + 4 - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
-    const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, this.sel.side));
+    const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel)));
     return commentBox(v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10), t, this.commenting).text_size(TEXT).line_height("18px")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_size_change((box, cx) => {

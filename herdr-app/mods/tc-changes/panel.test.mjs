@@ -2545,6 +2545,20 @@ test("a box opened on the old side stays on that side after a look at one column
   assert.deepEqual([panel.sel.side, panel.selectedRows().map((row) => row.text)], ["before", ["const a = 1;"]]);
 });
 
+test("a comment on old lines keeps their old numbers after a switch to one column", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.splitOverride = true; panel.render(cx);
+  const last = panel.rows.findLastIndex((row) => row.kind === " ");
+  panel.sel = { path: "src/a.js", a: panel.cellAt[1], b: panel.cellAt[last], side: "before" };
+  panel.render(cx);
+  const label = "1-4 (old numbering)";
+  panel.splitOverride = null;
+  assert.ok(text(find(panel.render(cx), "comment-box")).includes("Old lines 1–4"));
+  panel.draft = "Why?"; panel.addComment(cx);
+  const [comment] = panel.pending();
+  assert.deepEqual([comment.lines, comment.side], [label, "before"]);
+});
+
 test("a box opened on one side holds only that side's lines in one column too", async () => {
   const panel = await commentPanel(HUNK), lines = () => panel.selectedRows().map((row) => row.kind + row.text);
   panel.splitOverride = true; panel.render(cx);
