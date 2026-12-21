@@ -169,5 +169,15 @@ expect "a second stop replaces the notice and keeps the unread close" nav-flicke
 reset; started nav-flicker; ended "$rate_limit"; stop "$close_plain"
 expect "a real close after a stop replaces the notice" nav-flicker "$close_plain"
 
+# A full close is also kept under the worker's address, and a note after it
+# doesn't replace that copy.
+reset; started nav-flicker; full=$(printf 'It works.\n\n**Checks:** all ran.'); stop "$full"; stop "CI passed."
+expect "a note after a full close is the unread one" nav-flicker "CI passed."
+if [ "$(cat "$closes"/reports/nav-flicker-*.md 2>/dev/null)" = "$full" ]; then
+  pass "the full close is kept for the report"
+else
+  fail "the full close wasn't kept: $(ls "$closes/reports" 2>&1)"
+fi
+
 [ "$failed" = 0 ] && echo "all save-close cases passed"
 exit "$failed"

@@ -373,19 +373,23 @@ task_folder() {
 }
 
 # Copies the archived close ($2) into the task's folder ($1) as a doc with a
-# title. A copy that fails says so, and leaves both the archived close and any
-# report already there.
+# title. When that close is only a note after the real one, like "CI passed",
+# the last full one save-close.sh kept leads, with the note under it. A copy
+# that fails says so, and leaves both the archived close and any report already there.
 file_report() {
-  local part="$1/.report-$name.$$"
+  local part="$1/.report-$name.$$" full="$closes/reports/$name-$address.md"
   [ -n "$1" ] || return
+  if grep -qiE '^[*_ ]*checks:' "$2" 2>/dev/null || [ ! -s "$full" ]; then full=""; fi
   if mkdir -p "$1" 2>/dev/null &&
-    { printf '# Report: %s\n\n' "$name" && cat "$2"; } 2>/dev/null >"$part" &&
+    { printf '# Report: %s\n\n' "$name" && { [ -z "$full" ] || { cat "$full" && printf '\n\n## After that\n\n'; }; } && cat "$2"; } 2>/dev/null >"$part" &&
     mv -f "$part" "$1/report-$name.md" 2>/dev/null; then
     echo "        its report is $1/report-$name.md"
   else
     rm -f "$part" 2>/dev/null
     echo "        its report couldn't be saved in $1"
+    return
   fi
+  rm -f "$closes/reports/$name-$address.md"
 }
 
 # How long quit.sh waits for a session to exit on /exit, which took a second
@@ -497,6 +501,8 @@ end_worker() {
 # What --apply last wrote on each worker, for question_settled.
 last_kept=$(cat "$kept" 2>/dev/null)
 [ -n "$apply" ] && mkdir -p "$state" && : >"$kept"
+# Full closes of workers that were ended by hand, which nothing files.
+[ -n "$apply" ] && find "$closes/reports" -name '*.md' -mtime +30 -exec rm -f {} + 2>/dev/null
 
 # The list comes in on its own descriptor so no command in the loop can read it.
 while IFS=$'\t' read -r address name cwd agent status turn <&3; do

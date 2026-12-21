@@ -622,6 +622,12 @@ jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address ==
 mkdir -p "$HOME/docs" && echo "in the way" >"$HOME/docs/turn-ok"
 echo "mine" >"$HOME/report-moot.md"
 
+# The clean worker's last message is a note after its full close, and the
+# oc-done worker's is a full close itself.
+mkdir -p "$state/closes/reports"
+printf 'The page loads.\n\nChecks: all ran.\n' >"$state/closes/reports/clean-t10.md"
+printf 'An old one.\n\nChecks: none.\n' >"$state/closes/reports/clean-t9.md"
+
 # --apply, with the junk worker given new work between the listing and its end,
 # and the turn-ok worker never quitting on /exit.
 echo t20 >"$stub/moved"
@@ -691,6 +697,9 @@ ls "$state/closes-archive" 2>/dev/null | grep -q '^clean-.*\.md$' || { echo "FAI
 docs="$tmp/home/docs"
 grep -qx "# Report: clean" "$docs/clean/report-clean.md" 2>/dev/null && grep -q "^Done. Pushed and merged" "$docs/clean/report-clean.md" ||
   { echo "FAIL  --apply files the report in the folder named after its branch"; failed=1; }
+[ "$(sed -n '3p;/^## After that/,$p' "$docs/clean/report-clean.md" | head -4 | tr '\n' '|' | cut -c1-41)" = "The page loads.|## After that||Done. Push" ] &&
+  [ ! -e "$state/closes/reports/clean-t10.md" ] && [ -e "$state/closes/reports/clean-t9.md" ] ||
+  { echo "FAIL  --apply leads a report with the last full close, and puts a later note under it"; failed=1; }
 [ -f "$docs/ABC-9/report-oc-done.md" ] && [ ! -e "$docs/oc-done" ] ||
   { echo "FAIL  --apply files the report in the folder its plan label names"; failed=1; }
 [ -f "$docs/ABC-10/report-reporter.md" ] && [ ! -e "$docs/reporter" ] ||

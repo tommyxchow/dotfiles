@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Claude Code end-of-turn hook for hq. Saves a named Herdr desktop agent's last
 # message to ~/.local/state/hq/closes/<name>.md, so hq reads the whole close
-# instead of a screen that cuts long ones off. On a turn that an API error or
+# instead of a screen that cuts long ones off. A full one, with its Checks: line,
+# is also kept in closes/reports/, where a later note like "CI passed" doesn't replace it. On a turn that an API error or
 # an interrupt ends, it saves a one-line notice instead. settings.json runs it
 # on Stop, StopFailure, and Interrupt; it must stay portable to Git Bash on
 # Windows and bash 3.2 on macOS.
@@ -94,5 +95,11 @@ tmp=$(mktemp "$dir/closes/.$name.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT
 printf '%s' "$input" | jq -j '.last_assistant_message // empty' | tr -d '\r' >"$tmp" || exit 1
 [ -s "$tmp" ] || exit 0 # an empty message would overwrite a real close with nothing
+
+# finished-workers.sh files this one as the worker's report. The address keeps a
+# later worker of the same name from getting it. Losing the copy loses no close.
+if grep -qiE '^[*_ ]*checks:' "$tmp" && mkdir -p "$dir/closes/reports"; then
+  cp "$tmp" "$dir/closes/reports/$name-$HC_TERMINAL_ID.md"
+fi
 
 mv -f "$tmp" "$dir/closes/$name.md" || exit 1
