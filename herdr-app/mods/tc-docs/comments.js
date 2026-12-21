@@ -7,26 +7,31 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
-import { commentBox, commentCard, commentId, removedWords } from "./shared/comments.js";
+import { commentBox, commentId, removedWords } from "./shared/comments.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
-import { ICON, TEXT, lookOf } from "./shared/look.js";
-import { wide } from "./shared/lines.js";
+import { ICON, TEXT, UI_FONT, lookOf } from "./shared/look.js";
+import { textPx, wide } from "./shared/lines.js";
 import { lit } from "./shared/motion.js";
 
-export const BUTTON = 24, BESIDE = 8; // The button in the margin, and how far it is from the text.
+export const BUTTON = 24, BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
 const THIN = 12; // How wide it is in a narrow pane, whose margin has the scrollbar too.
-const UNDER = 10; // From a part to the card under it.
-const WORDS = 14, LINE = 21, LINES = 8, IDLE = 500; // A comment's text, how many lines of it a card shows first, and how long typing rests before it's kept, in ms.
+const ROOM = 12; // How far the fill behind a part goes past its text and past the box under it.
+const UNDER = { head: 14, foot: 20 }, APART = 4; // From a part's words to the comment on them, from that to the next part, and between two on one part.
+const WORDS = 14, LINE = 22, LINES = 8, IDLE = 500; // A comment's text, how many lines of it a card shows first, and how long typing rests before it's kept, in ms.
+const PAD = 9, SIDE = 14, BETWEEN = 12; // Around a comment's words, and from its bubble to them: a question's letter and words are in the same two columns.
+const TUCK = 6; // From the box's buttons to its edge.
+const WIDEST = 640; // A page's text at its readable width. Past that a comment's buttons are too far from its words.
+const STACKED = 460; // Under this its status and buttons go under the words, which would have less than half the line.
 const SAID = 60; // How much a card shows of the words its part had.
-const CHECK = "mods/tc-docs/check.svg", PENCIL = "mods/tc-changes/pencil.svg", CLOSE = "mods/tc-docs/x.svg", BUBBLE = "mods/tc-docs/message-square.svg";
+const CHECK = "mods/tc-docs/check.svg", PENCIL = "mods/tc-changes/pencil.svg", CLOSE = "mods/tc-docs/x.svg", BUBBLE = "mods/tc-docs/message-square.svg", FILLED = "mods/tc-docs/message-square-fill.svg";
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
 export class Comments {
   constructor() {
     this.input = TextareaState.new({ placeholder: "Add a comment" });
-    this.input.set_auto_grow(2, 8);
+    this.input.set_auto_grow(1, 8);
     this.box = null; this.focused = false; this.writing = false; this.over = null; this.removed = []; this.whole = new Set(); this.seen = null; this.now = new Map();
     this.input.on("change", (_e, cx) => {
       const text = this.input.value(), box = this.box;
@@ -184,16 +189,20 @@ export class Comments {
   // `el`, a part of the doc, with its button and what's under it. `left` and `right` are where the part starts and ends,
   // `top` and `bottom` the space around it, and `line` how tall its first line is, which the button centers on. `covers`
   // is a button that sits over the part, not beside it. For one inside the top card, `edge` is how far past it the
-  // pointer can be, `beside` how far off the button is, and `inset` sets in what's under it.
-  part(t, doc, index, el, { left = 0, right, top, bottom = top, line = BUTTON, edge = 0, beside = BESIDE, inset = 0, width, tint = true, covers = false, button = true }) {
+  // pointer can be, and `beside` how far off the button is. `inset` and `indent` set in what's under it: on both sides
+  // in that card, and on the left to where a list item's words start.
+  part(t, doc, index, el, { left = 0, right, top, bottom = top, line = BUTTON, edge = 0, beside = BESIDE, inset = 0, indent = 0, width, tint = true, covers = false, button = true }) {
     const under = this.now.get(index), id = `comment-${index}`, writes = under?.some((entry) => entry.box), on = this.over === index, over = (on, cx) => this.point(on, index, cx);
-    // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes.
-    const marked = tint && (writes || (on && t.motion?.has(id)));
+    // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
+    // is written the fill holds the box too, as far past it as past the text, so the two are one thing.
+    const marked = tint && (writes || (on && t.motion?.has(id))), foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
     const row = div().id(`part-${doc.key}|${index}`).relative().when(button && !edge, (e) => e.on_hover(over)).when(button && edge > 0, (e) => e.child(div().id(`near-${doc.key}|${index}`).absolute().top(0).bottom(0).left(0).right(-edge).on_hover(over)))
-      .when(Boolean(marked), (e) => e.child(div().absolute().top(top - 5).bottom(bottom - 5).left(left - 10).w(right - left + 12).rounded(lookOf(t).corner).bg(lookOf(t).over)))
       .child(el).when(on && button, (e) => e.child(div().absolute().top(top + (line - BUTTON) / 2).left(right + beside).child(this.square(t, id, BUBBLE, "Comment on this", (cx) => this.open(doc, index), covers, this.thin))));
-    if (!under) return row;
-    return v_flex().child(row).child(v_flex().w(width).pl(inset).pr(inset).pt(inset ? UNDER : Math.max(4, UNDER - bottom)).pb(inset ? 4 : 9).gap(8).children(under.map((entry) => (entry.box ? this.writer(t, doc, entry) : entry.removed ? this.gone(t, doc, entry.c, width - 2 * inset) : this.card(t, doc, entry, width - 2 * inset)))));
+    const fill = (e) => e.child(div().absolute().top(top - Math.min(ROOM - 4, top + 2)).bottom(foot).left(left - ROOM).w(right - left + 2 * ROOM).rounded(lookOf(t).box).bg(lookOf(t).over));
+    if (!under) return div().relative().when(Boolean(marked), fill).child(row);
+    const room = Math.min(WIDEST, width - 2 * inset) - indent; // Every one ends at the same edge, set in or not.
+    return v_flex().relative().when(Boolean(marked), fill).child(row).child(v_flex().w(room + inset + indent).pl(inset + indent).pt(inset ? UNDER.head : Math.max(2, UNDER.head - bottom)).pb(inset ? 4 : UNDER.foot).gap(APART)
+      .children(under.map((entry) => (entry.box ? this.writer(t, doc, entry, room, tint) : entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room)))));
   }
   point(on, index, cx) {
     if (on ? this.over === index : this.over !== index) return;
@@ -210,30 +219,49 @@ export class Comments {
   // The words the part had when it was commented on, once it says something else.
   was(t, on) {
     const said = saidOf(on), cut = said.length > SAID ? `${said.slice(0, SAID).replace(/\s+\S*$/, "")}…` : said;
-    return div().text_size(TEXT).line_height("18px").text_color(t.muted).child(`On text that changed. It said “${cut}”`);
+    return div().text_size(TEXT).line_height("20px").text_color(t.muted).child(`On text that changed. It said “${cut}”`);
+  }
+  // What a comment, its box and a removed one share, so its words stay where they are from one to the next: the bubble it
+  // was started from, at the left, then its words. `line` is the one around it, which is inside its size. It's in Herdr's own font, since a
+  // doc in the serif is someone else's words.
+  row(t, el, icon, color, line = 0) {
+    return el.px(SIDE - line).py(PAD - line).gap(BETWEEN).items_start().font_family(UI_FONT).text_size(WORDS).line_height(`${LINE}px`)
+      .child(h_flex().h(LINE).flex_none().items_center().child(svg(icon).size(ICON).text_color(color)));
   }
   card(t, doc, { c, changed }, width) {
-    const lines = c.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, WORDS) / (width - 22))), 0), long = lines > LINES + 2, all = this.whole.has(c.id);
-    const says = c.sent ? h_flex().gap(6).items_center().text_color(t.muted).child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)).child(`${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}`) : div().text_color(t.foreground).child(c.was ? "Edited, not sent again yet" : "Not sent yet");
-    return commentCard(t, Boolean(c.sent)).id(`comment-card-${c.id}`)
-      .child(h_flex().h(24).gap(6).items_center().font_medium().child(div().flex_1().min_w(0).child(says))
-        .child(h_flex().mr(-6).flex_none().gap(2).child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id)))))
-      .when(changed, (e) => e.child(div().pb(4).child(this.was(t, c.on))))
-      .child(div().text_size(WORDS).line_height(`${LINE}px`).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text))
-      .when(long, (e) => e.child(h_flex().pt(4).ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show all of it", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))));
+    const { corner, over } = lookOf(t), stacked = width < STACKED, sent = Boolean(c.sent), status = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
+    const room = width - 2 * SIDE - ICON - BETWEEN - (stacked ? 0 : textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 18);
+    const lines = c.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, WORDS) / room)), 0), long = lines > LINES + 2, all = this.whole.has(c.id);
+    // What it says comes first, and how it stands is a detail at the end of its line, or under it in a narrow pane.
+    const stands = h_flex().h(LINE).flex_none().gap(8).items_center().text_size(TEXT).text_color(t.muted)
+      .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2))).child(status))
+      .child(h_flex().mr(-6).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id))));
+    return this.row(t, h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
+      .child(v_flex().flex_1().min_w(0)
+        .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
+        .when(long, (e) => e.child(h_flex().ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show all of it", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))))
+        .when(changed, (e) => e.child(this.was(t, c.on)))
+        .when(stacked, (e) => e.child(stands.justify_between())));
   }
-  gone(t, doc, c, width) {
-    return h_flex().id(`comment-removed-${c.id}`).h(24).gap(8).items_center().text_size(TEXT)
-      .child(div().max_w(width - 90).min_w(0).truncate().text_color(t.muted).child(removedWords(c.text))).child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id)).h(24));
+  // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
+  gone(t, doc, c) {
+    return this.row(t, h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).corner).bg(lookOf(t).over)
+      .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
+        .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
-  writer(t, doc, { changed }) {
-    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id);
-    return commentBox(v_flex().id("comment-box").relative().px(11).pt(9).pb(9).cursor_text(), t, this.focused).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
-      .when(changed, (e) => e.child(div().pb(6).child(this.was(t, box.on))))
-      .child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground))
-      .child(h_flex().mt(6).gap(4).items_center().justify_end()
-        .child(textButton("comment-cancel", "Cancel", t, () => this.cancel(doc), null, true))
-        .child(solidButton("comment-add", edits ? "Save" : "Add comment", t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim())));
+  // As tall as the comment it becomes while it holds one line, with its buttons on that line and then on the last one.
+  // On the fill (`filled`) it's the page's own color, since a text box's in light is nearly the same as that fill.
+  writer(t, doc, { changed }, width, filled) {
+    const { box } = this, edits = commentsOn(doc).list.some((c) => c.id === box.id), stacked = width < STACKED;
+    const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
+      .child(textButton("comment-cancel", "Cancel", t, () => this.cancel(doc), null, true))
+      .child(solidButton("comment-add", edits ? "Save" : "Add comment", t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
+    return this.row(t, commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
+      .child(v_flex().flex_1().min_w(0)
+        .child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground))
+        .when(changed, (e) => e.child(this.was(t, box.on)))
+        .when(stacked, (e) => e.child(buttons.pt(6).mr(TUCK - SIDE).mb(TUCK - PAD))))
+      .when(!stacked, (e) => e.child(div().flex_none().self_end().my(TUCK - PAD).mr(TUCK - SIDE).child(buttons)));
   }
 }
 

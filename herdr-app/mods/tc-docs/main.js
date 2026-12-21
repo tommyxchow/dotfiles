@@ -75,7 +75,7 @@ import { scaledTo } from "./zoom.js";
 import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
-import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
+import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, spaceAround, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
@@ -128,6 +128,8 @@ const WIDENS = new Set(["image", "table"]); // The pieces that go past the text'
 const READING_LINE = 90;
 const MARGIN = 40, BUTTON_ROOM = 18, BAR_ROOM = 60, SETTLES = 60; // A comment's button beside a part or over one, the bar that sends it, and how long a size takes to be known, in ms.
 const LINES = { h2: 27.5, h3: 23.4, text: 25.6 }; // How tall a part's first line is, for that button to center on. Any other's is at the top of its box.
+// Where a list item's words start, for a comment on it to start there too: Herdr sets them in this much for each level, in ems.
+const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listOf(text) ? Math.round(ITEM * size) : 0);
 const CARD_SIDE = 18; // The top card's, left and right.
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
@@ -1492,12 +1494,13 @@ export default class Docs extends View {
         .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title) }, this.copyDoc(t, doc, "title")))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
-      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
+      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the bar and the tint of what changed. With no verdict over it, it says what it is.
   tldr(t, doc, named, width) {
     const { at, to, skip, lead: open } = doc.tldr;
+    const beside = CARD_SIDE + this.besideParts(this.across(doc), width);
     const row = (i) => {
       const source = doc.blocks[i].text, id = `${doc.key}|${i + 1}`, words = i === at ? source.slice(skip) : source;
       if (!words.trim()) return []; // A label with its words under it.
@@ -1508,7 +1511,7 @@ export default class Docs extends View {
       const row = div().id(`tldr-${id}`).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e))
         .child(marks.reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.tldr(i)))));
       return [div().on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
-        .child(this.comments.part(t, doc, i, row, { right: width - 2 * CARD_SIDE, top: 3, line: 21, edge: CARD_SIDE + MARGIN, beside: CARD_SIDE + this.besideParts(), width: width - 2 * CARD_SIDE }))];
+        .child(this.comments.part(t, doc, i, row, { right: width - 2 * CARD_SIDE, top: 3, line: 21, edge: CARD_SIDE + MARGIN, beside, width: width - 2 * CARD_SIDE, indent: itemAt(doc.blocks[i], 14) }))];
     };
     return v_flex().id("tldr").px(CARD_SIDE).pt(10).pb(CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
       .when(named, (e) => e.child(div().pb(3).text_size(13).font_semibold().text_color(t.muted).child("TL;DR")))
@@ -1553,11 +1556,12 @@ export default class Docs extends View {
     const block = doc.blocks[index], { column } = across, [top, bottom] = spaceAround(doc.blocks, index), button = !this.answers.at(doc, index, this.asks);
     const { wide, out, full } = block.kind === "image" ? imageBox(this.images.get(`${doc.key}|${block.src}`)?.size, { ...across, height: this.height }) : blockBox(block, across);
     // A table that scrolls runs to the pane's edges and leaves no margin, so the button sits over it.
-    if (full) return this.comments.part(t, doc, index, div().pt(BUTTON_ROOM).child(el), { right: column, top: 4, bottom: 14, width: column, tint: false, covers: true, button });
-    return this.comments.part(t, doc, index, el, { left: -out, right: wide - out, top, bottom, line: LINES[block.kind], beside: this.besideParts(), width: column, button, tint: block.kind === "text" || /^h\d$/.test(block.kind) });
+    if (full) return this.comments.part(t, doc, index, div().pt(BUTTON_ROOM).child(el), { right: column, top: 4, bottom: 14, beside: this.besideParts(across, column), width: column, tint: false, covers: true, button });
+    return this.comments.part(t, doc, index, el, { left: -out, right: wide - out, top, bottom, line: LINES[block.kind], beside: this.besideParts(across, wide - out), width: column, indent: itemAt(block, 16), button, tint: block.kind === "text" || /^h\d$/.test(block.kind) });
   }
-  // How far a comment's button is from its part. A narrow pane's margin is only as wide as the button.
-  besideParts() { return this.tight() ? 0 : BESIDE; }
+  // How far a comment's button is from its part, which ends at `right`: less where the margin is short, so it stays clear
+  // of the pane's edge and its scrollbar. A narrow pane's margin is only as wide as the button.
+  besideParts({ left }, right) { return this.tight() ? 0 : Math.max(0, Math.min(BESIDE, this.width - left - right - BUTTON - 4)); }
   // Scrolls just enough for all of the box to be in view, over where the bar will be.
   showBox(cx) {
     cx.timer.after(SETTLES, (cx) => {

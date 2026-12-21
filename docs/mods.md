@@ -13,8 +13,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
   folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and `comment-store.js` keeps them
-  and finds each one's part again once the doc is saved. The card, the box, and how one reads in a message are in
-  `shared/comments.js`, since Changes has comments too.
+  and finds each one's part again once the doc is saved. The box one is written in and how it reads in a message are in
+  `shared/comments.js`, since Changes has comments too. Each of the two draws its own card.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section and the charts' colors, and `home-needs.js`, `home-cards.js`,
   `home-steps.js`, and `home-side.js` draw them. `commits.mjs` reads

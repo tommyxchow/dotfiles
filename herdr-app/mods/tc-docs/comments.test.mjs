@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const DIR = "/fake/home/.claude/plans", KEY = "~/.claude/plans/plan.md";
@@ -63,7 +63,7 @@ test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all 
   const page = await open(), all = [page.part("Second"), page.part("One"), page.part("| a"), page.part("Short"), -1];
   for (const i of all) { page.hover(i); await page.click(`comment-${i}`); page.type(`on ${i}`); await page.click("comment-add"); }
   assert.deepEqual(kept().list.map((c) => c.on.kind), ["text", "h2", "table", "text", "verdict"]);
-  assert.match(text(page.at("tldr")), /Short one\..*Not sent yet.*on /s, "in the card, under its point");
+  assert.match(text(page.at("tldr")), /Short one\.on \d.*Not sent yet/s, "in the card, under its point");
   assert.match(text(page.at("top-card")), /nothing for you.*on -1/is);
   assert.match(text(page.at("answer-bar")), /^5 unsent comments/);
 });
@@ -74,7 +74,7 @@ test("every comment goes in one message to the doc's session, and then says when
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", `My comments on "Plan", from Docs (${DIR}/plan.md):\n\nComment 1: on the paragraph in "One"\n   > First part.\n   Why first?\n\nComment 2: on the paragraph in "One"\n   > Second part.\n   Drop it.`]]);
-  assert.match(under(page, page.part("First")), /First part\.Sent \d+:\d\d[ap]mWhy first\?/);
+  assert.match(under(page, page.part("First")), /First part\.Why first\?Sent \d+:\d\d[ap]m/);
   assert.match(text(page.at("answer-bar")), /^Sent to hq$/);
   await page.click("answers-send").catch(() => {});
   assert.equal(page.sent.length, 1, "and not again");
@@ -114,7 +114,7 @@ test("a failed send keeps every comment and says so", async () => {
   const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }) });
   await page.write("First", "Why?"); await page.click("answers-send");
   assert.match(text(page.at("answer-bar")), /Couldn't send to hq: .*Your comments are still here\..*1 unsent comment/s);
-  assert.match(under(page, page.part("First")), /Not sent yetWhy\?/);
+  assert.match(under(page, page.part("First")), /Why\?Not sent yet/);
 });
 
 test("with no session open the same words are copied", async () => {
@@ -136,7 +136,7 @@ test("one changed after it went goes again and says so, and one opened and left 
   await page.click(`edit-${id}`); page.type("Why now?"); await page.click("comment-cancel");
   assert.deepEqual([kept().list[0].text, kept().drafts], ["Why?", []]);
   await page.click(`edit-${id}`); page.type("Why now?"); await page.click("comment-add");
-  assert.match(under(page, page.part("First")), /Edited, not sent again yet.*Why now\?/);
+  assert.match(under(page, page.part("First")), /Why now\?Edited, not sent again/);
   await page.click("answers-send");
   assert.match(page.sent[1][2], /Comment 1, sent before \(\d+:\d\d[ap]m\) and edited since: on the paragraph in "One"/);
 });
@@ -181,8 +181,8 @@ test("a save keeps each comment on its part, and one whose part changed says so"
   const page = await open();
   await page.write("First", "On first."); await page.write("Second", "On second.");
   await page.save(PLAN.replace("## One\n\n", "## One\n\nA new line.\n\n").replace("Second part.", "Not that at all."));
-  assert.match(under(page, page.part("First")), /First part\.Not sent yetOn first\./);
-  assert.match(under(page, page.part("Not that")), /Not that at all\.Not sent yetOn text that changed\. It said “Second part\.”On second\./);
+  assert.match(under(page, page.part("First")), /First part\.On first\.Not sent yet/);
+  assert.match(under(page, page.part("Not that")), /Not that at all\.On second\.Not sent yetOn text that changed\. It said “Second part\.”/);
   await page.click("answers-send");
   assert.match(page.sent[0][2], /on the paragraph in "One", which has changed since I wrote this\n   > Second part\.\n   On second\./);
 });
@@ -284,7 +284,7 @@ test("a comment changed while it's on its way still has to go", async () => {
   await page.click(`edit-${ids()[0]}`); page.type("New."); await page.click("comment-add");
   done(); await settle(); await settle();
   assert.deepEqual(kept().list.map((c) => [c.text, Boolean(c.sent)]), [["New.", false], ["Same.", true]]);
-  assert.match(under(page, page.part("First")), /Edited, not sent again yet.*New\./, "the session has the first words");
+  assert.match(under(page, page.part("First")), /New\.Edited, not sent again/, "the session has the first words");
   assert.match(text(page.at("answer-bar")), /^1 unsent comment/);
 });
 
@@ -312,7 +312,7 @@ test("two pages writing on two parts at the same time lose nothing", async () =>
   two.hover(j); await two.click(`comment-${j}`); two.type("From two"); two.docs.comments.keep();
   one.docs.comments.keep(); one.docs.comments.tick(one.docs.doc()); two.docs.comments.tick(two.docs.doc());
   assert.deepEqual([one, two].map((page) => page.docs.comments.input.value()), ["From one, not kept yet", "From two"], "each keeps its own box");
-  assert.match(under(two, i), /Not sent yetFrom one, not kept yet/, "and shows the other's words");
+  assert.match(under(two, i), /From one, not kept yetNot sent yet/, "and shows the other's words");
   assert.match(text(two.at("answer-bar")), /^2 unsent comments/);
   await two.click("answers-send");
   assert.match(one.sent[0][2], /From one, not kept yet[^]*From two$/, "in the order of the doc");
@@ -357,7 +357,7 @@ test("a comment on a point that left the TL;DR still shows", async () => {
   const body = PLAN.replace("- Short one.", "- Short one.\n- Long two."), page = await open({ body });
   await page.write("Short", "Mine.");
   await page.save(body.replace("- Short one.\n", ""));
-  assert.match(text(page.at("tldr")), /Long two\..*On text that changed.*Short one\..*Mine\./s);
+  assert.match(text(page.at("tldr")), /Long two\..*Mine\..*On text that changed.*Short one\./s);
 });
 
 test("the page goes to a box only as it opens and grows, not when it's drawn again", async () => {
@@ -386,4 +386,56 @@ test("a comment on a label that becomes the TL;DR's own still shows", async () =
   await page.write("TL;DR", "Say more.");
   await page.save(PLAN);
   assert.match(text(page.at("tldr")), /Short one\..*Say more\./s);
+});
+
+// How far a comment's words are from the left and the top of its box, the line around it included.
+const inset = (el) => { const line = style(el, "border_1") ? 1 : 0; return [style(el, "px") + line, style(el, "py") + line, style(el, "gap")]; };
+
+test("a comment's words don't move as it's opened to edit, removed or sent", async () => {
+  const page = await open();
+  await page.write("First", "Why?");
+  const [id] = ids(), saved = inset(page.at(`comment-card-${id}`));
+  page.docs.comments.edit(page.docs.doc(), id);
+  assert.deepEqual(inset(page.at("comment-box")), saved);
+  page.docs.comments.cancel(page.docs.doc());
+  await page.docs.answers.send(page.docs.doc(), page.cx);
+  assert.match(text(page.at(`comment-card-${id}`)), /Why\?Sent/); assert.deepEqual(inset(page.at(`comment-card-${id}`)), saved);
+  await page.click(`remove-${id}`);
+  assert.deepEqual(inset(page.at(`comment-removed-${id}`)), saved);
+  const gone = page.at(`comment-removed-${id}`), line = findAll(gone, (n) => style(n, "pr") !== undefined && find(n, `undo-${id}`)).at(-1);
+  assert.ok(style(gone, "px") + style(line, "pr") >= 32, "Undo is never where the x was, or a double click on that would bring it back");
+});
+
+test("a comment starts where its part's words do, and every one ends at the same edge", async () => {
+  const page = await open({ body: "# Plan\n\nFirst part.\n\n- An item.\n\n1. A step.\n\n## One\n\nLast.\n" });
+  const span = (words) => { const el = findAll(page.at(`piece-${KEY}|${page.part(words) + 1}`), (n) => style(n, "pl") !== undefined && style(n, "pb") === 20)[0]; return [style(el, "pl"), style(el, "w")]; };
+  for (const words of ["First", "An item", "A step"]) await page.write(words, "Why?");
+  assert.deepEqual(["First", "An item", "A step"].map(span), [[0, 640], [22, 640], [22, 640]]);
+  page.docs.setWide(page.docs.doc(), true);
+  assert.deepEqual(["First", "An item"].map(span), [[0, 640], [22, 640]], "and no wider on a wide page, where its buttons would be far from it");
+});
+
+test("in a narrow pane how a comment stands goes under its words, and so do the box's buttons", async () => {
+  const page = await open(), beside = (el) => findAll(el, (n) => style(n, "self_end") || /Not sent yet/.test(text(n)) && style(n, "justify_between")).length;
+  await page.write("First", "Why?");
+  const [id] = ids();
+  assert.match(text(page.at(`comment-card-${id}`)), /Why\?Not sent yet/);
+  assert.equal(beside(page.at(`comment-card-${id}`)), 0);
+  page.docs.width = 380;
+  assert.equal(beside(page.at(`comment-card-${id}`)), 1);
+  page.docs.comments.edit(page.docs.doc(), id);
+  assert.equal(beside(page.at("comment-box")), 0, "under them");
+  page.docs.width = 1400;
+  assert.equal(beside(page.at("comment-box")), 1, "at the end of the last line");
+});
+
+test("the button in the margin stays clear of the pane's edge, even where the margin is short", async () => {
+  const wide = Array.from({ length: 14 }, (_, i) => `column number ${i}`), row = (cells) => `| ${cells.join(" | ")} |`;
+  const page = await open({ body: `# Plan\n\nFirst part.\n\n${[row(wide), row(wide.map(() => "---")), row(wide)].join("\n")}\n` });
+  const { docs } = page, table = docs.doc().blocks.findIndex((b) => b.kind === "table");
+  const spare = (i) => { page.hover(i); const { left } = docs.across(docs.doc()); const at = findAll(page.draw(), (n) => typeof style(n, "left") === "number" && find(n, `comment-${i}`)).at(-1); page.hover(i, false); return docs.width - left - style(at, "left") - 24; };
+  for (const [width, full] of [[640, false], [710, false], [1100, true], [1920, false]]) {
+    docs.width = width; docs.setWide(docs.doc(), full);
+    for (const i of [page.part("First"), table]) assert.ok(spare(i) >= 4, `${width} wide${full ? ", full page" : ""}, ${docs.doc().blocks[i].kind}: ${spare(i)}`);
+  }
 });
