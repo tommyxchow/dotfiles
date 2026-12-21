@@ -4156,3 +4156,65 @@ test("a bar beside the first new words under the card starts there, not at the T
   const bar = findAll(find(draw(), `piece-${key("a.md")}|4`), isBar)[0];
   assert.deepEqual([barred(find(draw(), "tldr")).length, style(bar, "top")], [1, 36]);
 });
+
+// A doc in a real folder, so what it links to can be there or not. `press` follows a link, and `said` is what it says it did.
+async function linked() {
+  const root = mkdtempSync(join(tmpdir(), "docs-links-")).replace(/\\/g, "/");
+  mkdirSync(`${root}/docs/task`, { recursive: true }); mkdirSync(`${root}/away`);
+  for (const [name, body] of [["docs/task/near.png", "p"], ["docs/task/two words.png", "p"], ["away/far.JPG", "p"], ["docs/task/data.csv", "a"], ["docs/task/100%.txt", "a"], ["docs/task/cafe\u0301.csv", "a"]]) writeFileSync(`${root}/${name}`, body);
+  const opened = await open(DOCS, here), { docs, draw, cx } = opened, copied = [];
+  docs.show(key("asks.md"), cx); Object.assign(docs, { width: 1000, height: 800 });
+  // A click's own cx is spent once the click is over, as Herdr has it; what it starts gets another.
+  let spent = false;
+  Object.assign(cx, { write_to_clipboard: (words) => copied.push(words), timer: { every() {}, after() {} } });
+  const clicked = { ...cx, write_to_clipboard: (words) => { if (spent) throw new Error("the cx is spent"); copied.push(words); }, spawn: (run) => { run(cx); } };
+  const doc = { ...docs.doc(), path: `${root}/docs/task/plan.md` };
+  const press = async (url) => { docs.closeImage(); docs.said.leave(); copied.length = 0; spent = false; docs.openLink(url, doc)(clicked); spent = true; for (let i = 0; i < 200 && !docs.zoomed && !docs.said.now; i++) await new Promise((done) => setTimeout(done, 5)); };
+  return { ...opened, root, doc, copied, press, said: () => { const el = find(draw(), "said"); return el && text(el); } };
+}
+
+test("a link to a picture opens it enlarged, wherever its file is", async () => {
+  const { docs, root, press, copied, said } = await linked();
+  for (const [url, file] of [["near.png", "docs/task/near.png"], ["two%20words.png", "docs/task/two words.png"], ["two words.png", "docs/task/two words.png"], ["../../away/far.JPG", "away/far.JPG"], [`file:///${root.replace(/^\//, "")}/away/far.JPG`, "away/far.JPG"]]) {
+    await press(url);
+    assert.equal(docs.enlargedOf(docs.zoomed)?.file, `${root}/${file}`, url);
+    assert.deepEqual([docs.zoomed.alt, copied, said()], [file.split("/").at(-1), [], null]);
+  }
+});
+
+test("a link to any other file copies its path and says so, and one to nothing says that", async () => {
+  const { docs, root, press, copied, said } = await linked();
+  for (const [url, file] of [["data.csv", "docs/task/data.csv"], ["100%.txt", "docs/task/100%.txt"], ["../../away", "away"], ["../../away/", "away/"]]) {
+    await press(url);
+    assert.deepEqual([copied, docs.zoomed], [[`${root}/${file}`], null], url);
+    assert.equal(said(), `Copied the path to ${file.replace(/\/$/, "").split("/").at(-1)}`);
+  }
+  for (const url of ["gone.png", "gone.csv", "nowhere/near.png"]) {
+    await press(url);
+    assert.deepEqual([copied, docs.zoomed, said()], [[], null, `Couldn't find ${url.split("/").at(-1)}`]);
+  }
+  await press("caf\u00e9.csv");
+  assert.equal(said(), "Copied the path to caf\u00e9.csv", "an accent the disk writes the other way");
+  await press("");
+  assert.deepEqual([copied, docs.zoomed, said()], [[], null, null], "a link with no address");
+  for (const url of ["//host/share/near.png", "file://host/share/near.png"]) {
+    await press(url);
+    assert.deepEqual([copied, docs.zoomed, said()], [["//host/share/near.png"], null, "Copied the path to near.png"], "a share's host isn't asked");
+  }
+  await press("mailto:someone@example.com");
+  assert.deepEqual([copied, said()], [["someone@example.com"], "Copied the address"]);
+});
+
+test("a link to a doc or a web page still opens it, and a picture that comes after the page moved on stays shut", async () => {
+  const { docs, doc, cx, press } = await linked();
+  docs.openLink("https://example.com", doc)(cx);
+  assert.deepEqual(host.ran.filter(([what]) => what === "open_url"), [["open_url", "https://example.com"]]);
+  docs.openLink("https://", doc)({ ...cx, open_url() { throw new Error("expects an absolute HTTP(S) URL with a host"); } });
+  assert.equal(docs.said.now.words, "Couldn't open that address");
+  docs.openLink("near.png", doc)(cx);
+  docs.openLink("report.md", { ...doc, path: `${PLANS}/asks.md` })(cx);
+  assert.equal(docs.active, key("report.md"));
+  docs.show(key("asks.md"), cx); // Back before it was read.
+  for (let i = 0; i < 10; i++) await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual([docs.zoomed, docs.said.now], [null, null]);
+});

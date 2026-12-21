@@ -264,4 +264,12 @@ export function lookedAt(key) {
 
 export const copyImage = imageCopier("docs-images");
 
+// Whether a file or a folder is missing, as far as can be told: Herdr lets a mod look only in the home folder, so one
+// anywhere else isn't called missing. The folder it's in says so without reading it, in whatever case the disk has its
+// name, and with its accents written either way, as a Mac takes them.
+const sameName = (name) => name.normalize().toLowerCase();
+export async function isMissing(path) {
+  const bare = path.replace(/\/+$/, ""), at = bare.lastIndexOf("/") + 1;
+  try { return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at))); } catch (e) { return !/granted read root/.test(e?.message ?? e); }
+}
 export const folderThere = (dir) => fs.readdir(dir).then(() => true, () => false);

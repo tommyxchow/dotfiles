@@ -16,6 +16,9 @@ export async function once(jobs, name, work, sleep) {
   try { await job; } catch (e) { if (jobs.get(name) === job) jobs.delete(name); throw e; }
 }
 
+// A kind of picture Herdr can draw, as its file's ending, or null.
+export const pictureKind = (path) => /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase() ?? null;
+
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one.
 export function imageCopier(name) {
@@ -26,7 +29,7 @@ export function imageCopier(name) {
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
   return async (src, from, sleep) => {
-    const path = resolvePath(src, from), ext = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase();
+    const path = resolvePath(src, from), ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (!ext || path.startsWith("//")) return null;
     const bytes = await fs.readFile(path), step = Math.max(1, Math.floor(bytes.length / 4096));

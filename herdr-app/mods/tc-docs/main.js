@@ -47,11 +47,11 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
-import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, window } from "herdr";
+import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, home, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -63,6 +63,8 @@ import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./home-usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
+import { Said } from "./said.js";
+import { pictureKind } from "./shared/doc-images.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
@@ -217,6 +219,7 @@ export default class Docs extends View {
       this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
+      this.said = new Said(); this.opening = null;
       this.pictures = new Pictures(cx, () => this.handle.focus()); this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
@@ -509,7 +512,7 @@ export default class Docs extends View {
     if (key !== this.active) { this.answers.told = null; this.outlineTall = 0; }
     this.sync();
     this.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
-    this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.closeImage();
+    this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.said.leave(); this.opening = null; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -1031,7 +1034,9 @@ export default class Docs extends View {
     cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
   }
 
-  openLink(url, doc) {
+  openLink(link, doc) {
+    if (!link) return () => {}; // One by a name Herdr knows and the page doesn't.
+    const url = link.replace(/^~(?=[\\/])/, home());
     if (url.startsWith("#")) return (cx) => {
       // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
       const at = sectionAt(doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)), url);
@@ -1042,9 +1047,31 @@ export default class Docs extends View {
     const path = docLink(url, doc.path, (this.docs ?? []).map((d) => d.path));
     return (cx) => {
       if (path) this.show(this.docs.find((d) => d.path === path).key, cx);
-      else cx.open_url(resolvePath(url, doc.path) ? `file:///${resolvePath(url, doc.path).replace(/^\//, "")}` : url);
+      else if (/^https?:/i.test(url)) { try { cx.open_url(url); } catch { this.said.say("Couldn't open that address", this.pointer(), false, cx); } }
+      else this.openFile(url, doc, cx);
       cx.notify();
     };
+  }
+  // Where the last press was, in the page.
+  pointer() { const zoom = settings().zoom ?? 1; return this.press && this.pane ? { x: (this.press.x - this.pane.x) / zoom, y: (this.press.y - this.pane.y) / zoom } : null; }
+  // What a link that is no doc and no web page does, since Herdr opens only web addresses: a picture shows enlarged,
+  // as one on the page would, and anything else has its path copied.
+  openFile(url, doc, cx) {
+    const file = url.replace(/#.*$/, "").replace(/^file:\/\/(?![/\\]|[a-z]:)/i, "//"), path = resolvePath(file, doc.path), name = path?.replace(/\/+$/, "").split("/").at(-1);
+    const at = this.pointer(), turn = this.opening = {};
+    const copied = (words, says, cx) => { cx.write_to_clipboard(words); this.said.say(says, at, true, cx); };
+    if (!path) { copied(url.replace(/^mailto:/i, ""), "Copied the address", cx); return; }
+    if (path.startsWith("//")) { copied(path, `Copied the path to ${name}`, cx); return; } // Looking for `//host/share` would sign in to that host.
+    cx.spawn(async (cx) => {
+      let picture = null;
+      try { picture = pictureKind(path) && await copyImage(file, doc.path, (ms) => cx.sleep(ms)); } catch { /* it's missing, or somewhere Herdr doesn't let a mod read */ }
+      const gone = !picture && await isMissing(path);
+      if (this.opening !== turn || this.doc()?.key !== doc.key) return; // Pressed again since, or gone elsewhere.
+      if (picture) { this.pressed = null; this.said.leave(); this.openImage({ ...picture, alt: name }, cx); this.zoomed.file = path; }
+      else if (gone) this.said.say(`Couldn't find ${name}`, at, false, cx);
+      else copied(path, `Copied the path to ${name}`, cx); // The click's own cx is spent by now.
+      cx.notify();
+    });
   }
 
   // The file may be there now, or redrawn. What is drawn stays until the answer.
@@ -1960,7 +1987,7 @@ export default class Docs extends View {
   // A picture's box in a doc or a report, with its copy button and right-click menu.
   framed(t, el, { id, path, src, wide, high }, doc) { return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high }); }
   // The same for the enlarged one, whose button is in its bar.
-  enlargedOf({ set, path, src = set?.blocks[set.index]?.src }) { return path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
+  enlargedOf({ set, path, file, src = set?.blocks[set.index]?.src }) { return path && file ? { id: `zoomed-${path}`, path, file } : path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
   enlarged(t, view) {
     const picture = this.enlargedOf(view);
     return !picture ? {} : { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) };
@@ -2102,6 +2129,7 @@ export default class Docs extends View {
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.outlineShows(doc), (e) => e.child(this.contentsMenu(t, doc)))
       .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx), this.enlarged(t, shown))))
+      .when(Boolean(this.said.now) && this.width > 0, (e) => e.child(this.said.draw(t, { width: this.width, height: this.height })))
       .when(Boolean(menu() && this.pane), (e) => { const on = menu(), shut = (cx) => on.setOpen(false, cx); return e.child(this.layer(`${on.id}-back`, shut).on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); shut(cx); })
         .child(on.place(t, this.pane, { width: this.width, height: this.height }, settings().zoom ?? 1))); });
   }
