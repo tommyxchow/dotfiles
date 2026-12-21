@@ -844,7 +844,7 @@ test("text keeps a readable width unless the doc asks to be wide, and the button
 });
 
 const tableOf = (...cells) => [cells, cells.map(() => "---"), cells].map((row) => `| ${row.join(" | ")} |`).join("\n");
-test("a table or code its words fit in stays in the text's column, and a wider one reaches out on both sides of it", async () => {
+test("a table its words fit in stays in the text's column, a wider one reaches out on both sides, and code never does", async () => {
   const long = "words ".repeat(20).trim(), code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``;
   const pieces = [tableOf("a", "b", "c", "d", "e", "f", "g"), tableOf(long, long), code(20), code(100), code(900)];
   const files = { "a.md": `# A\n\nVerdict: good, done.\n\nText.\n\n${pieces.join("\n\nBetween.\n\n")}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` };
@@ -855,14 +855,11 @@ test("a table or code its words fit in stays in the text's column, and a wider o
     const { left, column, outlined } = docs.across(docs.doc()), page = draw(), right = left + column;
     const box = (i) => { const el = find(page, `piece-${key("a.md")}|${i}`)[RAW].children.at(-1), from = left + (style(el, "ml") ?? 0); return { from, to: from + style(el, "w") }; };
     const [header, text, small, prose, short, line, endless] = [0, 1, 2, 4, 6, 8, 10].map(box);
-    for (const at of [header, text, small, short]) assert.deepEqual(at, { from: left, to: right }, `at ${width}`);
+    for (const at of [header, text, small, short, line, endless]) assert.deepEqual(at, { from: left, to: right }, `at ${width}`);
     assert.equal(outlined, width > 1000);
-    for (const at of [prose, line, endless]) {
-      assert.ok(at.from < left && at.from >= 40 && at.to <= width - 40, `at ${width}: ${JSON.stringify(at)}`);
-      assert.ok(Math.abs(left - at.from - (at.to - right)) <= 1, "as far on both sides");
-    }
+    assert.ok(prose.from < left && prose.from >= 40 && prose.to <= width - 40, `at ${width}: ${JSON.stringify(prose)}`);
+    assert.ok(Math.abs(left - prose.from - (prose.to - right)) <= 1, "as far on both sides");
     assert.ok(prose.to - prose.from <= 900, "no wider than its columns read well");
-    assert.ok(endless.from === 40 || endless.to === width - 40, "up to the pane's edge");
   }
   docs.setWide(docs.doc(), true);
   assert.ok(findAll(draw(), (n) => style(n, "ml") < -30).length === 0, "a page already wide has no more to give");
@@ -1207,7 +1204,7 @@ test("a table that scrolls sideways runs from edge to edge of the pane, and the 
   assert.equal(docs.passing(docs.doc()), false, "in a page already wide it stops before the outline");
 });
 
-test("a table goes off center only for columns too narrow to read, and the outline steps aside for wide code and tables", async () => {
+test("a table goes off center only for columns too narrow to read, and the outline steps aside for wide tables", async () => {
   const code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``, sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
   const show = async (piece, width = 1100) => {
     const { docs, draw, cx } = await open({ "a.md": `# A\n\n${piece}${sections}` }, { ...here, width });
@@ -1219,9 +1216,9 @@ test("a table goes off center only for columns too narrow to read, and the outli
   const ten = await show(tableOf(...Array(10).fill("ten letters")));
   assert.ok(ten.after > ten.before && ten.before > 0 && ten.end <= 1060 && !ten.slides, JSON.stringify([ten.before, ten.after, ten.end]));
   const table = await show(tableOf("words ".repeat(20), "words ".repeat(20))), long = await show(code(110)), short = await show(code(20));
-  assert.deepEqual([ten.passing, table.passing, long.passing, short.passing], [true, true, true, false]);
-  long.docs.heights.set(`${key("a.md")}|1`, 0);
-  assert.equal(long.docs.passing(long.docs.doc()), false, "code that isn't drawn takes no room");
+  assert.deepEqual([ten.passing, table.passing, long.passing, short.passing], [true, true, false, false]);
+  table.docs.heights.set(`${key("a.md")}|1`, 0);
+  assert.equal(table.docs.passing(table.docs.doc()), false, "one that isn't drawn takes no room");
   const chinese = "\u4e2d".repeat(30), thin = "l".repeat(31), rule = "|---|---|", row = (cell) => `| ${cell} | ${cell} |`;
   const [alone, beside] = [await show([row(chinese), rule].join("\n"), 1500), await show([row(chinese), rule, row(thin)].join("\n"), 1500)];
   assert.deepEqual([beside.before, beside.after], [alone.before, alone.after], "a wide letter counts as two");
@@ -2707,9 +2704,19 @@ test("a block the line above hands to a running session opens it, and others don
   const { docs, draw, cx } = await open({ "a.md": CODE }, { terminals: [NAV_SESSION] });
   docs.show(key("a.md"), cx);
   assert.equal(find(draw(), `type-${blockId(docs, 0)}`), null);
-  assert.equal(text(find(draw(), `type-${blockId(docs, 1)}`)), "Open nav with this typed");
+  assert.equal(text(find(draw(), `type-${blockId(docs, 1)}`)), "Type into nav");
   host.state.terminals = [];
   assert.equal(find(draw(), `type-${blockId(docs, 1)}`), null, "its session has closed");
+});
+
+test("a block with no language starts at its own first line, with its buttons beside it and what it's for beneath", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: good, done.\n\nThe line:\n\n```\nfont = 14\n```\n\nAnd:\n\n```toml\nfont = 14\n```\n\nPaste this into the `nav` session:\n\n```\nRead it.\nThen stop.\n```\n" }, { terminals: [NAV_SESSION] });
+  docs.show(key("a.md"), cx);
+  const page = draw(), copy = (n) => text(find(page, `copy-${blockId(docs, n)}`)), holds = (n, id) => findAll(page, (el) => find(el, id) && findAll(el, (v) => (v[RAW] ?? v).kind === "text_view" && (v[RAW] ?? v).arg.text === docs.doc().blocks.filter((b) => b.kind === "code")[n].text.replace("toml", "")).length).at(-1);
+  assert.deepEqual([copy(0), copy(1), copy(2)], ["", "Copy", ""]);
+  const kind = (el) => (el[RAW] ?? el).kind;
+  assert.equal(kind(holds(0, `copy-${blockId(docs, 0)}`)), "h_flex"); assert.equal(kind(holds(1, `copy-${blockId(docs, 1)}`)), "v_flex");
+  assert.equal(kind(holds(2, `type-${blockId(docs, 2)}`)), "v_flex");
 });
 
 test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {

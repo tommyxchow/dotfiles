@@ -93,7 +93,7 @@ const TABS = 44; // The bar over a doc.
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
-const WIDENS = new Set(["image", "table", "code"]); // The pieces that go past the text's edges.
+const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
@@ -506,7 +506,7 @@ export default class Docs extends View {
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
     // Beside its outline a doc starts where the list does. With no outline it's in the middle.
     const left = outlined ? Math.min(Math.round((width - full) / 2), width - pad - beside - column) : Math.round((width - column) / 2);
-    // A wide picture, table or block of code takes the margins on both sides, over the outline's place too, which steps aside.
+    // A wide picture or table takes the margins on both sides, over the outline's place too, which steps aside.
     const past = width - pad - left - column;
     return { left, column, bleed: past + pad, reach: left - pad, past, sections, outlined, widens };
   }
@@ -520,9 +520,9 @@ export default class Docs extends View {
     if (!across.outlined || !scroll) return false;
     const y = scroll.offset().y, tops = this.tops(doc), tall = Math.min(this.outlineTall, scroll.viewport_size().height);
     return doc.blocks.some((b, i) => {
-      // One with no height isn't drawn, like code between the choices of an answered question.
+      // One with no height isn't drawn, like a picture between the choices of an answered question.
       if (!WIDENS.has(b.kind) || tops[i + 2] <= y || tops[i + 1] >= y + tall || tops[i + 2] === tops[i + 1]) return false;
-      const { wide, out, full } = b.kind === "image" ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height }) : blockBox(b, across, this.code.char);
+      const { wide, out, full } = b.kind === "image" ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height }) : blockBox(b, across);
       return (full ? across.bleed : wide - out - across.column) > OUTLINE_GAP / 2;
     });
   }
@@ -938,7 +938,7 @@ export default class Docs extends View {
     const to = hands && (hands.session === null ? this.ownOf(doc) : this.sessions.named(hands.session));
     return {
       ...this.code.at(doc.key, doc.blocks[index]),
-      act: to?.address && code.trim() ? { label: `Open ${to.name} with this typed`, short: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
+      act: to?.address && code.trim() ? { label: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
     };
   }
 

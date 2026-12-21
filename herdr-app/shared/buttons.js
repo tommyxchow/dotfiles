@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { TEXT, ROW, ICON, edge, lookOf } from "./look.js";
+import { TEXT, ROW, FLOAT_RADIUS, ICON, edge, lookOf } from "./look.js";
 import { textPx } from "./lines.js";
 import { NO_FILL, lit } from "./motion.js";
 
@@ -30,12 +30,13 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
 
 // A button with words, and an icon before them when it has one. Its click goes no further, so
 // it can sit on a row that has a click of its own. `quiet` leaves the border off, for one beside
-// something that should be read first, or that repeats down a list.
-export function textButton(id, label, t, onClick, icon = null, quiet = false) {
+// something that should be read first, or that repeats down a list. `filled` gives it a fill and a fine
+// line, for the one action of a box, with corners to run level inside a card's.
+export function textButton(id, label, t, onClick, icon = null, quiet = false, filled = false) {
   const glyph = typeof icon === "string" ? svg(icon).size(ICON).flex_none() : icon;
-  const { corner } = lookOf(t);
-  return lit(t, id, h_flex(), { radius: quiet ? corner : corner - 1 }).relative().h(ROW).px(10).gap(6).flex_none().items_center().rounded(corner).when(!quiet, (e) => e.border_1().border_color(edge(t))).cursor_pointer()
-    .text_size(TEXT).font_medium().text_color(t.muted).hover((s) => s.text_color(t.foreground)).active(sink)
+  const radius = filled ? FLOAT_RADIUS : lookOf(t).corner;
+  return lit(t, id, h_flex(), { radius: quiet ? radius : radius - 1 }).relative().h(ROW).px(10).gap(6).flex_none().items_center().rounded(radius).when(!quiet, (e) => e.border_1().border_color(filled ? t.border : edge(t))).when(filled, (e) => e.bg(t.selected)).cursor_pointer()
+    .text_size(TEXT).font_medium().text_color(filled ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).active(sink)
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
     .when(Boolean(glyph), (e) => e.child(glyph)).child(label);
 }
