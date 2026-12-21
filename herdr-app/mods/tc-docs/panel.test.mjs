@@ -1140,6 +1140,7 @@ test("a doc's tab keeps its least width at his usual sizes and gets more in a na
 
 test("a narrow list says the day without the clock", async () => {
   const { docs, draw } = await open({ "old.md": "# Old\n\nText.\n" }, { ...here, exec: async () => ({ code: 0, stdout: `${NOW - 3 * 864e5} 10 ${PLANS}/old.md`, stderr: "" }) });
+  docs.fold("day:Last 7 days");
   const date = (width) => { docs.width = width; return /(Sun|Mon|Tue|Wed|Thu|Fri|Sat)( \d+:\d\d[ap]m)?/.exec(text(draw()))?.[2] !== undefined; };
   assert.deepEqual([date(1400), date(455)], [true, false]);
 });
@@ -1391,10 +1392,20 @@ test("a row says its session once and keeps to one line, and words that don't fi
   assert.match(text(find(draw(), `doc-${name}-card`).card), /1 min read.*in and the cuts/);
 });
 
-test("a narrow pane has room for two lines of what a doc says", async () => {
-  const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: good, ${"the cuts are in and ".repeat(6)}the end.\n` }, here);
+test("a narrow pane gives a title two lines, what kind it is and whose a line, and its words the next", async () => {
+  const { docs, draw } = await open({ "bar/plan.md": `# ${"Picking up after a reset ".repeat(3).trim()}\n\nVerdict: good, ${"the cuts are in and ".repeat(6)}the end.\n` }, here), row = () => find(draw(), `doc-${key("bar/plan.md")}`);
+  assert.match(text(row()), /reset ?Plan.*barThe cuts/, "wide: beside its title");
   docs.width = 420;
-  assert.ok(findAll(find(draw(), `doc-${key("a.md")}`), (n) => style(n, "line_height") === "20px").length === 2);
+  assert.match(text(row()), /reset.*reset.*PlanbarThe cuts/);
+  assert.equal(findAll(row(), (n) => style(n, "text_size") === 16).length, 2);
+});
+
+test("what a doc asks or says takes two lines on a row, and resting on it has the rest", async () => {
+  const long = `${"pick one of the two menus and say why ".repeat(6).trim()}.`, { docs, draw, cx } = await open({ "ask.md": `# Ask\n\nVerdict: needs you: ${long}\n`, "says.md": `# Says\n\nVerdict: ${long}\n` }, { ...here, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
+  for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
+  assert.match(find(draw(), `says-${key("ask.md")}`).tip, /^Pick one .* say why\.$/);
+  const row = `row-doc-${key("says.md")}`; find(draw(), row).handlers.on_hover(true, cx);
+  assert.match(text(find(draw(), `doc-${key("says.md")}-card`).card), /say why\.$/);
 });
 
 // A task with three finished docs, one of each kind but the plan, which is two.
@@ -1436,12 +1447,12 @@ test("a doc that needs you or is unread leads the page however old it is, and ne
   assert.ok(find(draw(), `doc-${key("a/plan.md")}`) && find(draw(), `doc-${key("b/plan.md")}`));
 });
 
-test("a row's chip says its doc's kind, dimmer on one that's read and gone in a tight pane", async () => {
+test("a row's chip says its doc's kind, dimmer on one that's read", async () => {
   const { docs, draw } = await open({ "nav/plan.md": "# Menus\n\nText.\n", "bar/plan.md": "# Bars\n\nVerdict: good.\n" }, here), t = theme(), chip = (name) => findAll(find(draw(), `doc-${key(name)}`), (n) => text(n) === "Plan" && style(n, "bg"))[0];
   assert.equal(style(chip("nav/plan.md"), "bg"), `${t.ansi6}24`);
   assert.equal(style(chip("bar/plan.md"), "bg"), `${t.ansi6}14`);
   docs.width = 420;
-  assert.equal(chip("nav/plan.md"), undefined);
+  assert.ok(chip("nav/plan.md"));
 });
 
 test("a doc that leads the page says what it's about and then where it stands, and the rest keep to a line", async () => {
@@ -1472,15 +1483,15 @@ test("a session's name has its harness's icon on a row, a card and the doc's hea
   assert.equal(app(draw(), "header"), "Claude Code");
 });
 
-test("only the row last pointed at has a filled card, which has the first three points of its doc", async () => {
+test("only the row last pointed at has a filled card, which has the next three points of its doc", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);
-  assert.match(card(), /^Plan1 min readOne menu, not two\.It opens on hover\.It closes on Esc\.It's live\.$/, "and then where it stands");
+  assert.match(card(), /^Plan1 min readIt opens on hover\.It closes on Esc\.It has icons\.It's live\.$/, "past the one the row says, and then where it stands");
   find(draw(), `row-${folder}`).handlers.on_hover(false, cx);
   assert.notEqual(card(), "", "the pointer may be on the card by now");
-  docs.width = 420;
-  assert.match(card(), /^MenusPlan/, "a tight pane cuts titles, so the card has the whole one");
+  for (const doc of docs.docs) if (doc.title === "Menus") doc.title = "Menus and more menus ".repeat(8).trim();
+  assert.match(card(), /^Menus and .*menusPlan/, "a title the row cuts is whole on the card");
 });
 
 test("each doc that needs you is its own filled card with one button, and no border", async () => {
@@ -1571,7 +1582,7 @@ test("a worker's report leads with its session's name, on a card and in a row", 
   click(find(draw(), `done-${name}`), cx);
   assert.match(says(), /^docs-sizesReport/, "its chip has the word");
   docs.width = 420;
-  assert.match(says(), /^Report: docs-sizes/, "no chip, so the title does");
+  assert.match(says(), /^docs-sizes.*Report/, "there too");
 });
 
 test("an older ask's Mark done is words in a row with room for them, and a check in a tight one", async () => {

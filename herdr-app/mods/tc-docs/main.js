@@ -783,7 +783,7 @@ export default class Docs extends View {
         .child(this.mark(t, doc, statusOf(doc, state())))
         .child(h_flex().flex_1().min_w(0).gap(10)
           // The session first, as the agents list names it, unless the title has it word for word.
-          .when(Boolean(icon), (e) => e.child(this.harness(doc.key, app, icon).when(Boolean(name), (e) => e.mr(-4))))
+          .when(Boolean(icon), (e) => e.child(this.harness(doc.key, app, icon).mr(-4)))
           .when(Boolean(name), (e) => e.child(div().id(`from-${doc.key}`).flex_none().max_w(tight ? 120 : NAME).truncate().font_semibold().text_color(t.foreground).when(wide(name, 13) > (tight ? 120 : NAME), (e) => e.tooltip(name)).child(name)))
           .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(doc.title))
           .child(div().flex_none().text_color(t.muted)
@@ -882,16 +882,29 @@ export default class Docs extends View {
   // line where the pane is wide, so the list is easy to run down.
   // `name` is its session's, which leads the first line.
   // `stands` is a doc's own last sentence, for one that leads the page: its words are what it's about, and this is where it is.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, carded = false, stands = "" } = {}) {
-    if ((!words && !name && !stands) || (this.short() && !hit)) return [];
-    const icon = appIcon(app, ICON_PX, t), room = (name ? Math.min(Math.ceil(wide(name, 14) * 1.03), NAME) : 0) + (icon ? ICON_PX + (name ? 6 : 0) : 0);
-    const { first, rest, cut } = twoLines(words, 14, this.across().column - less, room && room + 8), one = this.short() || (carded && !stands && !this.tight()), lines = one ? [words] : [first, rest].filter((line, i) => line || (!i && room));
-    return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.tooltip(words))
-      .children(lines.map((line, i) => h_flex().h(20).gap(8).line_height("20px")
-        .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().gap(6).when(Boolean(icon), (e) => e.child(this.harness(id, app, icon)))
-          .when(Boolean(name), (e) => e.child(div().id(`from-${id}`).max_w(NAME).truncate().font_medium().text_color(t.muted).child(name)))))
-        .child(this.lit(t, line, 14, this.across().column - less - (i ? 0 : room), found).flex_1())))
-      .children(this.standing(stands, less).map((line) => div().h(20).line_height("20px").truncate().text_color(t.foreground).child(line)))];
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, carded = false, stands = "", whole = null, first: lead = [] } = {}) {
+    if ((!words && !name && !stands && !lead.length) || (this.short() && !hit)) return [];
+    const icon = appIcon(app, ICON_PX, t), tight = this.tight(), whose = (e) => e.when(Boolean(icon), (e) => e.child(this.harness(id, app, icon)))
+      .when(Boolean(name), (e) => e.child(div().id(`from-${id}`).max_w(NAME).truncate().font_medium().text_color(t.muted).child(name)));
+    // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
+    const own = tight && (icon || name || lead.length) ? [whose(h_flex().h(22).gap(6).items_center().children(lead))] : [];
+    const room = tight ? 0 : (name ? Math.min(Math.ceil(wide(name, 14) * 1.03), NAME) : 0) + (icon ? ICON_PX + (name ? 6 : 0) : 0), after = name ? 8 : 6;
+    const { first, rest, cut } = twoLines(words, 14, this.across().column - less, room && room + after), one = this.short() || (carded && !stands), lines = one ? [words] : [first, rest].filter((line, i) => line || (!i && room));
+    return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut || Boolean(whole)), (e) => e.tooltip(whole ?? words)).children(own)
+      .children(lines.filter(Boolean).length || room ? lines.map((line, i) => h_flex().h(20).gap(after).line_height("20px")
+        .when(room > 0 && !i, (e) => e.child(whose(h_flex().flex_none().gap(6))))
+        .child(this.lit(t, line, 14, this.across().column - less - (i ? 0 : room), found).flex_1())) : [])
+      .children(this.standing(stands, less).map((line, i) => div().h(20).when(!i && Boolean(words), (e) => e.mt(3)).line_height("20px").truncate().text_color(t.foreground).child(line)))];
+  }
+
+  // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
+  // at one line, so there it takes two. `taken` is what the time and a button take of the first.
+  headed(t, title, { color, chip = null, many = null, right, taken, less = 0, found = false }) {
+    const tight = this.tight(), room = this.across().column - less, words = (line, wide) => this.lit(t, line, 16, wide, found).text_size(16).font_medium().text_color(color);
+    const { first, rest } = tight ? twoLines(title, 16, room, taken) : { first: title, rest: "" };
+    return [h_flex().h(22).gap(14).items_center()
+      .child(h_flex().flex_1().min_w(0).gap(10).items_center().child(words(first, room - taken - (chip ? 100 : 0))).children(many ? [many] : []).children(chip && !tight ? [chip] : [])).children(right),
+      ...(rest ? [h_flex().h(22).child(words(rest, room))] : [])];
   }
 
   // A line of a search's result with the searched words on the editor's yellow, or just the line. The
@@ -903,11 +916,9 @@ export default class Docs extends View {
     return line.flex().children([...parts, div().min_w(0).truncate().child(text.slice(spots.at(-1)[1]))]);
   }
 
-  // On one line, or two in a tight pane.
   standing(words, less) {
-    if (!words) return [];
     const { first, rest } = twoLines(words, 14, this.across().column - less);
-    return this.tight() ? [first, rest].filter(Boolean) : [words];
+    return [first, rest].filter(Boolean);
   }
   // The icon of the harness a session runs in, as the agents list has it.
   harness(id, app, icon) { return div().id(`app-${id}`).flex_none().tooltip(app.name).child(icon); }
@@ -923,19 +934,21 @@ export default class Docs extends View {
   // A worker's report is titled "Report: nav", and beside its chip or under its kind the word would be said twice.
   titled(doc, said) { return said && isReport(doc) ? doc.title.slice("Report: ".length) : doc.title; }
 
-  // Resting on a row shows the start of its doc's summary, or a line the row had to cut, and in a tight
-  // pane its whole title. Only the row
-  // last pointed at has its card filled in, since every draw builds them all, and it stays filled as the
-  // pointer leaves the row for the card.
-  carded(t, id, doc, row, says) {
-    const { points } = aboutOf(doc), tight = this.tight(), { column } = this.across();
-    const words = points.length > 1 ? points.slice(0, POINTS) : [];
-    if (!words.length && !tight && !(says && textPx(says, 14) > column - NAME)) return row;
-    const card = () => v_flex().gap(8).when(tight, (e) => e.child(div().font_semibold().child(doc.title)))
+  // Resting on a row shows the start of its doc's summary past what the row says already, or a line the
+  // row had to cut, and a title it cut. Only the row last pointed at has its card filled in, since every
+  // draw builds them all, and it stays filled as the pointer leaves the row for the card.
+  carded(t, id, doc, row, { says, leads = false }) {
+    const { points } = aboutOf(doc), tight = this.tight(), { column } = this.across(), title = this.titled(doc, true), { name, app } = this.whose(doc);
+    const taken = tight ? 0 : (name ? Math.min(wide(name, 14), NAME) + 8 : 0) + (app ? ICON_PX + 6 : 0), whole = Boolean(says) && (leads ? !twoLines(says, 14, column, taken).cut : wide(says, 14) <= column - taken);
+    const cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > column - 220;
+    const words = points.length > 1 ? points.filter((point) => !whole || !says.toLowerCase().includes(brief(point).toLowerCase())).slice(0, POINTS) : [];
+    const more = leads && brief(gist(doc)) !== gist(doc); // What it says about where it stands is cut too.
+    if (!words.length && !cutTitle && !more && (whole || !says)) return row;
+    const card = () => v_flex().gap(8).when(cutTitle, (e) => e.child(div().font_semibold().child(title)))
       .child(h_flex().gap(8).items_center().child(this.chip(t, doc)).child(div().text_color(t.dim).child(`${doc.minutes} min read${statusOf(doc, state()) === "changed" ? ", changed since you read it" : ""}`)))
-      .children(words.length ? words.map((point) => h_flex().items_start().gap(10).child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)).child(div().flex_1().min_w(0).child(brief(point)))) : says ? [div().child(says)] : [])
+      .children(words.length ? words.map((point) => h_flex().items_start().gap(10).child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)).child(div().flex_1().min_w(0).child(brief(point)))) : says && !whole ? [div().child(says)] : [])
       // Where it stands comes last, as on the docs that lead the page.
-      .when(words.length > 0 && Boolean(gist(doc)), (e) => e.child(div().text_color(t.muted).child(gist(doc))));
+      .when((words.length > 0 || more) && Boolean(gist(doc)), (e) => e.child(div().text_color(t.muted).child(gist(doc))));
     return div().id(`row-${id}`).flex_none().on_hover((over, cx) => { if (over && this.pointed !== id) { this.pointed = id; cx.notify(); } })
       .child(hoverCard(id, t, row, this.pointed === id ? card() : div(), { width: Math.min(CARD, column) }));
   }
@@ -947,15 +960,12 @@ export default class Docs extends View {
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(folder); cx.notify(); })
       .child(this.arrow(t, open, 22))
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().h(22).gap(14).items_center()
-          .child(h_flex().flex_1().min_w(0).gap(10).items_center()
-            .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(t.muted).child(this.titled(face, !this.tight())))
-            // How many docs, as the headings say it, since the word would repeat down the list.
-            .child(div().id(`many-${folder}`).flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)))
-            .when(!this.tight(), (e) => e.child(this.chip(t, face, true))))
-          .child(div().flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).child(this.dated(at, day))))
-        .children(this.under(t, folder, says, t.dim, { ...this.whose(face), carded: true })));
-    return v_flex().gap(2).child(open ? row : this.carded(t, `folder-${folder}`, face, row, says))
+        .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
+          // How many docs, as the headings say it, since the word would repeat down the list.
+          many: div().id(`many-${folder}`).flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)),
+          right: [div().flex_none().pt(4).text_size(13).font_medium().text_color(t.dim).child(this.dated(at, day))] }))
+        .children(this.under(t, folder, says, t.dim, { ...this.whose(face), carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
+    return v_flex().gap(2).child(open ? row : this.carded(t, `folder-${folder}`, face, row, { says }))
       .when(open, (e) => e.child(v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))));
   }
 
@@ -965,7 +975,7 @@ export default class Docs extends View {
   // Older docs, folded into one row with how many there are until it's pressed.
   more(t, key, words, many, rows) {
     const open = this.unfolded.has(key), { pad, gap } = this.rowEdge();
-    return [h_flex().id(`more-${key}`).py(6).gap(gap).px(pad).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(key); cx.notify(); })
+    return [h_flex().id(`more-${key}`).mt(6).py(6).gap(gap).px(pad).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(key); cx.notify(); })
       .child(this.arrow(t, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).font_medium().text_color(t.muted).child(words).child(div().text_color(t.dim).child(String(many)))),
       ...(open ? rows() : [])];
   }
@@ -975,11 +985,11 @@ export default class Docs extends View {
   // needs anyone or is unread, since such a doc leads the page however old it is.
   byDays(t, docs) {
     return byDay(byTask(docs)).map(([name, rows], i) => {
-      const draw = () => rows.map((row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name })));
-      return v_flex().pt(i ? 20 : 4).gap(2).children(!i || RECENT.includes(name) ? [this.dayHead(t, name), ...draw()] : this.more(t, `day:${name}`, name, rows.reduce((sum, row) => sum + row.docs.length, 0), draw));
+      const draw = () => rows.map((row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name }))), many = rows.reduce((sum, row) => sum + row.docs.length, 0);
+      return v_flex().pt(i ? 20 : 4).gap(2).children(RECENT.includes(name) ? [this.dayHead(t, name, many), ...draw()] : this.more(t, `day:${name}`, name, many, draw));
     });
   }
-  dayHead(t, name) { return div().pl(this.rowEdge().text).pb(4).text_size(13).font_medium().text_color(t.dim).child(name); }
+  dayHead(t, name, many) { return h_flex().pl(this.rowEdge().text).pb(4).gap(8).text_size(13).font_medium().text_color(t.dim).child(div().child(name)).child(div().child(String(many))); }
   byKinds(t, docs) {
     const { text: edge } = this.rowEdge(), sorted = [...docs].sort((a, b) => b.at - a.at);
     return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of], i) => {
@@ -987,7 +997,7 @@ export default class Docs extends View {
       return v_flex().pt(i ? 24 : 4).gap(2)
         .child(h_flex().pl(edge).pb(4).gap(8).text_size(13).font_semibold().child(div().text_color(inkOf(t, kind)).child(kind.many)).child(div().text_color(t.dim).child(String(of.length))))
         .children(days.filter(([name]) => RECENT.includes(name)).flatMap(([, some]) => some.map(line)))
-        .children(many ? this.more(t, `kind:${kind.id}`, "Older", many, () => older.flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name)), ...some.map(line)])) : []);
+        .children(many ? this.more(t, `kind:${kind.id}`, "Older", many, () => older.flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name, some.length)), ...some.map(line)])) : []);
     });
   }
 
@@ -997,21 +1007,18 @@ export default class Docs extends View {
     const kept = state(), asking = needsYou(doc, kept), status = statusOf(doc, kept), id = doc.key, quiet = status === "read" && !asks, { pad, gap, text } = this.rowEdge();
     // One that leads the page says what it's about and then where it stands. The rest keep to a line.
     const { line, about } = aboutOf(doc), leads = !quiet && !hit, stands = leads ? brief(gist(doc)) : "", carded = !hit && !asks;
-    const says = hit?.place || (leads ? (about === stands ? "" : about) : asking ? gist(doc) : line);
+    const says = hit?.place || (leads ? (about === stands ? "" : about) : asking ? gist(doc) : line), less = inside ? text - pad : 0;
     const row = h_flex().id(`doc-${id}`).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id)))
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().h(22).gap(14).items_center()
-          .child(h_flex().flex_1().min_w(0).gap(10).items_center()
-            .child(this.lit(t, this.titled(doc, !chip || !this.tight()), 16, this.across().column - 150, hit).text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground))
-            // A tight pane gives its room to the title, and the card still says it.
-            .when(chip && !this.tight(), (e) => e.child(this.chip(t, doc, quiet))))
-          .when(asks, (e) => e.child(this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
-            : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)))
-          .child(div().flex_none().pt(4).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().text_size(13).font_medium().text_color(t.dim).child(this.dated(doc.at, day)))) // Down onto the title's baseline.
-        .children(this.under(t, id, says, leads ? t.muted : t.dim, { stands, less: inside ? text - pad : 0, hit: Boolean(hit?.place), found: hit, ...(inside ? {} : this.whose(doc)), carded })));
-    return carded ? this.carded(t, `doc-${id}`, doc, row, says) : row;
+        .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: asks ? 110 : 66, right: [
+          ...(asks ? [this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
+            : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)] : []),
+          // Down onto the title's baseline. How long it is helps choose what to read, so the docs to read say it.
+          div().flex_none().pt(4).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().text_size(13).font_medium().text_color(t.dim).child([this.dated(doc.at, day), leads && !asks && !this.tight() && `${doc.minutes} min read`].filter(Boolean).join(", "))] }))
+        .children(this.under(t, id, says, leads ? t.muted : t.dim, { stands, whole: stands !== gist(doc) && leads ? gist(doc) : null, less, hit: Boolean(hit?.place), found: hit, ...(inside ? {} : this.whose(doc)), carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [] })));
+    return carded ? this.carded(t, `doc-${id}`, doc, row, { says, leads }) : row;
   }
 
   // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
@@ -1052,7 +1059,7 @@ export default class Docs extends View {
     const above = new Set([...needs, ...updated]), rest = listed.filter((d) => !above.has(d)), days = this.view === "day"; // Each doc shows once.
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label }));
     const group = (name, docs, body, tool = null) => docs.length ? [v_flex().pt(short ? 22 : 36)
-      .child(h_flex().pl(edge).pr(pad).pb(tool ? 4 : 6).when(Boolean(tool), (e) => e.mt(-4)).gap(8).items_center().text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).when(!said[name], (e) => e.child(div().text_color(lit[name] ?? t.dim).child(String(docs.length)))).when(Boolean(tool), (e) => e.child(div().flex_1()).child(tool)))
+      .child(h_flex().pl(edge).pr(pad).pb(tool ? 8 : 6).when(Boolean(tool), (e) => e.mt(-4)).gap(8).items_center().text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).when(!said[name], (e) => e.child(div().text_color(lit[name] ?? t.dim).child(String(docs.length)))).when(Boolean(tool), (e) => e.child(div().flex_1()).child(tool)))
       .child(v_flex().gap(2).children(body))] : [];
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks }));
     const search = () => searchBox(t, "find", this.find, this.finding);

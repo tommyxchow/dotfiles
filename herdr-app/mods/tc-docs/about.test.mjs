@@ -52,11 +52,17 @@ test("the summary's points stop at the end of its list", () => {
   assert.deepEqual(points, ["One.", "Two: more."]);
 });
 
+test("a summary written as a sentence is what the doc is about", () => {
+  const about = (text) => aboutOf(doc("docs/nav/plan.md", `# T\n\n${text}\n\nMore text.\n`)).line;
+  for (const text of ["TL;DR: the menu is shorter.", "**TL;DR** — the menu is shorter.", "**TL;DR: the menu is shorter.**", "## TL;DR\n\nThe menu is shorter."]) assert.equal(about(text), "The menu is shorter.", text);
+  assert.equal(about("**TL;DR**"), "More text.", "an empty one has nothing to say");
+});
+
 test("a doc that says it has nothing for you isn't unread until it's marked so by hand", () => {
   const state = { since: 50, seen: {}, opened: {}, done: {} };
   const status = (verdict, s = state, key = "docs/nav/plan.md") => statusOf(doc(key, `# T\n\n${verdict && `Verdict: ${verdict}\n\n`}Text.\n`), s);
-  for (const verdict of ["good, nothing for you", "done: it's in.", "paused until spring.", "nothing for you; this records why."]) assert.equal(status(verdict), "read", verdict);
-  for (const verdict of ["", "keep the old menu.", "needs you: pick one."]) assert.equal(status(verdict), "new", verdict);
+  for (const verdict of ["good, nothing for you", "done: it's in.", "paused until spring.", "nothing for you; this records why.", "the branch is merged. Nothing for you."]) assert.equal(status(verdict), "read", verdict);
+  for (const verdict of ["", "keep the old menu.", "needs you: pick one.", "adopt Drizzle, and drop Prisma.", "merged. Nothing for you until CI is green."]) assert.equal(status(verdict), "new", verdict);
   assert.equal(status("", state, "Developer/dotfiles/docs/audit.md"), "read", "a guide is for agents");
   assert.equal(status("good", { ...state, seen: { "~/docs/nav/plan.md": null } }), "unread");
   assert.equal(status("good", { ...state, seen: { "~/docs/nav/plan.md": "old" }, opened: { "~/docs/nav/plan.md": true } }), "read", "saved again after it was read");

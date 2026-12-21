@@ -134,7 +134,7 @@ export class ImageView {
     const word = (id, label, tip, onClick) => div().id(id).h(28).px(8).flex().items_center().justify_center().rounded(7).text_size(13).text_color(t.muted).cursor_pointer().tooltip(tip)
       .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
-    const shade = (el) => el.opacity(home ? 0 : 1).transition("opacity", ms), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
+    const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.
     const whole = div().id("zoomed").absolute().top(0).left(0).size_full().overflow_hidden(), stage = phase === "back" ? whole : whole
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.press(e); cx.notify(); })
@@ -145,7 +145,7 @@ export class ImageView {
       .when(Boolean(inside), (e) => (this.drag ? e.cursor_grabbing() : e.cursor_grab())).when(!inside, (e) => e.cursor_pointer());
     return stage.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
       .child(size
-        ? moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)).when(!this.from, shade).child(image(path).size_full().when(phase !== "open", (e) => e.rounded(7)))
+        ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().when(phase !== "open", (e) => e.rounded(7)))
         : div().size_full().flex().items_center().justify_center().child(image(path).max_w(room.width - 48)))
       .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(9).border_1().border_color(t.border).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close)))
       .when(Boolean(size), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(16).left(0).right(0).flex().justify_center()

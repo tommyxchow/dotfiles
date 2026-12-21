@@ -299,8 +299,10 @@ export const isGuide = (doc) => doc.key.toLowerCase().startsWith(GUIDES);
 
 // A doc that says it has nothing for the person: shipped, answered, parked, or written for agents.
 // One with no verdict says no such thing, so a doc from any session still counts as news.
+// "Adopt" is an answer, so it's read like any other.
 const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
-export const isFinished = (doc) => isGuide(doc) || ["good", "paused"].includes(doc.verdict?.kind) || (doc.verdict?.kind === "other" && NOTHING.test(plain(doc.verdict.text)));
+const asksNothing = ({ kind, text }) => kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
+export const isFinished = (doc) => isGuide(doc) || (Boolean(doc.verdict) && (doc.verdict.kind === "paused" || (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") || asksNothing(doc.verdict)));
 
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
@@ -352,7 +354,7 @@ export function gist(doc) {
 }
 function says({ verdict }) {
   if (!verdict) return "";
-  const text = plain(verdict.text), good = verdict.kind !== "needs" && (verdict.kind === "good" || NOTHING.test(text) || text.search(ALONE) >= 0);
+  const text = plain(verdict.text), good = verdict.kind === "good" || (verdict.kind !== "needs" && asksNothing({ kind: "other", text }));
   return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 

@@ -5,6 +5,7 @@
 // - the docs history (bin/docs-history.mjs), where it's set up, whose saves name the session and its harness.
 
 import { exec, home, terminals } from "herdr";
+import { folderThere } from "./store.js";
 
 const NAMED = {
   "Claude Code": { name: "Claude Code", icon: "icons/claude.svg", tint: false },
@@ -46,7 +47,8 @@ export class Harnesses {
     }
     this.seen = now;
     if (JSON.stringify(now) !== was) localStorage.setItem("harnesses", JSON.stringify(now));
-    const log = await exec("git", [`--git-dir=${home()}/.local/state/docs-history`, "log", "-n", String(SAVES), "--format=%s%x09%(trailers:key=Session,valueonly,separator=%x20)"]).catch(() => null);
+    // With no history there is nothing to ask, and on a Mac without git the question opens an install window.
+    const history = `${home()}/.local/state/docs-history`, log = !(await folderThere(history)) ? null : await exec("git", [`--git-dir=${history}`, "log", "-n", String(SAVES), "--format=%s%x09%(trailers:key=Session,valueonly,separator=%x20)"]).catch(() => null);
     if (log?.code === 0) this.saves = harnessesIn(log.stdout);
   }
 }

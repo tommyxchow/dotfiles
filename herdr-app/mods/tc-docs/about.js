@@ -40,7 +40,7 @@ function sorted(doc) {
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, SUMMARY = /^\W*tl;?dr\b\W*/i;
 const asText = (source) => plain(source.replace(/\s+/g, " ").trim());
 
-// The items of a doc's TL;DR, whole. The list can follow its heading, or be in the same piece.
+// The items of a doc's TL;DR, whole, or its words when it's a sentence. Either can follow its heading, or be in the same piece.
 function summary({ blocks }) {
   const at = blocks.findIndex((b) => b.text && SUMMARY.test(b.text));
   if (at < 0) return [];
@@ -51,7 +51,11 @@ function summary({ blocks }) {
     else if (items.length && /^\s+\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`; // A wrapped item.
     else if (items.length && line.trim()) break; // What comes after the list.
   }
-  return items.map(asText);
+  if (items.length) return items.map(asText);
+  const [words = ""] = [blocks[at].text.replace(SUMMARY, ""), rest[0]?.kind === "text" ? rest[0].text : ""].map((s) => s.trim()).filter(Boolean);
+  // "**TL;DR: all of it bold.**" loses the first stars with its label.
+  const said = asText((words.match(/\*\*/g)?.length ?? 0) % 2 ? words.replace(/\*\*(?!.*\*\*)/s, "") : words);
+  return said ? [said] : [];
 }
 
 // The first paragraph that isn't a list, like a report's opening sentence.
