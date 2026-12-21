@@ -66,7 +66,7 @@ export function imageBox(size, { column, reach = 0, past = 0, right = past, heig
 const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
 export function captionOf(blocks, index, size) {
   const { alt, src } = blocks[index], said = plain(alt ?? "");
-  if (!said || !size || size.width <= SMALL_IMAGE) return null;
+  if (!said || size?.width <= SMALL_IMAGE) return null; // An SVG's size isn't known.
   const words = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
   const known = new Set([...FILLER, ...words(heading?.text ?? ""), ...words(src.split(/[\\/]/).at(-1))]);
   return words(said).every((word) => known.has(word)) ? null : said;

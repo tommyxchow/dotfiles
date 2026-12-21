@@ -31,6 +31,7 @@ test("code set in under a list item is a piece of its own, however deep, and the
     [["text", "1. One\n   - Two"], ["code", "```sh\npnpm dev\n  --open\n```"], ["text", "Then this."], ["text", "   - Three"]]);
   assert.deepEqual(read("10. Ten\n\n    ~~~\n    a\n\n  b\n    ~~~\n    ```\n    c\n    ```\n").map(([kind]) => kind), ["text", "code", "code"], "one after another, and code that sits further out");
   assert.deepEqual(read("1. One\n   ```\n   a\n   ```\n   Then this.\n2. Two\n").slice(2), [["text", "   Then this."], ["text", "2. Two"]], "the next item isn't part of the words before it");
+  assert.deepEqual(read("1. One\n   ```\n   a\n   ```\n\nText.\n\n1. Parent\n    - sub\n").at(-1), ["text", "1. Parent\n    - sub"], "and a later list isn't cut");
   assert.deepEqual(read("Text.\n\n    ```\n    shown as it is\n    ```\n").map(([kind]) => kind), ["text"], "with no list over it, it's an example of a fence");
   assert.deepEqual(read("- One\n\nText.\n\n      ```\n      x\n      ```\n").map(([kind]) => kind).includes("code"), false, "nor once the list has ended");
 });

@@ -53,14 +53,18 @@ function named(block) {
   return words && (heading || number) ? { id: number ?? null, level: heading ? Number(block.kind[1]) : 4, title: number ? words.replace(NUMBER, "") : words } : null;
 }
 
-// The choices that start at block `i`, in order from a. A picture may sit between two of them.
+// The choices that start at block `i`, in order from a. A picture or a block of code may sit between
+// two of them, and after code so may the rest of the choice's words, up to a heading or a bullet.
 function choicesAt(blocks, i) {
   const options = [];
+  let coded = false;
   for (let at = i; at < blocks.length; at++) {
-    if (options.length && blocks[at].kind === "image") continue;
+    const { kind, text } = blocks[at];
+    if (options.length && kind === "code") { coded = true; continue; }
+    if (options.length && (kind === "image" || (coded && kind === "text" && !named(blocks[at]) && !/^[-*+][ \t]/.test(text)))) continue;
     const next = choice(blocks[at]);
     if (!next || next.letter !== String.fromCharCode(97 + options.length) || (options.length && next.number !== options[0].number)) break;
-    options.push({ ...next, at });
+    options.push({ ...next, at }); coded = false;
   }
   return options;
 }

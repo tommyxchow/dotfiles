@@ -93,6 +93,13 @@ test("nothing is sent before Send, and then every answer goes as one message and
   assert.match(bar(page), /^Sent to hq$/);
 });
 
+test("an answered question folds with the code and words that go with its choices", async () => {
+  const page = await open({ body: PICKS.replace("quicker.\n", "quicker.\n\n    ```sh\n    pnpm dev\n    ```\n\n    Then look.\n") });
+  assert.match(text(page.draw()), /Recommendedsh ?Copyb/);
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  assert.doesNotMatch(text(page.draw()), /Copy/);
+});
+
 test("sending some leaves the rest open, and what was sent can't change or go twice", async () => {
   const page = await open();
   await page.click(page.choice(0, "b")); await page.click("answers-send");

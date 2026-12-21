@@ -125,7 +125,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
-      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -362,7 +362,7 @@ export default class Docs extends View {
     this.search.arrived = true; this.search.waits = false;
     if (doc) {
       lookedAt(key);
-      this.resume(doc);
+      this.resume(doc, true);
       this.showTab();
       this.glance = { id: `${key}|${doc.hash}`, spent: 0, atEnd: 0, idle: 0, y: this.scrolls.get(key).offset().y };
       this.answers.ready(doc);
@@ -414,7 +414,7 @@ export default class Docs extends View {
     if (at >= 0) this.open.splice(at, 1);
     this.save();
     if (this.active === key) { this.past.push(key); this.future = []; this.active = null; this.show(next, cx, true); }
-    this.scrolls.get(key)?.release(); this.scrolls.delete(key);
+    this.scrolls.get(key)?.release(); this.scrolls.delete(key); this.noted.delete(key);
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so.
@@ -496,22 +496,27 @@ export default class Docs extends View {
     const piece = Math.min(doc.blocks.length, tops.findLastIndex((top) => top <= y));
     return { hash: doc.hash, piece, down, share: (y - tops[piece]) / (this.heights.get(`${doc.key}|${piece}`) || 1) };
   }
-  // A doc not drawn since its tab opened goes on from where it was left.
-  resume(doc) {
-    if (this.scrolls.get(doc.key).viewport_size().height) return;
+  // Every page shares one place for each doc, so a page only takes it as it opens the doc: one it hasn't
+  // drawn yet, or one it has at its top that was read further in another tab. `opening` is a click on it,
+  // not a reload, which would move the page under someone reading.
+  resume(doc, opening = false) {
+    const scroll = this.scrolls.get(doc.key), drawn = scroll.viewport_size().height > 0;
+    if ((this.holding() && !this.held.resuming) || (drawn && !(opening && scroll.offset().y <= 0))) return;
     const place = placeIn(doc);
-    this.held = place && { ...place, down: null, moved: false, anchor: null, until: Infinity, resuming: true };
+    this.held = place && { ...place, down: null, moved: drawn && this.measured(doc), anchor: null, until: Infinity, resuming: true };
   }
-  // Kept whenever the scrolling rests, since a window can close without a word. One at the top or the
-  // end has been left or finished.
+  // Kept whenever the scrolling rests, since a window can close without a word, and only when it was this
+  // page that scrolled: one out of sight or going to its place says nothing about where someone is.
+  // One at the top or the end has been left or finished.
   notePlace() {
     const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), tall = scroll?.viewport_size().height;
     if (!tall || this.zoomed || !this.measured(doc)) return;
-    if (this.held?.resuming && this.holding()) Object.assign(this.held, { resuming: false, until: Date.now() + HOLD });
-    const y = scroll.offset().y, at = `${doc.key}|${doc.hash}|${y}`, rests = at === this.stoodAt;
+    if (this.held?.resuming && this.drawn && this.holding()) Object.assign(this.held, { resuming: false, until: Date.now() + HOLD });
+    const y = scroll.offset().y, at = `${doc.key}|${y}`, rests = at === this.stoodAt, was = this.noted.get(doc.key) ?? 0;
     this.stoodAt = at;
-    if (!rests || this.holding() || this.notedAt === at) return;
-    this.notedAt = at;
+    if (this.holding()) { this.noted.set(doc.key, y); return; }
+    if (!rests || y === was) return;
+    this.noted.set(doc.key, y);
     keepPlace(doc, y + tall >= scroll.content_size().height - NEAR_END ? null : this.readAt());
   }
   // How long a doc is, or how much of it is left once it's begun.
@@ -1211,7 +1216,8 @@ export default class Docs extends View {
     const fresh = parts ? { above: Boolean(pieces[index - 1]), below: Boolean(pieces[index + 1]) } : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
-    const asked = this.answers.at(doc, index);
+    const asked = this.answers.at(doc, index), within = asked ? null : this.answers.shown(doc).find((q) => index > q.options[0].at && index < q.options.at(-1).at);
+    if (within && !this.search.open && this.answers.folded(doc, within)) return div(); // A picture or code that goes with its choices.
     if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));
     if (asked) {
       const top = asked.nth ? 4 : 8, bottom = asked.nth === asked.question.options.length - 1 ? 12 : 4;

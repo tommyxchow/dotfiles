@@ -37,25 +37,25 @@ function sorted(doc) {
   return "note";
 }
 
-const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, SUMMARY = /^\W*tl;?dr\b\W*/i;
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, SUMMARY = /^\W*tl;?dr\b(?:[*\s]*\([^)]*\))?\W*/i; // With a note after it, like "(30 seconds)".
 const asText = (source) => plain(source.replace(/\s+/g, " ").trim());
 
-// The items of a doc's TL;DR, whole, or its words when it's a sentence. Either can follow its heading, or be in the same piece.
+// A doc's TL;DR: its opening sentence, if it has one, and its items, whole. Either can follow its
+// heading, or be in the same piece.
 function summary({ blocks }) {
   const at = blocks.findIndex((b) => b.text && SUMMARY.test(b.text));
   if (at < 0) return [];
   const rest = blocks.slice(at + 1), end = rest.findIndex((b) => b.kind !== "text");
-  const lines = [blocks[at].text.replace(SUMMARY, ""), ...rest.slice(0, end < 0 ? undefined : end).map((b) => b.text)].join("\n").split("\n"), items = [];
+  const lines = [blocks[at].text.replace(SUMMARY, ""), ...rest.slice(0, end < 0 ? undefined : end).map((b) => b.text)].join("\n\n").split("\n"), items = [];
   for (const line of lines) {
     if (ITEM.test(line)) items.push(line.replace(ITEM, ""));
     else if (items.length && /^\s+\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`; // A wrapped item.
     else if (items.length && line.trim()) break; // What comes after the list.
   }
-  if (items.length) return items.map(asText);
-  const [words = ""] = [blocks[at].text.replace(SUMMARY, ""), rest[0]?.kind === "text" ? rest[0].text : ""].map((s) => s.trim()).filter(Boolean);
+  const first = lines.findIndex((line) => ITEM.test(line)), [words = ""] = lines.slice(0, first < 0 ? undefined : first).join("\n").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
   // "**TL;DR: all of it bold.**" loses the first stars with its label.
   const said = asText((words.match(/\*\*/g)?.length ?? 0) % 2 ? words.replace(/\*\*(?!.*\*\*)/s, "") : words);
-  return said ? [said] : [];
+  return [...(said && !(items.length && said.endsWith(":")) ? [said] : []), ...items.map(asText)]; // "In short:" only leads into the list.
 }
 
 // The first paragraph that isn't a list, like a report's opening sentence.

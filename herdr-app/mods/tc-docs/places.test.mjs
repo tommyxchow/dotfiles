@@ -15,6 +15,8 @@ test("a place is found again in the same doc, and by its words in one saved sinc
   const saved = doc(["new", "one", "two", "three", "four"]);
   assert.deepEqual(placeIn(saved), { hash: saved.hash, piece: 4, share: 0.5 });
   assert.equal(placeIn(doc(["one", "four"])), null, "its piece is gone, so it opens at the top");
+  const alike = doc(["Old:", "one", "Old:", "two", "Old:"]); keepPlace(alike, { hash: alike.hash, piece: 3, share: 0 });
+  assert.equal(placeIn({ ...alike, hash: "saved", blocks: [text("new"), ...alike.blocks] }).piece, 4, "of pieces that start alike, the nearest");
   keepPlace(was, null);
   assert.equal(placeIn(was), null);
 });

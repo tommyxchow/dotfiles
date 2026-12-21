@@ -55,6 +55,9 @@ test("the summary's points stop at the end of its list", () => {
 test("a summary written as a sentence is what the doc is about", () => {
   const about = (text) => aboutOf(doc("docs/nav/plan.md", `# T\n\n${text}\n\nMore text.\n`)).line;
   for (const text of ["TL;DR: the menu is shorter.", "**TL;DR** — the menu is shorter.", "**TL;DR: the menu is shorter.**", "## TL;DR\n\nThe menu is shorter."]) assert.equal(about(text), "The menu is shorter.", text);
+  const points = (text) => aboutOf(doc("docs/nav/plan.md", `# T\n\n${text}\n\n- One.\n- Two.\n`)).points;
+  assert.deepEqual([points("**TL;DR.** Yes, move it."), points("**TL;DR**\n\nYes, move it."), points("**TL;DR** In short:")], [["Yes, move it.", "One.", "Two."], ["Yes, move it.", "One.", "Two."], ["One.", "Two."]], "before a list, it's the first point");
+  assert.deepEqual([points("**TL;DR (30 seconds)**"), points("## TL;DR (updated 12/20)")], [["One.", "Two."], ["One.", "Two."]], "a note in its label isn't a sentence");
   assert.equal(about("**TL;DR**"), "More text.", "an empty one has nothing to say");
 });
 

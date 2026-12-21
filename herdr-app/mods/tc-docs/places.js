@@ -1,34 +1,43 @@
 // Where someone stopped in each doc, kept once its tab is closed, so a long doc opens there again and
 // its row can say how much is left. A doc at its top or its end has no place to keep.
 
+import { shared, setShared } from "herdr";
+import { hash } from "./shared/markdown.js";
+
 const KEPT = 100; // The newest ones. Older docs start at the top again.
 const WORDS = 80; // Enough of a piece to find it again in a doc that was saved since.
 const LONG = 3, STARTED = 0.1; // A doc of fewer minutes, or one barely begun, isn't worth a count.
 
-let raw = null, places = {};
-function kept() {
-  const now = localStorage.getItem("places") ?? "{}";
-  if (now !== raw) { raw = now; places = JSON.parse(now); }
-  return places;
+// In Herdr's shared state, since a page's own storage is kept by its props: a doc read in a tab that
+// opened for it would have no place in the Docs page. Every mod reads that state, so the words are hashed.
+const PLACES = "tc.docs.places";
+const kept = () => shared(PLACES) ?? {};
+const start = (block) => { const words = (block?.text ?? block?.src ?? "").slice(0, WORDS); return words ? hash(words) : null; };
+
+// The pieces that start with those words. The list asks on every draw, so a doc's are hashed once.
+const starts = new WeakMap();
+function piecesWith(doc, words) {
+  if (!starts.has(doc)) starts.set(doc, doc.blocks.map(start));
+  return words ? starts.get(doc).flatMap((own, i) => (own === words ? [i + 1] : [])) : [];
 }
-const start = (block) => (block?.text ?? block?.src ?? "").slice(0, WORDS);
 
 // `place` is { hash, piece, share }, piece 0 being the title, or null for none.
 export function keepPlace(doc, place) {
   const { [doc.key]: was, ...rest } = kept();
   if (!place && !was) return;
   const all = place ? { ...rest, [doc.key]: { hash: place.hash, piece: place.piece, share: place.share, words: start(doc.blocks[place.piece - 1]) } } : rest;
-  localStorage.setItem("places", JSON.stringify(Object.fromEntries(Object.entries(all).slice(-KEPT))));
+  setShared(PLACES, Object.fromEntries(Object.entries(all).slice(-KEPT)));
 }
 
-// The place in this version of the doc: the same piece, or in one saved since, the piece that starts
-// with the same words. With neither it opens at the top.
+// The place in this version of the doc: the same piece, or in one saved since, the nearest piece that
+// starts with the same words, the later of two as near since docs mostly grow. With neither it opens at the top.
 export function placeIn(doc) {
   const place = kept()[doc.key];
   if (!place) return null;
   if (place.hash === doc.hash) return { hash: doc.hash, piece: place.piece, share: place.share };
-  const at = place.words ? doc.blocks.findIndex((block) => start(block) === place.words) : -1;
-  return at < 0 ? null : { hash: doc.hash, piece: at + 1, share: place.share };
+  const far = (piece) => Math.abs(piece - place.piece);
+  const piece = piecesWith(doc, place.words).reduce((best, at) => (best === null || far(at) <= far(best) ? at : best), null);
+  return piece === null ? null : { hash: doc.hash, piece, share: place.share };
 }
 
 // Minutes left from there, or null where that says nothing. The list asks for every row on every draw,

@@ -648,12 +648,42 @@ test("a long doc opens where it was left, after its tab closed, and its row says
   assert.deepEqual([docs.held.piece, docs.held.share.toFixed(1)], [4, "0.0"]);
   tick(); tick();
   assert.match((docs.show(null, cx), row()), /3 min left/, "a page that hasn't drawn it yet doesn't lose the place");
-  docs.show(id, cx); handle.viewport = 400; handle.content = 2700; handle.y = 1067;
-  docs.held = null; rest(2300);
+  docs.show(id, cx); handle.viewport = 400; handle.content = 2700;
+  tick(); tick();
+  assert.match((docs.show(null, cx), row()), /3 min left/, "nor one drawn at its top, before it scrolls there");
+  docs.show(id, cx);
+  assert.deepEqual([docs.held.piece, docs.held.moved], [4, true], "at its top here and read further in another tab, it goes on from there");
+  docs.show(null, cx); handle.y = 1067; docs.show(id, cx);
+  assert.equal(docs.held, null, "a place of its own here stays");
+  rest(2300);
   docs.close(id, cx);
   assert.match(row(), /, 5 min read/, "read to its end, it starts over");
   fresh();
   assert.equal(docs.held, null);
+});
+
+test("with the doc open in two pages, only the one that scrolled says where it was left", async (t) => {
+  const files = { "a.md": `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i} ${"word ".repeat(150)}`).join("\n\n")}\n`, "b.md": "# B\n\nText.\n" };
+  const a = await open(files, here), b = await page(), id = key("a.md"), other = key("b.md"), now = Date.now(); let passed = 0;
+  t.mock.method(Date, "now", () => now + passed);
+  const tick = (p) => { for (let i = 0; i < 2; i++) for (const fn of p.cx.ticks) fn(p.cx); }, place = () => host.state.shared["tc.docs.places"]?.[id]?.piece ?? null;
+  const show = (p, k, y = 0) => { p.docs.show(k, p.cx); p.draw(); for (let i = 0; i <= 8; i++) p.docs.heights.set(`${k}|${i}`, 300); Object.assign(p.docs.scrolls.get(k), { viewport: 400, content: 2700, y }); tick(p); };
+  show(a, id); show(a, other); show(b, id, 1067);
+  assert.equal(place(), 4);
+
+  host.state.shared["tc.docs.open"] = { path: `${PLANS}/a.md`, at: Date.now() + 1 }; // Every page takes a doc opened from outside.
+  tick(a); passed = 1500; tick(a);
+  assert.equal(place(), 4, "one that's out of sight, at its top");
+
+  files["a.md"] = files["a.md"].replace("Part 7 word", "Part 7 words"); a.docs.held = null;
+  await a.docs.load(a.cx); passed = 3000; tick(a);
+  assert.deepEqual([a.docs.held, place()], [null, 4], "a save doesn't lose it, or move a page someone is reading at the top of");
+
+  a.docs.held = { piece: 8, share: 1, hash: a.docs.doc().hash, until: Date.now() + 1000 }; a.docs.resume(a.docs.doc(), true);
+  assert.equal(a.docs.held.piece, 8, "a page that moved keeps the place it was handed");
+
+  a.docs.held = null; a.docs.scrolls.get(id).y = 300; tick(a); a.docs.scrolls.get(id).y = 0; tick(a);
+  assert.equal(place(), null, "scrolled back to its top, it has been left");
 });
 
 test("the page goes back to the terminal it left, even after another page opened in a different tab", async () => {

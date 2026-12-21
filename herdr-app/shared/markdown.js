@@ -355,7 +355,8 @@ export function splitBlocks(body) {
       const item = LIST_ITEM.exec(whole)?.[1].length;
       // Past a code block in it, a list goes on with words, and "2." right after words isn't an item.
       if (item && resumed && items.length && kind === "text") { push(); resumed = false; }
-      items = items.filter((at) => at <= lead(whole)); if (item) items.push(item);
+      items = items.filter((at) => at <= lead(whole)); if (!items.length) resumed = false; // The list has ended.
+      if (item) items.push(item);
     }
     const line = inset ? whole.slice(Math.min(inset, lead(whole))) : whole, mark = FENCE.exec(line)?.[1];
     if (fence) {

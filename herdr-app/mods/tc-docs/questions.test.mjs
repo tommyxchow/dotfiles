@@ -140,6 +140,13 @@ test("a picture between two choices doesn't end the question", () => {
   assert.deepEqual(shape("## 4. Which?\n\n- **a. One.**\n\n![one](one.png)\n\n- **b. Two.**\n\n![two](two.png)\n\n## 5. Next?\n\n- **a. Yes.**\n- **b. No.**\n"), ["4ab", "5ab"]);
 });
 
+test("code under a choice, however deep, doesn't end the question, and neither do the words after it", () => {
+  for (const by of ["  ", "    "]) assert.deepEqual(shape(`## 4. Which?\n\n- **a. One.** Run:\n\n${by}\`\`\`sh\n${by}pnpm dev\n${by}\`\`\`\n${by}Then look.\n- **b. Two.**\n`), ["4ab"]);
+  assert.deepEqual(shape("## 4. Which?\n\n- **a. One.** Run:\n\n    ```sh\n    a\n    ```\n\n    Then look.\n\n    ![shot](a.png)\n\n    Then wait.\n- **b. Two.**\n"), ["4ab"], "however much of it follows");
+  assert.deepEqual(shape("1. Run it:\n   ```sh\n   a\n   ```\n\n### 5. Which?\n\n- **a. One.** Because:\n  - this\n  - that\n- **b. Two.**\n"), ["5ab"], "code in a list before it");
+  assert.deepEqual(shape("## 4. Which?\n\n- **a. One.**\n\n```sh\na\n```\n\n## 5. Next?\n\n- **b. No.**\n"), [], "a new heading does end it");
+});
+
 test("a heading over the choices alone keeps the numbered question's name, and no two questions share a key", () => {
   const found = asks("## 20. Font?\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n\n## 21. Size?\n\n### Options\n\n- **a. Yes.**\n- **b. No.**\n");
   assert.deepEqual(found.map((q) => [q.id, q.title]), [["20", "Font?"], ["21", "Size?"]]);
