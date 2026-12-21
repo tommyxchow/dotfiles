@@ -360,6 +360,10 @@ test("the header's menu opens the file in Files and finds in its diff, as the bu
   const root = openMenu(panel, panel.fileMenu);
   assert.equal(text(find(root, "menu-open-files")), "Open in Files");
   assert.equal(text(find(root, "menu-find")), "Find in this diffCtrl+F");
+  const windows = host.state.window;
+  host.state.window = { ...windows, platform: "macos" };
+  assert.equal(text(find(openMenu(panel, panel.fileMenu), "menu-find")), "Find in this diff⌘F", "a Mac's own key on a Mac");
+  host.state.window = windows;
   find(root, "menu-find").handlers.on_click(null, cx);
 
   assert.ok(find(panel.render(cx), "find-text"), "the find bar opens");

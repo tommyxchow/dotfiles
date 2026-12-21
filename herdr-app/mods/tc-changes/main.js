@@ -226,6 +226,7 @@ import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
+import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 
 // No gap open, in a file's diff (or none yet).
@@ -2554,12 +2555,12 @@ export default class Changes extends View {
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
-        .child(iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), "Find in this diff (Ctrl+F)")))
+        .child(iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), `Find in this diff (${findKey()})`)))
       .child(iconButton("change-prev", "mods/tc-changes/chevrons-up.svg", hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(iconButton("change-next", "mods/tc-changes/chevrons-down.svg", hasChanges, t, () => this.stepChange(1), "Next change"))
       .when(!parts.tools, (e) => e.child(this.fileMenu.render(t, svg("mods/tc-changes/ellipsis.svg").size(ICON), [
         gone ? { id: "menu-open-files", label: openTip } : { id: "menu-open-files", label: openTip, action: () => this.openInFiles() },
-        { id: "menu-find", label: "Find in this diff", note: "Ctrl+F", action: () => this.openFind() },
+        { id: "menu-find", label: "Find in this diff", note: findKey(), action: () => this.openFind() },
       ], { width: FILE_MENU_WIDTH, align: "right", tip: "More", icon: true })))
       .child(this.viewedToggle(file, t, parts.word));
   }
