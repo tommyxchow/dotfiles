@@ -19,9 +19,23 @@ function labelOf(text) {
   return { skip: label.length + /^\s*/.exec(rest)[0].length, lead: closed ? "" : stars };
 }
 
+// The lines of a quote that opens with the label, as { from, to }, or null. They're taken out of the quote, since
+// the card says as much. `outside` are the numbers of the lines that aren't code.
+const QUOTED = /^ {0,3}> ?/;
+export function quotedIn(lines, outside) {
+  const at = new Set(outside), from = lines.findIndex((line, i) => at.has(i) && QUOTED.test(line) && !(i && QUOTED.test(lines[i - 1])) && labelOf(unquoted(line).replace(/^#{1,6}\s+/, "")));
+  if (from < 0) return null;
+  let to = from + 1;
+  while (to < lines.length && QUOTED.test(lines[to])) to++;
+  if (lines[to]?.trim()) return null; // Its last line can go on without a mark, and then it stays whole.
+  return { from, to };
+}
+export const unquoted = (line) => line.replace(QUOTED, "");
+
 // The pieces from `at`, its label's, up to `to`. Null without one.
-// One after the first section sums up a part of the doc and stays there.
-export function tldrOf(blocks) {
+// One after the first section sums up a part of the doc and stays there. `quote` is the pieces that were one
+// quote, as { at, to }, and then only one that is all of it counts.
+export function tldrOf(blocks, quote = null) {
   let at = -1, label = null;
   for (let i = 0; i < blocks.length && !label; i++) if (blocks[i].kind === "text" || isHeading(blocks[i])) [at, label] = [i, labelOf(blocks[i].text)];
   if (!label || blocks.slice(0, at).filter(isHeading).length > 1) return null;
@@ -29,11 +43,12 @@ export function tldrOf(blocks) {
   // A question right under it stays on the page, where it can be answered, and so does a heading that names one.
   const asks = questionsIn({ blocks });
   if (asks.some((q) => q.at === at)) return null;
-  const end = Math.min(...asks.flatMap((q) => [q.at, q.options[0].at]).filter((i) => i > at));
+  const end = Math.min(...asks.flatMap((q) => [q.at, q.options[0].at]).filter((i) => i > at), quote?.to ?? blocks.length);
   let to = at + 1;
   // A heading's is all the text under it. A label's is what it says, or the paragraph after it, and then a list.
-  if (isHeading(blocks[at])) while (to < end && words(to)) to++;
+  if (isHeading(blocks[at]) || quote) while (to < end && words(to)) to++;
   else { if (!own && to < end && words(to) && !item(to)) to++; while (to < end && item(to)) to++; }
+  if (quote && (at !== quote.at || to !== quote.to)) return null;
   return own || to > at + 1 ? { at, to, ...label } : null;
 }
 

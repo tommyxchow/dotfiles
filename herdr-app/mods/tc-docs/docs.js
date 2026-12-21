@@ -3,7 +3,7 @@
 
 import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, resolvePath } from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
-import { tldrOf } from "./tldr.js";
+import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -74,6 +74,15 @@ export function stepOf(blocks) {
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
 
+const whole = (top, body) => { const blocks = [...top, ...splitBlocks(body)]; return { body, blocks, tldr: tldrOf(blocks) }; };
+// The doc with a TL;DR written inside a quote taken out of it, or null without one.
+function outOfQuote(top, lines) {
+  const quote = quotedIn(lines, outsideCode(lines));
+  if (!quote) return null;
+  const { from, to } = quote, own = lines.slice(from, to).map(unquoted), [before, inside, after] = [lines.slice(0, from), own, lines.slice(to)].map((some) => splitBlocks(some.join("\n")));
+  const at = top.length + before.length, blocks = [...top, ...before, ...inside, ...after], tldr = tldrOf(blocks, { at, to: at + inside.length });
+  return tldr && { body: [...lines.slice(0, from), ...own, ...lines.slice(to)].join("\n"), blocks, tldr };
+}
 export function parseDoc(file, text, year) {
   const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
   let title = null, verdict = null;
@@ -87,7 +96,7 @@ export function parseDoc(file, text, year) {
       lines.fill("", i, end);
     }
   }
-  const body = lines.join("\n"), blocks = [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)], tldr = tldrOf(blocks);
+  const top = frontBlock(front, ["wide", "cssclasses"]), { body, blocks, tldr } = outOfQuote(top, lines) ?? whole(top, lines.join("\n"));
   // It's drawn in the card at the top, so its heading is no section of the page.
   if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {

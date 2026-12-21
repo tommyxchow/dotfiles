@@ -19,6 +19,14 @@ test("a TL;DR is found however it's written, and ends where its list does", () =
   assert.deepEqual(split("**TL;DR**\n\nIt's live.\n\n- One.\n  - Under it.\n\n```sh\nls\n```"), { card: ["It's live.", "- One.\n  - Under it."], page: ["```sh\nls\n```"] });
 });
 
+test("one written inside a quote joins the card without its quote marks, and ends where the quote does", () => {
+  const card = ["- One.", "- Two."];
+  for (const text of ["> **TL;DR**\n>\n> - One.\n> - Two.", ">**TL;DR:**\n>- One.\n>- Two.", "> ## TL;DR\n> - One.\n> - Two."]) assert.deepEqual(split(`${text}\n\n- After.`), { card, page: ["- After."] }, text);
+  assert.deepEqual(split("> **TL;DR:** it's live.\n\nAfter."), { card: ["it's live."], page: ["After."] });
+  const { body, blocks } = doc("> **TL;DR:** it's live.\n\nAfter."); assert.ok(body.includes(blocks[0].text), "so what changed in it can be found");
+  for (const text of ["> TL;DR cards are next.", "Text.\n\n> A quote.\n> **TL;DR:** inside it.", "> **TL;DR**\n>\n> ```sh\n> ls\n> ```", "```md\n> **TL;DR:** an example.\n```", "> ## TL;DR\n> - **a. Red.** Warm.\n> - **b. Blue.** Cold.", "**TL;DR:** the first.\n\n> **TL;DR:** the second.", "> **TL;DR:** it is live and\nworks well."]) assert.equal(doc(text).body.trim(), text, "anything else stays the quote it is");
+});
+
 test("words that only mention one, an empty one, and one in a later section stay on the page", () => {
   assert.deepEqual(split("Do this first.\n\n**TL;DR**\n\n- One."), { card: ["- One."], page: ["Do this first."] }, "a line before it stays too");
   for (const text of ["TL;DR cards are next.", "TL;DR-style cards are next.", "TL;DR, verdict and date share a card.", "TL;DR's card is next.", "**TL;DR**, verdict and date share a card.", "**TL;DR**'s card is next.", "`TL;DR` cards are next.", "## TL;DR in the top card\n\n- One.", "- **TL;DR** in the card.", "**TL;DR**", "**TL;DR**\n\n![A picture](a.png)", "Text.", "## One\n\na\n\n## Two\n\n**TL;DR:** b."]) assert.equal(split(text), null, text);
