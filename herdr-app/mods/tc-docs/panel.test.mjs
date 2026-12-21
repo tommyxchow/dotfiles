@@ -447,6 +447,16 @@ test("a change in the card stays in view as the page takes another width on the 
   const { held } = docs; docs.jump(doc, 999, context()); assert.equal(docs.held, held, "a place past the end is none");
 });
 
+test("the bar keeps its place, and stays closed, as another tab opens the doc and loads find it as it was", async (t) => {
+  const { docs, cx, press, bar, scroll } = await reread("long.md", LONG, LONGER), other = new ((await docsMod()).default)(), there = context();
+  const again = async () => { await other.load(there); other.render(there); await docs.load(cx); docs.motion.asides.clear(); return bar(); };
+  other.init(null, there); await settle(); Object.assign(other, { width: 1400, height: 900 }); other.show(key("long.md"), there);
+  t.mock.timers.enable({ apis: ["Date"], now: NOW }); // Saved so lately that each load reads it again.
+  press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; assert.equal(await again(), "1 of 3One");
+  t.mock.timers.tick(60000); assert.equal(await again(), "1 of 3One", "and long after");
+  press("changes-close"); assert.equal(await again(), null);
+});
+
 test("closing the bar keeps it closed for what changed so far, until the highlights are shown again or more changes", async () => {
   const { docs, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER);
   const gone = () => { docs.motion.asides.clear(); return bar() === null; };
@@ -2159,7 +2169,9 @@ test("a picture's copy button is gone after it was enlarged, and the enlarged on
 
 test("the enlarged picture that was copied has the check, not the next one, which can be copied after it", async () => {
   const page = await gallery(), { docs, draw, keys, cx } = page, path = () => docs.zoomed.path, checked = () => style(find(draw(), `copy-zoomed-${path()}-check`), "w") > 0;
-  const kept = new Map(docs.images); await settle(); await settle(); docs.images = kept; // The page's own reads found no files.
+  const kept = new Map(docs.images); const late = Date.now() + 5000, reading = () => [...docs.images.values()].some((image) => image.path);
+  while (reading() && Date.now() < late) await settle(); // The page's own reads end first, and find no files.
+  assert.ok(!reading()); docs.images = kept;
   const ran = []; let end; host.state.window = { platform: "macos", visible: true }; host.state.exec = async (_program, args) => { ran.push(args.at(-1)); await new Promise((done) => { end = done; }); return { code: 0, stdout: "", stderr: "" }; };
   const slow = { ...cx, sleep: () => new Promise(() => {}), spawn: (run) => { run(slow); } }, copy = () => docs.pictures.copy(docs.enlargedOf(docs.zoomed), slow), first = path();
   copy(); keys("right"); while (path() === first) keys("right");

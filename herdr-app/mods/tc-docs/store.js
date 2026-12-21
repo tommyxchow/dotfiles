@@ -44,15 +44,18 @@ export async function loadDocs() {
   const turn = ++asked;
   const [files] = await Promise.all([listing(folders()), loadLines()]);
   const docs = await Promise.all(files.map(async ({ path, at, size }) => {
-    const known = parsed.get(path);
+    const known = parsed.get(path)?.doc;
     // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
     // looks like no save at all. A file saved this lately is read again.
     if (known && known.at === at && known.size === size && Date.now() - at > SAME_SECOND) return known;
     try {
       const text = await readTextFile(path);
       if (text == null) return null; // Deleted since the listing.
-      const doc = { ...parseDoc(path.slice(path.lastIndexOf("/") + 1), text), path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
-      parsed.set(path, doc);
+      // The sidebar row and each page load them all. With the same text it keeps the same blocks, which is how
+      // a page knows that nothing changed, so what was read last is asked for only now.
+      const last = parsed.get(path), read = last?.text === text ? last.doc : parseDoc(path.slice(path.lastIndexOf("/") + 1), text);
+      const doc = { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size };
+      parsed.set(path, { doc, text });
       return doc;
     } catch (e) {
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
@@ -197,16 +200,16 @@ export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
-const marked = new Map(), seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
+const marked = new WeakMap(), seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
 export function marks(doc) {
   const read = seenAsIs(doc);
   const before = readLines[doc.key]?.[read ? "before" : "lines"];
-  const known = marked.get(doc.key);
+  const known = marked.get(doc.blocks);
   // The hash leaves out a header block, and adding one moves every piece.
-  if (known && known.hash === doc.hash && known.blocks === doc.blocks && known.before === before) return known.marks;
+  if (known && known.hash === doc.hash && known.before === before) return known.marks;
   const found = changedLines(doc.body, before);
   found.pieces = changedPieces(doc.blocks, found.lines, before);
-  marked.set(doc.key, { hash: doc.hash, blocks: doc.blocks, before, marks: found });
+  marked.set(doc.blocks, { hash: doc.hash, before, marks: found });
   return found;
 }
 // When the version that marks() compares with was read, or undefined for one read before times were kept.
