@@ -4,6 +4,7 @@
 import { div } from "gpui-kit";
 import { v_flex, HoverCard } from "gpui-base";
 import { TEXT, CARD_RADIUS } from "./look.js";
+import { pop, GONE_MS, NEXT } from "./motion.js";
 
 // Wide enough for a sentence to run about eight words a line, and narrower than a half-window pane.
 const WIDTH = 340;
@@ -17,8 +18,10 @@ const OPEN = 600, CLOSE = 300;
 // another row swaps the card at once, and once the pointer has left the rows the next one waits again.
 // The kit owns when a card opens and closes, never says that it did, and reads its delays from the
 // last draw, so this follows the pointer on its own and draws the rows again when they change.
+// The first card fades in and rises out of its row, and the last one fades as it goes. One that takes
+// another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
-  constructor() { this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); }
+  constructor() { this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; }
 
   // `trigger` keeps its own clicks, and takes no tooltip, which would open as well. The card opens
   // above it, or with `beside` to its right, where a sidebar's card covers none of the rows around it.
@@ -31,12 +34,12 @@ export class HoverCards {
     return div().id(`row-${id}`).flex_none().on_hover(over("row"))
       .child(HoverCard.new(name).anchor(beside ? "left_center" : "bottom_left").open_delay(this.warm ? 0 : OPEN).close_delay(CLOSE).trigger(trigger)
         // With nothing to say yet it has no edge or padding either, so it can never show as an empty bar.
-        .content(!inside ? div() : v_flex().id(`${id}-inside`).on_hover(over("card")).w(width).when(beside, (el) => el.ml(BESIDE)).when(!beside, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+        .content(!inside ? div() : pop(v_flex(), this.up, beside ? { left: -6 } : { top: 6 }).id(`${id}-inside`).on_hover(over("card")).w(width).when(beside, (el) => el.ml(BESIDE)).when(!beside, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
           .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(inside)));
   }
 
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
-  reset() { this.on = null; this.over.clear(); this.warm = false; this.turn++; }
+  reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.turn++; }
 
   enter(id, part, cx) {
     const turn = ++this.turn;
@@ -47,7 +50,13 @@ export class HoverCards {
       cx.notify();
     }
     this.over.add(part);
-    if (!this.warm) cx.timer.after(OPEN, (cx) => { if (turn === this.turn) { this.warm = true; cx.notify(); } });
+    if (this.warm && !this.up) { this.up = true; cx.notify(); } // Caught on its way out.
+    // Once the kit has it up, since what it opens already in place has nothing to rise from.
+    if (!this.warm) cx.timer.after(OPEN, (cx) => {
+      if (turn !== this.turn) return;
+      this.warm = true; cx.notify();
+      cx.timer.after(NEXT, (cx) => { if (this.warm && this.on === id && !this.up) { this.up = true; cx.notify(); } });
+    });
   }
 
   // The words stay, since the card is still up for a moment and the pointer may be on its way to it.
@@ -55,6 +64,7 @@ export class HoverCards {
   leave(id, part, cx) {
     if (this.on !== id || !this.over.delete(part) || this.over.size) return;
     const turn = ++this.turn;
+    cx.timer.after(CLOSE - GONE_MS, (cx) => { if (turn === this.turn && this.up) { this.up = false; cx.notify(); } });
     cx.timer.after(CLOSE, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; cx.notify(); } });
   }
 }

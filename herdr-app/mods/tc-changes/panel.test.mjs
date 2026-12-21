@@ -634,7 +634,7 @@ test("the readouts give way before the session's name cuts, and the name gives w
   let cut = 0;
   for (let width = 280; width <= 830; width += 10) {
     const { header, panel, has } = await headerAt(width, { pinned: "a-sixteen-letter" });
-    const name = style(kids(find(header, "session-menu-button"))[0], "max_w") + 34, whole = panel.picker.px(panel.sessions?.() ?? [{ address: "t1", label: "a-sixteen-letter", root: "C:/repos/api" }], "t1", {});
+    const name = style(kids(find(header, "session-menu-button"))[1], "max_w") + 34, whole = panel.picker.px(panel.sessions?.() ?? [{ address: "t1", label: "a-sixteen-letter", root: "C:/repos/api" }], "t1", {});
     const readouts = ["branch-base", "file-count", "changes-totals"].filter((id) => has(id));
     if (readouts.length) assert.ok(name >= whole, `at ${width}px ${readouts} show beside a name cut to ${name} of ${whole}px`);
     else if (name < whole) cut++;
@@ -645,7 +645,7 @@ test("the readouts give way before the session's name cuts, and the name gives w
 
 test("the session's button leaves room for the longer compare choice the View button can name", async () => {
   const { panel } = await headerAt(300, { pinned: "a-sixteen-letter" });
-  const name = (compare) => { panel.options = { ...panel.options, compare }; return style(kids(find(panel.render(cx), "session-menu-button"))[0], "max_w"); };
+  const name = (compare) => { panel.options = { ...panel.options, compare }; return style(kids(find(panel.render(cx), "session-menu-button"))[1], "max_w"); };
 
   assert.ok(name("uncommitted") < name("branch") - 20);
 });

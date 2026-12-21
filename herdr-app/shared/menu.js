@@ -4,7 +4,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { TEXT, ROW, RADIUS, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON, edge } from "./look.js";
+import { TEXT, ROW, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON, edge } from "./look.js";
+import { lit, pop, NEXT } from "./motion.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
@@ -25,6 +26,7 @@ export class Menu {
     this.id = id;
     this.open = false;
     this.at = -1; // The row the arrow keys are on; none until one is pressed.
+    this.up = true; // Whether it has come all the way in.
     this.held = false; // Whether it has had the keyboard since it opened.
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
@@ -34,6 +36,8 @@ export class Menu {
     this.open = open;
     this.at = -1;
     this.held = false;
+    this.up = !open; // Drawn a step away first, then it drops into place. Closing is at once.
+    if (open) cx.timer.after(NEXT, (cx) => { this.up = true; cx.notify(); });
     cx.notify();
   }
 
@@ -69,9 +73,9 @@ export class Menu {
   // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's.
   render(t, face, rows, { width, tip, align = "left", icon = false }) {
-    const button = h_flex().id(`${this.id}-button`).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().rounded(RADIUS).cursor_pointer()
+    const button = lit(t, `${this.id}-button`, h_flex()).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
-      .hover((s) => s.bg(this.open ? t.selected : t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
+      .hover((s) => s.text_color(t.foreground))
       .when(Boolean(tip) && !this.open, (e) => e.tooltip(tip))
       .child(face)
       .when(!icon, (e) => e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
@@ -84,7 +88,7 @@ export class Menu {
   list(t, rows, width) {
     const led = rows.some((row) => row.lead), picks = rows.some((row) => row.checked !== undefined);
     // It holds the focus the popover hands over on opening, so the arrow keys reach it.
-    return v_flex().id(`${this.id}-list`).track_focus(this.handle).w(width).mt(8).p(FLOAT_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+    return pop(v_flex(), this.up, { top: -4 }).id(`${this.id}-list`).track_focus(this.handle).w(width).mt(8).p(FLOAT_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
@@ -92,8 +96,8 @@ export class Menu {
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
         .children(rows.map((row, i) => v_flex().flex_none()
           .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(t.dim).child(row.title)))
-          .child(h_flex().id(row.id).h(ROW).px(8).gap(8).items_center().rounded(FLOAT_RADIUS).when(i === this.at, (e) => e.bg(t.selected))
-            .when(Boolean(row.action), (e) => e.cursor_pointer().hover((s) => s.bg(i === this.at ? t.selected : t.hover)).active((s) => s.bg(t.selected))
+          .child((row.action ? lit(t, row.id, h_flex(), { radius: FLOAT_RADIUS }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(FLOAT_RADIUS).when(i === this.at, (e) => e.bg(t.selected))
+            .when(Boolean(row.action), (e) => e.cursor_pointer()
               .on_click((_e, cx) => this.choose(row, cx)))
             .when(!row.action, (e) => e.text_color(t.dim))
             .when(Boolean(row.tip), (e) => e.tooltip(row.tip))

@@ -87,6 +87,7 @@ import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./share
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
+import { Motion } from "./shared/motion.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -215,6 +216,7 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    this.motion = new Motion();
     this.saved = new Map(); this.repos = new Map(); this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.pinned = null; this.handle = cx.focus_handle();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {}; this.ignored = new Set();
     this.view = localStorage.getItem("view") === "search" ? "search" : "files";
@@ -1119,7 +1121,7 @@ export default class Files extends View {
     else this.refreshIfDue(cx);
     // A query typed before the folder was known to be a checkout still gets its file list.
     if (this.quick.trim()) this.loadList(cx);
-    const t = theme(), searching = this.view === "search";
+    const t = this.motion.on(theme(), cx), searching = this.view === "search";
     this.recolorCode(t, cx);
     // Bare in the layout's sheet, as Herdr's own panels are; anywhere else, on a filled background.
     const bare = props()?.bare === true;

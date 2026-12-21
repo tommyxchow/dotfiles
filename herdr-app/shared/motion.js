@@ -1,0 +1,199 @@
+// How our mods move: one place for what fades, rises and folds, and for how long, so every panel
+// moves the same way. Herdr can animate opacity, width, height, left and top, and nothing else, so
+// a highlight is a layer that fades in behind a row rather than a color that changes.
+
+import { div, svg } from "gpui-kit";
+import { exec, settings, window } from "herdr";
+import { RADIUS, ICON } from "./look.js";
+
+// A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
+// soft trail and never a gap where nothing is lit.
+const LIT = { duration: 90, easing: "ease-out" }, UNLIT = { duration: 160, easing: "ease-out" };
+// What floats: in, then out. Leaving is quicker, since the reader is done with it.
+const POP = { duration: 150, easing: "ease-out" }, GONE = { duration: 100, easing: "ease-out" };
+// A pick filling in, quick enough to feel like the press itself.
+export const PICK = { duration: 120, easing: "ease-out" };
+// A section that opens in place, by its height.
+const FOLD = { duration: 200, easing: "ease-out" }, SHUT = { duration: 140, easing: "ease-out" };
+// A check drawn from left to right, the small reward for something that worked. Slow enough to see.
+const DRAW = { duration: 260, easing: "ease-out" };
+// What only follows along behind something else, like the page's tint and the bar of today's docs.
+export const DRIFT = { duration: 400, easing: "ease-out" };
+// How long something finished shows its check before it folds away.
+const SEEN = 420;
+export const GONE_MS = GONE.duration;
+// How far a card or a menu travels as it comes, and a card as the pointer lifts it.
+const RISE = 6, LIFT = 2;
+// Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
+export const NEXT = 32;
+// The most of a section that folds: what's past it is off the screen, where a long list would only
+// make the end of its slide too fast to follow.
+const FOLD_MOST = 900;
+
+// Whether this computer asks for less motion. Fades stay, since they say what changed; nothing
+// slides, lifts or folds. Asked once, since a mod is told nothing when the setting changes.
+let still = false, asked = false;
+export const isStill = () => still;
+export const setStill = (on) => { still = on; };
+async function askOnce() {
+  if (asked) return;
+  asked = true;
+  try {
+    if (window()?.platform === "windows") {
+      // "Animation effects" in Windows' settings is one bit of this mask.
+      const { stdout } = await exec("reg", ["query", "HKCU\\Control Panel\\Desktop", "/v", "UserPreferencesMask"], { timeout: 5000 });
+      const mask = /REG_BINARY\s+([0-9A-F]{10,})/i.exec(stdout ?? "")?.[1];
+      still = Boolean(mask) && !(parseInt(mask.slice(8, 10), 16) & 2);
+    } else if (window()?.platform === "macos") {
+      const { stdout } = await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: 5000 });
+      still = String(stdout ?? "").trim() === "1";
+    }
+  } catch { /* It moves, as it does wherever nobody said not to. */ }
+}
+
+// Fades `el` in with a small slide, or out: `from` is where it comes from, like { top: 6 } for a card
+// that rises out of the row under it.
+export function pop(el, shown, from = { top: RISE }) {
+  const policy = shown ? POP : GONE;
+  let moved = el.relative().opacity(shown ? 1 : 0).transition("opacity", policy);
+  if (!still) for (const [side, px] of Object.entries(from)) moved = moved[side](shown ? 0 : px).transition(side, policy);
+  return moved;
+}
+
+// A check that draws itself in when `on` turns true, over `under` that fades out, in the same square.
+// `under` is an icon's path, anything else to draw there, or null. What moves needs an id of its own, or
+// Herdr tells one from another by its place, and a row that goes away hands its motion to the next.
+export const checkOver = (t, id, under, on, check = "mods/tc-docs/check.svg", size = ICON) => div().relative().size(size).flex_none()
+  .when(Boolean(under), (e) => e.child(div().id(`${id}-under`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 0 : 1).transition("opacity", on ? GONE : POP).child(typeof under === "string" ? svg(under).size(size) : under)))
+  .child(div().id(`${id}-check`).absolute().top(0).left(0).h(size).overflow_hidden().w(on ? size : 0).when(!still, (e) => e.transition("width", on ? DRAW : { duration: 1 })).when(on, (e) => e.child(svg(check).size(size).flex_none().text_color(t.ansi2))));
+
+// Two icons in one square, fading from one to the other, like a fold's arrow.
+export const swap = (id, on, first, second, size = ICON) => div().relative().size(size).flex_none()
+  .children([first, second].map((icon, i) => div().id(`${id}-${i}`).absolute().inset_0().opacity(Boolean(on) === Boolean(i) ? 1 : 0).transition("opacity", LIT).child(svg(icon).size(size))));
+
+// What one view has moving: what the pointer is on, what is folding, what just arrived. A view makes
+// one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
+// shared piece, so a button needs no state of its own.
+export class Motion {
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.turn = 0; }
+
+  on(t, cx) {
+    // Herdr never says the pointer left something that went away under it, so what the last draw
+    // left out isn't pointed at any more.
+    for (const id of this.over) if (!this.drawn.has(id)) this.over.delete(id);
+    this.drawn.clear();
+    for (const id of this.settled) if (!this.shown.has(id)) this.settled.delete(id);
+    this.shown.clear();
+    this.cx = cx; // For this draw only.
+    if (!asked && cx) cx.spawn(askOnce);
+    return Object.assign(Object.create(t), { motion: this });
+  }
+
+  has(id) { return this.over.has(id); }
+  hovering(id) { this.drawn.add(id); return (over, cx) => { if (over) this.over.add(id); else this.over.delete(id); cx.notify(); }; }
+
+  // The layer behind a row. Its own hitbox follows the pointer, so the row keeps its handlers.
+  layer(id, { radius, color, press }) {
+    const over = this.has(id) || this.has(`${id}-lift`);
+    return div().id(`${id}-lit`).absolute().inset_0().rounded(radius).bg(color).opacity(over ? 1 : 0).transition("opacity", over ? LIT : UNLIT)
+      .on_hover(this.hovering(id)).when(Boolean(press), (e) => e.active((s) => s.bg(press)));
+  }
+
+  // Whether something drawn for the first time has been there for a moment, so it can come in from
+  // a step away. For a part that appears on a page already up, since everything on a new one is new.
+  here(id) {
+    this.shown.add(id);
+    if (this.settled.has(id) || !this.cx) return true;
+    if (!this.coming.has(id)) { this.coming.add(id); this.cx.timer.after(NEXT, (cx) => { this.coming.delete(id); this.settled.add(id); cx.notify(); }); }
+    return false;
+  }
+
+  // Something that arrives: `arrive` as it opens, then `arrived` is false for its first frames.
+  arrive(id, cx) { this.coming.add(id); cx.notify(); cx.timer.after(NEXT, (cx) => { this.coming.delete(id); cx.notify(); }); }
+  arrived(id) { return !this.coming.has(id); }
+
+  // Call it as a section opens or closes, then draw its rows with `folded`. `wait` holds it open first.
+  fold(id, open, cx, wait = 0) {
+    if (still || !cx) { this.folds.delete(id); return; }
+    const turn = ++this.turn, held = this.folds.get(id), tall = this.sizes.get(id) ?? 0;
+    const later = (ms, then) => cx.timer.after(ms, (cx) => { if (this.folds.get(id)?.turn === turn) { then(); cx.notify(); } });
+    if (open) {
+      // Turned around on its way shut, it's drawn already, so nothing measures it again.
+      this.folds.set(id, { turn, open, tall: held ? tall : 0 });
+      later(FOLD.duration + 3 * NEXT, () => this.folds.delete(id));
+      return;
+    }
+    // From its own height, which it has to be given before it can change.
+    this.folds.set(id, { turn, open, tall });
+    later(wait + (held ? 0 : NEXT), () => this.folds.set(id, { turn, open, tall: 0 }));
+    later(wait + SHUT.duration + 2 * NEXT, () => this.folds.delete(id));
+  }
+
+  // A list whose items fold away as they leave it, like a card marked done: what to draw, each as
+  // { item, going }, in the order `items` come in. Draw each with `folded` under `${name}-${key}`.
+  // `items` have a `key`. Call `forget` where the list isn't drawn, or it would fold what left meanwhile.
+  leaving(name, items, cx) {
+    const { was, going } = this.lists.get(name) ?? { was: [], going: new Set() }, here = new Set(items.map((item) => item.key));
+    for (const { key } of was) if (!here.has(key) && !going.has(key)) { this.fold(`${name}-${key}`, false, cx, SEEN); going.add(key); }
+    for (const key of going) {
+      if (here.has(key)) this.fold(`${name}-${key}`, true, cx); // Back before it had gone.
+      if (here.has(key) || !this.folds.has(`${name}-${key}`)) going.delete(key);
+    }
+    const drawn = items.map((item) => ({ item, going: false }));
+    // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.
+    was.forEach((item, i) => {
+      if (!going.has(item.key)) return;
+      const above = was.slice(0, i).reverse().map((w) => drawn.findIndex((d) => d.item.key === w.key)).find((at) => at >= 0) ?? -1;
+      drawn.splice(above + 1, 0, { item, going: true });
+    });
+    this.lists.set(name, { was: drawn.map((d) => d.item), going });
+    return drawn;
+  }
+  // The room above such a list, which closes as the last of it does.
+  room(name, px) {
+    const { was, going } = this.lists.get(name) ?? { was: [], going: new Set() }, open = was.length > going.size;
+    return div().id(`${name}-room`).flex_none().h(open ? px : 0).when(!open && !still, (e) => e.transition("height", { ...SHUT, delay: SEEN }));
+  }
+  forget(name) {
+    for (const key of this.lists.get(name)?.going ?? []) this.folds.delete(`${name}-${key}`);
+    this.lists.delete(name);
+  }
+
+  // The rows of a section, in a list to spread among its siblings: none while it's closed. `rows` is
+  // called only when they show. The space above the first one folds with them, so draw this in a parent
+  // with no gap of its own, or the last of a close would jump by it.
+  folded(id, open, rows, gap = 0) {
+    const fold = this.folds.get(id);
+    if (!open && !fold) return [];
+    const zoom = settings()?.zoom ?? 1, policy = fold?.open ? FOLD : SHUT;
+    return [div().id(`${id}-fold`).w_full().flex_none().when(Boolean(fold), (e) => e.overflow_hidden().h(fold.tall).transition("height", policy))
+      .child(div().id(`${id}-folded`).w_full().flex().flex_col().flex_none().pt(gap).gap(gap).when(Boolean(fold), (e) => e.opacity(fold.tall ? 1 : 0).transition("opacity", policy))
+        .on_size_change((size, cx) => {
+          const tall = Math.min(size.height / zoom, FOLD_MOST), now = this.folds.get(id);
+          this.sizes.set(id, tall);
+          if (now?.open && now.tall !== tall) { this.folds.set(id, { ...now, tall }); cx.notify(); }
+        }).children(rows()))];
+  }
+}
+
+// The highlight of something picked, which has its own fill already.
+export const NO_FILL = "#00000000";
+
+// Something to press that lights up under the pointer: `el` with its id, its highlight and its pressed
+// look. Call it first, since the highlight has to sit behind what comes after. `layer` names the highlight where two things with
+// one id take turns on a page, so the second doesn't come up already lit.
+export const lit = (t, id, el, { radius = RADIUS, layer = id, ...rest } = {}) => el.id(id).rounded(radius).map(lights(t, layer, { radius, ...rest }));
+// The same highlight for something already drawn with its id and corners: `.map(lights(t, id))` before
+// its children, where a hover style would go. Every view makes a Motion; only a test's bare theme has none.
+export const lights = (t, id, { radius = RADIUS, color = t.hover, press = t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
+
+// A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
+// card would leave a pointer at its bottom edge and shake there. The strip the card rises off takes the
+// card's click too, and its highlight stays lit there when `lit` drew it under the same name.
+export function lifted(t, id, card, onClick) {
+  if (!(t.motion instanceof Motion)) return card;
+  const over = t.motion.has(`${id}-lift`);
+  return div().id(`${id}-lift`).relative().on_hover(t.motion.hovering(`${id}-lift`))
+    .child(div().id(`${id}-edge`).absolute().left(0).right(0).bottom(0).h(LIFT).cursor_pointer().on_click((_e, cx) => onClick(cx)))
+    .child(still ? card : div().id(`${id}-rise`).relative().top(over ? -LIFT : 0).transition("top", over ? POP : UNLIT).child(card));
+}

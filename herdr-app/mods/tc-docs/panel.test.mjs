@@ -380,10 +380,12 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   assert.equal(barred(draw()).length, 2, "the heading and the line");
 });
 
+// What takes a moment, like a card folding away, is over at once.
+const hurry = (cx) => { cx.timer.after = (_ms, then) => then(cx); };
 test("a doc marked read from the list and never opened doesn't show as changed", async () => {
   for (const [name, button] of [["unopened-done.md", "done"], ["unopened-dot.md", "mark"]]) {
     const files = { [name]: DOCS[button === "done" ? "asks.md" : "report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
-    click(find(draw(), `${button}-${key(name)}`), cx);
+    hurry(cx); click(find(draw(), `${button}-${key(name)}`), cx);
     files[name] += "\nA new line.\n"; await docs.load(cx);
     assert.match(find(draw(), `mark-${key(name)}`).tip, /New\./);
     docs.show(key(name), cx); pass(1, page);
@@ -976,8 +978,9 @@ test("a task's folder opens on its docs and stays open after a reload, and what 
   click(find(draw(), folder), cx);
   const again = await page();
   assert.ok(find(again.draw(), `doc-${key("nav/plan.md")}`), "still open");
+  again.cx.timer.after = (_ms, fn) => fn(again.cx); // Its rows stay until it has folded shut.
   click(find(again.draw(), folder), again.cx);
-  assert.equal(find(again.draw(), `doc-${key("nav/plan.md")}`), null);
+  assert.ok(!find(again.draw(), `doc-${key("nav/plan.md")}`));
 });
 
 test("a doc shows once, so one that leads the page isn't in its folder too", async () => {
@@ -1384,20 +1387,23 @@ const unreadHeading = (tree) => text(find(tree, "docs-list")).match(/Worth readi
 
 test("the bar under the search box shows what needs you, what's unread and the rest of today's, and takes no click", async () => {
   const { draw } = await standing(), t = theme(), tree = draw(), bar = find(tree, "day"), parts = ["needs", "unread", "more"].map((is) => find(bar, `day-${is}`));
-  assert.deepEqual(parts.map((part) => [part.tip, style(part, "flex_grow"), style(kids(part)[0], "bg")]), [
-    ["1 doc needs you", 1, t.blocked], ["2 unread docs", 2, t.accent], ["1 more doc from today, read or with nothing for you", 1, `${t.dim}80`]]);
-  assert.ok(parts.every((part) => style(part, "min_w") >= 6 && !part.handlers?.on_click));
+  assert.deepEqual(parts.map((part) => [part.tip, style(kids(part)[0], "bg")]), [
+    ["1 doc needs you", t.blocked], ["2 unread docs", t.accent], ["1 more doc from today, read or with nothing for you", `${t.dim}80`]]);
+  const [needs, unread, more] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
+  assert.ok(needs.wide >= 6 && needs.wide === more.wide && unread.wide > needs.wide, "each as long as its share");
+  assert.deepEqual([needs.from, unread.from - needs.to, Math.round(more.from - unread.to), Math.round(more.to)], [0, 2, 2, 190], "and together as wide as the search box");
+  assert.ok(parts.every((part) => !part.handlers?.on_click));
   assert.match(text(bar), /^2 ?unread ?1 ?more today$/, "the title already says how many need you");
   assert.equal(unreadHeading(tree), "", "the bar has that count");
 });
 
 test("without room for the bar, or with one kind of doc only, it's gone and the heading has the count", async () => {
-  const { docs, draw } = await standing(), gone = (why) => { const tree = draw(); assert.equal(find(tree, "day"), null, why); return tree; };
+  const { docs, draw, cx } = await standing(), gone = (why) => { const tree = draw(); assert.equal(find(tree, "day"), null, why); return tree; };
   docs.width = 420; assert.equal(unreadHeading(gone("narrow")), "2"); docs.width = 1400;
   docs.height = 300; assert.equal(unreadHeading(gone("short")), "2"); docs.height = 0;
   docs.query = "pick"; gone("searching"); docs.query = "";
   assert.ok(find(draw(), "day"));
-  host.state.shared["tc.docs"].seen[key("d.md")] = null;
+  hurry(cx); host.state.shared["tc.docs"].seen[key("d.md")] = null;
   host.state.shared["tc.docs"].done[key("ask.md")] = docs.doc(key("ask.md")).verdict.text;
   host.state.shared["tc.docs"].seen[key("ask.md")] = null;
   assert.equal(unreadHeading(gone("all unread")), "4");
@@ -1479,7 +1485,7 @@ test("the last part switches between days and kinds, and keeps the pick", async 
 });
 
 test("both views show recent docs and fold older ones with their count, until they're opened", async () => {
-  const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open({ ...files, "t5/more.md": "# More\n\nText.\n" }, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)(?!.*-card)/.test(n.elementId ?? "")).length;
+  const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open({ ...files, "t5/more.md": "# More\n\nText.\n" }, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)(?!.*-(card|lit|lift|folded|fold)$)(?!.*-card)/.test(n.elementId ?? "")).length;
   const noon = new Date().setHours(12, 0, 0, 0), days = [0, 1, 4, 100, 100, 100, 100];
   docs.docs.forEach((doc, i) => { doc.at = noon - days[i] * 86400000; });
   assert.equal(rows(), 2);
@@ -1575,7 +1581,7 @@ test("whatever a row's line leaves out is on its card: the opening, where the do
   const card = (id) => { find(draw(), `row-${id}`).handlers.on_hover(true, cx); return text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card); }, of = (name) => card(`doc-${key(name)}`);
   assert.match(of("kept.md"), /Ten menus were tried/); assert.doesNotMatch(of("kept.md"), /old menu/, "its row has that");
   assert.match(of("live.md"), /All live but the Mac build/); assert.doesNotMatch(of("live.md"), /opens on hover/);
-  click(find(draw(), `done-${key("asked.md")}`), cx);
+  hurry(cx); click(find(draw(), `done-${key("asked.md")}`), cx);
   assert.doesNotMatch(of("asked.md"), /pick a menu/i, "an ask that's done is over"); assert.match(of("asked.md"), /There are two/);
   const { wide } = await loadMod("../shared/lines.js"), line = docs.across.bind(docs);
   click(find(draw(), `folder-${PLANS}/nav`), cx);
@@ -1614,7 +1620,7 @@ test("each doc that needs you is its own card with one button, in a soft red wit
       const { angle, stops: [near, far] } = findAll(card, (node) => node.kind === "paint_path")[0].arg, share = (stop) => parseInt(stop.color.slice(7), 16) / 255;
       assert.ok(angle === 180 && [near, far].every((stop) => stop.color.startsWith(t.blocked)) && share(near) > share(far) && share(far) > 0, "lighter toward the bottom, and never gone");
       assert.deepEqual(findAll(card, (node) => [near.color, far.color].includes(style(node, "bg"))).map((node) => style(node, "bg")), [near.color, far.color], "its round ends carry the gradient on");
-      assert.ok(style(card[RAW].hoverStyle, "bg"), "it changes under the pointer");
+      assert.notEqual(style(find(card, `card-${key(`q${i}.md`)}-lit`), "bg"), style(card, "bg"), "it changes under the pointer");
       assert.match(text(card), new RegExp(`^${i ? `Look at ${i}` : "Pick one"}.*Q${i}`), "what it asks, then the doc's title");
       assert.deepEqual([text(button(i)).trim(), style(button(i), "bg")], [i ? "Open" : "Answer", t.solid], `${n} docs, ${i}`);
     }
@@ -1688,10 +1694,43 @@ test("a card starts with what it asks, and a row ends with its session unless th
   assert.ok(says.endsWith("nav") && /it's in/i.test(says), says);
 });
 
+test("a card marked done shows a check, folds away in its place, and only then joins the list below", async () => {
+  const files = Object.fromEntries(["a", "b", "c"].map((name) => [`${name}.md`, `# Doc ${name}\n\nVerdict: needs you: pick ${name}.\n`]));
+  const { docs, draw, cx } = await open(files, here), waits = [], id = `doc-${key("b.md")}`;
+  docs.docs.forEach((doc, i) => { doc.at = Date.now() - i; });
+  cx.timer.after = (_ms, then) => waits.push(then);
+  const asks = () => (text(find(draw(), "docs-list")).match(/Pick [abc]/g) ?? []).join(), checked = () => findAll(find(draw(), id), (n) => n.kind === "svg" && /check/.test(n.arg)).length;
+  const before = asks();
+  click(find(draw(), `done-${key("b.md")}`), cx);
+  assert.deepEqual([asks(), checked(), says(draw(), "2 docs need you")], [before, 1, true], "in its place, with its check, and out of the count");
+  assert.equal(findAll(draw(), (n) => n.elementId === id).length, 1, "once on the page");
+  while (waits.length) waits.shift()(cx);
+  assert.ok(!asks().includes("Pick b") && find(draw(), id), "then it's a row below");
+});
+
+test("a doc whose ask ends on its own, or grows old, is on the page once while its card folds away", async () => {
+  const files = { "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n", "b.md": "# Doc b\n\nVerdict: needs you: pick b.\n" }, { docs, draw, cx } = await open(files, here), waits = [];
+  const times = (name) => findAll(draw(), (n) => n.elementId === `doc-${key(name)}`).length;
+  for (const doc of docs.docs) doc.at = Date.now();
+  draw(); cx.timer.after = (_ms, then) => waits.push(then);
+  files["b.md"] = "# Doc b\n\nVerdict: live, all of it built.\n"; await docs.load(cx);
+  for (const doc of docs.docs) doc.at = doc.key === key("a.md") ? Date.now() - 5 * 86400000 : Date.now();
+  assert.deepEqual([times("a.md"), times("b.md")], [1, 1], "folding");
+  for (let i = 0; waits.length && i < 50; i++) waits.shift()(cx);
+  assert.deepEqual([times("a.md"), times("b.md")], [1, 1], "in the sections they moved to");
+});
+
+test("the strip a lifted red card rises off opens its doc too", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n" }, here), name = key("a.md");
+  for (const doc of docs.docs) doc.at = Date.now();
+  click(find(draw(), `card-${name}-edge`), cx);
+  assert.equal(docs.doc()?.key, name);
+});
+
 test("an ask marked done no longer says itself in the list", async () => {
   const { draw, cx } = await open({ "asks.md": "# Pick a font\n\nVerdict: needs you: pick one of the two.\n" }, here), list = () => text(find(draw(), "docs-list"));
   assert.ok(list().includes("Pick one of the two."));
-  click(find(draw(), `done-${key("asks.md")}`), cx);
+  hurry(cx); click(find(draw(), `done-${key("asks.md")}`), cx);
   assert.ok(!list().includes("Pick one of the two.") && find(draw(), `doc-${key("asks.md")}`), "its row is still there");
 });
 
@@ -1699,7 +1738,7 @@ test("a worker's report has its session's name on a card and in a row", async ()
   const name = key("docs-sizes/report-docs-sizes.md"), { docs, draw, cx } = await open({ "docs-sizes/report-docs-sizes.md": "# Report: docs-sizes\n\nVerdict: needs you: pick a size.\n" }, here), says = () => text(find(draw(), `doc-${name}`));
   for (const doc of docs.docs) doc.at = Date.now();
   assert.equal(says().match(/docs-sizes/g).length, 1, "its title already says it");
-  click(find(draw(), `done-${name}`), cx);
+  hurry(cx); click(find(draw(), `done-${name}`), cx);
   assert.match(says(), /^docs-sizesReport/, "its chip has the word");
   docs.width = 420;
   assert.match(says(), /^docs-sizes.*Report/, "there too");
@@ -2423,7 +2462,7 @@ test("a red dot says why it isn't a button, and goes blue or gray with one that 
   const mark = () => find(draw(), `mark-${key("asks.md")}`);
   assert.equal(mark().tip, "Needs you until you answer it or mark it done");
   assert.equal(mark().handlers.on_click, undefined);
-  click(find(draw(), `done-${key("asks.md")}`), cx);
+  hurry(cx); click(find(draw(), `done-${key("asks.md")}`), cx);
   assert.ok(mark().handlers.on_click);
 });
 
@@ -2443,7 +2482,7 @@ test("every block of code copies without its fences, and says so for a moment", 
   click(button(), copy);
   assert.equal(copied, "pnpm dev");
   assert.equal(button().tip, "Copied"); assert.equal(text(button()), "Copy", "its width holds still");
-  assert.equal(style(findAll(button(), (n) => n.kind === "svg")[0], "text_color"), theme().ansi2, "on the icon, since the button's own color changes under the pointer");
+  assert.equal(style(findAll(button(), (n) => n.kind === "svg").at(-1), "text_color"), theme().ansi2, "on the icon, since the button's own color changes under the pointer");
   wake(); await settle();
   assert.equal(button().tip, undefined);
 });

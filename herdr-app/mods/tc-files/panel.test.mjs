@@ -204,7 +204,7 @@ test("a long session title cuts in the button, which names it whole on hover", a
 
   const button = find(panel.render(cx), "session-menu-button");
 
-  assert.equal(style(kids(button)[0], "max_w") + 34, 200, "its words, beside 34px of padding and chevron");
+  assert.equal(style(kids(button)[1], "max_w") + 34, 200, "its words, beside 34px of padding and chevron");
   assert.match(button.tip, /Fix the sign-in redirect loop on Safari and Firefox/);
 });
 
@@ -874,7 +874,7 @@ test("a page asks for a picture once, and again only after its file changed", as
   const { panel, run } = await docPanel(files);
   await run((cx) => panel.show({ path: "README.md" }, cx));
   let asked = 0;
-  const counting = { ...cx, spawn() { asked++; } }, draw = () => panel.render(counting);
+  const counting = { ...cx, spawn(work) { if (work.name !== "askOnce") asked++; } }, draw = () => panel.render(counting);
 
   draw(); draw();
   assert.equal(asked, 1);

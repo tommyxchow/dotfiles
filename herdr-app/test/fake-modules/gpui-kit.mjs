@@ -35,6 +35,7 @@ export function element(kind, arg) {
         // falls through
         case "trigger": return (c) => { addChild(node, c, prop); return proxy; };
         case "when": return (cond, then) => (cond ? then(proxy) : proxy); // The kit takes no "otherwise".
+        case "map": return (change) => change(proxy);
         case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
         case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };
         case "tooltip": return (tip) => { node.tip = tip; return proxy; };

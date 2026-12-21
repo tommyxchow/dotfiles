@@ -207,6 +207,7 @@ import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shar
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, FLOAT_RADIUS, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
+import { Motion } from "./shared/motion.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -456,6 +457,7 @@ const READER_STEPS = {
 
 export default class Changes extends View {
   init(_props, cx) {
+    this.motion = new Motion();
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.fileMenu = new Menu("file-menu", cx); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     // The id of the pending comment open in the box for editing, and the selection and draft the box
@@ -2518,7 +2520,7 @@ export default class Changes extends View {
     else this.diffX = Math.min(this.diffX, this.maxDiffX());
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
-    const reading = this.view() === "reader", t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
+    const reading = this.view() === "reader", t = this.motion.on(theme(), cx), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     // A comment removed or sent from another copy of the panel while open here ends its edit.

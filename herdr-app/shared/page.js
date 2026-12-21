@@ -2,13 +2,14 @@
 // the text into pieces; each is drawn on its own, as a direct child of one scroll area, since
 // Herdr's markdown text can't draw images or jump to a heading.
 
-import { div, svg, image, PathBuilder } from "gpui-kit";
+import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { layoutOptions, settings } from "herdr";
 import { listOf, columnsIn, manyColumns, literal, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
-import { TEXT, ROW, RADIUS, ICON } from "./look.js";
+import { lit, checkOver } from "./motion.js";
+import { TEXT, ROW, ICON } from "./look.js";
 
 // Where a full line of docs holds 71 characters in Allo and 68 in Libron. 45 to 75 is the
 // usual advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8). Text is 16 to
@@ -115,7 +116,7 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, 
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(textPx(act.label, TEXT) + 22 > room ? act.short : act.label), t, act.click).flex_shrink(1).min_w(0).tooltip(act.tip)))
     .when(long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); })))
     // Only its icon changes once pressed, so the strip holds still.
-    .child(textButton(`copy-${id}`, "Copy", t, copy.click, copy.done ? svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.ansi2) : "mods/tc-docs/copy.svg", true).when(copy.done, (e) => e.tooltip("Copied")));
+    .child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), true).when(copy.done, (e) => e.tooltip("Copied")));
   return rounded(t, v_flex().p(1).child(strip).child(!sideways ? body
     // Both ways are its own to scroll, as a wide table's are.
     : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0())));
@@ -185,11 +186,11 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 export function copyButton(t, id, { on = true, done, click }, tip) {
-  return div().id(id).size(BUTTON).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().opacity(on || done ? 1 : 0)
+  return lit(t, id, div()).size(BUTTON).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
     .text_color(done ? t.ansi2 : t.dim).tooltip(done ? "Copied" : tip)
-    .hover((s) => s.bg(t.hover).text_color(done ? t.ansi2 : t.foreground)).active((s) => s.bg(t.selected))
+    .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
-    .child(svg(done ? "mods/tc-docs/check.svg" : "mods/tc-docs/copy.svg").size(ICON));
+    .child(checkOver(t, id, "mods/tc-docs/copy.svg", done));
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.

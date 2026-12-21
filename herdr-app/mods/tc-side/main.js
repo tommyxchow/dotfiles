@@ -38,6 +38,7 @@ import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpac
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { Motion } from "./shared/motion.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
@@ -48,6 +49,7 @@ const LIST_END = 6;
 export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
+    this.motion = new Motion();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
@@ -326,7 +328,7 @@ export default class SheetSide extends View {
   }
 
   render(cx) {
-    const t = theme();
+    const t = this.motion.on(theme(), cx);
     if (this.menu) return this.menu.render(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);

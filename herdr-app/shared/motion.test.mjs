@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadMod, find, style, text } from "../test/fake-host.mjs";
+import { div } from "../test/fake-modules/gpui-kit.mjs";
+
+const { Motion, lit } = await loadMod("../shared/motion.js");
+const theme = { hover: "#111", selected: "#222" };
+
+// A view's motion, with a clock that runs what is due when told to.
+function moving() {
+  const motion = new Motion(), waits = [], cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => waits.push(fn) } };
+  return { motion, cx, on: () => motion.on(theme, cx), next: () => waits.shift()(cx) };
+}
+
+test("a row lights up under the pointer, and one that went away there comes back unlit", () => {
+  const m = moving(), draw = () => style(find(lit(m.on(), "a", div()), "a-lit"), "opacity");
+  assert.equal(draw(), 0);
+  find(lit(m.on(), "a", div()), "a-lit").handlers.on_hover(true, m.cx);
+  assert.equal(draw(), 1);
+  m.on(); m.on(); // A page without it.
+  assert.equal(draw(), 0);
+});
+
+test("a section opens to the height its rows measure, and its rows stay until it has closed", () => {
+  const m = moving(), draw = (open) => { m.on(); return div().children(m.motion.folded("s", open, () => ["row"])); };
+  const tall = (el) => style(find(el, "s-fold"), "h");
+  m.motion.fold("s", true, m.cx);
+  assert.equal(tall(draw(true)), 0);
+  find(draw(true), "s-folded").handlers.on_size_change({ height: 80 }, m.cx);
+  assert.equal(tall(draw(true)), 80);
+  m.next(); assert.equal(tall(draw(true)), undefined, "then it's as tall as its rows are");
+  m.motion.fold("s", false, m.cx);
+  assert.equal(tall(draw(false)), 80); m.next(); assert.equal(tall(draw(false)), 0); assert.equal(text(draw(false)), "row");
+  m.next(); assert.equal(text(draw(false)), "");
+});
+
+test("an item that leaves a list folds away in its place, unless it comes back or the list wasn't on screen", () => {
+  const m = moving(), a = { key: "a" }, b = { key: "b" }, c = { key: "c" };
+  const list = (...items) => m.motion.leaving("l", items, m.cx).map(({ item, going }) => item.key + (going ? "-" : "")).join("");
+  list(a, b, c);
+  assert.equal(list(a, c), "ab-c");
+  assert.equal(list(a, b, c), "abc", "undone");
+  assert.equal(list(b, c), "a-bc");
+  assert.equal(list(c), "a-b-c", "two on their way at once");
+  m.motion.folds.delete("l-a");
+  assert.equal(list(c), "b-c", "the first gone, the second where it was");
+  m.motion.forget("l"); list(a, b, c, { key: "d" }); list(a, c, { key: "d" }); list(a, { key: "d" });
+  m.motion.folds.delete("l-b");
+  assert.equal(list(a, { key: "d" }), "ac-d");
+  m.motion.forget("l"); list(b, c); m.motion.forget("l");
+  assert.equal(list(b), "b", "gone while nobody was looking");
+});
