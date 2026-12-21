@@ -7,9 +7,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { terminals, exec } from "herdr";
 import { ownTitle } from "./titles.js";
+import { appIcon } from "./app-icon.js";
 import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
-import { TEXT } from "./look.js";
+import { TEXT, ICON } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
@@ -70,7 +71,7 @@ export function sessionList(roots) {
     if (!isAgent(t) || !t.cwd) continue;
     const on = machineOf(t.address), root = roots.get(rootKey(on, t.cwd))?.root;
     if (!root) continue;
-    list.push({ address: t.address, on, root, name: sessionName(t, root), status: shownStatus(t) || "idle", started: t.created_ms ?? 0 });
+    list.push({ address: t.address, on, root, name: sessionName(t, root), status: shownStatus(t) || "idle", app: t.program ?? null, started: t.created_ms ?? 0 });
   }
   list.sort((a, b) => a.started - b.started);
   const uses = {};
@@ -82,8 +83,8 @@ export function sessionList(roots) {
 // The marks the agents list has (work-states.js), and a hollow ring for one at rest, which has none there.
 const statusMark = (status, t) => stateMark(t, status === "done" ? "shipped" : status) ?? div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
 
-// The picker's button: 8px of padding each side, the status slot and its gap, the name, a pin
-// while it stays on one session, and the chevron. At most 200px, which fits a 16-character agent
+// The picker's button: 8px of padding each side, the harness's icon, the name, its status, a pin
+// while it stays on one session, and the chevron, in the order a tab has them. At most 200px, which fits a 16-character agent
 // name, the longest Herdr's naming gives; a longer title cuts, and its tooltip has all of it.
 const PICKER_MAX = 200;
 const PIN = 12;
@@ -106,7 +107,7 @@ export class SessionPicker {
   // How wide the button draws when nothing cuts it.
   px(sessions, pinned, here) {
     const { session, name } = this.shown(sessions, pinned, here);
-    return Math.min(PICKER_MAX, MENU_BUTTON_PX + (session ? 14 + 6 : 0) + textPx(name, TEXT) + (pinned ? 6 + PIN : 0));
+    return Math.min(PICKER_MAX, MENU_BUTTON_PX + (session ? 14 + 6 : 0) + (session?.app?.icon ? ICON + 6 : 0) + textPx(name, TEXT) + (pinned ? 6 + PIN : 0));
   }
 
   // `here` is what following focus shows: its agent's address and its folder. `room` is the most
@@ -114,15 +115,18 @@ export class SessionPicker {
   // picked session's address, or null for Follow focus; `countOf` gives a session's row its number.
   render(t, sessions, pinned, here, { room = PICKER_MAX, width = 0, onPin, countOf = () => 0 }) {
     const { session, name } = this.shown(sessions, pinned, here);
+    // In a narrow header the icon gives way before the name is cut.
+    const left = Math.min(PICKER_MAX, room) - MENU_BUTTON_PX - (session ? 14 + 6 : 0) - (pinned ? 6 + PIN : 0) - ICON - 6, roomy = room >= PICKER_MAX || left >= textPx(name, TEXT);
     const face = h_flex().min_w(0).max_w(Math.max(0, Math.min(PICKER_MAX, room) - MENU_BUTTON_PX)).gap(6).items_center()
-      // A fixed slot, so a session going from working to idle doesn't move its name.
-      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(statusMark(session.status, t))))
+      .children([roomy && appIcon(session?.app, ICON, t)].filter(Boolean))
       .child(div().min_w(0).truncate().text_color(t.foreground).child(name))
+      // A fixed slot, so a session going from working to idle doesn't move what's after it.
+      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(statusMark(session.status, t))))
       .when(Boolean(pinned), (e) => e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)));
     const rows = [
       { id: "session-follow", label: "Follow focus", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
       ...sessions.map((s) => ({
-        id: `session-${s.address}`, label: s.label, lead: statusMark(s.status, t), checked: pinned === s.address,
+        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: statusMark(s.status, t), checked: pinned === s.address,
         note: basename(s.root) === s.label ? "" : basename(s.root), count: countOf(s) ? figures(countOf(s), TEXT) : null,
         action: (cx) => onPin(s.address, cx),
       })),

@@ -37,6 +37,7 @@ export class Menu {
     this.open = open;
     this.at = -1;
     this.held = false;
+    if (open) this.motion?.over.clear(); // Herdr never says the pointer left what an open menu covers, so it would stay lit after.
     this.up = !open; // Drawn a step away first, then it drops into place. Closing is at once.
     if (open) cx.timer.after(NEXT, (cx) => { this.up = true; cx.notify(); });
     cx.notify();
@@ -70,10 +71,11 @@ export class Menu {
   }
 
   // `face` is what the button shows before its chevron, or on its own in a square when `icon` is set. Each row is { id, label, action } and any
-  // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `count`,
+  // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's.
   render(t, face, rows, { width, tip, align = "left", icon = false }) {
+    this.motion = t.motion;
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
       .hover((s) => s.text_color(t.foreground))
@@ -108,6 +110,7 @@ export class Menu {
               .child(div().min_w(0).truncate().child(row.label))
               .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(faint).child(row.note))))
             .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.accent).child(row.count)))
+            .when(Boolean(row.mark), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)))
             .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
             .when(picks && row.on === undefined, (e) => e.child(div().w(ICON).flex_none().when(Boolean(row.checked), (slot) => slot.child(svg("mods/workspace-chrome/check.svg").size(ICON))))))
           .when(Boolean(row.line), (e) => e.child(div().mx(8).my(5).h(1).bg(line))))));
