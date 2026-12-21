@@ -11,7 +11,7 @@ import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, LIST_FADE, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { cardRoom } from "./rail.js";
-import { splitPx, toggleSidebar } from "./sidebar.js";
+import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
@@ -196,16 +196,18 @@ export class Inbox {
   // other out: past that its rows scroll, and the Send button stays in sight under them.
   heightNow() {
     if (this.narrow) return RAIL_PX;
-    const need = Math.ceil(HEAD_PX + this.tall() + END_PX);
+    const need = this.need();
     // Until the Agents part has said what there is to split, only the heading is sure to fit.
     const most = Math.floor((splitPx() ?? 0) / 2);
     this.capped = need > most;
     return Math.max(TINT, Math.min(need, most));
   }
+  need() { return this.narrow ? RAIL_PX : Math.ceil(HEAD_PX + this.tall() + END_PX); }
   // Asks Herdr for that height, once for each one: from the part's timer, or after rows changed size,
   // once for all that did in one draw.
   fit() {
     if (!this.persist || this.narrow === undefined) return;
+    tellNeed(this.need());
     const px = this.heightNow();
     if (px === this.asked) return;
     this.asked = px;

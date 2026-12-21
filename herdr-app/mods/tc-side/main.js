@@ -36,7 +36,7 @@ import { CARD_AS, HOLDING, LIST_FADE, loading } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
@@ -168,7 +168,7 @@ export default class SheetSide extends View {
       this.fitAsked = null;
     }
     const saved = shared(key);
-    const { px, save } = fitSpaces(part, part - view + rows, saved);
+    const { px, save } = fitSpaces(part, part - view + rows, saved, spacesRoom());
     // What a drag gives a folded list isn't room for its rows.
     if (folded) save.cap = saved?.cap ?? NO_CEILING;
     if (px !== null && this.refused && px === this.refused.px && Math.abs(part - this.refused.kept) <= 1) return;

@@ -261,6 +261,27 @@ test("a ceiling of 90 saved by the part's old least height doesn't hold more spa
   assert.equal(fitSpaces(65, 93, one.save).px, 93, "a second space gets its whole row");
 });
 
+test("in a short window Spaces stops where Agents still has room for an agent, and takes its rows' height back in a taller one", async () => {
+  const { side, root } = await sidebarPart("spaces", { view: 364, content: 364 });
+  const parts = [{ id: "sidebar-top", size: { px: 46 } }, { id: "pages", size: { px: 36 } }, { id: "inbox", size: { px: 48 } }, { id: "hidden", hidden: true, size: { px: 500 } }, { id: "spaces", size: { px: 400 } }, { id: "agents", min: 90 }, { id: "sidebar-footer", size: { px: 32 } }];
+  host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 268 }, children: parts }] };
+  host.state.shared[JSON.stringify(["spaces.fit", "tc"])] = { cap: 501, set: 400 };
+  const real = globalThis.window, last = () => host.ran.filter(([command]) => command === "layout.resize").at(-1)?.[1].px;
+  const at = (height, zoom, part) => { globalThis.window = { viewport_size: () => ({ width: 1920, height }) }; host.state.settings.zoom = zoom; side.scroll.viewport = part - 36; side.fitAsked = null; laidOut(side, root, part * zoom, 364 * zoom); };
+  try {
+    at(520, 1, 400);
+    assert.equal(last(), 210, "520 less the other parts' 162 and the 148 Agents keeps");
+    assert.deepEqual(fitState(), { cap: 501, set: 210 }, "which isn't a drag");
+    at(1080, 1, 210);
+    assert.equal(last(), 400);
+    // Inbox wants more than its half: Spaces makes way for that half at once, however far Inbox has got.
+    host.state.shared["tc.side.inbox.need"] = 300;
+    for (const px of [48, 98, 148]) { parts[2].size.px = px; at(520, 1, 210); assert.equal(last(), 110, "520 less 114, and 148 each for Inbox and Agents"); }
+    at(200, 1, 400);
+    assert.equal(last(), 63, "never under its heading and a row");
+  } finally { globalThis.window = real; }
+});
+
 test("folding the sidebar to the rail and back with one space leaves room for its row", async () => {
   const { fitSpaces } = await loadMod("tc-side/sidebar.js");
   const main = { id: "spaces", min: 90, content: { mod: "sheet-side", props: { part: "spaces" } } };
