@@ -18,6 +18,6 @@ export const columnOf = (room, wide, readable = TEXT_WIDTH) => (wide ? room : Ma
 
 // The button, lit while the page is wide. Its tooltip names what a click gives.
 export const widthButton = (t, wide, onPick, id = "width") =>
-  toggleButton(id, "mods/tc-docs/move-horizontal.svg", wide, wide ? "Readable width" : "Full width", t, () => onPick(!wide));
+  toggleButton(id, "mods/tc-docs/move-horizontal.svg", wide, wide ? "Readable width" : "Full width", t, (cx) => onPick(!wide, cx));
 // The same switch as a row of a menu, for a bar with no room for the button.
 export const widthRow = (wide, onPick) => ({ id: "full-width", label: "Full width", on: wide, action: () => onPick(!wide) });

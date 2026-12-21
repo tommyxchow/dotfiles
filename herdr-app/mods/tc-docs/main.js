@@ -59,6 +59,7 @@ import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
+import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
@@ -1387,7 +1388,7 @@ export default class Docs extends View {
       .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
-      .when(Boolean(doc) && widens, (e) => e.child(tool("width", "move-horizontal", this.isWide(doc) ? "Readable width" : "Full width", this.isWide(doc), () => this.setWide(doc, !this.isWide(doc)))))
+      .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
       .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
       .when(Boolean(place), (e) => e.child(tool("move", PLACES[place][0], PLACES[place][1], false, () => this.move(place))));
   }
