@@ -1,9 +1,9 @@
 // What a comment is wherever you can write one, on lines of a diff (Changes) or a part of a doc (Docs): how it reads in the
-// message that goes to a session, and the box it's written in. The card one waits in on a diff is here too, and Docs draws its own.
+// message that goes to a session, the strip it waits in, and the box it's written in.
 
-import { div } from "gpui-kit";
-import { v_flex } from "gpui-base";
-import { TEXT, lookOf } from "./look.js";
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { ICON, UI_FONT, lookOf } from "./look.js";
 import { NO_FILL } from "./motion.js";
 
 const QUOTE_LINES = 12;
@@ -18,10 +18,18 @@ export function commentItem(head, quote, words) {
 export const removedWords = (text) => `Removed “${text.replace(/\s*\n\s*/g, " ")}”`;
 export const commentId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-// The card a comment on a diff waits in. One on a doc has no line, so it isn't taken for a choice to press (comments.js in tc-docs).
-export function commentCard(t) {
-  const { box, card, line } = lookOf(t);
-  return v_flex().px(10).pt(4).pb(8).rounded(box).border_1().border_color(line).bg(card).text_size(TEXT);
+export const WORDS = 14, LINE = 22; // Its text and how tall a line of it is.
+export const PAD = 9, SIDE = 14, BETWEEN = 12; // Around its words, and from its bubble to them: a question's letter and words are in the same two columns.
+export const WORDS_AT = SIDE + ICON + BETWEEN; // From its left edge to its words.
+export const TUCK = 6; // From the box's buttons to its edge.
+export const BUBBLE = "mods/tc-docs/message-square.svg", FILLED = "mods/tc-docs/message-square-fill.svg", PENCIL = "mods/tc-changes/pencil.svg", CLOSE = "mods/tc-docs/x.svg";
+
+// What a comment, its box and a removed one share, so its words stay where they are from one to the next: its bubble at the left, then
+// its words. `line` is the one around it, which is inside its size. It's in Herdr's own font, since a doc in the serif is
+// someone else's words, and so is a diff's code.
+export function commentRow(el, icon, color, line = 0) {
+  return el.px(SIDE - line).py(PAD - line).gap(BETWEEN).items_start().font_family(UI_FONT).text_size(WORDS).line_height(`${LINE}px`)
+    .child(h_flex().h(LINE).flex_none().items_center().child(svg(icon).size(ICON).text_color(color)));
 }
 
 // Makes `el` the box a comment is written in: a text box sunk into the page like every other, with its buttons

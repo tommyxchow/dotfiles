@@ -2065,8 +2065,8 @@ test("released over lines, the comment box opens right under the last of them an
   const box = find(root, "comment-box");
 
   assert.ok(box, "the box is drawn in the diff");
-  assert.equal(style(box, "top"), 5 * row + 4, "4px under the selection's last line");
-  assert.equal(panel.spans().top(5), 5 * row + 10 + 110, "the next line starts under the box");
+  assert.equal(style(box, "top"), 5 * row + 5, "5px under the selection's last line");
+  assert.equal(panel.spans().top(5), 5 * row + 10 + 71, "the next line starts under the box");
   assert.equal(panel.spans().top(4), 4 * row, "lines above the box stay where they were");
   assert.equal(text(find(root, "comment-box")).includes("Lines 2–3"), true, "it names the lines it's about");
 });
@@ -2095,7 +2095,7 @@ test("an added comment shows under its last line with its text, and the box clos
   assert.ok(text(item).includes("double it in the helper instead"), "the card sits in the last line's row");
   assert.ok(text(item).includes("Lines 2–3"));
   assert.equal(text(item).includes("Pending"), false, "every card is unsent, so none says so");
-  assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + 38 + 18, "one line of text: the card's frame and its line, 4px over and 6px under");
+  assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + 40, "one line of text in a 40px strip, 5px over and 5px under");
 });
 
 test("the remove button on an inline comment removes it on release over it, and a press elsewhere on the card selects nothing", async () => {
@@ -2106,24 +2106,24 @@ test("the remove button on an inline comment removes it on release over it, and 
   panel.render(cx);
   const row = rowPitch(14), { left, width } = panel.inlineBox(null, 14);
 
-  panel.pressRow({ local_position: { x: left + 40, y: 2 * row + 20 }, modifiers: {} }, cx);
+  panel.pressRow({ local_position: { x: left + 40, y: 2 * row + 21 }, modifiers: {} }, cx);
   assert.equal(panel.sel, null, "a press on the card's text starts no selection");
   assert.equal(panel.pending().length, 1);
 
-  const remove = { local_position: { x: left + width - 17, y: 2 * row + 20 }, modifiers: {} };
+  const remove = { local_position: { x: left + width - 17, y: 2 * row + 21 }, modifiers: {} };
   panel.pressRow(remove, cx);
   assert.equal(panel.pending().length, 1, "a press alone removes nothing");
-  panel.releaseRow(cx, { ...remove, local_position: { x: left + 40, y: 2 * row + 20 } });
+  panel.releaseRow(cx, { ...remove, local_position: { x: left + 40, y: 2 * row + 21 } });
   assert.equal(panel.pending().length, 1, "nor does a press let go off the button");
 
   panel.pressRow(remove, cx);
   panel.releaseRow(cx, remove);
-  assert.equal(panel.pending().length, 0, "the button 4px in from the card's top right corner removes it on release");
+  assert.equal(panel.pending().length, 0, "the button at the end of the card's line removes it on release");
 });
 
 // Presses and lets go `dx` px from a card's left edge, or from its right with a negative one.
 // `dy` is how far under the line the press lands.
-const pressCard = (panel, index, dx, dy = 16) => {
+const pressCard = (panel, index, dx, dy = 17) => {
   const { left, width } = panel.inlineBox(null, 14);
   const event = { local_position: { x: dx < 0 ? left + width + dx : left + dx, y: panel.spans().top(index) + rowPitch(14) + dy }, modifiers: {} };
   panel.pressRow(event, cx);
@@ -2133,7 +2133,7 @@ const pressCard = (panel, index, dx, dy = 16) => {
 const undoAt = (panel, index) => {
   const item = panel.withInline(panel.diffRow(panel.rows[index], index, theme(), 14, new Set()), index, theme(), 14);
   const undo = findAll(item, (n) => String(n.elementId).startsWith("card-undo-"))[0], words = findAll(item, (n) => text(n).startsWith("Removed") && style(n, "truncate")).at(-1);
-  return 11 + style(words, "w") + 8 + style(undo, "w") / 2;
+  return 40 + style(words, "w") + 8 + style(undo, "w") / 2;
 };
 const withComments = async (...notes) => {
   const panel = await commentPanel(HUNK);
@@ -2215,7 +2215,7 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
 });
 
 test("Undo takes a press from its top edge to its bottom one, and none past them", async () => {
-  for (const [dy, back] of [[3, 0], [4, 1], [27, 1], [28, 0]]) {
+  for (const [dy, back] of [[12, 0], [13, 1], [36, 1], [37, 0]]) {
     const panel = await withComments([1, "first"]);
     panel.removeComment(panel.pending()[0].id, "card", cx);
     panel.render(cx);
@@ -2229,9 +2229,11 @@ test("on the narrowest card a double click on the x still doesn't undo, and Undo
   panel.inlineBox = () => ({ left: 10, width: 160 });
   panel.render(cx);
 
-  pressCard(panel, 1, -17);
+  // Too narrow for its buttons beside its words, so they're on the line under them.
+  const under = 17 + 22 * panel.inline.cards.get(1)[0].lines.length;
+  pressCard(panel, 1, -17, under);
   panel.render(cx);
-  pressCard(panel, 1, -17);
+  pressCard(panel, 1, -17, under); pressCard(panel, 1, -17);
   assert.equal(panel.pending().length, 0);
   pressCard(panel, 1, undoAt(panel, 1));
   assert.equal(panel.pending()[0]?.id, id);
@@ -2330,6 +2332,33 @@ test("a card's Undo goes away with another file, and every Undo with another ses
   }
 });
 
+test("a card's buttons are where its line says they are, beside its words or under them", async () => {
+  for (const width of [600, 300]) {
+    const panel = await withComments([1, "why is this a constant and not a setting somebody can change from the page itself, like the rest of them are?"]), { id } = panel.pending()[0];
+    panel.inlineBox = () => ({ left: 10, width }); panel.render(cx);
+    const [entry] = panel.inline.cards.get(1), item = panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14), strip = find(item, `comment-card-${id}`);
+    assert.ok(entry.lines.length > 1); assert.equal(entry.stacked, width === 300);
+    const first = 17, last = 17 + 22 * entry.lines.length, [at, not] = entry.stacked ? [last, first] : [first, last], press = (dx, dy) => panel.cardButtonAt(1, dy, { local_position: { x: 10 + width + dx } })?.action;
+    assert.deepEqual([press(-20, at), press(-44, at), press(-20, not), press(-60, at)], ["remove", "edit", undefined, undefined], `${width}px wide`);
+    assert.equal(style(strip, "h"), panel.entryHeight(entry) - 10);
+  }
+});
+
+test("a card's lines go under its words once they'd leave those less than half of it, so none is cut for its label", async () => {
+  const panel = await withComments([1, "why is this a constant and not a setting somebody can change from the page itself, like the rest of them are?"]);
+  const at = (lines, width) => { panel.setPending(panel.pending().map((c) => ({ ...c, lines }))); panel.inlineBox = () => ({ left: 10, width }); panel.render(cx); return panel.inline.cards.get(1)[0]; };
+  assert.deepEqual([at("7", 370).stacked, at("41-43 (old numbering, removed)", 370).stacked, at("41-43 (old numbering, removed)", 600).stacked], [false, true, false]);
+  for (const width of [300, 370, 440, 600]) assert.ok(at("141-143 (old numbering, removed)", width).lines.every((line) => !line.endsWith("…")), `${width}px wide`);
+});
+
+test("an empty box starts as tall as it's drawn, with its buttons under what it's on where it's narrow", async () => {
+  for (const [width, tall] of [[600, 71], [320, 99]]) {
+    const panel = await commentPanel(HUNK); panel.inlineBox = () => ({ left: 10, width }); panel.sel = { path: "src/a.js", a: 3, b: 4 };
+    panel.render(cx);
+    assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + tall, `${width}px wide`);
+  }
+});
+
 test("the card's pencil and x say what they do", async () => {
   const panel = await withComments([1, "first"]), { id } = panel.pending()[0];
   const item = panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14);
@@ -2346,7 +2375,7 @@ test("a press on a line under an inline comment picks that line, not the one the
   panel.render(cx);
   const row = rowPitch(14);
 
-  panel.pressRow({ local_position: { x: 200, y: 2 * row + 66 + 2 }, modifiers: {} }, cx);
+  panel.pressRow({ local_position: { x: 200, y: 2 * row + 50 + 2 }, modifiers: {} }, cx);
 
   assert.equal(panel.sel.a, 2, "the line right under the card");
 });
@@ -2360,7 +2389,7 @@ test("a box opened on a line that already has a comment sits under that comment,
 
   const box = find(panel.render(cx), "comment-box");
 
-  assert.equal(style(box, "top"), 2 * rowPitch(14) + 66 + 4, "past the 66px card, 4px under it");
+  assert.equal(style(box, "top"), 2 * rowPitch(14) + 50 + 5, "past the card's 50px, 5px under it");
 });
 
 test("a press on a line below the open box keeps that line under the pointer as the drag starts", async () => {
@@ -2377,9 +2406,9 @@ test("a press on a line below the open box keeps that line under the pointer as 
   assert.equal(find(panel.render(cx), "comment-box"), null, "and the box itself waits for the release");
 });
 
-// A press on a card's Edit button: 2px left of its remove button, in the card's 24px label row.
+// A press on a card's Edit button: right before its remove button, on the card's first line.
 const pressEdit = (panel, index) => {
-  const { left, width } = panel.inlineBox(null, 14), y = panel.spans().top(index) + rowPitch(14) + 20;
+  const { left, width } = panel.inlineBox(null, 14), y = panel.spans().top(index) + rowPitch(14) + 21;
   const event = { local_position: { x: left + width - 43, y }, modifiers: {} };
   panel.pressRow(event, cx);
   panel.releaseRow(cx, event);
@@ -2396,7 +2425,7 @@ test("Edit on an inline comment opens its text in the box in place of the card, 
   pressEdit(panel, 1);
   const root = panel.render(cx), box = find(root, "comment-box");
   assert.equal(panel.comment.value(), "why a constant?", "the field holds the comment's text");
-  assert.equal(style(box, "top"), 2 * rowPitch(14) + 4, "the box sits where the card was");
+  assert.equal(style(box, "top"), 2 * rowPitch(14) + 5, "the box sits where the card was");
   assert.equal(panel.inline.cards.get(1).some(entry => entry.c), false, "and the card itself is gone while it's edited");
   assert.ok(text(box).includes("Line 1") && text(box).includes("Save"), text(box));
   assert.equal(find(root, "selection-copy"), null, "there's no selection to copy");
@@ -2791,7 +2820,16 @@ test("after a tall box closes, the next one starts at the empty box's height", a
   panel.sel = { path: "src/a.js", a: 1, b: 1 };
   panel.render(cx);
 
-  assert.equal(panel.spans().top(2), 2 * rowPitch(14) + 10 + 110);
+  assert.equal(panel.spans().top(2), 2 * rowPitch(14) + 10 + 71);
+});
+
+test("a comment set aside for an edit keeps its room when it comes back as tall as the edit was", async () => {
+  const panel = await withComments([1, "first"]);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 }; panel.draft = "three\nlines\nof it"; panel.render(cx);
+  const size = (height) => find(panel.render(cx), "comment-box")[RAW].handlers.on_size_change({ width: 400, height }, cx);
+  size(115); panel.render(cx); pressEdit(panel, 1); size(115);
+  click(panel.render(cx), "comment-cancel"); panel.render(cx);
+  assert.equal(panel.spans().top(5) - panel.spans().top(4), rowPitch(14) + 10 + 115, "Herdr says nothing of a box that's as tall as the last one");
 });
 
 test("a comment removed while it's being edited closes the box", async () => {
@@ -2818,7 +2856,7 @@ test("the box grows with a comment of several lines and the lines below move dow
   panel.render(cx);
 
   assert.equal(panel.spans().top(5), 5 * row + 10 + 182, "the next line starts under the taller box");
-  assert.deepEqual(panel.comment.grow, [2, 10], "the field grows from 2 lines to 10, then scrolls");
+  assert.deepEqual(panel.comment.grow, [1, 10], "the field grows from one line to 10, then scrolls");
 });
 
 test("Enter in the box starts a new line, and only Ctrl or Cmd+Enter adds the comment", async () => {
@@ -2975,7 +3013,7 @@ test("a press on a wrapped line's last line picks that line, the next press belo
   panel.pressRow({ local_position: { x: 200, y: top + row + 2 }, modifiers: {} }, cx);
   panel.releaseRow(cx, { local_position: { x: 200, y: top + row + 2 }, modifiers: {} });
   const box = find(panel.render(cx), "comment-box");
-  assert.equal(style(box, "top"), top + 3 * row + 4, "4px under the line's last wrapped line");
+  assert.equal(style(box, "top"), top + 3 * row + 5, "5px under the line's last wrapped line");
 });
 
 test("a find match on a wrapped line's second line is tinted on that line", async () => {

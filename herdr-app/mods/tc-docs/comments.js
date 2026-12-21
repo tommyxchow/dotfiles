@@ -7,10 +7,10 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
-import { commentBox, commentId, removedWords } from "./shared/comments.js";
+import { BETWEEN, BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
-import { ICON, TEXT, UI_FONT, lookOf } from "./shared/look.js";
+import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { lit } from "./shared/motion.js";
 
@@ -18,13 +18,11 @@ export const BUTTON = 24, BESIDE = 14; // The button in the margin, and how far 
 const THIN = 12; // How wide it is in a narrow pane, whose margin has the scrollbar too.
 const ROOM = 12; // How far the fill behind a part goes past its text and past the box under it.
 const UNDER = { head: 14, foot: 20 }, APART = 4; // From a part's words to the comment on them, from that to the next part, and between two on one part.
-const WORDS = 14, LINE = 22, LINES = 8, IDLE = 500; // A comment's text, how many lines of it a card shows first, and how long typing rests before it's kept, in ms.
-const PAD = 9, SIDE = 14, BETWEEN = 12; // Around a comment's words, and from its bubble to them: a question's letter and words are in the same two columns.
-const TUCK = 6; // From the box's buttons to its edge.
+const LINES = 8, IDLE = 500; // How many lines of a comment a card shows first, and how long typing rests before it's kept, in ms.
 const WIDEST = 640; // A page's text at its readable width. Past that a comment's buttons are too far from its words.
 const STACKED = 460; // Under this its status and buttons go under the words, which would have less than half the line.
 const SAID = 60; // How much a card shows of the words its part had.
-const CHECK = "mods/tc-docs/check.svg", PENCIL = "mods/tc-changes/pencil.svg", CLOSE = "mods/tc-docs/x.svg", BUBBLE = "mods/tc-docs/message-square.svg", FILLED = "mods/tc-docs/message-square-fill.svg";
+const CHECK = "mods/tc-docs/check.svg";
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
@@ -221,13 +219,6 @@ export class Comments {
     const said = saidOf(on), cut = said.length > SAID ? `${said.slice(0, SAID).replace(/\s+\S*$/, "")}…` : said;
     return div().text_size(TEXT).line_height("20px").text_color(t.muted).child(`On text that changed. It said “${cut}”`);
   }
-  // What a comment, its box and a removed one share, so its words stay where they are from one to the next: the bubble it
-  // was started from, at the left, then its words. `line` is the one around it, which is inside its size. It's in Herdr's own font, since a
-  // doc in the serif is someone else's words.
-  row(t, el, icon, color, line = 0) {
-    return el.px(SIDE - line).py(PAD - line).gap(BETWEEN).items_start().font_family(UI_FONT).text_size(WORDS).line_height(`${LINE}px`)
-      .child(h_flex().h(LINE).flex_none().items_center().child(svg(icon).size(ICON).text_color(color)));
-  }
   card(t, doc, { c, changed }, width) {
     const { corner, over } = lookOf(t), stacked = width < STACKED, sent = Boolean(c.sent), status = c.sent ? `${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}` : c.was ? "Edited, not sent again" : "Not sent yet";
     const room = width - 2 * SIDE - ICON - BETWEEN - (stacked ? 0 : textPx(status, TEXT) + (sent ? ICON + 5 : 0) + 2 * BUTTON + 18);
@@ -236,7 +227,7 @@ export class Comments {
     const stands = h_flex().h(LINE).flex_none().gap(8).items_center().text_size(TEXT).text_color(t.muted)
       .child(h_flex().gap(5).items_center().when(sent, (e) => e.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2))).child(status))
       .child(h_flex().mr(-6).flex_none().child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id))));
-    return this.row(t, h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
+    return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
         .when(long, (e) => e.child(h_flex().ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show all of it", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))))
@@ -245,7 +236,7 @@ export class Comments {
   }
   // Undo comes after the words and never as far as where the x was, so a double click on that can't bring the comment back.
   gone(t, doc, c) {
-    return this.row(t, h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).corner).bg(lookOf(t).over)
+    return commentRow(h_flex(), BUBBLE, t.dim).id(`comment-removed-${c.id}`).rounded(lookOf(t).corner).bg(lookOf(t).over)
       .child(h_flex().h(LINE).flex_1().min_w(0).pr(BUTTON).gap(6).items_center().child(div().min_w(0).truncate().text_color(t.muted).child(removedWords(c.text)))
         .child(textButton(`undo-${c.id}`, "Undo", t, () => this.undo(doc, c.id), null, true).h(24)));
   }
@@ -256,7 +247,7 @@ export class Comments {
     const buttons = h_flex().flex_none().gap(2).items_center().justify_end()
       .child(textButton("comment-cancel", "Cancel", t, () => this.cancel(doc), null, true))
       .child(solidButton("comment-add", edits ? "Save" : "Add comment", t, (cx) => { this.add(doc); cx.notify(); }, !box.text.trim()));
-    return this.row(t, commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
+    return commentRow(commentBox(h_flex().id("comment-box").relative().cursor_text(), t, this.focused, true, lookOf(t).corner, !filled), FILLED, t.foreground, 1).on_click(() => this.input.focus()).on_size_change((_size, cx) => this.grew?.(cx))
       .child(v_flex().flex_1().min_w(0)
         .child(Textarea.new(this.input).w_full().text_size(WORDS).text_color(t.foreground))
         .when(changed, (e) => e.child(this.was(t, box.on)))

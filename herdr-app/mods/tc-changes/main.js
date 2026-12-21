@@ -212,16 +212,16 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice } from "./shared/notice.js";
-import { iconButton, textButton, solidButton, raised, keyOf, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor, greenText, amberText } from "./shared/status.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge, dress, lookOf } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
 import { Motion, lights } from "./shared/motion.js";
 import { reviewMessage } from "./review-message.js";
-import { commentBox, commentCard, commentId, removedWords } from "./shared/comments.js";
+import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -335,22 +335,30 @@ const WRAP_MARGIN = 10;
 // How wide a diff is at its readable width: about 100 characters of code after its numbers, past which a
 // line is hard to follow back to its start. It goes by the font alone, so it's the same for every file.
 const codeCap = (size) => Math.round(116 * charWidth(size));
-// Inline comments, in written px. A card is its 1px border, 4px over and 8px under its 24px label
-// row, then 18px a line of text, up to 12; each sits 4px under its line and 6px over the next.
-// The comment box's field grows with its text from 2 lines to BOX_ROWS, then scrolls. Its height
-// is measured once drawn; BOX_HEIGHT is the empty box's, for the frame before that: 4px, a 24px
-// label row, 2 lines of 18px, 6px, a 28px row of buttons and 10px, in a 1px border.
-const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 12, INLINE_GAP = 10, BOX_HEIGHT = 110, BOX_ROWS = 10, INLINE_MAX = 720;
+// Inline comments, in written px: each is the strip shared/comments.js draws, 5px under its line and 5px over the next, and
+// shows up to CARD_LINES of its text. The comment box's field grows with its text from one line to BOX_ROWS, then
+// scrolls. Its height is measured once drawn; BOX_HEIGHT is the empty box's, for the frame before that: a line, and a
+// row of buttons 6px under it, or two of them (see boxNarrow).
+const CARD_LINES = 12, INLINE_GAP = 10, INLINE_TOP = INLINE_GAP / 2, BOX_HEIGHT = PAD + LINE + 6 + ROW + TUCK, BOX_ROWS = 10, INLINE_MAX = 720;
 // The least width that fits the box's lines label beside Copy lines, and Cancel and Add comment.
 const BOX_MIN_WIDTH = 300;
-// From a card's edge to its buttons: its 1px line and 4px.
-const CARD_PAD = 5;
-// A removed comment's line: which one it was, then a 24px Undo button 8px after it.
-const REMOVED_HEIGHT = 24, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
+// A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
+const CARD_BUTTON = 24, CARD_END = SIDE - 6;
+// How wide a card's words can be, `width` being its own, and whether its lines and buttons go under them: beside them, they'd
+// leave the words less than half of it.
+const cardRoom = (label, width) => {
+  const whole = width - WORDS_AT - SIDE, beside = whole - 16 - Math.ceil(textPx(label, TEXT)) - 8 - 2 * CARD_BUTTON - CARD_END + SIDE, stacked = beside < width / 2;
+  return { stacked, room: stacked ? whole : beside };
+};
+// What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
+const COPY = "Copy lines", KEPT = "Your new comment is kept", px = (words) => Math.ceil(textPx(words, TEXT)), copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
+const BOX_BUTTONS = px("Cancel") + 20 + 2 + px("Add comment") + 26;
+// A removed comment's strip: which one it was, then a 24px Undo button 8px after it.
+const REMOVED_HEIGHT = 2 * PAD + LINE, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
-// where the x was (29px in). Set rather than left to the layout, since a press finds Undo by where it sits.
-const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), TEXT)) + 4, width - 11 - UNDO_GAP - UNDO_PX - 29));
-const cardHeight = (lines) => INLINE_GAP + CARD_FRAME + lines.length * CARD_LINE;
+// where the x was. Set rather than left to the layout, since a press finds Undo by where it sits.
+const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), WORDS)) + 4, width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END));
+const cardHeight = ({ lines, stacked }) => INLINE_GAP + 2 * PAD + (lines.length + (stacked ? 1 : 0)) * LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
 const linesText = (label) => {
@@ -486,7 +494,7 @@ export default class Changes extends View {
     this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.fileMenu = new Menu("file-menu", cx); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
-    this.editing = null; this.stash = null; this.boxHeight = BOX_HEIGHT;
+    this.editing = null; this.stash = null; this.boxHeight = null;
     // The words of a comment being written when the panel left a checkout, by its comments' key.
     this.typed = new Map();
     this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
@@ -517,7 +525,7 @@ export default class Changes extends View {
     // or brought back, and `from` is "card" or "list", since Undo shows where it was removed.
     this.removed = [];
     this.comment = TextareaState.new({ placeholder: "Comment on these lines" });
-    this.comment.set_auto_grow(2, BOX_ROWS);
+    this.comment.set_auto_grow(1, BOX_ROWS);
     this.comment.on("change", (_e, cx) => {
       const hadDraft = Boolean(this.draft.trim());
       this.draft = this.comment.value();
@@ -949,14 +957,14 @@ export default class Changes extends View {
     const rows = this.selectedRows();
     if (!rows.length) return;
     cx.write_to_clipboard(quoteRows(rows).join("\n"));
-    this.copied = `Copied ${count(rows.length, "line", "lines")}`;
+    this.copied = copiedWords(rows.length);
     cx.notify();
   }
 
   clearSelection(cx) {
     this.sel = null; this.copied = null; this.editing = null; this.stash = null; this.setDraft(""); this.comment.blur();
     // The next box opens empty, so it starts at the empty box's height rather than the last one's.
-    this.boxHeight = BOX_HEIGHT;
+    this.boxHeight = null;
     cx.notify();
   }
 
@@ -1038,7 +1046,8 @@ export default class Changes extends View {
     this.editing = null; this.stash = null; this.sel = sel;
     this.setDraft(draft);
     this.comment.blur();
-    this.boxHeight = BOX_HEIGHT;
+    // One that comes back as tall as the edit was isn't measured again, so it keeps that height.
+    if (!draft) this.boxHeight = null;
   }
 
   addComment(cx) {
@@ -2177,6 +2186,7 @@ export default class Changes extends View {
       }
       if (c.id === this.editing) {
         cards.set(index, [...(cards.get(index) ?? []), { box: true }]);
+        this.boxHeight ??= this.emptyBox(size, side, selRows, c);
         add(index, INLINE_GAP + this.boxHeight);
         box = index; boxSide = side;
         continue;
@@ -2187,15 +2197,16 @@ export default class Changes extends View {
         continue;
       }
       // Measured letter by letter, in em, since a line that ran past its card would lose its last words.
-      const lines = wrapText(c.text, (this.inlineBox(side, size).width - 22) / TEXT, CARD_LINES, textEm);
-      cards.set(index, [...(cards.get(index) ?? []), { c, side, lines }]);
-      add(index, cardHeight(lines));
+      const { stacked, room } = cardRoom(linesText(c.lines), this.inlineBox(side, size).width), entry = { c, side, stacked, lines: wrapText(c.text, room / WORDS, CARD_LINES, textEm) };
+      cards.set(index, [...(cards.get(index) ?? []), entry]);
+      add(index, cardHeight(entry));
     }
     // While a press drags out a new selection, the box that was open keeps its space, empty, so no
     // line moves under the pointer; the box opens under the new selection on release.
     if (!this.editing && selRows.length && !this.dragging) {
       box = Math.max(this.sel.a, this.sel.b); boxSide = this.split ? this.sel.side ?? null : null;
       cards.set(box, [...(cards.get(box) ?? []), { box: true }]);
+      this.boxHeight ??= this.emptyBox(size, boxSide, selRows);
       add(box, INLINE_GAP + this.boxHeight);
     }
     const held = this.dragging ? this.heldBox ?? null : null;
@@ -2247,19 +2258,27 @@ export default class Changes extends View {
   // The comment box's left edge and width: under its side's half, unless that half is too narrow
   // for its buttons, as side by side in the side panel, where it spans both halves instead. Where
   // even the whole diff past its numbers is too narrow, it starts over the numbers.
-  boxRect(size) {
-    const rect = this.inlineBox(this.inline.side, size), room = this.diffWidth() || 480, inset = this.codeInset(1, size);
+  boxRect(size, side = this.inline.side) {
+    const rect = this.inlineBox(side, size), room = this.diffWidth() || 480, inset = this.codeInset(1, size);
     if (rect.width >= BOX_MIN_WIDTH) return rect;
-    if (this.inline.side && room - inset - 6 >= BOX_MIN_WIDTH) return { left: inset, width: Math.min(INLINE_MAX, room - inset - 6) };
+    if (side && room - inset - 6 >= BOX_MIN_WIDTH) return { left: inset, width: Math.min(INLINE_MAX, room - inset - 6) };
     const width = Math.min(BOX_MIN_WIDTH, room - 12);
     return { left: room - 6 - width, width };
   }
+
+  // Whether Cancel and Add comment go under what the box is on, for want of room beside it. `edited` is the comment it edits.
+  boxNarrow(width, selRows, edited) {
+    const left = edited ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
+      : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) + 4 + px(COPY) + 20;
+    return left + 12 + BOX_BUTTONS > width - WORDS_AT - TUCK;
+  }
+  emptyBox(size, side, selRows, edited) { return BOX_HEIGHT + (this.boxNarrow(this.boxRect(size, side).width, selRows, edited) ? ROW : 0); }
 
   // How tall a card, or the comment box's place, is in its line's row.
   entryHeight(entry) {
     if (entry.space) return INLINE_GAP + this.heldHeight;
     if (entry.removed) return INLINE_GAP + REMOVED_HEIGHT;
-    return entry.box ? INLINE_GAP + this.boxHeight : cardHeight(entry.lines);
+    return entry.box ? INLINE_GAP + this.boxHeight : cardHeight(entry);
   }
 
   // A press in the space under a line. Diff rows can't hold handlers, so a card's Edit and remove
@@ -2278,18 +2297,16 @@ export default class Changes extends View {
     for (const entry of this.inline.cards.get(index) ?? []) {
       const height = this.entryHeight(entry);
       if (y < height) {
-        // A card's buttons start under its border and padding, a removed one's right at its top.
-        const top = entry.removed ? 4 : 9;
-        if (entry.box || entry.space || y < top || y >= top + 24) return null;
-        // The 24px buttons: 4px under the line, past the 1px border and 4px of padding; remove is 4px
-        // in from the right edge and Edit 2px left of it.
-        const { left, width } = this.inlineBox(entry.side, settings().font_size), right = left + width;
+        // The buttons are centered on the card's first line, or on the one under its words, as withInline draws them.
+        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? entry.lines.length * LINE : 0);
+        if (entry.box || entry.space || y < top || y >= top + CARD_BUTTON) return null;
+        const { left, width } = this.inlineBox(entry.side, settings().font_size), end = left + width - CARD_END;
         if (entry.removed) {
-          const undo = left + 11 + removedPx(entry.c, width) + UNDO_GAP;
+          const undo = left + WORDS_AT + removedPx(entry.c, width) + UNDO_GAP;
           return x >= undo && x < undo + UNDO_PX ? { id: entry.c.id, action: "undo" } : null;
         }
-        if (x >= right - 29 && x < right - 5) return { id: entry.c.id, action: "remove" };
-        if (x >= right - 55 && x < right - 31) return { id: entry.c.id, action: "edit" };
+        if (x >= end - CARD_BUTTON && x < end) return { id: entry.c.id, action: "remove" };
+        if (x >= end - 2 * CARD_BUTTON && x < end - CARD_BUTTON) return { id: entry.c.id, action: "edit" };
         return null;
       }
       y -= height;
@@ -2306,40 +2323,37 @@ export default class Changes extends View {
       .when(held, (e) => e.child(div().w_full().h(INLINE_GAP + this.boxHeight).flex_none()));
   }
 
-  // A pending comment under its lines, as GitHub draws a review comment: which lines, Edit and
-  // remove buttons, and its text. Every card is unsent, so none says "Pending". Drawn inside the
+  // A pending comment under its lines, as one on a doc is drawn: its words first, and at the end of their line which lines
+  // it's on, Edit and remove. Every card is unsent, so none says so. Drawn inside the
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
-  commentCard({ c, side, lines }, t, size) {
-    const { left, width } = this.inlineBox(side, size);
-    const { box } = lookOf(t);
-    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(24).flex_none().flex().items_center().justify_center().rounded(box - CARD_PAD).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
-    return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
-      .child(commentCard(t).w(width).h(CARD_FRAME + lines.length * CARD_LINE).line_height(`${CARD_LINE}px`)
-        .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(TEXT)
-          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
-          // 4px in from the card's line.
-          .child(h_flex().mr(-6).flex_none().gap(2).child(button("edit", "mods/tc-changes/pencil.svg", "Edit this comment")).child(button("remove", "mods/workspace-chrome/x.svg", "Remove this comment"))))
-        .children(lines.map(line => div().h(CARD_LINE).flex_none().truncate().text_color(t.foreground).child(line))));
+  commentCard(entry, t, size) {
+    const { c, side, lines, stacked } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
+    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(box - 5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
+    const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate()).child(linesText(c.lines)))
+      .child(h_flex().flex_none().child(button("edit", PENCIL, "Edit this comment")).child(button("remove", CLOSE, "Remove this comment")));
+    const words = v_flex().flex_1().min_w(0).children(lines.map((line) => div().h(LINE).flex_none().truncate().text_color(t.foreground).child(line)));
+    return div().w_full().h(cardHeight(entry)).flex_none().pt(INLINE_TOP).pl(left)
+      .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(corner).bg(over)
+        .child(stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends)));
   }
 
   // What a card turns into once removed: its words, where the card's were, and Undo right after them.
   // Undo isn't where the x was, so a double click on that can't bring the comment straight back.
   removedCard({ c, side }, t, size) {
-    const { left, width } = this.inlineBox(side, size), key = keyOf(t);
-    const undo = div().id(`card-undo-${c.id}`).w(UNDO_PX).h(24).flex_none().flex().items_center().justify_center().font_medium();
-    return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(4).pl(left + 11)
-      .child(h_flex().h(REMOVED_HEIGHT).gap(UNDO_GAP).items_center().text_size(TEXT).line_height(`${CARD_LINE}px`)
-        .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)))
-        .child((key ? raised(t, `card-undo-${c.id}`, undo, key, true).text_color(t.foreground)
-          : undo.rounded(lookOf(t).corner).border_1().border_color(edge(t)).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))).child("Undo")));
+    const { left, width } = this.inlineBox(side, size), { corner, over } = lookOf(t);
+    return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(INLINE_TOP).pl(left)
+      .child(commentRow(h_flex(), BUBBLE, t.dim).w(width).h(REMOVED_HEIGHT).rounded(corner).bg(over)
+        .child(h_flex().h(LINE).gap(UNDO_GAP).items_center()
+          .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)))
+          .child(div().id(`card-undo-${c.id}`).w(UNDO_PX).h(CARD_BUTTON).flex_none().flex().items_center().justify_center().text_size(TEXT).font_medium().rounded(corner).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child("Undo"))));
   }
 
   // The comment box's place in the list, drawn like the box, so a frame where the box lags a
   // scroll still shows it there.
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
-    return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(4).pl(left)
-      .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false));
+    return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(INLINE_TOP).pl(left)
+      .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false, lookOf(t).corner));
   }
 
   // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
@@ -2359,10 +2373,11 @@ export default class Changes extends View {
     this.inline.drawnAt = offset;
     const entries = this.inline.cards.get(this.inline.box) ?? [], at = entries.findIndex(entry => entry.box);
     const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
-    const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + 4 - offset;
+    const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + INLINE_TOP - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel)));
-    return commentBox(v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10), t, this.commenting).text_size(TEXT).line_height("18px")
+    return commentRow(commentBox(h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(), t, this.commenting, true, lookOf(t).corner), FILLED, t.foreground, 1)
+      .on_click(() => this.comment.focus())
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_size_change((box, cx) => {
         const height = Math.round(box.height / (settings().zoom ?? 1));
@@ -2374,19 +2389,20 @@ export default class Changes extends View {
         if (grew && this.inline.box !== null) this.scrollFloating(this.inline.box);
         cx.notify();
       })
-      // Laid out as a card is, its lines label in a 24px row 4px under the border and the text 11px
-      // in, so a card's label and text keep their places as it turns into the box.
-      .child(h_flex().h(24).flex_none().pr(4).gap(4).items_center()
-        .child(div().flex_1().min_w(0).pl(4).truncate().text_size(TEXT).text_color(!edited && this.copied ? greenText(t) : t.muted).child(label))
-        .when(!edited, (e) => e.child(textButton("selection-copy", "Copy lines", t, (cx) => this.copySelection(cx), null, true).h(24).mr(-6)))
-        // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
-        .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pr(1).text_size(TEXT).text_color(t.dim)
-          .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child("Your new comment is kept"))))
-      .child(div().id("comment-text").flex_none().px(4).cursor_text().child(Textarea.new(this.comment).w_full().text_size(TEXT).text_color(t.foreground)))
-      // 11px in from the box's edges, as the text is.
-      .child(h_flex().h(ROW).mt(6).flex_none().pr(4).gap(4).items_center().justify_end()
-        .child(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, true))
-        .child(solidButton("comment-add", edited ? "Save" : "Add comment", t, (cx) => this.submitBox(cx), !canAdd)));
+      // Laid out as a card is, so its words stay where they are as it turns into the box. What it's on and its buttons are
+      // under them, in two parts, one under the other where it's narrow.
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().id("comment-text").flex_none().child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)))
+        .child((this.boxNarrow(width, selRows, edited) ? v_flex() : h_flex().gap(12).justify_between().items_center()).mt(6).mb(TUCK - PAD).mr(TUCK - SIDE)
+          .child(h_flex().h(ROW).min_w(0).gap(4).items_center()
+            .child(div().min_w(0).truncate().text_size(TEXT).text_color(!edited && this.copied ? greenText(t) : t.muted).child(label))
+            .when(!edited, (e) => e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)))
+            // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
+            .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pl(4).text_size(TEXT).text_color(t.dim)
+              .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child(KEPT))))
+          .child(h_flex().h(ROW).flex_none().gap(2).items_center().justify_end()
+            .child(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, true))
+            .child(solidButton("comment-add", edited ? "Save" : "Add comment", t, (cx) => this.submitBox(cx), !canAdd)))));
   }
 
   diffRow(row, index, t, size, marked) {
