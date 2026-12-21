@@ -1580,7 +1580,7 @@ export default class Docs extends View {
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, going }) => this.motion.folded(`needs-${item.key}`, !going, () => [this.needsCard(t, item, going && listed.some((d) => d.key === item.key && !needsYou(d, state())))], 8)))))
         .when(!searching && Boolean(folds), (e) => e.child(h_flex().pl(edge - 10).pt(8).child(this.button(t, "needs-more", folds, () => { this.allNeeds = !this.allNeeds; this.motion.forget("needs"); }, null, true))))
-        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match "${this.query.trim()}"`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
+        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match “${this.query.trim()}”`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
       hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())

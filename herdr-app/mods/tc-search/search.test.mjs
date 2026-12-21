@@ -136,7 +136,7 @@ test("what was picked comes back first the next time, and nothing is lost when i
 test("nothing found says so with a way back, and Enter does nothing", async () => {
   const search = await open();
   search.type("zqx");
-  assert.match(text(search.draw()), /Nothing matches "zqx"/);
+  assert.match(text(search.draw()), /Nothing matches “zqx”/);
   search.enter(); assert.deepEqual([search.ran(), host.state.closed], [[], undefined]);
   find(search.draw(), "search-clear").handlers.on_click({}, { stop_propagation() {}, notify() {}, timer: { after() {} } });
   assert.equal(search.rows()[0], "Home");

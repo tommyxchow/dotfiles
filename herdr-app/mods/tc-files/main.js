@@ -1116,7 +1116,7 @@ export default class Files extends View {
     const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
-        .child(none ? notice(`No files match "${quick}"`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
+        .child(none ? notice(`No files match “${quick}”`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
           ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
           : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
@@ -1143,7 +1143,7 @@ export default class Files extends View {
       .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
-        : none ? notice(`Nothing in these files matches "${r.query.trim()}"`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))
+        : none ? notice(`Nothing in these files matches “${r.query.trim()}”`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))
         : notice(!r ? (this.isRepo ? "Searches every file git doesn't ignore. Capitals don't matter." : this.root ? "Search only works in a git repository" : "No folder to search") : "", t.dim))
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }

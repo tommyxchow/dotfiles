@@ -2084,7 +2084,7 @@ export default class Changes extends View {
 
   emptyText() {
     const compare = this.options.compare;
-    return !this.hasHead ? "No changes yet. Files show here as they change" : this.onlySpace ? "Only whitespace changed, which is hidden" : EMPTY_TEXT[compare];
+    return !this.hasHead ? "No changes yet. Files show here as they change." : this.onlySpace ? "Only whitespace changed, which is hidden" : EMPTY_TEXT[compare];
   }
   // What the list says with no rows: loading, an error, no folder, or nothing changed, with the one way on from it.
   stateLine(t) {
@@ -2820,7 +2820,7 @@ export default class Changes extends View {
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!columned && stateLine, (e) => e.child(stateLine))
-        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match "${filtered}"`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
+        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match “${filtered}”`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited && div().px(14).py(6).text_size(TEXT).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);

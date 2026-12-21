@@ -261,7 +261,7 @@ test("Go to file with no match says what was searched under the box, once, and c
   panel.quick = "zzzz";
 
   assert.equal(find(panel.render(cx), "quick-open-note"), null);
-  assert.ok(text(panel.render(cx)).includes('No files match "zzzz"'));
+  assert.ok(text(panel.render(cx)).includes('No files match “zzzz”'));
   find(panel.render(cx), "quick-none").handlers.on_click({}, cx);
   assert.equal(panel.quick, "");
 });
@@ -291,7 +291,7 @@ test("the x in a text box empties it and brings back what was there before", asy
   panel.results = { query: "zzzz", context: panel.context, count: 0, groups: [], rows: [] };
   assert.equal(find(panel.render(cx), "search-text-note"), null);
   panel.query = "function";
-  assert.ok(text(panel.render(cx)).includes('matches "zzzz"'), "what was searched, not what has been typed since");
+  assert.ok(text(panel.render(cx)).includes('matches “zzzz”'), "what was searched, not what has been typed since");
   assert.ok(find(panel.render(cx), "search-none"), "under the box, a button that clears it");
   find(panel.render(cx), "search-text-clear").handlers.on_click({}, cx);
   assert.deepEqual([panel.query, panel.results, panel.searchInput.value()], ["", null, ""]);

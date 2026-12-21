@@ -202,7 +202,7 @@ export default class Search extends View {
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
             .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
           .children(fades(t.popover, this.faded = fadeEdges(this.scroll)))
-        : div().mx(-NOTICE_IN).child(notice(`Nothing matches "${typed}"`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))
+        : div().mx(-NOTICE_IN).child(notice(`Nothing matches “${typed}”`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))
       // The box's line, over the list, whose bottom corners meet it.
       .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(line));
     return div().id("search-window").relative().size_full().on_mouse_down("left", () => this.close()).on_mouse_down("right", () => this.close())

@@ -3573,7 +3573,7 @@ test("searching lists what it found, best first, and one found by its text opens
   for (const tick of cx.ticks) tick(cx);
   assert.ok(docs.search.anchor.top > 2000, "it goes to the words once the doc is drawn");
   docs.show(null, cx); docs.query = "nowhere to be found";
-  assert.ok(text(find(draw(), "docs-list")).includes('No docs match "nowhere to be found"'));
+  assert.ok(text(find(draw(), "docs-list")).includes('No docs match “nowhere to be found”'));
   click(find(draw(), "none-found"), cx);
   assert.equal(docs.query, "");
 });

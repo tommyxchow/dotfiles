@@ -819,7 +819,7 @@ test("a filter that matches nothing says what was filtered under the box, once, 
   panel.filter = "zzzz";
 
   assert.equal(find(panel.render(cx), "file-filter-note"), null);
-  assert.ok(stateLine(panel.render(cx), 'No files match "zzzz"'));
+  assert.ok(stateLine(panel.render(cx), 'No files match “zzzz”'));
 
   find(panel.render(cx), "filter-none").handlers.on_click({}, cx);
   assert.equal(panel.filter, ""); assert.equal(find(panel.render(cx), "filter-none"), null);
