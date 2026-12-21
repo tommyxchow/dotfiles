@@ -123,7 +123,8 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   page.click("agents-view-steps");
   for (const [id, says] of [["docs", "Pick a red"], ["nav", "CI failed"], ["scratch", "Idle"]]) assert.equal(text(page.at(`now-${id}`)), says);
   assert.equal(style(page.at("now-docs"), "text_color"), stateColor(t, "blocked"));
-  assert.match(text(page.at("work-scratch")), /A look around/);
+  assert.match(text(page.at("work-scratch")), /A look aroundNo steps yetIdle/);
+  assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
   assert.equal(text(page.at("section-loose")), "Your pull requestsFix uploads#3 in review");
   page.click("loose-pr");
@@ -140,6 +141,12 @@ test("the table's steps are the bar a row has: filled when done, hollow when ski
   const t = theme(), drawn = page.draw(), fill = (id, step) => style(find(drawn, `step-${id}-${step}`), "bg") ?? "hollow";
   assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), ["hollow", done, stateColor(t, "blocked"), "hollow", ahead]);
   assert.equal(fill("b", "shipped"), t.ansi2);
+});
+
+test("with no room for the table's columns, a row says its step in words over the bar, as the sidebar does", async () => {
+  const page = await mod({ page: "agents", width: 500, ...shared(CLEAR, work([agent("a", "working", { says: "On it" }), agent("b", "idle", { steps: null })])) });
+  localStorage.setItem("agents.view", "steps");
+  assert.deepEqual(["a", "b"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 6", "Idle"]);
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {

@@ -10,46 +10,45 @@ import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
-import { slotUnder, stepBar } from "./shared/steps-view.js";
+import { slotUnder, statusBlock, stepBar } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, workColor } from "./shared/work-states.js";
+import { stateColor, stateMark, stateName, workColor } from "./shared/work-states.js";
 import { byline, grouped } from "./shared/work-rows.js";
 import { goTo, heading, icon, leaves, pressable, section } from "./home-parts.js";
 import { LEAD, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
-
-// One whose work nothing is known of yet, with every step still to come.
-const NONE = STEPS.map(({ id, name }) => ({ id, name, at: "next" }));
 
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since }) {
   const at = since && dayOf(since) === dayOf(Date.now()) ? ` ${clock(since)}` : "";
   if (state === "blocked") return [says || "Needs an answer", stateColor(t, "blocked")];
-  if (state === "wrong") return [says || "Went wrong", stateColor(t, "wrong")];
-  if (state === "shipped") return [`Shipped${at}`, t.muted];
-  return [says || { working: "Working", waiting: "Waiting", done: `Finished${at}` }[state] || "Idle", t.muted];
+  if (state === "wrong") return [says || stateName(state), stateColor(t, "wrong")];
+  if (state === "shipped") return [`${stateName(state)}${at}`, t.muted];
+  return [says || (state === "done" ? `${stateName(state)}${at}` : stateName(state) ?? stateName("idle")), t.muted];
 }
 
 const NAME_LEAST = 90; // As in the sidebar.
 const AFTER_BAR = 16; // Between the last piece and how it stands, so the two don't touch.
-// The bar with a piece under each of the table's columns. A skipped one says why on hover.
-const stepsOf = (t, row, step, color) => h_flex().w(6 * step).flex_none().child(stepBar(t, row.id, row.steps, color, slotUnder(step), { tall: 20, each: ({ name, why }, cell) => cell.when(Boolean(why), (e) => e.map(tipOn(t, `skipped-${row.id}-${name}`, `${name} skipped: ${why}`))) }));
+// The bar with a piece under each of the table's columns. A skipped one says why on hover. With no step known it says so,
+// since six empty pieces would read as none of them done.
+const stepsOf = (t, row, step, color) => !row.steps ? div().w(6 * step).flex_none().text_color(t.dim).child("No steps yet") : h_flex().w(6 * step).flex_none().child(stepBar(t, row.id, row.steps, color, slotUnder(step), { tall: 20, each: ({ name, why }, cell) => cell.when(Boolean(why), (e) => e.map(tipOn(t, `skipped-${row.id}-${name}`, `${name} skipped: ${why}`))) }));
 
 function line(t, row, columns, table, clicks) {
   const [stands, color] = nowOf(t, row), who = clicks.says(row.id) ?? stands, app = row.app && appIcon(row.app, ICON, t), under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.
   const hue = workColor(t, row.state === "shipped" ? "idle" : row.state, row.wrong);
-  const quiet = columns.who > 0 ? t.dim : color === t.muted ? t.dim : color;
+  const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(TABLE_ROW).flex_none().items_center()
     .child(h_flex().when(table, (e) => e.w(columns.name).flex_none()).when(!table, (e) => e.flex_1().min_w(0)).pr(16).gap(8).items_start()
       .child(h_flex().size(20).w(ICON).flex_none().items_center().children([app].filter(Boolean)))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, row.name)).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name)))
         .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).map(tipOn(t, `under-${row.id}`, under)).child(under)))))
-    .child(table ? stepsOf(t, row, columns.step, hue) : stepBar(t, row.id, row.steps, hue))
-    .when(columns.who > 0, (e) => e.child(div().id(`now-${row.id}`).ml(AFTER_BAR).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who)));
+    .child(table ? stepsOf(t, row, columns.step, hue) : statusBlock(t, row.id, { state: row.state, steps: row.steps, color: hue }))
+    .when(columns.who > 0, (e) => e.child(h_flex().ml(AFTER_BAR).flex_1().min_w(0).gap(8).items_center().child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, row.state)].filter(Boolean)))
+      .child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who))));
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
 export function steps(t, { work, at, clicks }) {
-  const rows = work.agents.map((agent) => ({ ...agent, id: agent.address, steps: agent.steps ?? NONE })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
+  const rows = work.agents.map((agent) => ({ ...agent, id: agent.address })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
   return section("steps", v_flex().when(table, (el) => el.child(h_flex().h(20).text_size(SMALL).text_color(t.dim).child(div().w(columns.name).flex_none())
     .children(STEPS.map(({ id, name }) => div().w(columns.step).flex_none().whitespace_nowrap().child(name)))
     .when(columns.who > 0, (e) => e.child(div().ml(AFTER_BAR).child("Now"))))).children(rows.map((row) => line(t, row, columns, table, clicks))));

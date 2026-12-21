@@ -22,7 +22,7 @@ const TALL = 1400;
 // Between two sections.
 export const SECTION = 32;
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
-const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 320;
+const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
 // Where everything goes at one size: { left, main, side, two, abreast, top, short, tall, headline, gap }. `side` is one chart's width.
