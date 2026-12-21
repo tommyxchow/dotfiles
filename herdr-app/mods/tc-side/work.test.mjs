@@ -156,7 +156,8 @@ test("each opening of a card reads the agent's words again, and keeps the old on
 });
 
 test("a step an agent moved past is done, and one it starts on after shipping isn't still shipped", async () => {
-  const t = theme(), at = Date.now() - 60_000, nav = worker("nav", { labels: { "tc.step": "plan,build,review,uat" } });
+  const t = theme(), at = Math.max(Date.now() - 60_000, new Date().setHours(0, 0, 10, 0)), // Today, just past midnight too.
+     nav = worker("nav", { labels: { "tc.step": "plan,build,review,uat" } });
   const log = entriesIn([[{ id: "a", closed: true, at: at - 5000, session: "s", sha: "abc", branch: "main", ahead: 0, title: "Nav is live", by: "nav", repo: "app" }, { id: "push-abc", push: "passed", at, since: at - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }].map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), { slots, row, side, cx } = await sidebar({ workers: [nav], log });
   assert.deepEqual(slots("nav"), Array(6).fill(t.ansi2));
   nav.labels["tc.step"] = "plan"; // The next task.
