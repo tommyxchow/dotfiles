@@ -72,8 +72,9 @@ landed() {
     *) return 2 ;;
   esac
   # The tip is asked about by its own sha, since another session's fetch in this
-  # folder can write FETCH_HEAD in between.
-  git fetch -q "$from" "refs/heads/$branch" || return 2
+  # folder can write FETCH_HEAD in between. Writing the commit graph takes a lock
+  # that a second fetch in the same repo fails on.
+  git -c fetch.writeCommitGraph=false fetch -q "$from" "refs/heads/$branch" || return 2
   git merge-base --is-ancestor "$sha" "${tip%%[[:space:]]*}"
   case $? in 0) ;; 1) return 1 ;; *) return 2 ;; esac
 }
