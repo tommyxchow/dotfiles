@@ -5,7 +5,7 @@
 import { div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { layoutOptions } from "herdr";
-import { listOf, columnsIn, manyColumns, literal, codeOf } from "./markdown.js";
+import { listOf, columnsIn, manyColumns, literal, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./look.js";
@@ -30,6 +30,7 @@ const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
 // draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
 const WIDE_IMAGE = 1200;
+const SMALL_IMAGE = 200; // A badge or an icon, which a line under it would only crowd.
 const AROUND_IMAGE = 150; // What a wide picture leaves of the page's height: the toolbar, the answers bar and some air.
 
 // Herdr draws a table and a code block with square corners and has no setting for it, so each
@@ -58,6 +59,17 @@ export function imageBox(size, { column, reach = 0, past = 0, right = past, heig
   const fits = Math.floor((height - AROUND_IMAGE) * size.width / size.height);
   const wide = Math.max(column, Math.min(reach + column + right, size.width + 2, fits));
   return { wide, out: Math.min(reach, Math.max(wide - column - right, Math.round((wide - column) / 2))) };
+}
+
+// What a picture shows, from its alt text, for a line under it. None for one that only says its heading
+// or its file's name again, or for a small one like a badge.
+const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
+export function captionOf(blocks, index, size) {
+  const { alt, src } = blocks[index], said = plain(alt ?? "");
+  if (!said || !size || size.width <= SMALL_IMAGE) return null;
+  const words = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
+  const known = new Set([...FILLER, ...words(heading?.text ?? ""), ...words(src.split(/[\\/]/).at(-1))]);
+  return words(said).every((word) => known.has(word)) ? null : said;
 }
 
 // A title or heading, drawn as text Herdr can mark only while it has a match.
@@ -144,11 +156,12 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
     if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
-    const { wide, out } = imageBox(size, across);
+    const { wide, out } = imageBox(size, across), caption = captionOf(blocks, index, size);
     return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
       .child(h_flex().child(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
-        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))));
+        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
+      .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).text_color(t.dim).child(caption)));
   }
   if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink));
