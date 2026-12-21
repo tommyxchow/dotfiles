@@ -25,7 +25,7 @@
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<day:Older or kind:plan, like the row's id>, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -111,8 +111,15 @@ const tint = (t, current) => t.ansi3 + (current ? "70" : "38");
 const hueOf = (t, names) => { const [one, two] = [names].flat().map((name) => t[name]); return two ? mix(one, two, 0.5) : one; };
 const inkOf = (t, { ink }, quiet = false) => (quiet ? mix(t.dim, hueOf(t, ink), 0.5) : mix(hueOf(t, ink), t.foreground, 0.1));
 const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
+// Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
+const opensFirst = (key) => /^(?:waiting|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
 const HEAD = { title: -2, label: -1, verdict: 0, updated: 0.3, length: 0.6 };
+// How many rows a section shows before it folds the rest. Every row is built again on each draw, on the
+// screen or not, and Herdr stops a draw of about 90 while the computer is busy with other work.
+const IN_DAY = 20, IN_KIND = 8;
+const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), rows.slice(most)] : [rows, []]); // Never a fold over one or two.
+const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
@@ -134,6 +141,7 @@ export default class Docs extends View {
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
+      this.sections = []; this.listed = new Map(); this.only = null; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
@@ -142,8 +150,8 @@ export default class Docs extends View {
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, ACTIVITY, or null for the list.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; });
       this.find = InputState.new({ placeholder: "Search docs" });
-      this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.cards.reset(); cx.notify(); });
-      this.find.on("submit", (_e, cx) => { const [first] = this.matches(); if (first) this.openFound(first, cx); cx.notify(); });
+      this.find.on("change", (_e, cx) => { this.query = this.find.value(); if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
+      this.find.on("submit", (_e, cx) => { const [first] = this.foundDocs().shown; if (first) this.openFound(first, cx); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
@@ -286,7 +294,9 @@ export default class Docs extends View {
     else if (command === "contents") this.contents = !this.contents;
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
     else if (command === "view=day" || command === "view=kind") this.group(command.slice(5));
-    else if (command.startsWith("unfold=")) this.fold(command.slice(7));
+    else if (command.startsWith("unfold=")) this.fold(command.slice(7), cx);
+    else if (command.startsWith("go=")) this.goTo(command.slice(3), cx);
+    else if (command.startsWith("only=")) this.only = command.slice(5) || null;
     else if (command.startsWith("folder=")) { const path = byTask(this.docs).find((row) => row.name === command.slice(7))?.folder; if (path) this.fold(path); }
     else if (command.startsWith("search=")) { this.show(null, cx); this.find.set_value(command.slice(7)); this.query = command.slice(7); }
     else if (command === "find" && this.doc()) this.openFind();
@@ -753,6 +763,7 @@ export default class Docs extends View {
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
     else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
     else if (e.key === "escape" && this.search.open) this.closeFind();
+    else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
     else if (this.zoomed?.key(e, cx)) { /* it moved */ }
     else return;
     cx.stop_propagation(); cx.notify();
@@ -916,7 +927,13 @@ export default class Docs extends View {
     };
   }
 
-  matches() { return searchDocs(this.docs ?? [], this.query, state()); }
+  // What the search found, how many of each kind, and what's left once only one kind is asked for.
+  foundDocs() {
+    const all = searchDocs(this.docs ?? [], this.query, state()), of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind), kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
+    const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
+    return { all, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
+  }
+  clearSearch() { this.find.set_value(""); this.query = ""; this.only = null; this.cards.reset(); }
 
   // A doc found by words that stand together in its text opens with them found.
   openFound({ doc, inText }, cx) {
@@ -937,9 +954,10 @@ export default class Docs extends View {
 
   fold(path, cx = null) {
     this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // Another page may have opened one since.
-    if (!this.unfolded.delete(path)) this.unfolded.add(path);
+    const kept = opensFirst(path) ? `shut:${path}` : path;
+    if (!this.unfolded.delete(kept)) this.unfolded.add(kept);
     localStorage.setItem("unfolded", JSON.stringify([...this.unfolded]));
-    this.motion.fold(path, this.unfolded.has(path), cx);
+    this.motion.fold(path, this.isOpen(path), cx);
     this.cards.reset(); // An open row has no card, so nothing says the pointer left it.
   }
 
@@ -1061,33 +1079,50 @@ export default class Docs extends View {
   // The arrow of a row that opens in place, in the column the marks hang in.
   arrow(t, id, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().text_color(t.dim).child(swap(id, open, `${ICON}/chevron-right.svg`, `${ICON}/chevron-down.svg`, ICON_PX)); }
 
-  // Older docs, folded into one row with how many there are until it's pressed.
-  more(t, key, words, many, rows) {
-    const open = this.unfolded.has(key), { pad, gap } = this.rowEdge();
-    return [v_flex().child(lit(t, `more-${key}`, h_flex(), { radius: 8 }).mt(6).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).font_medium().text_color(t.muted).child(words).child(div().text_color(t.dim).child(String(many)))))
+  // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count.
+  foldable(t, key, name, many, rows, { strong = false, tint = t.muted, count = t.dim } = {}) {
+    const open = this.isOpen(key), { pad, gap } = this.rowEdge();
+    return [v_flex().child(lit(t, `more-${key}`, h_flex(), { radius: 8 }).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(String(many)))))
       .children(this.motion.folded(key, open, rows, 2))];
   }
+  isOpen(key) { return opensFirst(key) ? !this.unfolded.has(`shut:${key}`) : this.unfolded.has(key); }
 
-  // Everything that isn't already above, a day at a time with each task as one row, or by what kind of
-  // doc it is. Either way recent docs show and older ones are folded with their count. None of those
-  // needs anyone or is unread, since such a doc leads the page however old it is.
+  // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
+  // row, or by what kind of doc it is. Either way recent docs show and older ones are folded with their count.
+  // None of those needs anyone or is unread, since such a doc leads the page however old it is.
   byDays(t, docs) {
-    return byDay(byTask(docs)).map(([name, rows], i) => {
-      const draw = () => rows.map((row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name }))), many = rows.reduce((sum, row) => sum + row.docs.length, 0);
-      return v_flex().pt(i ? 20 : 4).gap(2).children(RECENT.includes(name) ? [this.dayHead(t, name, many), ...draw()] : this.more(t, `day:${name}`, name, many, draw));
+    return byDay(byTask(docs)).map(([name, rows]) => {
+      const key = `day:${name}`, docsIn = (rows) => rows.reduce((sum, row) => sum + row.docs.length, 0), many = docsIn(rows), draw = (row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name }));
+      const [first, rest] = newest(rows, IN_DAY);
+      return { key, name, many, body: this.foldable(t, key, name, many, () => [...first.map(draw), ...(rest.length ? this.foldable(t, `rest:${name}`, "Earlier", docsIn(rest), () => rest.map(draw)) : [])]) };
     });
   }
   dayHead(t, name, many) { return h_flex().pl(this.rowEdge().text).pb(4).gap(8).text_size(13).font_medium().text_color(t.dim).child(div().child(name)).child(div().child(String(many))); }
   byKinds(t, docs) {
-    const { text: edge } = this.rowEdge(), sorted = [...docs].sort((a, b) => b.at - a.at);
-    return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of], i) => {
-      const line = (d) => this.line(t, d, { chip: false }), days = byDay(of), older = days.filter(([name]) => !RECENT.includes(name)), many = older.reduce((sum, [, some]) => sum + some.length, 0);
-      return v_flex().pt(i ? 24 : 4).gap(2)
-        .child(h_flex().pl(edge).pb(4).gap(8).text_size(13).font_semibold().child(div().text_color(inkOf(t, kind)).child(kind.many)).child(div().text_color(t.dim).child(String(of.length))))
-        .children(days.filter(([name]) => RECENT.includes(name)).flatMap(([, some]) => some.map(line)))
-        .children(many ? this.more(t, `kind:${kind.id}`, "Older", many, () => older.flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name, some.length)), ...some.map(line)])) : []);
+    const sorted = [...docs].sort((a, b) => b.at - a.at), line = (d) => this.line(t, d, { chip: false });
+    return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of]) => {
+      const recent = byDay(of).filter(([name]) => RECENT.includes(name)).flatMap(([, some]) => some), [first] = newest(recent, IN_KIND), rest = of.slice(first.length), key = `kind:${kind.id}`;
+      return { key, name: kind.many, many: of.length, kind, body: this.foldable(t, key, kind.many, of.length, () => [...first.map(line),
+        ...(rest.length ? this.foldable(t, `older:${kind.id}`, "Older", rest.length, () => byDay(rest).flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name, some.length)), ...some.map(line)])) : [])], { strong: true, tint: inkOf(t, kind) }) };
     });
+  }
+
+  // One quiet line of names with their counts, each a button: the sections below, to go to one, or the
+  // kinds a search found, to keep only one. A kind has its color, and an unpicked one steps back.
+  chips(t, name, all, onPick, picked = null) {
+    return h_flex().id(name).flex_wrap().gap(6).children(all.map(({ id, label, many, kind }) => {
+      const on = picked === id, back = picked !== null && !on, hue = kind && hueOf(t, kind.color);
+      return lit(t, `${name}-${id}`, h_flex(), { radius: 6, color: kind ? `${hue}24` : t.hover, press: t.selected }).h(24).px(8).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
+        .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.background).text_color(kind ? inkOf(t, kind, back) : on ? t.foreground : t.muted)
+        .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(many)));
+    }));
+  }
+  // Goes to a section of the list, open. It opens at once, since one still growing couldn't reach the top.
+  goTo(key, cx) {
+    const at = this.sections.indexOf(key), scroll = this.scrolls.get("list"), opened = at > 0 && !this.isOpen(key);
+    if (opened) { this.fold(key); cx.notify(); }
+    if (at >= 0) cx.spawn(async (cx) => { if (opened) await cx.sleep(60); await scrollToTop(scroll, topsOf(this.sections.map((_key, i) => this.listed.get(i))), at, cx); });
   }
 
   // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
@@ -1132,35 +1167,43 @@ export default class Docs extends View {
         .when(more > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(more))).child("more today"))));
   }
   list(t, cx) {
-    const all = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim()), found = this.matches();
+    const all = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim());
     const { needs, updated } = searching ? { needs: [], updated: [] } : all, listed = searching ? [] : this.docs ?? [];
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
-    const under = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
+    const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
       : all.needs.length || all.updated.length ? "" : "You're all caught up."); // The bar or Worth reading's heading has the count.
     // Red while something needs you, green once nothing does, as a doc's own page is.
     const asked = all.needs.length, hue = this.error || !this.docs?.length ? null : needsHue(t, asked > 0), big = column < 560 || short ? 24 : 30;
-    const lit = { "Still waiting": t.ansi9, "Worth reading": t.accent };
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
     // The longest title and line there are about 210 wide. The bar hangs under it only where it
     // has its full width and the pane the height.
-    const some = Boolean(this.docs?.length), room = Math.min(190, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === 190 && !searching && !short ? tally(all) : null;
+    const some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
-    // in view. `said` is a count the bar or the title already has.
-    const fresh = needs.filter((d) => asksNow(d.at)), cards = searching ? [] : this.motion.leaving("needs", fresh, cx), said = { "Worth reading": Boolean(counts), "Still waiting": !fresh.length };
+    // in view.
+    const fresh = needs.filter((d) => asksNow(d.at)), cards = searching ? [] : this.motion.leaving("needs", fresh, cx);
     // Each doc shows once, so one whose card is still folding away waits to join another section.
     const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key)), still = (d) => !folding.has(d.key), waiting = needs.filter((d) => !asksNow(d.at) && still(d)), reading = updated.filter(still);
-    const above = new Set([...needs, ...updated]), rest = listed.filter((d) => !above.has(d) && still(d)), days = this.view === "day";
-    const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label }));
-    const group = (name, docs, body, tool = null) => docs.length ? [v_flex().pt(short ? 22 : 36)
-      .child(h_flex().pl(edge).pr(pad).pb(tool ? 8 : 6).when(Boolean(tool), (e) => e.mt(-4)).gap(8).items_center().text_size(13).font_semibold().child(div().text_color(t.foreground).child(name)).when(!said[name], (e) => e.child(div().text_color(lit[name] ?? t.dim).child(String(docs.length)))).when(Boolean(tool), (e) => e.child(div().flex_1()).child(tool)))
-      .child(v_flex().gap(2).children(body))] : [];
-    const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks }));
-    const search = () => searchBox(t, "find", this.find, this.finding);
+    const holds = new Set([...needs, ...updated]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
+    const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
+    const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
+    const search = () => searchBox(t, "find", this.find, this.finding, { found: searching ? found.length : null, clear: (cx) => this.clearSearch(cx) });
+    const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => lines(docs, asks), { strong: true, tint: t.foreground, count })) }] : [];
+    // The switch sits on the heading of what it changes, so what comes first stays put.
+    const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).child(div().flex_1()).children(tool ? [tool] : []);
+    const everything = rest.length ? [{ key: "everything", body: under(v_flex().pt(space).pb(6).gap(8).child(titled([holds.size || folding.size ? "Everything else" : "All docs", rest.length], switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); })))
+      .when(sections.length > 2, (e) => e.child(this.chips(t, "to", sections.map(({ key, name, many, kind }) => ({ id: key, label: name, many, kind })), (key, cx) => this.goTo(key, cx)).ml(sections[0].kind ? 0 : -8)))) },
+      ...sections.map(({ key, body }, i) => ({ key, body: v_flex().when(i > 0, (e) => e.pt(14)).children(body) }))] : [];
+    const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(8).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; }, only ?? "") : titled(["Found", matched.length]))))
+      .child(v_flex().gap(2).children(found.map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()), hit })))) }] : [];
+    const parts = [...above("waiting", "Still waiting", waiting, true, t.ansi9), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
+    // Each is a child of its own in the scroll area, which is what it takes to go to one.
+    const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
+    this.sections = ["top", ...parts.map(({ key }) => key)];
     return v_flex().id("docs-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list"))
       // Text starts at the column's edge, like a doc's, after the mark.
-      .child(div().w_full().relative().pl(left - edge).when(Boolean(hue), (e) => e.children([true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)))).child(v_flex().w(column + edge + pad).pt(this.top()).pb(64)
+      .child(part(0, v_flex().pt(this.top())
         .child(h_flex().pl(edge).pr(pad).gap(24).items_start().justify_between()
           .child(v_flex().flex_1().min_w(0).gap(8)
             .child(h_flex().relative().min_h(title ? 0 : 35).text_size(big).line_height(1.15).font_semibold().text_color(t.foreground)
@@ -1168,16 +1211,15 @@ export default class Docs extends View {
               .when(!(hue && asked > 0), (e) => e.child(title))
               // In the column the list's marks hang in.
               .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - big / 3).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, `${ICON}/check.svg`, big / 1.5)))))
-            .when(Boolean(under), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(under))))
+            .when(Boolean(says), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says))))
           .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().children(cards.flatMap(({ item, going }) => this.motion.folded(`needs-${item.key}`, !going, () => [this.needsCard(t, item, going && listed.some((d) => d.key === item.key && !needsYou(d, state())))], 8)))))
-        .children([...group("Still waiting", waiting, lines(waiting, true)), ...group("Worth reading", reading, lines(reading)),
-          // The switch sits on the heading of what it changes, so what comes first stays put.
-          ...group(above.size || folding.size ? "Everything else" : "All docs", rest, days ? this.byDays(t, rest) : this.byKinds(t, rest), switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); }))])
-        .children(group("Found", found, found.map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()), hit }))))
-        .when(searching && !found.length, (e) => e.child(div().pl(edge).pt(36).text_size(16).text_color(t.muted).child("No docs match.")))));
+        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).text_size(16).text_color(t.muted).child("No docs match."))),
+      hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
+      .children(parts.map(({ body }, i) => part(i + 1, body)))
+      .child(div().h(64).flex_none());
   }
 
   logPage(t, cx) {

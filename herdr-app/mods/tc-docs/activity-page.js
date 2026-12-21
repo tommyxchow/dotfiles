@@ -161,7 +161,7 @@ export class ActivityPage {
       .child(line(v_flex().w(column).pt(top).gap(tight ? 12 : 18)
         .child(h_flex().flex_wrap().gap(tight ? 12 : 24).items_center().justify_between()
           .child(div().text_size(tight ? 24 : 30).line_height(1.15).font_semibold().text_color(t.foreground).child("Activity"))
-          .when(this.log.entries.length > 0, (el) => el.child(searchBox(t, "activity-find", this.box, this.finding).w(tight ? column : 190))))
+          .when(this.log.entries.length > 0, (el) => el.child(searchBox(t, "activity-find", this.box, this.finding, { found: searching ? all.length : null, clear: () => this.box.set_value("") }).w(tight ? column : 210))))
         .when(this.log.ready && !this.log.entries.length, (el) => el.child(div().text_size(16).line_height(1.45).text_color(t.muted).child("What your agents ship, what you decide and what goes wrong shows up here.")))
         .when(kinds.length > 1, (el) => el.child(h_flex().flex_wrap().gap(6).child(this.chip(t, null, "All", all.length, !kind)).children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind)))))
         .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches "${this.query.trim()}".`)))

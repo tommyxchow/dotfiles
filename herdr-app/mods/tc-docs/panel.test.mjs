@@ -1147,7 +1147,7 @@ test("a link to a section jumps to its heading, and one to nothing goes nowhere"
 test("the search box sits beside the list's title, and under it once that leaves it too short", async () => {
   const { docs, draw } = await open(DOCS, here);
   const box = (width) => { docs.width = width; return style(find(draw(), "find"), "w"); };
-  assert.deepEqual([box(1400), box(640), box(455)], [190, 190, 173]);
+  assert.deepEqual([box(1400), box(640), box(455)], [210, 210, 173]);
   assert.deepEqual([box(411), box(240)], [undefined, undefined]);
 });
 
@@ -1391,10 +1391,10 @@ test("the bar under the search box shows what needs you, what's unread and the r
     ["1 doc needs you", t.blocked], ["2 unread docs", t.accent], ["1 more doc from today, read or with nothing for you", `${t.dim}80`]]);
   const [needs, unread, more] = parts.map((part) => ({ from: style(part, "left"), to: style(part, "left") + style(part, "w"), wide: style(part, "w") }));
   assert.ok(needs.wide >= 6 && needs.wide === more.wide && unread.wide > needs.wide, "each as long as its share");
-  assert.deepEqual([needs.from, unread.from - needs.to, Math.round(more.from - unread.to), Math.round(more.to)], [0, 2, 2, 190], "and together as wide as the search box");
+  assert.deepEqual([needs.from, unread.from - needs.to, Math.round(more.from - unread.to), Math.round(more.to)], [0, 2, 2, 210], "and together as wide as the search box");
   assert.ok(parts.every((part) => !part.handlers?.on_click));
   assert.match(text(bar), /^2 ?unread ?1 ?more today$/, "the title already says how many need you");
-  assert.equal(unreadHeading(tree), "", "the bar has that count");
+  assert.equal(unreadHeading(tree), "2");
 });
 
 test("without room for the bar, or with one kind of doc only, it's gone and the heading has the count", async () => {
@@ -1418,12 +1418,12 @@ test("a failed reload takes the bar away, since the docs it counts are old", asy
   assert.equal(find(tree, "day"), null); assert.equal(unreadHeading(tree), "2");
 });
 
-test("Still waiting has a count only beside newer asks, since alone it's the title's", async () => {
+test("Still waiting says how many it holds, as every section that folds does", async () => {
   const { docs, draw } = await open({ "a.md": "# A\n\nVerdict: needs you: one.\n", "b.md": "# B\n\nVerdict: needs you: two.\n" }, here), count = () => text(find(draw(), "docs-list")).match(/Still waiting ?(\d*)/)[1];
-  docs.docs[0].at = Date.now(); docs.docs[1].at = Date.now() - 5 * 86400000;
-  assert.equal(count(), "1");
-  docs.docs[0].at = docs.docs[1].at;
-  assert.equal(count(), "");
+  docs.docs[0].at = docs.docs[1].at = Date.now() - 5 * 86400000;
+  assert.equal(count(), "2");
+  docs.docs[0].at = Date.now();
+  assert.equal(count(), "1", "beside a newer ask, which has a card");
 });
 
 test("under Yesterday a row says only the time, and elsewhere the day too", async () => {
@@ -1477,7 +1477,7 @@ test("the last part switches between days and kinds, and keeps the pick", async 
   assert.match(list(draw()), /All docs3By dayBy kindToday/, "with nothing above it, it's all of them");
   click(find(draw(), "view-kind"), cx);
   const kinds = list(draw());
-  assert.match(kinds, /By kindResearch1What the stars say.*Plans1Menus.*Reports1nav/s);
+  assert.match(kinds, /By kindResearch1Plans1Reports1Research1What the stars say.*Plans1Menus.*Reports1nav/s);
   assert.ok(!kinds.includes("Report: nav"), "the heading said it");
   assert.match(list((await page()).draw()), /By kindResearch1/, "a new page opens on it");
   docs.runCommand("view=day", cx);
@@ -1494,9 +1494,9 @@ test("both views show recent docs and fold older ones with their count, until th
   assert.equal(rows(), 5);
 
   docs.runCommand("view=kind", cx);
-  assert.equal(rows(), 2); assert.equal(text(find(draw(), "more-kind:plan")), "Older5");
-  click(find(draw(), "more-kind:plan"), cx);
-  assert.equal(rows(), 7); assert.deepEqual(JSON.parse(localStorage.getItem("unfolded")), ["day:Older", "kind:plan"], "for the next page too");
+  assert.equal(rows(), 2); assert.equal(text(find(draw(), "more-older:plan")), "Older5");
+  click(find(draw(), "more-older:plan"), cx);
+  assert.equal(rows(), 7); assert.deepEqual(JSON.parse(localStorage.getItem("unfolded")), ["day:Older", "older:plan"], "for the next page too");
   assert.match(text(find(draw(), "docs-list")), /Older5Last 7 days.*Older/s);
 });
 
@@ -1647,9 +1647,55 @@ test("a card that needs you says all of a long ask, and puts a long next step un
   docs.width = 330; assert.ok(style(find(draw(), `next-${key("b.md")}`), "max_w") < 300, "and never wider than the card");
 });
 
-test("the count of unread docs is said once, by the bar or else by their heading", async () => {
+test("every section folds under its heading, and a new page keeps it folded", async () => {
+  const { docs, draw, cx } = await open(DOCS, here), shown = (tree) => Boolean(find(tree, "reading-folded"));
+  assert.ok(shown(draw()));
+  click(find(draw(), "more-reading"), cx);
+  assert.ok(!docs.isOpen("reading") && !shown((await page()).draw()));
+  assert.equal(unreadHeading((await page()).draw()), "1", "folded, it still says how many");
+  docs.runCommand("unfold=reading", cx);
+  assert.ok(shown(draw()));
+});
+
+test("a long section shows its newest rows and folds the rest, in both views", async () => {
+  const files = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open(files, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)(?!.*-(card|lit|lift|folded|fold)$)(?!.*-card)/.test(n.elementId ?? "")).length;
+  const noon = new Date().setHours(12, 0, 0, 0); docs.docs.forEach((doc, i) => { doc.at = noon - i * 60000; });
+  assert.deepEqual([rows(), text(find(draw(), "more-rest:Today"))], [20, "Earlier10"]);
+  assert.equal(text(find(draw(), "more-day:Today")), "Today30", "the heading still counts them all");
+  click(find(draw(), "more-rest:Today"), cx); assert.equal(rows(), 30);
+  docs.runCommand("view=kind", cx);
+  assert.deepEqual([rows(), text(find(draw(), "more-older:plan"))], [8, "Older22"]);
+  docs.docs.splice(10); assert.equal(rows(), 10, "never a fold over one or two");
+});
+
+test("a chip goes to its section and opens it, and leaves an open one open", async () => {
+  const files = Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open(files, { ...here, shared: readAll });
+  const noon = new Date().setHours(12, 0, 0, 0), days = [0, 1, 4, 100];
+  docs.docs.forEach((doc, i) => { doc.at = noon - days[i] * 86400000; });
+  assert.deepEqual(kids(find(draw(), "to")).map((n) => text(n)), ["Today1", "Yesterday1", "Last 7 days1", "Older1"]);
+  assert.ok(!docs.isOpen("day:Older"));
+  click(find(draw(), "to-day:Older"), cx); click(find(draw(), "to-day:Today"), cx);
+  assert.ok(docs.isOpen("day:Older") && docs.isOpen("day:Today"));
+  assert.deepEqual(docs.sections, ["top", "everything", "day:Today", "day:Yesterday", "day:Last 7 days", "day:Older"], "each is a child of the scroll area, in order");
+});
+
+test("a search says how many it found, a chip keeps one kind of them, and clearing it brings the list back", async () => {
+  const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), chips = () => kids(find(draw(), "only") ?? {}).map((n) => text(n));
+  assert.equal(find(draw(), "find-count"), null);
+  docs.runCommand("search=menu", cx);
+  assert.equal(text(find(draw(), "find-count")), "2"); assert.deepEqual(chips(), ["All2", "Plans1", "Reports1"]);
+  click(find(draw(), "only-plan"), cx);
+  assert.equal(text(find(draw(), "find-count")), "1"); assert.ok(!find(draw(), `doc-${key("nav/report-nav.md")}`));
+  click(find(draw(), "only-plan"), cx);
+  assert.equal(text(find(draw(), "find-count")), "2", "pressed again, it lets go");
+  click(find(draw(), "only-report"), cx); click(find(draw(), "find-clear"), cx);
+  assert.deepEqual([docs.query, docs.only, docs.find.value()], ["", null, ""]);
+  assert.match(text(find(draw(), "docs-list")), /All docs3/);
+});
+
+test("the heading over unread docs always has their count, so it still says it folded", async () => {
   const { docs, draw } = await open(DOCS, here), said = () => { const tree = draw(); return [text(find(tree, "day") ?? {}), unreadHeading(tree)]; };
-  assert.deepEqual(said(), ["1unread", ""]);
+  assert.deepEqual(said(), ["1unread", "1"]);
   docs.width = 420; assert.deepEqual(said(), ["", "1"]);
 });
 
