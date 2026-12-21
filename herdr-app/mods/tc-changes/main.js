@@ -483,6 +483,8 @@ export default class Changes extends View {
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
     this.editing = null; this.stash = null; this.boxHeight = BOX_HEIGHT;
+    // The words of a comment being written when the panel left a checkout, by its comments' key.
+    this.typed = new Map();
     this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.fileFades = "";
     this.options = readOptions(localStorage.getItem("options"));
@@ -1000,6 +1002,22 @@ export default class Changes extends View {
     return true;
   }
 
+  // What's being typed, kept as the panel leaves this checkout: an edit goes on its comment, and a
+  // new comment's words come back in the box on the way back.
+  keepTyped() {
+    if (!this.root) return;
+    if (this.editing) this.keepEdit();
+    const words = this.editing ? this.stash?.draft ?? "" : this.draft;
+    if (words.trim()) this.typed.set(this.commentsKey(), words);
+  }
+
+  restoreTyped() {
+    const key = this.commentsKey(), words = this.typed.get(key);
+    if (words === undefined || this.editing || this.draft) return;
+    this.typed.delete(key);
+    this.setDraft(words);
+  }
+
   // A set-aside selection is row indices, so it goes wherever the live one does when the rows
   // are renumbered: a reload that changed the diff, or an opened gap.
   dropStashedSelection() {
@@ -1008,6 +1026,7 @@ export default class Changes extends View {
 
   endEdit() {
     const { sel = null, draft = "" } = this.stash ?? {};
+    if (this.pending().some(c => c.id === this.editing && c.went === c.text)) this.setPending(this.pending().filter(c => c.id !== this.editing));
     this.editing = null; this.stash = null; this.sel = sel;
     this.setDraft(draft);
     this.comment.blur();
@@ -1085,16 +1104,20 @@ export default class Changes extends View {
     if (this.context?.key !== this.key()) return;
     // An open edit goes out as typed, so it's saved first; an emptied one holds the send back.
     if (this.editing && !this.keepEdit()) return;
-    const list = this.pending(), target = this.target(), root = this.root, on = this.on;
-    if (!list.length || !target || this.sending) return;
+    const target = this.target(), root = this.root, on = this.on;
+    if (!target || this.sending) return;
+    // One whose words went while it was being edited, and that says them again, has nothing left to send.
+    const all = this.pending(), list = all.filter(c => c.went !== c.text);
+    if (list.length < all.length) { this.setPending(list); cx.notify(); }
+    if (!list.length) return;
     this.sending = true; this.sent = null; this.sendError = null;
     cx.spawn(async cx => {
       try {
         const r = await hc(["send", target.address, reviewMessage(list, root)]);
         if (r.code !== 0) throw new Error(sendFailure(r));
-        // Comments added or removed while the send was out are left as they are.
-        const sent = new Set(list.map(c => c.id));
-        this.setPending(this.pending(root, on).filter(c => !sent.has(c.id)), root, on);
+        // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
+        const sent = new Map(list.map(c => [c.id, c.text]));
+        this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
         this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
         this.sent = `Sent ${count(list.length, "comment", "comments")} to ${target.label}`;
       } catch (e) {
@@ -1109,8 +1132,10 @@ export default class Changes extends View {
 
   pin(address, cx) {
     this.pinned = address; this.sent = null; this.sendError = null; this.removed = [];
+    this.keepTyped();
     this.clearSelection(cx);
     this.refresh(cx);
+    if (this.root) this.restoreTyped(); // The same checkout, which no load brings back.
   }
 
   // Moves through "Follow focus" and then each session, wrapping.
@@ -1643,6 +1668,7 @@ export default class Changes extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
+      this.keepTyped();
       this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
       this.setLines([]); this.error = null; this.note = null; this.limited = false;
       this.sel = null; this.editing = null; this.stash = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
@@ -1738,6 +1764,7 @@ export default class Changes extends View {
         // Whether whitespace is all that changed, which an empty list has to say.
         this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
         this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        this.restoreTyped();
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
@@ -1826,7 +1853,7 @@ export default class Changes extends View {
         lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map(l => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
+      const r = await exec("git", [...READ, "--literal-pathspecs", "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), "--no-ext-diff", "--no-textconv", "--no-color", "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
       if (r.code !== 0) throw new Error(r.stderr);
       answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
       if (this.showsAnswer(answer)) return;

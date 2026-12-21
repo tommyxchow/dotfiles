@@ -2592,6 +2592,148 @@ test("Send while an edit is open sends the edited text, and an emptied edit hold
   assert.equal(panel.sending, true);
 });
 
+// Two agents in two checkouts, with the panel following focus between them. `goTo` waits for the panel to load the one focused.
+async function followingPanel() {
+  const at = (args, cwd) => (args.includes("--show-toplevel") ? `${cwd.replace(/\/src$/, "")}\n` : args.includes("--abbrev-ref") ? "abc123\nmain\n" : args.includes("--name-status") ? "M\0src/a.js\0" : args.includes("--numstat") ? "2\t1\tsrc/a.js\0" : args.includes("--no-color") ? `${HUNK.join("\n")}\n` : "");
+  const terminals = ["api", "web"].map((name) => ({ address: name, agent: "claude-code", cwd: `C:/repos/${name}`, name, labels: {} }));
+  const panel = await panelOnRepo([], { terminals, exec: async (_cmd, args, { cwd } = {}) => ({ code: 0, stdout: at(args, cwd), stderr: "" }) });
+  const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; Promise.resolve(task(live)).finally(() => { run.over = true; }); return run; } };
+  const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  const goTo = async (name, folder = "") => { host.state.focused = { terminal: name, cwd: `C:/repos/${name}${folder}` }; panel.location = () => ({ cwd: `C:/repos/${name}${folder}`, on: null, target: terminals.find((one) => one.address === name) }); panel.refresh(live); await settle(); };
+  await goTo("api");
+  assert.equal(panel.root, "C:/repos/api", panel.error);
+  return { panel, goTo, settle, live };
+}
+
+test("a comment being written is there again after a look at another checkout, and never shows in that one", async () => {
+  const { panel, goTo } = await followingPanel();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("half a thought");
+
+  await goTo("web");
+  assert.deepEqual([panel.root, panel.draft], ["C:/repos/web", ""]);
+  panel.setDraft("another for web");
+  await goTo("api");
+  assert.deepEqual([panel.draft, panel.comment.value()], ["half a thought", "half a thought"]);
+  await goTo("web");
+  assert.equal(panel.draft, "another for web");
+});
+
+test("a comment being written stays through a cd inside the same checkout, and picking a session there", async () => {
+  const { panel, goTo, live, settle } = await followingPanel();
+  panel.setDraft("half a thought");
+  await goTo("api", "/src");
+  assert.equal(panel.draft, "half a thought");
+
+  panel.pin("api", live);
+  await settle();
+  assert.equal(panel.draft, "half a thought");
+});
+
+test("a comment added after its draft came back leaves nothing to come back again", async () => {
+  const { panel, goTo } = await followingPanel();
+  panel.setDraft("half a thought");
+  await goTo("web"); await goTo("api");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.addComment(cx);
+  await goTo("web"); await goTo("api");
+  assert.deepEqual([texts(panel), panel.draft], [["half a thought"], ""]);
+});
+
+test("an open edit is saved when focus moves to another checkout, with the comment it set aside", async () => {
+  const { panel, goTo } = await followingPanel();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  panel.setDraft("half a thought");
+  panel.editComment(panel.pending()[0].id, cx);
+  panel.setDraft("first, and why");
+
+  await goTo("web"); await goTo("api");
+  assert.deepEqual([texts(panel), panel.draft, panel.editing], [["first, and why"], "half a thought", null]);
+});
+
+test("a comment changed while Send is out stays, since only its old words went", async () => {
+  const { panel, live, settle } = await followingPanel();
+  for (const words of ["one", "two", "three"]) {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft(words);
+    panel.addComment(cx);
+  }
+  const [one, two] = panel.pending(); let answer;
+  host.state.hc = () => new Promise((resolve) => { answer = resolve; });
+  panel.target = () => ({ address: "api", label: "api" });
+  panel.send(live);
+  panel.editComment(one.id, cx); panel.setDraft("one, reworded"); panel.saveEdit(cx);
+  panel.editComment(two.id, cx); panel.setDraft("two, still typing");
+
+  answer({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  assert.deepEqual(texts(panel), ["one, reworded", "two"]);
+  panel.render(cx);
+  assert.deepEqual([panel.editing, panel.draft], [two.id, "two, still typing"], "the open edit is still open");
+});
+
+test("a comment that went while you were editing it goes once you cancel, and stays once you reword it", async () => {
+  for (const [end, left] of [["cancelBox", []], ["saveEdit", ["one, hmm"]]]) {
+    const { panel, live, settle } = await followingPanel(); let answer;
+    panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx);
+    host.state.hc = () => new Promise((resolve) => { answer = resolve; });
+    panel.target = () => ({ address: "api", label: "api" });
+    panel.send(live);
+    panel.editComment(panel.pending()[0].id, cx); panel.setDraft("one, hmm");
+    answer({ code: 0, stdout: "", stderr: "" }); await settle();
+    panel[end](cx);
+    assert.deepEqual(texts(panel), left, end);
+  }
+});
+
+test("a comment that went while you were editing it doesn't go twice when its old words are back, and no other edit ends it", async () => {
+  const { panel, live, settle } = await followingPanel(), sent = []; let answer;
+  for (const words of ["one", "two"]) { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(words); panel.addComment(cx); }
+  const [one, two] = panel.pending();
+  host.state.hc = (args) => { sent.push(args[2]); return new Promise((resolve) => { answer = resolve; }); };
+  panel.target = () => ({ address: "api", label: "api" });
+  panel.send(live);
+  panel.editComment(one.id, cx); panel.setDraft("one, hmm");
+  answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  // Another panel on the same comments ends an edit of its own.
+  panel.setPending([...panel.pending(), { ...two, id: "other" }]);
+  panel.editing = "other"; panel.setDraft("two"); panel.endEdit();
+  assert.deepEqual(texts(panel), ["one", "two"]);
+  panel.setPending(panel.pending().filter((c) => c.id !== "other"));
+
+  panel.editing = one.id; panel.setDraft("one");
+  panel.send(live);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(texts(panel), []);
+});
+
+test("a comment set aside for an edit lets go of its lines once a changed diff renumbers them", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.draft = "first";
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 4, b: 4 };
+  panel.draft = "half a thought";
+  panel.render(cx);
+  pressEdit(panel, 1);
+
+  panel.setLines(["@@ -1,2 +1,3 @@", "+// new", ...HUNK.slice(1)]);
+  panel.cancelBox(cx);
+
+  assert.equal(panel.sel, null, "the old row numbers point at other lines");
+  assert.equal(panel.draft, "half a thought", "the words are kept");
+});
+
+test("a file's diff is asked for by its exact name, brackets and all", async () => {
+  const { panel, goTo } = await followingPanel(), asked = [], { exec } = host.state;
+  host.state.exec = (cmd, args, more) => { if (args.includes("--no-color")) asked.push(args); return exec(cmd, args, more); };
+  await goTo("web");
+  assert.equal(panel.open, "src/a.js");
+  assert.ok(asked.length && asked.every((args) => args.indexOf("--literal-pathspecs") >= 0 && args.indexOf("--literal-pathspecs") < args.indexOf("diff")), JSON.stringify(asked));
+});
+
 test("Edit on another card saves the open edit rather than losing it", async () => {
   const panel = await commentPanel(HUNK);
   for (const [line, note] of [[1, "first"], [4, "second"]]) {
