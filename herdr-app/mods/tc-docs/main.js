@@ -49,7 +49,7 @@ import { theme, settings, shared, setShared, nextCommand, checking, props, watch
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -214,7 +214,7 @@ export default class Docs extends View {
     if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.sayShown(); this.places.closeIfLeft(cx); this.pictures.menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.sayShown(); this.places.closeIfLeft(cx); this.pictures.menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -231,7 +231,7 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");

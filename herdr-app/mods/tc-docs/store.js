@@ -151,19 +151,22 @@ const LINES = "docs-read.json";
 let readLines = {}, loadingLines = null;
 const loadLines = () => (loadingLines ??= readTextFile(`${slash(appHome())}/${LINES}`)
   .then((text) => { readLines = { ...JSON.parse(text ?? "{}"), ...readLines }; }).catch(() => {}));
-// One write at a time, each with everything so far. A page that closes stops its script midway, so
-// its write never ends, and the next one waits for it only this long.
+// One write at a time, each with everything so far, so of those that queue only the last is made. A page that
+// closes stops its script midway, so its write never ends, and the next one waits for it only this long. Herdr has
+// no timer without a page, so theirs asks for what waits (`next`).
 const STRANDED = 3000;
 export function inTurn() {
-  let last = Promise.resolve(), since = 0;
-  return (work) => {
-    const after = Date.now() - since < STRANDED ? last : null;
-    since = Date.now();
-    last = after ? after.then(work) : work();
-    return last;
+  let busy = null, since = 0, waiting = null;
+  const next = () => {
+    if (!waiting || (busy && Date.now() - since < STRANDED)) return;
+    const work = waiting, turn = busy = {};
+    waiting = null; since = Date.now();
+    work().then(() => { if (busy === turn) { busy = null; next(); } });
   };
+  return Object.assign((work) => { waiting = work; next(); }, { next });
 }
 const saving = inTurn();
+export const saveNext = () => saving.next();
 function keepLines(key, lines) {
   readLines = { ...readLines, [key]: lines };
   const text = JSON.stringify(readLines);

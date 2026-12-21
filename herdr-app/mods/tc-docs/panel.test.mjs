@@ -1678,6 +1678,21 @@ test("what was read is still saved after a page closed in the middle of saving",
   assert.deepEqual(did, ["next"]);
 });
 
+test("a save that queued behind one a closed page left is made with no other save to come", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { inTurn } = await loadMod("tc-docs/store.js"), save = inTurn(), did = [];
+  save(() => new Promise(() => {})); // Its page closed.
+  t.mock.timers.tick(100);
+  save(async () => { did.push("older"); }); save(async () => { did.push("newest"); });
+  save.next(); await settle();
+  assert.deepEqual(did, [], "not while the first may still be writing");
+  t.mock.timers.tick(3000);
+  save.next(); await settle();
+  assert.deepEqual(did, ["newest"], "each has everything so far, so only the last is made");
+  t.mock.timers.tick(3000); save.next(); await settle();
+  assert.deepEqual(did, ["newest"], "and only once");
+});
+
 test("a redrawn image gets a new copy while the old one stays for a page still drawing it", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tc-docs-")).replace(/\\/g, "/");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
