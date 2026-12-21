@@ -12,7 +12,7 @@
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
 // - A doc that needs you leads with the one thing it asks for, as a button (next.js). A step for a
 //   session opens it with the words typed in and a bar to send them with (typing.js, `{ part: "send" }`).
-// - The session a doc is from leads its card, ends its row's line, and leads its page as a link to it.
+// - The session a doc is from ends its row's line and leads its page as a link to it.
 // - A block of code has a button that copies it, one that wraps it when a line is too long, and one
 //   that types it into a session when the line above hands it to one.
 // - A heading's link button copies the doc's title, the section and the path, to paste to a session.
@@ -66,7 +66,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
-import { glow } from "./glow.js";
+import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, ICON as ICON_PX } from "./shared/look.js";
@@ -74,6 +74,7 @@ import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, ICON as ICON_PX } from "./sh
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
+const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
 const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
@@ -840,34 +841,27 @@ export default class Docs extends View {
   button(t, id, label, onClick, glyph = null, quiet = false) { return textButton(id, label, t, onClick, glyph && `${ICON}/${glyph}.svg`, quiet); }
 
   // A doc that needs you is a card, so it reads as something to press and not as more of the title above.
-  // With more than three each is a little smaller, so the docs under them stay in view.
-  needsCard(t, doc, many) {
-    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), small = many || tight, { name, app } = this.whose(doc), icon = appIcon(app, ICON_PX, t), { about } = aboutOf(doc);
-    const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, gray = (part) => mix(t.background, t.foreground, part);
+  // It leads with what it asks, in full, over the doc's title. Its session is on the title's tooltip.
+  needsCard(t, doc) {
+    const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
+    const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part);
     const done = this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true);
     const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", open);
-    // The buttons sit beside what it asks, so the line above has the whole card for two names.
-    return v_flex().id(`doc-${doc.key}`).gap(small ? 4 : 6).py(this.short() ? 8 : small ? 10 : 14).rounded(CARD_RADIUS).relative().cursor_pointer().bg(gray(0.07))
-      // A tight pane has the same room on both sides of it.
-      .when(!tight, (e) => e.px(pad)).when(tight, (e) => e.ml(text - 14).mr(pad - 14).px(14))
-      .hover((s) => s.bg(gray(0.11))).active((s) => s.bg(gray(0.15))).on_click((_e, cx) => open(cx))
-      .child(glow(t, CARD_RADIUS))
-      .child(h_flex().gap(gap).items_center().text_size(13)
-        .child(this.mark(t, doc, statusOf(doc, state())))
-        .child(h_flex().flex_1().min_w(0).gap(10)
-          // The session first, as the agents list names it, unless the title has it word for word.
-          .when(Boolean(icon), (e) => e.child(this.harness(doc.key, app, icon).mr(-4)))
-          .when(Boolean(name), (e) => e.child(div().id(`from-${doc.key}`).flex_none().max_w(tight ? 120 : NAME).truncate().font_semibold().text_color(t.foreground).when(wide(name, 13) > (tight ? 120 : NAME), (e) => e.tooltip(name)).child(name)))
-          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(doc.title))
-          .child(div().flex_none().text_color(t.muted)
-            .child([this.dated(doc.at), !tight && this.lasts(doc)].filter(Boolean).join(", ")))))
-      // What it's about, then what it asks. Past three cards, or in a short pane, only the ask.
-      .when(Boolean(about) && !many && !this.short(), (e) => { const { first, rest } = twoLines(about, 14, this.across().column - (tight ? 28 : pad + text)); return e.child(v_flex().id(`about-${doc.key}`).pl(tight ? 0 : text - pad).text_size(14).line_height("20px").text_color(t.muted).children([first, rest].filter(Boolean).map((line) => div().truncate().child(line)))); })
-      .child(h_flex().gap(20).items_center()
-        .child(div().flex_1().min_w(0).pl(tight ? 0 : text - pad).text_size(many ? 16 : tight ? 18 : 20).line_height(1.35).font_medium().text_color(t.foreground)
-          .child(brief(plain(doc.verdict.text)) || "Open it to see what it asks."))
-        .when(!tight, (e) => e.child(h_flex().flex_none().gap(6).child(done).child(go))))
-      .when(tight, (e) => e.child(h_flex().flex_wrap().pt(6).gap(6).child(go).child(done)));
+    // Under the words in a narrow pane, or beside a next step so long that they'd wrap every word or two.
+    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + (next ? Math.min(textPx(next.label, TEXT_PX) + 24, NEXT) : 72), under = tight || column - buttons - gap < ASK;
+    return h_flex().id(`doc-${doc.key}`).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(CARD_RADIUS).relative().cursor_pointer().border_1().border_color(edgeRed(t)).bg(t.background)
+      // A tight pane has the same room on both sides of it. One less for the border.
+      .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).mr(pad - 14).px(13))
+      .hover((s) => s.bg(red(0.06))).active((s) => s.bg(red(0.1))).on_click((_e, cx) => open(cx))
+      .child(glow(t, CARD_RADIUS - 1))
+      .child(h_flex().h(22).flex_none().items_center().child(this.mark(t, doc, statusOf(doc, state()))))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(doc.verdict.text) || "Open it to see what it asks."))
+        .child(h_flex().h(20).gap(10).items_center()
+          .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.tooltip(`From ${name}`)).child(doc.title))
+          .child(this.timed(div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
+        .when(under, (e) => e.child(h_flex().flex_wrap().pt(8).gap(6).child(next ? go.max_w(Math.min(NEXT, column - 8 - gap)) : go).child(done))))
+      .when(!under, (e) => e.child(h_flex().flex_none().self_center().gap(6).child(done).child(go)));
   }
 
   solid(t, id, label, onClick, tip = null) {
@@ -1145,7 +1139,7 @@ export default class Docs extends View {
           .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
-        .when(fresh.length > 0, (e) => e.child(v_flex().pt(20).gap(8).children(fresh.map((d) => this.needsCard(t, d, fresh.length > 3)))))
+        .when(fresh.length > 0, (e) => e.child(v_flex().pt(20).gap(8).children(fresh.map((d) => this.needsCard(t, d)))))
         .children([...group("Still waiting", waiting, lines(waiting, true)), ...group("Worth reading", updated, lines(updated)),
           // The switch sits on the heading of what it changes, so what comes first stays put.
           ...group(above.size ? "Everything else" : "All docs", rest, days ? this.byDays(t, rest) : this.byKinds(t, rest), switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); }))])

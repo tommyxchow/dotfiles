@@ -1514,19 +1514,16 @@ test("every row says one line under its title, and one that waits on you says wh
   const body = "# Menus\n\nVerdict: keep the old menu.\n\n**TL;DR**\n\n- Ten menus were tried.\n- Two were close.\n", files = { "nav/plan.md": body, "bar/ask.md": body.replace("keep the old menu", "needs you: pick a menu") }, { docs, draw, cx } = await open(files, here), row = (name) => text(find(draw(), `doc-${key(name)}`));
   for (const doc of docs.docs) doc.at = Date.now();
   assert.match(row("nav/plan.md"), /^MenusPlan1 min read, [^ ]+mKeep the old menu\.nav$/);
-  assert.match(row("bar/ask.md"), /Ten menus were tried\. Two were close\.Pick a menu\./, "on a card too");
+  assert.match(row("bar/ask.md"), /^Pick a menu\.Menus1 min read, [^ ]+mMark doneOpen$/, "and a card that before its title");
   docs.toggleRead(docs.doc(key("nav/plan.md")));
   assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "once read it no longer says how long it is");
-
-  docs.height = 300;
-  assert.ok(!row("bar/ask.md").includes("Ten menus"), "a short pane has room for the ask only");
 });
 
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true }, OPEN = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true };
 const app = (tree, id) => find(tree, `app-${id}`)?.tip ?? null;
 
-test("a session's name has its harness's icon on a row, a card and the doc's header, and keeps it once the session closes", async () => {
-  const files = { "nav/plan.md": "# Menus\n\nText.\n", "bar/ask.md": "# Bars\n\nVerdict: needs you: pick.\n", "solo/plan.md": "# Solo\n\nText.\n" };
+test("a session's name has its harness's icon on a row and the doc's header, and keeps it once the session closes", async () => {
+  const files = { "nav/plan.md": "# Menus\n\nText.\n", "bar/ask.md": "# Bars\n\nText.\n", "solo/plan.md": "# Solo\n\nText.\n" };
   const { docs, draw, cx } = await open(files, { ...here, terminals: [session("t1", "nav", { program: CLAUDE }), session("t2", "bar", { program: OPEN })] });
   for (const doc of docs.docs) doc.at = Date.now();
   const shown = (tree) => ["nav/plan.md", "bar/ask.md", "solo/plan.md"].map((name) => app(tree, key(name)));
@@ -1596,18 +1593,19 @@ test("resting on a time says it in full, and how long ago is right as the pointe
   assert.equal(drawn, 1); assert.match(find(draw(), "updated").tip, /, 5 minutes ago$/);
 });
 
-test("each doc that needs you is its own filled card with one button, and no border", async () => {
+test("each doc that needs you is its own card with one button, in a soft red with a fine edge", async () => {
   const t = theme(), asks = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`q${i}.md`, i ? `# Q${i}\n\nVerdict: needs you: look at ${i}.\n` : "# Q0\n\nVerdict: needs you: pick one.\n\n## Questions\n\n**1. Which one?**\n\n- **a.** This (recommended)\n- **b.** That\n"]));
   for (const n of [1, 3, 6]) {
     const { docs, draw, cx } = await open(asks(n), here), button = (i) => find(draw(), `open-${key(`q${i}.md`)}`);
     for (const doc of docs.docs) doc.at = Date.now();
     for (let i = 0; i < n; i++) {
       const card = find(draw(), `doc-${key(`q${i}.md`)}`);
-      assert.deepEqual([style(card, "border_color"), style(card, "bg")], [undefined, (await loadMod("../shared/wash.js")).mix(t.background, t.foreground, 0.07)]);
-      const [near, far] = findAll(card, (node) => node.kind === "paint_path")[0].arg.stops;
-      assert.ok(near.position === 0 && far.color === `${near.color}00` && far.position < 1, "red by the dot, and gone before the far side");
+      assert.equal(style(card, "border_color"), (await loadMod("../shared/wash.js")).mix(t.background, t.blocked, 0.27));
+      const { angle, stops: [near, far] } = findAll(card, (node) => node.kind === "paint_path")[0].arg, share = (stop) => parseInt(stop.color.slice(7), 16) / 255;
+      assert.ok(angle === 180 && [near, far].every((stop) => stop.color.startsWith(t.blocked)) && share(near) > share(far) && share(far) > 0, "lighter toward the bottom, and never gone");
+      assert.deepEqual(findAll(card, (node) => [near.color, far.color].includes(style(node, "bg"))).map((node) => style(node, "bg")), [near.color, far.color], "its round ends carry the gradient on");
       assert.ok(style(card[RAW].hoverStyle, "bg"), "it changes under the pointer");
-      assert.ok(findAll(card, (node) => style(node, "text_size") === (n > 3 ? 16 : 20)).length, `${n} docs: what it asks is ${n > 3 ? "smaller" : "large"}`);
+      assert.match(text(card), new RegExp(`^${i ? `Look at ${i}` : "Pick one"}.*Q${i}`), "what it asks, then the doc's title");
       assert.deepEqual([text(button(i)).trim(), style(button(i), "bg")], [i ? "Open" : "Answer", t.solid], `${n} docs, ${i}`);
     }
     let stopped = 0;
@@ -1618,19 +1616,29 @@ test("each doc that needs you is its own filled card with one button, and no bor
   }
 });
 
+test("a card that needs you says all of a long ask, and puts a long next step under it where the two would crowd it", async () => {
+  const ask = `Pick one of the two menus. ${"Then say why it wins over the other one. ".repeat(6).trim()}`, step = "# A\n\nVerdict: needs you: start it.\n\nPaste this into the `nav` session:\n\n```text\nRead the whole plan and then run the check again.\n```\n";
+  const { docs, draw } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}\n`, "b.md": step }, { ...here, terminals: [NAV_SESSION] }), card = (name) => find(draw(), `doc-${key(name)}`), beside = (name) => card(name)[RAW].children.some((part) => find({ children: [part] }, `done-${key(name)}`) && !text(part).includes("min read"));
+  for (const doc of docs.docs) doc.at = Date.now();
+  assert.ok(text(card("a.md")).startsWith(ask));
+  assert.ok(find(draw(), `next-${key("b.md")}`), "it has a next step");
+  docs.width = 1200; assert.deepEqual(["a.md", "b.md"].map(beside), [true, true]);
+  docs.width = 560; assert.deepEqual(["a.md", "b.md"].map(beside), [true, false]);
+  docs.width = 330; assert.ok(style(find(draw(), `next-${key("b.md")}`), "max_w") < 300, "and never wider than the card");
+});
+
 test("the count of unread docs is said once, by the bar or else by their heading", async () => {
   const { docs, draw } = await open(DOCS, here), said = () => { const tree = draw(); return [text(find(tree, "day") ?? {}), unreadHeading(tree)]; };
   assert.deepEqual(said(), ["1unread", ""]);
   docs.width = 420; assert.deepEqual(said(), ["", "1"]);
 });
 
-test("the large doc that needs you has Mark done in words at every width, and caps a long session's name", async () => {
+test("the large doc that needs you has Mark done in words at every width, and its session on the title's tooltip", async () => {
   const name = "a-very-long-task-name-that-goes-on-and-on", file = `${name}/plan.md`, { docs, draw } = await open({ [file]: "# Menus\n\nVerdict: needs you: pick one.\n" }, here), card = () => find(draw(), `doc-${key(file)}`);
   for (const doc of docs.docs) doc.at = Date.now();
   for (const width of [1400, 700, 420]) {
     docs.width = width; assert.ok(text(card()).includes("Mark done"), `${width}`);
-    const from = find(card(), `from-${key(file)}`);
-    assert.equal(from.tip, name); assert.ok(style(from, "max_w") <= (width < 500 ? 120 : 180));
+    assert.equal(find(card(), `title-${key(file)}`).tip, `From ${name}`);
   }
 });
 
@@ -1658,12 +1666,12 @@ test("a doc with no folder of its own and no session has no name above its title
   assert.equal(find(draw(), "session"), null);
 });
 
-test("a card starts with its session's name, and a row with it unless the title says it", async () => {
+test("a card starts with what it asks, and a row ends with its session unless the title says it", async () => {
   const files = { [BUILTINS]: ASKS, "nav/plan.md": "# A shorter menu\n\nVerdict: good: it's in.\n", "doc-chart/plan.md": "# The doc chart\n", "solo/plan.md": "# Solo plan\n", "bare/plan.md": "# Menus\n" };
   const { docs, draw, cx } = await open(files, { ...here, terminals: [session("t9", "builtins-audit")] });
   for (const doc of docs.docs) { doc.at = Date.now(); if (doc.key !== key(BUILTINS)) docs.toggleRead(doc); }
   const tree = draw(), at = (name) => find(tree, `from-${key(name)}`);
-  assert.match(text(find(tree, `doc-${key(BUILTINS)}`)), /^builtins-audit ?What Claude Code ships/);
+  assert.match(text(find(tree, `doc-${key(BUILTINS)}`)), /^Say yes to six commits.*What Claude Code ships/);
   assert.equal(text(at("nav/plan.md")), "nav"); assert.equal(text(at("bare/plan.md")), "bare", "also on a doc with nothing else to say");
   assert.equal(text(at("doc-chart/plan.md")), "doc-chart", "spelled out, the title isn't the name to look for"); assert.equal(at("solo/plan.md"), null);
   const says = text(find(tree, `says-${key("nav/plan.md")}`));
@@ -1677,7 +1685,7 @@ test("an ask marked done no longer says itself in the list", async () => {
   assert.ok(!list().includes("Pick one of the two.") && find(draw(), `doc-${key("asks.md")}`), "its row is still there");
 });
 
-test("a worker's report leads with its session's name, on a card and in a row", async () => {
+test("a worker's report has its session's name on a card and in a row", async () => {
   const name = key("docs-sizes/report-docs-sizes.md"), { docs, draw, cx } = await open({ "docs-sizes/report-docs-sizes.md": "# Report: docs-sizes\n\nVerdict: needs you: pick a size.\n" }, here), says = () => text(find(draw(), `doc-${name}`));
   for (const doc of docs.docs) doc.at = Date.now();
   assert.equal(says().match(/docs-sizes/g).length, 1, "its title already says it");

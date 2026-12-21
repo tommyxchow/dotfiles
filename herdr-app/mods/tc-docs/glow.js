@@ -1,27 +1,22 @@
-// The red beside the dot of a card that needs you, fading out before its buttons, over the card's own
-// gray. It was picked over a flat red box, and is the one gradient on a card. Draw it as the first child
-// of a relative card.
+// The red of a card that needs you: a soft one, lighter toward the bottom, inside a fine edge of the
+// same red. It was picked over the red with no edge, which has to be stronger to hold the card's shape.
+// Draw it as the first child of a relative card, whose border is EDGE of the red.
 
 import { div, Background, PathBuilder } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { mix } from "./shared/wash.js";
 
-// Herdr rounds a fill and not a painted shape, and a shape's points are in px from the top left or a
-// share of its box, so the left corners take a strip of their own at each end, as tall as they are round.
-const from = (x, y) => PathBuilder.fill().move_to(x, y);
-const strips = {
-  top: (r) => from(0, "100%").curve_to(r, 0, 0, 0).line_to("100%", 0).line_to("100%", "100%"),
-  middle: () => from(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%"),
-  bottom: (r) => from(0, 0).curve_to(r, "100%", 0, "100%").line_to("100%", "100%").line_to("100%", 0),
-};
-// The page with a fifth of the red in it and solid at the dot, since a see-through red over the gray
-// goes muddy in light.
-const RED = 0.2, REACH = 0.62; // Gone before "Mark done" where that sits beside the ask.
+const EDGE = 0.27, TOP = "1f", BOTTOM = "08"; // 12% of the red, down to 3%.
+const RECT = PathBuilder.fill().move_to(0, 0).line_to("100%", 0).line_to("100%", "100%").line_to(0, "100%").close().build();
 
+export const edgeRed = (t) => mix(t.background, t.blocked, EDGE);
+
+// Herdr rounds a plain fill and not a gradient, so the ends are a rounded box each, cut to the half
+// that shows, and the gradient runs between them. That way the card can be any height.
 export function glow(t, radius) {
-  const color = mix(t.background, t.blocked, RED);
-  const fill = Background.linear_gradient(90, Background.stop(color, 0), Background.stop(`${color}00`, REACH));
-  const paint = (end) => globalThis.window.paint_path(strips[end](radius).close().build(), fill).size_full();
+  const top = `${t.blocked}${TOP}`, bottom = `${t.blocked}${BOTTOM}`, end = (color) => div().w_full().h(radius * 2).rounded(radius).bg(color), half = () => div().h(radius).flex_none().overflow_hidden();
   return v_flex().absolute().top(0).bottom(0).left(0).right(0)
-    .child(div().h(radius).flex_none().child(paint("top"))).child(div().flex_1().min_h(0).child(paint("middle"))).child(div().h(radius).flex_none().child(paint("bottom")));
+    .child(half().child(end(top)))
+    .child(div().flex_1().min_h(0).child(globalThis.window.paint_path(RECT, Background.linear_gradient(180, Background.stop(top, 0), Background.stop(bottom, 1))).size_full()))
+    .child(half().child(end(bottom).mt(-radius)));
 }
