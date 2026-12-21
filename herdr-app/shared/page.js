@@ -107,16 +107,17 @@ export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%
 // A title or heading with its copy button right after its last word. Over more than one line only Herdr
 // knows where that word ends, so the words are laid out again, unseen, one by one, and the last one
 // carries the button. The room beside them keeps it inside `width`, and the unseen ones have a space more,
-// since the one that ends a line hangs past it.
+// since the one that ends a line hangs past it. In the middle of the line's height the button would sit over
+// the middle of its letters, so it goes down to between that of the capitals and that of the rest.
 const BUTTON = 24, AFTER_WORDS = 4;
 export function withButton(id, text, found, { width, size, onSelect }, button) {
-  const drawn = markedWords(id, text, found, onSelect), room = width - BUTTON - AFTER_WORDS;
+  const drawn = markedWords(id, text, found, onSelect), room = width - BUTTON - AFTER_WORDS, lowered = div().flex_none().relative().top(Math.floor(size / 11)).child(button);
   // Semibold, and the serif, run wider than textPx says.
-  if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(button);
+  if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(lowered);
   const all = text.split(" "), last = all.pop();
   return div().relative().w(room).child(drawn).child(h_flex().absolute().top(0).left(0).w(room + textPx(" ", size)).flex_wrap().items_center()
     .children(all.map((word) => div().max_w_full().opacity(0).child(`${word}\u00a0`)))
-    .child(div().relative().max_w(room).child(div().opacity(0).child(last)).child(div().absolute().top(0).bottom(0).right(-BUTTON - AFTER_WORDS).flex().items_center().child(button))));
+    .child(div().relative().max_w(room).child(div().opacity(0).child(last)).child(div().absolute().top(0).bottom(0).right(-BUTTON - AFTER_WORDS).flex().items_center().child(lowered))));
 }
 
 // A block of code with its buttons in a strip along its top, where Herdr has the language's name. With none
