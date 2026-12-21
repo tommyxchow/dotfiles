@@ -824,6 +824,7 @@ test("HQ hears an answer to any agent's question and to its board's, and a plain
   assert.deepEqual(answersOf(where), []);
   type(where, "20a 30b");
   assert.deepEqual(brief(answersOf(where)), [["20", "a", "", false, "t7", "t4"], ["30", "b", "", false, "", "t4"]]);
+  assert.deepEqual(answersOf(where).map((one) => one.who), [undefined, "nav"], "whose line it was, since HQ can give the number to another");
 });
 
 test("a letter typed to HQ for a question a doc has too is the choice on HQ's board", () => {

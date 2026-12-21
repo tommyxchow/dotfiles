@@ -1413,6 +1413,37 @@ test("one answer sent to HQ is never left for another doc's question, though bot
   assert.equal(kept["~/.claude/plans/other.md"].sending, null, "and it's free again too");
 });
 
+test("a line HQ hands to another worker, or to another doc, is asked again, word for word the same or not", async () => {
+  const OTHER = `${HOME}/.claude/plans/other.md`, line = (who, doc) => `## Needs you\n- 20. ${who}: deploy now (a, pick: yes / b: no).${doc ? ` In ~/.claude/plans/${doc}.md.` : ""}\n`;
+  for (const [from, to, stays] of [[["one", "picks"], ["two", "other"], false], [["one", "picks"], ["one", "other"], false], [["one", null], ["two", null], false], [["one", null], ["one", "picks"], true], [["one", "picks"], ["one", null], true]]) {
+    for (const how of ["sent", "typed", "picked"]) {
+      const files = { [BOARD]: line(...from), [PICKS]: "# Picks", [OTHER]: "# Other" }, { sections, row, cx, tick } = await answerHQ({ files, shared: { "tc.docs.needs": [] } });
+      const name = `${from} to ${to}, ${how}`, said = { id: "20", key: "board-20", title: "Deploy now", pick: "a", says: "yes", note: "", doc: from[1] ? `${HOME}/.claude/plans/${from[1]}.md` : "", who: from[0], to: "", typed: "t1", at: Date.now() };
+      if (how === "typed") { files[BOARD] = line(...to); await sections.load(cx); sections.answering.hear([said], sections.inbox.answers().groups); }
+      else {
+        for (const id of ["question-row-20", "choice-20-a", ...(how === "sent" ? ["send-hq"] : [])]) click(row(id), cx);
+        await settle();
+        files[BOARD] = line(...to); await sections.load(cx);
+      }
+      tick();
+      const [ask] = sections.inbox.answers().groups[0].asks;
+      assert.equal(sections.answering.answer(ask).pick ?? null, stays ? "a" : null, name);
+      assert.equal(sections.answering.answer(ask).asked?.who ?? to[0], to[0], name);
+    }
+  }
+});
+
+test("an answer kept before a board line's worker and doc were known stays with its question", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, { sections, row, cx } = await answerHQ({ files });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  const { said, ...rest } = host.state.shared["tc.side.answers"], [{ asked: { path: _path, ...asked }, ...answer }] = Object.values(said);
+  host.state.shared["tc.side.answers"] = { ...rest, said: { "10|Menu look|athree sections|bone list": { ...answer, asked } } };
+  files[BOARD] = board.replace("save the rule", "save it");
+  await sections.load(cx);
+  assert.match(text(row("question-row-10")), /Sent 10b/);
+});
+
 test("an answer sent for a choice with no words keeps its letter as the words", async () => {
   const { inDoc } = await loadMod("../shared/answer-text.js"), blank = [{ letter: "b", label: "" }];
   assert.equal(inDoc({ pick: "b", sent: 1 }, blank, [{ letter: "b", label: "Publish now" }]).words, "b on HQ's board");

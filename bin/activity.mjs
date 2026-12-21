@@ -303,7 +303,7 @@ function unsaid(found, now, typedAt = now) {
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me, typedAt) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address, ...(typedAt && { typedAt }) }));
+const asAnswers = (fresh, me, typedAt) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.board && fresh[i].ask.who && { who: fresh[i].ask.who }), ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address, ...(typedAt && { typedAt }) }));
 function writeAnswers(found, me, now, typedAt) {
   const fresh = unsaid(found, now, typedAt), asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];

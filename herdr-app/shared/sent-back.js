@@ -44,8 +44,8 @@ export const sameAs = ({ id, options }) => (id ? [id, ...options.map((o) => `${o
 // answer kept on another question would hide it, or say yes to the opposite.
 export const isReworded = ({ of, title } = {}, question) => Boolean(of) && of === sameAs(question) && sameQuestion(title, question.title);
 
-// What to know an answer's question by once it's written another way.
-export const knownBy = (question) => ({ id: question.id ?? null, of: sameAs(question), title: question.title ?? "" });
+// What to know an answer's question by once it's written another way. One on HQ's board is also a worker's, in a doc or in none.
+export const knownBy = (question) => ({ id: question.id ?? null, of: sameAs(question), title: question.title ?? "", ...(question.boardKey && { who: question.who ?? null, path: question.path ?? null }) });
 export const isUnsent = (answer) => Boolean(answer && !answer.sent && (answer.pick || answer.note?.trim()));
 
 // An answer as it's kept once it went, `at` when. `asked` is what to know its question by later: `to` is
