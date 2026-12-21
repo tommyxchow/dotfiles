@@ -27,5 +27,12 @@ export function heading(t, id, name, many = null, more = null) {
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 
+// What's under a heading, in lines 20 high with `pad` over and under each. The first line sits as far under every heading, and the
+// room a row keeps for its highlight adds nothing to the gap before the next section.
+export const rows = (pad, ...children) => v_flex().mt(4 - pad).mb(-pad).children(children);
+
+// A list's row: one line of words, with what's quieter at its end.
+export const LINE = 28, LINE_PAD = 4;
+export const line = (t, id, onClick) => pressable(t, id, h_flex().h(LINE).flex_none().gap(10).items_center(), onClick);
 // Something to press as wide as its section.
 export const pressable = (t, id, el, onClick) => el.id(id).mx(-REACH).px(REACH).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { onClick(cx); cx.notify(); });

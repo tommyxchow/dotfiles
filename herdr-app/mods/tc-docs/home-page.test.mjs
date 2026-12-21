@@ -126,7 +126,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.match(text(page.at("work-scratch")), /A look aroundNo steps yetIdle/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
-  assert.equal(text(page.at("section-loose")), "Your pull requestsFix uploads#3 in review");
+  assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review");
   page.click("loose-pr");
   assert.deepEqual(page.opened, ["https://x/pull/3"]);
 
@@ -161,7 +161,7 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
 test("work no agent has is a line under the agents, on Home and on Agents, and opens where it is", async () => {
   for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
     const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-    assert.equal(text(page.at("section-loose")), "Your pull requestsFix uploads#3 in review", name);
+    assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review", name);
     page.click("loose-pr");
     assert.deepEqual(page.opened, ["https://x/pull/3"]);
     assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
@@ -200,7 +200,7 @@ test("how an agent stands is in words of its own, or its state's", async () => {
 
 test("with nothing to show a section isn't there at all", async () => {
   const page = await mod(shared(CLEAR, work([agent("one", "idle", { steps: null })])));
-  for (const id of ["agents", "loose", "today", "commits", "usage"]) assert.equal(page.at(`section-${id}`), null, id);
+  for (const id of ["agents", "loose", "shipped", "docs", "today", "wrong", "decided", "commits", "usage", "repos"]) assert.equal(page.at(`section-${id}`), null, id);
   assert.match(text(page.at("section-needs")), /Nothing needs you1 agent idle/);
 });
 
@@ -267,7 +267,7 @@ test("a month is named under the grid only where the next name leaves it room", 
   }
 });
 
-test("on a half the grid stands alone beside Today and Usage", async () => {
+test("on a half the lists are two abreast, with the grid at the end", async () => {
   const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }, { width: 740 });
   page.it.data.windows = () => [{ id: "5h", name: "5 hours", used: 20 }];
   const order = findAll(page.draw(), (n) => /^section-(today|usage|commits)$/.test(n.elementId ?? "")).map((n) => n.elementId);

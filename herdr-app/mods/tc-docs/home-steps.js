@@ -14,8 +14,8 @@ import { slotUnder, statusBlock, stepBar } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateColor, stateMark, stateName, workColor } from "./shared/work-states.js";
 import { byline, grouped } from "./shared/work-rows.js";
-import { goTo, heading, icon, leaves, pressable, section } from "./home-parts.js";
-import { LEAD, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
+import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
+import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since }) {
@@ -55,7 +55,7 @@ export function steps(t, { work, at, clicks }) {
 }
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
-// from. The only row has its heading beside it, where that fits, so Home's Today stays in sight under it.
+// from. The only row has its heading beside it on a page with one column, so Home's Today stays in sight under it.
 export function loose(t, { work, at, clicks }) {
   const groups = grouped(work?.loose ?? []);
   if (!groups.length) return null;
@@ -68,6 +68,6 @@ export function loose(t, { work, at, clicks }) {
       .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name)).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
       .child(div().id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(tipOn(t, `loose-stands-${row.id}`, stands)).text_color(hue).child(stands))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
-  if (work.loose.length === 1 && (at.two || at.abreast)) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(work.loose[0]).flex_1().min_w(0)));
-  return v_flex().id("section-loose").w_full().flex_none().gap(20).children(groups.map(({ id, name, rows }) => section(id, heading(t, id, name, rows.length), v_flex().children(rows.map(line)))));
+  if (work.loose.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(work.loose[0]).flex_1().min_w(0)));
+  return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map(line)))));
 }

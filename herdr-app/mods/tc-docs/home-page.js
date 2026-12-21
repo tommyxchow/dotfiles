@@ -15,7 +15,7 @@ import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
 import { loose, steps } from "./home-steps.js";
 import { commits, today, usage } from "./home-side.js";
-import { LEAD, SECTION, WASH, layoutOf } from "./home-style.js";
+import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
@@ -30,7 +30,25 @@ export const HOME = "home", AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
 // both fit, which are about as tall as each other.
-const SECTIONS = { main: [needs, agents, loose], side: [today, commits, usage], halves: [[today, usage], [commits]] };
+const SECTIONS = {
+  main: [
+    needs,
+    agents,
+    loose,
+  ],
+  // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
+  more: [
+  ],
+  side: [
+    today,
+    commits,
+    usage,
+  ],
+  halves: [
+    [today, usage],
+    [commits],
+  ],
+};
 const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];
 const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
@@ -73,10 +91,10 @@ export class HomePage {
 
   home(t, view, cx) {
     const { at } = view, draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
-    const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? 24 : SECTION).children(parts);
-    const main = draw(SECTIONS.main), side = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length).map((parts) => column(parts, at.side));
-    if (at.two) return h_flex().items_start().gap(at.gap).child(column(main, at.main)).children(side.map((one) => one.pt(4)));
-    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
+    const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(parts);
+    const main = draw(SECTIONS.main), more = draw(SECTIONS.more), side = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length).map((parts) => column(parts, at.side));
+    if (at.two) return h_flex().items_start().gap(at.gap).child(column([...main, ...more], at.main)).children(side.map((one) => one.pt(4)));
+    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more], at.main);
   }
 
   // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the

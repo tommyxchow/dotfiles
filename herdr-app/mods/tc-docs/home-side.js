@@ -11,7 +11,7 @@ import { TEXT, lookOf } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
-import { heading, section } from "./home-parts.js";
+import { heading, rows, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
 import { dayIndex, dollars, until } from "./home-usage.js";
 
@@ -43,8 +43,8 @@ export function today(t, view) {
   const hours = hoursOf(entries, now), { dots, tallest } = dotsOf(entries, hours, room), tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)), step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
   const span = (hours.to - hours.from) / HOUR, every = Math.max(1, Math.ceil(span / Math.floor(room / 76))), marks = Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => i * every).filter((h) => h * (room / span) <= room - 34);
   return section("today", heading(t, "today", "Today", null, { says: "See all", go: () => openActivity() }),
-    h_flex().flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(WORDS[id]))))),
-    div().relative().h(tall + 22).w(room)
+    h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(WORDS[id]))))),
+    div().relative().h(tall + 24).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
         .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${entry.title}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
       .child(div().absolute().left(0).right(0).top(tall).h(1).bg(lookOf(t).rule))
@@ -103,7 +103,7 @@ function limit(t, room, { id, name, used, says }) {
 
 export function usage(t, view) {
   const { windows, budget, spent } = view, { side: room } = view.at, now = Date.now();
-  const rows = windows.length ? windows.map(({ id, name, used, resets }) => ({ id, name, used, says: resets ? `resets in ${until(resets, now)}` : "" }))
+  const limits = windows.length ? windows.map(({ id, name, used, resets }) => ({ id, name, used, says: resets ? `resets in ${until(resets, now)}` : "" }))
     : budget && spent !== null ? [{ id: "week", name: "This week", used: Math.round((spent / budget) * 100), says: `${dollars(spent)} of ${dollars(budget)}` }] : [];
-  return rows.length ? section("usage", heading(t, "usage", "Usage"), v_flex().gap(12).text_size(TEXT).children(rows.map((row) => limit(t, room, row)))) : null;
+  return limits.length ? section("usage", heading(t, "usage", "Usage"), rows(0).gap(12).text_size(TEXT).children(limits.map((row) => limit(t, room, row)))) : null;
 }

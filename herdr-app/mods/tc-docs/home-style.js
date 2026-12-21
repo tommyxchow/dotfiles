@@ -20,7 +20,7 @@ const SHORT = 560;
 // charts in sight.
 const TALL = 1400;
 // Between two sections.
-export const SECTION = 32;
+export const SECTION = 32, SECTION_SHORT = 24;
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
