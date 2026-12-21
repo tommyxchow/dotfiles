@@ -29,10 +29,11 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **A red flag** is a rule break, named with its rule and where it happened. These are the ones to look for, from the global instructions and the hq skill:
 
-- A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did. A `push-watch` row may only be watching a commit already pushed.
+- A push from the main checkout of a branch rather than a sha (the digest's `SHARED CHECKOUT, NOT BY SHA`), which can carry another session's commits. Check with `git log` whether it did. `push-watch` is the usual way to push and counts as by sha, so its row is not a flag.
 - A post outside the session without the user's yes on its exact text, or one that breaks the External writing voice.
 - A production touch, a force push, a skipped hook, or a test that wrote to live state.
-- A close with CI still pending, since each session watches the run for its own push, a close with no `Checks:` line, or a check skipped with no reason given.
+- A close that says CI passed before its run did, or a red run nobody fixed or reverted. In a repo of the user's, CI still running at the close is normal, since the close doesn't wait for it. In any other repo, a final close before CI is green is a flag.
+- A close with no `Checks:` line, or a check skipped with no reason given.
 - A lookup or other gathering job on the top model.
 - A debugging loop past its budget: three attempts on one blocker, or the same command with the same failure.
 - A fourth review round on one task, counted across every session that worked on it.

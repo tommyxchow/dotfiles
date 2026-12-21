@@ -142,7 +142,7 @@ function isWorktree(cwd) {
   return /[\\/]worktrees[\\/]/.test(cwd ?? "");
 }
 
-// `push-watch main` pushes the checkout's HEAD, like `git push origin HEAD:main`.
+// `push-watch main` pushes the checkout's HEAD by its sha, after asking the push guard.
 const PUSH_WATCH = /(?:^|[;&|(\n]\s*)(?:bash\s+)?(?:[^\s;&|()]*\/)?push-watch(?=[\s;&|)]|$)(?!\s+(?:-h|--help)\b)/;
 const RUNS_PUSH = new RegExp(`${/(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b/.source}|${PUSH_WATCH.source}`);
 
@@ -184,13 +184,13 @@ function expand(text, values) {
 }
 
 // True when every push in the command that publishes something sends a sha
-// rather than a branch by name.
+// rather than a branch by name, as push-watch, the usual way to push, does.
 export function pushesBySha(command) {
   // A quoted $(git rev-parse HEAD) holds a space that stripMessages would
   // blank, so stand a sha in for it first.
   const read = command.replace(REV_PARSE, "0000000");
   const bare = stripMessages(read);
-  let bySha = false;
+  let bySha = PUSH_WATCH.test(bare);
   for (const push of bare.matchAll(/(?:^|[;&|(\n]\s*)git(?:\s+-[Cc]\s+\S+)*\s+push\b([^;&|\n]*)/g)) {
     if (/\s(?:--delete|-d)\b/.test(push[1])) continue;
     const values = valuesBefore(bare, push.index);
@@ -206,9 +206,6 @@ export function pushesBySha(command) {
     if (!sources.length || !sources.every((source) => SHA.test(source))) return false;
     bySha = true;
   }
-  // A push-watch after a push by sha only watches it. On its own, or first, it pushes HEAD.
-  const watch = bare.search(PUSH_WATCH);
-  if (watch !== -1 && !pushesBySha(bare.slice(0, watch))) return false;
   return bySha;
 }
 
