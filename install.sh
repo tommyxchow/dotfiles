@@ -80,6 +80,24 @@ clean_bak() {
   fi
 }
 
+# Sets an older backup aside under today's date before a new one takes its name,
+# so .bak is always the newest and none is lost.
+keep_bak() {
+  local target="$1"
+  local day kept n=2
+  if [ ! -e "$target.bak" ] && [ ! -L "$target.bak" ]; then
+    return 0
+  fi
+  day="$(date +%Y-%m-%d)"
+  kept="$target.$day.bak"
+  while [ -e "$kept" ] || [ -L "$kept" ]; do
+    kept="$target.$day-$n.bak"
+    n=$((n + 1))
+  done
+  mv "$target.bak" "$kept"
+  printf "  KEEP  %s -> %s (an older backup)\n" "$target.bak" "$kept"
+}
+
 # Every target this run links, so the sweep below knows what is current.
 LINKED="|"
 
@@ -103,6 +121,7 @@ link() {
   fi
 
   if [ -e "$target" ] && [ ! -L "$target" ]; then
+    keep_bak "$target"
     mv "$target" "$target.bak"
     printf "  BAK   %s -> %s\n" "$target" "$target.bak"
   fi

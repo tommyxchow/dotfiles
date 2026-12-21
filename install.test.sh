@@ -44,5 +44,29 @@ out="$(install "$tmp/plain.gitconfig")" || fail "an install succeeds" "$out"
 finished "$out" || fail "an install reaches its last line" "$out"
 [ -L "$repo/.git/hooks/pre-push" ] || fail "this repo's hooks are linked where Git looks for them" "$out"
 
+# Three real files in turn where one link belongs, as an app leaves when it saves
+# over the link. Each is kept, and .bak is the newest.
+config="$home/.config/opencode"
+for saved in first second third; do
+  rm -f "$config/cli.json"
+  printf '%s\n' "$saved" > "$config/cli.json"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install over a real file succeeds" "$out"
+done
+[ -L "$config/cli.json" ] || fail "the link is back in place" "$(ls -la "$config")"
+[ "$(cat "$config/cli.json.bak")" = third ] || fail "the newest backup is .bak" "$(ls -la "$config")"
+[ "$(cat "$config"/cli.json.*.bak | sort | tr '\n' ' ')" = "first second " ] || fail "older backups are kept beside it" "$(ls -la "$config")"
+
+# The same for a folder, which mv would put inside the older one.
+mkdir -p "$repo/plugins/tc/skills/demo" "$home/.claude/skills"
+printf 'from the repo\n' > "$repo/plugins/tc/skills/demo/notes.md"
+for saved in first second; do
+  rm -f "$home/.claude/skills/demo"
+  mkdir "$home/.claude/skills/demo"
+  printf '%s\n' "$saved" > "$home/.claude/skills/demo/notes.md"
+  out="$(install "$tmp/plain.gitconfig")" || fail "an install over a real folder succeeds" "$out"
+done
+[ "$(cat "$home/.claude/skills/demo.bak/notes.md")" = second ] || fail "the newest folder backup is .bak" "$(ls -laR "$home/.claude/skills")"
+[ "$(cat "$home/.claude/skills"/demo.*.bak/notes.md)" = first ] || fail "the older folder backup is kept beside it" "$(ls -laR "$home/.claude/skills")"
+
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"

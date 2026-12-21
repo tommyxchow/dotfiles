@@ -28,7 +28,8 @@ OpenCode 2, and say **resync**, which follows `docs/resync.md`.
 
 The installer is idempotent. An existing real file at a target gets moved to `.bak`
 first, and the backup is deleted again if it turns out to be byte-identical to the repo
-copy. `*.bak` is gitignored. Links from older layouts are swept on every run: in
+copy. A `.bak` already there is kept under the day's date, like
+`cli.json.2026-12-21.bak`. `*.bak` is gitignored. Links from older layouts are swept on every run: in
 the folders the installer manages, a link that points into this repo but was
 not made on this run is removed, and so is a dangling link left by a deleted
 dotfiles checkout.
