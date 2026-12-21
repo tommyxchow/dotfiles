@@ -447,6 +447,12 @@ async function goToRow(path, hits, width) {
 }
 const at = (path, part) => [...part].map((_, i) => path.lastIndexOf(part) + i);
 
+test("in Go to file, a folder too long for its row is cut at a slash", async () => {
+  const path = "src/components/invoices/customer-email/a.js", row = await goToRow(path, [], 200);
+
+  assert.equal(findAll(row, (n) => text(n) === "…/customer-email/").length > 0, true);
+});
+
 test("in Go to file, siblings with a long shared start cut in the middle and keep their ends", async () => {
   const names = ["very-long-component-name-for-the-check.tsx", "very-long-component-name-for-the-check.test.tsx", "very-long-component-name-for-the-check.stories.tsx"];
   for (const name of names) {

@@ -28,3 +28,9 @@ test("a comment is one gray stronger on a tinted line, where the dim one is hard
 
   assert.deepEqual([color(" "), color("+"), color("-")], [t.dim, t.muted, t.muted]);
 });
+
+test("a changed word is in the plain text color, since no syntax color reads on its mark", () => {
+  const t = theme(), color = (change) => style(findAll(rowText(row("+", change, ["a = ", "plain"], ["null", "constant"]), t, 18), (node) => text(node) === "null")[0], "text_color");
+
+  assert.deepEqual([color([4, 8]), color(null)], [t.foreground, t.ansi6]);
+});

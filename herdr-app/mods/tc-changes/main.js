@@ -210,7 +210,7 @@ import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
-import { textEm, textPx } from "./shared/lines.js";
+import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice } from "./shared/notice.js";
 import { iconButton, textButton, solidButton, raised, keyOf, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
@@ -2392,7 +2392,7 @@ export default class Changes extends View {
   pathParts(f, room, t, tight = false, dim = t.dim) {
     const px = (text) => textPx(text, TEXT), name = basename(f.path), folder = f.path.slice(0, -name.length - 1);
     const left = room - px(name) - FOLDER_GAP, apart = !f.oldPath && (!this.width || px(folder) <= left) ? "" : this.folderApart(f);
-    const after = apart || (f.oldPath ? `from ${f.oldPath}` : folder);
+    const after = apart || (f.oldPath ? `from ${folderIn(f.oldPath, this.width ? left - px("from ") : 0, TEXT)}` : folderIn(folder, this.width ? left : 0, TEXT));
     const shown = Boolean(after) && (!this.width || (Boolean(apart) && !tight) || left >= Math.min(FOLDER_MIN, px(after)));
     const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)), beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
     // A name that fits takes no part in the squeeze: losing a fraction of a pixel would cut it by letters.

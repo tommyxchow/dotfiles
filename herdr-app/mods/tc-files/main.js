@@ -86,7 +86,7 @@ import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
-import { textPx, overflows } from "./shared/lines.js";
+import { folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
@@ -988,7 +988,7 @@ export default class Files extends View {
   matchRow(m, index, t) {
     const folder = folderOf(m.path), name = m.path.slice(folder.length);
     // The row's room past the list's and row's padding, the icon and the gaps; the name takes
-    // up to 220 of it and the folder what's left. Either cuts in the middle when it runs over.
+    // up to 220 of it and the folder what's left. The name cuts in the middle when it runs over, and the folder at a slash.
     const room = this.listWidth() - 12 - 16 - 14 - 7, nameRoom = Math.min(220, room);
     const nameCut = overflows(name, nameRoom, TEXT);
     const folderRoom = room - (nameCut ? nameRoom : textPx(name, TEXT)) - 7;
@@ -999,7 +999,10 @@ export default class Files extends View {
       .child(fileIcon(name, t, on))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
       // A folder squeezed under FOLDER_MIN would show only a stray "…", so it drops instead, as in Changes.
-      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), dim, bold, overflows(folder, folderRoom, TEXT)))));
+      .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => {
+        const long = overflows(folder, folderRoom, TEXT), said = long ? `${folderIn(folder.slice(0, -1), folderRoom - textPx("/", TEXT), TEXT)}/` : folder;
+        return el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(said, long ? [] : Files.runs(m.hits, 0, folder.length), dim, bold, long)));
+      });
   }
 
   searchRow(row, t, size) {
@@ -1013,7 +1016,7 @@ export default class Files extends View {
         // Free to shrink, or a long name in a narrow list pushes the count off the edge.
         .child(div().min_w(0).max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
         // Without its folder the row keeps the space, so the count stays at the right edge.
-        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_start().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())
+        .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_start().text_size(TEXT).text_color(t.dim).child(folderIn(folder, this.width ? folderRoom : 0, TEXT)) : div().flex_1())
         .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(figures(count, TEXT)));
     }
     // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
@@ -1072,7 +1075,7 @@ export default class Files extends View {
         // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
         .child(div().min_w(0).when(Boolean(folder) && this.width > 0, (e) => e.flex_none()).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))
-        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folder))))
+        .when(Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).ml(FOLDER_GAP).font_medium().text_color(t.dim).truncate().text_ellipsis_start().child(folderIn(folder, this.width ? room - textPx(name, TEXT) - textPx(line, TEXT) - FOLDER_GAP : 0, TEXT)))))
       .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(lookOf(t).corner).text_size(TEXT)
@@ -1092,7 +1095,7 @@ export default class Files extends View {
       .child(this.page ? (this.width ? this.pageView(t, cx) : div()) : this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
-        ? Editor.new(this.code).map(codeFont()).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
+        ? Editor.new(this.code).map(codeFont()).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10).pt(6)
         : notice(this.fileError || "Loading file…", this.fileError ? t.muted : t.dim));
   }
 

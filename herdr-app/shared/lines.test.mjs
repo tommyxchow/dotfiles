@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { UI_FONT } from "../make-layout.mjs";
 import { host, loadMod, style } from "../test/fake-host.mjs";
-import { textPx, twoLines } from "./lines.js";
+import { folderIn, textPx, twoLines } from "./lines.js";
 
 test("text that fits stays on one line", () => {
   assert.deepEqual(twoLines("Running the tests", 12, 280), { first: "Running the tests", rest: "", cut: false });
@@ -111,4 +111,14 @@ test("text measures at least as wide as the UI font draws it, and at most a tent
 test("a title with an emoji or capitals in another alphabet isn't measured narrower than it draws", () => {
   // Segoe UI Emoji's 1.37em beside Allo's own letters, and Allo's Cyrillic, read from the files.
   for (const [label, em] of [["✅", 1.37], ["⚡⏳", 2.74], ["🚀", 1.37], ["ОБНОВЛЕНИЕ НАСТРОЕК", 164 / 13]]) assert.ok(textPx(label, 100) >= em * 100, label);
+});
+
+test("a folder too long for its room loses its first parts, never half a name", () => {
+  const path = "src/components/customers/invoices", room = (words) => textPx(words, 13);
+  assert.equal(folderIn(path, room(path), 13), path);
+  assert.equal(folderIn(path, room(path) - 1, 13), "…/components/customers/invoices");
+  assert.equal(folderIn(path, room("…/invoices"), 13), "…/invoices");
+  assert.equal(folderIn(path, 1, 13), "…/invoices", "for the caller to cut");
+  assert.equal(folderIn("invoices", 1, 13), "invoices");
+  assert.equal(folderIn(path, 0, 13), path, "before the first layout");
 });

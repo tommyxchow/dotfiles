@@ -15,7 +15,7 @@ import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, moment, thousands } from "./shared/format.js";
-import { textPx } from "./shared/lines.js";
+import { folderIn, textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor, greenText } from "./shared/status.js";
@@ -596,7 +596,7 @@ export class Reader {
       .child(this.letter(file, t))
       .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
-        .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folder)))
+        .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folderIn(folder, Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0)), TEXT))))
         .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
@@ -641,7 +641,7 @@ export class Reader {
         .map(lights(t, `part-${item.key}`)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))
-      .child(v_flex().mt(2).py(5).rounded(8).border_1().border_color(t.border).overflow_hidden().map(this.panel.codeFont).text_size(size).line_height(`${height}px`)
+      .child(v_flex().mt(2).py(5).rounded(lookOf(t).corner).border_1().border_color(lookOf(t).line).overflow_hidden().map(this.panel.codeFont).text_size(size).line_height(`${height}px`)
         .children(item.rows.map((row) => {
           const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [], tint = rowTint(row.kind, t);
           return h_flex().min_h(height).flex_none().px(11).items_start().when(Boolean(tint), (e) => e.bg(tint)).child(rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(-inset * wide));

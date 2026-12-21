@@ -830,7 +830,7 @@ test("two files of one name each show the folder that tells them apart, and a th
 
   const parts = files.map((file) => rowPath(panel, file));
 
-  assert.deepEqual(parts.map((row) => text(row[1])), ["tc-changes", "tc-files", "herdr-app/mods/tc-files"]);
+  assert.deepEqual(parts.map((row) => text(row[1])), ["tc-changes", "tc-files", "…/tc-files"]); // Cut at a slash.
   assert.deepEqual(parts.map((row) => Boolean(style(row[1], "flex_none"))), [true, true, false], "which keeps its place beside a name that has to cut");
   assert.ok(style(parts[0][1], "max_w") < 100, "and leaves the name over half the row");
 
@@ -846,7 +846,7 @@ test("two files of one name each show the folder that tells them apart, and a th
   assert.equal(text(rowPath(panel, files[0])[1]), "herdr-app/mods/tc-changes", "with room for the whole folder, that says it too");
   panel.width = 830;
   panel.files = files.slice(1);
-  assert.equal(text(rowPath(panel, files[1])[1]), "herdr-app/mods/tc-files", "the only one of its name left needs no telling apart");
+  assert.equal(text(rowPath(panel, files[1])[1]), "…/tc-files", "the only one of its name left needs no telling apart");
 });
 
 test("a name that fits shows whole beside its folder, and only the folder cuts", async () => {
@@ -1968,6 +1968,11 @@ test("a renamed file says where it was after its name, cut at the start so the o
 
   assert.deepEqual([text(name), text(was)], ["a.js", "from src/old-place/a.js"]);
   assert.equal(style(was, "text_ellipsis_start"), true);
+
+  panel.files[2] = { ...panel.files[2], oldPath: "src/components/customer-email-verification/invoices/old-name.js" };
+  panel.width = 330;
+  assert.equal(text(rowPath(panel, panel.files[2])[1]), "from …/invoices/old-name.js", "a longer one at a slash");
+  panel.files[2] = { ...panel.files[2], oldPath: "src/old-place/a.js" };
 
   panel.files.push({ path: "src/other/a.js", status: "M", add: 1, del: 0 });
   panel.files = [...panel.files];
