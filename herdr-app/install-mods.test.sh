@@ -104,6 +104,17 @@ if printf '%s\n' "$dropped" | grep -E 'PRUNE .*(gpui-kit\.d\.ts|jsconfig\.json)'
   failed=1
 fi
 
+# A shared file goes only once the main.js that asked for it has been replaced, since Herdr reloads on either.
+printf 'export const one = 1;\n' > "$DOTFILES/herdr-app/shared/one.js"
+printf 'import { one } from "./shared/one.js";\nexport default class { a = one; }\n' > "$side/main.js"
+run >/dev/null
+printf 'export default class {}\n' > "$side/main.js"
+unshared="$(run | grep -E "tc-side/(main\.js|shared/one\.js)" | awk '{ print $1 }' | tr '\n' ' ')"
+if [ "$unshared" != "COPY PRUNE " ] || [ -e "$installed/shared/one.js" ]; then
+  echo "FAIL  a shared file a mod stopped using goes after its main.js is copied; got: $unshared"
+  failed=1
+fi
+
 if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/mods/demo/main.js"; then
   echo "FAIL  the first run copies the mod's own files; got:"
   printf '%s\n' "$first" | sed 's/^/        /'

@@ -138,17 +138,16 @@ copy_herdr_app_mods() {
       mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
       copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
     done
-    # One the mod stopped importing would otherwise sit there unupdated.
+    for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
+      copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+    done
+    # Last, once main.js no longer asks for them.
     for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
       [ -f "$target" ] || continue
       case " $(echo $shared) " in *" $(basename "$target") "*) continue ;; esac
       rm -f "$target"
       printf "  PRUNE %s (no longer imported)\n" "$target"
     done
-    for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
-      copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
-    done
-    # Last, once main.js no longer asks for them.
     prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
     check_herdr_mod "$name"
