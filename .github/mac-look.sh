@@ -41,14 +41,15 @@ state() { node -e '
   Object.assign(t, JSON.parse(process.argv[2])); fs.writeFileSync(f, JSON.stringify(t));' "$w" "$1"; sleep 1.5; }
 look() { sleep 1; try shot "$w" "$out/$1-shot.png"; snap "$1"; echo "$1 done"; }
 export TRY_FOLDER="$HOME/Developer/shop"
+echo "== core"; HC_SESSION=try-none hc server status; echo "== env"; env | grep -E "^(HC|XDG|HERDR)"; hc server status; echo "== end"
 base=4cffeb3e; old="$HOME/old"; git -C "$repo" worktree add -q "$old" $base
 version="$(herdr-app --version | awk '{print $NF}')"
 for tree in "$old" "$repo"; do
   if [ "$tree" = "$old" ]; then tag=before; else tag=after; fi
   w="$HOME/try-$tag"; mkdir -p "$w"
-  TRY_SIZE=1280x800 TRY_SHOW=1 "$tree/herdr-app/try.sh" up "$w" "$tree"/herdr-app/mods/tc-* && try wait "$w" 60
+  TRY_REAL_SPACES=1 TRY_SIZE=1000x640 TRY_SHOW=1 "$tree/herdr-app/try.sh" up "$w" "$tree"/herdr-app/mods/tc-* && try wait "$w" 60
   node "$tree/herdr-app/make-layout.mjs" "$w/home/layouts/main.json" "$version" > "$w/home/layouts/tc.json"
-  sleep 2; app layout.switch --name tc; sleep 2
+  sleep 2; app layout.switch --name tc; app space.new; sleep 2
   sizes="430 268"; [ $tag = before ] || sizes="430 268 200 76"
   for size in $sizes; do app layout.resize --id sidebar --px $size; look "$tag-dark-$size"; done
   if [ $tag = after ]; then
