@@ -230,7 +230,7 @@ export class Comments {
     return commentRow(h_flex(), sent ? BUBBLE : FILLED, sent ? t.muted : t.foreground).id(`comment-card-${c.id}`).rounded(corner).bg(over)
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(16).items_start().child(div().flex_1().min_w(0).text_color(t.foreground).when(long && !all, (e) => e.max_h(LINES * LINE).overflow_hidden()).child(c.text)).when(!stacked, (e) => e.child(stands)))
-        .when(long, (e) => e.child(h_flex().ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show all of it", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))))
+        .when(long, (e) => e.child(h_flex().ml(-10).child(textButton(`whole-${c.id}`, all ? "Show less" : "Show more", t, () => { if (all) this.whole.delete(c.id); else this.whole.add(c.id); }, null, true))))
         .when(changed, (e) => e.child(this.was(t, c.on)))
         .when(stacked, (e) => e.child(stands.justify_between())));
   }

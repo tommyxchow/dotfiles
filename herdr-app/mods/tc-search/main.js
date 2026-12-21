@@ -102,7 +102,7 @@ export default class Search extends View {
 
   // What to show, as { name, items }, a group with more than it shows ending in the row that shows them.
   groups(t) {
-    return this.found(t).map(({ name, items, all }) => ({ name, items: all > items.length ? [...items, { id: `${MORE}${name}`, kind: "more", of: name, title: `Show all ${thousands(all)}`, icon: CHEVRON }] : items }));
+    return this.found(t).map(({ name, items, all }) => ({ name, items: all > items.length ? [...items, { id: `${MORE}${name}`, kind: "more", of: name, title: `Show ${thousands(all - items.length)} more`, icon: CHEVRON }] : items }));
   }
   found(t) {
     const most = (sizes) => Object.fromEntries(Object.entries(sizes).filter(([name]) => !this.whole.has(name)));

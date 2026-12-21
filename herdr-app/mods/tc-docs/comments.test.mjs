@@ -301,7 +301,7 @@ test("a very long comment shows its start and opens to all of it", async () => {
   const page = await open(), long = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join("\n");
   await page.write("First", long);
   const [id] = ids();
-  assert.equal(text(page.at(`whole-${id}`)), "Show all of it");
+  assert.equal(text(page.at(`whole-${id}`)), "Show more");
   await page.click(`whole-${id}`);
   assert.equal(text(page.at(`whole-${id}`)), "Show less");
 });
