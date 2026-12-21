@@ -1206,6 +1206,7 @@ export default class Files extends View {
         }
         if (e.key !== "escape") return;
         if (this.quickFocused && this.quick) this.clearQuick(cx);
+        else if (this.searchFocused && this.searchInput.value()) this.clearSearch(cx);
         else if (this.columned() ? this.file?.prev || this.file?.back : this.fileShown()) this.goBack(cx);
         else { this.quickInput.blur(); this.searchInput.blur(); }
         this.handle.focus(); cx.stop_propagation(); cx.notify();
