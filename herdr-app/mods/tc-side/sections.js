@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
 import { answeredCard, cardIcon, cardTop } from "./inbox-cards.js";
-import { Pipeline, spelled, stateOf, stepsFor } from "./pipeline.js";
+import { Pipeline, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
@@ -16,8 +16,7 @@ import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, actions, appOf, credit, joints, kindIcon, linkTo, linksOf, running, story } from "./shared/activity-view.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
-import { stepBar } from "./shared/steps-view.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { stateColor } from "./shared/work-states.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -35,6 +34,8 @@ const BEFORE = 3, EARLIER = 6;
 const SEE_ALL = "See all";
 // From this much room on, each entry says when.
 const TIMES_FROM = 200;
+// A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
+const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
 // A week, so Monday still has Friday's.
@@ -45,6 +46,10 @@ const standing = ({ state }) => { const { loud, step } = stateOf(state); return 
 
 // The color of the step it's at, on its row and in its card.
 const nowHue = (t, row) => (stateOf(row.state).color === "muted" ? t.foreground : hueOf(t, row));
+
+// A pull request's number is in its card.
+const standsOf = (row) => (row.number ? stateOf(row.state).says : wordsOf(row));
+const roomFor = (rows, width) => width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >= NAME_LEAST;
 
 export class Sections {
   constructor(cx, persist) {
@@ -89,25 +94,25 @@ export class Sections {
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    return grouped(this.work.loose).flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => rows.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, width - SIDES_PX - INDENT_PX)))));
+    return grouped(this.work.loose).flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => { const fits = roomFor(rows, width); return rows.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, fits))); }));
   }
   // The same in the folded sidebar's card, where nothing folds, and under the same line.
   loose(t, width) {
-    return grouped(this.work.loose).flatMap(({ id, name, rows }) => [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM), ...rows.map((row) => this.loosely(t, row, width - SIDES_PX - INDENT_PX))]);
+    return grouped(this.work.loose).flatMap(({ id, name, rows }) => [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM), ...rows.map((row) => this.loosely(t, row, roomFor(rows, width)))]);
   }
 
-  // As an agent's row is: a mark, a name, what it says, and the six steps. A click opens the run or the pull
-  // request on GitHub, or the session while it's only here.
-  loosely(t, row, room) {
-    const { icon, loud } = stateOf(row.state), said = loud ? stateColor(t, "wrong") : t.muted, steps = stepsFor(row);
-    const el = v_flex().id(`work-${row.id}`).px(8).pt(7).pb(8).mb(lookOf(t).apart).gap(1).rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `work-${row.id}`))
+  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
+  // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
+  // its card.
+  loosely(t, row, fits) {
+    const { icon, loud } = stateOf(row.state), clicked = this.clicks.says(row.id);
+    const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `work-${row.id}`))
       .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
-      .child(h_flex().h(20).gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.name))
-        .child(h_flex().w(ICON).flex_none().justify_center().children([loud && stateMark(t, "wrong")].filter(Boolean))))
-      .child(h_flex().h(LINE_PX).pl(INDENT_PX).gap(GAP).items_center().text_color(said).child(line(this.clicks.says(row.id) ?? spelled(row)).flex_1().min_w(0))
-        .when(room >= 130, (at) => at.child(stepBar(t, row.id, steps, nowHue(t, row)))));
-    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, steps), { beside: true }));
+      .child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
+      // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
+      .when(fits || clicked, (e) => e.child(line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
+      .child(h_flex().w(ICON).flex_none().justify_center().child(svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`).size(12).text_color(t.dim)));
+    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, stepsFor(row)), { beside: true }));
   }
 
   workCard(t, row, steps) {

@@ -316,9 +316,10 @@ test("a new copy of the sidebar draws what was last found at once", async () => 
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
 });
 
-test("the six steps sit at the end of a row's second line, and wait for the card where the words need all of it", async () => {
-  const bar = async (width) => Boolean((await sidebar(() => answer([fresh("a", "failed")]), { width })).row("steps-push-/code/app/.git-main-a"));
-  assert.deepEqual([await bar(160), await bar(268)], [false, true]);
+test("a row says how its work stands where there's room, and what a click did at any width", async () => {
+  const id = "work-push-/code/app/.git-main-a", at = async (width) => { const page = await sidebar(() => answer([fresh("a", "failed")]), { width }), said = text(page.row(id)); page.row(id).handlers.on_click({}, page.cx); return [said, text(page.row(id))]; };
+  assert.deepEqual(await at(362), ["Add aCI failed", "Add aOpening…"]);
+  assert.deepEqual(await at(160), ["Add a", "Add aOpening…"]);
 });
 
 test("a hidden window looks nothing up, and neither does an agent on another machine", async () => {
