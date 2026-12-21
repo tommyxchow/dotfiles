@@ -376,6 +376,7 @@ async function reread(name, was, now) {
   return { ...page, files, scroll, measure, bar, lands, press: (id) => click(find(draw(), id), cx), wheel: () => find(draw(), `scroll-${key(name)}`).handlers.on_scroll_wheel({}, cx) };
 }
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
+const { anchorOf } = await loadMod("tc-docs/comment-store.js");
 const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
 
 test("the bar counts what changed since the doc was read, and steps to each with its section's name", async () => {
@@ -1047,6 +1048,82 @@ test("a long doc opens where it was left, after its tab closed, and its row says
   assert.match(row(), /5 min read, \d/, "read to its end, it starts over");
   fresh();
   assert.equal(docs.held, null);
+});
+
+// Every piece is 200 tall in a view of 400, so a piece's top is 200 for each one before it.
+test("a save that adds text above keeps what's being read where it was", async () => {
+  const { docs, cx, files, scroll, measure, lands } = await reread("long.md", LONG, LONGER), name = "long.md";
+  const at = (words) => docs.tops(docs.doc())[docs.doc().blocks.findIndex((b) => b.text === words) + 1], save = async (text) => { files[name] = text; await docs.load(cx); measure(); };
+  docs.held = null; scroll.y = at("d") - 100;
+  await save(LONGER.replace("Top.", "Top.\n\nNew one.\n\nNew two."));
+  assert.equal(at("d") - lands(), 100, "what's a third of the way down stays there");
+
+  scroll.y = lands(); docs.held = null;
+  await save(files[name].replace("\n\nd\n", "\n\nd, reworded\n").replace("New one.", "New one.\n\nNew half."));
+  assert.equal(at("d, reworded") - lands(), 100, "reworded in the same save, by what's around it");
+
+  scroll.y = at("d, reworded") - 100; docs.held = null;
+  await save(files[name].replace("d, reworded", "d, done\n\nMore.\n\nAnd more."));
+  assert.equal(at("d, done") - lands(), 100, "and with text added right under it");
+
+  docs.jumpedTo = docs.doc().blocks.findIndex((b) => b.text === "Two");
+  await save(files[name].replace("Top.", "Top.\n\n## Before\n\nNewest."));
+  assert.equal(docs.doc().blocks[docs.section(docs.doc()).section].text, "Two", "and the outline still marks the section he clicked");
+
+  docs.jumpedTo = null; scroll.y = 0; docs.held = null;
+  await save(files[name].replace("Top.", "Top.\n\nNewer."));
+  assert.equal(docs.held, null, "at the top it stays at the top");
+});
+
+test("a save that rewords what's being read, or all around it, doesn't move the page", async () => {
+  const log = (say) => `# Long\n\nTop.\n\n## Log\n\n${Array.from({ length: 20 }, (_, i) => `- ${say(i)}`).join("\n")}\n`, was = log((i) => `Item ${i}.`);
+  const { docs, cx, files, scroll, measure, lands } = await reread("log.md", was, was), save = async (text) => { files["log.md"] = text; await docs.load(cx); measure(); };
+  docs.held = null; scroll.y = 3500;
+  await save(log((i) => (i > 13 && i < 17 ? `Entry ${i}, reworded.` : `Item ${i}.`)));
+  assert.equal(lands(), 3500);
+  docs.held = null; await save(log((i) => `All new ${i}.`));
+  assert.equal(lands(), 3500, "with only its heading left");
+});
+
+test("a doc written again from start to end holds nothing, though both have a divider, and forgets the section clicked", async () => {
+  const was = LONG.replace("\n\nd\n", "\n\nd\n\n---\n"), { docs, cx, files, scroll, measure } = await reread("long.md", was, was);
+  docs.held = null; scroll.y = 1300; docs.jumpedTo = docs.doc().blocks.findIndex((b) => b.text === "Two");
+  files["long.md"] = `# Other\n\nNew.\n\n---\n\n${Array.from({ length: 9 }, (_, i) => `## Part ${i}\n\nWords ${i}.`).join("\n\n")}`; await docs.load(cx); measure();
+  assert.deepEqual([docs.held, docs.jumpedTo], [null, null]);
+});
+
+test("a doc saved while another is up is where it was on the way back", async () => {
+  const { docs, cx, files, scroll, measure, lands } = await reread("long.md", LONG, LONG), at = (words) => docs.tops(docs.doc())[docs.doc().blocks.findIndex((b) => b.text === words) + 1];
+  files["b.md"] = "# B\n\nText.\n"; await docs.load(cx);
+  docs.held = null; scroll.y = at("d") - 100;
+  docs.show(key("b.md"), cx);
+  files["long.md"] = LONG.replace("Top.", "Top.\n\nNew one."); await docs.load(cx);
+  files["long.md"] = LONG.replace("Top.", "Top.\n\nNew one.\n\nNew two."); await docs.load(cx);
+  docs.show(key("long.md"), cx); measure();
+  assert.equal(at("d") - lands(), 100, "after two saves");
+});
+
+test("a comment being typed on a line in the top card stays there as the card grows", async () => {
+  const was = "# Card\n\nVerdict: needs you: look.\n\n## TL;DR\n\n- One.\n- Two.\n\n## More\n\na\n\nb\n\nc", { docs, cx, files, scroll, measure } = await reread("card.md", was, was), id = key("card.md");
+  const card = () => docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${id}|tldr|${i}`, 30)), one = () => docs.doc().blocks.findIndex((b) => b.text === "- One.");
+  card(); docs.held = null; scroll.y = 0;
+  docs.comments.box = { key: id, on: anchorOf(docs.doc(), one()), kept: false, typed: 1 }; docs.comments.focused = true;
+  const from = docs.inCard(docs.doc(), one()).top;
+  files["card.md"] = was.replace("- Two.", "- Two.\n- Three.\n- Four."); await docs.load(cx); measure(() => 260); card();
+  assert.equal(docs.inCard(docs.doc(), one()).top - docs.heldAt(docs.doc(), docs.held).top, from);
+});
+
+test("a save while a note is being typed keeps its box where it was, even at the top of the page", async () => {
+  const was = "# Pick\n\nVerdict: needs you: pick.\n\nTop.\n\n## 1. One?\n\n- **a. Yes.**\n- **b. No.**\n\n## Later\n\nWords.\n\nMore.\n\nEnd.", { docs, cx, files, scroll, measure, lands } = await reread("pick.md", was, was);
+  const box = () => docs.tops(docs.doc())[docs.doc().blocks.findIndex((b) => b.text.includes("b. No.")) + 1];
+  [...docs.answers.notes.values()][0].focused = true;
+  docs.held = null; Object.assign(scroll, { y: 0, viewport: 1200 });
+  files["pick.md"] = was.replace("Top.", "Top.\n\nNew one.\n\nNew two."); await docs.load(cx); measure(); scroll.viewport = 1200;
+  assert.equal(box(), 1200); assert.equal(box() - lands(), 800, "as far down the view as it was");
+
+  Object.assign(scroll, { y: 1800, viewport: 400 }); docs.held = null;
+  files["pick.md"] = files["pick.md"].replace("New two.", "New two.\n\nNew three."); await docs.load(cx); measure();
+  assert.equal(lands(), 2000, "scrolled away from the box, it's what is being read that stays");
 });
 
 test("with the doc open in two pages, only the one that scrolled says where it was left", async (t) => {
