@@ -24,6 +24,11 @@ test("a check means every question under it is answered, and it says so beside a
   assert.deepEqual(rows(0, { questions: questions.map((q) => ({ ...q, answered: true })), changed: (i) => i === 7 }), ["0 answered", "2 sub", "4 sub answered", "6 changed answered", "10"]);
 });
 
+test("a heading with a question under it says so before it's answered, so its check has room from the start", () => {
+  const asks = (answered) => outlineOf(blocks, 0, { questions: [{ at: 4, answered }] }).filter((row) => row.asks).map(({ at }) => at);
+  assert.deepEqual([asks(false), asks(true)], [[0, 4], [0, 4]]);
+});
+
 test("the place being read is the last headings passed, and the first section before any", () => {
   assert.deepEqual([0, 1, 3, 5, 6, 9].map((last) => Object.values(readingAt(blocks, last))), [[0, -1], [0, -1], [0, 2], [0, 4], [6, -1], [6, 8]]);
   assert.deepEqual(readingAt([{ kind: "text" }, ...blocks], 0), { section: 1, sub: -1 });

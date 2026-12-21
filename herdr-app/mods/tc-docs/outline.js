@@ -12,7 +12,7 @@ export function readingAt(blocks, last) {
   return { section: h2, sub: sub < 0 ? -1 : h2 + sub };
 }
 
-// Each row is { at, sub, fresh, answered }, `at` its heading's piece. `changed` says whether a piece did, and
+// Each row is { at, sub, fresh, asks, answered }, `at` its heading's piece. `changed` says whether a piece did, and
 // `questions` are { at, answered }.
 export function outlineOf(blocks, section, { changed = () => false, questions = [] } = {}) {
   let open = false;
@@ -22,6 +22,6 @@ export function outlineOf(blocks, section, { changed = () => false, questions = 
     if (!level || (level === 3 && !open)) return [];
     const next = blocks.findIndex((b, i) => i > at && levelOf(b) && levelOf(b) <= level), end = next < 0 ? blocks.length : next;
     const asked = questions.filter((q) => q.at >= at && q.at < end);
-    return [{ at, sub: level === 3, fresh: blocks.slice(at, end).some((_, i) => changed(at + i)), answered: asked.length > 0 && asked.every((q) => q.answered) }];
+    return [{ at, sub: level === 3, fresh: blocks.slice(at, end).some((_, i) => changed(at + i)), asks: asked.length > 0, answered: asked.length > 0 && asked.every((q) => q.answered) }];
   });
 }

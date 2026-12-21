@@ -1630,9 +1630,9 @@ export default class Docs extends View {
     const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
     const rows = outlineOf(doc.blocks, section, { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
-    return rows.map(({ at, sub, fresh, answered }) => {
+    return rows.map(({ at, sub, fresh, asks, answered }) => {
       const here = !sub && at === section, now = here || at === reading;
-      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(10).py(sub ? 3 : 5).gap(8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
+      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(asks ? 6 : 10).py(sub ? 3 : 5).gap(asks ? 4 : 8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
         .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.accent))))
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
@@ -1656,6 +1656,8 @@ export default class Docs extends View {
   layer(id, onClick) {
     return div().id(id).absolute().top(0).left(0).size_full().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_scroll_wheel((_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); });
+        // A question's check has its room from the start, or answering would wrap the heading again.
+        .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
   }
 
   // The same sections from a button, in a pane too narrow to keep them beside the text.
