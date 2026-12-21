@@ -9,6 +9,7 @@ import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { shared, window } from "herdr";
 import { cards, agents } from "./home-cards.js";
+import { decided, shipped, wrong } from "./home-day.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
@@ -38,15 +39,18 @@ const SECTIONS = {
   ],
   // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
   more: [
+    shipped,
   ],
   side: [
     today,
-    commits,
+    wrong,
+    decided,
     usage,
+    commits,
   ],
   halves: [
-    [today, usage],
-    [commits],
+    [today, wrong, usage],
+    [decided, commits],
   ],
 };
 const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];

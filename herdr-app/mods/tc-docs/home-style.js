@@ -26,6 +26,8 @@ export const SECTION = 32, SECTION_SHORT = 24;
 //   asks: the questions listed inside the docs that need you, all of them together.
 const ROWS = {
   asks: [0, 5, 10],
+  shipped: [3, 12, 18],
+  decided: [2, 3, 8],
 };
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;
@@ -52,6 +54,8 @@ export function columnsOf(room) {
 // A row of the table, the same with or without a second line, so the marks keep one rhythm, and how far a pressed
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50, REACH = 8;
+// From how much room a list says whose each row is.
+export const WHOSE_AT = 560;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
 // The agents' cards: how wide one is at least, which gives three across on all of my screen, and the least one of two

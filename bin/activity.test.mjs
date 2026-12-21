@@ -312,6 +312,15 @@ test("failed pushes to main are one entry until it passes again", () => {
   assert.match(only(first, push("1", "passed", 12, 30, { since: iso(11, 59) }))[0].more, /Passed again/, "the same run, started again");
 });
 
+test("what shipped keeps the change it went out with, and a failure when it was fixed", () => {
+  const [entry] = only(closed("a", 9, 7), push("1", "passed", 9, 10));
+  assert.equal(entry.change, "feat: 1");
+  assert.equal("change" in only(line({}))[0], false, "work with no push has none");
+  const failed = push("1", "failed", 12, 4);
+  assert.equal(only(failed, push("2", "passed", 12, 9))[0].fixed, at(19, 12, 9));
+  assert.equal("fixed" in only(failed)[0], false);
+});
+
 test("a closing message becomes its first sentence, the rest of the story, and what it links", () => {
   const story = storyIn("**The nav no longer flickers** on `sign-in`. It waits for [the session](https://a.test/1).\n\n```js\nChecks: no\n```\n\nSecond thing.\n\n- a list\n\nChecks: the local check ran.");
   assert.deepEqual(story, { title: "The nav no longer flickers on sign-in", more: "It waits for the session.\nSecond thing.", links: ["https://a.test/1"] });

@@ -188,11 +188,78 @@ test("a question from HQ's board says what it recommends", async () => {
   assert.match(text(page.at("needs-question 4-card")), /4\. Build it\?Recommended: Build the button/);
 });
 
+// ---- the lists under the cards
+
+const HOUR = 3_600_000;
+const at = (ago, hour) => new Date(Date.now()).setHours(hour, 0, 0, 0) - ago * 24 * HOUR;
+const ship = (id, when, change, more = {}) => ({ id, at: when, kind: "shipped", title: `CI passed for ${id}`, more: "", by: "nav-menu", repo: "site", links: [], ...(change && { change }), ...more });
+
+test("with one column Today comes before what shipped, and with two what shipped is under the agents", async () => {
+  const order = async (width) => { const page = await mod({ ...shared(CLEAR, work([agent("nav", "working")])), width, entries: [ship("a", at(0, 0), "fix: one")] }); return findAll(page.draw(), (n) => /^section-(agents|today|shipped)$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(8)); };
+  assert.deepEqual([await order(740), await order(1400)], [["agents", "today", "shipped"], ["agents", "shipped", "today"]]);
+});
+test("an area keeps the capitals of its name", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", at(0, 0), "docs(ui): name the check"), ship("b", at(0, 0), "fix(opencode): record a turn")] });
+  assert.match(text(page.at("section-shipped")), /See allUIName the check.*OpenCodeRecord a turn/);
+});
+
+
+test("what shipped reads as the change and not as its CI run, once each, and opens in Activity", async () => {
+  const noon = at(0, 0), page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu"), ship("b", noon + 2, "feat(nav): add a menu"), ship("c", noon + 1, null, { title: "The banner is live" })] });
+  assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menunav-menu.*SiteThe banner is livenav-menu/);
+  assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
+  page.click("shipped-a");
+  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "a", report: false });
+  page.click("shipped-more");
+  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped", report: false });
+});
+
 test("a lone agent's card fills the row, and two still share one", async () => {
   const px = async (...agents) => { const page = await mod({ ...shared(CLEAR, work(agents)), width: 1500 }); return agents.map(({ address }) => style(page.at(`foot-${address}`), "w")); };
   const [one] = await px(agent("a", "working")), [left, right] = await px(agent("a", "working"), agent("b", "working"));
   const { AGENT_GAP } = await loadMod("tc-docs/home-style.js");
   assert.equal(left, right); assert.ok(Math.abs(one - left * 2 - AGENT_GAP) <= 1);
+});
+
+test("the same words in two repos are two changes", async () => {
+  const page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", at(0, 0), "chore(deps): bump packages"), ship("b", at(0, 0), "chore(deps): bump packages", { repo: "api" })] });
+  assert.ok(page.at("shipped-a") && page.at("shipped-b"));
+});
+
+test("a quiet day goes on into the ones before it, under their names", async () => {
+  const entries = [ship("a", at(0, 0), "fix: one"), ship("b", at(1, 12), "fix: two"), ship("c", at(2, 12), "fix: three")], page = await mod({ ...shared(CLEAR, work()), entries });
+  assert.match(text(page.at("section-shipped")), /Shipped today.*One.*Yesterday.*Two.*day, \w+ \d+.*Three/);
+  const none = await mod({ ...shared(CLEAR, work()), entries: entries.slice(1) });
+  assert.match(text(none.at("section-shipped")), /^Last shippedYesterdaySee all/, "with nothing today it says when the last was");
+  const busy = await mod({ ...shared(CLEAR, work()), entries: Array.from({ length: 13 }, (_, n) => n + 1).map((n) => ship(`n${n}`, at(0, 0), `fix: number ${n}`)).concat(entries[1]) });
+  assert.equal(busy.at(`shipped-day-${dayOf(entries[1].at)}`), null, "and a full one leaves them to Activity");
+});
+
+test("what you decided leads with the pick, and a note alone stands for one", async () => {
+  const answers = [{ id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" }, { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" }];
+  const page = await mod({ ...shared(CLEAR, work()), entries: [{ id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers }] });
+  assert.equal(text(page.at("section-decided")), "You decidedSee all4Keep the serifWhich font?5Something warmerWhich color?");
+  page.click("decided-~/docs/f.md#4");
+  assert.equal(host.state.shared["tc.docs.open"].activity.id, "d");
+});
+
+test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
+  const day = (id, ago, one) => ({ id, at: Date.now() - ago, kind: "decided", title: "4", more: "", by: "hq", repo: "", links: [], answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }] });
+  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }), later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
+  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4Use the sansWhich font\?$/);
+  assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
+});
+
+test("a failed push is there until one passes, and Today says so once all have", async () => {
+  const fail = (id, more) => ({ id: `failed-${id}`, at: at(2, 9), kind: "wrong", title: `CI failed on ${id}`, more: "", by: "", repo: "site", links: [], ...more });
+  const open = await mod({ ...shared(CLEAR, work()), entries: [fail("one"), fail("two", { fixed: Date.now() })] });
+  assert.match(text(open.at("section-wrong")), /^Went wrong1See allCI failed on one/);
+  assert.equal(open.at("wrong-failed-two"), null);
+  const now = Date.now(), counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
+  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /2failed, fixed/);
+  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })), /2went wrong/);
+  const old = await mod({ ...shared(CLEAR, work()), entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }] });
+  assert.equal(old.at("section-wrong"), null, "anything else is over with its day");
 });
 
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {

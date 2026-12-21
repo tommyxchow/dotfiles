@@ -15,7 +15,8 @@ import { heading, rows, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
 import { dayIndex, dollars, until } from "./home-usage.js";
 
-const WORDS = { shipped: "shipped", decided: "decided", wrong: "went wrong", read: "to read" };
+// What went wrong and has all passed again since says so, or the count would worry you over nothing.
+const WORDS = { shipped: () => "shipped", decided: () => "decided", wrong: (all) => (all.every((entry) => entry.fixed) ? "failed, fixed" : "went wrong"), read: (all) => (all.length === 1 ? "doc" : "docs") };
 
 // ---- today
 
@@ -39,11 +40,11 @@ export function dotsOf(entries, { from, to }, width) {
 export function today(t, view) {
   const now = Date.now(), entries = view.log.entries.filter((entry) => dayOf(entry.at) === dayOf(now)), { side: room } = view.at;
   if (!entries.length) return null;
-  const counts = KINDS.map(({ id }) => ({ id, n: entries.filter((entry) => entry.kind === id).length })).filter(({ n }) => n);
+  const counts = KINDS.map(({ id }) => { const all = entries.filter((entry) => entry.kind === id); return { id, n: all.length, says: WORDS[id](all) }; }).filter(({ n }) => n);
   const hours = hoursOf(entries, now), { dots, tallest } = dotsOf(entries, hours, room), tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)), step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
   const span = (hours.to - hours.from) / HOUR, every = Math.max(1, Math.ceil(span / Math.floor(room / 76))), marks = Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => i * every).filter((h) => h * (room / span) <= room - 34);
   return section("today", heading(t, "today", "Today", null, { says: "See all", go: () => openActivity() }),
-    h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(WORDS[id]))))),
+    h_flex().mt(3).mb(6).flex_wrap().gap(4).children(counts.map(({ id, n, says }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(says))))),
     div().relative().h(tall + 24).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
         .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${entry.title}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))

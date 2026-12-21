@@ -140,7 +140,8 @@ export function entriesOf(given) {
     .map((entry) => ({ ...entry, at: Math.max(entry.at, entry.live?.at ?? 0), links: [...new Set([entry.merged, ...entry.links ?? [], entry.live?.commit].filter(Boolean))], kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "") }))
     .filter((entry) => entry.kind && entry.title).sort((a, b) => b.at - a.at)
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
-    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }) }));
+    // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
+    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers, fixed }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }), ...(live?.change && { change: live.change }), ...(fixed && { fixed }) }));
 }
 
 // A commit's page, from the address of a run on it.
@@ -182,7 +183,7 @@ function shipped(lines) {
     const later = Math.min(...others(push).filter((one) => one.since > push.since).map((one) => one.since));
     const first = push.session ? said(push).find((close) => !close.ahead && close.at >= push.since && close.at < later) : on(push).find((close) => !close.ahead);
     const waited = on(push).filter((close) => close.ahead && !(first?.session && close.session === first.session));
-    for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push) });
+    for (const close of [first, ...waited].filter(Boolean)) live.set(close, { at: Math.max(live.get(close)?.at ?? 0, push.at), commit: commitAt(push), change: push.title });
   }
   return live;
 }
@@ -207,6 +208,7 @@ function failures(lines) {
     return {
       id: `failed-${[first.repo, first.branch, first.id].filter(Boolean).join("-")}`, at, kind: "wrong", repo: first.repo, by: pushes.at(-1).by, links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
+      ...(passed && { fixed: passed }),
       more: [...names, passed ? `Passed again at ${clock(passed)}.` : "It hasn't passed since."].join("\n"),
     };
   });
