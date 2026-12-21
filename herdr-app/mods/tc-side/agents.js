@@ -2,8 +2,9 @@
 //
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). tc's changes:
-// - A row is a name line and one line under it (Herdr's is one line). The name line ends with its mark, the
-//   same six the whole setup uses (shared/work-states.js), in place of Herdr's dot, bang and words. On hover the
+// - A row is a name line and one line under it (Herdr's is one line). The name line ends with how
+//   it stands, its mark and its step in words where there's room (shared/steps-view.js), else the mark alone, one of the
+//   six the whole setup uses (shared/work-states.js), in place of Herdr's dot, bang and words. On hover the
 //   pin comes in beside it, in a slot kept for it, so the name doesn't move. Resting on a row opens its card (shared/agent-card.js), which has the rest: the task, its
 //   steps, who has it, its last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, red when it waits on you and
@@ -64,7 +65,7 @@ import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { isShipped, stepBar, stepBarPx } from "./shared/steps-view.js";
+import { STATUS_PX, isShipped, slotIn, statusBlock, statusWords, stepBar, stepBarPx } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateColor, stateMark, stateName, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
@@ -124,10 +125,15 @@ const STATUS_LINE_PX = 18;
 const GAP = 8, INDENT_PX = ICON + GAP;
 // Under this much room the words need the whole line, so the steps wait for the card.
 const STEPS_FROM_PX = 130, STEPS_BESIDE_PX = 230;
+// From this much its status is in words over the steps, a column of its own at the row's end (shared/steps-view.js).
+// Under it the mark and a narrower bar say it, and the card has the words.
+const WORDS_FROM_PX = 270;
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
 // The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
+// The arrow that folds an agent's helpers, with how many there are.
+const FOLD_PX = 40;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
 // automatic tab number only where two rows in one space would otherwise read the
@@ -372,10 +378,18 @@ export class AgentList {
     return ids ? [`Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`, says].filter(Boolean).join(" · ") : says;
   }
 
+  // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
+  // step is known of has neither, so a list of them stays quiet and the name has the line.
+  // `beside` is what else its name shares the line with.
+  stands(t, k, status, room, beside = 0) {
+    const id = k?.address ?? "none", state = this.marked(k, status), steps = this.work?.of(k).steps;
+    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps }) : mark(t, state);
+  }
+
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort. The six steps sit at its end, while its work is known.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
-  status(t, k, status, { room, where = null, focused = false, end = null }) {
+  status(t, k, status, { room, beside = 0, where = null, focused = false, end = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
     const counts = [g.added && div().flex_none().text_color(greenText(t)).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, TEXT))].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
@@ -385,7 +399,7 @@ export class AgentList {
     const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
     const fits = (px) => room >= STEPS_BESIDE_PX || !(status === "blocked" || status === "wrong") || !says || textPx(says, TEXT) <= room - px - GAP;
-    const steps = work.steps && room >= STEPS_FROM_PX && fits(stepBarPx(t)) ? stepBar(t, id, work.steps, this.work.color(t, status, work)) : end && fits(end.px) ? end.el : null;
+    const inWords = room - beside >= WORDS_FROM_PX, steps = work.steps && room >= STEPS_FROM_PX && fits(stepBarPx(t)) ? stepBar(t, id, work.steps, this.work.color(t, status, work), inWords ? slotIn(STATUS_PX) : null) : end && fits(end.px) ? end.el : null;
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
@@ -406,9 +420,10 @@ export class AgentList {
     const more = everyone.length - GROUP_MOST;
     return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))))
       .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name }) => {
-        const says = this.says(k, status), work = this.work?.of(k) ?? {};
+        const says = this.says(k, status), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
         return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
-          .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says)))).child(h_flex().h(CARD_LINE).flex_none().gap(GAP).items_center().children([work.steps && stepBar(t, `group-${address}`, work.steps, this.work.color(t, status, work)), this.marked(k, status) !== "idle" && mark(t, this.marked(k, status))].filter(Boolean)));
+          .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says))))
+          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, color: this.work?.color(t, status, work) }, { line: CARD_LINE })));
       }))
       .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more`)));
   }
@@ -450,7 +465,10 @@ export class AgentList {
     const hovered = this.hovered === a.address;
     const indent = pic ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
-    const room = this.width - 32 - indent, status = this.status(t, k, a.status, { room, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
+    const room = this.width - 32 - indent;
+    // What the name shares its line with, so the words for its step never leave it no room.
+    const beside = (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) + (members.length ? FOLD_PX + GAP : 0);
+    const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
     const under = lead ? this.holding(t, room) : null;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
@@ -486,7 +504,8 @@ export class AgentList {
         // The fold sits beside the name, so the free width comes after it.
         .when(members.length > 0, el => el.child(div().flex_1()))
         .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
-        .child(mark(t, this.marked(k, a.status)).id(`mark-${a.address}`)))
+        // HQ has no steps, so its state is the mark alone and its line has the room.
+        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, room, beside)).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
     return this.carded(t, k, row, { name: title, status: a.status, since });
@@ -508,7 +527,7 @@ export class AgentList {
         .when(Boolean(pic), el => el.child(div().w(ICON).flex_none().child(pic)))
         .child(div().flex_1().min_w(0).truncate().text_color((status === "idle" || plain) && !on ? t.muted : t.foreground).child(helperName(k)))
         // With no mark to come, the name has the whole line.
-        .when(!plain, el => el.child(mark(t, this.marked(k, status)))))
+        .when(!plain, el => el.child(this.stands(t, k, status, room))))
       .when(Boolean(says), el => el.child(div().pl(indent).child(says)));
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
   }

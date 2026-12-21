@@ -187,7 +187,7 @@ test("a needs-you row's mark and its forced-open helper fold are as wide as othe
   const working = rows.find((r) => r.elementId === "agent-t3");
   const markOf = (row) => kids(kids(row)[0]).at(-1);
 
-  assert.equal(style(kids(markOf(needsYou))[0], "bg"), theme().ansi9, "a red dot");
+  assert.equal(style(drawnIn(markOf(needsYou)), "bg"), theme().ansi9, "a red dot");
   assert.equal(style(markOf(needsYou), "w"), style(markOf(working), "w"));
   assert.equal(style(find(needsYou, "helper-fold-t1"), "px"), style(find(working, "helper-fold-t3"), "px"));
 });
@@ -199,6 +199,8 @@ const HQ_WAITING = {
 };
 const spins = (node) => findAll(node, (n) => n.kind === "svg" && String(n.arg).includes("spinner")).length > 0;
 const markOf = (row) => kids(kids(row)[0]).at(-1);
+// The mark itself, inside the words it leads.
+const drawnIn = (el) => findAll(el, (n) => n.kind === "svg" || style(n, "rounded_full"))[0];
 
 test("a session whose turn has ended but holds a background command draws the still dashed ring, not the spinner", async () => {
   reset({
@@ -212,7 +214,7 @@ test("a session whose turn has ended but holds a background command draws the st
   const row = rows.find((r) => r.elementId === "agent-t1");
 
   assert.equal(spins(row), false, "nothing on the row moves");
-  assert.equal(kids(markOf(row))[0].arg, "mods/tc-side/circle-dashed.svg");
+  assert.equal(drawnIn(markOf(row)).arg, "mods/tc-side/circle-dashed.svg");
   assert.match(text(find(row, "status-t1")), /ci-handoff build and waiting-state findings still running/);
 });
 
@@ -587,7 +589,7 @@ test("a helper running an ordinary program is its name alone and isn't counted, 
   assert.equal(agentCount(host.state.agents, host.state.terminals), 1);
 
   host.state.terminals = [host.state.terminals[0], { ...helper, status: "working", report: { msg: "Building" } }];
-  assert.equal(text(row()), "pwshBuilding");
+  assert.equal(text(row()), "pwshWorkingBuilding");
   assert.equal(agentCount(host.state.agents, host.state.terminals), 2);
 });
 
@@ -727,7 +729,7 @@ test("every group folds to its name and count and says who's in it on hover, hel
   const again = new AgentList(cx, false);
   assert.deepEqual(ids(again), ["agent-section-status-working", "agent-section-status-idle"]);
   assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), findAll(el, (n) => n.kind === "svg").length, card(again, `agent-section-status-${state}`)]; }),
-    [["Working2", 1, "Working2navleftover-bugs"], ["Idle1", 1, "Idle1docs"]], "one arrow, and no mark");
+    [["Working2", 1, "Working2navWorkingleftover-bugsWorking"], ["Idle1", 1, "Idle1docs"]], "one arrow, and no mark");
 
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   assert.ok(ids(new AgentList(cx, false)).includes("agent-t1"));
@@ -746,9 +748,9 @@ test("a folded group names only who it counts, and a folded space has the worst 
     assert.equal(list.cards.on, id);
     find(at(), id).handlers.on_click(null, cx);
     assert.notEqual(list.cards.on, id, "opened, it has no card, so none is left on"); }
-  assert.deepEqual([text(byState.head), byState.card], ["Needs you1", "Needs you1stuck"]);
+  assert.deepEqual([text(byState.head), byState.card], ["Needs you1", "Needs you1stuckNeeds you"]);
   const { head: byName, card } = folded({ shared: { "agents.sort": "grouped" } });
-  assert.deepEqual([text(byName), card], ["api3", "api3apistuckcalm"]);
+  assert.deepEqual([text(byName), card], ["api3", "api3apiWorkingstuckNeeds youcalm"]);
   assert.ok(findAll(byName, (n) => [style(n, "bg"), style(n, "text_color")].includes(theme().ansi9)).length, "red, and not the spinner of the one it's under");
   assert.ok(!spins(byName));
 });

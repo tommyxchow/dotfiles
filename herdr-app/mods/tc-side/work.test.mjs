@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 const { entriesIn } = await loadMod("../shared/activity.js");
 const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
@@ -31,7 +31,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
   // Resting there long enough for every timer it starts to go off, as one does before a card opens.
   const restOn = (id) => { timers.length = 0; row(`row-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`${id}-inside`); }, rest = (id) => restOn(`agent-${id}`);
   const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
-  const markOf = (id) => { const [mark] = kids(row(`mark-${id}`)); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
+  const markOf = (id) => { const [mark] = findAll(row(`mark-${id}`), (n) => n.kind === "svg" || style(n, "rounded_full")); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
   const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
   return { side, cx, asked, row, rest, restOn, away, settle, slots, markOf, fire: () => { for (const fn of timers.splice(0)) fn(cx); } };
 }
@@ -40,9 +40,16 @@ test("work shows on its own agent's row, as the six steps and what went wrong, a
   const t = theme(), { row, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
   assert.deepEqual(slots("nav"), ["hollow", done, stateColor(t, "wrong"), "hollow", "hollow", ahead]);
   assert.match(text(row("status-nav")), /^CI failed/);
+  assert.equal(text(row("mark-nav")), "CI3 of 6", "where it is, without pointing at the bar or telling its colors apart");
   assert.deepEqual(markOf("nav"), ["mods/tc-side/triangle-alert.svg", stateColor(t, "wrong")]);
   assert.equal(row(`work-push-${REPO}-main-nav`), null);
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
+});
+
+test("a narrow sidebar keeps the mark and the bar, and gives its words to the name", async () => {
+  const { row, slots } = await sidebar({ width: 280, workers: [worker("nav")], pushes: [push("nav", "failed")] });
+  assert.equal(text(row("mark-nav")), "");
+  assert.equal(slots("nav").filter(Boolean).length, 6);
 });
 
 test("work in a checkout two agents share is neither's, and has a row that goes by what it is, whose card names both but not HQ", async () => {
