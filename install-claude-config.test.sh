@@ -63,5 +63,11 @@ out="$(PATH="$tmp/no-jq"; hash -r; set_claude_global_config leftArrowOpensAgents
 [ "$out" = "  WARN  jq is missing, so leftArrowOpensAgents isn't set in ~/.claude.json; install jq and rerun" ] || { echo "FAIL  missing jq warns, got: $out"; failed=1; }
 cmp -s "$HOME/.claude.json" "$tmp/expected.json" || { echo "FAIL  missing jq leaves the file untouched"; failed=1; }
 
+# A home folder that takes no new files: warns, and the install around it, which
+# runs under set -e, carries on.
+out="$(set -e; mktemp() { return 1; }; set_claude_global_config leftArrowOpensAgents false; echo "carried on")"
+[ "$out" = "  WARN  couldn't write leftArrowOpensAgents to ~/.claude.json; the file is unchanged
+carried on" ] || { echo "FAIL  a failed temp file warns and carries on, got: $out"; failed=1; }
+
 [ "$failed" = 0 ] && echo "PASS  install-claude-config"
 exit "$failed"

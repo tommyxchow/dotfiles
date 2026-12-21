@@ -32,6 +32,13 @@ install() {
 }
 finished() { [ "$(printf '%s\n' "$1" | tail -n 1)" = "Done." ]; }
 
+# A machine whose Git takes its hooks from one shared folder, set for every repo.
+printf '[core]\n\thooksPath = %s\n' "$tmp/shared-hooks" > "$tmp/shared.gitconfig"
+out="$(install "$tmp/shared.gitconfig")" || fail "a shared hooks folder doesn't fail the install" "$out"
+finished "$out" || fail "an install with a shared hooks folder reaches its last line" "$out"
+[ "$(printf '%s\n' "$out" | grep -c 'shared-hooks')" = 1 ] || fail "one line names the shared hooks folder" "$out"
+[ ! -e "$tmp/shared-hooks" ] || fail "nothing is put in the shared hooks folder" "$(ls -la "$tmp/shared-hooks")"
+
 # An ordinary machine.
 out="$(install "$tmp/plain.gitconfig")" || fail "an install succeeds" "$out"
 finished "$out" || fail "an install reaches its last line" "$out"

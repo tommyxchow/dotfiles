@@ -185,15 +185,16 @@ done
 # checkout, which its worktrees share, but only when that folder is inside this
 # repo's .git: a machine-wide core.hooksPath, like a work machine's secret
 # scanner, would otherwise lose its own hooks for every repo. hook-target.sh
-# decides, and prints the outside folder when it says no.
+# decides, and prints the outside folder when it says no. That no is an exit
+# code, which under set -e would end the whole install here without a word.
 link_repo_hooks() {
   local hooks outside
   if hooks="$(bash "$DOTFILES/git/hooks/hook-target.sh" "$DOTFILES" 2>/dev/null)"; then
     link "git/hooks/pre-commit" "$hooks/pre-commit"
     link "git/hooks/pre-push" "$hooks/pre-push"
   else
-    outside="$(bash "$DOTFILES/git/hooks/hook-target.sh" "$DOTFILES" 2>&1 >/dev/null)"
-    printf "  WARN  git uses a hooks folder outside this repo (%s), so the budget and leak hooks aren't linked; call git/hooks/pre-commit and git/hooks/pre-push from that folder's hooks\n" "$outside"
+    outside="$(bash "$DOTFILES/git/hooks/hook-target.sh" "$DOTFILES" 2>&1 >/dev/null)" || true
+    printf "  NOTE  git takes its hooks from a folder outside this repo (%s), which was left alone, so this repo's budget and leak checks don't run on a commit or push here\n" "$outside"
   fi
 }
 link_repo_hooks

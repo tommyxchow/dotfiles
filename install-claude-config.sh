@@ -33,11 +33,12 @@ set_claude_global_config() {
   # mktemp makes the file readable by this user only, as the original should be.
   # -e makes jq fail on an empty read, like a session's save caught between
   # truncating the file and writing it, so an empty file never replaces it.
-  tmp="$(mktemp "$file.XXXXXX")"
-  if jq -e --arg k "$key" --argjson v "$value" '.[$k] = $v' "$file" > "$tmp" && mv "$tmp" "$file"; then
+  # An unguarded mktemp failure would end the whole install under its set -e.
+  tmp="$(mktemp "$file.XXXXXX")" || tmp=""
+  if [ -n "$tmp" ] && jq -e --arg k "$key" --argjson v "$value" '.[$k] = $v' "$file" > "$tmp" && mv "$tmp" "$file"; then
     printf "  SET   ~/.claude.json %s = %s\n" "$key" "$value"
   else
-    rm -f "$tmp"
+    [ -z "$tmp" ] || rm -f "$tmp"
     printf "  WARN  couldn't write %s to ~/.claude.json; the file is unchanged\n" "$key"
   fi
 }
