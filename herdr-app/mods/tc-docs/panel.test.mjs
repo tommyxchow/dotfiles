@@ -10,7 +10,7 @@ import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function context() {
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
   cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); } });

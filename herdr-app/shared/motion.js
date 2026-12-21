@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { checking, exec, settings, window } from "herdr";
 import { ICON, lookOf } from "./look.js";
 import { oneRead } from "./one-read.js";
+import { followCodeFont } from "./code-font.js";
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.
@@ -88,6 +89,7 @@ export class Motion {
   // missing is tried less and less often, since its bar would stay otherwise.
   drawing(cx, draw) {
     this.began = Date.now(); this.whole = false;
+    if (cx?.theme) followCodeFont(cx); // Some tests draw with none.
     // A check tears the view down after one draw, and reports a timer still waiting.
     if (!this.looking && cx?.timer?.after && !checking()) {
       this.looking = true;

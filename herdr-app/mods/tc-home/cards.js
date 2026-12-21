@@ -4,9 +4,9 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { settings } from "herdr";
 import { agentCard, drawn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
+import { codeFont } from "./shared/code-font.js";
 import { CARD_RADIUS, ICON, TEXT } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
@@ -51,7 +51,7 @@ function jobs(t, { jobs: all }, tall, now) {
     .when(rows.length < all.length, (e) => e.child(h_flex().h(JOB_H).items_center().pl(ICON + 8).text_color(t.dim).child(`${all.length - rows.length} more`)));
 }
 
-const code = (t, { lines }, tall) => v_flex().size_full().overflow_hidden().font_family(settings().font_family ?? "JetBrains Mono").text_size(CODE)
+const code = (t, { lines }, tall) => v_flex().size_full().overflow_hidden().map(codeFont()).text_size(CODE)
   .children(lines.slice(0, Math.ceil(tall / CODE_LINE)).map(([sign, text]) => h_flex().h(CODE_LINE).flex_none().items_center().px(LOOK_X).gap(6).whitespace_nowrap().when(sign !== " ", (e) => e.bg(sign === "+" ? addedLine(t) : removedLine(t)))
     .child(div().w(8).flex_none().text_color(sign === "+" ? greenText(t) : t.ansi1).child(sign === "-" ? "−" : sign)).child(div().text_color(sign === " " ? t.dim : t.foreground).child(text))));
 

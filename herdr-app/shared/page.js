@@ -7,6 +7,7 @@ import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, layoutOptions, settings } from "herdr";
 import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
+import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
 import { lit, checkOver, isStill } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD } from "./look.js";
@@ -138,7 +139,7 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, 
   const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const longest = codeWidth(block, char), beside = (wide) => FLOAT_PAD + BUTTON + (wide ? ROW + 2 : 0), long = longest > width - (language ? 0 : beside(false)), sideways = long && !wrap.on;
   // Herdr's own edge around the code is cut off, and some of the space above it where the strip has that.
-  const body = div().overflow_hidden().child(div().m(-1).mt(language ? -11 : -1).child(text));
+  const body = div().map(codeFont()).overflow_hidden().child(div().m(-1).mt(language ? -11 : -1).child(text));
   // Both ways are its own to scroll, as a wide table's are.
   const code = !sideways ? body : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0());
   const type = (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).tooltip(act.tip));
@@ -166,7 +167,7 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + FLOAT_PAD, beside = width - 2 - CODE_PAD - 12 - buttons, under = beside < Math.min(STEP_LEAST, wide) || wide > STEP_LINES * beside, room = under ? width - 2 - 2 * CODE_PAD : beside;
   if (wide > STEP_LINES * room) return null;
   const found = marks.map(([a, b, color]) => [Math.max(0, a - from), Math.min(words.length, b - from), color]).filter(([a, b]) => a < b);
-  const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.font_family(settings().font_family ?? "JetBrains Mono")).child(markedWords(id, words, found, onSelect));
+  const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.map(codeFont())).child(markedWords(id, words, found, onSelect));
   // A long name is cut short beneath, where it can be wider than the row.
   const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center().font_family(UI_FONT)
     .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).tooltip(act.tip)))
@@ -235,7 +236,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
-  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(block.kind === "code", (e) => e.map(codeFont())).child(wide ? rounded(t, text) : text);
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while

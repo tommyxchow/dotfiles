@@ -145,6 +145,7 @@
 //   them shifts as digits tick; every count, total and n/N draws its digits in fixed
 //   boxes (shared/figures.js, since the kit has no tabular-figures setting), so a
 //   ticking number's digits don't shift either.
+// - Code draws in the terminal's font and weight (shared/code-font.js).
 // - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
 //   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
 //   or fill); as a tab of its own, a filled background without
@@ -201,6 +202,7 @@ import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { codeFont } from "./shared/code-font.js";
 import { textEm, textPx } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
@@ -457,7 +459,7 @@ const READER_STEPS = {
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.motion = new Motion();
+    this.motion = new Motion(); this.codeFont = codeFont();
     this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
     this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.fileMenu = new Menu("file-menu", cx); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
     // The id of the pending comment open in the box for editing, and the selection and draft the box
@@ -2019,7 +2021,7 @@ export default class Changes extends View {
         .text_size(size - 1.5).child(action)
       : band.bg(t.hover);
     return div().w_full().h(height).flex_none().py(1).pl(4)
-      .child(tinted.when(Boolean(context), (e) => e.child(div().flex_1().min_w(0).truncate().font_family(this.codeFont).text_size(size - 2).text_color(t.muted).child(context))));
+      .child(tinted.when(Boolean(context), (e) => e.child(div().flex_1().min_w(0).truncate().map(this.codeFont).text_size(size - 2).text_color(t.muted).child(context))));
   }
 
   // One diff line: comment bar, its line numbers (one column side by side, where the before
@@ -2029,7 +2031,7 @@ export default class Changes extends View {
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
     const breaks = this.wrapped(size).breaks.get(index) ?? null;
-    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).font_family(this.codeFont).when(Boolean(rowTint(kind, t)), (e) => e.bg(rowTint(kind, t)))
+    return h_flex().relative().h(rowHeight(size) * lines).flex_none().gap(7).when(lines > 1, (e) => e.items_start()).map(this.codeFont).when(Boolean(rowTint(kind, t)), (e) => e.bg(rowTint(kind, t)))
       .when(numbered, (e) => e.cursor_pointer()
         .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
@@ -2289,7 +2291,7 @@ export default class Changes extends View {
   splitRow(cell, k, t, size, marked) {
     const lines = this.wrapped(size).lines.get(k) ?? 1, height = rowHeight(size) * lines;
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
-    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().font_family(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
+    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().map(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
     const half = (index, side) => {
       if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
       const row = this.rows[index];
@@ -2527,7 +2529,7 @@ export default class Changes extends View {
     // A comment removed or sent from another copy of the panel while open here ends its edit.
     if (this.editing && !comments.some(c => c.id === this.editing)) this.endEdit();
     const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
-    this.codeFont = settings().font_family ?? "JetBrains Mono";
+    this.codeFont = codeFont();
     // Wrapping turned on or off, here or in another copy, or a new width while wrapping, changes
     // how tall the rows above the view are: keep the row at the view's top there, as a switch to
     // side by side does. Only for the rows last drawn, since a new file starts at its own top.

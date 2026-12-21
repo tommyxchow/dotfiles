@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
-const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
+const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
 async function render(props, state = {}) {
   host.reset({ props, ...state });

@@ -605,7 +605,7 @@ export class Reader {
         .map(lights(t, `part-${item.key}`, { radius: 6 })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))
-      .child(v_flex().mt(2).py(5).rounded(8).border_1().border_color(t.border).overflow_hidden().font_family(this.panel.codeFont).text_size(size).line_height(`${height}px`)
+      .child(v_flex().mt(2).py(5).rounded(8).border_1().border_color(t.border).overflow_hidden().map(this.panel.codeFont).text_size(size).line_height(`${height}px`)
         .children(item.rows.map((row) => {
           const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [], tint = rowTint(row.kind, t);
           return h_flex().min_h(height).flex_none().px(11).items_start().when(Boolean(tint), (e) => e.bg(tint)).child(rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(-inset * wide));

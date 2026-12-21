@@ -45,6 +45,7 @@
 //   and the preview's back button then reads "Back to changes" and hands them back.
 // - Go to file's "No files match" sits inside the box in red, as search's "No results"
 //   does; the search and match notes and the hit counts draw tabular digits (shared/figures.js).
+// - Code draws in the terminal's font and weight (shared/code-font.js).
 // - Look: the first panel in the approved look, which is all in shared/look.js; the rows, text box,
 //   switch, buttons and menus are the shared pieces that read it (shared/row.js, field.js, buttons.js,
 //   menu.js). The open file's row has a clearly stronger fill than one under the pointer, and its name
@@ -90,6 +91,7 @@ import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { amberText, statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
+import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
@@ -994,7 +996,7 @@ export default class Files extends View {
     const tint = (el) => el.bg(t.ansi3 + "55").rounded(2);
     const file = this.columned() ? this.file : null, here = file?.path === row.path && file.line === row.hit.line;
     return listRow(t, here)
-      .font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+      .map(codeFont()).text_size(size)
       .child(div().w(numberWidth).flex_none().text_right().text_color(here ? lookOf(t).faint : t.dim).child(String(row.hit.line)))
       // A flex row, so the marked line shrinks to the row's padding and cuts there.
       .child(h_flex().flex_1().min_w(0).child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)));
@@ -1061,7 +1063,7 @@ export default class Files extends View {
       .child(this.page ? (this.width ? this.pageView(t, cx) : div()) : this.code
         // The inset keeps four-digit line numbers off the panel's edge and starts them
         // where tc-changes' diff numbers start.
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
+        ? Editor.new(this.code).map(codeFont()).text_size(font.font_size).line_height(`${codePitch()}px`).flex_1().min_h(0).pl(10)
         : notice(this.fileError || "Loading file…", this.fileError ? t.muted : t.dim));
   }
 

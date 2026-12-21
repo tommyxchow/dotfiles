@@ -31,7 +31,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
   host.reset({ home, appHome: home, window: { platform: "macos", visible: true }, exec: async () => ({ code: 0, stdout: "", stderr: "" }), readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } }, ...state });
   const { default: Docs } = await loadMod("tc-docs/main.js");
   const page = async () => {
-    const went = [], after = [], ticks = [], cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), open_url: (url) => went.push(["open", url]), write_to_clipboard: (words) => went.push(["copy", words]), stop_propagation() {}, sleep: (ms) => (ms ? new Promise(() => {}) : Promise.resolve()), focus_handle: () => ({ focus() {} }), timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => after.push(fn) } };
+    const went = [], after = [], ticks = [], cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), open_url: (url) => went.push(["open", url]), write_to_clipboard: (words) => went.push(["copy", words]), stop_propagation() {}, sleep: (ms) => (ms ? new Promise(() => {}) : Promise.resolve()), focus_handle: () => ({ focus() {} }), timer: { every: (_ms, fn) => ticks.push(fn), after: (_ms, fn) => after.push(fn) } };
     cx.spawn = (fn) => { fn(cx); };
     started.clear();
     const docs = new Docs(), draw = () => docs.render(cx), at = (id) => find(draw(), id);

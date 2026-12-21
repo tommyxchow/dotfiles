@@ -24,7 +24,7 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
     shared: from ? { "tc.docs.answers": { [KEY]: { from, said: {} } } } : {},
     ...state,
   });
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
   docs.init(null, cx);
@@ -684,7 +684,7 @@ test("a tab opened to wait with one doc doesn't take a request for another from 
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null, terminals: [HQ],
     shared: { "tc.docs.open": { path: `${PLANS}/other.md`, at: Date.now() - 2000 } }, props: { waiting: `${PLANS}/picks.md`, at: Date.now() },
   });
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard() {}, focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard() {}, focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
   docs.init(null, cx);
