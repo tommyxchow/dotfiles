@@ -111,6 +111,8 @@ const tint = (t, current) => t.ansi3 + (current ? "70" : "38");
 const hueOf = (t, names) => { const [one, two] = [names].flat().map((name) => t[name]); return two ? mix(one, two, 0.5) : one; };
 const inkOf = (t, { ink }, quiet = false) => (quiet ? mix(t.dim, hueOf(t, ink), 0.5) : mix(hueOf(t, ink), t.foreground, 0.1));
 const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
+// Where each part of a doc's header comes among the words selected, before the first block, which is 1.
+const HEAD = { title: -2, label: -1, verdict: 0, updated: 0.3, length: 0.6 };
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
@@ -1049,8 +1051,8 @@ export default class Docs extends View {
 
   // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link.
   dateOrCopy(t, doc, row, date, tip) {
-    const over = this.over === row || this.copies.copied === `row-${doc.key}`;
-    return div().flex_none().relative().child(date.opacity(over ? 0 : 1)).when(over, (e) => e.child(div().absolute().top(-1).right(-4).child(this.copyDoc(t, doc, "row", { tip }))));
+    const over = this.over === row || this.copies.copied === `row-${row}`;
+    return div().flex_none().relative().child(date.opacity(over ? 0 : 1)).when(over, (e) => e.child(div().absolute().top(-1).right(-4).child(this.copyDoc(t, doc, "row", { tip, id: row }))));
   }
 
   // The small words at the end of a row's title, down onto its baseline.
@@ -1224,9 +1226,9 @@ export default class Docs extends View {
     const { parts, rewritten } = marks(doc), size = short ? 24 : titleSize(width);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
-    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink));
+    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
-      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, 0)));
+      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
     const block = () => {
@@ -1242,12 +1244,12 @@ export default class Docs extends View {
     };
     return v_flex().gap(short ? 12 : 18).pb(14)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
-        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size }, this.copyDoc(t, doc, "title")))))
+        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title) }, this.copyDoc(t, doc, "title")))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
         // When it changed and what is new in it are one thing to know, so they sit together.
-        .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim)))
-          .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim)))
+        .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
+          .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
         .child(this.readMark(t, doc)));
   }
   sessionOf(doc) { return this.sessions.of(doc, taskName(doc)); }
@@ -1280,7 +1282,7 @@ export default class Docs extends View {
       .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.working).when(lit, (e) => e.bg(t.working))).child(lit ? "Hide highlights" : "Show highlights");
   }
 
-  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc" } = {}) { return copyButton(t, `copy-${at}-${doc.key}`, { ...this.copies.at(`${at}-${doc.key}`, pageLink(doc.title, doc.path)), on }, tip); }
+  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip); }
 
   piece(t, doc, block, index, across, cx) { // A bar says it changed; only new words among old ones get a tint.
     const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];

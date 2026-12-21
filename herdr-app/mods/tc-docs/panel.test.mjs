@@ -2441,9 +2441,9 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   const { docs, draw, cx } = await open();
   let copied = null;
   const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }, link = `Pick a font: ${PLANS}/asks.md`, row = key("report.md");
-  assert.equal(find(draw(), `copy-row-${row}`), null, "a row keeps its date until the pointer is on it");
+  assert.equal(find(draw(), `copy-row-doc-${row}`), null, "a row keeps its date until the pointer is on it");
   find(draw(), `doc-${row}`).handlers.on_hover(true, cx);
-  click(find(draw(), `copy-row-${row}`), copy);
+  click(find(draw(), `copy-row-doc-${row}`), copy);
   assert.equal(copied, `${docs.doc(row).title}: ${PLANS}/report.md`);
 
   docs.show(key("asks.md"), cx);
@@ -2451,6 +2451,10 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   assert.equal(copied, link);
   assert.equal(find(draw(), `copy-title-${key("asks.md")}`).tip, "Copied");
 
+  // Every part of the header and each heading hears a selection, or a sweep over it would leave it out.
+  const heard = findAll(draw(), (n) => n.handlers?.on_selection_change).map((n) => text(n));
+  for (const words of [docs.doc().title, docs.doc().verdict.label, docs.doc().verdict.text, ...docs.doc().blocks.filter((b) => b.kind === "h2").map((b) => b.text)]) assert.ok(heard.includes(words), words);
+  assert.ok(heard.some((words) => words.startsWith("Updated ")));
   // A sweep over two pieces, the lower one heard first.
   docs.pane = { x: 0, y: 0 }; docs.height = 900;
   docs.selects(docs.doc(), 3)({ text: "second\nlines", position: { x: 200, y: 300 } }, cx);

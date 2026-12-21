@@ -75,9 +75,10 @@ export function captionOf(blocks, index, size) {
 
 // Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.
 // Herdr draws them in the page's text color, whatever is set around them, so another one is given here.
-export const copyable = (id, text, color = null) => TextView.markdown(id, literal(text)).selectable(true).when(Boolean(color), (e) => e.text_color(color));
+// `onSelect(selection, cx)` hears what's selected in them, as it does for drawPiece.
+export const copyable = (id, text, color = null, onSelect = null) => TextView.markdown(id, literal(text)).selectable(true).when(Boolean(color), (e) => e.text_color(color)).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect));
 // A title or heading, with find's matches marked.
-export const markedWords = (id, text, found) => found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), copyable(`${id}-words`, text));
+export const markedWords = (id, text, found, onSelect = null) => found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), copyable(`${id}-words`, text, null, onSelect));
 
 export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
 
@@ -86,8 +87,8 @@ export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%
 // carries the button. The room beside them keeps it inside `width`, and the unseen ones have a space more,
 // since the one that ends a line hangs past it.
 const BUTTON = 24, AFTER_WORDS = 4;
-export function withButton(id, text, found, { width, size }, button) {
-  const drawn = markedWords(id, text, found), room = width - BUTTON - AFTER_WORDS;
+export function withButton(id, text, found, { width, size, onSelect }, button) {
+  const drawn = markedWords(id, text, found, onSelect), room = width - BUTTON - AFTER_WORDS;
   // Semibold, and the serif, run wider than textPx says.
   if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(button);
   const all = text.split(" "), last = all.pop();
@@ -154,8 +155,8 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     const big = block.kind === "h2";
     const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
       .when(Boolean(fresh), (e) => changeBar(t, fresh, big ? (index ? 36 : 12) : 20, big ? 5 : 1)(e));
-    if (!copy) return el.child(markedWords(id, block.text, found));
-    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18 }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
+    if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
+    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
@@ -165,7 +166,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
       // The edge keeps a dark screenshot from melting into a dark page.
       .child(h_flex().child(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
         .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
-      .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim))));
+      .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }
   if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
