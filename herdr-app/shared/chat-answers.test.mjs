@@ -27,7 +27,17 @@ test("a number with words and no letter sends the question back, and so does a p
   assert.deepEqual(read("5: call it Home"), ["5 | call it Home"]);
   assert.deepEqual(read("20a\n20: only on the wide one"), ["20a | only on the wide one"], "a pick and its note on two lines are one answer");
   assert.deepEqual(read("20a, please\n21b\n20: pin it. or is there a way to do that?"), ["21b", "20a | please\npin it. or is there a way to do that?"]);
-  assert.deepEqual(read("20a\n20: but why not both?"), ["20 | but why not both?"]);
+  for (const asked of ["but why not both?", "is it safe on the phone?", "which one is cheaper?", "should it be both?"]) assert.deepEqual(read(`20a\n20: ${asked}`), [`20 | ${asked}`]);
+  assert.deepEqual(read("20a\n20: can you also fix the footer?"), ["20a | can you also fix the footer?"]);
+});
+
+test("only what's typed around a paste is read, and a quoted line isn't", () => {
+  const paste = (words, id = "c043") => `\n\n<pasted_content id="${id}">\n${words}\n</pasted_content id="${id}">\n\n`;
+  assert.deepEqual(read(`${paste("20: Which menu should it use?")}what is this about`), []);
+  assert.deepEqual(read(`20a${paste("20: Which menu should it use?")}`), ["20a"]);
+  assert.deepEqual(read(`${paste("20a (Home)\n20: first line\nsecond line\n\nAnswered in Docs.")}21b, and fix the footer`), ["21b | and fix the footer"]);
+  assert.deepEqual(read(`${paste("20a")}21b${paste("170a", "d1")}`), ["21b"]);
+  assert.deepEqual(read("> 20a: keep it\n21a"), ["21a"]);
 });
 
 test("nothing else is taken for an answer", () => {
@@ -37,7 +47,7 @@ test("nothing else is taken for an answer", () => {
 
 test("what Docs and the sidebar send, and what other sessions say, isn't typed", () => {
   const said = { a: { pick: "c", note: "yes" } }, asks = [{ id: "20", key: "a", title: "Which?" }];
-  for (const where of ["in Docs", "in the sidebar"]) for (const title of ["A \"plan\"", null]) for (const [from, to] of [["", ""], ["<pasted_content id=\"c043\">\n", "\n</pasted_content>"]]) assert.equal(isTyped(`${from}${answerText(title, asks, said, where)}${to}`), false);
+  for (const where of ["in Docs", "in the sidebar"]) for (const title of ["A \"plan\"", null]) for (const [from, to] of [["", ""], ["<pasted_content id=\"c043\">\n", "\n</pasted_content id=\"c043\">"]]) assert.equal(isTyped(`${from}${answerText(title, asks, said, where)}${to}`), false);
   assert.equal(isTyped('<cross-session-message from="x">20c</cross-session-message>'), false);
   assert.deepEqual(read("<task-notification>\n20c"), []);
   assert.deepEqual(read('<hc from="t9">\nstatus\n20b\n</hc>'), []);

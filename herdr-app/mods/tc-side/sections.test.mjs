@@ -227,7 +227,7 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   assert.equal(at("send-bar-hq"), null, "a second click takes a pick back");
   click(at("question-row-9"), cx);
   click(at("choice-9-a"), cx);
-  assert.match(text(at("question-row-9")), /Sent 9a/, "the same choice again changes nothing");
+  assert.match(text(at("question-row-9")), /Sent \d+:\d\d[ap]m$/, "the same choice again changes nothing");
   assert.equal(sent.length, 1);
 });
 
@@ -372,7 +372,10 @@ test("a board question its doc also asks has the doc's choices and the note writ
   page.tick();
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
-  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home/);
+  assert.match(text(row("question-row-10")), /looknav-menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
+  assert.equal(text(row("note-10")), "Your note: for now");
+  click(row("question-row-10"), cx);
+  assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home. for now$/);
 });
 
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {

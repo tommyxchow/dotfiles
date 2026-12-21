@@ -17,13 +17,18 @@ const PICKED = /^\s*(?:$|[,;:.!()–—-]|(?:actually|also|and|but|for now|inste
 const BETWEEN = /^(?:[\s,;.&+/]|and\b|then\b)+/i;
 // Words after a pick that ask about it, so the question is still open.
 const ASKS = /^\s*(?:\?|[,;:.–—-]?\s*(?:but|tho|though|what|why|how|does|would|or|hm+|wait|not sure|unless)\b[^\n]*\?)/i;
-// Where Docs and the sidebar end the message they send, which is recorded as it goes. They paste it, and
-// Claude Code puts a tag around what is pasted.
-const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*(?:<\/pasted_content>\s*)?$/;
+// "20: is it safe?" after "20a" asks about that pick too. "can you also" is a request, not a question.
+const ASKS_TOO = /^\s*(?:is|are|which|should|when|where|who)\b[^\n]*\?/i;
+// Where Docs and the sidebar end the message they send, which is recorded as it goes.
+const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*$/;
+// Claude Code puts a tag with an id at both ends of what is pasted, as Docs and the sidebar paste theirs.
+// What someone pastes is as often the question as an answer, so only what's typed around it is read.
+const PASTED = /<pasted_content id="([^"\n]*)"[^>\n]*>[\s\S]*?<\/pasted_content id="\1">/g;
 // Another session's words, or the harness's own, which come in as a message does.
 const NOT_TYPED = /<(?:hc\s+from=|(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
 
-export const isTyped = (message) => !SENT.test(message.replace(/\r/g, "")) && !NOT_TYPED.test(message);
+const typedIn = (message) => message.replace(/\r/g, "").replace(PASTED, "\n");
+export const isTyped = (message) => { const typed = typedIn(message); return Boolean(typed.trim()) && !SENT.test(typed) && !NOT_TYPED.test(typed); };
 
 // `open` is the questions open now, each { id, options: [{ letter }] }. Gives { ask, pick, note } for each
 // one answered, in the order they were, with the last word on a question said twice. A question asked
@@ -31,8 +36,9 @@ export const isTyped = (message) => !SENT.test(message.replace(/\r/g, "")) && !N
 export function answersTyped(message, open) {
   const found = new Map(), asked = (id) => { const same = open.filter((ask) => String(ask.id ?? "").toLowerCase() === id.toLowerCase()); return same.length === 1 ? same[0] : null; };
   if (!isTyped(message)) return [];
-  for (const line of message.replace(/\r/g, "").split("\n")) {
-    const words = line.trim().replace(/^[-*>]\s+/, "");
+  for (const line of typedIn(message).split("\n")) {
+    if (/^\s*>/.test(line)) continue; // Quoted, so said before.
+    const words = line.trim().replace(/^[-*]\s+/, "");
     let rest = words.slice(LEAD.exec(words)[0].length), last = null;
     const picks = [];
     for (;;) {
@@ -55,7 +61,7 @@ export function answersTyped(message, open) {
     const noted = NOTE.exec(words), ask = noted && asked(noted[1]), note = noted && words.slice(noted[0].length).trim();
     if (!ask || !note) continue;
     // "20a", then "20: only on the wide one", is one answer, unless those words ask about the pick.
-    const before = found.get(ask), pick = before && !ASKS.test(note) ? before.pick : null;
+    const before = found.get(ask), pick = before && !ASKS.test(note) && !ASKS_TOO.test(note) ? before.pick : null;
     found.delete(ask); found.set(ask, { ask, pick, note: pick && before.note ? `${before.note}\n${note}` : note });
   }
   return [...found.values()].map(({ ask, pick, note }) => ({ ask, pick, note }));
