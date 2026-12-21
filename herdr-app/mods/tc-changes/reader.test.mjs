@@ -432,8 +432,9 @@ test("a long table that repeats every word it has is still matched, by its rows"
 
 test("text made to split forever stops in time", () => {
   // Each stretch has one word both sides have once, and it only shows once the ones around it are matched.
-  const side = (n, tail) => { let out = ["m"]; for (let i = 0; i < n; i++) out = i % 2 ? [`w${i}`, ...out, `w${i + 1}`, tail] : [tail, `w${i + 1}`, ...out, `w${i}`]; return out; };
-  const began = performance.now(), pairs = align(side(4000, "x"), side(4000, "y"));
+  const side = (n, tail) => { const front = [], back = []; for (let i = 0; i < n; i++) { if (i % 2) { front.push(`w${i}`); back.push(`w${i + 1}`, tail); } else { front.push(`w${i + 1}`, tail); back.push(`w${i}`); } } return [...front.reverse(), "m", ...back]; };
+  // Without the limit this takes seconds, and with it a few milliseconds.
+  const was = side(16000, "x"), now = side(16000, "y"), began = performance.now(), pairs = align(was, now);
   assert.ok(performance.now() - began < 500);
   assert.ok(pairs.every(([i, j], k) => !k || i > pairs[k - 1][0] && j > pairs[k - 1][1]));
 });
