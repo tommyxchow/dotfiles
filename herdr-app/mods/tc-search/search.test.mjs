@@ -32,7 +32,8 @@ async function open(state = {}) {
   await Promise.all(work);
   const draw = () => search.render(cx);
   const isRow = (n) => /^search-(?:page|agent|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") && !/-(lit|lift|tip)$/.test(n.elementId);
-  const rows = () => findAll(draw(), isRow);
+  // Read in a window so tall that every row is near enough to be drawn.
+  const rows = () => { const { tall } = search; search.tall = 1e5; const found = findAll(draw(), isRow); search.tall = tall; return found; };
   return {
     search, draw, rows: () => rows().map(text), ran: () => host.ran,
     type: (words) => { search.input.set_value(words); search.input.listeners.change({}, cx); },
@@ -275,4 +276,17 @@ test("each command we name has an icon that's there", async () => {
   const { commandList } = await loadMod("tc-search/commands.js"), icons = commandList().map(({ icon }) => icon).filter((icon) => !icon.startsWith("mods/workspace-chrome/")); // Those are Herdr's.
   assert.ok(icons.length > 30);
   for (const icon of icons) assert.ok(existsSync(new URL(icon.replace("mods/", "../"), import.meta.url)), icon);
+});
+
+test("a long group shown whole draws only the rows near the view and the pick, and keeps the place of the rest", async () => {
+  const docs = Array.from({ length: 200 }, (_, i) => ({ path: `/fake/home/docs/d${i}/plan.md`, title: `Doc number ${i}`, at: Date.now() - i * 1000 }));
+  const search = await open({ shared: { "tc.docs.list": docs } });
+  search.type("number"); search.click(search.rows().findIndex((row) => row.startsWith("Show all")));
+  const { search: view } = search; view.tall = 1080;
+  const drawn = () => findAll(search.draw(), (n) => /^search-doc:/.test(n.elementId ?? "")).length;
+  assert.ok(drawn() < 80, `${drawn()} drawn`); assert.equal(view.tops.length, 200); assert.equal(view.tops[199] - view.tops[0], 199 * 28);
+  const last = () => Boolean(find(search.draw(), "search-doc:/fake/home/docs/d199/plan.md"));
+  assert.equal(last(), false);
+  Object.assign(view.scroll, { y: 199 * 28 - 200, viewport: 400 });
+  assert.equal(last(), true, "scrolled to, it's drawn");
 });

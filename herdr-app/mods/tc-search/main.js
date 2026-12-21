@@ -180,7 +180,9 @@ export default class Search extends View {
   draw(cx) {
     const t = dress(this.motion.on(theme(), cx)), { box, line, faint } = lookOf(t), groups = this.groups(t), typed = this.query.trim();
     this.keep(groups.flatMap((group) => group.items)); this.tops = [];
-    const now = this.picked(), drawn = [];
+    // Rows far from what shows and from the pick keep their place and aren't drawn, so 200 docs shown at once draw as fast as 20.
+    const now = this.picked(), drawn = [], most = Math.max(LIST_MAX, this.tall / 2), from = this.scroll.offset().y;
+    const near = (top) => (top > from - most && top < from + 2 * most) || Math.abs(this.tops.length - 1 - this.at) * ROW < most;
     let y = 0;
     for (const { name, items } of groups) items.forEach((item, i) => {
       const head = drawn.length ? HEAD : FIRST_HEAD;
@@ -189,14 +191,14 @@ export default class Search extends View {
       // One child a row, its heading included, so the arrow keys scroll to the right one.
       drawn.push(v_flex().flex_none()
         .when(i === 0, (e) => e.child(h_flex().h(head).px(8).pb(4).gap(6).items_end().text_color(faint).child(name)))
-        .child(this.line(t, item, item === now)));
+        .child(near(this.tops.at(-1)) ? this.line(t, item, item === now) : div().h(ROW)));
     });
     const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))
       .child(drawn.length
         ? v_flex().relative().min_h(0).mt(4)
-          .child(v_flex().id("search-rows").min_h(0).max_h(Math.max(LIST_MAX, this.tall / 2)).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
+          .child(v_flex().id("search-rows").min_h(0).max_h(most).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
             .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
           .children(fades(t.popover, this.faded = fadeEdges(this.scroll)))
