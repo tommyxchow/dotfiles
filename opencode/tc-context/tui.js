@@ -107,6 +107,9 @@ async function lastReply(sessionID) {
   return (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
 }
 
+// The folder a session works in, which is another than this window's once it was moved.
+const folderOf = (session) => session?.location?.directory ?? process.cwd();
+
 // The end of a turn as Claude Code's hook tells it, so `activity close` has one
 // shape to read. Commands the session runs see the same id, in
 // OPENCODE_SESSION_ID, which is how a push finds its closing message.
@@ -115,7 +118,7 @@ async function logClose(sessionID, text) {
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "close"], { windowsHide: true, timeout: 20_000 }, () => {});
   child.stdin?.on("error", () => {}); // No node, or no log on this machine.
-  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: process.cwd(), name: session?.title, last_assistant_message: text }));
+  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: folderOf(session), name: session?.title, last_assistant_message: text }));
 }
 
 // The last message of each session the log has taken, by its id and time. Until there is one, only what is
@@ -156,7 +159,7 @@ const logSaid = (sessionID) => (saying = saying.then(async () => {
   }
 }).catch(() => {}));
 
-async function saveClose(terminal, text) {
+async function saveClose(terminal, sessionID, text) {
   // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
   if (process.env.HC_SESSION?.startsWith("try-")) return;
   try {
@@ -173,7 +176,7 @@ async function saveClose(terminal, text) {
   const dir = join(HQ_STATE, "closes");
   await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
   // Written beside the close and renamed over it, so hq never reads half of one.
-  const tmp = join(dir, `.${name}.${process.pid}.tmp`);
+  const tmp = join(dir, `.${name}.${process.pid}-${sessionID}.tmp`);
   await writeFile(tmp, text);
   await rename(tmp, join(dir, `${name}.md`));
 }
@@ -184,7 +187,7 @@ async function saveDocs(sessionID) {
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
   const child = execFile("node", [join(homedir(), ".local", "bin", "docs-history"), "hook"], { windowsHide: true }, () => {});
   child.stdin.on("error", () => {}); // node is missing, so nothing reads this.
-  child.stdin.end(JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: process.cwd(), name: session?.title }));
+  child.stdin.end(JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: folderOf(session), name: session?.title }));
 }
 
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
@@ -196,17 +199,23 @@ function setup(api) {
     return route.type === "session" ? route.sessionID : undefined;
   };
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
+  // The server tells of every window's sessions. This window's are any that began a turn on screen, and the one
+  // it was started for, as with `-s`, since HQ starts a worker's first turn before its window opens. It shows
+  // that one a moment after this runs. They stay its own when another is on screen, where a subagent that ends
+  // can wake one for one more turn. A subagent's reply is no close.
+  const own = new Set(), startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
   const stopSaving = api.data.listen(({ details: event }) => {
-    if (event.data?.sessionID !== routeSession()) return;
-    if (terminal && event.type === "session.execution.started") logSaid(event.data.sessionID);
+    const sessionID = event.data?.sessionID, shown = routeSession(), started = event.type === "session.execution.started";
+    if (shown && ((startedFor && !own.size) || (started && sessionID === shown)) && !api.data.session.get(shown)?.parentID) own.add(shown);
+    if (!sessionID || (sessionID !== shown && !own.has(sessionID))) return;
+    if (terminal && started) logSaid(sessionID);
     if (!settled.has(event.type)) return;
-    const { sessionID } = event.data;
     saveDocs(sessionID).catch(() => {});
     // Only a turn that finished leaves a close; an interrupted or failed one
     // may end mid-sentence.
     if (event.type === "session.execution.succeeded") lastReply(sessionID).then((text) => {
       logClose(sessionID, text);
-      return terminal && saveClose(terminal, text);
+      return terminal && saveClose(terminal, sessionID, text);
     }).catch(() => {});
   });
 
