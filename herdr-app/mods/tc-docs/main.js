@@ -118,7 +118,7 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 const TIGHT = 560, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 const TABS = 44; // The bar over a doc.
-// Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading, 18 for a verdict and small
+// Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading and a verdict, 18 for small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
@@ -1615,23 +1615,24 @@ export default class Docs extends View {
     const { parts, rewritten } = marks(doc), stops = this.changesIn(doc), size = short ? 24 : titleSize(width);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
-    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
+    // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
+    const label = () => div().flex_none().text_size(16).line_height(1.5).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
-    const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
-    const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
+    const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
+    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
     const { box, card } = lookOf(t);
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
       const own = div().px(CARD_SIDE).py(14).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
-      if (next?.words) return own.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
+      if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
         .child(this.button(t, "mark-done", "Mark done", () => setDone(doc, true), null, true))
         .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
-      // A narrow pane gives the words the whole width, under the label and the button.
-      if (narrow) return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
-      return own.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
+      // A narrow pane gives the words the whole width, under the label and the button. With no button they fit beside the label.
+      if (narrow && v.kind === "needs") return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
+      return own.child(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(v.kind === "needs", (e) => e.child(act())));
     };
     const news = !parts ? null : rewritten ? "Mostly new to you" : `${stops ? counted(stops) : "Changed"} since you read it`;
     const about = this.about(t, doc, width, news, stops);
@@ -1641,7 +1642,7 @@ export default class Docs extends View {
       .child(div().child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
-      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
+      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
   // the bar and the tint of what changed. With no verdict over it, it says what it is.
