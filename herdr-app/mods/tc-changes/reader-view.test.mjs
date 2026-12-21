@@ -681,6 +681,16 @@ test("a reread that fails says so until one works, and one under way goes to the
   assert.equal(went.at(-1), 46);
 });
 
+test("a file moved from another place since says where it came from now", async () => {
+  let from = "a.js";
+  const exec = (cmd, args, options) => (args.includes("--src-prefix=a/") ? Promise.resolve({ code: 0, stdout: `diff --git a/${from} b/save.js\nsimilarity index 100%\nrename from ${from}\nrename to save.js\n`, stderr: "" }) : cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" }));
+  const { panel } = await open({ exec }), read = async (before) => panel.reader.readSections([{ path: "save.js", oldPath: from, status: "R", add: 0, del: 0 }], before, panel.options, () => true, { sleep: async () => {} });
+  const first = await read(new Map());
+  assert.equal(first.get("save.js").note, "Moved from a.js");
+  from = "b.js";
+  assert.equal((await read(first)).get("save.js").note, "Moved from b.js");
+});
+
 test("when git itself fails, Reader soon stops asking", async () => {
   let asked = 0;
   const exec = (cmd, args, options) => { if (args.includes("--src-prefix=a/")) { asked++; return Promise.resolve({ code: 1, stdout: "", stderr: "" }); } return cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" }); };

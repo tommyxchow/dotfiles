@@ -127,14 +127,15 @@ export class Reader {
       if (output === null) for (const file of chunk) unread.add(file.path);
       else for (const [path, lines] of splitDiff(output, chunk, versions)) diffs.set(path, lines);
     }
-    const signed = (path) => `${versions.get(path) ?? ""}\n${diffs.get(path).join("\n")}`;
+    // Where it came from counts too, since a file that only moved has no lines to tell by.
+    const signed = ({ path, status, oldPath = "" }) => `${status} ${oldPath}\n${versions.get(path) ?? ""}\n${diffs.get(path).join("\n")}`;
     // Herdr cuts off a script that runs too long at once, so a long read pauses to let it draw.
     let began = Date.now();
     const pause = async () => { if (Date.now() - began > SLICE) { await cx.sleep(0); began = Date.now(); } return still(); };
     for (let i = 0; i < listed.length; i += 8) {
       const some = listed.slice(i, i + 8);
       const texts = await Promise.all(some.map((file) => {
-        return diffs.has(file.path) && before.get(file.path)?.sig === signed(file.path) ? undefined : readTextFile(under(root, file.path), { on }).catch(() => null);
+        return diffs.has(file.path) && before.get(file.path)?.sig === signed(file) ? undefined : readTextFile(under(root, file.path), { on }).catch(() => null);
       }));
       if (!still()) return null;
       for (const [k, file] of some.entries()) {
@@ -142,7 +143,7 @@ export class Reader {
         if (unread.has(file.path)) { out.set(file.path, known ?? { note: UNREAD }); continue; }
         const lines = plainNew(file) ? null : diffs.get(file.path) ?? [], text = texts[k] ?? null;
         // A file that couldn't be read has none, so the next refresh tries it again.
-        const sig = texts[k] === null ? null : lines ? diffs.has(file.path) ? signed(file.path) : "" : text;
+        const sig = texts[k] === null ? null : lines ? diffs.has(file.path) ? signed(file) : "" : text;
         if (lines === null && text !== null && !text.includes("\0")) file.add = text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
         if (known && sig !== null && known.sig === sig) { out.set(file.path, known); continue; }
         // An untracked file's size is only known once it's read.
