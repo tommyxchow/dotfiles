@@ -50,6 +50,9 @@ export function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// How the find key reads in a tooltip or a menu, for the pages that listen for it themselves.
+export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F");
+
 // The keys for a command, or "" with none. A binding can name its first argument too, as `pane.split:right` does.
 export function shortcutFor(name, value) {
   const bound = keys().find((one) => one.section === "global" && (one.action === name || one.action === `${name}:${value}`));

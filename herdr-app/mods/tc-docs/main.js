@@ -80,6 +80,7 @@ import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, 
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
+import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
@@ -1491,7 +1492,7 @@ export default class Docs extends View {
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
       .when(Boolean(doc) && !tight, (e) => e.child(line()))
-      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
+      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
       .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
