@@ -237,3 +237,17 @@ test("the word commands in a group's name doesn't find what's in the group", asy
   search.type("tab");
   assert.equal(search.rows().some((row) => row.startsWith("New tab")), true);
 });
+
+test("pointing at a row picks it, so one row is lit and it's the one Enter runs", async () => {
+  const search = await open(), at = (id) => find(search.draw(), id), lit = () => findAll(search.draw(), (n) => /^search-.*:/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "bg")).map(text);
+  assert.deepEqual(lit(), ["Home"]);
+  at("search-doc:/fake/home/docs/nav/report.md").handlers.on_mouse_move({}, { notify() {} });
+  assert.equal(search.picked(), "Report: nav");
+  assert.equal(lit().length, 1);
+  search.keys("up"); assert.equal(search.picked(), "Stop the nav flicker", "the arrows go on from there");
+  search.enter(); assert.ok(JSON.stringify([search.ran(), host.state.shared]).includes("nav/plan.md"));
+
+  const again = await open(), old = find(again.draw(), "search-doc:/fake/home/docs/nav/report.md").handlers;
+  again.type("nav"); old.on_mouse_move({}, { notify() {} });
+  assert.notEqual(again.picked(), "Report: nav", "a pointer that moves before what was typed is drawn picks nothing");
+});

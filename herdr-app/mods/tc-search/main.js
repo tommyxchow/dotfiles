@@ -5,6 +5,7 @@
 //   the best match first (find.js). Herdr's ranks one flat list of commands.
 // - It's drawn as our other menus and lists are, in the look our mods share (shared/look.js), and its top stays where it
 //   is as the list below gets shorter, since that's where you're looking.
+// - The pointer and the arrow keys move the same pick, so only one row is ever lit, and it's the one Enter runs.
 // - What's picked is followed by what it is and not by its place, so an agent that starts meanwhile can't change it.
 //
 // It comes and goes at once, with no motion, like anything opened from the keyboard many times a day.
@@ -142,6 +143,8 @@ export default class Search extends View {
     cx.notify();
   }
 
+  // Pointing at a row picks it. Only a pointer that moves does: a list that opens or scrolls under a still one keeps its pick.
+  point(item, cx) { if (!this.rows || item.id === this.on) return; this.on = item.id; this.at = this.rows.indexOf(item); cx.notify(); }
   // What a row says at its end: a command's keys, a doc's date, or how an agent is doing.
   detail(t, item) {
     const { faint } = lookOf(t), says = (words) => div().flex_none().text_color(faint).child(words);
@@ -152,7 +155,7 @@ export default class Search extends View {
   }
   line(t, item, on) {
     const { faint } = lookOf(t);
-    return row(t, on).id(`search-${item.id}`).gap(8).on_click(() => this.go(item))
+    return row(t, on, { hovers: false }).id(`search-${item.id}`).gap(8).on_mouse_move((_e, cx) => this.point(item, cx)).on_click((_e, cx) => this.go(item))
       .child(h_flex().size(ICON).flex_none().items_center().justify_center().children([item.lead ?? (item.icon && svg(item.icon).size(ICON).text_color(t.muted))].filter(Boolean)))
       .child(h_flex().flex_1().min_w(0).gap(8)
         .child(div().min_w(0).truncate().child(item.title))
