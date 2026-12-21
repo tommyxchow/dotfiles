@@ -164,11 +164,11 @@ test("scrolling away from the pick takes it along, so Enter never runs a row tha
   Object.assign(search.search.scroll, { y: 200, viewport: 200 });
   search.search.scrolled({ notify() {} });
   const { rows, tops } = search.search, at = rows.indexOf(search.search.picked());
-  assert.ok(tops[at] >= 200 && tops[at - 1] < 200, `${tops[at]}`);
+  assert.ok(tops[at] >= 224 && tops[at - 1] < 224, `${tops[at]}, clear of the 24px fade`);
   search.search.scroll.y = 0;
   search.search.scrolled({ notify() {} });
   const back = search.search.rows.indexOf(search.search.picked());
-  assert.ok(tops[back] < 200 && tops[back + 1] + 28 > 200, `${tops[back]}`);
+  assert.ok(tops[back] + 28 <= 176 && tops[back + 1] + 28 > 176, `${tops[back]}`);
 });
 
 test("Enter right after a letter runs what that letter finds, not what was drawn before it", async () => {
@@ -250,6 +250,8 @@ test("pointing at a row picks it, so one row is lit and it's the one Enter runs"
   const again = await open(), old = find(again.draw(), "search-doc:/fake/home/docs/nav/report.md").handlers;
   again.type("nav"); old.on_mouse_move({}, { notify() {} });
   assert.notEqual(again.picked(), "Report: nav", "a pointer that moves before what was typed is drawn picks nothing");
+  again.type("tab"); const now = again.picked(); old.on_mouse_move({}, { notify() {} });
+  assert.equal(again.picked(), now, "nor does a row that's gone, once the arrows have listed the new ones");
 });
 
 test("a group with more than it shows ends in a row that shows them all, by a click or by Enter", async () => {

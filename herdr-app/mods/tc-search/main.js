@@ -18,7 +18,7 @@ import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./co
 import { find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
 import { textButton } from "./shared/buttons.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
+import { FADE_PX, afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { field } from "./shared/field.js";
 import { day, thousands } from "./shared/format.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
@@ -145,10 +145,12 @@ export default class Search extends View {
     cx.stop_propagation();
   }
   // Pointing at a row picks it. Only a pointer that moves does: a list that opens or scrolls under a still one keeps its pick.
-  point(item, cx) { if (!this.rows || item.id === this.on) return; this.on = item.id; this.at = this.rows.indexOf(item); cx.notify(); }
-  // The pick stays on screen as the list scrolls under it, so Enter never runs something you can't see.
+  // One typed away and not redrawn yet isn't in the list.
+  point(item, cx) { const at = this.rows?.indexOf(item) ?? -1; if (at < 0 || item.id === this.on) return; this.on = item.id; this.at = at; cx.notify(); }
+  // The pick stays on screen as the list scrolls under it, clear of the fade at either edge, so Enter never runs something you can't see.
   scrolled(cx) {
-    const top = this.scroll.offset().y, bottom = top + this.scroll.viewport_size().height, { rows, tops } = this;
+    const edges = fadeEdges(this.scroll), under = (edge) => (edges.includes(edge) ? FADE_PX : 0), y = this.scroll.offset().y;
+    const top = y + under("top"), bottom = y + this.scroll.viewport_size().height - under("bottom"), { rows, tops } = this;
     if (!rows) return; // Typed since, and not drawn yet.
     const seen = rows.filter((_item, i) => tops[i] >= top && tops[i] + ROW <= bottom), now = this.picked();
     if (seen.length && !seen.includes(now)) { const next = rows.indexOf(now) < rows.indexOf(seen[0]) ? seen[0] : seen.at(-1); this.on = next.id; this.at = rows.indexOf(next); }
