@@ -132,6 +132,7 @@ export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%
 // for a button that isn't showing, none of that is done. In the middle of the line's height the button would sit
 // over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
 const BUTTON = 24, AFTER_WORDS = 4;
+export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
 // beside a Chinese or Japanese letter or an emoji.
 const WIDE_LETTER = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Emoji_Presentation}";
@@ -147,8 +148,9 @@ export function lettersOf(parts, tall, size) {
   const at = parts.findIndex((_part, i) => tall[i] > tall[parts.length - 1] - 1);
   return tall[at] - (tall[at - 1] ?? 0) > 1.9 * size ? parts.toSpliced(at, 1, ...parts[at]) : null;
 }
-export function withButton(id, text, found, { width, size, onSelect, on = true, box = BUTTON }, button) {
-  const room = width - box - AFTER_WORDS, words = div().relative().w(room).child(markedWords(id, text, found, onSelect));
+// `fixed` is for a title that's pressed as a whole, like a row's, so its words can't be selected.
+export function withButton(id, text, found, { width, size, onSelect, fixed = false, on = true, box = BUTTON }, button) {
+  const room = width - box - AFTER_WORDS, words = div().relative().w(room).child(fixed ? div().child(text) : markedWords(id, text, found, onSelect));
   if (!on && !ends.has(`${id}|${text}`)) return words;
   const heights = (key) => keep(laid, key, laid.get(key) ?? []), whole = `${id}|${size}|${room}|${text}`, pieces = partsOf(text), all = (parts, tall) => parts.every((_part, i) => tall[i] > 0);
   const letters = all(pieces, heights(whole)) ? lettersOf(pieces, heights(whole), size) : null;

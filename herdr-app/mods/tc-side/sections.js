@@ -7,14 +7,14 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
 import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
-import { answeredCard, cardIcon, cardTop } from "./inbox-cards.js";
+import { COLUMN, answeredCard, cardIcon, cardTop, columnOf } from "./inbox-cards.js";
 import { Pipeline, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { ActivityLog, ChatCopy, actions, appOf, credit, joints, kindIcon, linkTo, linksOf, running, story } from "./shared/activity-view.js";
-import { HoverCards } from "./shared/hover-card.js";
+import { ActivityLog, ChatCopy, appOf, credit, joints, kindIcon, linkRow, linkTo, linksOf, running, story } from "./shared/activity-view.js";
+import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stateColor } from "./shared/work-states.js";
 import { figures } from "./shared/figures.js";
@@ -233,10 +233,12 @@ export class Sections {
     const id = `card-${entry.id}`, report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", () => run(`tc-docs.report=${entry.id}`)).flex_none();
     // One answer alone looks as it does on the Inbox's card.
     const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().map(tipOn(t, `${id}-by`, `Go to ${entry.by}`)).hover((s) => s.text_color(t.foreground)).on_click(() => goTo(address))).child(credit(t, entry, now, app, Boolean(address)));
-    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), entry.title, by))
-      .children(alone ? [] : story(t, entry))
-      .child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry)))
-      .when(more.length > 0, (el) => el.child(v_flex().pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+    // Its words and links start where its title does.
+    const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: CARD - 2 * CARD_SIDE - column, size: TEXT });
+    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(entry.title), by))
+      .children(alone ? [] : story(t, entry).map(inset))
+      .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
+      .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
         .on_click(() => run(`tc-docs.activity=${one.id}`)).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
   }

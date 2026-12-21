@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, style, text as drawn, theme, focus_handle } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, layOut, seen as visible, style, text as drawn, theme, focus_handle } from "../../test/fake-host.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
-const text = (el) => drawn(el).replaceAll("\u00a0", " ");
+const text = (el) => drawn(el).replaceAll("\u00a0", " "), seen = (el) => visible(el).replaceAll("\u00a0", " ");
 
 const { textPx } = await loadMod("../shared/lines.js"), { TEXT } = await loadMod("../shared/look.js"), { SEARCH } = await loadMod("../shared/search.js");
 const HOME = "/fake/home", BOARD = `${HOME}/.local/state/hq/board.md`, PICKS = `${HOME}/.claude/plans/picks.md`;
@@ -1757,16 +1757,17 @@ test("a click opens the entry on the Docs page, its card's name goes to its sess
 
 test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = mkdtempSync(join(tmpdir(), "side-test-"));
-  const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/plan.md`, "https://five.test/x"] };
+  const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };
   // From before today, with nothing today.
   const yesterday = await activity([{ id: "b", title: "Short", minutes: 30 * HOUR, more: "Why.", links: ["https://www.a.test/x"] }]), old = yesterday.rest("activity-b");
   const { rest, cx } = await activity([], logged([entry], home));
   const card = () => rest("activity-a");
-  assert.equal(text(card()), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runplanCopy for chat`);
-  assert.match(text(old), /^ShortShipped yesterday at 6:00amWhy\.a\.testCopy for chat$/);
+  layOut(card(), cx); layOut(old, yesterday.cx);
+  assert.equal(seen(card()), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runnav-plan`);
+  assert.match(seen(old), /^ShortShipped yesterday at 6:00amWhy\.a\.test$/);
   const copied = []; cx.open_url = (url) => copied.push(["open", url]); cx.write_to_clipboard = (words) => copied.push(["copy", words]);
   for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card(), id), cx);
-  click(find(old, "card-b-copy"), cx);
+  click(find(yesterday.rest("activity-b"), "card-b-copy"), cx);
   const day = new Date(NOW), before = new Date(NOW - 30 * 3600_000), short = (d) => `${d.getMonth() + 1}/${d.getDate()}`, base = home.replaceAll("\\", "/");
   assert.deepEqual(copied, [["open", entry.links[0]], ["copy", `About "${title}" (${short(day)}, 11:59am), full report: ${base}/.local/state/activity/reports/2026-12-19-a.md.`], ["copy", `About "Short" (${short(before)}, 6:00am): Why. https://www.a.test/x`]]);
   assert.deepEqual(host.ran, [[`tc-docs.read=${entry.links[3]}`, undefined], ["tc-docs.report=a", undefined]]);
@@ -2313,9 +2314,9 @@ test("an answer in your own words is the one that's checked, in quotes, and a no
 });
 
 test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
-  const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return text(rest("activity-a")); };
+  const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return seen(rest("activity-a")); };
   const both = { ...answered("7", "a", "keep it", "b, drop it", null) };
-  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]maKeep itbDrop itCopy/);
+  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]maKeep itbDrop it$/);
   assert.match(await at({ ...both, more: "It was the calmer one." }), /It was the calmer one\./);
 });
 

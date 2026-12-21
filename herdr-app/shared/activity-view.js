@@ -8,11 +8,11 @@ import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, dayIn, entriesOf, kindOf, linesIn } from "./activity.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
-import { textButton } from "./buttons.js";
 import { answersStory } from "./decided-view.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
+import { copyButton, withButton } from "./page.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 import { mix } from "./wash.js";
@@ -150,14 +150,15 @@ export function forChat(entry) {
 
 const COPIED_MS = 1500;
 export class ChatCopy {
-  button(t, id, entry) {
-    const done = this.copied === entry.id;
-    // As wide either way, so nothing moves as it says so.
-    return textButton(id, div().w(84).flex().justify_center().child(done ? "Copied" : "Copy for chat"), t, (cx) => {
+  // An open entry's title with the button that copies it right after its last word, as a doc's title has, so no row
+  // is there for the button alone. It takes no height of its own, or the line would grow as the entry opens.
+  titled(t, id, entry, text, { width, size }) {
+    const click = (cx) => {
       cx.write_to_clipboard(forChat(entry));
       this.copied = entry.id;
       cx.spawn(async (cx) => { await cx.sleep(COPIED_MS); if (this.copied === entry.id) this.copied = null; cx.notify(); });
-    });
+    };
+    return withButton(id, text, [], { width, size, fixed: true }, div().my(-4).child(copyButton(t, id, { done: this.copied === entry.id, click }, "Copy for chat")));
   }
 }
 
@@ -168,4 +169,5 @@ export const credit = (t, entry, now, app = null, runs = false) => h_flex().item
   .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");
-export const actions = (links, copy) => h_flex().pt(4).gap(14).items_end().child(h_flex().flex_1().min_w(0).gap_x(14).flex_wrap().children(links)).child(copy);
+// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.
+export const linkRow = (links) => (links.length ? [h_flex().gap_x(14).flex_wrap().children(links)] : []);

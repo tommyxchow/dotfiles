@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, kids, text, style, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, layOut, seen, text, style, theme } from "../../test/fake-host.mjs";
 import { dress } from "../../shared/look.js";
 
 // Waits for what a click or a tick started, and for all that starts in turn. What the page starts as it
@@ -68,16 +68,29 @@ test("an entry opens in place with its story and its whole report, and closes ag
   const page = await open();
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
-  const box = () => text(page.at("entry-c-box"));
-  assert.equal(box(), "Work cin app12:02pmFirst.Second.Open the reportCopy for chat");
+  const box = () => seen(page.at("entry-c-box"));
+  assert.equal(box(), "Work cin app12:02pmFirst.Second.Open the report");
   await page.click("entry-c-report");
-  assert.equal(box(), "Work cin app12:02pmHide the reportCopy for chatAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
+  assert.equal(box(), "Work cin app12:02pmHide the reportAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
   assert.equal(box(), "Work cin app12:02pm", "one at a time");
   await page.click("entry-b");
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
+});
+
+test("an open entry's copy button is beside its title and leaves the row open, and one with nothing more to say has no room under it", async () => {
+  const page = await open();
+  page.docs.showPage("activity", page.cx);
+  assert.equal(page.at("entry-b-copy"), null, "only an open one has it");
+  await page.click("entry-b");
+  layOut(page.at("entry-b"), page.cx);
+  assert.ok(find(page.at("entry-b"), "entry-b-copy"), "on the title's own row");
+  assert.equal(kids(page.at("entry-b-box")).at(-1).elementId, "entry-b", "with nothing under it");
+  page.at("entry-b-copy").handlers.on_click({}, page.cx); // Its "Copied" goes away on a clock this page never runs.
+  assert.match(page.went.at(-1)[1], /^About "Work b" /);
+  assert.ok(page.at("entry-b-copy"), "still open");
 });
 
 test("a link in a report opens only a web address or a doc, and copies any other file", async () => {

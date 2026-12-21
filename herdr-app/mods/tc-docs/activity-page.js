@@ -8,11 +8,11 @@ import { InputState, h_flex, v_flex } from "gpui-base";
 import { readTextFile } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { ActivityLog, ChatCopy, NAME_GAP, actions, appOf, follow, joints, kindIcon, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, NAME_GAP, appOf, follow, joints, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
-import { drawPiece, pageFont } from "./shared/page.js";
+import { BESIDE_WORDS, drawPiece, pageFont } from "./shared/page.js";
 import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { quoted } from "./shared/notice.js";
@@ -202,11 +202,14 @@ export class ActivityPage {
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
     const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, moment(entry.at))).child(figures(clock(entry.at), TEXT));
+    // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
+    // bold, so its lines break at the same words as it opens.
+    const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
       .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says)).child(kindIcon(t, entry.kind)))
       .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(open, (el) => el.font_semibold()).child(entry.title))
+        .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(!open, (el) => el.pr(BESIDE_WORDS)).child(open ? this.copy.titled(t, `${id}-copy`, entry, entry.title, { width: titlePx, size: ROW_TEXT }) : entry.title))
         .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))
       .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())))
       .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time()))); // At the end, so every row starts at the page's edge.
@@ -214,11 +217,9 @@ export class ActivityPage {
     const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joints(t, { ...ends, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
     if (!open) return box.child(row);
     const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), (cx) => this.read(entry, cx)).flex_none();
-    return box.bg(t.hover).child(row).child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5)
-      // The report says the same at length, so it takes the story's place.
-      .children(this.reading === entry.id ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 }))
-      .child(div().text_size(TEXT).child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry))))
-      .when(this.reading === entry.id, (el) => el.child(this.report(t, entry, width, layout, docs, cx))));
+    // The report says the same at length, so it takes the story's place.
+    const reading = this.reading === entry.id, inside = [...(reading ? [] : story(t, entry, { size: ROW_TEXT, high: ROW_TEXT * 1.5 })), ...linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map((el) => el.text_size(TEXT)), ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
+    return box.bg(t.hover).child(row).when(inside.length > 0, (el) => el.child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5).children(inside)));
   }
 
   // A report is kept without the sections a link to one needs.

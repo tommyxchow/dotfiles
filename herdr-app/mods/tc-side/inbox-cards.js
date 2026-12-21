@@ -12,7 +12,8 @@ import { capital } from "./shared/decision.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 
-const GAP = 8, LINE = 19, COLUMN = ICON + GAP, DOC = "mods/tc-docs/file-text.svg", CHECK = "mods/tc-docs/check.svg", MINUS = "mods/tc-docs/minus.svg";
+export const COLUMN = ICON + 8;
+const GAP = 8, LINE = 19, DOC = "mods/tc-docs/file-text.svg", CHECK = "mods/tc-docs/check.svg", MINUS = "mods/tc-docs/minus.svg";
 // How far the filled surface reaches past the words on it, which stay in line with the rest of the card.
 const REACH = 8;
 // The room a card has inside its padding, and what "Recommended" takes at the end of a line.

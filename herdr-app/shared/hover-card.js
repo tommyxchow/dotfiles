@@ -16,6 +16,7 @@ const BESIDE = 12;
 // As tall as one gets, about 22 lines, and the room it leaves above and below in a window shorter than that. What says
 // more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
 const TALL = 480, CLEAR = 16, PAD_X = 14, PAD_Y = 12;
+export const CARD_SIDE = PAD_X + 1; // What the padding and the edge take of its width on each side.
 const tallest = () => { const high = globalThis.window?.viewport_size?.().height; return high ? Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR) : TALL; };
 
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
