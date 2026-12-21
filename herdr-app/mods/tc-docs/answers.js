@@ -303,13 +303,15 @@ export class Answers {
   folded(doc, q) { return Boolean(answersTo(doc).said[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
   line(t, doc, q) {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
-    const says = [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
-    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().h(44).px(13).gap(12).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
+    // Open, the picked choice below has its name and the note, so the line only says when it went.
+    const [says, ...more] = open && option ? ["Your answer"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
+    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
-      .when(Boolean(option), (e) => e.child(this.letter(t, option.letter, true)))
-      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(says))
-      .child(div().flex_none().pt(2).text_size(13).font_medium().text_color(t.dim).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { radius: 6, color: t.selected }).flex_none().h(28).px(8).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
+      .when(Boolean(option) && !open, (e) => e.child(this.letter(t, option.letter, true)))
+      // Their own words show whole, under the pick they came with.
+      .child(v_flex().flex_1().min_w(0).gap(2).child(div().font_medium().text_color(t.foreground).child(says)).children(more.map((words) => div().text_color(t.muted).child(words))))
+      .child(div().flex_none().pt(3).text_size(13).font_medium().text_color(t.dim).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`))
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { radius: 6, color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring
@@ -339,7 +341,8 @@ export class Answers {
         .child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(option.label, "label") : words(option.body, "body")))
           .when(option.recommended, (line) => line.child(tag())))
-        .when(named && Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(t.muted)))));
+        .when(named && Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(t.muted))))
+        .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`))));
     return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));
   }
 

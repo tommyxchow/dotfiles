@@ -17,8 +17,9 @@ const PICKED = /^\s*(?:$|[,;:.!()–—-]|(?:actually|also|and|but|for now|inste
 const BETWEEN = /^(?:[\s,;.&+/]|and\b|then\b)+/i;
 // Words after a pick that ask about it, so the question is still open.
 const ASKS = /^\s*(?:\?|[,;:.–—-]?\s*(?:but|tho|though|what|why|how|does|would|or|hm+|wait|not sure|unless)\b[^\n]*\?)/i;
-// Where Docs and the sidebar end the message they send, which is recorded as it goes.
-const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*$/;
+// Where Docs and the sidebar end the message they send, which is recorded as it goes. They paste it, and
+// Claude Code puts a tag around what is pasted.
+const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*(?:<\/pasted_content>\s*)?$/;
 // Another session's words, or the harness's own, which come in as a message does.
 const NOT_TYPED = /<(?:hc\s+from=|(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
 
@@ -52,7 +53,10 @@ export function answersTyped(message, open) {
       continue;
     }
     const noted = NOTE.exec(words), ask = noted && asked(noted[1]), note = noted && words.slice(noted[0].length).trim();
-    if (ask && note) { found.delete(ask); found.set(ask, { ask, pick: null, note }); }
+    if (!ask || !note) continue;
+    // "20a", then "20: only on the wide one", is one answer, unless those words ask about the pick.
+    const before = found.get(ask), pick = before && !ASKS.test(note) ? before.pick : null;
+    found.delete(ask); found.set(ask, { ask, pick, note: pick && before.note ? `${before.note}\n${note}` : note });
   }
   return [...found.values()].map(({ ask, pick, note }) => ({ ask, pick, note }));
 }

@@ -355,7 +355,7 @@ export class Inbox {
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
+    const says = answer.sent ? `Sent ${answer.pick || answer.words ? `${words}${answer.pick && note ? `. ${note}` : ""}` : `your note: ${note}`}` : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = id; cx.notify(); return; }
