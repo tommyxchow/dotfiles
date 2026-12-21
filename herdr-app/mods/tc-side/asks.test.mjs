@@ -17,11 +17,11 @@ const BOARD = `# Board
 - 11. nobody: not a question (pick a: no)
 `;
 
-test("the board's numbered questions come oldest first, each with who asked, the pick, and the doc it names", () => {
+test("the board's numbered questions keep its order, the most urgent first, each with who asked, the pick, and the doc it names", () => {
   assert.deepEqual(questionsOn(BOARD, HOME), [
-    { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, options: [], doc: null },
-    { number: "9", who: "hq", text: "Make try.sh open its window on a private space", pick: "9a, yes, small worker after the current ones", options: [{ letter: "a", label: "yes, small worker after the current ones", why: "", recommended: true }], doc: null },
     { number: "10", who: "nav-menu", text: "Menu look", pick: "10a, B three sections", options: [["a", "B three sections"], ["b", "A roomier rows"], ["c", "C one list"]].map(([letter, label]) => ({ letter, label, why: "", recommended: letter === "a" })), doc: `${HOME}/.claude/plans/Picks 2026-12-19 evening.md` },
+    { number: "9", who: "hq", text: "Make try.sh open its window on a private space", pick: "9a, yes, small worker after the current ones", options: [{ letter: "a", label: "yes, small worker after the current ones", why: "", recommended: true }], doc: null },
+    { number: "4", who: "docs-looks", text: "Serif reading font, on hold", pick: null, options: [], doc: null },
   ]);
 });
 

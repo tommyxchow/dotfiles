@@ -13,8 +13,8 @@ const HOME = "/fake/home", BOARD = `${HOME}/.local/state/hq/board.md`, PICKS = `
 const claude = { name: "Claude Code", key: "claude", agent: true };
 const hq = { address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } };
 const board = `## Needs you
-- 10. nav-menu: menu look (a, pick: three sections / b: one list). In ~/.claude/plans/picks.md.
 - 9. hq: save the rule (pick a: yes).
+- 10. nav-menu: menu look (a, pick: three sections / b: one list). In ~/.claude/plans/picks.md.
 `;
 const needs = [{ path: PICKS, title: "Picks", ask: "Pick a look.", at: Date.now() }, { path: `${HOME}/.claude/plans/audit.md`, title: "Audit", ask: "Choose.", at: Date.now() - 1000 }];
 

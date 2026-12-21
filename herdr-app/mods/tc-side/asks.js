@@ -49,6 +49,7 @@ const QUESTION = /^- (?:\*\*(\d+)\.\*\*|(\d+)\.) ([^:\s]+): (.+)$/;
 // Whether a numbered line there isn't in that shape, so a question may be missing from the list.
 export const unreadable = (board) => needsYou(board).some((line) => /^\s*[-*] \**\d+\**[.)]/.test(line) && !QUESTION.test(line));
 
+// In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {
   return needsYou(board).map((line) => {
     const [, bold, bare, who, says] = QUESTION.exec(line) ?? [], number = bold ?? bare;
@@ -57,5 +58,5 @@ export function questionsOn(board, home) {
     // A file it names reads by its name alone, as a path would take both lines.
     const text = plain(options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
     return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), options: pick ? choicesOf(options.words, pick[0]) : [], doc: doc ? home + doc : null };
-  }).filter(Boolean).sort((a, b) => a.number - b.number);
+  }).filter(Boolean);
 }
