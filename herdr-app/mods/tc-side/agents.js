@@ -59,6 +59,7 @@ import { ownTitle } from "./shared/titles.js";
 import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { NO_FILL, lights, swap } from "./shared/motion.js";
 import { twoLines } from "./shared/lines.js";
 import { shownStatus, waitingMark, waitingOn, waitingOnly } from "./shared/waiting.js";
 
@@ -441,7 +442,7 @@ export class AgentList {
     // 32: the row's padding and the list's, 8 on each side.
     const status = this.status(t, k, a.status, { room: this.width - 32 - indent, where, focused: a.focused });
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
-      .hover(s => s.bg(t.hover).text_color(t.foreground))
+      .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
       .tooltip(a.pinned ? "Unpin" : "Pin to the top")
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -450,7 +451,7 @@ export class AgentList {
       .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
     return v_flex().id(`agent-${a.address}`).px(8).pt(7).pb(8).gap(1).rounded(RADIUS).flex_none()
       .when(a.focused, el => el.bg(t.selected))
-      .hover(s => s.bg(t.hover)).cursor_pointer()
+      .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover })).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
@@ -468,9 +469,9 @@ export class AgentList {
           // A forced-open fold keeps the button's box, so its chevron lines up with the others.
           .h(18).px(3).rounded(4)
           .when(!forced, btn => btn.cursor_pointer()
-            .hover(s => s.bg(t.hover).text_color(t.foreground))
+            .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(ICON))
+          .child(swap(`helper-arrow-${a.address}`, !folded, `mods/workspace-chrome/chevron-right.svg`, `mods/workspace-chrome/chevron-down.svg`))
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.
         .when(members.length > 0, el => el.child(div().flex_1()))
@@ -489,7 +490,7 @@ export class AgentList {
     const room = this.width - 24 - left - indent;
     const plain = isPlain(k), says = plain ? null : this.status(t, k, status, { room, focused: on });
     return v_flex().id(`helper-${parent}-${k.address}`).pl(left).pr(8).pt(7).pb(8).gap(1).rounded(RADIUS).flex_none()
-      .when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+      .when(on, el => el.bg(t.selected)).map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover })).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .child(h_flex().h(20).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().w(ICON).flex_none().child(pic)))
@@ -504,7 +505,7 @@ export class AgentList {
   railCell(t, id, pic, status, on, title, k, open, height = 26) {
     const says = this.says(k, status);
     return h_flex().flex_none().justify_center().child(h_flex().id(id).w(36).h(height).px(1).gap(3)
-      .rounded(6).flex_none().items_center().cursor_pointer().when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
+      .rounded(6).flex_none().items_center().cursor_pointer().when(on, el => el.bg(t.selected)).map(lights(t, id, { radius: 6, color: on ? NO_FILL : t.hover }))
       .tooltip(says ? `${title}: ${says}` : title).on_click(open)
       .child(h_flex().flex_1().min_w(0).justify_end().child(pic))
       .child(mark(t, status, true)));
@@ -600,10 +601,10 @@ export class AgentList {
       // "Needs you 2" means two Needs you marks; a space counts every agent in it.
       const inState = a => (a.status === state ? 1 : 0) + helpers.get(a.address).filter(k => k.status === state).length;
       const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
-      const header = h_flex().id(`agent-section-${id}`).mt(4).h(ROW).px(8).gap(GAP).flex_none().items_center()
+      const header = h_flex().id(`agent-section-${id}`).mt(4).h(ROW).px(8).gap(GAP).flex_none().items_center().rounded(RADIUS).map(lights(t, `agent-section-${id}`))
         .text_color(idle ? t.muted : statusText(t, state) ?? t.dim).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(figures(count, TEXT))))
-        .rounded(RADIUS).hover(s => s.bg(t.hover)).cursor_pointer()
+        .cursor_pointer()
         .on_click(toggle)
         .child(div().flex_1())
         .when(!open && (working || (!byPriority && top && top !== "idle")), el => el.child(mark(t, working ? "working" : top, true)))
@@ -615,7 +616,7 @@ export class AgentList {
         // The line is cut short and leaves helpers out, so its tooltip names everyone in the section.
         const everyone = members.flatMap(({ agent: a }) => [nameOf(a), ...helpers.get(a.address).map(({ terminal: k }) => helperName(k))]);
         return [header, h_flex().id("agent-section-working-names").h(20).pl(8 + INDENT_PX).pr(8).flex_none().items_center()
-          .text_color(t.muted).rounded(RADIUS).hover(s => s.bg(t.hover)).cursor_pointer()
+          .text_color(t.muted).rounded(RADIUS).map(lights(t, "agent-section-working-names")).cursor_pointer()
           .tooltip(`Show the working agents: ${everyone.join(", ")}`).on_click(toggle)
           .child(div().min_w(0).truncate().child(names))];
       }

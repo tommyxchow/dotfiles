@@ -38,7 +38,7 @@ import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpac
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
-import { Motion } from "./shared/motion.js";
+import { Motion, lights, more } from "./shared/motion.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
@@ -80,7 +80,7 @@ export default class SheetSide extends View {
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
   button(t, id, glyph, label, action) {
     return h_flex().id(id).size(ROW).flex_none().items_center().justify_center().rounded(RADIUS)
-      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
+      .text_color(t.dim).map(lights(t, id)).hover(s => s.text_color(t.foreground)).cursor_pointer().tooltip(label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
       .child(icon(glyph, ICON));
   }
@@ -96,7 +96,7 @@ export default class SheetSide extends View {
   search(t, mac, width) {
     const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
     return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
-      .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
+      .bg(t.hover).text_color(t.dim).map(lights(t, "sheet-search", { radius: 7, ...more(t) })).hover(s => s.text_color(t.foreground)).cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
@@ -140,7 +140,7 @@ export default class SheetSide extends View {
     if (narrow) return h_flex().h(30).flex_none().items_center().justify_center().child(button);
     const closed = this.folded();
     return h_flex().id(`section-${this.part}`).h(ROW).mb(2).flex_none().px(8).gap(6).items_center().rounded(RADIUS).font_medium().text_color(t.dim)
-      .hover(s => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); cx.notify(); })
+      .map(lights(t, `section-${this.part}`)).cursor_pointer().on_click((_e, cx) => { localStorage.setItem(`${this.part}.folded`, String(!closed)); cx.notify(); })
       .child(title).child(div().flex_1()).when(Boolean(button), el => el.child(button))
       .when(closed, el => el.child(icon("chevron-right", ICON)));
   }
@@ -160,7 +160,7 @@ export default class SheetSide extends View {
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
       .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(7)
-        .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
+        .text_size(12.5).text_color(t.muted).map(lights(t, "sheet-machines", { radius: 7 })).hover(s => s.text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
       .child(settings);

@@ -34,6 +34,7 @@ import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { lights } from "./shared/motion.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height in Herdr's sheet-side, so a flipped menu ends 4px above its row:
@@ -555,7 +556,7 @@ export class SpaceList {
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().hover(s => s.bg(t.hover))
+        .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: collapsed ? 6 : RADIUS }))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -576,12 +577,12 @@ export class SpaceList {
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(ICON).flex_none()));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(RADIUS)
-        .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+        .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: collapsed ? 6 : RADIUS })).hover(s => s.text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
@@ -594,7 +595,7 @@ export class SpaceList {
         .child(h_flex().gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().tooltip(login).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+            .text_color(t.foreground).bg(t.raised).cursor_pointer().map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -686,7 +687,7 @@ export class SpaceList {
       .justify_center()
       .rounded(RADIUS)
       .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(!on, (el) => el.map(lights(t, `space-${w.id}`)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -747,7 +748,7 @@ export class SpaceList {
       .justify_center()
       .items_center()
       .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`, { radius: 6 })))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .tooltip(w.name)

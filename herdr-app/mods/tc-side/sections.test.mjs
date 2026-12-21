@@ -716,6 +716,15 @@ test("in a long Inbox the Send button stays in reach once something is picked, u
   assert.deepEqual(roomy.kept(roomy.lay()), [], "while it's only still growing, nothing is kept");
 });
 
+test("the pointer on the kept Send button lights only that one, and leaves nothing lit once it goes", async () => {
+  const { cx, lay, draw } = await tray({ part: 100, agents: 100, room: 70 });
+  lay(); click(find(draw(), "question-row-10"), cx); click(find(draw(), "choice-10-b"), cx); lay();
+  const lit = (root) => findAll(root, (n) => /^send-.*-lit$/.test(n.elementId ?? "") && style(n, "opacity") === 1).map((n) => n.elementId);
+  find(lay(), "send-hq-kept-lit").handlers.on_hover(true, cx);
+  assert.deepEqual(lit(lay()), ["send-hq-kept-lit"]);
+  assert.deepEqual(lit(lay({ y: 47 })), []);
+});
+
 test("with picks for two sessions, the Send button kept is the open question's", async () => {
   const { lay, kept, inbox } = await tray({ part: 60, agents: 60, room: 20, shared: { "tc.docs.needs": [], "tc.docs.questions": [asking({ path: `${HOME}/docs/menu.md`, key: "~/docs/menu.md" })] } });
   lay();

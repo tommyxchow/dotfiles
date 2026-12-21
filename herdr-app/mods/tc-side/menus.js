@@ -1,6 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { NO_FILL, lights } from "./shared/motion.js";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
@@ -186,7 +187,7 @@ export class SidebarMenu {
       .children(menu.flatMap((item, i) => {
         const color = item.label === "Color";
         const row = h_flex().id(`menu-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
-          .text_color(t.foreground).when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+          .text_color(t.foreground).when(i === this.at, el => el.bg(t.selected)).map(lights(t, `menu-item-${i}`, { radius: 7, color: i === this.at ? NO_FILL : t.hover })).cursor_pointer()
           .on_click((_e, cx) => {
             this.at = i;
             item.action();
@@ -201,7 +202,7 @@ export class SidebarMenu {
         if (!color || !this.colors) return [row];
         return [row, h_flex().h(33).px(6).gap(3).items_center().children(PALETTE.map(([token, name], j) =>
           h_flex().id(`swatch-${token}`).size(28).items_center().justify_center().rounded(5)
-            .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
+            .tooltip(name).cursor_pointer().map(lights(t, `swatch-${token}`, { radius: 5, color: j === this.colorAt ? NO_FILL : t.hover }))
             .when(j === this.colorAt, el => el.bg(t.selected))
             .on_click(() => this.chooseColor(token))
             .child(h_flex().size(16).items_center().justify_center().rounded(4).bg(markFill(t, token))

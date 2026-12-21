@@ -6,6 +6,7 @@ import { h_flex } from "gpui-base";
 import { agents, home, machines, run } from "herdr";
 import { figures } from "./shared/figures.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { lights } from "./shared/motion.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 
@@ -36,15 +37,17 @@ export const loading = () => machines().some((m) => m.name === null && m.layout 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color`, `extra` follows it, and `end` sits at its end.
-export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = false, onClick = null, extra = null, end = [] } = {}) {
+// `kept` is for a second copy of one that is in the list too: a highlight of its own, or both would light up, and the
+// list's would stay lit once the copy went away under the pointer.
+export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = false, onClick = null, extra = null, end = [], kept = false } = {}) {
   return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
-    .when(Boolean(onClick), (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
+    .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${kept ? "-kept" : ""}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
     .child(div().flex_none().text_color(label).child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
     .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
 }
 // One of the marks the folded sidebar keeps, as big as its icons' cells.
-export const railCell = (t, id, tip, onClick, child) => h_flex().id(id).w(36).h(26).items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+export const railCell = (t, id, tip, onClick, child) => h_flex().id(id).w(36).h(26).items_center().justify_center().rounded(6).cursor_pointer().map(lights(t, id, { radius: 6 }))
   .tooltip(tip).on_click((_e, cx) => onClick(cx)).child(child);
 // Three name what it is without a tooltip taller than the rail's rows.
 export const firstFew = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;

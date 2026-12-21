@@ -645,7 +645,7 @@ test("the Agents heading's sort button draws its glyph at the rows' chevron size
   side.init({ part: "agents" }, cx);
 
   const sort = find(side.render(cx), "sheet-agent-sort");
-  const glyph = kids(sort)[0];
+  const glyph = kids(sort).at(-1);
 
   assert.equal(glyph.arg, "mods/tc-side/arrow-down-wide-narrow.svg", "Priority reads as a sort, not a clock");
   assert.equal(style(glyph, "size"), 14, "the section headers' chevrons are 14px");

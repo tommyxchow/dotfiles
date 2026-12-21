@@ -16,6 +16,7 @@ import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { lights } from "./shared/motion.js";
 import { bare } from "./shared/titles.js";
 
 // What a pipeline row's name keeps: about nine letters. Where its state's words would leave less,
@@ -80,7 +81,7 @@ export class Sections {
     const short = row.number ? `#${row.number}` : row.count ? String(row.count) : "", count = (text, of) => Boolean(text) && div().text_color(of).child(figures(text, TEXT));
     const says = row.state === "lines" ? h_flex().gap(4).children([count(row.added, greenText(t)), count(row.removed, t.ansi1)].filter(Boolean)) : fits ? words : short;
     const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).flex_none().items_center().rounded(RADIUS).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
+      .map(lights(t, `work-${row.id}`)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
       .child(svg(icon).size(ICON).flex_none().text_color(t[color]))
       .child(div().flex_1().min_w(0).truncate().child(row.name))
       .when(Boolean(says), (el) => el.child(div().flex_none().text_color(loud ? t.ansi9 : t.dim).child(says)));
@@ -134,17 +135,17 @@ export class Sections {
 
   // `closed`: its rows aren't in sight, so Pipeline says its worst state, where the folded
   // sidebar would too.
-  heading(t, id, count, closed, onClick) {
+  heading(t, id, count, closed, onClick, kept = false) {
     const worst = id === "pipeline" && closed && this.worst();
-    if (id !== "activity") return heading(t, id, TITLES[id], { count, closed, onClick, end: [worst && svg(worst.icon).size(ICON).text_color(t[worst.color])] });
+    if (id !== "activity") return heading(t, id, TITLES[id], { count, closed, onClick, kept, end: [worst && svg(worst.icon).size(ICON).text_color(t[worst.color])] });
     // Its rows can be older than its count, so the count says what it's of, where there's room.
     const says = `${!closed && count > SHOWN ? `${SHOWN} of ${count}` : count} today`, whole = textPx(`${TITLES[id]} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
-    return heading(t, id, TITLES[id], { count: whole ? 0 : count, closed, onClick, extra: whole && count > 0 && div().id("activity-today").font_normal().child(figures(says, TEXT)), end: [!closed && this.seeAll(t)] });
+    return heading(t, id, TITLES[id], { count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(figures(says, TEXT)), end: [!closed && this.seeAll(t)] });
   }
 
   seeAll(t) {
     return h_flex().id("activity-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(RADIUS).cursor_pointer().font_normal().text_color(t.muted)
-      .hover((s) => s.bg(t.selected).text_color(t.foreground)).active((s) => s.opacity(0.8))
+      .map(lights(t, "activity-all", { color: t.selected })).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); run("tc-docs.activity"); }).child(SEE_ALL);
   }
 
@@ -176,7 +177,7 @@ export class Sections {
     if (!headings.length) return null;
     const counts = { pipeline: this.pipeline.rows().length, activity: this.today() };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
-      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); })));
+      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); }, true)));
   }
 
   // Redraws only when what is kept there changes, not on every wheel step.
@@ -203,7 +204,7 @@ export class Sections {
   // the name goes to the session while it's live.
   entry(t, entry, now, room, address) {
     const { first, rest } = twoLines(entry.title, TEXT, room), name = whose(entry), id = `activity-${entry.id}`, at = shortDay(entry.at, now), both = room >= NAME_AND_TIME || textPx(`${name}${at}`, TEXT) + GAP <= room;
-    const row = v_flex().id(id).px(8).pt(6).pb(7).gap(1).rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click(() => run(`tc-docs.activity=${entry.id}`))
+    const row = v_flex().id(id).px(8).pt(6).pb(7).gap(1).rounded(RADIUS).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
       .child(h_flex().gap(GAP).items_center().child(kindIcon(t, entry.kind)).child(line(first).flex_1().min_w(0)))
       .when(Boolean(rest), (el) => el.child(line(rest).ml(INDENT_PX)))
       .child(h_flex().pl(INDENT_PX).gap(GAP).text_color(t.dim).child(h_flex().flex_1().min_w(0).when(Boolean(name), (el) => el.child(line(name).id(`${id}-by`).min_w(0)
