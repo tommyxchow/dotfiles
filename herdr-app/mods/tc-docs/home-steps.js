@@ -4,7 +4,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { clock, dayOf } from "./shared/activity.js";
+import { dayOf } from "./shared/activity.js";
+import { clock } from "./shared/format.js";
 import { appIcon } from "./shared/app-icon.js";
 import { ICON, ROW, lookOf } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";

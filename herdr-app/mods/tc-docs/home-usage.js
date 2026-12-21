@@ -1,6 +1,8 @@
 // What the usage chart says: the plan's windows, or this week's dollars against a budget where a plan has none.
 // No Herdr imports, so Node can test it.
 
+import { duration, thousands } from "./shared/format.js";
+
 const WINDOWS = [{ id: "5h", name: "5 hours" }, { id: "7d", name: "7 days" }];
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
@@ -23,12 +25,8 @@ export function windowsNow(sessions, now) {
   });
 }
 
-// "2h 46m", "3d 3h" or "12m".
-export function until(at, now) {
-  const minutes = Math.max(1, Math.round((at - now) / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
-  const two = (a, b) => (b[0] ? `${a} ${b[0]}${b[1]}` : a);
-  return days ? two(`${days}d`, [hours % 24, "h"]) : hours ? two(`${hours}h`, [minutes % 60, "m"]) : `${minutes}m`;
-}
+// "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.
+export const until = (at, now) => duration(Math.max(1, Math.round((at - now) / 60_000)) * 60_000);
 
 // ---- the week, from Monday
 
@@ -46,6 +44,5 @@ export function budgetIn(words) {
   const plain = String(words).trim().replace(/^\$/, "").replaceAll(",", "");
   return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : null;
 }
-// "1,460", and "$1,460". By hand, since Herdr's engine has no Intl.
-export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+// "$1,460"
 export const dollars = (n) => `$${thousands(Math.round(n))}`;

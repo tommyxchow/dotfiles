@@ -6,14 +6,14 @@ import { h_flex, v_flex } from "gpui-base";
 import { run } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { solidButton, textButton } from "./shared/buttons.js";
-import { clock, dayOf } from "./shared/activity.js";
+import { dayOf } from "./shared/activity.js";
 import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
 import { TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { count } from "./shared/format.js";
+import { clock, count } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD } from "./home-style.js";
 
@@ -35,7 +35,7 @@ export function headlineOf(needs) {
 
 // How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
 // left out, since it has just counted them; `all` counts those too.
-const STANDS = [["blocked", (n) => `${n} ${n === 1 ? "needs" : "need"} you`], ["wrong", (n) => `${n} went wrong`], ["working", (n) => `${n} working`], ["waiting", (n) => `${n} waiting`], ["shipped", (n) => `${n} shipped`], ["done", (n) => `${n} finished`], ["idle", (n) => `${n} idle`]];
+const STANDS = [["blocked", (n) => count(n, "needs you", "need you")], ["wrong", (n) => `${n} went wrong`], ["working", (n) => `${n} working`], ["waiting", (n) => `${n} waiting`], ["shipped", (n) => `${n} shipped`], ["done", (n) => `${n} finished`], ["idle", (n) => `${n} idle`]];
 export function agentsLine(work, all = false) {
   if (!work || work.stale) return "";
   const { agents } = work, said = STANDS.filter(([state]) => all || state !== "blocked").map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say]).filter(([n]) => n).map(([n, say]) => say(n));

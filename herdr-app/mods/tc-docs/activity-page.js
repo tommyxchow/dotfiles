@@ -6,9 +6,9 @@
 import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { readTextFile } from "herdr";
-import { KEEP_DAYS, KINDS, clock, dayOf, kindOf } from "./shared/activity.js";
+import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
-import { ActivityLog, ChatCopy, NAME_GAP, actions, appOf, follow, joints, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, running, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, NAME_GAP, actions, appOf, follow, joints, kindIcon, linkTo, linksOf, paragraphs, reportPath, running, whose } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
@@ -17,7 +17,8 @@ import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { NO_FILL, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { dayWords, daysAgo, has, searchWords } from "./docs.js";
+import { dayWords, has, searchWords } from "./docs.js";
+import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
@@ -198,7 +199,7 @@ export class ActivityPage {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
     const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().child(name));
-    const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, `${longDay(entry.at)} at ${clock(entry.at)}`)).child(figures(clock(entry.at), TEXT));
+    const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, moment(entry.at))).child(figures(clock(entry.at), TEXT));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
       .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time())))

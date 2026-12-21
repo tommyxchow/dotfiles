@@ -6,11 +6,11 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
-import { shortDay } from "./asks.js";
 import { GAP, GROUP_H, GROUP_TOP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
 import { Pipeline, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { Work, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
+import { day } from "./shared/format.js";
 import { ActivityLog, ChatCopy, actions, appOf, credit, joints, kindIcon, linkTo, linksOf, paragraphs, running } from "./shared/activity-view.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
@@ -120,7 +120,7 @@ export class Sections {
     const live = running();
     this.width = width;
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
-    const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(shortDay(entry.at, now), TEXT)))) : 0;
+    const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
     return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 }))));
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
@@ -202,7 +202,7 @@ export class Sections {
   entry(t, entry, more, { now, times, address, app, first, last }) {
     const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
-      .when(times > 0, (el) => el.child(div().w(times).flex_none().text_right().whitespace_nowrap().text_color(lookOf(t).faint).child(shortDay(entry.at, now))))
+      .when(times > 0, (el) => el.child(div().w(times).flex_none().text_right().whitespace_nowrap().text_color(lookOf(t).faint).child(day(entry.at, { now }))))
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joints(t, { first, last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       .child(line(entry.title).flex_1().min_w(0))
       .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT))));
@@ -216,7 +216,7 @@ export class Sections {
       .children(paragraphs(entry).map((words) => div().text_color(t.muted).child(words)))
       .child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry)))
       .when(more.length > 0, (el) => el.child(v_flex().pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-        .on_click(() => run(`tc-docs.activity=${one.id}`)).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(shortDay(one.at, now)).flex_none().text_color(t.dim))))
+        .on_click(() => run(`tc-docs.activity=${one.id}`)).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
   }
 }

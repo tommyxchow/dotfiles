@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { questionsOn, unreadable, shortDay } from "./asks.js";
+import { questionsOn, unreadable } from "./asks.js";
 
 const HOME = "C:/Users/someone";
 
@@ -28,13 +28,6 @@ test("the board's numbered questions come oldest first, each with who asked, the
 test("a board with no Needs you section, or no board, has no questions", () => {
   assert.deepEqual(questionsOn("# Board\n\n## Workers\n- 1. a: b\n", HOME), []);
   assert.deepEqual(questionsOn(null, HOME), []);
-});
-
-test("a day reads as the time today, the weekday this week, and the date before that", () => {
-  const now = new Date(2026, 11, 19, 15, 0).getTime();
-  assert.equal(shortDay(new Date(2026, 11, 19, 0, 5).getTime(), now), "12:05am");
-  assert.equal(shortDay(new Date(2026, 11, 18, 23, 0).getTime(), now), "Fri");
-  assert.equal(shortDay(new Date(2026, 11, 12, 9, 0).getTime(), now), "Dec 12");
 });
 
 test("the pick is found wherever the options put it, with its words, and a file it names reads by its name", () => {

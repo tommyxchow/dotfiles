@@ -39,6 +39,7 @@ import { SpaceList } from "./spaces.js";
 import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
+import { count } from "./shared/format.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
@@ -111,7 +112,7 @@ export default class SheetSide extends View {
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
-      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
+      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(count(needs, "needs you", "need you"))));
   }
 
   // Spaces and Agents fold by their heading as the sections under them do (parts.js), each

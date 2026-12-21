@@ -48,7 +48,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, window } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
@@ -85,6 +85,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { clock, count, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
@@ -160,13 +161,12 @@ const SEARCH = 210; // The search box beside the list's title.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
-const updatedAt = (doc) => `Updated ${when(doc.at).replace(/^Y/, "y")}`;
+const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const markTip = (status) => (status === "read" ? "Mark as unread" : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}Mark as read`);
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const LAST = "docs.last"; // The doc Docs was left on, for coming back from another page after a reload. Until then each copy knows its own.
 const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as its own was made.
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default class Docs extends View {
   init(_props, cx) {
@@ -518,10 +518,9 @@ export default class Docs extends View {
   // Everything in the list starts at one text edge; the marks hang in their own slot before it.
   rowEdge() { const [pad, gap] = this.tight() ? [6, 8] : [14, 14]; return { pad, gap, text: pad + 8 + gap }; }
   // A tight row gives the clock's room to the title.
-  // Under the list's own "Yesterday" the word would only repeat down every row.
+  // Under the list's own "Yesterday" the word would only repeat down every row. A folder there can hold older docs.
   dated(at, under = null) {
-    const words = under === "Yesterday" ? when(at).replace(/^Yesterday /, "") : when(at);
-    return this.tight() ? words.replace(/ \d+:\d\d[ap]m$/, "") : words;
+    return under === "Yesterday" && daysAgo(at, Date.now()) === 1 ? clock(at) : this.tight() ? day(at) : when(at);
   }
   tabbed() {
     const open = this.open.map((key) => this.doc(key)).filter(Boolean);
@@ -918,15 +917,15 @@ export default class Docs extends View {
 
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
-    const says = !words.trim() ? "" : some ? `${at + 1} of ${hits.length}` : "No results";
+    const most = thousands(Math.max(99, hits.length)), says = !words.trim() ? "" : some ? `${thousands(at + 1)} of ${thousands(hits.length)}` : "No results";
     const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().id("find-text").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(7).border_1().border_color(focused ? t.accent : `${t.dim}cc`)
         .child(Input.new(input).h_full().w_full().text_size(13).text_color(t.foreground)))
-      // Its slot fits a two-digit count and it ends at the right, so "of 17" holds still.
-      .child(h_flex().id("find-count").flex_none().min_w(figuresPx("99 of 99", 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(figures(says, 13)))
+      // Its slot fits the widest place among these matches, or a two-digit one, and it ends at the right, so "of 17" holds still.
+      .child(h_flex().id("find-count").flex_none().min_w(figuresPx(`${most} of ${most}`, 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(figures(says, 13)))
       .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
       .child(button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"))
       .child(button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"));
@@ -1231,7 +1230,7 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
-          many: this.facts(t).id(`many-${folder}`).map(tipOn(t, `many-${folder}`, count(docs.length, "doc", "docs"))).child(figures(docs.length, 13)),
+          many: this.facts(t).id(`many-${folder}`).map(tipOn(t, `many-${folder}`, count(docs.length, "doc", "docs"))).child(figures(thousands(docs.length), 13)),
           right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
     return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))

@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { PAGE, TERMINAL, homePage, later } from "../../test/home-pages.mjs";
-import { mondayOf } from "./home-usage.js";
 
+const { mondayOf } = await loadMod("tc-docs/home-usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { stateColor } = await loadMod("../shared/work-states.js");

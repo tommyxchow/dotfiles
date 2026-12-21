@@ -7,7 +7,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder } from "herdr";
-import { questionsOn, shortDay, unreadable } from "./asks.js";
+import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, LIST_FADE, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
@@ -18,6 +18,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf } from "./shared/activity.js";
+import { count, day, moment } from "./shared/format.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
@@ -210,8 +211,8 @@ export class Inbox {
     if (open > 0 || loading()) return null;
     const all = terminals();
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
-    const hq = hqTerminal(), count = this.questions.length;
-    if (!hq && this.board && count > 0) return { kind: "unknown", says: `HQ closed with ${count} ${count === 1 ? "question" : "questions"} open` };
+    const hq = hqTerminal(), asked = this.questions.length;
+    if (!hq && this.board && asked > 0) return { kind: "unknown", says: `HQ closed with ${count(asked, "question")} open` };
     if (!this.board || this.board.unreadable || (hq && !this.board.found) || all.some((k) => isHq(k) && k.address !== hq?.address)) return { kind: "unknown", says: "Can't read HQ's questions" };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
@@ -453,7 +454,7 @@ export class Inbox {
   // One you answered: its question, what you picked, and what that beat. A click opens its doc at that question, or its
   // entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it.
   decision(t, one, now, room) {
-    const { row: key, id, title, pick, says, over, note, doc } = one, timed = room >= TIME_FROM, time = shortDay(one.at, now), icon = doc ? "file-text" : "history";
+    const { row: key, id, title, pick, says, over, note, doc } = one, timed = room >= TIME_FROM, time = day(one.at, { now }), icon = doc ? "file-text" : "history";
     const { first, rest } = twoLines(title, TEXT, room - ICON - GAP - (timed ? textPx(time, TEXT) + GAP : 0)), lost = over.map((o) => [o.letter, capital(o.says)].filter(Boolean).join(": ")).join("; ");
     const row = h_flex().id(`decided-${key}`).px(8).py(6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.leave(cx, () => this.revisit(one, cx)))
       .child(id ? number(t, id, lookOf(t).faint).w(this.lead) : this.mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)))
@@ -464,7 +465,7 @@ export class Inbox {
         .child(line(pick ? `${timed ? "Picked " : ""}${[pick, capital(says)].filter(Boolean).join(": ")}` : `You said: ${note}`).mt(2).text_color(t.foreground))
         .when(Boolean(lost), (el) => el.child(line(`Over ${lost}`).text_color(lookOf(t).faint))));
     const options = [{ letter: pick, label: capital(says), why: "" }, ...over.map((o) => ({ letter: o.letter, label: capital(o.says), why: "" }))].filter((o) => o.letter).sort((a, b) => a.letter.localeCompare(b.letter)), owner = this.owner(doc && slash(doc), one.by, null);
-    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, () => this.choicesCard(t, { id, title, options, who: owner.name }, { pick, note, sent: one.at }, owner, `Answered ${shortDay(one.at, now)}`), { beside: true }));
+    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, () => this.choicesCard(t, { id, title, options, who: owner.name }, { pick, note, sent: one.at }, owner, `Answered ${day(one.at, { now, within: true })}`), { beside: true }));
   }
 
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each
@@ -529,7 +530,7 @@ export class Inbox {
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const says = answer.sent ? (open ? `Sent ${shortDay(answer.sent, Date.now())}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
+    const says = answer.sent ? (open ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room, owner.name && owner.app?.icon ? APP_PX : 0);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = rowOf(group, ask); cx.notify(); return; }
@@ -567,7 +568,7 @@ export class Inbox {
   }
 
   // What was said to the round before this one, which went, so it's no answer to this one.
-  lastNote(ask, answer) { const told = !answer.sent && this.answering.told(ask); return told ? `Your last note, sent ${shortDay(told.at, Date.now())}: ${told.text}` : null; }
+  lastNote(ask, answer) { const told = !answer.sent && this.answering.told(ask); return told ? `Your last note, sent ${day(told.at, { within: true })}: ${told.text}` : null; }
 
   // What resting on a closed question shows: all of it, with each choice's whole reason. `when` is for one that was answered.
   choicesCard(t, ask, answer, { address, app } = {}, when = "") {
@@ -651,7 +652,7 @@ export class Inbox {
       .map(lights(t, `needs-${doc.path}`)).map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`)).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.ansi9))) // Red as it is in Docs, since blue is for what's new.
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(shortDay(doc.at, now)).flex_none().text_color(lookOf(t).faint)))
+        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`)).flex_none().text_color(lookOf(t).faint)))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
   }
 

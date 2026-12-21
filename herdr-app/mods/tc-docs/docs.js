@@ -399,8 +399,6 @@ export function brief(text, max = 150) {
   return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:]+$/, "")}…`;
 }
 
-export { daysAgo };
-
 // Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
 const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 days", 30], ["Older", Infinity]];
 export function byDay(docs, now = Date.now()) {

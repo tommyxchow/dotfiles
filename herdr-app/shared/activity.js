@@ -1,9 +1,11 @@
 // The activity log: what agents shipped, what got decided, what went wrong and what is ready to
-// read. bin/activity.mjs writes it and the sidebar and the Docs page read it, so this file imports
-// nothing and runs in Node as well as in Herdr.
+// read. bin/activity.mjs writes it and the sidebar and the Docs page read it, so this file calls
+// nothing of Herdr's and runs in Node too.
 //
 // To tune it, as a work fork would, change what is above the line below: the kinds, in their order,
 // with their icons and colors, how long a day is kept, and the repos to leave out.
+
+import { clock } from "./format.js";
 
 // `color` is a theme color's name, or two to mix half and half: the themes have no orange, and red
 // means something needs the person now, which a thing that went wrong earlier doesn't.
@@ -198,8 +200,3 @@ function failures(lines) {
   });
 }
 
-// "3:40pm", the way every time a person reads is written.
-export function clock(at) {
-  const d = new Date(at), hour = d.getHours();
-  return `${hour % 12 || 12}:${two(d.getMinutes())}${hour < 12 ? "am" : "pm"}`;
-}

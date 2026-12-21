@@ -2,10 +2,10 @@
 // activity log to one agent, for its row and its card.
 
 import { hc, shared, terminals } from "herdr";
-import { shortDay } from "./asks.js";
 import { isHq, loading, nameOf, sayOf } from "./parts.js";
 import { spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf } from "./shared/activity.js";
+import { day } from "./shared/format.js";
 import { drawn, hueIn } from "./shared/agent-card.js";
 import { PLANS } from "./shared/docs-page.js";
 import { bare } from "./shared/titles.js";
@@ -111,7 +111,7 @@ export class Work {
     const label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, , size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `${percent}% of ${size}` } : null,
-      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: entry.title, at: shortDay(entry.at, now) })),
+      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: entry.title, at: day(entry.at, { now }) })),
     };
   }
 

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } from "./home-usage.js";
+import { loadMod } from "../../test/fake-host.mjs";
+
+const { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } = await loadMod("tc-docs/home-usage.js");
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
@@ -22,7 +24,7 @@ test("a plan with only a weekly window has one bar", () => {
 });
 
 test("a session from before the new label is read by its words, with no reset", () => {
-  assert.deepEqual(readWindows({ usage: "5h 82% 1h48m · 7d out" }), [{ id: "5h", used: 82, resets: null }, { id: "7d", used: 100, resets: null }]);
+  assert.deepEqual(readWindows({ usage: "5h 82% 1h 48m · 7d out 4d 6h" }), [{ id: "5h", used: 82, resets: null }, { id: "7d", used: 100, resets: null }]);
   assert.deepEqual(readWindows({}), []);
   assert.deepEqual(windowsNow([readWindows({ usage: "7d 90%" }), readWindows({ limits: limits("7d", 12, 50) })], NOW)[0].used, 12, "one that says when it resets is known to be current");
 });

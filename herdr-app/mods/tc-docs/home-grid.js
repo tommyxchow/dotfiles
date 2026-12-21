@@ -1,8 +1,8 @@
 // The commit grid: a square a day for the last weeks, this one last. No Herdr imports of its own, so Node can test it.
 
 import { dayOf } from "./shared/activity.js";
-import { longDay } from "./shared/activity-view.js";
-import { mondayOf, thousands } from "./home-usage.js";
+import { count as counted, longDay, thousands } from "./shared/format.js";
+import { mondayOf } from "./home-usage.js";
 
 // About four months, which is as many as fit the narrowest column with squares that are easy to point at.
 export const WEEKS = 16;
@@ -43,7 +43,7 @@ export function strengths(weeks) {
 const ROWS = 4;
 export function cardOf({ at, is, count, repos }, now) {
   const year = new Date(at).getFullYear(), title = year === new Date(now).getFullYear() ? longDay(at) : `${longDay(at)}, ${year}`;
-  const many = `${thousands(count)} ${count === 1 ? "commit" : "commits"}`;
+  const many = counted(count, "commit");
   if (repos.length < 2) return { title, says: count ? `${many} in ${repos[0][0]}` : is === "ahead" ? "Still to come" : "No commits", rows: [] };
   const shown = repos.length > ROWS + 1 ? repos.slice(0, ROWS) : repos, rest = repos.slice(shown.length);
   const rows = rest.length ? [...shown, [`${rest.length} more repos`, rest.reduce((sum, [, n]) => sum + n, 0)]] : shown;

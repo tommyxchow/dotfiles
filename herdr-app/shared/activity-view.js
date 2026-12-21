@@ -5,7 +5,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
-import { ACTIVITY_DIR, REPORTS, clock, dayIn, entriesOf, kindOf, linesIn } from "./activity.js";
+import { ACTIVITY_DIR, REPORTS, dayIn, entriesOf, kindOf, linesIn } from "./activity.js";
+import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { textButton } from "./buttons.js";
 import { inDocs } from "./docs-open.js";
@@ -155,16 +156,9 @@ export class ChatCopy {
 }
 
 // "Shipped 8:36pm by nav-menu", with the day for one that isn't today's.
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-export const longDay = (at) => { const d = new Date(at); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
-function moment(at, now) {
-  const d = new Date(at), days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
-  const day = days <= 0 ? "" : days === 1 ? "yesterday" : days < 7 ? WEEKDAYS[d.getDay()] : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-  return day ? `${day} at ${clock(at)}` : clock(at);
-}
+const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now, spelled: true })} at ${clock(at)}`);
 // `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running.
-export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${moment(entry.at, now)}${entry.by ? " by\u00a0" : entry.repo ? ` in ${entry.repo}` : ""}`))
+export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${since(entry.at, now)}${entry.by ? " by\u00a0" : entry.repo ? ` in ${entry.repo}` : ""}`))
   .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");

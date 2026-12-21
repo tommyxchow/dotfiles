@@ -408,7 +408,7 @@ test("a sent answer its doc words differently still says what it was once it's o
   const doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] }), said = { pick: null, words: "one list", sent: Date.now() - 3 * 86400000 };
   const { row, cx } = await answerHQ({ shared: { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: said } } } } });
   click(row("question-row-10"), cx);
-  assert.match(text(row("question-row-10")), / · Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\w*: one list$/);
+  assert.match(text(row("question-row-10")), / · Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat): one list$/);
 });
 
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
@@ -1478,6 +1478,13 @@ test("a doc last saved before yesterday is left to the Docs page, and one from y
   assert.equal(text(sections.inbox.rail(theme())), "1");
 });
 
+test("a doc saved yesterday says so, as the Docs page does, with the whole moment on hover", async () => {
+  const at = new Date(); at.setDate(at.getDate() - 1); at.setHours(15, 40, 0, 0);
+  const { row } = await open({ terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], at: at.getTime() }] } }), saved = row(`saved-${PICKS}`);
+  assert.equal(text(saved), "Yesterday");
+  assert.match(saved.tip, /^Saved [A-Z][a-z]+day, [A-Z][a-z]+ \d+, \d{4} at 3:40pm$/);
+});
+
 test("docs that asked before yesterday are one quiet line the count leaves out, and it opens the Docs list", async () => {
   const old = (n) => ({ path: `${HOME}/docs/old-${n}.md`, title: `Old ${n}`, ask: "Choose.", at: Date.now() - n * 86400000 });
   const { row, ids } = await open({ shared: { "tc.docs.needs": [...needs, old(3), old(9)] } });
@@ -2016,6 +2023,13 @@ test("an answer from days ago is still in Decided, whatever has been logged sinc
   const older = await inbox({ ...OPENED, none: true, entries: (doc) => [...Array(7)].map((_, i) => ({ id: `s${i}`, minutes: i * day + 1, by: "nav", session: "ses_1" })).concat({ id: "e", kind: "decided", minutes: 7 * day, ...answered("7", "a", "keep it", "b, drop it", doc) }) });
   await until(() => older.side.inbox.apps.names.size);
   assert.deepEqual(older.rows(), [], "one past the days Activity opens on would have no entry there");
+});
+
+test("an answer you gave yesterday says so in Decided and on its card", async () => {
+  const { doc, row, cx } = await inbox({ ...OPENED, entries: (doc) => [{ id: "e", kind: "decided", minutes: 24 * HOUR, ...answered("7", "a", "keep it", "b, drop it", doc) }] }), id = `decided-${doc}#7`;
+  assert.match(text(row(id)), /^7Question 7Yesterday/);
+  row(`row-${id}`).handlers.on_hover(true, cx);
+  assert.match(text(row(`${id}-card`).card), /Answered yesterday/);
 });
 
 test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {

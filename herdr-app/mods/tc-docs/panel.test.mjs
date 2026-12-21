@@ -1904,6 +1904,17 @@ test("under Yesterday a row says only the time, and elsewhere the day too", asyn
   assert.match(words(), /(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+:00[ap]m/);
 });
 
+test("an older doc in a folder under Yesterday keeps its own date", async () => {
+  const { docs, draw, cx } = await open({ "a/one.md": "# One\n", "a/two.md": "# Two\n" }, { ...here, shared: readAll }), midnight = new Date().setHours(0, 0, 0, 0);
+  for (const doc of docs.docs) doc.at = midnight - (doc.key === key("a/one.md") ? 0.5 : 20.5) * 86400000;
+  click(find(draw(), `folder-${PLANS}/a`), cx);
+
+  const date = (name) => text(find(draw(), `doc-${key(name)}`));
+  assert.match(date("a/one.md"), /1[123]:00[ap]m/);
+  assert.match(date("a/two.md"), /[A-Z][a-z]{2} \d/);
+  assert.doesNotMatch(date("a/two.md"), /\d:00[ap]m/, "a time alone would read as yesterday's");
+});
+
 test("a row says what the doc says under its title, and nothing when that's nothing for you", async () => {
   const { docs, draw } = await open({ "a.md": "# A\n\nVerdict: nothing for you; the cuts are in.\n", "b.md": "# B\n\nVerdict: nothing for you\n" }, here), row = (name) => find(draw(), `doc-${key(name)}`);
   assert.ok(text(row("a.md")).endsWith("The cuts are in."), text(row("a.md")));
@@ -2661,6 +2672,15 @@ test("find counts the matches in the open doc and steps through them, around the
   assert.equal(counted(draw), "5 of 5");
   click(find(draw(), "find-next"), cx);
   assert.equal(counted(draw), "1 of 5");
+});
+
+test("find's place keeps the width of its widest, so the box beside it holds still past 99 matches", async () => {
+  const { docs, draw } = await finding("needle"), few = style(find(draw(), "find-count"), "min_w"), [hit] = docs.search.hits;
+  docs.hits = () => Array.from({ length: 1204 }, () => hit);
+
+  const place = find(draw(), "find-count");
+  assert.equal(text(place), "1 of 1,204");
+  assert.ok(style(place, "min_w") > few + 20, "room for 1,204 of 1,204");
 });
 
 test("find tints every match and the current one more strongly", async () => {

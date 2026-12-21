@@ -2,7 +2,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { KINDS, clock, dayOf } from "./shared/activity.js";
+import { KINDS, dayOf } from "./shared/activity.js";
+import { clock, thousands } from "./shared/format.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
@@ -12,7 +13,7 @@ import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { heading, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
-import { dayIndex, dollars, thousands, until } from "./home-usage.js";
+import { dayIndex, dollars, until } from "./home-usage.js";
 
 const WORDS = { shipped: "shipped", decided: "decided", wrong: "went wrong", read: "to read" };
 
