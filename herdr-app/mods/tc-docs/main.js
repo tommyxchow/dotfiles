@@ -952,10 +952,13 @@ export default class Docs extends View {
   // time above it. A row with a card keeps to one line, since the card has the rest, and the others
   // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
   // search's hit, which says why it's there on one.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, carded = false, first: lead = [], last = null } = {}) {
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], last = null } = {}) {
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = appIcon(app, ICON_PX, t), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
-    const whose = [...(icon ? [this.harness(id, app, icon)] : []), ...(name ? [small(div()).id(`from-${id}`).max_w(NAME).truncate().child(name)] : [])], room = tight ? 0 : this.whosePx({ name, app });
+    // Its session, as a way to it while it runs, and only its quiet name once it has closed.
+    const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon ? [this.harness(id, app, icon, Boolean(address))] : []).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
+      .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).tooltip("Go to this session").on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
+    const whose = icon || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own = tight && (whose.length || lead.length || last) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose).when(Boolean(last), (e) => e.child(div().flex_1()).child(small(div()).child(last)))] : [];
@@ -993,9 +996,10 @@ export default class Docs extends View {
   }
 
   // The icon of the harness a session runs in, as the agents list has it.
-  harness(id, app, icon) { return div().id(`app-${id}`).flex_none().tooltip(app.name).child(icon); }
+  // Faded once that has closed, so it doesn't read as still running.
+  harness(id, app, icon, runs) { return div().id(`app-${id}`).flex_none().tooltip(runs ? app.name : `${app.name}, closed`).opacity(runs ? 1 : 0.45).child(icon); }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
-  whose(doc) { const own = this.sessionOf(doc); return { name: beside(doc, own?.name), app: this.harnesses.of(doc, own) }; }
+  whose(doc) { const own = this.sessionOf(doc); return { name: beside(doc, own?.name), app: this.harnesses.of(doc, own), address: own?.address ?? null }; }
 
   // What kind of doc it is. A finished doc's is as quiet as its title, so the ones to read lead.
   chip(t, doc, quiet = false) {
@@ -1250,10 +1254,10 @@ export default class Docs extends View {
   ownOf(doc) { return answersTo(doc).from ? asker(doc, this.sessions) : this.sessionOf(doc); }
   // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
   sessionLink(t, doc) {
-    const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), icon = appIcon(app, ICON_PX, t), row = h_flex().id("session").max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(t.muted);
-    const named = row.when(Boolean(icon), (e) => e.child(this.harness("header", app, icon)));
+    const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), icon = appIcon(app, ICON_PX, t), row = h_flex().id("session").max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(address ? t.foreground : t.dim);
+    const named = row.when(Boolean(icon), (e) => e.child(this.harness("header", app, icon, Boolean(address))));
     if (!address) return named.child(div().min_w(0).truncate().child(name));
-    return named.px(8).py(3).mx(-8).my(-3).rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).tooltip("Go to this session")
+    return named.px(8).py(3).mx(-8).my(-3).rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip("Go to this session")
       .on_click(() => goToSession(address)).child(div().min_w(0).truncate().child(name)).child(svg(`${ICON}/arrow-right.svg`).size(12).flex_none());
   }
   // At the end of its line, since pressing it changes its own word and brings what's new, and it has to stay put.

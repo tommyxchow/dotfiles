@@ -1534,12 +1534,16 @@ test("a session's name has its harness's icon on a row and the doc's header, and
   for (const doc of docs.docs) doc.at = Date.now();
   const shown = (tree) => ["nav/plan.md", "bar/ask.md", "solo/plan.md"].map((name) => app(tree, key(name)));
   assert.deepEqual(shown(draw()), ["Claude Code", "OpenCode", null], "none for a doc nobody can say it of");
+  const from = () => find(draw(), `from-${key("nav/plan.md")}`);
+  from().handlers.on_click({}, cx);
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t1" }], "a running one is a way to it");
   host.state.terminals = [];
-  assert.deepEqual(shown(draw()), ["Claude Code", "OpenCode", null]);
+  assert.deepEqual(shown(draw()), ["Claude Code, closed", "OpenCode, closed", null]);
+  assert.equal(from().handlers.on_click, undefined);
   const again = await page();
-  assert.deepEqual(shown(again.draw()), ["Claude Code", "OpenCode", null], "and after a reload");
+  assert.deepEqual(shown(again.draw()), ["Claude Code, closed", "OpenCode, closed", null], "and after a reload");
   docs.show(key("nav/plan.md"), cx);
-  assert.equal(app(draw(), "header"), "Claude Code");
+  assert.equal(app(draw(), "header"), "Claude Code, closed");
 });
 
 test("a title the row cuts is whole on its card, however much sits beside it", async () => {

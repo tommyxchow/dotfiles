@@ -2,7 +2,7 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport } from "./docs.js";
+import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -59,7 +59,7 @@ export async function loadDocs() {
     }
   }));
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); followMoves(latest); publishNeeds(); }
+  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); publishNeeds(); }
   return latest;
 }
 

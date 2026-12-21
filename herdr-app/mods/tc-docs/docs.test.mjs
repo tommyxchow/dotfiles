@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -133,6 +133,17 @@ test("marking done lasts until the verdict says something else", () => {
   assert.equal(needsYou(needs, done), false);
   assert.equal(needsYou({ ...needs, hash: "h2" }, done), false, "an edit elsewhere in the doc doesn't bring it back");
   assert.equal(needsYou({ ...needs, verdict: { ...needs.verdict, text: "Pick two." } }, done), true);
+});
+
+test("a report that's only a line, or whose task has a doc, isn't news, and advice once applied isn't either", () => {
+  const state = { since: 0, seen: {}, opened: { "a/report-x.md": true, "b/report-y.md": true, "c/report-z.md": true }, done: {} }, long = "word ".repeat(150);
+  const report = (key, body) => D(key, { title: "Report: x", task: key[0], body });
+  const docs = [D("a/plan.md", { task: "a", body: long }), report("a/report-x.md", long), report("b/report-y.md", "CI passed."), report("c/report-z.md", long)];
+  findRepeats(docs);
+  assert.deepEqual(docs.map((d) => statusOf(d, state)), ["new", "read", "read", "new"]);
+  assert.equal(statusOf(docs[1], { ...state, seen: { "a/report-x.md": null } }), "unread", "marked unread by hand it shows");
+  const { verdict } = doc("# A\n\nVerdict: applied: long sessions restart fresh now\n");
+  assert.deepEqual([verdict.label, verdict.text, isFinished({ key: "a", verdict })], ["Applied", "Long sessions restart fresh now", true]);
 });
 
 test("the page groups docs once each, newest first", () => {

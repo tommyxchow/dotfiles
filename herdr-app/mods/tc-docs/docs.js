@@ -33,7 +33,7 @@ function parseVerdict(raw) {
   // The ask can also come second, like "done; needs you for one test" or "done, but needs you for one".
   const needs = /(?:^|[;:.,] +(?:but )?)needs (?:you|tommy)\b[:;,.]?\s*(.*)$/i.exec(s);
   if (needs) return { kind: "needs", label: "Needs you", text: capital(needs[1]) };
-  const word = /^(good|done|fixed|shipped|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
+  const word = /^(good|done|fixed|shipped|applied|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
   if (!word) return { kind: "other", label: "Verdict", text: capital(s) };
   const alone = Boolean(word[2]) || !word[3];
   return { kind: word[1].toLowerCase() === "paused" ? "paused" : "good", label: capital(word[1].toLowerCase()), text: capital(alone ? word[3] : s) };
@@ -293,25 +293,33 @@ export function changedLines(body, before) {
 // The report HQ's script files when a worker ends: report-<name>.md, titled "Report: <name>".
 export const isReport = (doc) => /(?:^|\/)report-[^/]+\.md$/.test(doc.key) && doc.title.startsWith("Report: ");
 
+// A report that's no news of its own: its task has a doc, which says it better, or it's only a line or
+// two, like "CI passed". The shortest real one of 28 on 12/20 had 177 words, and the one note 45.
+const THIN = 100;
+export function findRepeats(docs) {
+  const told = new Set(docs.filter((doc) => taskName(doc) && !isReport(doc)).map((doc) => doc.task));
+  for (const doc of docs) doc.repeats = isReport(doc) && (told.has(doc.task) || doc.body.split(/\s+/).filter(Boolean).length < THIN);
+}
+
 // A file in a repo's own docs folder, which is there for the agents that work on it.
 const GUIDES = `~/${DOC_FOLDERS.at(-1)}/`.toLowerCase();
 export const isGuide = (doc) => doc.key.toLowerCase().startsWith(GUIDES);
 
 // A doc that says it has nothing for the person: shipped, answered, parked, or written for agents.
 // One with no verdict says no such thing, so a doc from any session still counts as news.
-// "Adopt" is an answer, so it's read like any other.
+// "Adopt" is an answer, so it's read like any other until it says "Applied".
 const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
 const asksNothing = ({ kind, text }) => kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
 export const isFinished = (doc) => isGuide(doc) || (Boolean(doc.verdict) && (doc.verdict.kind === "paused" || (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") || asksNothing(doc.verdict)));
 
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
-// A worker's report counts as read until it's opened, since HQ already passed on what it says, and a
-// finished doc always does, unless it's marked unread by hand.
+// A worker's report counts as read until it's opened, since HQ already passed on what it says, and one
+// that only repeats a doc or a finished doc always does, unless it's marked unread by hand.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
   if (seen === null) return "unread";
-  if (isFinished(doc)) return "read";
+  if (isFinished(doc) || doc.repeats) return "read";
   if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
