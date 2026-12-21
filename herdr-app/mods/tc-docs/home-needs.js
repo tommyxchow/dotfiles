@@ -59,7 +59,7 @@ const SEVERAL = /^\d+\. .+ (?:Questions? )?\d+\. ?/;
 function card(t, item, room, tight, done, one) {
   const [label, act] = actOf(item), go = done ? () => {} : act, name = `needs-${item.id}`;
   const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" ? item.from : null, item.at && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
-  const under = room < BESIDE_AT, mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, () => { if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true);
+  const under = room < BESIDE_AT, over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
   // Whole to two lines, and to four for a session's own question, which can be a command it wants to run.
   const words = room - 28 - 8 - 12 - (under ? 0 : textPx(label, TEXT) + 40 + (mark ? textPx("Mark done", TEXT) + 26 : 0) + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title, whole = item.kind === "agent", { first, rest, cut } = twoLines(asks, ASK, whole ? words * 3.6 : words);

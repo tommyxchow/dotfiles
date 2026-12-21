@@ -87,10 +87,13 @@ test("back on Home after a while, the last facts stay up until the sidebar says 
 
 test("a card goes where its answer is given: the doc at its question, the agent, or HQ", async () => {
   const items = [doc(1), { id: "q", kind: "question", number: "165", title: "Which red", path: "/docs/r.md", question: "165", address: "hq" }, { id: "a", kind: "agent", title: "Run this?", from: "nav", address: "nav" }, { id: "h", kind: "question", number: "9", title: "Now?", path: null, address: "hq" }];
-  const { click } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
+  const { click, at, cx } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
   for (const id of ["doc 1", "q", "a", "h"]) click(`needs-${id}-go`);
-  click("needs-doc 1-done");
-  assert.deepEqual(said(), [["tc-docs.read=/docs/1.md"], ["tc-docs.read=/docs/r.md#165"], ["pane.focus", { pane: "p9" }], ["terminal.peek", { terminal: "hq" }], ["tc-docs.mark-done=/docs/1.md"]]);
+  click("needs-doc 1-done"); // Before it shows, a tap there is one on the card.
+  assert.equal(style(at("needs-doc 1-done"), "opacity"), 0);
+  at("needs-doc 1-lift").handlers.on_hover(true, cx); click("needs-doc 1-done");
+  assert.equal(style(at("needs-doc 1-done"), "opacity"), 1);
+  assert.deepEqual(said(), [["tc-docs.read=/docs/1.md"], ["tc-docs.read=/docs/r.md#165"], ["pane.focus", { pane: "p9" }], ["terminal.peek", { terminal: "hq" }], ["tc-docs.read=/docs/1.md"], ["tc-docs.mark-done=/docs/1.md"]]);
 });
 
 test("a card shows the harness icon beside the session that asked, and none where it isn't known", async () => {

@@ -1092,7 +1092,9 @@ export default class Docs extends View {
   needsCard(t, doc, done = false) {
     const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
     const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part), { box } = lookOf(t);
-    const mark = this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true);
+    // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
+    // Until it shows, a tap there is one on the card.
+    const over = this.motion.has(`card-${doc.key}-lift`), mark = this.button(t, `done-${doc.key}`, "Mark done", over ? () => setDone(doc, true) : open, null, true).opacity(over ? 1 : 0).transition("opacity", PICK);
     const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next, done) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", done ? () => {} : open).min_w(SOLID);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) => row.id(`acts-${doc.key}`).opacity(done ? 0 : 1).transition("opacity", PICK);
