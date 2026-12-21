@@ -12,6 +12,8 @@ import { folders, keyOf, slash } from "./shared/docs-open.js";
 // what was saved since.
 const parsed = new Map();
 
+const SAME_SECOND = 5000; // With room for a slow listing.
+
 const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
 
 // Both scripts end in `exit 0`, so any other code means the system didn't run them.
@@ -42,7 +44,9 @@ export async function loadDocs() {
   const [files] = await Promise.all([listing(folders()), loadLines()]);
   const docs = await Promise.all(files.map(async ({ path, at, size }) => {
     const known = parsed.get(path);
-    if (known && known.at === at && known.size === size) return known;
+    // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
+    // looks like no save at all. A file saved this lately is read again.
+    if (known && known.at === at && known.size === size && Date.now() - at > SAME_SECOND) return known;
     try {
       const text = await readTextFile(path);
       if (text == null) return null; // Deleted since the listing.
@@ -51,7 +55,7 @@ export async function loadDocs() {
       return doc;
     } catch (e) {
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
-      return known ?? null; // Often a save still going on, and the next one reads it again.
+      return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
     }
   }));
   // Two saves close together list twice, and the older list can land last.

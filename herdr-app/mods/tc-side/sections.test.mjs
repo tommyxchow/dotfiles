@@ -1105,13 +1105,208 @@ test("a pick on its way as Docs first reads its doc is marked sent", async () =>
   let finish;
   const { row, cx, tick } = await open({ shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => { finish = resolve; }) });
   for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
-  Object.assign(host.state.shared, both({}));
+  Object.assign(host.state.shared, worded("Three sections", "One list"));
   tick();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
-  tick();
   assert.match(text(row("question-row-10")), /Sent 10b/);
+  assert.equal(row("send-bar-hq"), null);
+  tick();
   assert.ok(docsAnswer().sent);
+  assert.ok(host.ran.some(([name]) => name === `tc-docs.changed=${PICKS}`), "and Docs is told, or the doc would ask on with nothing left to answer");
+});
+
+// Docs' own reading of question 10's doc, whose b says `b`, as its row does each second.
+async function docsReads(b, more = "", id = "10", key = asking().key) {
+  const { parseDoc } = await loadMod("tc-docs/docs.js"), { publishQuestions } = await loadMod("tc-docs/answers.js");
+  const doc = { ...parseDoc("picks.md", `# Picks\n\nVerdict: needs you: pick.\n\n## ${id}. Menu look?\n\n- **a. Three sections.** Ok.\n- **b. ${b}.** Ok.\n${more}`, 2026), path: PICKS, key, at: Date.now() };
+  publishQuestions([doc]);
+  const [q] = (await loadMod("tc-docs/questions.js")).questionsIn(doc);
+  return { key: q.key, answer: () => host.state.shared["tc.docs.answers"][key].said[q.key] };
+}
+
+test("an answer HQ got before Docs had read the doc is there as soon as Docs reads it, whatever HQ has done since", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, waits = [];
+  const { row, cx, sections } = await open({ files, shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))) });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  waits.shift()(); await settle();
+  assert.equal(row("send-bar-hq"), null, "nothing here still says it's sending");
+  for (const id of ["question-row-9", "choice-9-a", "send-hq"]) click(row(id), cx); // A second send, still under way.
+  files[BOARD] = board.replace(/- 10.*\n/, "");
+  await sections.load(cx); // HQ takes the question off its board.
+  host.ran.length = 0;
+  const { answer } = await docsReads("One list");
+  assert.deepEqual([answer().pick, Boolean(answer().sent)], ["b", true]);
+  assert.ok(host.ran.some(([name]) => name === `tc-docs.changed=${asking().key}`), "and the doc can stop asking");
+});
+
+// Question 10 answered b and sent, with each send waiting for its turn in `arrive`.
+async function sentEarly() {
+  const waits = [], page = await open({ shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))) });
+  const picks = (letter, ...more) => { for (const id of ["question-row-10", `choice-10-${letter}`, ...more]) click(page.row(id), page.cx); };
+  const arrive = async () => { waits.shift()(); await settle(); };
+  picks("b", "send-hq");
+  return { ...page, picks, arrive };
+}
+
+test("a note written in Docs while HQ's answer is on its way is kept, and still has to go", async () => {
+  const { arrive, tick } = await sentEarly(), { answer, key } = await docsReads("One list"), { say } = await loadMod("../shared/doc-answers.js");
+  say({ key: asking().key }, { key }, { note: "keep the old one for a week" });
+  await arrive();
+  for (const step of [() => docsReads("One list"), tick]) {
+    await step();
+    assert.deepEqual([answer().pick, answer().note, answer().sent], ["b", "keep the old one for a week", null]);
+  }
+});
+
+test("an answer changed and sent again is the one that stands, though Docs took the first during the second", async () => {
+  const { arrive, tick, picks, row } = await sentEarly();
+  await arrive(); picks("a", "send-hq");
+  const { answer } = await docsReads("One list");
+  assert.equal(answer().pick, "b");
+  await arrive(); await docsReads("One list"); tick();
+  assert.deepEqual([answer().pick, Boolean(answer().sent)], ["a", true]);
+  assert.match(text(row("question-row-10")), /Sent 10a/);
+});
+
+test("an answer changed here before Docs read the doc opens the doc again there", async () => {
+  const { arrive, tick, picks } = await sentEarly();
+  await arrive(); picks("a");
+  const { answer } = await docsReads("One list");
+  host.ran.length = 0;
+  tick();
+  assert.deepEqual([answer().pick, answer().sent], ["a", null]);
+  assert.ok(host.ran.some(([name]) => name === `tc-docs.changed=${PICKS}`));
+});
+
+test("an answer waits for its question when Docs first reads a copy without it, and follows a doc moved meanwhile", async () => {
+  const { arrive } = await sentEarly(), kept = host.state.shared["tc.docs.answers"], moved = "~/.claude/plans/moved.md";
+  host.state.shared["tc.docs.answers"] = { ...kept, [moved]: kept[asking().key] };
+  await arrive();
+  await docsReads("One list", "", "11");
+  assert.ok((await docsReads("One list")).answer().sent);
+  assert.ok((await docsReads("One list", "", "10", moved)).answer().sent);
+});
+
+test("merging the two answers to one question keeps the newest that went, and never loses a note or calls it sent", async () => {
+  const { merged } = await loadMod("../shared/doc-answers.js"), one = (list) => list[Math.floor(Math.random() * list.length)];
+  const some = () => { const sent = one([null, 1, 2, 3]), answer = { pick: one([null, "a", "b"]), note: one([null, "", "x", "y"]), sent }; return sent || Math.random() < 0.5 ? answer : { ...answer, was: { pick: one(["a", "b"]), note: null, sent: one([1, 2, 3]) } }; };
+  const went = (answer) => answer?.sent || answer?.was?.sent || 0;
+  for (let i = 0; i < 5000; i++) {
+    const there = some(), early = some(), result = merged(there, early), says = JSON.stringify({ there, early, result });
+    assert.equal(went(result), Math.max(went(there), went(early)), says);
+    if (there.note && !there.sent && went(there) < went(early)) assert.ok(result.note === there.note && (!result.sent || early.note === there.note), says);
+    assert.deepEqual(merged(result, early), result, `the second to merge changes nothing: ${says}`);
+  }
+});
+
+test("an answer left for a doc is dropped after ten minutes, when its number may be another question's", async () => {
+  const { row, cx } = await answerHQ({ shared: { "tc.docs.needs": [] } }), real = Date.now;
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  Date.now = () => real() + 11 * 60000;
+  try { assert.equal((await docsReads("One list")).answer(), undefined); } finally { Date.now = real; }
+});
+
+test("an answer sent before Docs had read the doc never becomes the doc's choice with that letter when it says something else", async () => {
+  const { row, cx, tick, sent } = await answerHQ({ files: { [BOARD]: board.replace("one list", "do not publish"), [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  const { answer } = await docsReads("Publish now");
+  tick();
+  assert.deepEqual([answer().pick, answer().words, Boolean(answer().sent)], [null, "do not publish", true]);
+  assert.match(text(row("question-row-10")), /Sent do not publish/);
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  assert.match(sent[1][2], /^10b \(Publish now\)\n\nAnswered/, "changed since, it says only the new choice");
+});
+
+test("an answer sent for a choice with no words keeps its letter as the words", async () => {
+  const { inDoc } = await loadMod("../shared/answer-text.js"), blank = [{ letter: "b", label: "" }];
+  assert.equal(inDoc({ pick: "b", sent: 1 }, blank, [{ letter: "b", label: "Publish now" }]).words, "b on HQ's board");
+});
+
+test("a pick made before Docs had read the doc is asked again where the doc's choice with that letter says something else", async () => {
+  // Each pair shares words and means the opposite, by a "not" or by the order alone.
+  for (const [from, to] of [["Do not publish", "Publish now"], ["Merge dev into main", "Merge main into dev"]]) {
+    const { row, cx, tick } = await open({ files: { [BOARD]: board.replace("one list", from), [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } });
+    for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
+    Object.assign(host.state.shared, worded("Wait", to));
+    tick();
+    assert.equal(docsAnswer().pick, null, to);
+  }
+});
+
+test("a doc's choice with no name goes to HQ in the words it has", async () => {
+  const state = worded("", ""), [doc] = state["tc.docs.questions"];
+  doc.questions[0].options[1].why = "Keep it in chat.";
+  const page = await answerHQ({ shared: state });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(page.row(id), page.cx);
+  await settle();
+  assert.match(page.sent[0][2], /^10b \(Keep it in chat\.\)\n/);
+});
+
+test("answers that went aren't called unsent when Docs can't be told", async () => {
+  const { row, cx, sections } = await answerHQ({ shared: both({}) }), ran = host.ran;
+  for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
+  host.ran = { push([name]) { if (name.startsWith("tc-docs.")) throw new Error("no page listening"); } };
+  try { click(row("send-hq"), cx); await settle(); } finally { host.ran = ran; }
+  assert.equal(sections.answering.failed, null);
+  assert.ok(docsAnswer().sent);
+});
+
+test("answers copied in Docs, with nobody there to get them, still wait to go to HQ", async () => {
+  const { row, cx, sent } = await answerHQ({ shared: both({ k1: { pick: "b", sent: Date.now(), copied: true } }) });
+  click(row("question-row-10"), cx);
+  assert.match(text(row("send-bar-hq")), /Send 10b to hq/);
+  assert.doesNotMatch(text(row("question-row-10")), /Sent/);
+  click(row("send-hq"), cx);
+  await settle();
+  assert.match(sent[0][2], /^10b \(Home\)\n/);
+  assert.deepEqual([Boolean(docsAnswer().sent), docsAnswer().copied], [true, null], "and once they have, they count as sent");
+});
+
+test("a send to HQ under way before Docs reads its doc holds the doc too, so Docs can't send the same pick", async () => {
+  let finish;
+  const { row, cx } = await open({ shared: { "tc.docs.needs": [] }, hc: () => new Promise((resolve) => { finish = resolve; }) });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  const { sendUnderWay } = await loadMod("../shared/doc-answers.js");
+  assert.ok(sendUnderWay({ key: asking().key }), "Docs sees the send under way");
+  finish({ code: 1, stdout: "", stderr: "no such terminal" });
+  await settle();
+  assert.ok(!sendUnderWay({ key: asking().key }), "and lets go of the doc when it fails");
+});
+
+test("a doc with questions Inbox couldn't read keeps its row once the ones it could are answered", async () => {
+  const doc = asking({ whole: false, questions: [{ ...asking().questions[0], id: "10" }] });
+  const { ids } = await open({ shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "a", sent: 1 } } } } } });
+  assert.ok(ids().includes(`needs-${PICKS}`));
+});
+
+test("a slow read of the old board doesn't undo the new one that landed meanwhile", async () => {
+  let release;
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, slowDoc = new Promise((resolve) => { release = resolve; });
+  const page = await open({ files });
+  let first = true;
+  host.state.readTextFile = async (path) => { if (path === PICKS && first) { first = false; await slowDoc; } return files[path] ?? null; };
+  const old = page.sections.inbox.load(page.cx);
+  files[BOARD] = "## Needs you\n- 11. hq: a new one (pick a: yes / b: no).\n";
+  await page.sections.inbox.load(page.cx);
+  assert.deepEqual(page.sections.inbox.questions.map((q) => q.number), ["11"]);
+  release();
+  await old;
+  assert.deepEqual(page.sections.inbox.questions.map((q) => q.number), ["11"], "the older read is dropped");
+});
+
+test("changing a doc's answer here after it went tells Docs, so it asks again there, and taking it back tells Docs too", async () => {
+  const doc = asking({ needs: false });
+  const page = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: { pick: "a", sent: Date.now() } } } } } });
+  const { answering } = page.sections, [group] = page.sections.inbox.answers().groups;
+  host.ran.length = 0;
+  answering.pick(group, group.asks[0], "b");
+  assert.deepEqual(host.ran, [[`tc-docs.changed=${PICKS}`, undefined]]);
+  answering.pick(group, group.asks[0], "b");
+  assert.deepEqual(host.ran.at(-1), [`tc-docs.changed=${PICKS}`, undefined]);
 });
 
 test("a doc last saved before yesterday is left to the Docs page, and one from yesterday's first minute isn't", async () => {
@@ -1234,4 +1429,32 @@ test("on the narrowest sidebar the heading keeps the bare count and See all, and
   click(row("section-activity"), cx);
   assert.equal(text(row("section-activity")), "Activity2");
   assert.equal(row("activity-a"), null);
+});
+
+test("a doc moved while its answers go from here is marked sent where it went", async () => {
+  let finish;
+  const doc = asking(), moved = "~/.claude/plans/moved.md";
+  const { cx, sections } = await open({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] }, hc: () => new Promise((resolve) => { finish = resolve; }) });
+  const { answering } = sections, group = () => sections.inbox.answers().groups[0];
+  answering.pick(group(), group().asks[0], "a");
+  const going = answering.send(group(), cx), answers = host.state.shared["tc.docs.answers"];
+  // What the Docs page does when it finds a doc at a new path.
+  host.state.shared["tc.docs.answers"] = { ...answers, [moved]: answers[doc.key] };
+  finish({ code: 0, stdout: "", stderr: "" });
+  await going;
+  const kept = host.state.shared["tc.docs.answers"][moved];
+  assert.ok(kept.said.k1.sent, "so Docs can't send it again from there");
+  assert.equal(kept.sending, null);
+});
+
+test("a doc whose session was found only by its name is left to the Docs page, which says who would get the answers", async () => {
+  const doc = asking({ to: { address: "t5", name: "fix-sign-in", guessed: true } });
+  const { ids } = await open({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] } });
+  assert.deepEqual(ids(), [...EMPTY, `needs-${PICKS}`]);
+});
+
+test("a doc Docs couldn't fully read keeps its row when HQ asks none of the questions it could", async () => {
+  const doc = asking({ whole: false, questions: [{ ...asking().questions[0], id: "11" }] });
+  const { ids } = await open({ shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] } });
+  assert.ok(ids().includes(`needs-${PICKS}`));
 });

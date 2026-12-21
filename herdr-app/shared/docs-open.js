@@ -2,8 +2,9 @@
 // read while the session works, as Settings > Look says. What to show travels through
 // shared state, since a command only reaches a page on screen.
 
-import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home } from "herdr";
+import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
+import { pageSending, sendUnderWay } from "./doc-answers.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -146,6 +147,8 @@ export function toggleDocs() {
   const shown = shownDocs();
   if (!shown) open();
   else if (shown.alone) askForList();
+  // Closing it stops its script before it notes that the answers went, so they could go again.
+  else if (pageSending()) notify({ title: "Docs is still sending your answers", body: "Close it once they've gone.", level: "info" });
   else run("pane.close", { pane: shown.pane });
 }
 
@@ -162,8 +165,9 @@ function found(wait) {
   return made ? { key: wait.key, name: wait.name, tab: made.id } : wait;
 }
 
-// Closes the waiting tabs `over` says are finished with, never the one on screen. Closing a
-// tab ends its terminals, so one the person renamed or put something in is theirs from then on.
+// Closes the waiting tabs `over` says are finished with, never the one on screen, or one whose
+// answers are going, since it would stop before it notes that they went. Closing a tab ends its
+// terminals, so one the person renamed or put something in is theirs from then on.
 export function tidyWaiting(over) {
   const tabs = allTabs(), all = shared(WAITING) ?? [];
   // Herdr has no tabs, or not all of them, while it starts.
@@ -172,11 +176,17 @@ export function tidyWaiting(over) {
     if (!wait.tab) return Date.now() - wait.at < MAKING_MS;
     const held = within(wait.tab);
     if (tabs.find((tab) => tab.id === wait.tab)?.name !== wait.name || held.some((p) => p.mod !== "tc-docs")) return false;
-    if (!held.length || wait.tab === focused()?.tab || !over(wait.key)) return true;
+    if (!held.length || wait.tab === focused()?.tab || sendUnderWay(wait) || !over(wait.key)) return true;
     run("tab.close", { id: wait.tab });
     return false;
   });
   if (JSON.stringify(kept) !== JSON.stringify(all)) setShared(WAITING, kept);
+}
+
+// Whether the doc at `path` waits in a tab that isn't the one on screen.
+export function waitsOffScreen(path) {
+  const wait = (shared(WAITING) ?? []).find((one) => fold(one.key) === fold(keyOf(slash(path))));
+  return Boolean(wait?.tab) && wait.tab !== focused()?.tab;
 }
 
 export function waitWith(doc) {

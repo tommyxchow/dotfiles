@@ -44,7 +44,7 @@ import { theme, settings, shared, setShared, nextCommand, checking, props, watch
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -53,10 +53,11 @@ import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
+import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { questionsIn, splitAsk, isAnswered } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
-import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
+import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
@@ -130,7 +131,7 @@ export default class Docs extends View {
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, ACTIVITY, or null for the list.
-      this.answers = new Answers(async (key, cx) => { await this.load(cx); return this.docs?.find((d) => d.key === key) ?? null; });
+      this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; });
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); cx.notify(); });
       this.find.on("submit", (_e, cx) => { const [first] = this.matches(); if (first) this.openFound(first, cx); cx.notify(); });
@@ -155,6 +156,8 @@ export default class Docs extends View {
     if (this.row) { this.keepWaiting(cx); return; }
     // After a reload it stays on whatever the person moved to.
     this.waiting = localStorage.getItem("active") == null ? props()?.waiting : null;
+    // A request from before this tab was made was for another doc.
+    if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.timer.every(TICK, (cx) => { namePanes(); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
@@ -181,7 +184,11 @@ export default class Docs extends View {
         const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
         if (view) { openActivity(entry, view === "report"); continue; }
         // The sidebar sent answers to a doc's questions.
-        if (command.startsWith("answered=")) { await this.load(cx); const doc = this.named(command.slice(9)); if (doc && needsYou(doc, state())) settle(doc); continue; }
+        if (command.startsWith("answered=")) { const path = command.slice(9); cx.spawn((cx) => this.settleLater(path, cx)); continue; }
+        // An answer that went was changed in the sidebar, or the change was taken back.
+        if (command.startsWith("changed=")) { const path = command.slice(8); cx.spawn((cx) => this.settleLater(path, cx, true)); continue; }
+        // The typing bar pressed Enter on what a doc asked for. One saved since may ask for something else.
+        if (command.startsWith("step-sent=")) { const { path, hash } = JSON.parse(command.slice(10)); await this.load(cx); const doc = this.named(path); if (doc?.hash === hash && needsYou(doc, state())) { setDone(doc, true); cx.notify(); } else console.log(`tc-docs: ${path} has changed since it was typed, so it still asks`); continue; }
         const mark = /^mark-(read|done)=(.+)$/.exec(command);
         if (mark) { await this.load(cx); this.markAll(mark[2].split("|"), mark[1] === "done"); cx.notify(); continue; }
         const words = /^wait=(.+)$/.exec(command)?.[1];
@@ -196,6 +203,22 @@ export default class Docs extends View {
     });
   }
 
+  // Marks a doc done once every question in it is answered, or lets it ask again when an answer that
+  // went was changed, from a fresh read: a copy from before a save could miss a question added since.
+  // A list that can't be read now is tried a few more times.
+  async settleLater(path, cx, changed = false) {
+    for (const wait of [0, 2000, 10000, 60000]) {
+      if (wait) await cx.sleep(wait);
+      if (!(await this.load(cx))) continue;
+      const doc = this.named(path);
+      if (doc?.stale) continue;
+      if (doc && changed && Object.values(answersTo(doc).said).some(isChanged)) askAgain(doc);
+      else if (doc && needsYou(doc, state())) settle(doc);
+      cx.notify();
+      return;
+    }
+  }
+
   // For a session that read the docs for someone. One that still needs them stays so when it's only read.
   markAll(paths, done) {
     const docs = paths.map((path) => this.named(path.trim())), missing = paths.filter((_path, i) => !docs[i]);
@@ -203,16 +226,19 @@ export default class Docs extends View {
     console.log(`tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `, and these aren't docs: ${missing.join(", ")}` : ""}`);
   }
 
+  // Whether the list was read, and not only the one from before.
   async load(cx) {
+    let read = false;
     try {
       this.docs = await loadDocs();
       this.docs.forEach(aboutOf); // Here and not as the list is drawn, which Herdr stops when it takes too long.
-      this.error = null;
+      this.error = null; read = true;
       if (!this.row) this.tidyOpen(cx);
       if (!this.row) cx.spawn(async (cx) => { const sessions = sessionFinder(); await this.harnesses.learn(this.docs, (doc) => sessions.of(doc, taskName(doc))); cx.notify(); });
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) { this.error = String(e?.message ?? e); }
     cx.notify();
+    return read;
   }
 
   // Watching starts again before the reload, so a save during one isn't missed.
@@ -277,6 +303,12 @@ export default class Docs extends View {
     const want = shared(HANDOFF);
     if (this.from && (cameFrom(this.from) || Date.now() - want.at > HANDOFF_MS)) this.from = null;
     if (!want || want.at <= this.taken || (want.path && !this.docs)) return;
+    // A tab waiting off screen is still for its own doc, so what was asked for goes to the page on screen.
+    const own = props()?.waiting;
+    if (own && waitsOffScreen(own) && !(want.path && docLink(want.path, want.path, [slash(own)]))) { this.taken = want.at; return; }
+    // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
+    // the list is read again before the doc counts as gone.
+    if (want.path && Date.now() - want.at <= HANDOFF_MS && !docLink(want.path, want.path, this.docs.map((d) => d.path)) && !this.readSince(want.at, cx)) return;
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
     if (want.asLeft) { this.from = want.from; return; }
@@ -295,6 +327,14 @@ export default class Docs extends View {
     if (want.question) this.arriving = { question: want.question, until: Date.now() + HANDOFF_MS };
     this.glance = null; // Every open page takes this, on screen or not.
     cx.notify();
+  }
+
+  // Whether the list has been read since `at`, starting to if it hasn't.
+  readSince(at, cx) {
+    if (this.reread?.at === at) return this.reread.over;
+    const reread = this.reread = { at, over: false };
+    cx.spawn(async (cx) => { await this.load(cx); reread.over = true; this.takeHandoff(cx); });
+    return false;
   }
 
   // Goes to the question it was opened at, once the doc has been drawn and where that is is known.
@@ -832,7 +872,7 @@ export default class Docs extends View {
   // ---- the one thing a doc asks for
 
   nextOf(doc) {
-    return nextOf(doc, state(), { sessions: this.sessions, own: this.sessionOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
+    return nextOf(doc, state(), { sessions: this.sessions, own: this.ownOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
   }
   // `NEXT` is the most room its words take, about a long session's name and a short word to type.
   nextButton(t, doc, next) {
@@ -842,7 +882,7 @@ export default class Docs extends View {
   }
   doNext(doc, next, cx) {
     if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
-    else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : doc.path, cx, this.press));
+    else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash }, cx, this.press));
     else if (next.kind === "fill") { this.answers.recommend(doc); if (this.active !== doc.key) this.show(doc.key, cx); }
     else cx.spawn(async (cx) => {
       this.answers.recommend(doc);
@@ -860,7 +900,7 @@ export default class Docs extends View {
   codeAt(doc, index) {
     const { code } = codeOf(doc.blocks[index]);
     const before = doc.blocks[index - 1], hands = before?.kind === "text" ? handsTo(before.text) : null;
-    const to = hands && (hands.session === null ? this.sessionOf(doc) : this.sessions.named(hands.session));
+    const to = hands && (hands.session === null ? this.ownOf(doc) : this.sessions.named(hands.session));
     return {
       ...this.code.at(doc.key, doc.blocks[index]),
       act: to?.address && code.trim() ? { label: `Open ${to.name} with this typed`, short: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
@@ -1182,6 +1222,9 @@ export default class Docs extends View {
         .when(parts > 0, (e) => e.child(this.changes(t, doc, parts, rewritten))));
   }
   sessionOf(doc) { return this.sessions.of(doc, taskName(doc)); }
+  // The session "this session" means in it, for words typed there: the one that asked, even once it has
+  // closed, since one that only looks like it is good enough to link to, not to type into.
+  ownOf(doc) { return answersTo(doc).from ? asker(doc, this.sessions) : this.sessionOf(doc); }
   // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
   sessionLink(t, doc) {
     const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), icon = appIcon(app, ICON_PX, t), row = h_flex().id("session").max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(t.muted);

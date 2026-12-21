@@ -75,8 +75,9 @@ export class SendBar {
   }
   status() { const k = find(this.to.address); return k && (k.status ?? "idle"); }
   close() { this.gone = true; closeOverlay(props().overlay); }
-  // The doc has been answered; its session changes the verdict when it gets to it.
-  sent() { try { if (this.doc) run(`tc-docs.mark-done=${this.doc}`); } finally { this.close(); } }
+  // The doc has been answered; its session changes the verdict when it gets to it. `doc` is { path,
+  // hash } as it was typed, so a doc saved since, which may ask something new, isn't marked done.
+  sent() { try { if (this.doc) run(`tc-docs.step-sent=${JSON.stringify(this.doc)}`); } finally { this.close(); } }
 
   async send(cx) {
     // A double click on the button that opened this isn't a yes to sending.

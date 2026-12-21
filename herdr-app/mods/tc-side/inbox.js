@@ -61,9 +61,13 @@ export class Inbox {
   }
 
   async load(cx) {
+    // The watcher and a retry can each be reading. A read that began before another one has
+    // nothing newer to say, so it's dropped rather than undoing the newer one and its picks.
+    const turn = this.loads = (this.loads ?? 0) + 1, stale = () => turn !== this.loads;
     // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
     // the questions stay as they were until it can.
     const board = await readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
+    if (stale()) return;
     if (board === undefined) {
       this.board = null;
       cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
@@ -72,6 +76,7 @@ export class Inbox {
     const questions = questionsOn(board, userHome());
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
+    if (stale()) return;
     const read = { found: board != null, unreadable: unreadable(board) };
     if (JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
     this.questions = questions;
@@ -328,7 +333,7 @@ export class Inbox {
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
-    const words = answer.pick ? named : note, done = Boolean(words) && !answer.sent;
+    const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent;
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];

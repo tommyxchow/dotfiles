@@ -5,13 +5,41 @@ import { shared, setShared } from "herdr";
 
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
-// `sent` is when it went, `was` is the answer that went before one changed since, and `sending` beside `from` is when a send still under way began.
+// `sent` is when it went, `was` is the answer that went before one changed since, and `sending` beside `from` is when a send still under way began,
+// with `sendId` naming it, "page-..." for one from the Docs page and "side-..." for one from the sidebar.
 export const ANSWERS = "tc.docs.answers";
 export const answersTo = (doc) => ({ from: null, said: {}, ...shared(ANSWERS)?.[doc.key] });
 export function keepAnswers(doc, change) { setShared(ANSWERS, { ...shared(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
 export function say(doc, question, change) {
   const { said } = answersTo(doc);
   keepAnswers(doc, { said: { ...said, [question.key]: { ...said[question.key], ...change } } });
+}
+
+// Answers HQ got for a doc's questions before Docs had read the doc, left for it to take as it does:
+// { [question's number]: { answer, options } }, with the board's own choices. It reads a doc within
+// seconds, so later one may be another question with that number.
+const EARLY_MS = 10 * 60000;
+export function leaveEarly(doc, id, answer, options) { keepAnswers(doc, { early: { ...answersTo(doc).early, [id]: { answer, options } } }); }
+// The ones for the questions numbered `ids`, which are taken for good. The rest wait: this can be a copy
+// of the doc from before a question was added.
+export function takeEarly(doc, ids) {
+  const { early } = answersTo(doc);
+  if (!early) return [];
+  const recent = Object.entries(early).filter(([, { answer }]) => Date.now() - answer.sent < EARLY_MS), left = recent.filter(([id]) => !ids.includes(id));
+  if (left.length !== Object.keys(early).length) keepAnswers(doc, { early: left.length ? Object.fromEntries(left) : undefined });
+  return recent.filter(([id]) => ids.includes(id));
+}
+
+// One answer from the two kept for a question that HQ's board and a doc both ask: the doc's, and the
+// sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
+// was changed since, and a note written in the doc meanwhile still has to go.
+export function merged(there, early) {
+  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied ? 0 : answer?.sent || answer?.was?.sent || 0);
+  if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: words(there?.note) ? there.note : early.note };
+  if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
+  if (!words(there?.note) || words(there.note) === words(early.note) || there.sent) return early;
+  const { pick, note, words: said, sent } = early;
+  return { ...early, note: there.note, words: null, sent: null, was: sent ? { pick, note, words: said, sent } : early.was };
 }
 
 // Changed after it was sent, and not sent again yet.
@@ -21,6 +49,11 @@ export const isChanged = (answer) => Boolean(answer?.was && !answer.sent);
 // not renewed for this long belongs to a page that closed during it.
 export const SEND_LIMIT = 60000;
 export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
+// Whether the Docs page is sending anything now, which closing the page would cut short.
+export const pageSending = () => Object.values(shared(ANSWERS) ?? {}).some((kept) => kept.sendId?.startsWith("page-") && Date.now() - (kept.sending ?? 0) < SEND_LIMIT);
+// Every place a doc's send is kept: its own, and where it was moved during the send, since the
+// answers and the send still under way go with it.
+export const sentAs = (doc, id) => [...new Set([doc.key, ...Object.entries(shared(ANSWERS) ?? {}).filter(([, kept]) => kept.sendId === id).map(([key]) => key)])].map((key) => ({ key }));
 
 // The answers in `went` that still say what the message said: a note can be typed during a send.
 export const unchanged = (went, now) => (q) => now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();

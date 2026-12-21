@@ -37,9 +37,12 @@ test("one question sends its recommended answer, several fill theirs in, and a s
 
 test("there's no button to answer with when nothing would get it, or a choice isn't recommended or can't be undone", () => {
   assert.equal(next(ONE, { to: null }), null);
+  assert.equal(next(ONE, { to: { ...NAV, guessed: true } }), null, "a session found only by its name isn't sent to from the list");
   assert.equal(next(ONE, { left: [] }), null, "it's answered already");
   assert.equal(next(ONE.replace("Recommended: ", "")), null);
-  for (const why of ["it can't be undone", "it can't be\n  undone", "it **can't** be undone", "it can't easily be undone", "there's no undo", "deleting is permanent"]) assert.equal(next(ONE.replace("quicker", `quicker, but ${why}`)), null, why);
+  for (const why of ["it can't be undone", "it can't be\n  undone", "it **can't** be undone", "it can't easily be undone", "there's no undo", "deleting is permanent", "it is impossible to undo", "it destroys all data", "it purges the archive", "it overwrites the old file"]) assert.equal(next(ONE.replace("quicker", `quicker, but ${why}`)), null, why);
   for (const why of ["isn't reversible", "can never be undone", "can't be rolled back", "has no going back", "can't get the data back", "deletes the branch for good", "is gone forever", "is final", "cannot be reverted", "can't be taken back", "is unrecoverable", "is non-reversible", "is a one way door", "means we lose the old data", "is not something you can easily and safely undo"]) assert.equal(next(ONE.replace("Which?\n", `Which?\n\nThis ${why}.\n`)), null, `the line above says it ${why}`);
   assert.equal(next(ONE.replace("quicker", "quicker, and you can undo it")).kind, "answer");
+  for (const why of ["the old rows are deleted", "it wiped the disk", "it drops the table", "it removes every backup", "this is a one-way change", "you can't change it later", "it publishes the package to npm"]) assert.equal(next(ONE.replace("quicker", `quicker, but ${why}`)), null, why);
+  assert.equal(next(`We removed the old page and published the notes.\n\n${ONE}`).kind, "answer", "common words count only in the question itself");
 });

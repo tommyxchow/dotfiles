@@ -4,14 +4,15 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { hc, shared, setShared, terminals } from "herdr";
+import { hc, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, when } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
 import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
-import { answersTo, isChanged, keepAnswers, say, sendUnderWay, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { inDoc } from "./shared/answer-text.js";
 import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import { sendFailure } from "./shared/send.js";
@@ -24,14 +25,16 @@ const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is 
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
 // The session asking, as its terminal says it: what a wait command names is remembered, so the
-// bar can still say who it was once it has closed.
+// bar can still say who it was once it has closed. One already closed is remembered too, or its
+// answers would go to another session that calls the doc its plan.
 export function askedBy(doc, address) {
-  const terminal = terminals().find((t) => t.address === address);
-  if (terminal) keepAnswers(doc, { from: { address, name: nameOf(terminal) } });
+  const terminal = terminals().find((t) => t.address === address), known = answersTo(doc).from;
+  keepAnswers(doc, { from: { address, name: terminal ? nameOf(terminal) : known?.address === address ? known.name : null } });
 }
 
 // Who the answers go to: the session that asked, or, when none said so, the one the doc's header
-// links to. `address` is null for one that has closed or was never known.
+// links to. `address` is null for one that has closed or was never known, and `guessed` is set for
+// one found only by its name.
 export function asker(doc, sessions = null) {
   const { from } = answersTo(doc);
   if (!from) { const own = (sessions ?? sessionFinder()).of(doc, taskName(doc)); return own?.address ? own : { address: null, name: null }; }
@@ -39,9 +42,25 @@ export function asker(doc, sessions = null) {
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
 
+// The sidebar's row marks a doc done after reading it again, in case this page is closed first or can't.
+function tellRow(key, what = "answered") { try { run(`tc-docs.${what}=${key}`); } catch (e) { console.log(`tc-docs: no row to hear that answers went: ${e?.message ?? e}`); } }
+
+// Takes the answers HQ got before this doc was read, so they can't be sent again from here.
+export function adopt(doc) {
+  if (!answersTo(doc).early) return;
+  const questions = questionsIn(doc), taken = takeEarly(doc, questions.map((q) => q.id));
+  for (const [id, { answer, options }] of taken) {
+    const q = questions.find((q) => q.id === id);
+    say(doc, q, merged(answersTo(doc).said[q.key], inDoc(answer, options, choices(q))));
+  }
+  if (taken.length) tellRow(doc.key, "changed");
+}
+
 // A doc stops asking once nothing in it is left to answer.
 export function settle(doc) {
-  if (!doc || missedSome(doc)) return;
+  if (!doc) return;
+  adopt(doc);
+  if (missedSome(doc)) return;
   const questions = questionsIn(doc), { said } = answersTo(doc);
   if (questions.length && questions.every((q) => said[q.key]?.sent)) setDone(doc, true);
 }
@@ -57,13 +76,15 @@ const reason = (words) => {
   return why === words ? { why } : { why, more: words.length > MORE_MAX ? `${words.slice(0, MORE_MAX).trimEnd()}…` : words };
 };
 const flat = (part) => plain(part.text).replace(/\s+/g, " ").trim();
+const choices = (q) => q.options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body)), recommended: o.recommended }));
 export function publishQuestions(docs) {
   const now = Date.now();
   const asking = docs.map((doc) => {
+    adopt(doc);
     const questions = questionsIn(doc), needs = needsYou(doc, state());
     if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
     return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, needs, whole: !missedSome(doc), to: asker(doc),
-      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body)), recommended: o.recommended })) })) };
+      questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: choices({ options }) })) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
@@ -72,7 +93,7 @@ export function publishQuestions(docs) {
 const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13) + 28;
 
 export class Answers {
-  // `latest` reads the doc again and gives it back, or null once it's gone.
+  // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
@@ -87,7 +108,7 @@ export class Answers {
   // Shared, so a second page showing this doc can't send it again or change a pick on its way.
   sending(doc) { return this.outgoing.has(doc.key) || sendUnderWay(doc); }
 
-  renew() { for (const doc of this.outgoing.values()) if (Date.now() - answersTo(doc).sending > SEND_LIMIT / 3) keepAnswers(doc, { sending: Date.now() }); }
+  renew() { for (const { doc, id } of this.outgoing.values()) for (const at of sentAs(doc, id)) if (Date.now() - (answersTo(at).sending ?? 0) > SEND_LIMIT / 3) keepAnswers(at, { sending: Date.now() }); }
 
   noteKey(doc, q) { return `${doc.key}|${q.key}`; }
 
@@ -130,10 +151,10 @@ export class Answers {
       const value = note.input.value(), kept = answersTo(doc).said[q.key];
       if (!kept?.sent) say(doc, q, { note: value });
       // The sidebar sent the answer while this was being typed, so the note still has to go.
-      else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, sent: null }); askAgain(doc); }
+      else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null }); askAgain(doc); }
     }
   }
-  tick(doc) { this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
+  tick(doc) { adopt(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
 
   pick(doc, q, letter) {
     if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
@@ -154,30 +175,42 @@ export class Answers {
   // The doc stops asking once nothing in it is left to answer.
   async send(doc, cx) {
     if (this.sending(doc) || !needsYou(doc, state())) return;
+    adopt(doc);
     this.keepNotes(doc);
     const list = this.waiting(doc), to = asker(doc);
     if (!list.length) return;
-    const went = this.said(doc), text = answerText(doc.title, list, went);
-    this.failed = null; this.outgoing.set(doc.key, doc); this.busy++;
-    keepAnswers(doc, { sending: Date.now() });
+    const went = this.said(doc), text = answerText(doc.title, list, went), id = `page-${Date.now()}-${Math.random()}`;
+    // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
+    const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { sending: null, sendId: null, ...change(at) }); };
+    this.failed = null; this.outgoing.set(doc.key, { doc, id }); this.busy++;
+    keepAnswers(doc, { sending: Date.now(), sendId: id });
     cx.notify();
     try {
       if (to.address) {
         const result = await hc(["send", to.address, text]);
         if (result.code !== 0) throw new Error(sendFailure(result));
       } else cx.write_to_clipboard(text);
-      this.outgoing.delete(doc.key);
-      const at = Date.now(), same = unchanged(went, this.said(doc));
-      keepAnswers(doc, { sending: null, said: { ...answersTo(doc).said, ...Object.fromEntries(list.filter(same).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address, was: null }])) } });
-      this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
-      // The session may have added a question meanwhile.
-      settle(await this.latest(doc.key, cx));
-      await logDecision(list, went, { by: to.name ?? "", path: doc.path });
     } catch (e) {
-      this.outgoing.delete(doc.key);
-      keepAnswers(doc, { sending: null });
+      over(() => ({}));
       this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your answers are still here.` };
+      this.busy--;
+      return cx.notify();
     }
+    // They have gone, so nothing past here can say they didn't.
+    try {
+      const at = Date.now(), places = sentAs(doc, id).map(({ key }) => key);
+      over(({ key }) => {
+        const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
+        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address, was: null }])) } };
+      });
+      this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
+      // The session may have added a question meanwhile, so only a doc just read is marked done.
+      for (const key of places) tellRow(key);
+      let now = null;
+      for (const key of places) now = (await this.latest(key, cx)) ?? now;
+      settle(now);
+      await logDecision(list, went, { by: to.name ?? "", path: now?.path ?? doc.path });
+    } catch (e) { console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`); }
     this.busy--;
     cx.notify();
   }
@@ -204,7 +237,7 @@ export class Answers {
   folded(doc, q) { return Boolean(answersTo(doc).said[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
   line(t, doc, q) {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
-    const says = [option && (plain(option.label.text) || plain(option.body.text)), answer.note?.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
+    const says = [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
     return h_flex().id(`answered-${q.key}`).w_full().h(44).px(13).gap(12).items_center().rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       .when(Boolean(option), (e) => e.child(this.letter(t, option.letter, true)))
@@ -253,7 +286,7 @@ export class Answers {
     if (!questions.length || (!asks && !told)) return null;
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), ready = !sending && this.waiting(doc).length > 0;
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? null : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
+    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
     const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
     const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.

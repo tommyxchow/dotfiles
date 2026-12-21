@@ -12,20 +12,23 @@ const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 
 // Reads the sessions once, for many lookups, each giving { name, address }.
 // A session with no name goes by its folder's, then its address, so it can still be answered.
-// - `of(doc, its task's folder)` is the session that asked, else the newest that calls the doc its
-//   plan, else the one its folder is named for. `address` is null once that has closed, and the
-//   folder's name stands, since that's what the session was called. Null for a doc with neither.
+// - `of(doc, its task's folder)` is the session that asked, else the newest here that calls the doc its
+//   plan, else the one here its folder is named for, marked `guessed`, since another session can have
+//   the same name. `address` is null once that has closed, and the folder's name stands, since that's
+//   what the session was called. Null for a doc with neither. Another computer's sessions are never
+//   guessed at: a plan there has the same path as one here.
 // - `named(name)` is the newest running one with that name, or null.
 export function sessionFinder() {
-  const live = terminals().filter(isAgent).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)), asked = shared(ANSWERS) ?? {};
-  const plans = live.map((k) => [labelPath(k.labels?.[PLAN_LABEL], home()), k]).filter(([path]) => path).map(([path, k]) => [slash(path), k]);
+  const live = terminals().filter(isAgent).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)), here = live.filter((k) => !k.address.includes("/")), asked = shared(ANSWERS) ?? {};
+  const plans = here.map((k) => [labelPath(k.labels?.[PLAN_LABEL], home()), k]).filter(([path]) => path).map(([path, k]) => [slash(path), k]);
   const byName = (name) => live.find((k) => same(named(k), name));
   return {
     of(doc, task) {
       const from = asked[doc.key]?.from;
-      const found = (from && live.find((k) => k.address === from.address)) || plans.find(([path]) => same(path, doc.path))?.[1] || byName(task);
+      const sure = (from && live.find((k) => k.address === from.address)) || plans.find(([path]) => same(path, doc.path))?.[1];
+      const found = sure || here.find((k) => same(named(k), task));
       const name = (found && named(found)) || task || (found ? sessionName(found, found.cwd ?? "") || found.address : from?.name);
-      return name ? { name, address: found?.address ?? null } : null;
+      return name ? { name, address: found?.address ?? null, ...(found && !sure && { guessed: true }) } : null;
     },
     named(name) { const found = byName(name); return found ? { name: named(found), address: found.address } : null; },
   };

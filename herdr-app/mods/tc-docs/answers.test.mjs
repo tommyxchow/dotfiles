@@ -11,12 +11,12 @@ const PICKS = "# Picks\n\nVerdict: needs you: two questions.\n\n## 20. Which dir
 const HQ = { address: "t14", name: "hq", state: "live", report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
 
 // The page open on the doc, with HQ as the session that asked.
-async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", name: "hq" }, hc, ...state } = {}) {
-  const files = { "picks.md": body }, sent = [], copied = [];
+async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", name: "hq" }, hc, dir = PLANS, ...state } = {}) {
+  const files = { "picks.md": body }, sent = [], copied = [], KEY = `${dir.replace("/fake/home", "~")}/picks.md`;
   host.reset({
     appHome: mkdtempSync(join(tmpdir(), "docs-answers-")),
     window: { platform: "macos", visible: true },
-    exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" }),
+    exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${dir}/${name}`).join("\n"), stderr: "" }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
     hc: hc ?? (async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }),
     terminals,
@@ -371,4 +371,197 @@ test("a doc told it needs nothing while its answers were going still counts as r
   finish({ code: 0, stdout: "", stderr: "" });
   await going;
   assert.ok(host.state.shared["tc.docs"].done[KEY]);
+});
+
+// The sidebar's row of the Docs page, which takes the commands, beside a page already open.
+async function rowOf() {
+  host.state.props = { part: "row" };
+  const { default: Docs } = await loadMod("tc-docs/main.js"), row = new Docs(), cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
+  cx.spawn = (fn) => { fn(cx); };
+  row.init(null, cx);
+  await settle();
+  // The open page hears commands too, and the two take turns, so the page is given an empty one first.
+  return { row, command: async (words) => { for (const one of ["", words]) { host.command(one); for (let i = 0; i < 4; i++) await settle(); } } };
+}
+const done = () => host.state.shared["tc.docs"]?.done?.[KEY];
+
+test("a wait from a session that has already closed keeps its address, so the answers don't go to another that calls the doc its plan", async () => {
+  const planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
+  const page = await open({ from: null, terminals: [planned] }), { command } = await rowOf();
+  await command(`wait=${PLANS}/picks.md from t2`);
+  assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t2", name: null });
+  const { asker } = await loadMod("tc-docs/answers.js");
+  assert.equal(asker(page.docs.doc()).address, null);
+  assert.match(bar(page), /Copy answers/);
+});
+
+test("a session that closes and asks again keeps the name it had", async () => {
+  await open({ from: null }); const { command } = await rowOf();
+  await command(`wait=${PLANS}/picks.md from t14`);
+  host.state.terminals = [];
+  await command(`wait=${PLANS}/picks.md from t14`);
+  assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t14", name: "hq" });
+});
+
+test("a session found only by its name gets no one-click answer, and the bar says how it was found", async () => {
+  const body = PICKS.replace(/\n## 21[\s\S]*$/, "\n");
+  const page = await open({ body, from: null, dir: "/fake/home/docs/nav", terminals: [{ ...HQ, address: "t3", name: "nav" }] });
+  const { asker } = await loadMod("tc-docs/answers.js");
+  assert.deepEqual(asker(page.docs.doc()), { name: "nav", address: "t3", guessed: true });
+  assert.match(bar(page), /Check it's the right session/);
+  assert.equal(page.docs.nextOf(page.docs.doc()), null);
+});
+
+test("a send whose doc gets a new question while the list can't be read leaves the doc asking, and settles once it can be read", async () => {
+  const send = slow(), page = await open({ hc: send.hc }), list = host.state.exec;
+  await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a")); await page.click("answers-send");
+  page.files["picks.md"] = `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n`;
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "listing failed" });
+  await send.arrive();
+  assert.equal(done(), undefined, "the old copy isn't settled");
+  host.state.exec = list;
+  await page.docs.load(page.cx);
+  assert.equal(done(), undefined, "and the new one still asks");
+  assert.match(bar(page), /2 of 3 answered/);
+});
+
+test("the sidebar's answered command settles the doc only from a fresh read", async () => {
+  const page = await open(), doc = page.docs.doc(), { command } = await rowOf(), { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  keepAnswers(doc, { said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } } });
+  const list = host.state.exec;
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "listing failed" });
+  await command(`answered=${PLANS}/picks.md`);
+  assert.equal(done(), undefined);
+  host.state.exec = list;
+  await command(`answered=${PLANS}/picks.md`);
+  assert.equal(done(), doc.verdict.text);
+});
+
+test("a doc moved during its send is marked sent where it went, and can't be sent again", async () => {
+  const send = slow(), page = await open({ hc: send.hc }), moved = "~/.claude/plans/moved.md";
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
+  await page.docs.load(page.cx);
+  await send.arrive();
+  const kept = host.state.shared["tc.docs.answers"][moved];
+  assert.ok(kept.said[page.q[0]].sent, "its answer is sent at its new path");
+  assert.equal(kept.sending, null);
+});
+
+test("the sidebar row doesn't close a Docs page while its answers are going", async () => {
+  const send = slow(), page = await open({ hc: send.hc, panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }, { pane: "p2", terminal: "t14", tab: "tab1" }], focused: { tab: "tab1", pane: "p1" } });
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const { toggleDocs } = await loadMod("../shared/docs-open.js");
+  host.ran.length = 0;
+  toggleDocs();
+  assert.ok(!host.ran.some(([name]) => name === "pane.close"));
+  await send.arrive();
+  toggleDocs();
+  assert.ok(host.ran.some(([name]) => name === "pane.close"), "and does once they've gone");
+});
+
+test("a pick changed in the sidebar after it went opens the doc again, and taking it back marks it done again", async () => {
+  const page = await open(), doc = page.docs.doc(), { command } = await rowOf(), { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  const went = { [page.q[0]]: { pick: "a", sent: 1 }, [page.q[1]]: { pick: "a", sent: 1 } };
+  keepAnswers(doc, { said: went });
+  await command(`answered=${PLANS}/picks.md`);
+  assert.ok(done());
+  keepAnswers(doc, { said: { ...went, [page.q[0]]: { pick: "b", sent: null, was: { pick: "a", sent: 1 } } } });
+  await command(`changed=${PLANS}/picks.md`);
+  assert.equal(done(), undefined);
+  assert.ok(page.at(page.choice(0, "b")), "its choices are open to change on the page");
+  keepAnswers(doc, { said: went });
+  await command(`changed=${PLANS}/picks.md`);
+  assert.equal(done(), doc.verdict.text);
+});
+
+test("the sidebar's doc button waits for a fresh list when its doc isn't in the one it has", async () => {
+  const page = await open(), { docs, cx } = page;
+  page.files["new.md"] = "# New\n\nVerdict: needs you: pick one.\n";
+  host.state.shared["tc.docs.open"] = { path: `${PLANS}/new.md`, at: Date.now() };
+  docs.takeHandoff(cx);
+  for (let i = 0; i < 4; i++) await settle();
+  docs.takeHandoff(cx);
+  assert.equal(docs.active, "~/.claude/plans/new.md");
+});
+
+test("a tab opened to wait with one doc doesn't take a request for another from a moment before", async () => {
+  const files = { "picks.md": PICKS, "other.md": "# Other\n\nVerdict: needs you: look.\n" };
+  host.reset({
+    appHome: mkdtempSync(join(tmpdir(), "docs-answers-")), window: { platform: "macos", visible: true },
+    exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" }),
+    readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null, terminals: [HQ],
+    shared: { "tc.docs.open": { path: `${PLANS}/other.md`, at: Date.now() - 2000 } }, props: { waiting: `${PLANS}/picks.md`, at: Date.now() },
+  });
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard() {}, focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
+  cx.spawn = (fn) => { fn(cx); };
+  const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
+  docs.init(null, cx);
+  for (let i = 0; i < 4; i++) await settle();
+
+  docs.takeHandoff(cx);
+  assert.equal(docs.active, KEY);
+});
+
+test("a doc saved twice in one second at the same size shows the second save, where the listing has only whole seconds", async () => {
+  const page = await open(), second = Math.floor(Date.now() / 1000) * 1000;
+  host.state.exec = async () => ({ code: 0, stdout: Object.entries(page.files).map(([name, b]) => `${second} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" });
+  await page.docs.load(page.cx);
+  page.files["picks.md"] = PICKS.replace("Which direction?", "Which placement?");
+  await page.docs.load(page.cx);
+  assert.match(text(page.draw()), /Which placement\?/);
+});
+
+test("Enter pressed on a doc's step doesn't mark done a newer request saved since", async () => {
+  const body = "# Step\n\nVerdict: needs you: type `yes` in the `hq` session.\n", page = await open({ body }), { command } = await rowOf();
+  const typed = { path: `${PLANS}/picks.md`, hash: page.docs.doc().hash };
+  for (const newer of [body.replace("yes", "no, wait"), `${body}\nType \`publish it\` there too.\n`]) {
+    page.files["picks.md"] = newer;
+    await command(`step-sent=${JSON.stringify(typed)}`);
+    assert.equal(done(), undefined);
+  }
+  page.files["picks.md"] = body;
+  await command(`step-sent=${JSON.stringify(typed)}`);
+  assert.ok(done(), "and does when it still asks the same");
+});
+
+// Picks waiting in a tab of its own, off screen, with its send still under way.
+const waitingTab = { spaces: [{ id: "s", tabs: [{ id: "tab1", name: "work" }, { id: "w1", name: "Picks" }] }], panes: [{ pane: "p1", terminal: "t14", tab: "tab1" }, { pane: "p9", mod: "tc-docs", tab: "w1" }], focused: { tab: "tab1", pane: "p1" } };
+const closed = () => host.ran.filter(([name]) => name === "tab.close").length;
+
+test("no waiting tab closes while its answers are going, for a newer doc or one that moved", async () => {
+  const send = slow(), page = await open({ hc: send.hc, ...waitingTab });
+  host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js");
+  waitWith({ key: "~/other.md", path: "/other.md", title: "Other" });
+  tidyWaiting(() => true); // What the row says of a doc that isn't at its path any more.
+  assert.equal(closed(), 0);
+  await send.arrive();
+  tidyWaiting(() => true);
+  assert.equal(closed(), 1, "and does once they've gone");
+});
+
+test("the row hears that answers went as soon as they do, so closing Docs right after still marks the doc done", async () => {
+  const page = await open();
+  await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a"));
+  host.state.exec = () => new Promise(() => {}); // The page is closed before its list comes back.
+  await page.click("answers-send");
+  assert.ok(host.ran.some(([name]) => name === `tc-docs.answered=${KEY}`));
+});
+
+test("a step for the session that asked, which has closed, is copied and never typed into another with the same plan", async () => {
+  const body = "# Step\n\nVerdict: needs you: approve it.\n\nType `yes` in this session.\n", planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
+  const page = await open({ body, from: { address: "t2", name: "gone" }, terminals: [planned] });
+  page.draw();
+  assert.equal(page.docs.nextOf(page.docs.doc()).kind, "copy");
+});
+
+test("a tab waiting off screen with one doc leaves a request for another to the page on screen", async () => {
+  const page = await open({ ...waitingTab, shared: { "tc.docs.waiting": [{ key: KEY, name: "Picks", tab: "w1" }] }, props: { waiting: `${PLANS}/picks.md`, at: Date.now() - 5000 } }), { docs, cx } = page;
+  page.files["other.md"] = "# Other\n\nVerdict: needs you: look.\n"; await docs.load(cx);
+  const ask = (name, at) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/${name}`, at }; docs.takeHandoff(cx); return docs.active; };
+  assert.equal(ask("other.md", Date.now()), KEY);
+  host.state.focused = { tab: "w1", pane: "p9" };
+  assert.equal(ask("other.md", Date.now() + 1), "~/.claude/plans/other.md", "on screen it goes there");
 });

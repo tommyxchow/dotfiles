@@ -1,8 +1,24 @@
 // The words an answer goes out in, from the Docs page and from the sidebar. No host calls, so
 // Node tests it directly.
 
-// `said` is { [question's key]: { pick, note } }.
-export const isAnswered = (answer) => Boolean(answer?.pick || answer?.note?.trim());
+// `said` is { [question's key]: { pick, note } }, and `words` for a choice that went to HQ and that the
+// doc words another way.
+export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || answer?.note?.trim());
+
+// Whether two lists word a choice the same, but for case, marks and a full stop. Words in common aren't
+// enough, since "Do not publish" and "Publish now" share one.
+export const alike = (words) => words.toLowerCase().replace(/[*`]/g, "").replace(/\s+/g, " ").trim().replace(/[.,;:!?]+$/, "");
+export const says = (options, letter) => { const option = options.find((o) => o.letter === letter); return option?.label || option?.why || ""; };
+export function sameChoice(letter, from, to) {
+  const words = alike(says(from, letter));
+  return Boolean(words) && alike(says(to, letter)) === words;
+}
+// An answer picked from the board's choices, as the doc keeps it: by its letter where that says the same
+// there. Elsewhere one that went stays as its words, and one that didn't is asked again.
+export function inDoc(answer, from, to) {
+  if (!answer.pick || sameChoice(answer.pick, from, to)) return answer;
+  return { ...answer, pick: null, ...(answer.sent && { words: says(from, answer.pick) || `${answer.pick} on HQ's board` }) };
+}
 
 // What goes to the session: "20c 21a", as a reply typed in chat would, then each note. A name is
 // in quotes, since a message that starts with a slash would be a command. A question's `says` is the

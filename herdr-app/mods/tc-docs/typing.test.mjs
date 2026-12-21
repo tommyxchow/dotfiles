@@ -74,7 +74,7 @@ test("with no text to put back, the words stay copied and the bar is told", asyn
 
 async function bar(status = "idle") {
   const page = await start({ status }), realNow = Date.now;
-  host.state.focused = { tab: "tab2", terminal: "t7" }; host.state.props = { part: "send", to: NAV, said: "“yes”", doc: "/docs/a.md", overlay: "o1" };
+  host.state.focused = { tab: "tab2", terminal: "t7" }; host.state.props = { part: "send", to: NAV, said: "“yes”", doc: { path: "/docs/a.md", hash: "h1" }, overlay: "o1" };
   const send = new page.SendBar(page.cx), draw = () => send.render(host.theme ?? new Proxy({}, { get: (_t, name) => `#${String(name)}` }));
   return { ...page, send, draw, later(ms) { const at = realNow() + ms; Date.now = () => at; }, back() { Date.now = realNow; },
     tick(next) { host.state.terminals = next ? [{ address: "t7", name: "nav", state: "live", report: {}, status: next }] : []; for (const fn of page.cx.ticks) fn(page.cx); } };
@@ -88,7 +88,7 @@ test("Send presses Enter and marks the doc done, but not for the second half of 
     await press(page);
     assert.deepEqual(host.ran, []);
     page.later(600); await press(page); await press(page);
-    assert.deepEqual(host.ran, [["terminal.send_key", { keys: "enter", terminal: "t7" }], ["tc-docs.mark-done=/docs/a.md", undefined]]);
+    assert.deepEqual(host.ran, [["terminal.send_key", { keys: "enter", terminal: "t7" }], [`tc-docs.step-sent=${JSON.stringify({ path: "/docs/a.md", hash: "h1" })}`, undefined]]);
   } finally { page.back(); }
 });
 
@@ -103,7 +103,7 @@ test("Enter is pressed once, even when marking the doc done fails", async () => 
   const page = await bar(), keys = [];
   host.state.hc = async (args) => { keys.push(args); return { code: 0 }; };
   host.state.terminals[0].status = "working";
-  const ran = host.ran; host.ran = { push(one) { ran.push(one); if (/mark-done/.test(one[0])) throw new Error("no page listening"); } };
+  const ran = host.ran; host.ran = { push(one) { ran.push(one); if (/step-sent/.test(one[0])) throw new Error("no page listening"); } };
   try {
     page.later(600);
     await assert.rejects(page.send.send(page.cx));
