@@ -8,7 +8,7 @@ import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { stateMark } from "./shared/work-states.js";
-import { liveTerminals, markOf, picture, tabFace } from "./shared/tab.js";
+import { liveTerminals, picture, tabFace } from "./shared/tab.js";
 
 export const HIDDEN_WIDTH = 240;
 const MOST = 9; // Rows before it scrolls. Half of the next one shows, which says there's more.
@@ -51,7 +51,7 @@ export class HiddenTabs {
           .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle !== tab.id) return; this.middle = null; if (tabs.length === 1) close(); closeTab(tab.id); })
           .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
           .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(face.name))
-          .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, markOf(face.state))].filter(Boolean)));
+          .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, face.state)].filter(Boolean)));
       })), close);
   }
 }

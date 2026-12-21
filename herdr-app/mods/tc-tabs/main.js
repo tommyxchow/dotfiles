@@ -20,7 +20,7 @@ import { Button, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
-import { liveTerminals, markOf, picture, tabFace, worst } from "./shared/tab.js";
+import { liveTerminals, picture, tabFace, worst } from "./shared/tab.js";
 import { closeTab } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
@@ -338,7 +338,7 @@ export default class Tabs extends View {
   // A tab with its feet or its margin, as the row has it and, `lifted`, as it is under the pointer.
   tab(t, tab, face, { open, sheet, squeeze, compact, most }, lifted = false) {
     const { corner, faint, line, tab: { tall, icon } } = lookOf(t), ink = open ? sheet?.ink ?? t.foreground : lifted ? t.foreground : t.muted;
-    const mark = squeeze ? null : stateMark(t, markOf(face.state)), pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
+    const mark = squeeze ? null : stateMark(t, face.state), pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
     return h_flex().id(`tab-${tab.id}`).relative().items_center().flex_none().text_size(TEXT).text_color(ink).h(open ? TAB_HEIGHT : tall).px(open ? (squeeze ? 4 : 13) : 11)
       .when(full, el => el.rounded_t(FOOT)).when(!full, el => el.rounded(corner))
       .when(open, el => el.bg(sheet?.color ?? t.background).font_medium().when(Number.isFinite(most), el => el.max_w(most)))

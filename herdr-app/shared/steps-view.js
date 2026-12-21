@@ -6,19 +6,40 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { lookOf } from "./look.js";
-import { gapsOf } from "./steps.js";
+import { figures } from "./figures.js";
+import { TEXT, lookOf } from "./look.js";
+import { gapsOf, whereOf } from "./steps.js";
+import { LIVE, stateColor, stateMark, stateName } from "./work-states.js";
 
 const GAP = 3;
 // How wide a row's bar is.
 export const stepBarPx = (t) => 6 * lookOf(t).steps.w + 5 * GAP;
-// How wide a piece is in a bar that fills `room`, and where the piece of step `i` starts.
-export const slotIn = (room) => Math.floor((room - 5 * GAP) / 6);
+// How wide a piece is in a bar that fills `room` to its last pixel, so it isn't rounded, and where the piece of step `i` starts.
+export const slotIn = (room) => (room - 5 * GAP) / 6;
 export const slotLeft = (i, width) => i * (width + GAP);
 // How wide a piece is under a table's columns, `column` apart.
 export const slotUnder = (column) => column - GAP;
 // How far a piece's top is from the bar's bottom, for what stands on it.
 export const slotTop = (t) => lookOf(t).steps.h;
+
+// Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
+// six that is, "Review 4 of 6". With no steps it's the state by name. This goes over the bar, so nobody has to
+// know the pieces by heart or point at one, and it reads without color. One at it again after its work shipped goes by its state
+// too, since "Shipped" isn't what it's doing. `width` is what the two share: every
+// step's words fit in it, and six whole pieces fill it.
+export const STATUS_PX = 117;
+export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {}) {
+  const byStep = steps && !(isShipped(steps) && LIVE.has(state)), { name, count } = byStep ? whereOf(steps) : { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
+  return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
+    .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
+    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateColor(t, state) : state === "idle" ? t.muted : t.foreground).child(name))
+    .when(Boolean(count), (el) => el.child(figures(count, TEXT).text_color(t.muted)));
+}
+
+// Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
+export const statusBlock = (t, id, { state, steps, color }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
+  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps }, { width })))
+  .when(Boolean(steps), (el) => el.child(h_flex().h(line).items_center().child(stepBar(t, id, steps, color, slotIn(width)))));
 
 export const isShipped = (steps) => steps.at(-1).at === "done";
 

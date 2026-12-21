@@ -341,7 +341,7 @@ test("it stands on the step under way, at the end once shipped, and on no step w
   assert.equal(left("d"), 0);
   assert.ok(left("a") > left("d") && left("b") > left("a"), "where it is on the card, so a walk to the last step goes forward");
   assert.equal(left("b"), left("c"));
-  assert.equal(left("b") + 24, style(page.at("steps-b"), "w") ?? 0);
+  assert.ok(Math.abs(left("b") + 24 - (style(page.at("steps-b"), "w") ?? 0)) < 0.01, "at the bar's end, which its six pieces fill");
   const same = (id) => style(page.at(`step-d-${id}`), "bg");
   assert.equal(new Set(["plan", "build", "ci", "review", "uat", "shipped"].map(same)).size, 1, "none of them is done or under way");
   assert.notEqual(same("plan"), style(page.at("step-a-build"), "bg"));

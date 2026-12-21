@@ -7,7 +7,7 @@ import { ICON } from "./look.js";
 import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
-import { MARKS, urgency, workState } from "./work-states.js";
+import { MARKS, stateName, urgency } from "./work-states.js";
 
 // Our page, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
@@ -44,11 +44,8 @@ export function paneState(pane, k) {
 }
 
 export const worst = (states) => states.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null);
-// A finished turn has the check of shipped work, and isn't called that.
-export const markOf = (state) => (state === "done" ? "shipped" : state);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
-export const stateWords = (state) => (state === "done" ? "Finished" : workState(state)?.name);
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip.
@@ -58,7 +55,7 @@ export function tabFace(tab, panes, live) {
   // One named after its program was named by Herdr, not by anyone.
   const name = tab.named && tab.name !== program?.name ? tab.name : nameOf(lead);
   const states = own.map((pane) => paneState(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
-  const doing = stateWords(state) && `${stateWords(state)}${report(state, live.get(own[states.indexOf(state)].terminal))}`;
+  const doing = stateName(state) && `${stateName(state)}${report(state, live.get(own[states.indexOf(state)].terminal))}`;
   return {
     name, state, others, icon: program?.icon ?? pageOn(lead)?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),

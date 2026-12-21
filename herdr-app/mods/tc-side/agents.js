@@ -66,7 +66,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { isShipped, stepBar, stepBarPx } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, stateMark, urgency } from "./shared/work-states.js";
+import { stateColor, stateMark, stateName, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
 // A status's color as text: the brighter red and the darker amber, which read at this size.
@@ -164,8 +164,6 @@ function labelsFor(list, ownName) {
 
 // How many a folded group's card names, and one line of a card's words.
 const GROUP_MOST = 8, CARD_LINE = 19;
-// How a card's head puts it, before its age.
-const STATE_SAYS = { blocked: "Needs you", wrong: "Went wrong", working: "Working", waiting: "Waiting", done: "Finished", idle: "Idle" };
 
 const activity = k => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
@@ -189,7 +187,7 @@ const helperName = k => k.name || k.template || k.program?.name || k.address;
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
 // name doesn't move when it changes.
 function mark(t, status) {
-  return h_flex().w(14).h(18).flex_none().items_center().justify_center().children([stateMark(t, status === "done" ? "shipped" : status)].filter(Boolean));
+  return h_flex().w(14).h(18).flex_none().items_center().justify_center().children([stateMark(t, status)].filter(Boolean));
 }
 
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
@@ -399,7 +397,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
-    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: STATE_SAYS[status], age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
+    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: stateName(status), age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
     return this.cards.card(`agent-${k.address}`, t, row, () => agentCard(t, facts()), { beside: true });
   }
 

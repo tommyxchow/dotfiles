@@ -25,8 +25,7 @@ import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NEXT } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
-import { markOf, stateWords } from "./shared/tab.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { stateColor, stateMark, stateName } from "./shared/work-states.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
 const WIDTH = 640;
@@ -163,7 +162,7 @@ export default class Search extends View {
     if (item.keys) return [says(item.keys)];
     if (item.at) return [says(day(item.at))];
     if (item.kind !== "agent") return [];
-    return [says(stateWords(item.state) ?? "Idle"), h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, markOf(item.state))].filter(Boolean))].filter(Boolean);
+    return [says(stateName(item.state ?? "idle")), h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, item.state)].filter(Boolean))].filter(Boolean);
   }
   line(t, item, on) {
     const { faint } = lookOf(t), more = item.kind === "more";

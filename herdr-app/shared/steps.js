@@ -39,6 +39,13 @@ export function stepsOf({ now, done = [], expected = [] }) {
   });
 }
 
+// Where the work is, in words: { name: "Review", count: "4 of 6" }. At the last step it's "To ship", since "Shipped" would
+// say it has, and "6 of 6" would too, so neither that nor live work has a count.
+export function whereOf(steps) {
+  const at = steps.findIndex((step) => step.at === "now"), last = steps.length - 1;
+  return at < 0 ? { name: STEPS[last].name, count: "" } : at === last ? { name: "To ship", count: "" } : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
+}
+
 // Why the hollow ones are hollow, a line each: "Plan skipped: no plan file", then "No review or UAT planned".
 export function gapsOf(steps) {
   const gaps = steps.filter(({ at }) => at === "skipped"), ahead = gaps.filter(({ why }) => !why).map(({ name }) => (name === name.toUpperCase() ? name : name.toLowerCase()));
