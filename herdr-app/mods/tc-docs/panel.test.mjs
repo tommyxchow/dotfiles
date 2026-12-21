@@ -2198,15 +2198,14 @@ test("a doc at its top stays there when the pane is resized", async () => {
   assert.deepEqual([anchor(), scroll.scrolledTo], [null, []]);
 });
 
-test("scrolling, a jump, find, another doc, a save or a second without a resize ends a resize's hold on the text", async (t) => {
+test("scrolling, find, another doc, a save or a second with its pictures in ends a resize's hold on the text", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const ends = {
     scrolling: ({ draw, doc, cx }) => find(draw(), `scroll-${doc.key}`).handlers.on_scroll_wheel({}, cx),
-    "a jump": ({ docs, doc, cx }) => docs.jump(doc, 0, { ...cx, spawn() {} }),
     find: ({ docs, doc, cx }) => docs.reveal(doc, { piece: 3, in: "block", from: 0, to: 1 }, cx),
     "another doc": ({ docs, cx }) => { docs.show(key("b.md"), cx); docs.show(key("a.md"), cx); },
     "a save": async ({ files, docs, cx }) => { files["a.md"] = "# A\n\nShort.\n"; await docs.load(cx); },
-    "a second": () => t.mock.timers.tick(1001),
+    "a second": ({ docs }) => { for (const image of docs.images.values()) image.loading = false; t.mock.timers.tick(1001); },
   };
   for (const [how, end] of Object.entries(ends)) {
     const page = await midway();
@@ -2215,6 +2214,50 @@ test("scrolling, a jump, find, another doc, a save or a second without a resize 
     await end(page); page.measure(1, 700);
     assert.equal(page.anchor(), null, how);
   }
+});
+
+test("a jump lands where it was going when a picture above loads late, and lets go once it's in", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const { docs, draw, doc, cx, measure, resize, anchor } = await midway();
+  resize(1200);
+  let load;
+  docs.images.clear();
+  docs.imageOf(doc.blocks[0], doc, { ...cx, spawn: (run) => { load = () => run(cx); } });
+  docs.jump(doc, 1, { ...cx, spawn() {} });
+  measure(1, 600);
+  assert.deepEqual(anchor(), [700, 300], "at the piece it went to, not the text a resize was holding");
+  t.mock.timers.tick(5000);
+  await load(); measure(1, 800);
+  assert.deepEqual(anchor(), [900, 300], "however long the picture took");
+  t.mock.timers.tick(1001); measure(1, 900);
+  assert.equal(anchor(), null);
+
+  docs.images.set(`${doc.key}|a.png`, { hash: doc.hash, loading: true });
+  docs.jump(doc, 1, { ...cx, spawn() {} });
+  find(draw(), `scroll-${doc.key}`).handlers.on_scroll_wheel({}, cx); measure(1, 700);
+  assert.equal(anchor(), null, "scrolling lets go at once");
+});
+
+test("a jump keeps the place it went to, and a drag of the scrollbar ends its wait for a slow picture", async (t) => {
+  const { placeIn } = await loadMod("tc-docs/places.js");
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const page = async () => {
+    const it = await midway(), tick = () => { t.mock.timers.tick(200); for (const fn of it.cx.ticks) fn(it.cx); };
+    it.docs.heights.set(`${it.doc.key}|2`, 1000); it.scroll.content = 2700; it.docs.held = null;
+    it.docs.images.set(`${it.doc.key}|a.png`, { hash: it.doc.hash, loading: true });
+    it.docs.jump(it.doc, 2, { ...it.cx, spawn() {} }); it.scroll.y = 1500;
+    for (let i = 0; i < 8; i++) tick();
+    return { ...it, tick };
+  };
+  const waits = await page();
+  assert.equal(waits.docs.held?.piece, 3, "still waiting on the picture");
+  waits.scroll.y = 700; waits.tick();
+  assert.equal(waits.docs.held, null);
+
+  const stays = await page();
+  for (const image of stays.docs.images.values()) image.loading = false;
+  for (let i = 0; i < 3; i++) stays.tick();
+  assert.equal(placeIn(stays.doc)?.piece, 3);
 });
 
 test("the width button, and a resize under an enlarged picture, keep the text in place too", async (t) => {

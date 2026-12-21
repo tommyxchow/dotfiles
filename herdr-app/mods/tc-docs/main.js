@@ -532,15 +532,16 @@ export default class Docs extends View {
   }
 
   // `from` is where it scrolls to, for a section best read from a little above it.
+  // It stays there while pictures above come in, which make the page longer.
   jump(doc, index, cx, from = index) {
-    this.jumpedTo = index; this.held = null;
+    this.jumpedTo = index; this.held = { hash: doc.hash, piece: from + 1, share: 0, down: 0, moved: false, anchor: null, jumped: true, until: Date.now() + HOLD };
     cx.spawn((cx) => scrollToTop(this.scrolls.get(doc.key), this.tops(doc), from + 1, cx));
   }
 
   // A new width gives wide pictures, dense tables and wrapped text new heights, which would move the
   // text being read. So what's a third of the way down the view, about where the eyes are, is noted
   // first, and the page scrolls to keep it there as the new heights come in. A drag keeps the place
-  // it started from, and a second after it this ends, so nothing that loads later undoes a scroll.
+  // it started from, and it ends a second after that or after the doc's last picture is in, or at once with a scroll.
   holdPlace() {
     if (!this.holding()) {
       const place = this.readAt();
@@ -576,7 +577,11 @@ export default class Docs extends View {
     if (this.held?.resuming && this.drawn && this.holding()) Object.assign(this.held, { resuming: false, until: Date.now() + HOLD });
     const y = scroll.offset().y, at = `${doc.key}|${y}`, rests = at === this.stoodAt, was = this.noted.get(doc.key) ?? 0;
     this.stoodAt = at;
-    if (this.holding()) { this.noted.set(doc.key, y); return; }
+    const held = this.holding();
+    // Waiting on a slow picture nothing else moves the page, so it was dragged by its scrollbar, which lets go.
+    if (held && Date.now() >= held.until && !held.moved && held.rested !== undefined && held.rested !== y) { this.held = null; this.jumpedTo = null; }
+    // Where a jump went is where someone is, so that is kept once it ends.
+    else if (held) { held.rested = y; if (!held.jumped) this.noted.set(doc.key, y); return; }
     if (!rests || y === was) return;
     this.noted.set(doc.key, y);
     keepPlace(doc, y + tall >= scroll.content_size().height - NEAR_END ? null : this.readAt());
@@ -598,7 +603,11 @@ export default class Docs extends View {
   switchFont() { this.holdPlace(); choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
 
   // A saved doc may have other pieces, so the place is for one version of it.
-  holding() { return this.held && Date.now() < this.held.until && this.held.hash === this.doc()?.hash ? this.held : null; }
+  holding() {
+    const doc = this.doc();
+    return this.held && this.held.hash === doc?.hash && (Date.now() < this.held.until || this.loading(doc)) ? this.held : null;
+  }
+  loading(doc) { return [...this.images].some(([id, image]) => image.loading && id.startsWith(`${doc.key}|`)); }
 
   // The empty child to scroll to, if any: around find's match, or where the held place is now. Asked
   // for after the pieces are drawn, since drawing them drops an old match.
@@ -795,7 +804,9 @@ export default class Docs extends View {
       let copy = null;
       try { copy = await copyImage(block.src, doc.path, (ms) => cx.sleep(ms)); } catch { /* drawn as missing */ }
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
+      const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
+      if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       cx.notify();
     });
     return waiting;
