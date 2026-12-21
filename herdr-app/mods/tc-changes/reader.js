@@ -632,7 +632,8 @@ export function summaryOf({ compare, branch, commits = [], pull = null, said = n
   if (pull) return { title: pull.title, body: pullText(pull.body), commits: [], from: "pull", number: pull.number, url: pull.url, note: also };
   if (commits.length === 1) return { title: commits[0].title, body: commits[0].body, commits: [], from: "commit", at: commits[0].at, note: also };
   if (commits.length) return { title: topicOf(branch) ?? `${thousands(commits.length)} commits`, body: "", commits, from: "commits", note: also };
-  const title = compare === "last" ? "The last commit" : "Uncommitted changes";
+  // Under Branch the page is about the branch, even while none of it is committed yet.
+  const title = compare === "last" ? "The last commit" : compare === "branch" ? topicOf(branch) ?? "Changes on this branch" : "Uncommitted changes";
   if (said && session) return { title, body: opening(said.text), commits: [], from: "session", session, at: said.at, note: "" };
   return { title, body: "", commits: [], from: null, note: "" };
 }

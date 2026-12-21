@@ -240,8 +240,11 @@ test("the summary comes from the pull request, then the commits, then the sessio
   const one = summaryOf({ ...all, pull: null, commits: [commit("A")], loose: 1 });
   assert.deepEqual([one.title, one.body, one.note], ["A", "A body", " · 1 file also has uncommitted changes"]);
   const session = summaryOf({ ...all, pull: null, commits: [] });
-  assert.deepEqual([session.title, session.body, session.session], ["Uncommitted changes", "Done.", "nav"]);
-  assert.equal(summaryOf({ compare: "uncommitted", branch: "main" }).from, null);
+  assert.deepEqual([session.title, session.body, session.session], ["Header row", "Done.", "nav"]);
+  const loose = summaryOf({ compare: "uncommitted", branch: "me/quick-save" });
+  assert.deepEqual([loose.title, loose.from], ["Uncommitted changes", null]);
+  // Under Branch the page is about the branch, even while none of it is committed.
+  assert.deepEqual(["me/quick-save", "main"].map((branch) => summaryOf({ compare: "branch", branch }).title), ["Quick save", "Changes on this branch"]);
   const named = (branch) => summaryOf({ ...all, pull: null, branch }).title;
   assert.deepEqual(["main", "HEAD", "ABC-123", "me/ABC-123-fix_the-menu"].map(named), ["2 commits", "2 commits", "ABC-123", "ABC-123 Fix the menu"]);
 });
