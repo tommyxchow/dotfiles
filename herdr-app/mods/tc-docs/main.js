@@ -815,7 +815,7 @@ export default class Docs extends View {
   move(place) {
     // Closing this page would stop its script before it hears that they went, so they'd be sent again,
     // or before it marks the doc done.
-    if (this.answers.busy) { notify({ title: "Docs is still sending", body: "Move it once that's gone.", level: "info" }); return; }
+    if (this.answers.busy) { notify({ title: "Docs is still sending", body: "Move it once that's done.", level: "info" }); return; }
     const doc = this.doc();
     if (doc) this.answers.keepNotes(doc);
     this.comments.keep();

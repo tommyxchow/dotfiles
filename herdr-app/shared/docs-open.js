@@ -207,7 +207,7 @@ export function pressPage(page) {
   if (!shown || shownPage() !== page) return openPage(page);
   if (shown.alone) { if (page === "docs") askForList(); return; }
   // Closing it stops its script before it notes that the answers went, so they could go again.
-  if (pageSending()) notify({ title: "Docs is still sending", body: "Close it once that's gone.", level: "info" });
+  if (pageSending()) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
   else run("pane.close", { pane: shown.pane });
 }
 

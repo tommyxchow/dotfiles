@@ -120,7 +120,7 @@ test("a failed send keeps every comment and says so", async () => {
 test("with no session open the same words are copied", async () => {
   const page = await open({ terminals: [], from: null });
   await page.write("First", "Why?");
-  assert.match(text(page.at("answer-bar")), /Copy them to the session that wrote this\..*Copy comments/s);
+  assert.match(text(page.at("answer-bar")), /Can't tell which session wrote this, so copy these and paste them there\..*Copy comments/s);
   await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied], [[], [`My comments on "Plan", from Docs (${DIR}/plan.md):\n\nComment 1: on the paragraph in "One"\n   > First part.\n   Why?`]]);
   assert.match(under(page, page.part("First")), /Copied \d/);

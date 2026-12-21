@@ -1776,7 +1776,7 @@ test("a short pane closes up the top of the page, and a flat one leaves the answ
   const files = { "q.md": "# Q\n\nVerdict: needs you: pick one.\n\nText.\n\n## 1. Which way?\n\n- **1a (recommended): This one.** It's short.\n- **1b: That one.** It's long.\n" };
   const { docs, draw, cx } = await open(files, here);
   docs.show(key("q.md"), cx);
-  const at = (height) => { docs.height = height; docs.draws?.clear?.(); const page = draw(); return { title: style(findAll(page, (n) => style(n, "text_size") && text(n).startsWith("Q") && style(n, "font_semibold") !== undefined)[0], "text_size"), bar: says(page, "0 of 1 answered"), hint: says(page, "Copy them to the session that asked.") }; };
+  const at = (height) => { docs.height = height; docs.draws?.clear?.(); const page = draw(); return { title: style(findAll(page, (n) => style(n, "text_size") && text(n).startsWith("Q") && style(n, "font_semibold") !== undefined)[0], "text_size"), bar: says(page, "0 of 1 answered"), hint: says(page, "Can't tell which session asked, so copy these and paste them there.") }; };
   assert.deepEqual([at(600), at(304), at(120)], [{ title: 30, bar: true, hint: true }, { title: 24, bar: true, hint: false }, { title: 24, bar: false, hint: false }]);
   docs.height = 304; assert.ok(says(draw(), "Use recommended"), "the shorter label keeps the bar to one line");
 });

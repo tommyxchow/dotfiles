@@ -580,7 +580,7 @@ export class Answers {
     if (!asks && !comments && !told) return null;
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy them instead" : ""}.` : `Copy them to the session that ${asks ? "asked" : "wrote this"}.`;
+    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}, so copy these and paste them there.`;
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;

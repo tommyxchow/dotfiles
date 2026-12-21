@@ -172,7 +172,7 @@ test("a send that fails keeps every answer and says why", async () => {
 test("with the session gone the bar says so and copies the answers", async () => {
   const page = await open({ terminals: [{ ...HQ, state: "finished" }] });
   assert.match(bar(page), /hq has closed\.0 of 2/, "with nothing to copy yet");
-  await page.click(page.choice(0, "b")); assert.match(bar(page), /hq has closed, so copy them instead/);
+  await page.click(page.choice(0, "b")); assert.match(bar(page), /hq has closed, so copy these instead/);
   await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied], [[], ["20b\n\nAnswered in Docs, on \"Picks\"."]]);
 });
