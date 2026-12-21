@@ -883,9 +883,71 @@ test("a page follows its file as it changes, and keeps its place", async () => {
   assert.equal(panel.file.scroll, scroll);
 });
 
+test("a page whose file goes away, or turns into something else, says so, and is back once the file is", async () => {
+  const path = "C:/repos/api/README.md", files = { [path]: README }, { panel, run, draw } = await docPanel(files);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const { scroll } = panel.file, follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  for (const [body, says] of [[undefined, "This file is no longer available"], ["a\0b", "Binary file, no text preview"]]) {
+    files[path] = body; await follow();
+    assert.ok(text(draw()).includes(says), says);
+    assert.deepEqual(pieces(draw()), [], "without the old words");
+    files[path] = README; await follow();
+    assert.equal(pieces(draw()).at(-1), "Push to main.");
+    assert.equal(panel.file.scroll, scroll, "where it was scrolled to");
+  }
+
+  files[path] = `# Log\n\n${"word ".repeat(40001)}`; await follow();
+  assert.equal(panel.page, null);
+  assert.equal(panel.codeText, files[path], "too long for a page now, so it's code");
+});
+
+test("a file that isn't text any more says so in a read that throws, and one that wasn't there opens once it is", async () => {
+  const files = { "C:/repos/api/README.md": README }, { panel, run, draw } = await docPanel(files);
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const { readTextFile } = host.state;
+  host.state.readTextFile = async () => { throw new Error("too large"); };
+  await panel.followPage(cx);
+  assert.ok(text(draw()).includes("Cannot preview this file (binary, too large, or unreadable)"));
+  host.state.readTextFile = readTextFile;
+
+  await run((cx) => panel.show({ path: "new.js" }, cx));
+  assert.equal(panel.fileError, "This file is no longer available");
+  files["C:/repos/api/new.js"] = "let a;";
+  await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  assert.equal(panel.codeText, "let a;");
+});
+
+test("a click on the open file's row tries again when it couldn't be shown", async () => {
+  const files = {}, { panel, run, draw } = await docPanel(files);
+  panel.width = 830; panel.entries.set("", [{ name: "a.js", dir: false }]);
+  const click = () => run((cx) => findAll(find(draw(), "list-column"), (n) => n.kind === "v_virtual_list")[0].handlers.on_item_click("a.js", cx));
+  await click();
+  assert.equal(panel.fileError, "This file is no longer available");
+  files["C:/repos/api/a.js"] = "a();";
+  await click();
+  assert.equal(panel.codeText, "a();");
+});
+
+test("a search hit a page leaves out opens as code at its line, and one it shows opens the page", async () => {
+  const text = ["---", "owner: ana", "# hidden: needle", "---", "# The Title", "", "Shown words.", "", "<!-- needle -->", "", "More words <!-- needle -->", "", "See [it][ref].", "", "[ref]: needle.md"].join("\n");
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.md": text });
+  panel.view = "search";
+  const open = async (line, query) => {
+    panel.results = { context: panel.context, query, groups: [], count: 1, numberChars: 1, rows: [{ path: "a.md", hit: { line, text: text.split("\n")[line - 1] } }] };
+    panel.file = null; panel.page = null;
+    const list = findAll(draw(), (n) => n.kind === "v_virtual_list")[0];
+    await run((cx) => { cx.sleep = async () => { if (panel.page) measure(draw(), 100); }; list.handlers.on_item_click(`h:a.md:${line}`, cx); });
+    return panel.page ? "page" : "code";
+  };
+  const shown = [];
+  for (const [line, query] of [[2, "Ana"], [3, "needle"], [5, "title"], [7, "shown"], [9, "needle"], [11, "needle"], [11, "more"], [15, "needle"]]) shown.push([line, await open(line, query)]);
+  assert.deepEqual(shown, [[2, "page"], [3, "code"], [5, "page"], [7, "page"], [9, "code"], [11, "code"], [11, "page"], [15, "code"]]);
+  assert.equal(panel.file.line, 15);
+});
+
 test("a search hit opens the page at its piece with its line tinted, and Code opens at that line", async () => {
   const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README });
-  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: true }, cx); });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: "push" }, cx); });
 
   const marked = findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range"));
   assert.deepEqual(pieces({ kind: "div", children: marked, calls: [] }), ["Push to main."]);
@@ -907,7 +969,7 @@ test("at the panel's narrowest VS Code is its icon alone beside the Page switch,
 
 test("Back to a page a search opened returns to where it was scrolled, not to the hit", async () => {
   const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/docs/guide.md": "# Guide" });
-  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: true }, cx); });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: "push" }, cx); });
   const scroll = panel.file.scroll, asked = scroll.scrolledTo.length;
 
   await run((cx) => panel.followLink("docs/guide.md", cx));
@@ -980,7 +1042,7 @@ test("a hit on a page's title tints the title, and the tint goes once the file c
   const files = { "C:/repos/api/README.md": "---\nname: x\n---\n# Api\n\nOne.\n" };
   const { panel, run, draw } = await docPanel(files);
   const tinted = () => findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")).map((n) => n.arg.text);
-  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 4, mark: true }, cx); });
+  await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 4, mark: "api" }, cx); });
   assert.deepEqual(tinted(), ["Api"]);
   assert.deepEqual(panel.file.scroll.scrolledTo, [], "the top is where it opens");
 

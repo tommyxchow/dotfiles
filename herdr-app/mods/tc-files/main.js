@@ -32,7 +32,8 @@
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
-//   tinted on the page, and a page follows its file as it changes. Pictures on the web are links,
+//   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
+//   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
 //   so opening a file fetches nothing. A file over PAGE_LIMIT characters opens as Code.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
@@ -229,6 +230,16 @@ async function directory(path, on) {
   const fields = r.stdout.split("\0"), out = [];
   for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
   return out;
+}
+
+const UNREADABLE = "Cannot preview this file (binary, too large, or unreadable)";
+// Why a file's text can't be shown, or null when it can. A read gives null for a file that isn't there.
+const whyNot = (text) => (text === null ? "This file is no longer available" : text.includes("\0") ? "Binary file, no text preview" : null);
+
+// Whether a page leaves out the words a search found on a line of its file, like ones in a comment.
+function leavesOut({ line, mark }, { title, titleLine, blocks, body, above }) {
+  const shown = line === titleLine ? title : line <= above ? (blocks[0]?.rows ?? []).map((row) => row.join(": ")).join("\n") : body.split("\n")[line - 1 - above] ?? "";
+  return !shown.toLowerCase().includes(mark.toLowerCase());
 }
 
 export default class Files extends View {
@@ -669,10 +680,11 @@ export default class Files extends View {
         if (debugDelay()) await cx.sleep(debugDelay());
         const text = await readTextFile(file.abs, { on });
         if (this.file !== file || !this.current(context)) return;
-        if (text === null) { this.fileError = "This file is no longer available"; return; }
-        if (text.includes("\0")) { this.fileError = "Binary file, no text preview"; return; }
-        if (isMarkdown(file.path) && text.length <= PAGE_LIMIT && !this.asCode.has(file.abs)) {
-          this.showPage(file, text);
+        this.fileError = whyNot(text);
+        if (this.fileError) return;
+        const page = this.pageFits(file, text) ? pageOf(text) : null;
+        if (page && !(file.mark && leavesOut(file, page))) {
+          this.showPage(file, text, page);
           if (target.section) await this.goToPiece(sectionAt(this.page.blocks, target.section), cx);
           else if (file.line && !target.scroll) await this.goToPiece(this.pieceOf(file.line), cx);
           return;
@@ -695,7 +707,7 @@ export default class Files extends View {
           await cx.sleep(50);
           if (this.file === file && this.code) this.code.set_selected_range(lineRange(value, file.line));
         }
-      } catch { if (this.file === file && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
+      } catch { if (this.file === file && this.current(context)) this.fileError = UNREADABLE; }
       finally { cx.notify(); }
     });
   }
@@ -727,8 +739,9 @@ export default class Files extends View {
 
   // ---- a Markdown file as a page
 
-  showPage(file, text) {
-    const { title, titleLine, blocks, body, above } = pageOf(text);
+  pageFits(file, text) { return isMarkdown(file.path) && text.length <= PAGE_LIMIT && !this.asCode.has(file.abs); }
+
+  showPage(file, text, { title, titleLine, blocks, body, above } = pageOf(text)) {
     // Herdr makes scroll handles only outside a render. One a link was followed from still has its place.
     file.scroll ??= ScrollHandle.new();
     // Its pictures stay with it too, so coming back isn't to a page that's still short. Each is looked at again.
@@ -739,14 +752,19 @@ export default class Files extends View {
     this.page = { id, text, title, titleLine, blocks, body, above, starts: pieceLines({ blocks, body, above }), heights: this.page?.heights ?? new Map(), images: file.images };
   }
 
-  // A page open while its file changes follows it, and stays where it was scrolled to.
+  // A page open while its file changes follows it, and stays where it was scrolled to. A file that couldn't be
+  // shown is tried again, and one that can't be any more says why.
   async followPage(cx) {
-    const { file, page, context } = this;
-    if (!page) return;
-    const text = await readTextFile(file.abs, { on: this.on }).catch(() => null);
-    if (text === null || text === page.text || this.page !== page || !this.current(context)) return;
+    const { file, page, context, fileError } = this;
+    if (!page && !fileError) return;
+    let text = null, error;
+    try { text = await readTextFile(file.abs, { on: this.on }); error = whyNot(text); } catch { error = UNREADABLE; }
+    if (this.file !== file || this.page !== page || this.fileError !== fileError || !this.current(context)) return;
+    if (error ? error === fileError : text === page?.text) return;
     file.mark = false; // The line a search found may be another one now.
-    this.showPage(file, text);
+    if (error) { this.page = null; this.fileError = error; }
+    else if (this.pageFits(file, text)) { this.fileError = null; this.showPage(file, text); }
+    else this.show({ ...file, line: page ? null : file.line, scroll: null }, cx);
     cx.notify();
   }
 
@@ -1091,7 +1109,7 @@ export default class Files extends View {
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
         ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
-            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
+            (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || this.fileError || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
         : notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : t.dim))
       .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
@@ -1107,7 +1125,7 @@ export default class Files extends View {
       .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(none ? t.ansi1 : t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
-            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: true }, cx); cx.notify(); } }, this.searchScroll)
+            (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
         : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
