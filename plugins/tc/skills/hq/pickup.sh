@@ -42,6 +42,16 @@ else
   echo "no board yet"
 fi
 
+echo "== Failed pushes to main, today and yesterday"
+if command -v activity >/dev/null 2>&1; then
+  yesterday=$(date -d yesterday +%F 2>/dev/null || date -v-1d +%F 2>/dev/null)
+  failed=$( { activity --json; [ -n "$yesterday" ] && activity --json "$yesterday"; } 2>/dev/null | tr -d '\r' |
+    jq -r 'select(.push == "failed") | "\(.repo) \(.sha[0:7]) failed at \(.at), \(.title)"')
+  echo "${failed:-none}"
+else
+  echo "no activity log on this machine"
+fi
+
 echo "== Close files"
 found=""
 for f in "$state"/closes/*.md; do
