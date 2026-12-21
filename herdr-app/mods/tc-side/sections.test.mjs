@@ -2144,12 +2144,16 @@ const inbox = ({ entries, none, gone, board: said, ...state } = {}) => atNoon(as
 });
 const OPENED = { localStorage: { "answer.decided": "true" } };
 
-test("with nothing waiting, Decided opens what you last answered, with your pick and what it beat, and stays as you left it", async () => {
+test("with nothing waiting, Decided opens what you last answered, with what you picked checked and what it beat under it, and stays as you left it", async () => {
   const { doc, row, rows, cx } = await inbox();
   assert.deepEqual(rows(), [], "closed until you ask");
   click(row("section-answer"), cx);
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
-  assert.match(text(row(`decided-${doc}#10`)), /Question 10.*Picked b: One list.*Over a: Three; c: None/);
+  const ten = row(`decided-${doc}#10`);
+  assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mbOne listaThreecNone$/, "yours first, and the rest in the order they were asked");
+  assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
+  assert.equal(text(row(`decided-${doc}#11`)), "11Question 11aBluebRed", "sent along with the one above, which has the time for both");
+  assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
   assert.equal(localStorage.getItem("answer.decided"), "true");
   click(row("section-answer"), cx);
   assert.deepEqual([rows(), host.ran], [[], []]);
@@ -2185,11 +2189,29 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
   const page = await inbox();
   host.state.sidebarWidth = 44;
   page.row("answer-card").handlers.on_open_change(true, page.cx);
-  assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10.*Picked b.*Question 7.*See all/);
+  assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10.*One list.*Question 7.*See all/);
   const never = await inbox({ none: true, entries: () => [{ id: "s" }] });
   host.state.sidebarWidth = 44;
   assert.equal(never.row("answer-card"), null);
   assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
+});
+
+test("an answer in your own words is the one that's checked, in quotes, and a note is under the choice it came with", async () => {
+  const say = (id, more, rest) => ({ id: `e${id}`, kind: "decided", more, answers: [{ id, key: `k${id}`, title: `Question ${id}`, back: false, doc: null, to: "t1", ...rest }] });
+  const { row, cx } = await inbox({ ...OPENED, entries: () => [say("8", "8. Question 8. Your note: Both, on paper.", { pick: "", note: "Both,\non paper." }), say("9", "9. Question 9. Picked a, yes. Over b, no. Your note: for now.", { pick: "a", note: "for now" })] });
+  assert.match(text(row("decided-#8")), /\u201cBoth, on paper\.\u201d$/);
+  assert.equal(findAll(row("decided-#8"), (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
+  row("row-decided-#8").handlers.on_hover(true, cx);
+  assert.match(text(find(row("decided-#8-card").card, "decided-#8-inside")), /\d[ap]m\u201cBoth, on paper\.\u201d$/, "its card has it the same way");
+  row("row-decided-#9").handlers.on_hover(true, cx);
+  assert.match(text(find(row("decided-#9-card").card, "decided-#9-inside")), /aYesYour note: for nowbNo$/);
+});
+
+test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
+  const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return text(rest("activity-a")); };
+  const both = { ...answered("7", "a", "keep it", "b, drop it", null) };
+  assert.match(await at(both), /7Question 7aKeep itbDrop it/);
+  assert.match(await at({ ...both, more: "It was the calmer one." }), /It was the calmer one\./);
 });
 
 test("a session's harness icon is by its name in Inbox and in Activity, faded once it has closed", async () => {
@@ -2221,7 +2243,7 @@ test("a question with no number, or choices with no words, opens and shows whole
   const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
   const { doc, row, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
   row(`row-${id}`).handlers.on_hover(true, cx);
-  assert.match(text(find(row(`${id}-card`).card, `${id}-inside`)), /^Which\?.*a.*Your pick.*b.*c$/);
+  assert.match(text(find(row(`${id}-card`).card, `${id}-inside`)), /^Which\?.*abc$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);

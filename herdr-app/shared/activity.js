@@ -139,7 +139,7 @@ export function entriesOf(given) {
     .map((entry) => ({ ...entry, at: Math.max(entry.at, entry.live?.at ?? 0), links: [...new Set([entry.merged, ...entry.links ?? [], entry.live?.commit].filter(Boolean))], kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : "") }))
     .filter((entry) => entry.kind && entry.title).sort((a, b) => b.at - a.at)
     // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
-    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live }) => ({ id, at, kind, title, more, by, repo, links, report, ...(live && { live: live.at ? "passed" : "merged" }) }));
+    .map(({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", live, answers }) => ({ id, at, kind, title, more, by, repo, links, report, ...(answers?.length && { answers }), ...(live && { live: live.at ? "passed" : "merged" }) }));
 }
 
 // A commit's page, from the address of a run on it.

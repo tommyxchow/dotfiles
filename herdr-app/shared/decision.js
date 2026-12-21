@@ -9,7 +9,7 @@ const TITLE_MAX = 140;
 const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
-const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // A doc's choice has its words as { text } and a sidebar's as a string.
 export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why)).replace(/\.$/, "");
 
@@ -17,6 +17,9 @@ export const named = (option) => (flat(option?.label?.text ?? option?.label) || 
 // question waits on its agent then, and nothing was decided.
 export const isSentBack = (ask, answer) => Boolean(ask.options?.length && !answer?.pick && !answer?.words && answer?.note?.trim());
 const listOf = (tags) => (tags.length > 1 ? `${tags.slice(0, -1).join(", ")} and ${tags.at(-1)}` : tags[0]);
+
+// One answer as its line of the story, which `wordsOf` reads back.
+const lineOf = ({ id, title, pick, says, over, note }) => [`${id ? `${id}. ` : ""}${ended(flat(title))}`, pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`), over.length > 0 && ended(`Over ${over.join("; ")}`), note && ended(`Your note: ${note}`)].filter(Boolean).join(" ");
 
 // `asks` are the questions answered, each { id, key, title, options }, and `answers` what was said to
 // each by its key, as { pick, note }.
@@ -35,7 +38,7 @@ export function decision(asks, answers) {
     : cut(`${went}: ${back.length === 1 ? back[0].note : back.map(({ ask }) => flat(ask.title)).join("; ")}`, TITLE_MAX);
   return {
     title,
-    more: all.map(({ ask, pick, says, note, over }) => [`${ask.id ? `${ask.id}. ` : ""}${ended(flat(ask.title))}`, pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`), over.length > 0 && ended(`Over ${over.join("; ")}`), note && ended(`Your note: ${note}`)].filter(Boolean).join(" ")).join("\n"),
+    more: all.map(({ ask, ...one }) => lineOf({ id: ask.id, title: ask.title, ...one })).join("\n"),
   };
 }
 
@@ -71,4 +74,13 @@ function wordsOf({ id, title, pick }, line) {
     lost.push({ letter: part[0], says: part.slice(3) });
   }
   return { says, over: lost };
+}
+
+// One entry's answers read back the same way, in the order they were asked, or null where its story isn't one that
+// `decision` wrote: written out again, what was read has to be the very same line, so nothing in one is ever lost.
+export function toldIn({ answers = [], more = "" }) {
+  const lines = more.split("\n");
+  if (!answers.length || lines.length !== answers.length) return null;
+  const told = answers.map((one, i) => ({ ...one, ...wordsOf(one, lines[i]), ...(one.says && { says: one.says }) }));
+  return told.every((one, i) => lineOf({ ...one, note: flat(one.note), over: one.over.map((o) => [o.letter, o.says].filter(Boolean).join(", ")) }) === lines[i]) ? told : null;
 }

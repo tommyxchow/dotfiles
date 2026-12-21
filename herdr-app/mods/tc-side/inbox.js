@@ -21,6 +21,7 @@ import { answersOf } from "./shared/activity.js";
 import { count, day, moment } from "./shared/format.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered } from "./shared/decision.js";
+import { checkMark, choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
@@ -65,9 +66,11 @@ const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.ke
 // Where Send goes until something is picked, and on a question already answered.
 const NOT_YET = ["Pick one to send", "Pick another"];
 const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_PX = 22; // A button's sides.
+const CARD_LINE = 19; // One line of a hover card's words.
+const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP, LINK_SIDES = 16 + LETTER_PX + GAP;
-// Over the first doc under the questions, which a row's measured height leaves out.
-const APART = 6;
+// Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
+const APART = 6, SENT_APART = 18;
 
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
@@ -410,7 +413,7 @@ export class Inbox {
       ...(older ? [row("older", this.older(t, older))] : []),
       // The open sidebar says so on its button.
       ...(all && lately.length ? [row("decided-title", h_flex().id("decided-title").h(ROW).px(8).flex_none().items_center().font_medium().text_color(lookOf(t).faint).child(DECIDED))] : []),
-      ...lately.map((one) => row(`decided ${one.row}`, this.decision(t, one, now, room - (this.lead - ICON - 2)))),
+      ...lately.map((one, i) => { const above = lately[i - 1], along = Boolean(above) && one.entry === above.entry && one.doc === above.doc, apart = Boolean(above) && !along ? SENT_APART : 0; return row(`decided ${one.row}`, this.decision(t, one, now, room - (this.lead - ICON - 2), along).mt(apart), { margin: apart }); }),
       ...(lately.length ? [row("decided-all", this.quietRow(t, "decided-all", "See all", null, () => run("tc-docs.activity=decided")))] : []),
     ];
   }
@@ -455,21 +458,20 @@ export class Inbox {
       .children(fits ? [DECIDED] : []).child(svg(`${CHROME}/chevron-${open ? "down" : "right"}.svg`).size(ICON));
   }
 
-  // One you answered: its question, what you picked, and what that beat. A click opens its doc at that question, or its
-  // entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it.
-  decision(t, one, now, room) {
-    const { row: key, id, title, pick, says, over, note, doc } = one, timed = room >= TIME_FROM, time = day(one.at, { now }), icon = doc ? "file-text" : "history";
-    const { first, rest } = twoLines(title, TEXT, room - ICON - GAP - (timed ? textPx(time, TEXT) + GAP : 0)), lost = over.map((o) => [o.letter, capital(o.says)].filter(Boolean).join(": ")).join("; ");
-    const row = h_flex().id(`decided-${key}`).px(8).py(6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.leave(cx, () => this.revisit(one, cx)))
-      .child(id ? number(t, id, lookOf(t).faint).w(this.lead) : this.mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)))
-      .child(v_flex().flex_1().min_w(0).text_color(t.muted)
-        .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest))))
-          .when(timed, (el) => el.child(line(time).flex_none().text_color(lookOf(t).faint)))
-          .child(h_flex().h(LINE_PX).flex_none().items_center().child(svg(`mods/tc-docs/${icon}.svg`).size(ICON))))
-        .child(line(pick ? `${timed ? "Picked " : ""}${[pick, capital(says)].filter(Boolean).join(": ")}` : `You said: ${note}`).mt(2).text_color(t.foreground))
-        .when(Boolean(lost), (el) => el.child(line(`Over ${lost}`).text_color(lookOf(t).faint))));
-    const options = [{ letter: pick, label: capital(says), why: "" }, ...over.map((o) => ({ letter: o.letter, label: capital(o.says), why: "" }))].filter((o) => o.letter).sort((a, b) => a.letter.localeCompare(b.letter)), owner = this.owner(doc && slash(doc), one.by, null);
-    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, () => this.choicesCard(t, { id, title, options, who: owner.name }, { pick, note, sent: one.at }, owner, `Answered ${day(one.at, { now, within: true })}`), { beside: true }));
+  // One you answered: its question, what you picked behind a check, and what that beat on one line under it. A click opens its doc at that
+  // question, or its entry in Activity when it was asked in no doc, and the icon at its end says which. Resting on it shows all of it.
+  // `along` is one sent together with the one above, which has said when and from where for both.
+  decision(t, one, now, room, along) {
+    const { row: key, id, title, pick, note, doc } = one, timed = room >= TIME_FROM && !along, time = day(one.at, { now }), icon = doc ? "file-text" : "history", faint = lookOf(t).faint, choices = choicesOf(one), won = choices.find((o) => o.won), lost = choices.filter((o) => !o.won), at = { wide: this.lead, high: LINE_PX, gap: 6 };
+    const { first, rest } = twoLines(title, TEXT, room - (along ? 0 : ICON + GAP) - (timed ? textPx(time, TEXT) + GAP : 0));
+    const row = v_flex().id(`decided-${key}`).px(8).py(6).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `decided-${key}`)).on_click((_e, cx) => this.leave(cx, () => this.revisit(one, cx)))
+      .child(h_flex().mb(2).gap(6).items_start().child(number(t, id ?? "", faint).w(this.lead))
+        .child(v_flex().flex_1().min_w(0).text_color(t.muted).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest))))
+        .when(!along, (el) => el.child(h_flex().h(LINE_PX).ml(2).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
+      .when(Boolean(won), (el) => el.child(choiceRow(t, won, at, (words) => { const two = twoLines(words, TEXT, (room - (won.letter ? letterPx() + 6 : 0)) * MEDIUM); return v_flex().child(line(two.first)).when(Boolean(two.rest), (el) => el.child(line(two.rest))); })))
+      .when(lost.length > 0, (el) => el.child(lostRow(t, lost, at, room, line)));
+    const options = choices.filter((o) => o.letter).map(({ letter, words }) => ({ letter, label: words, why: "" })), owner = this.owner(doc && slash(doc), one.by, null);
+    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, () => this.choicesCard(t, { id, title, options, who: owner.name }, { pick, note, sent: one.at, own: won?.letter ? null : won }, owner, `Answered ${day(one.at, { now, within: true })}`), { beside: true }));
   }
 
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each
@@ -577,15 +579,20 @@ export class Inbox {
 
   // What resting on a closed question shows: all of it, with each choice's whole reason. `when` is for one that was answered.
   choicesCard(t, ask, answer, { address, app } = {}, when = "") {
-    const last = this.lastNote(ask, answer), lost = (option) => Boolean(answer.sent && answer.pick) && answer.pick !== option.letter;
+    const last = this.lastNote(ask, answer), went = (option) => Boolean(answer.sent) && answer.pick === option.letter, lost = (option) => Boolean(answer.sent && answer.pick) && answer.pick !== option.letter;
     return v_flex().gap(10).child(v_flex().child(div().font_semibold().child(ask.id ? `${ask.id}. ${ask.title}` : ask.title)).when(Boolean(ask.who || when), (el) => el.child(h_flex().items_center().text_color(lookOf(t).faint).children(ask.who ? [div().flex_none().child("Asked by\u00a0"), ...harnessIcon(t, "asked-by", app, Boolean(address)).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(ask.who)] : []).children(when ? [div().flex_none().child(ask.who ? `\u00a0\u00b7 ${when}` : when)] : []))))
       .children(ask.options.map((option) => h_flex().gap(GAP).items_start()
+        .when(ask.options.some(went), (el) => el.child(checkMark(t, went(option), ICON, CARD_LINE)))
         .child(div().w(LETTER_PX).flex_none().text_color(lookOf(t).faint).child(option.letter))
         .child(v_flex().flex_1().min_w(0)
           .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).when(Boolean(option.label) && !lost(option), (el) => el.font_medium()).when(lost(option), (el) => el.text_color(t.muted)).child(option.label || whole(option)))
-            .when(option.recommended || answer.pick === option.letter, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child(answer.pick === option.letter ? "Your pick" : "Recommended"))))
-          .when(Boolean(option.label && option.why), (el) => el.child(div().text_color(t.muted).child(whole(option)))))))
-      .when(Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
+            .when((option.recommended || answer.pick === option.letter) && !went(option), (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child(answer.pick === option.letter ? "Your pick" : "Recommended"))))
+          .when(Boolean(option.label && option.why), (el) => el.child(div().text_color(t.muted).child(whole(option))))
+          // With what it came with, once that went.
+          .when(went(option) && Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`))))))
+      // An answer in your own words, as its row has it.
+      .when(Boolean(answer.own), (el) => el.child(choiceRow(t, answer.own, { wide: ICON, high: CARD_LINE, gap: GAP }, (words) => div().child(words))))
+      .when(Boolean(answer.note?.trim()) && !answer.own && !ask.options.some(went), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
       .when(Boolean(last), (el) => el.child(div().text_color(t.muted).child(last)));
   }
 
@@ -672,7 +679,6 @@ export class Inbox {
   }
 }
 
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // What HQ says in its `holding` file while it starts nothing new, like "until 3:40pm". Null without one.
 export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || null;
 // Opens the folded sidebar with the Inbox open.
@@ -688,9 +694,6 @@ const whole = (option) => option.more ?? option.why;
 // fit, so every question's words start on one column; a third widens it. The widest two run a
 // pixel over, into the gap, so they're kept on one line.
 const number = (t, n, color = t.ansi9) => div().flex_none().whitespace_nowrap().h(LINE_PX).line_height(`${LINE_PX}px`).font_semibold().text_color(color).child(String(n));
-// As wide for any three digits as for the widest, a semibold 0, so titles start together there too.
-const DIGIT_EM = 0.64;
-const idPx = (n) => (String(n ?? "").length < 3 ? ICON + 2 : Math.ceil(String(n).length * DIGIT_EM * TEXT));
 // The Docs sidebar row opens it, where the person has the page set to open.
 // At one question, for a row that has one.
 const openDoc = (path, ask = null) => run(`tc-docs.read=${path}${ask ? `#${ask.id ?? ask.key}` : ""}`);

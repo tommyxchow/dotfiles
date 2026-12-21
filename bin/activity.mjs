@@ -418,7 +418,8 @@ function list(args) {
   const [day = dayOf(Date.now()), ...rest] = positionals;
   if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day)) throw new Misuse(`"${positionals.join(" ")}" isn't a day like 2026-12-19`);
   const entries = entriesOn(day);
-  if (values.json) return entries.forEach((entry) => console.log(JSON.stringify(entry)));
+  // `more` has the answers in words already.
+  if (values.json) return entries.forEach(({ answers, ...entry }) => console.log(JSON.stringify(entry)));
   if (!entries.length) return console.log(`Nothing in the log for ${day}.`);
   for (const entry of entries) console.log(`${clock(entry.at).padStart(7)}  ${kindOf(entry.kind).says.padEnd(10)}  ${entry.title}${entry.by ? `  (${entry.by})` : ""}`);
 }

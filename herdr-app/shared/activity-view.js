@@ -9,6 +9,7 @@ import { ACTIVITY_DIR, REPORTS, dayIn, entriesOf, kindOf, linesIn } from "./acti
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { textButton } from "./buttons.js";
+import { answersStory } from "./decided-view.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
@@ -132,7 +133,12 @@ const LINKS = 4; // A row of them, with the report's. A longer story links the r
 export const linksOf = (t, id, entry) => entry.links.slice(0, LINKS).map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx)).max_w(160));
 
 // The story's lines, each a paragraph of its own.
-export const paragraphs = (entry) => entry.more.split("\n").map((line) => line.trim()).filter(Boolean);
+const paragraphs = (entry) => entry.more.split("\n").map((line) => line.trim()).filter(Boolean);
+// The story as it's drawn: a decision's as its questions and choices, and any other in its own words.
+export function story(t, entry, sizes) {
+  const answers = answersStory(t, entry, sizes);
+  return answers ? [answers] : paragraphs(entry).map((words) => div().text_color(t.muted).child(words));
+}
 
 // What to paste to a session so it knows what you mean and where to read the rest.
 export function forChat(entry) {

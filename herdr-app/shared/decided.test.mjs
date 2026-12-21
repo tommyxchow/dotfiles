@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answersIn, linesIn } from "./activity.js";
-import { answered, decision, recorded } from "./decision.js";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { answersIn, entriesOf, linesIn } from "./activity.js";
+import { answered, decision, recorded, toldIn } from "./decision.js";
+import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 
 const { logDecision } = await loadMod("../shared/decided.js");
+const { div } = await import("../test/fake-modules/gpui-kit.mjs");
+const { answersStory, idPx, lostRow } = await loadMod("../shared/decided-view.js");
 const menu = { id: 41, key: "m", title: "Should the menu stay open after a pick?", options: [{ letter: "a", label: "stay open", why: "Less clicking." }, { letter: "b", label: "close at once" }] };
 // As Docs reads one from a doc, its words with Markdown in them.
 const tax = { id: "42", key: "t", title: "Which tax line goes **first**", options: [{ letter: "a", label: { text: "" }, body: { text: "The state's, as `now`." } }, { letter: "b", label: { text: "The county's." }, body: { text: "It changes more often." } }] };
@@ -83,4 +85,27 @@ test("what a pick beat keeps its question mark, and words that look like another
 test("a question with no number is told apart by its own key", () => {
   const ask = { key: "k1", title: "When", options: [{ letter: "a", label: "Now" }] };
   assert.deepEqual(answered(linesIn([line("e1", "09:00", [ask], { k1: { pick: "a" } })])).map(({ row, key, id }) => [row, key, id]), [["/docs/a.md#k1", "k1", null]]);
+});
+
+test("an entry's answers read back with what each beat, and one whose story says something else is left in its own words", () => {
+  const told = (...args) => toldIn(entriesOf(linesIn([line(...args)]))[0]);
+  const both = told("e1", "09:00", [menu, tax], { m: { pick: "a", note: "for now" }, t: { pick: "b" } });
+  assert.deepEqual(both.map(({ id, pick, says, over, note }) => [id, pick, says, over.map((one) => one.says), note]), [["41", "a", "stay open", ["close at once"], "for now"], ["42", "b", "The county's", ["The state's, as now"], ""]]);
+  assert.deepEqual(told("e1", "09:00", [menu], { m: { pick: null, note: "Ask me later" } }).map(({ back, note, over }) => [back, note, over]), [[true, "Ask me later", []]]);
+  const asked = "41. Should the menu stay open after a pick?";
+  for (const more of ["He took the first one.", `${asked} Over the phone he said Over b.`, `${asked} Picked a, stay open. He wants to look again Friday.`, `${asked} He wants the calmer one.`, `${asked} Picked a, stay open. Over b, close at once. Your note: only for now.`]) assert.equal(told("e1", "09:00", [menu], { m: { pick: "a" } }, { more }), null);
+  assert.equal(toldIn({ more: "No answers here." }), null);
+});
+
+test("a question's number stays on one line at a page's bigger size", () => {
+  assert.ok(idPx("44", 14) > idPx("44"));
+  const entry = decision([menu], { m: { pick: "a" } });
+  const [number] = findAll(answersStory(theme(), { ...entry, answers: recorded([menu], { m: { pick: "a" } }, {}) }, { size: 14 }), (el) => text(el) === "41" && style(el, "whitespace_nowrap") !== undefined);
+  assert.ok(number);
+});
+
+test("of the ones that lost, a short one keeps its words beside a long one", () => {
+  const draw = (words) => div().child(words), at = { wide: 16, high: 18, gap: 6 }, whole = (el) => style(el, "flex_none") !== undefined;
+  const row = lostRow(theme(), [{ letter: "a", words: "No" }, { letter: "c", words: "Yes, with a link that works for an hour and only from the same device" }], at, 220, draw);
+  assert.deepEqual(kids(row).flat().map(whole), [true, false]);
 });
