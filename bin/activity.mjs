@@ -271,7 +271,15 @@ function merged(args) {
 
 // ---- answers typed in chat
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+// Herdr can be writing the file, so a read that fails is tried twice more. After that it throws, since "no questions" would
+// lose the answer in a message: OpenCode's plugin tells it again at the next turn.
+function readJson(file) {
+  for (let tries = 3; ; tries--) {
+    try { return JSON.parse(ifThere(() => fs.readFileSync(file, "utf8"), "null")); }
+    catch (err) { if (tries === 1) throw new Error(`the open questions couldn't be read: ${err.message}`); }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  }
+}
 const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".config", "herdr-app");
 
 // The questions open now: those in docs, which Docs keeps in the app's shared state, and those on HQ's
@@ -365,7 +373,9 @@ const says = (words, choice) => Boolean(choice) && words.toLowerCase().split("; 
 function answersNamed(title, now = Date.now()) {
   const [, tags, words] = TAGGED.exec(title) ?? [], me = tags && process.env.HC_TERMINAL_ID && myTerminal();
   if (!me) return null;
-  const before = lately(), open = questionsNow(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
+  let open;
+  try { open = questionsNow(); } catch { return null; } // The decision is still logged, and its question stays asked.
+  const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
   const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
   const found = named.flatMap(([, id, pick]) => {
     const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);

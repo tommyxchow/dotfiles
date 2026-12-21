@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -985,6 +985,22 @@ test("a correction typed before the first answer was read still counts, and one 
   assert.deepEqual(answersOf(where).map((one) => one.pick), ["a", "b"]);
   type(where, "20a", { typed_at: at + 500 });
   assert.deepEqual(answersOf(where).map((one) => one.pick), ["a", "b"]);
+});
+
+test("a message typed while the open questions can't be read isn't taken as read, and what was decided is still logged", () => {
+  const where = asked([questionAt("/d/a.md", "20")]), file = join(where.home, ".config/herdr-app/shared.json"), whole = readFileSync(file, "utf8"), input = JSON.stringify({ prompt: "20a", typed_at: Date.now() });
+  writeFileSync(file, whole.slice(0, -20));
+  const missed = cli(["said"], { ...where, input });
+  assert.equal(missed.status, 1);
+  assert.match(missed.stderr, /open questions couldn't be read/);
+  assert.equal(cli(["add", "decided", "20a: One"], where).status, 0);
+  assert.deepEqual(answersOf(where), []);
+  assert.equal(entriesOn(dayOf(Date.now()), join(where.home, ".local/state/activity")).length, 1);
+  writeFileSync(file, whole);
+  type(where, "20a", { typed_at: JSON.parse(input).typed_at });
+  assert.deepEqual(answersOf(where).map((one) => [one.id, one.pick]), [["20", "a"]], "told again, it's taken");
+  rmSync(file);
+  type(where, "20a");
 });
 
 test("a message whose session can't be told isn't taken as read", () => {
