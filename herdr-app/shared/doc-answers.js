@@ -50,6 +50,13 @@ export function merged(there, early) {
   return { ...early, note: there.note, words: null, sent: null, was: sent ? { pick, note, words: said, sent } : early.was };
 }
 
+// An answer typed in chat since the send began at `from` stands over the one that went, and this is it once that one's
+// note has gone too. Null where nothing like that happened.
+export function noteWent(now, went, from) {
+  const words = (note) => (note ?? "").trim();
+  return now && !now.sent && now.was?.sent >= from && now.pick === now.was.pick && words(now.note) && words(now.note) === words(went.note) ? { ...now, sent: now.was.sent, words: now.was.words ?? null, was: null } : null;
+}
+
 // Changed after it was sent, and not sent again yet.
 export const isChanged = (answer) => Boolean(answer?.was && !answer.sent);
 // When the answer went that one still to send corrects, or 0.

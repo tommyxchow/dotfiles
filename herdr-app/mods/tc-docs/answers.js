@@ -13,7 +13,7 @@ import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
-import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, noteWent, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc, sameQuestion } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -381,8 +381,8 @@ export class Answers {
     // The sidebar sent the answer while this was being typed, so the note still has to go.
     else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null, back: false }); askAgain(doc); }
   }
-  // Takes a note that stayed behind over to the question as it is now, after what its box has. Only a click does this.
   drop(doc, { key }) { const { [key]: _gone, ...said } = answersTo(doc).said; keepAnswers(doc, { said }); }
+  // Takes a note that stayed behind over to the question as it is now, after what its box has. Only a click does this.
   use(doc, q, { key, answer }) {
     if (this.sending(doc)) return;
     this.keepNotes(doc);
@@ -392,7 +392,13 @@ export class Answers {
   }
   // Who was told of its last round stays with it.
   about(doc, q) { return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) }; }
-  tick(doc) { this.move(); adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
+  // A note typed in a doc that isn't on screen any more, like one that moved, is kept all the same.
+  rest(here) { this.move(); for (const note of this.notes.values()) if (note.doc.key !== here?.key && note.typed && Date.now() - note.typed >= NOTE_IDLE) this.keepNote(note.doc, note.q, note); }
+  tick(doc) {
+    this.move();
+    if (keyNow(doc.key) !== doc.key) return; // The page finds out in a moment, and a blank box would take the place of the one that went.
+    adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc);
+  }
 
   pick(doc, q, letter) {
     if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
@@ -418,7 +424,7 @@ export class Answers {
     if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
     const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = asker(doc);
     if (!list.length && !comments.length) return null;
-    const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), id = `page-${Date.now()}-${Math.random()}`;
+    const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), began = Date.now(), id = `page-${began}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
     const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { sending: null, sendId: null, ...change(at) }); };
     this.failed = null; this.outgoing.set(doc.key, { doc, id }); this.busy++;
@@ -443,7 +449,7 @@ export class Answers {
       for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
+        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.map((q) => [q.key, noteWent(now[q.key], went[q.key], began)]).filter(([, answer]) => answer)), ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
       });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.

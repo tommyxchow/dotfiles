@@ -1833,6 +1833,33 @@ test("the newest answer stands here too: one sent from Docs for the question in 
   assert.deepEqual([now.pick, now.sent ?? null], ["b", null], "a correction begun in Docs since");
 });
 
+test("an answer waiting for HQ outlives a read of the log that misses it, and an old one is never heard twice", async () => {
+  const files = { [BOARD]: "## Needs you\n", [PICKS]: "# Picks" }, page = await answerHQ({ files }), { sections } = page, now = Date.now(), hear = (...list) => { sections.inbox.heard = list; sections.inbox.hear(); };
+  const other = typedAt(now - 9000, { id: "7", key: "k7", doc: "/x.md" });
+  hear(other, typedAt(now - 1000));
+  hear(other); // Another window's, a moment older.
+  files[BOARD] = board; await sections.load(page.cx);
+  hear(other, typedAt(now - 1000));
+  assert.match(text(page.row("question-row-10")), /Sent 10b/);
+
+  const old = typedAt(now - 5 * 86_400_000, { id: "1", key: "k1", pick: "a", title: "Q", doc: PICKS, to: "t5", typed: "t5" });
+  hear(old); hear();
+  host.state.shared["tc.docs.answers"] = {}; // Asked afresh.
+  hear(old);
+  assert.equal(host.state.shared["tc.docs.answers"][asking().key], undefined);
+});
+
+test("a note HQ got with an answer counts as gone, though another was typed in chat meanwhile", async () => {
+  let finish;
+  const page = await answerHQ({ shared: worded("three sections", "one list"), hc: () => new Promise((resolve) => { finish = resolve; }) }), ask = () => page.sections.inbox.answers().groups[0].asks.find((one) => one.id === "10"), { answering } = page.sections;
+  click(page.row("question-row-10"), page.cx); click(page.row("choice-10-a"), page.cx);
+  answering.keep(ask(), { ...answering.answer(ask()), note: "Until March" });
+  click(page.row("send-hq"), page.cx);
+  answering.hear([typedAt(Date.now() + 5, { title: "Menu look" })], page.sections.inbox.answers().groups);
+  finish({ code: 0, stdout: "", stderr: "" }); await settle();
+  assert.deepEqual([docsAnswer().pick, docsAnswer().note, Boolean(docsAnswer().sent)], ["b", "Until March", true]);
+});
+
 test("an answer that waited for HQ leaves a newer one alone, though that was changed since", async () => {
   const { sections, row, tick } = await answerHQ({ terminals: [] });
   sections.inbox.heard = [typedAt(5000), typedAt(6000, { id: "1", key: "k1", pick: "a", says: "", title: "Where does sign-in go?", doc: PICKS, to: "t5", typed: "t5" })];

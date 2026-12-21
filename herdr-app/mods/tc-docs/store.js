@@ -90,8 +90,10 @@ export function firstRun() {
 // A copy whose original is deleted later, or a path once used by another doc, starts over as
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
-const movedTo = new Map(); // Since Herdr opened, for what a page has of a doc that moved.
-export function keyNow(key) { while (movedTo.has(key)) key = movedTo.get(key); return key; }
+// Where the docs that moved last went, { [from]: to }, for what a page has of one. Shared, since any window's page can be the
+// one that sees the move.
+const MOVED = "tc.docs.moved", MOST_MOVED = 50;
+export function keyNow(key) { const to = readShared(MOVED) ?? {}; while (to[key]) key = to[key]; return key; }
 function followMoves(docs) {
   // With no record yet, what was read stands in for it.
   const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)), now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
@@ -106,9 +108,10 @@ function followMoves(docs) {
     }
   }
   for (const doc of docs) if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`) moved.set(doc.key, null);
-  for (const doc of docs) movedTo.delete(doc.key); // One that's listed is where it says.
+  // One that's listed is where it says.
+  const went = shared(MOVED) ?? {}, going = [...Object.entries(went).filter(([from]) => !here.has(from)), ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to])].slice(-MOST_MOVED);
+  if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
   if (moved.size) {
-    for (const [to, from] of moved) if (from) movedTo.set(from, to);
     const s = state(), carry = (all) => {
       const next = { ...all };
       for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
@@ -145,10 +148,14 @@ function publishNeeds() {
 }
 
 // Asked again with Undo: what was picked stays, and can be changed and sent again. An answer that went to a question's
-// older words goes, since the question has its own by now, and it would come back as a pick nobody made.
+// older words goes, since the question has its own by now, and it would come back as a pick nobody made. `corrects` says what
+// went, so its note isn't asked for again.
 function reopen(doc) {
   const { said } = answersTo(doc), here = new Set(questionsIn(doc).map((q) => q.key));
-  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).filter(([key, answer]) => here.has(key) || !answer.sent).map(([key, { pick, note, asked }]) => [key, { pick, note, asked }])) });
+  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).filter(([key, answer]) => here.has(key) || !answer.sent).map(([key, answer]) => {
+    const { pick, note, asked } = answer, went = answer.sent ? answer : answer.was ?? answer.corrects;
+    return [key, { pick, note, asked, ...(went?.sent && { corrects: { sent: went.sent, note: went.note } }) }];
+  })) });
 }
 
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are

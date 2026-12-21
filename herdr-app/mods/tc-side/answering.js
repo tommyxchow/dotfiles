@@ -5,7 +5,7 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
-import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, leaveEarly, merged, noteWent, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -167,12 +167,14 @@ export class Answering {
   hear(answers, groups, there = true) {
     const last = shared(HEARD) ?? 0, before = shared(WAITING) ?? [], typedOnes = answers.filter((one) => one.typed), kept = shared(TAKEN), { since, names: taken } = kept ?? { since: last, names: [] };
     const fresh = typedOnes.filter((one) => (one.at > since && !taken.includes(lineOf(one))) || before.includes(nameOf(one)));
-    // One the log no longer has stays for a while, since a read can miss a day's file.
-    const names = [...new Set([...taken.filter((name) => Date.now() - parseInt(name, 10) < TAKEN_DAYS * 86_400_000), ...typedOnes.map(lineOf)])];
-    if (names.join() !== kept?.names.join()) setShared(TAKEN, { since, names });
-    // The log has today and yesterday, so one that waited longer than that is let go.
-    if (!fresh.length) { if (before.length && answers.length) setShared(WAITING, []); return; }
-    const board = groups.find((group) => group.id === "hq")?.asks ?? [], docs = shared(DOC_QUESTIONS) ?? [], told = new Set(), waiting = [];
+    // One the log no longer has stays for a while, since a read can miss a day's file, and what is dropped counts as taken.
+    const timeOf = (name) => parseInt(name, 10), old = Date.now() - TAKEN_DAYS * 86_400_000, here = typedOnes.map(lineOf), gone = taken.filter((name) => !here.includes(name)), dropped = gone.filter((name) => timeOf(name) < old);
+    const next = { since: Math.max(since, ...dropped.map(timeOf)), names: [...new Set([...gone.filter((name) => timeOf(name) >= old), ...here])] };
+    if (JSON.stringify(next) !== JSON.stringify(kept)) setShared(TAKEN, next);
+    // One that waits is let go by its age, since another window's read can be a moment older and miss it.
+    const waiting = before.filter((name) => timeOf(name) >= old && !typedOnes.some((one) => nameOf(one) === name));
+    if (!fresh.length) { if (waiting.join() !== before.join()) setShared(WAITING, waiting); return; }
+    const board = groups.find((group) => group.id === "hq")?.asks ?? [], docs = shared(DOC_QUESTIONS) ?? [], told = new Set();
     for (const one of fresh) {
       const { id, key, title, pick, note, doc, to, typed, at } = one, path = doc && slash(doc), onBoard = key === `board-${id}`;
       // HQ's board asked it, or else the doc did, whether or not HQ's board asks it too.
@@ -228,7 +230,7 @@ export class Answering {
   recommend(group) { for (const ask of this.leftToRecommend(group)) this.pick(group, ask, recommended(ask).letter); }
 
   async send(group, cx) {
-    const list = this.waiting(group);
+    const list = this.waiting(group), began = Date.now();
     if (!list.length || this.sending(group)) return;
     const went = Object.fromEntries(list.map((ask) => [ask.key, this.answer(ask)])), going = { group, id: `side-${Date.now()}-${Math.random()}` };
     this.failed = null;
@@ -242,6 +244,8 @@ export class Answering {
       const at = Date.now();
       for (const ask of list) for (const doc of ask.doc ? sentAs(ask.doc, idIn(going.id, ask.doc)) : [null]) {
         const there = doc ? { ...ask, doc } : ask;
+        const chat = noteWent(this.answer(there), went[ask.key], began);
+        if (chat) this.keep(there, chat);
         if (unchanged(went, { [ask.key]: this.answer(there) })(ask)) this.keep(there, sentNow(asAsked(ask), { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }));
       }
       // Docs takes these as it reads their doc, or it could send them again, and the doc would ask on.

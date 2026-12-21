@@ -24,7 +24,7 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
     shared: from ? { "tc.docs.answers": { [KEY]: { from, said: {} } } } : {},
     ...state,
   });
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
+  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), ticks: [], timer: { every: (_ms, fn) => cx.ticks.push(fn), after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
   docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
@@ -1012,6 +1012,26 @@ test("a note that stayed behind is still in sight after Undo, only under its own
   assert.deepEqual(keys.map((key) => many.at(`left-${key}`) && text(many.at(`left-${key}`))), [null, null, "Not sent, from “Rename the file?”Yes, go aheadDismiss"], "with no number, it's no other question's to use");
 });
 
+test("a note that went before Undo isn't asked for again by an answer typed in chat", async () => {
+  const page = await open();
+  await page.click(page.choice(0, "a")); page.type(0, "Until March"); await page.click(page.choice(1, "a")); await page.click("answers-send");
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+  const { merged } = await loadMod("../shared/doc-answers.js"), heard = { pick: "b", note: "", sent: Date.now() + 1000 };
+  assert.deepEqual([merged(kept()[page.q[0]], heard).sent, merged(kept()[page.q[0]], heard).note], [heard.sent, ""]);
+  assert.equal(merged({ ...kept()[page.q[0]], note: "Until April" }, heard).note, "Until April");
+});
+
+test("a note that went while its question was answered in chat isn't asked for again", async () => {
+  const send = slow(), page = await open({ hc: send.hc });
+  await page.click(page.choice(0, "a")); page.type(0, "Until March"); page.docs.answers.keepNotes(page.docs.doc());
+  await page.click("answers-send");
+  const { say, answersTo } = await loadMod("../shared/doc-answers.js"), doc = { key: KEY }, at = Date.now() + 5;
+  say(doc, { key: page.q[0] }, { pick: "b", note: "Until March", sent: null, was: { pick: "b", note: "", sent: at } });
+  await send.arrive();
+  const { pick, note, sent, was } = answersTo(doc).said[page.q[0]];
+  assert.deepEqual([pick, note, sent, was ?? null], ["b", "Until March", at, null]);
+});
+
 test("a note that went stays gone from its box when the question gets other choices", async () => {
   const page = await open(), input = page.type(0, "Show me both."); input.listeners.focus({}, page.cx);
   await page.click("answers-send");
@@ -1049,12 +1069,16 @@ test("a note being typed as its question is worded another way goes on in the sa
 });
 
 test("a note being typed as its doc moves is kept where the doc went, in the same box", async () => {
-  for (const how of ["blur", "rest"]) {
+  // With "gap" the page hasn't read its folder since, and with "window" another window's page read it first.
+  for (const how of ["blur", "rest", "page", "gap", "window"]) {
     const page = await open(), moved = "~/.claude/plans/moved.md", { answers } = page.docs, input = page.type(0, "Only after tests");
     input.listeners.focus({}, page.cx);
     page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
+    if (how === "window" || how === "gap") { const row = new (await loadMod("tc-docs/main.js")).default(); row.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } }); await settle(); }
+    if (how === "gap") { const was = page.docs.doc(); answers.tick(was); assert.equal(answers.notes.get(`${KEY}|${page.q[0]}`)?.input ?? input, input, "no blank box in its place"); }
     await page.docs.load(page.cx);
     if (how === "blur") input.listeners.blur({}, page.cx);
+    if (how === "page") { answers.notes.forEach((note) => { if (note.typed) note.typed = 1; }); page.cx.ticks[0](page.cx); assert.equal(host.state.shared["tc.docs.answers"][moved].said[page.q[0]]?.note, "Only after tests", "before the doc is opened again"); }
     const doc = page.docs.docs.find((one) => one.key === moved);
     answers.notes.forEach((note) => { if (note.typed) note.typed = 1; });
     answers.tick(doc);
