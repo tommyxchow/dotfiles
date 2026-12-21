@@ -211,7 +211,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
-import { failed, notice } from "./shared/notice.js";
+import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor, greenText, amberText } from "./shared/status.js";
@@ -2848,7 +2848,7 @@ export default class Changes extends View {
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!columned && stateLine, (e) => e.child(stateLine))
-        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match “${filtered}”`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
+        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match ${quoted(filtered)}`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited && div().px(14).py(6).text_size(TEXT).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);

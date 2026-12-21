@@ -131,3 +131,9 @@ test("a tooltip follows its words while it's up", () => {
   r.at(210, 410); r.pass(600); r.words.pin = "Unpin";
   assert.equal(r.says(), "Unpin");
 });
+
+test("a tooltip given a whole paragraph stops at about seven lines", () => {
+  const r = view({ boxes: { pin: BOX.pin } });
+  r.words.pin = "word ".repeat(200); r.at(210, 410); r.pass(600);
+  assert.ok(r.says().length <= 361 && r.says().endsWith("word…"), r.says().slice(-20));
+});

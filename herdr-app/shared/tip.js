@@ -14,6 +14,9 @@ import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
 const OPEN = 600, CLOSE = 160;
 // About 55 letters a line, the room each side of the words, and the gap to what they name.
 const WIDTH = 360, PAD = 9, GAP = 6;
+// About seven lines, past which it would cover what it's about.
+const MOST = 360;
+const short = (words) => { const letters = typeof words === "string" ? [...words] : []; return letters.length > MOST ? `${letters.slice(0, MOST).join("").trimEnd()}…` : words; };
 // It opens above, except this close to the window's top, where it would cover the tabs or the bar over a panel.
 const HEAD = 100;
 // How near the far side it comes: the window's, or that of a part of it whose view says how wide it is, in
@@ -83,7 +86,7 @@ export class Tips {
     return on ? el
       // A page left by a key and come back to says nothing of a pointer that left it meanwhile.
       .on_window_mouse_move(({ position }, cx) => { const box = this.over.get(id); if (box && !holds(box, position)) this.leave(id, cx); })
-      .child(this.shown(t, id, words, below)) : el;
+      .child(this.shown(t, id, short(words), below)) : el;
   }
 
   shown(t, id, words, below) {
