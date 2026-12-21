@@ -152,6 +152,17 @@ test("a title or heading reads as its words, with no tags, addresses or badges' 
   assert.deepEqual([logo.title, logo.blocks.map((b) => b.src ?? b.text)], [null, ["logo.png", "Text"]], "a title that's only a picture is the picture");
 });
 
+test("a code example opened on a bullet ends at its own fence, and stays one piece with its bullet", () => {
+  const blocks = (text) => pageOf(text).blocks.map((b) => [b.kind, b.text]);
+  for (const item of ["- ```sh\n  # a note\n  run\n  ```", "1. ~~~\n   | a |\n   ~~~", "- one\n  - ````\n    ```\n    x\n    ````", "- [ ] ```sh\n  ![a](a.png)\n  ```"]) {
+    assert.deepEqual(blocks(`${item}\n\n## After\n\nWords.`), [["text", item], ["h2", "After"], ["text", "Words."]], item);
+  }
+  assert.deepEqual(blocks("- ```sh\n  run\n  ```\n- next\n\n  ```js\n  b();\n  ```\n\nEnd."), [["text", "- ```sh\n  run\n  ```"], ["text", "- next"], ["code", "  ```js\n  b();\n  ```"], ["text", "End."]]);
+  assert.deepEqual(blocks("- ```sh\n  run\n\n  more\n\n## After\n\nWords <!-- gone -->.").slice(1), [["h2", "After"], ["text", "Words ."]], "one never closed ends with its list");
+  assert.equal(blocks("1. x\n\n    ```\n    a\n    ```\n\n    - ```js\n      b();\n      ```\n\nEnd.").at(-2)[1], "- ```js\n  b();\n  ```", "one further in loses what its item is set in by on every line");
+  assert.deepEqual(blocks("- ```a``` is code\n\n## After")[1], ["h2", "After"], "a span on one line opens nothing");
+});
+
 test("a tag left open at a line's end doesn't take the code under it", () => {
   const text = "Where i <a\n```js\nconst f = (x) => x;\nf(1);\n```\nAfter";
   assert.equal(pageOf(text).body, text);

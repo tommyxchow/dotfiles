@@ -1,7 +1,7 @@
 // What Reader shows, worked out from git's answers: the summary, one line per file, and each file's
 // changed parts. No Herdr imports, so Node can test it (reader.test.mjs). reader-view.js draws it.
 
-import { pageOf, pieceLines, plain, hash, splitBlocks, listOf } from "./shared/markdown.js";
+import { pageOf, pieceLines, plain, hash, splitBlocks, listOf, outsideCode } from "./shared/markdown.js";
 import { diffRows, hunkRange, hiddenReason, splitLines, thousands } from "./diff.js";
 
 // ---- how much Reader shows. It's for knowing what changed, and List has every line.
@@ -578,12 +578,9 @@ export function subjectWords(subject) {
 export function pullText(body) {
   const text = String(body ?? "").replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "");
   // Each of these ends at the next heading of its own level or a higher one.
-  let skip = 0, fence = null;
-  const kept = text.split("\n").filter((line) => {
-    const [, marks, rest] = /^\s*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
-    if (marks && !fence) fence = marks;
-    else if (marks && marks.startsWith(fence) && !rest.trim()) fence = null; // Only its own kind, as long or longer, ends it.
-    const level = fence ? 0 : /^(#{1,6})\s/.exec(line)?.[1].length ?? 0;
+  let skip = 0;
+  const lines = text.split("\n"), prose = new Set(outsideCode(lines)), kept = lines.filter((line, i) => {
+    const level = prose.has(i) ? /^(#{1,6})\s/.exec(line)?.[1].length ?? 0 : 0;
     if (level && (!skip || level <= skip)) skip = /^#+\s+(?:test plan|testing|checklist|how to test|screenshots?)\b/i.test(line) ? level : 0;
     return !skip;
   });

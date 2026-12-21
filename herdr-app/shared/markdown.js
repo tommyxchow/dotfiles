@@ -44,18 +44,26 @@ export function frontBlock(front, skip = []) {
   return shown.length ? [{ kind: "front", rows: shown, text: "" }] : [];
 }
 
+// The marks a line ends a fence with, wherever that is set in or quoted.
+const fenceEnd = (line) => /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+const ends = (mark, fence) => Boolean(mark) && mark[0] === fence[0] && mark.length >= fence.length;
+// A fence that starts on a bullet's own line, and how far in that bullet is. One that's never closed ends with
+// its list, at a line no further in than the bullet, after a blank one.
+const ITEM_FENCE = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+(?:\[[ xX]\]\s+)?(`{3,}(?=[^`]*$)|~{3,})/, setIn = (line) => /^\s*/.exec(line)[0].length;
+const pastItem = (line, edge, blank) => blank && Boolean(line.trim()) && setIn(line) <= edge;
+
 // Says of each line in turn whether it's code: in a fence, wherever that is set in, quoted or on a
 // bullet, or set in by 4 after a blank line.
 function codeReader() {
-  let fence = null, quoted = false, blank = true, indented = false;
+  let fence = null, quoted = false, edge = -1, blank = true, indented = false;
   return (line) => {
-    if (fence && !(quoted && !/^\s*>/.test(line))) {
-      const end = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-      if (end && end[0] === fence[0] && end.length >= fence.length) { fence = null; blank = false; }
+    if (fence && !(quoted && !/^\s*>/.test(line)) && !pastItem(line, edge, blank)) {
+      blank = !line.trim();
+      if (ends(fenceEnd(line), fence)) fence = null;
       return true;
     }
-    const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
-    fence = open?.[1] ?? null; quoted = Boolean(open) && /^\s*>/.test(line);
+    const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(?:\[[ xX]\]\s+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
+    fence = open?.[1] ?? null; edge = ITEM_FENCE.test(line) ? setIn(line) : -1; quoted = Boolean(open) && /^\s*>/.test(line);
     indented = !fence && /^(?: {4}|\t)/.test(line) && (blank || indented);
     blank = !line.trim();
     return Boolean(fence) || indented;
@@ -340,12 +348,12 @@ function paragraphs(text) {
 // A code block under a list item can be set in by more than a fence outside one may be, by what its item is
 // and up to 3 more. Its lines, and the item's lines after it, lose that, or alone they'd read as plain code. One set in
 // further is an example of a fence, and it and the lines as far in under it lose only what their item is set in by, so
-// it stays one.
+// it stays one. One that starts on its item's own line stays with the item, since only Herdr can draw it there.
 const DEEP = /^( {4,})(`{3,}|~{3,})/, LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
 const lead = (line) => /^ */.exec(line)[0].length;
 export function splitBlocks(body) {
   const blocks = [];
-  let buf = [], kind = "text", fence = null, items = [], inset = 0, example = false, resumed = false;
+  let buf = [], kind = "text", fence = null, itemFence = null, edge = 0, items = [], inset = 0, example = false, resumed = false;
   const push = () => {
     const text = buf.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
     if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
@@ -353,8 +361,9 @@ export function splitBlocks(body) {
     buf = []; kind = "text";
   };
   for (const whole of body.split("\n")) {
-    const deep = !fence && DEEP.exec(whole), under = deep && items.findLast((at) => at <= deep[1].length);
-    if (!fence && whole.trim()) {
+    if (itemFence && pastItem(whole, edge, !buf.at(-1).trim())) itemFence = null;
+    const inCode = fence || itemFence, deep = !inCode && DEEP.exec(whole), under = deep && items.findLast((at) => at <= deep[1].length);
+    if (!inCode && whole.trim()) {
       const fenced = deep && deep[1].length - under <= 3;
       if (fenced) inset = deep[1].length;
       else if (lead(whole) < inset) inset = 0;
@@ -366,9 +375,10 @@ export function splitBlocks(body) {
       if (item) items.push(item);
     }
     const cut = example ? Math.min(inset, items.at(-1) ?? 0) : inset, line = cut ? whole.slice(Math.min(cut, lead(whole))) : whole, mark = FENCE.exec(line)?.[1];
+    if (itemFence) { buf.push(line); if (ends(fenceEnd(line), itemFence)) itemFence = null; continue; }
     if (fence) {
       buf.push(line);
-      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) { fence = null; push(); resumed = items.length > 0; }
+      if (ends(mark, fence) && !line.trim().slice(mark.length)) { fence = null; push(); resumed = items.length > 0; }
       continue;
     }
     if (mark) { push(); kind = "code"; fence = mark; buf.push(line); continue; }
@@ -376,6 +386,8 @@ export function splitBlocks(body) {
     if (heading) { push(); blocks.push({ kind: heading[1].length <= 2 ? "h2" : "h3", text: plain(heading[2]), line }); continue; }
     if (line.startsWith("|")) { if (kind !== "table") { push(); kind = "table"; } buf.push(line); continue; }
     if (kind === "table") push();
+    itemFence = ITEM_FENCE.exec(line)?.[1] ?? null;
+    if (itemFence) { edge = setIn(whole); buf.push(line); continue; }
     // Code spans are blanked at the same length, so an image written as an example stays text.
     const images = line.includes("![") && line.length < LONG ? [...blanked(line).matchAll(IMAGE)] : [];
     if (!images.length) { buf.push(line); continue; }
