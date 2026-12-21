@@ -89,7 +89,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 - **Won:** 159, all three options joined. Docs worth reading lead, each has a colored chip, and a switch groups them by kind.
 - **Lost:** the kind as a plain word, and one flat list of everything unread. An icon per kind lost in an earlier round.
-- **Why:** "i like the colored chips tho too, and having an option to group or have that grouped view would be cool nice too. so maybe all combined then?" The redesign swapped the chip for a thin bar and a word, and I "kinda missed the before chips felt more readable". I now lean back to the chips (261a).
+- **Why:** "i like the colored chips tho too, and having an option to group or have that grouped view would be cool nice too. so maybe all combined then?" The redesign swapped the chip for a thin bar and a word, and I "kinda missed the before chips felt more readable". 261a settled it: the chips stay.
 - **Source:** 12/20, `docs-cards`. Live.
 
 ### One quiet line under a title
@@ -196,8 +196,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 260a, today's heading with the totals moved to the right edge and no line. 262a, "Nothing needs you" at full size with a bolder check.
 - **Lost:** 185a's big count with a line running across, and its arc in a small card. The other options lost too: the big count with no line, and a count of what shipped under the all-clear.
 - **Why:** "still just not really a fan of that header with border/divider thing you're doing in various places". On the arc: "i kinda like miss the checkmark tho a bit maybe?"
-- **Leaning, not settled:** 261a, a filled chip for a doc's kind. I picked it, then asked about adding icons.
-- **Source:** 12/21, `style-sheet/before-after.md`. Live in the sidebar.
+- **Also won:** 261a, a filled chip for a doc's kind. A chip means a kind and nothing else, so the number beside a title stays plain text.
+- **Source:** 12/21, `style-sheet/before-after.md`. Live in the sidebar and in Docs.
 
 ### An arc and a bookshelf were too much
 

@@ -1224,7 +1224,7 @@ test("a link to a section jumps to its heading, and one to nothing goes nowhere"
 
 test("the search box sits beside the list's title, and under it once that leaves it too short", async () => {
   const { docs, draw } = await open(DOCS, here);
-  const box = (width) => { docs.width = width; return style(find(draw(), "find"), "w"); };
+  const box = (width) => { docs.width = width; return style(find(draw(), "find-box"), "w"); };
   assert.deepEqual([box(1400), box(640), box(455)], [210, 210, 173]);
   assert.deepEqual([box(411), box(240)], [undefined, undefined]);
 });
@@ -1771,7 +1771,7 @@ test("a long section shows its newest rows and folds the rest, in both views", a
   docs.runCommand("view=kind", cx);
   assert.deepEqual([rows(), text(find(draw(), "more-older:plan"))], [8, "Older22"]);
   docs.runCommand("search=task", cx);
-  assert.deepEqual([rows(), text(find(draw(), "all-found")), text(find(draw(), "find-count"))], [20, "Show 10 more", "30"]);
+  assert.deepEqual([rows(), text(find(draw(), "all-found")), text(find(draw(), "find-note"))], [20, "Show 10 more", "30"]);
   click(find(draw(), "all-found"), cx); assert.equal(rows(), 30);
   docs.runCommand("search=", cx);
   host.state.shared["tc.docs"].since = 0; host.state.shared["tc.docs"].seen = {};
@@ -1793,13 +1793,13 @@ test("a chip goes to its section and opens it, and leaves an open one open", asy
 
 test("a search says how many it found, a chip keeps one kind of them, and clearing it brings the list back", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), chips = () => kids(find(draw(), "only") ?? {}).map((n) => text(n));
-  assert.equal(find(draw(), "find-count"), null);
+  assert.equal(find(draw(), "find-note"), null);
   docs.runCommand("search=menu", cx);
-  assert.equal(text(find(draw(), "find-count")), "2"); assert.deepEqual(chips(), ["All2", "Plans1", "Reports1"]);
+  assert.equal(text(find(draw(), "find-note")), "2"); assert.deepEqual(chips(), ["All2", "Plans1", "Reports1"]);
   click(find(draw(), "only-plan"), cx);
-  assert.equal(text(find(draw(), "find-count")), "1"); assert.ok(!find(draw(), `doc-${key("nav/report-nav.md")}`));
+  assert.equal(text(find(draw(), "find-note")), "1"); assert.ok(!find(draw(), `doc-${key("nav/report-nav.md")}`));
   click(find(draw(), "only-plan"), cx);
-  assert.equal(text(find(draw(), "find-count")), "2", "pressed again, it lets go");
+  assert.equal(text(find(draw(), "find-note")), "2", "pressed again, it lets go");
   click(find(draw(), "only-report"), cx); click(find(draw(), "find-clear"), cx);
   assert.deepEqual([docs.query, docs.only, docs.find.value()], ["", null, ""]);
   assert.match(text(find(draw(), "docs-list")), /All docs3/);

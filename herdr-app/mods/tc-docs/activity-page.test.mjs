@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, text, style, theme } from "../../test/fake-host.mjs";
+import { dress } from "../../shared/look.js";
 
 // Waits for what a click or a tick started, and for all that starts in turn. What the page starts as it
 // opens is left out, since it watches for as long as the page is open.
@@ -72,7 +73,7 @@ test("an entry opens in place with its story and its whole report, and closes ag
   await page.click("entry-c-report");
   assert.equal(box(), "12:02pmWork cin appHide the reportCopy for chatAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
-  assert.equal(style(page.at("entry-c-box"), "bg"), theme().hover);
+  assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
   assert.equal(box(), "12:02pmWork cin app", "one at a time");
   await page.click("entry-b");
@@ -210,8 +211,8 @@ test("search looks in every day kept, at the title, the story, the name, the kin
   const real = Date.now; Date.now = () => real() + 86400_000;
   try { assert.deepEqual(await type("decided yesterday"), [], "a page left open past midnight"); } finally { Date.now = real; }
   for (const clear of [() => page.click("activity-find-clear"), () => page.docs.key({ key: "escape", keystroke: "escape" }, page.cx)]) {
-    await type("work"); assert.equal(text(page.at("activity-find-count")), "12");
-    await clear(); assert.deepEqual([page.docs.activity.query, page.docs.activity.hits, page.at("activity-find-count")], ["", null, null]);
+    await type("work"); assert.equal(text(page.at("activity-find-note")), "12");
+    await clear(); assert.deepEqual([page.docs.activity.query, page.docs.activity.hits, page.at("activity-find-note")], ["", null, null]);
   }
   assert.deepEqual(await type("nothing like it"), []);
   assert.match(text(page.at("activity-list")), /Nothing matches "nothing like it"\./);

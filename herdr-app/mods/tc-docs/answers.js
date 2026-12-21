@@ -20,12 +20,12 @@ import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { NO_FILL, PICK, checkOver, lit } from "./shared/motion.js";
-import { ICON } from "./shared/look.js";
+import { ICON, lookOf } from "./shared/look.js";
+import { solidButton } from "./shared/buttons.js";
 
-// How strong a picked choice's fill is, in hex: under 3%, since its border and its letter already say it.
-const PICKED = "07", CHECK = "mods/tc-docs/check.svg";
-// And once it's sent, 7%: it's the answer now, so it reads from across the desk.
-const ANSWERED = "12";
+// A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
+const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
+const CHECK = "mods/tc-docs/check.svg";
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -387,13 +387,13 @@ export class Answers {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
     // Open, the picked choice below has all of it.
     const below = open && Boolean(option), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
-    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(8).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(`${t.foreground}${ANSWERED}`)).cursor_pointer().when(!below, (e) => e.tooltip(open ? "Hide the choices" : "Show the choices"))
+    return lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box - 1 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(lookOf(t).box).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.tooltip(open ? "Hide the choices" : "Show the choices"))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
       .child(v_flex().flex_1().min_w(0).gap(2)
         .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
         .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { radius: 6, color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
@@ -416,11 +416,12 @@ export class Answers {
     const named = Boolean(option.label.text);
     // Find can land on the word the tag stands for.
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
-    const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
+    const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
-    const spot = `choice-${q.key}-${option.letter}`, fill = `${t.foreground}${answer.sent ? ANSWERED : PICKED}`;
-    const card = (open ? lit(t, spot, h_flex(), { radius: 7, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative()).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1().border_color(t.border)
-      .child(div().id(`${spot}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(8).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
+    // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
+    const spot = `choice-${q.key}-${option.letter}`, { box, card: face, line } = lookOf(t), fill = pickedFill(t, answer.sent);
+    const card = (open ? lit(t, spot, h_flex().bg(face), { radius: box - 1, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(face)).w_full().px(13).py(11).gap(12).items_start().rounded(box).border_1().border_color(on ? NO_FILL : line)
+      .child(div().id(`${spot}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
       .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
       .child(this.letter(t, option.letter, on))
@@ -437,7 +438,8 @@ export class Answers {
 
   note(t, doc, q) {
     const note = this.notes.get(this.noteKey(doc, q));
-    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(8).border_1().border_color(note?.focused ? t.accent : t.border).bg(`${t.raised}50`).cursor_text();
+    const { corner, field, fieldLine, fieldLineOver } = lookOf(t);
+    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(corner).border_1().border_color(note?.focused ? t.accent : fieldLine).bg(field).cursor_text().when(!note?.focused, (e) => e.hover((s) => s.border_color(fieldLineOver)));
     const last = lastSaidOf(answersTo(doc).said, q.key, q.id);
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
     return v_flex().gap(8).when(Boolean(last), (e) => e.child(v_flex().id(`told-${q.key}`).px(13).pt(4).gap(2).line_height(1.5)
@@ -460,20 +462,16 @@ export class Answers {
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,
     // and what went wrong or to look out for on a line above.
     const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
-    // It fills in once there's something to send.
-    const base = h_flex().bg(t.raised).child(div().id("answers-ready").absolute().inset_0().rounded(7).bg(t.solid).opacity(ready ? 1 : 0).transition("opacity", PICK));
-    const go = (ready ? lit(t, "answers-send", base, { radius: 7, color: `${t.background}24`, press: `${t.background}3d` }) : base.id("answers-send").relative().rounded(7)).h(30).px(14).flex_none().max_w(220).items_center().text_size(13).font_medium()
-      .text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.top(1)))
-      .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint))
-      .on_click((_e, cx) => { if (ready) cx.spawn((cx) => this.send(doc, cx)); })
-      .child(div().min_w(0).truncate().child(sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers"));
+    // Flat until there's something to send.
+    const go = solidButton("answers-send", sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
+      .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint));
     return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
       .child(v_flex().id("answer-bar").w(column).gap(6)
         .when(asks && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))
         // A narrow pane gives the buttons a row of their own.
         .child(h_flex().min_h(30).when(!line, (e) => e.flex_wrap()).justify_end().gap_x(12).gap_y(8).items_center().child(says)
           .when(asks, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
-          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc)).h(30)))
+          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc))))
           .child(go)))));
   }
 }

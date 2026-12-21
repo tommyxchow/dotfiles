@@ -57,12 +57,12 @@ import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
-import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
-import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
+import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
+import { field } from "./shared/field.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -72,11 +72,12 @@ import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, RAIL_W, ICON as ICON_PX, dress } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, RADIUS, RAIL_W, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
+const SOLID = 76; // A red card's button, so "Open" and "Answer" end up as wide.
 const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
 // edge, where a full line holds about 80 characters, the most that reads comfortably.
@@ -806,7 +807,7 @@ export default class Docs extends View {
     const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
-      .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
+      .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().id("find-text").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(7).border_1().border_color(focused ? t.accent : `${t.dim}cc`)
         .child(Input.new(input).h_full().w_full().text_size(13).text_color(t.foreground)))
       // Its slot fits a two-digit count and it ends at the right, so "of 17" holds still.
@@ -928,18 +929,18 @@ export default class Docs extends View {
   // One that was just dealt with is `done`: its dot turns into a check, and then it folds away.
   needsCard(t, doc, done = false) {
     const tight = this.tight(), { pad, gap, text } = this.rowEdge(), { name } = this.whose(doc), { column } = this.across();
-    const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part);
+    const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part), { box } = lookOf(t);
     const mark = this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true);
-    const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next, done) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", done ? () => {} : open);
+    const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next, done) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", done ? () => {} : open).min_w(SOLID);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) => row.id(`acts-${doc.key}`).opacity(done ? 0 : 1).transition("opacity", PICK);
     // Under the words in a narrow pane, or beside a next step so long that they'd wrap every word or two.
-    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + (next ? Math.min(textPx(next.label, TEXT_PX) + 24, NEXT) : 72), under = tight || column - buttons - gap < ASK;
-    return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: CARD_RADIUS - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(CARD_RADIUS).cursor_pointer().border_1().border_color(edgeRed(t))
+    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + (next ? Math.min(textPx(next.label, TEXT_PX) + 26, NEXT) : SOLID), under = tight || column - buttons - gap < ASK;
+    return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(box).cursor_pointer().border_1().border_color(edgeRed(t))
       // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
       .on_click((_e, cx) => open(cx))
-      .child(glow(t, CARD_RADIUS - 1))
+      .child(glow(t, box - 1))
       .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.tooltip("Needs you until you answer it or mark it done"))))
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(doc.verdict.text) || "Open it to see what it asks."))
@@ -950,10 +951,7 @@ export default class Docs extends View {
       .when(!under, (e) => e.child(acts(h_flex()).flex_none().self_center().gap(6).child(mark).child(go))), open);
   }
 
-  solid(t, id, label, onClick, tip = null) {
-    return lit(t, id, h_flex(), { color: `${t.background}24`, press: `${t.background}3d` }).h(ROW).px(12).min_w(72).flex_none().items_center().justify_center().cursor_pointer().text_size(TEXT_PX).font_semibold().bg(t.solid).text_color(t.solid_foreground)
-      .when(Boolean(tip), (e) => e.tooltip(tip)).active((s) => s.top(1)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
-  }
+  solid(t, id, label, onClick, tip = null) { return solidButton(id, label, t, (cx) => { onClick(cx); cx.notify(); }).when(Boolean(tip), (e) => e.tooltip(tip)); }
 
   // ---- the one thing a doc asks for
 
@@ -964,7 +962,7 @@ export default class Docs extends View {
   nextButton(t, doc, next, off = false) {
     const copied = this.copies.at(`next-${doc.key}`, next.words), sending = next.kind === "answer" && this.answers.sending(doc), label = sending ? "Sending…" : next.kind === "copy" && copied.done ? "Copied" : next.label;
     const tip = next.kind === "type" ? "You send it from there" : next.closed ? `${next.closed} isn't running` : next.kind === "answer" ? `Sends it to ${next.to.name}` : null;
-    return this.solid(t, `next-${doc.key}`, label, (cx) => { if (!sending && !off) this.doNext(doc, next, cx); }, [textPx(next.label, TEXT_PX) > NEXT - 24 && next.label, tip].filter(Boolean).join(". ") || null).max_w(NEXT);
+    return this.solid(t, `next-${doc.key}`, label, (cx) => { if (!sending && !off) this.doNext(doc, next, cx); }, [textPx(next.label, TEXT_PX) > NEXT - 26 && next.label, tip].filter(Boolean).join(". ") || null).max_w(NEXT);
   }
   doNext(doc, next, cx) {
     if (next.kind === "copy") this.copies.at(`next-${doc.key}`, next.words).click(cx);
@@ -1124,7 +1122,7 @@ export default class Docs extends View {
   folder(t, { folder, docs, at }, day) {
     const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), says = aboutOf(face).line;
     const who = this.whose(face), facts = [!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", "), over = `folder-${folder}`;
-    const row = lit(t, `folder-${folder}`, h_flex(), { radius: 8 }).on_hover(this.hovering(over)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
+    const row = lit(t, `folder-${folder}`, h_flex()).on_hover(this.hovering(over)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.fold(folder, cx); cx.notify(); })
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
       .child(v_flex().flex_1().min_w(0)
@@ -1152,7 +1150,7 @@ export default class Docs extends View {
   // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count.
   foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
-    return [v_flex().child(lit(t, `more-${key}`, h_flex(), { radius: 8 }).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
+    return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
       .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(String(many)))))
       .children(this.motion.folded(key, open, rows, 2))];
   }
@@ -1185,8 +1183,8 @@ export default class Docs extends View {
   chips(t, name, all, onPick, picked = null) {
     return h_flex().id(name).flex_wrap().gap(6).children(all.map(({ id, label, many, kind }) => {
       const on = picked === id, back = picked !== null && !on, hue = kind && hueOf(t, kind.color);
-      return lit(t, `${name}-${id}`, h_flex(), { radius: 6, ...(on ? { color: NO_FILL } : kind ? { color: `${hue}24` } : more(t)) }).h(24).px(8).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
-        .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover).text_color(kind ? inkOf(t, kind, back) : on ? t.foreground : t.muted)
+      return lit(t, `${name}-${id}`, h_flex(), on ? { color: NO_FILL } : kind ? { color: `${hue}24` } : more(t)).h(ROW).px(10).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
+        .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover).text_color(kind ? inkOf(t, kind, back) : t.foreground)
         .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(many)));
     }));
   }
@@ -1204,7 +1202,7 @@ export default class Docs extends View {
     const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
     // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
     const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
-    const row = lit(t, `doc-${id}`, h_flex(), { radius: 8 }).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
+    const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id)))
       .child(v_flex().flex_1().min_w(0)
@@ -1262,7 +1260,7 @@ export default class Docs extends View {
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
-    const search = () => searchBox(t, "find", this.find, this.finding, { found: searching ? found.length : null, clear: (cx) => this.clearSearch(cx) });
+    const search = () => field(t, "find", this.find, this.finding, searching ? { note: String(found.length), tone: found.length ? undefined : t.ansi9, clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
     const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
     // The switch sits on the heading of what it changes, so what comes first stays put.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
@@ -1306,7 +1304,7 @@ export default class Docs extends View {
   // ---- a doc
 
   tabs(t) {
-    const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { radius: 7, color: on ? NO_FILL : t.hover }).h(28).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
+    const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
       .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
     const roomy = this.width >= 900, doc = this.doc(), tight = this.tight(), line = () => div().w(1).h(16).mx(6).flex_none().bg(t.border);
@@ -1328,7 +1326,7 @@ export default class Docs extends View {
           // The doc being read keeps a readable tab when the others have to shrink.
           .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight ? e.max_w_full() : e).flex_none()).pr(4).tooltip(doc.title)
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
-          .child(lit(t, `close-${doc.key}`, div(), { radius: 5 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
+          .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
       .when(Boolean(doc) && !tight, (e) => e.child(line()))
@@ -1442,7 +1440,7 @@ export default class Docs extends View {
     const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom - TABS + 14 - (this.scrolls.get(doc.key).offset().y - y);
     // Scrolled off the page it isn't under the pointer any more, which Herdr doesn't say.
     if (top < 0 || top > this.height - TABS - ROW) { picked.over = false; return []; }
-    return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8))).rounded(RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+    return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8))).rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).shadow_lg()
       .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(this.button(t, "copy-quote", done ? "Copied" : "Copy with path", (cx) => { picked.copied = true; copy.click(cx); }, done ? "check" : "copy", true))];
   }
@@ -1661,9 +1659,10 @@ export default class Docs extends View {
   }
   draw(cx) {
     this.drew = true;
-    const t = this.motion.on(theme(), cx);
+    let t = this.motion.on(theme(), cx);
     if (this.sender) return this.sender.render(t);
-    if (this.row) return this.sidebarRow(dress(t));
+    t = dress(t);
+    if (this.row) return this.sidebarRow(t);
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
