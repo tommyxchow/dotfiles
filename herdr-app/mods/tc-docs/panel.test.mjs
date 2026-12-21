@@ -2349,9 +2349,9 @@ test("every block of code copies without its fences, and says so for a moment", 
   const button = () => find(draw(), `copy-${blockId(docs, 0)}`);
   click(button(), copy);
   assert.equal(copied, "pnpm dev");
-  assert.match(text(button()), /Copied/);
+  assert.equal(button().tip, "Copied"); assert.equal(text(button()), "Copy", "its width holds still");
   wake(); await settle();
-  assert.doesNotMatch(text(button()), /Copied/);
+  assert.equal(button().tip, undefined);
 });
 
 test("a block the line above hands to a running session opens it, and others don't offer to", async () => {

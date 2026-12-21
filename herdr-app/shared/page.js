@@ -108,13 +108,13 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink) 
     .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(language))
     .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(textPx(act.label, TEXT) + 22 > room ? act.short : act.label), t, act.click).flex_shrink(1).min_w(0).tooltip(act.tip)))
     .when(long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); })))
-    .child(textButton(`copy-${id}`, copy.done ? "Copied" : "Copy", t, copy.click, `mods/tc-docs/${copy.done ? "check" : "copy"}.svg`, true).w(COPY).justify_center().text_color(copy.done ? t.ansi2 : t.muted));
+    // Only its icon changes once pressed, so the strip holds still.
+    .child(textButton(`copy-${id}`, "Copy", t, copy.click, copy.done ? svg("mods/tc-docs/check.svg").size(ICON).flex_none().text_color(t.ansi2) : "mods/tc-docs/copy.svg", true).when(copy.done, (e) => e.tooltip("Copied")));
   return rounded(t, v_flex().p(1).child(strip).child(!sideways ? body
     // Both ways are its own to scroll, as a wide table's are.
     : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0())));
 }
-// The wider of its two words, with the icon and its sides, so the strip holds still.
-const COPY = textPx("Copied", TEXT) + ICON + 6 + 22;
+const COPY = textPx("Copy", TEXT) + ICON + 6 + 20; // With its icon and its sides.
 
 // The header block of a file, as its names and what each says.
 const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT).line_height(1.5)

@@ -748,7 +748,7 @@ test("a page's block of code copies without its fences", async () => {
   const button = () => findAll(draw(), (n) => String(n.elementId).startsWith("copy-") && text(n).trim() === "Copy")[0];
   await run((cx) => button().handlers.on_click({}, { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }));
   assert.equal(copied, "pnpm dev");
-  assert.equal(button(), undefined, "it says Copied");
+  assert.equal(button().tip, "Copied");
 });
 
 test("a page's table too narrow for its columns scrolls sideways", async () => {

@@ -29,10 +29,11 @@ export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
 // it can sit on a row that has a click of its own. `quiet` leaves the border off, for one beside
 // something that should be read first, or that repeats down a list.
 export function textButton(id, label, t, onClick, icon = null, quiet = false) {
+  const glyph = typeof icon === "string" ? svg(icon).size(ICON).flex_none() : icon;
   return h_flex().id(id).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).when(!quiet, (e) => e.border_1().border_color(edge(t))).cursor_pointer()
     .text_size(TEXT).font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected))
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
-    .when(Boolean(icon), (e) => e.child(svg(icon).size(ICON).flex_none())).child(label);
+    .when(Boolean(glyph), (e) => e.child(glyph)).child(label);
 }
 
 // A few choices of which one holds, side by side in one track, like Branch, Uncommitted and Last
