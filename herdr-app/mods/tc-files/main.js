@@ -979,7 +979,8 @@ export default class Files extends View {
       const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT));
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
         .child(fileIcon(name, t))
-        .child(div().flex_none().max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
+        // Free to shrink, or a long name in a narrow list pushes the count off the edge.
+        .child(div().min_w(0).max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
         // Without its folder the row keeps the space, so the count stays at the right edge.
         .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_start().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())
         .child(div().flex_none().text_size(TEXT).text_color(t.dim).child(figures(count, TEXT)));
