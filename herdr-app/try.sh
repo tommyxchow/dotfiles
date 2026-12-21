@@ -73,6 +73,15 @@ private_hc() {
   env -u HC_SOCKET -u HC_TERMINAL_SOCKET -u HC_TERMINAL_ID -u HC_SCOPE HC_SESSION="$session" "$hc" "$@"
 }
 
+# The same for folder $1, with no herdr-core config in sight, for what must not reach the
+# person's core even when a socket is set there right after a look at whose core answers. The
+# looks themselves go without this, or they would never notice one.
+pinned_hc() {
+  local none="$1/no-config"
+  shift
+  XDG_CONFIG_HOME="$none" private_hc "$@"
+}
+
 # The private core's name, or a failure when up didn't start one. Only a name up
 # made counts, since down stops this core and an empty one means the person's.
 core_of() {
@@ -98,34 +107,32 @@ start_core() {
   esac
   printf '%s\n' "$session" > "$dir/core" || return 1
   rm -f "$dir/core.id"
-  # To a file, since the core this starts could hold a pipe open.
-  if private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try </dev/null >"$dir/core.log" 2>&1; then
-    # The id down checks before it ends anything, since the name alone can come
-    # to mean the person's core when a socket is set in the config later. It is
-    # saved only for a core that holds nothing but this terminal: the look above
-    # also comes back empty when the person's core just didn't answer.
+  # To a file, since the core this starts could hold a pipe open. The second label marks
+  # the terminal as this run's, on whichever core it lands.
+  if private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try --label "tc.try=$session" </dev/null >"$dir/core.log" 2>&1; then
     now="$(core_state "$session")"
-    case "$now" in
-      up\ *\ 1\ 0) save_id "$dir" "$now" && return 0 ;;
-      unknown) cant_tell "$session"; return 1 ;;
-    esac
-    made="$(made_in "$dir")"
-    [ -z "$made" ] || { private_hc "$session" kill "$made"; private_hc "$session" rm "$made"; } >/dev/null 2>&1
-    printf 'try.sh: the core answering to %s is not a new one of its own (is a socket set in the herdr-core config?), so only the terminal just started there was ended, and no window was opened\n' "$session" >&2
+    save_own_id "$dir" "$session" "$now" && return 0
+    [ "$now" != unknown ] || { cant_tell "$session"; return 1; }
+    # By its label, since the address up was given can be one of the person's on the
+    # core that answers now. A core that did start under this name has the terminal
+    # itself, and down ends that one.
+    [ -n "$(own_id "$session")" ] || for made in $(addresses "$(private_hc "$session" ls --label "tc.try=$session" --json 2>/dev/null)"); do
+      private_hc "$session" kill "$made" >/dev/null 2>&1
+      private_hc "$session" rm "$made" >/dev/null 2>&1
+    done
+    printf 'try.sh: the core answering to %s is not a new one of its own (is a socket set in the herdr-core config?), so at most the terminal just started was ended there, and no window was opened\n' "$session" >&2
   else
     printf 'try.sh: the private space did not start, so no window was opened:\n%s\n' "$(cat "$dir/core.log")" >&2
     # The core can be up even when its terminal isn't.
     now="$(core_state "$session")"
+    if save_own_id "$dir" "$session" "$now"; then end_core "$dir"; return 1; fi
     case "$now" in
-      up\ *\ 0\ 0)
-        save_id "$dir" "$now"
-        end_core "$dir"
-        return 1 ;;
       up\ *) printf 'try.sh: a core still answers to %s and is not a new one, so it was left alone\n' "$session" >&2 ;;
       unknown) cant_tell "$session"; return 1 ;;
     esac
   fi
-  rm -f "$dir/core" "$dir/core.log"
+  # A core that did start under this name is still out there, so down needs its files.
+  [ -n "$(own_id "$session")" ] || rm -f "$dir/core" "$dir/core.log"
   return 1
 }
 
@@ -148,14 +155,30 @@ core_state() {
   printf '%s\n' "${said:-unknown}"
 }
 
-# Saves the core id in $2, an "up" from core_state, as the one up started.
-save_id() {
-  local id="${2#up }"
-  printf '%s\n' "${id%% *}" > "$1/core.id"
+# The state folder of the core named $1, looked for in the order hc does, on Windows too.
+state_of() {
+  local state
+  if [ -n "${XDG_STATE_HOME:-}" ]; then state="$XDG_STATE_HOME"
+  elif [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"
+  else state="$HOME/.local/state"; fi
+  printf '%s\n' "${state:?}/herdr-core/$1"
 }
 
-# The terminal up started, or nothing when that failed.
-made_in() { jq -Rrs 'fromjson? | .address? // empty' "$1/core.log" 2>/dev/null | tr -d '\r'; }
+# The id a core started under the name $1 wrote in its own state folder, or nothing when
+# none did. up makes the name up for each run, so this is the id of the core it started.
+own_id() { [ -f "$(state_of "$1")/core.json" ] && jq -r '.id // empty' 2>/dev/null < "$(state_of "$1")/core.json" | tr -d '\r'; }
+
+# Saves the id down checks before it ends anything in folder $1, and fails unless the core
+# in $3, an "up" from core_state, is the one that ran under the name $2. Answering to the
+# name isn't enough, since a socket set in the config makes that the person's core, and
+# neither is what it holds: every core starts its addresses at t1, and theirs can be empty.
+save_own_id() {
+  local id
+  id="$(own_id "$2")"
+  [ -n "$id" ] || return 1
+  case "$3" in "up $id "*) printf '%s\n' "$id" > "$1/core.id" ;; *) return 1 ;; esac
+}
+
 addresses() { printf '%s' "$1" | jq -r '.. | objects | .address? // empty' | tr -d '\r'; }
 
 cant_tell() {
@@ -166,27 +189,23 @@ cant_tell() {
 # It ends nothing unless the core answering to the name is still the one up
 # started, checked again right before the stop, and forgets it only once it is gone.
 end_core() {
-  local session terminal terminals state saved now
+  local session terminal terminals folder saved now
   session="$(core_of "$1")" || return 0
   saved="$(cat "$1/core.id" 2>/dev/null)"
   now="$(core_state "$session")"
-  # up saves no id when the core doesn't answer it. That core is still its own when it
-  # holds just the terminal up started, or nothing when that failed.
-  if [ -z "$saved" ]; then
-    case "$now" in up\ *\ [01]\ 0)
-      terminals="$(private_hc "$session" ls --json 2>/dev/null)" || { cant_tell "$session"; return 1; }
-      [ "$(addresses "$terminals")" != "$(made_in "$1")" ] || { save_id "$1" "$now"; saved="$(cat "$1/core.id")"; } ;;
-    esac
-  fi
+  # up saves no id when the core doesn't answer it.
+  if [ -z "$saved" ] && save_own_id "$1" "$session" "$now"; then saved="$(cat "$1/core.id")"; fi
   case "$now" in "up $saved "*)
     # A stop alone parks terminals for the next start rather than ending them.
-    terminals="$(private_hc "$session" ls --json 2>/dev/null)" || { cant_tell "$session"; return 1; }
+    terminals="$(pinned_hc "$1" "$session" ls --json 2>/dev/null)" || { cant_tell "$session"; return 1; }
     for terminal in $(addresses "$terminals"); do
-      private_hc "$session" kill "$terminal" >/dev/null 2>&1
+      # Looked at again before each one: the name can come to mean the person's core halfway.
+      case "$(core_state "$session")" in "up $saved "*) ;; *) break ;; esac
+      pinned_hc "$1" "$session" kill "$terminal" >/dev/null 2>&1
     done
     now="$(core_state "$session")"
     case "$now" in "up $saved "*)
-      if private_hc "$session" server stop >/dev/null 2>&1; then now=gone; else now="$(core_state "$session")"; fi ;;
+      if pinned_hc "$1" "$session" server stop >/dev/null 2>&1; then now=gone; else now="$(core_state "$session")"; fi ;;
     esac ;;
   esac
   case "$now" in
@@ -197,11 +216,8 @@ end_core() {
       printf 'try.sh: the core answering to %s is not the one up started (is a socket set in the herdr-core config?), so down left it alone; stop the private core by hand once you know which it is\n' "$session" >&2
       return 1 ;;
   esac
-  # In the order hc looks, on Windows too.
-  if [ -n "${XDG_STATE_HOME:-}" ]; then state="$XDG_STATE_HOME"
-  elif [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"
-  else state="$HOME/.local/state"; fi
-  rm -rf "${state:?}/herdr-core/$session"
+  folder="$(state_of "$session")"
+  rm -rf "${folder:?}"
   rm -f "$1/core" "$1/core.id" "$1/core.log"
   printf 'private space ended\n'
 }
@@ -376,8 +392,8 @@ cmd_hc() {
       return 1 ;;
     *) printf 'try.sh: the private core %s does not answer, so nothing was sent to it\n' "$session" >&2; return 1 ;;
   esac
-  shift
-  private_hc "$session" "$@"
+  # The programs run starts would get the empty config too.
+  if [ "$2" = run ]; then shift; private_hc "$session" "$@"; else pinned_hc "$1" "$session" "${@:2}"; fi
 }
 
 cmd_down() {

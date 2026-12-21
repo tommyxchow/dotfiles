@@ -49,7 +49,8 @@ EOF
 chmod +x "$stub"
 printf '{ "layout": "tc", "errors": [] }\n' > "$tmp/status.json"
 
-# The stub hc keeps one file per live terminal in $tmp/cores/<session>, and logs
+# The stub hc keeps one file per live terminal in $tmp/cores/<session>, holding the
+# command that started it, and a core's id in its state folder as a real one does. It logs
 # every call with the session and the address variables it was given.
 hc_stub="$tmp/hc"
 mkdir -p "$tmp/cores"
@@ -57,15 +58,21 @@ cat > "$hc_stub" <<EOF
 #!/usr/bin/env bash
 printf '%s|%s|%s\n' "\${HC_SESSION:-}" "\${HC_SOCKET:-}\${HC_TERMINAL_SOCKET:-}\${HC_TERMINAL_ID:-}" "\$*" >> "$tmp/hc.log"
 core="$tmp/cores/\${HC_SESSION:-person}"
-[ ! -f "$tmp/socket-in-config" ] || core="$tmp/cores/person"
+state="\${XDG_STATE_HOME:-$tmp/state}/herdr-core/\${HC_SESSION:-default}"
+# Told to look for its config somewhere else, it finds no socket there.
+[ ! -f "$tmp/socket-in-config" ] || [ -n "\${XDG_CONFIG_HOME:-}" ] || core="$tmp/cores/person"
 case "\$1" in
-  run) [ ! -f "$tmp/half-up" ] || mkdir -p "\$core"
+  run) if [ ! -d "\$core" ] && { [ -f "$tmp/half-up" ] || [ ! -f "$tmp/hc-broken" ]; }; then
+         mkdir -p "\$core" "\$state"; printf '{ "id": "%s" }\r\n' "\${core##*/}" > "\$state/core.json"
+       fi
        [ ! -f "$tmp/hc-broken" ] || { echo "no core here"; exit 1; }
-       mkdir -p "\$core"; new=t1; while [ -e "\$core/\$new" ]; do new=\${new}1; done
-       touch "\$core/\$new"; printf '{"address":"%s"}\r\n' "\$new"
+       new=t1; while [ -e "\$core/\$new" ]; do new=\${new}1; done
+       printf '%s\n' "\$*" > "\$core/\$new"; printf '{"address":"%s"}\r\n' "\$new"
+       [ ! -f "$tmp/then-socket" ] || mv "$tmp/then-socket" "$tmp/socket-in-config"
        [ ! -f "$tmp/then-silent" ] || mv "$tmp/then-silent" "$tmp/answers" ;;
-  ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do [ -e "\$t" ] || continue; printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
-  kill) rm "\$core/\$2" ;;
+  ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do [ -e "\$t" ] || continue
+         [ "\$2" != --label ] || grep -qF -- "--label \$3" "\$t" || continue; printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
+  kill) rm "\$core/\$2"; [ ! -f "$tmp/kill-then-socket" ] || mv "$tmp/kill-then-socket" "$tmp/socket-in-config" ;;
   # Each core's id is its folder's name, as a real core's id is its own. A name with
   # no core gets the words of hc 0.1.23 on Windows. \$tmp/answers says how many looks
   # still get an answer, or with a minus how many go without one first.
@@ -78,11 +85,16 @@ case "\$1" in
             ?*) echo "\$((left - 1))" > "$tmp/answers" ;;
           esac
           [ -d "\$core" ] || { echo '{"error":{"hint":"open Herdr","kind":"unavailable","message":"the Windows core is not reachable: The system cannot find the file specified. (os error 2)"}}' >&2; exit 5; }
+          # \$tmp/looks-then-socket: how many more answers come before a socket is set.
+          if left="\$(cat "$tmp/looks-then-socket" 2>/dev/null)"; then
+            if [ "\$left" = 1 ]; then rm "$tmp/looks-then-socket"; touch "$tmp/socket-in-config"; else echo "\$((left - 1))" > "$tmp/looks-then-socket"; fi
+          fi
           printf '{"core":{"id":"%s"},"live":%s,"finished":0}\r\n' "\${core##*/}" "\$(ls "\$core" | wc -l | tr -d ' ')" ;;
 esac
 EOF
 chmod +x "$hc_stub"
 # The shell runs inside a terminal of the person's core, as an agent's does.
+unset XDG_CONFIG_HOME
 export HC_TERMINAL_SOCKET=person.sock HC_TERMINAL_ID=t9 HC_SOCKET=person.sock
 # down deletes the private core's state folder, so that is a fake one too.
 if command -v cygpath >/dev/null 2>&1; then
@@ -275,7 +287,7 @@ try down "$dir" >/dev/null 2>&1
 opened="$(wc -l < "$tmp/opened")"
 touch "$tmp/hc-broken"
 out="$(try up "$dir" 2>&1)"
-if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'no core here' && [ "$(wc -l < "$tmp/opened")" = "$opened" ]; then
+if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'no core here' && ! printf '%s' "$out" | grep -q 'core.json' && [ "$(wc -l < "$tmp/opened")" = "$opened" ]; then
   pass "up opens no window when its private space can't start"
 else
   fail "up without a private space: $out"
@@ -347,6 +359,111 @@ else
   fail "down on a core up couldn't tell: $out, hc got $(cat "$tmp/hc.log")"
 fi
 rm -f "$tmp/socket-in-config" "$tmp/cores/person/t1" "$dir/core" "$dir/core.log"
+
+# Addresses repeat across cores, so a t1 on the person's core says nothing about whose
+# core it is. up starts its own t1 and gets no answer after it, then a socket set in the
+# config sends the name to the person's core, which has just a t1 of theirs, or nothing.
+mv "$tmp/cores/person/t9" "$tmp/t9"
+for theirs in t1 ""; do
+  : > "$tmp/hc.log"
+  [ -z "$theirs" ] || touch "$tmp/cores/person/$theirs"
+  [ -n "$theirs" ] || touch "$tmp/hc-broken" "$tmp/half-up"
+  echo 0 > "$tmp/then-silent"
+  [ -n "$theirs" ] || echo 0 > "$tmp/answers"
+  try up "$dir" >/dev/null 2>&1
+  rm -f "$tmp/answers" "$tmp/then-silent" "$tmp/hc-broken" "$tmp/half-up"
+  own="$(cat "$dir/core")"
+  touch "$tmp/socket-in-config"
+  if ! out="$(try down "$dir" 2>&1)" && ! grep -Eq '[|](kill|rm|server stop)' "$tmp/hc.log" && [ -d "$tmp/cores/person" ] &&
+    [ "$(ls "$tmp/cores/person")" = "$theirs" ] && [ -s "$dir/core" ] && [ ! -e "$dir/core.id" ]; then
+    pass "down after an up that couldn't tell leaves the person's core alone, holding ${theirs:-nothing}"
+  else
+    fail "down took the person's core, holding ${theirs:-nothing}, for its own: $out, hc got $(cat "$tmp/hc.log")"
+  fi
+  mkdir -p "$tmp/cores/person"
+  rm -f "$tmp/socket-in-config" "$tmp/cores/person/t1"
+  if out="$(try down "$dir" 2>&1)" && [ ! -e "$tmp/cores/$own" ] && [ ! -e "$dir/core" ]; then
+    pass "and down ends its own once the name reaches it again"
+  else
+    fail "down after the socket went: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
+  fi
+done
+
+# The same when the socket is set while up starts its terminal: up's own cleanup must not
+# end the t1 of theirs, nor stop their core when it holds nothing else.
+for theirs in "t1 t9" t1 ""; do
+  : > "$tmp/hc.log"
+  for terminal in $theirs; do touch "$tmp/cores/person/$terminal"; done
+  touch "$tmp/then-socket"
+  opened="$(wc -l < "$tmp/opened")"
+  if ! out="$(try up "$dir" 2>&1)" && ! grep -Eq '[|](kill|rm|server stop)' "$tmp/hc.log" && [ -d "$tmp/cores/person" ] &&
+    [ "$(ls "$tmp/cores/person" | tr '\n' ' ')" = "${theirs:+$theirs }" ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && [ -s "$dir/core" ]; then
+    pass "up ends nothing on the person's core when a socket sends it there halfway, holding ${theirs:-nothing}"
+  else
+    fail "up sent to the person's core halfway, holding ${theirs:-nothing}: $out, hc got $(cat "$tmp/hc.log")"
+  fi
+  mkdir -p "$tmp/cores/person"
+  rm -f "$tmp/then-socket" "$tmp/socket-in-config" "$tmp/cores/person/t1" "$tmp/cores/person/t9"
+  try down "$dir" >/dev/null 2>&1 || fail "down after that ends its own core"
+done
+
+# The person's core empty and not answering the first look: up's terminal is the only one there,
+# and that still doesn't make the core up's.
+: > "$tmp/hc.log"
+touch "$tmp/socket-in-config"
+echo -2 > "$tmp/answers"
+opened="$(wc -l < "$tmp/opened")"
+if ! out="$(try up "$dir" 2>&1)" && ! grep -q 'stop' "$tmp/hc.log" && [ -d "$tmp/cores/person" ] &&
+  [ -z "$(ls "$tmp/cores/person")" ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && [ ! -e "$dir/core" ]; then
+  pass "up doesn't take an empty core of the person's for a new one"
+else
+  fail "up on the person's empty core: $out, hc got $(cat "$tmp/hc.log")"
+fi
+mkdir -p "$tmp/cores/person"
+rm -f "$tmp/socket-in-config" "$tmp/answers" "$dir/core" "$dir/core.id" "$dir/core.log"
+mv "$tmp/t9" "$tmp/cores/person/t9"
+
+# The same with the socket set right after any of down's looks, before what it does next.
+for looks in 1 2 3; do
+  try up "$dir" >/dev/null 2>&1
+  touch "$tmp/cores/person/t1"
+  echo "$looks" > "$tmp/looks-then-socket"
+  out="$(try down "$dir" 2>&1)"
+  if [ "$(ls "$tmp/cores/person" 2>/dev/null | tr '\n' ' ')" = "t1 t9 " ] && [ ! -e "$tmp/looks-then-socket" ]; then
+    pass "down touches nothing on the person's core when a socket is set after look $looks"
+  else
+    fail "down with a socket set after look $looks: $out, hc got $(cat "$tmp/hc.log"), person has $(ls "$tmp/cores/person" 2>&1 | tr '\n' ' ')"
+  fi
+  rm -f "$tmp/looks-then-socket" "$tmp/socket-in-config" "$tmp/cores/person/t1"
+  mkdir -p "$tmp/cores/person"
+  touch "$tmp/cores/person/t9"
+  try down "$dir" >/dev/null 2>&1
+done
+# And right after the look a command sent through hc takes.
+try up "$dir" >/dev/null 2>&1
+touch "$tmp/cores/person/t1"
+echo 1 > "$tmp/looks-then-socket"
+try hc "$dir" kill t1 >/dev/null 2>&1
+if [ -e "$tmp/cores/person/t1" ] && [ ! -e "$tmp/cores/$(cat "$dir/core")/t1" ]; then
+  pass "a kill sent through hc stays on the private core when a socket is set after its look"
+else
+  fail "hc kill with a socket set after its look: person has $(ls "$tmp/cores/person" | tr '\n' ' ')"
+fi
+rm -f "$tmp/looks-then-socket" "$tmp/socket-in-config" "$tmp/cores/person/t1"
+try down "$dir" >/dev/null 2>&1 || fail "down after that ends its own core"
+
+# A socket set while down is ending terminals: the next kill would go to the person's core.
+try up "$dir" >/dev/null 2>&1
+try hc "$dir" run >/dev/null 2>&1
+touch "$tmp/cores/person/t11" "$tmp/kill-then-socket"
+: > "$tmp/hc.log"
+if ! out="$(try down "$dir" 2>&1)" && [ "$(ls "$tmp/cores/person" | tr '\n' ' ')" = "t11 t9 " ] && ! grep -q 'stop' "$tmp/hc.log"; then
+  pass "down ends no more terminals once the name reaches another core"
+else
+  fail "down with a socket set halfway: $out, hc got $(cat "$tmp/hc.log"), person has $(ls "$tmp/cores/person" | tr '\n' ' ')"
+fi
+rm -f "$tmp/kill-then-socket" "$tmp/socket-in-config" "$tmp/cores/person/t11"
+try down "$dir" >/dev/null 2>&1 || fail "down after that ends its own core"
 
 # A socket set in the config after up sends down's calls to the person's core,
 # so down checks the core is the one up started before it ends anything.
