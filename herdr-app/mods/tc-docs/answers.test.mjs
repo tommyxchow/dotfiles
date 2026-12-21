@@ -1006,6 +1006,15 @@ test("a note that stayed behind is still in sight after Undo, only under its own
   await page.click(`drop-${page.q[0]}`);
   assert.equal(page.at(`left-${one}`), null);
   assert.equal(kept()[page.q[0]], undefined);
+  await page.click(`restore-${page.q[0]}`);
+  assert.match(text(page.at(`left-${one}`)), /Approved for tonight/, "Undo brings it back");
+  assert.equal(page.at(`dropped-${page.q[0]}`), null);
+  await page.click(`drop-${page.q[0]}`); assert.ok(page.at(`restore-${page.q[0]}`));
+  await saved(page, "Deploy to staging and production?", "Deploy to staging and production tonight?");
+  const [now] = await keysNow(page);
+  assert.notEqual(now, one); assert.ok(page.at(`restore-${page.q[0]}`), "it follows the question as it's worded again");
+  const { key } = page.docs.doc(); page.docs.show(null, page.cx); page.docs.show(key, page.cx);
+  assert.ok(page.at(`choice-${now}-b`) && !page.at(`restore-${page.q[0]}`), "until the doc is left");
 
   const choices = "\n\n- **a. Yes.** Ok.\n- **b. No.** Ok.\n\n", many = await open({ body: `# P\n\nVerdict: needs you: three.\n\n## Rename the file?${choices}## Delete the old repo?${choices}## Ship it?${choices}` });
   many.type(0, "Yes, go ahead"); many.docs.answers.keepNotes(many.docs.doc());

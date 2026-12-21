@@ -243,10 +243,11 @@ function reword(doc) {
 }
 // What was picked or written for the doc's questions as they no longer are, and never sent: { key, says, answer }, each to
 // show under question `q`. One whose number has gone from the doc is under the last question still open.
-function leftFor(doc, q) {
+// `of` is the ones to place, when they aren't what's kept.
+function leftFor(doc, q, of = answersTo(doc).said) {
   const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((one) => one.key)), last = questions.findLast((one) => !said[one.key]?.sent);
-  return Object.entries(said).filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title).map(([key, answer]) => {
-    const { id, title, of } = answer.asked, own = (one) => (id ? one.id === id : !one.id && sameQuestion(title, plain(one.title))), words = answer.pick && of?.split("|").find((part) => part.startsWith(`${answer.pick} `))?.slice(2);
+  return Object.entries(of).filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title).map(([key, answer]) => {
+    const { id, title, of: choices } = answer.asked, own = (one) => (id ? one.id === id : !one.id && sameQuestion(title, plain(one.title))), words = answer.pick && choices?.split("|").find((part) => part.startsWith(`${answer.pick} `))?.slice(2);
     const from = !own(q) ? `from ${id ? `question ${id}, ` : ""}“${title}”` : sameQuestion(title, plain(q.title)) ? "from before its choices changed" : `from when it asked “${title}”`;
     return { key, answer, own: own(q), shown: questions.some(own) ? own(q) : q === last, from, pick: answer.pick && [answer.pick, words && words[0].toUpperCase() + words.slice(1)].filter(Boolean).join(": ") };
   }).filter((one) => one.shown);
@@ -281,7 +282,7 @@ const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
-  constructor(latest, comments) { this.latest = latest; this.comments = comments; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.writing = null; } // `writing` is the note being typed: { key, question }.
+  constructor(latest, comments) { this.latest = latest; this.comments = comments; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.dropped = []; this.writing = null; } // `writing` is the note being typed: { key, question }.
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -381,7 +382,19 @@ export class Answers {
     // The sidebar sent the answer while this was being typed, so the note still has to go.
     else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null, back: false }); askAgain(doc); }
   }
-  drop(doc, { key }) { const { [key]: _gone, ...said } = answersTo(doc).said; keepAnswers(doc, { said }); }
+  // Lets go of an answer that stayed behind. As with a comment, its place says so until Undo or the doc is left, and that
+  // follows its question as the answer would have.
+  drop(doc, { key }) {
+    const { [key]: answer, ...said } = answersTo(doc).said;
+    if (!answer) return;
+    this.dropped.push({ key, answer });
+    keepAnswers(doc, { said });
+  }
+  restore(doc, one) {
+    this.dropped = this.dropped.filter((other) => other.key !== one.key);
+    const { said } = answersTo(doc);
+    if (!said[one.key]) keepAnswers(doc, { said: { ...said, [one.key]: one.answer } });
+  }
   // Takes a note that stayed behind over to the question as it is now, after what its box has. Only a click does this.
   use(doc, q, { key, answer }) {
     if (this.sending(doc)) return;
@@ -556,6 +569,8 @@ export class Answers {
         .children([one.pick, one.answer.note?.trim()].filter(Boolean).map((words) => div().text_color(t.foreground).child(words)))
         .child(h_flex().pt(4).gap(8).when(one.own && Boolean(one.answer.note?.trim()), (e) => e.child(textButton(`use-${one.key}`, "Use the note here", t, () => this.use(doc, q, one))))
           .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))))))))
+      .children(leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) => h_flex().id(`dropped-${one.key}`).px(13).pt(4).gap(6).items_center().text_size(13).font_medium().text_color(t.muted)
+        .child("Answer dismissed").child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one)))))
       .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
   }
 

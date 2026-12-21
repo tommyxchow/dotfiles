@@ -504,7 +504,7 @@ export default class Docs extends View {
     if (isPage(to) && !isPage(this.active) && !this.settling) { this.last = this.active ?? ""; localStorage.setItem(LAST, this.last); }
     if (to !== this.active) { this.home.leave(); this.places.open = false; }
     if (this.doc()) this.answers.keepNotes(this.doc());
-    this.comments.leave();
+    this.comments.leave(); this.answers.dropped = [];
     if (key !== this.active) { this.answers.told = null; this.outlineTall = 0; }
     this.sync();
     this.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
