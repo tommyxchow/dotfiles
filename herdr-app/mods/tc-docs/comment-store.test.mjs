@@ -120,6 +120,15 @@ test("a comment doesn't pass to another section on a divider they share", () => 
   assert.deepEqual(placeOf(doc("## Search\n\nWaiting.\n\n---\n\n## Login\n\nDone.\n\n---"), on), { index: 4, changed: false });
 });
 
+test("code that only moved in or out of a block has changed, and code that moved whole hasn't", () => {
+  const code = (...lines) => `## Example\n\n\`\`\`python\n${lines.join("\n")}\n\`\`\`\n\nAfter.`, was = doc(code("if ready:", "    save()", "    publish()")), on = anchorOf(was, 1);
+  assert.deepEqual(placeOf(doc(code("if ready:", "    save()", "publish()")), on), { index: 1, changed: true });
+  assert.deepEqual(placeOf(doc(code("if ready:", "    save(); publish()")), on).changed, true);
+  assert.deepEqual(placeOf(doc(code("if ready:", "    save()  ", "    publish()").replace("## Example", "## Example\n\nNew.")), on), { index: 2, changed: false });
+  const { exact: _new, ...old } = on;
+  assert.equal(placeOf(doc(code("if ready:", "    save()", "    publish()")), old).changed, false, "and one written before this was kept");
+});
+
 test("a doc with nothing left but its verdict keeps a comment there", () => {
   const now = parseDoc("Plan.md", "# Plan\n\nVerdict: good, nothing for you.\n");
   assert.deepEqual(placeOf(now, anchorOf(doc("## One\n\nText."), 1)), { index: -1, changed: true });

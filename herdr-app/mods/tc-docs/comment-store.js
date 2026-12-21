@@ -28,6 +28,13 @@ const isHeading = ({ kind }) => kind === "h2" || kind === "h3";
 // What a part says, however it's written: a wrapped line, a list's new number and a heading a level down are the same part.
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, FENCE_LINES = /^\s*(?:`{3,}|~{3,}).*$/gm;
 const sameAs = (block) => `${isHeading(block) ? "h" : block.kind}${hash(wordsOf(block).replace(ITEM, "").replace(/\s+/g, " "))}`;
+// Code says something else once a line is in another block, so its lines and their indents count too, but not an indent
+// they all share, as in a list. It's kept beside the key, which still finds the part.
+const exactly = ({ kind, text }) => {
+  if (kind !== "code") return undefined;
+  const lines = text.split("\n").map((line) => line.trimEnd()), shared = Math.min(...lines.filter(Boolean).map((line) => /^\s*/.exec(line)[0].length));
+  return hash(lines.map((line) => line.slice(shared)).join("\n"));
+};
 const partsOf = new WeakMap(); // It's asked on every draw.
 // Each part's key, the parts under each key, and the big heading each part is under.
 function partsIn(doc) {
@@ -53,7 +60,8 @@ const LONG = 60; // Words enough that no other part is likely to say the same.
 const QUOTE = 400; // How much of a part is kept, which is plenty to find it by. Every mod reads the shared state.
 export function anchorOf(doc, index) {
   const block = partAt(doc, index), text = wordsOf(block);
-  return { kind: block.kind, item: block.kind === "text" && ITEM.test(text), key: keyAt(doc, index), text: text.length > QUOTE ? `${text.slice(0, QUOTE).trimEnd()}…` : text, ...around(doc, index) };
+  const exact = exactly(block);
+  return { kind: block.kind, ...(exact && { exact }), item: block.kind === "text" && ITEM.test(text), key: keyAt(doc, index), text: text.length > QUOTE ? `${text.slice(0, QUOTE).trimEnd()}…` : text, ...around(doc, index) };
 }
 // When others say the same, `twins` is which one it is: "1/3" for the second of three, in the doc, under its big heading
 // `top`, and in its own section, and `alone` when no other has the same parts around it.
@@ -83,12 +91,12 @@ function twinAt(doc, { key, section, above, below, twins }) {
 const places = new WeakMap(); // Every comment is placed on every draw.
 export function placeOf(doc, on) {
   if (!places.has(doc)) places.set(doc, new Map());
-  const known = places.get(doc), id = [on.key, on.index, on.section, on.top, on.above, on.below, on.twins].join("|");
+  const known = places.get(doc), id = [on.key, on.index, on.section, on.top, on.above, on.below, on.twins, on.exact].join("|");
   if (!known.has(id)) known.set(id, find(doc, on));
   return known.get(id);
 }
 function find(doc, on) {
-  const { index, changed } = seek(doc, on), { tldr } = doc;
+  const { index, changed: moved } = seek(doc, on), { tldr } = doc, changed = moved || Boolean(on.exact && on.exact !== exactly(partAt(doc, index)));
   // The card at the top leaves out a label with its words under it, so nothing can show there.
   return { index: index === tldr?.at && tldr.to > index + 1 && !doc.blocks[index].text.slice(tldr.skip).trim() ? index + 1 : index, changed };
 }
