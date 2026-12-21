@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, byDay, searchDocs, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -180,8 +180,26 @@ test("search looks at the title, file, verdict, day, status and text, and ranks 
   assert.deepEqual([keys(""), keys("  "), keys("sleep zebra")], [[], [], []]);
 
   const [hit] = searchDocs(docs, "long weekend", state, now);
-  assert.deepEqual([hit.inText, hit.place], [true, "…bug came back twice, after the long weekend away from this desk."]);
+  assert.deepEqual([hit.inText, hit.place], [true, "…sleep bug came back twice, after the long weekend away from this desk."]);
   assert.equal(searchDocs(docs, "sleep wake", state, now)[0].place, null, "nothing to quote when the title says it");
+});
+
+test("a quoted line is cut after its marks are gone, so no stray stars are left", () => {
+  const quote = (body, query) => searchDocs([D("a", { path: "/plans/a.md", body, blocks: [] })], query, { since: 0, seen: {}, done: {} })[0].place;
+  assert.equal(quote("It took a while, but **the very long bug we were all chasing came back** twice.", "twice"), "…long bug we were all chasing came back twice.");
+  assert.equal(quote(`Look: **${"more ".repeat(80)}end** here.`, "look").includes("*"), false, "nor where the line ends");
+  assert.equal(quote("- **Copy:** use `src/**/*.js` for it.", "copy"), "Copy: use src/**/*.js for it.", "stars that are code stay");
+  assert.equal(quote("All 12 of them.\n\nOver 2 lines.", "2"), "Over 2 lines.", "a number is matched whole here too");
+  assert.equal(quote("# Top\nNo header, no comments. **Hard cap\n  4000 characters**, always.\n- Next.", "comments"), "No header, no comments. Hard cap 4000 characters, always.", "a wrapped paragraph is one line");
+  assert.deepEqual([quote("- One\n  thing here.\n- Two.", "thing"), quote("## A heading\nUnder it.", "heading"), quote("| a | b |\n| cell | d |", "cell")], ["One thing here.", "A heading", "cell | d |"]);
+  assert.match(quote(`${"x ".repeat(5000)}needle ${"y ".repeat(5000)}`, "needle"), /^….*needle/);
+});
+
+test("the searched words are found in a line whole, in order and once", () => {
+  const spots = (text, query) => spotsOf(text, searchWords(query)).map(([from, to]) => text.slice(from, to));
+  assert.deepEqual(spots("Comments on a comment, by Sam", "sam comment"), ["Comment", "comment", "Sam"]);
+  assert.deepEqual(spots("docs-cards", "docs doc"), ["docs"], "one inside another is one");
+  assert.deepEqual([spots("12 docs, 2 left", "2"), spots("Nothing", "zebra"), spots("İstanbul map", "map")], [["2"], [], []]);
 });
 
 test("search takes a day as the page writes it, and a verdict's label", () => {
@@ -195,7 +213,7 @@ test("search takes a day as the page writes it, and a verdict's label", () => {
 test("search quotes what the page shows, from just before the words", () => {
   const found = (text, query) => { const [hit] = searchDocs([D("a", { body: text, path: "/plans/a.md", blocks: [{ kind: "text", text }] })], query, { since: 0, seen: {}, done: {} }); return hit.place; };
   assert.equal(found("See [the site](https://example.com) for it.", "example.com"), null);
-  assert.equal(found("The **brown** fox\nsat.", "brown fox sat"), "The brown fox");
+  assert.equal(found("The **brown** fox\nsat.", "brown fox sat"), "The brown fox sat.");
   assert.equal(found("Look in herdr-app/mods/tc-docs/some/long/folder/panel.test.mjs for it all.", "panel.test"), "…panel.test.mjs for it all.");
 });
 

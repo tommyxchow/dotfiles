@@ -416,24 +416,55 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   }).filter(Boolean).sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);
 }
 
-// Whether `text` holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
-export function has(text, word) {
+// Where `text` next holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
+function indexOfWord(text, word, from = 0) {
   const digit = (c) => c >= "0" && c <= "9";
-  for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
-    if (!(digit(word[0]) && digit(text[i - 1])) && !(digit(word.at(-1)) && digit(text[i + word.length]))) return true;
+  for (let i = text.indexOf(word, from); i >= 0; i = text.indexOf(word, i + 1)) {
+    if (!(digit(word[0]) && digit(text[i - 1])) && !(digit(word.at(-1)) && digit(text[i + word.length]))) return i;
   }
-  return false;
+  return -1;
+}
+export const has = (text, word) => indexOfWord(text, word) >= 0;
+
+// The parts of `text` that are a searched word, as [from, to], in order and never overlapping.
+export function spotsOf(text, words) {
+  const low = text.toLowerCase(), found = [];
+  if (low.length !== text.length) return []; // A letter that lowercases to two would move every place after it.
+  for (const word of words) for (let at = indexOfWord(low, word); at >= 0; at = indexOfWord(low, word, at + word.length)) found.push([at, at + word.length]);
+  return found.sort((a, b) => a[0] - b[0]).reduce((all, [from, to]) => {
+    const last = all.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to); else all.push([from, to]);
+    return all;
+  }, []);
 }
 
-// The line that shows the first of `words` the page really shows, starting a few words before
-// it. One inside a link's address is passed over.
+// Where the paragraph, list item, heading or table row around `at` starts and ends, since a file can
+// wrap one over several lines.
+const BLOCK = /^\s*(?:$|#+\s|[-*+]\s|\d+[.)]\s|>|\||```|~~~)/, ALONE_ON_LINE = /^\s*(?:#+\s|\||```|~~~)/;
+function around(body, at) {
+  const endOf = (from) => { const end = body.indexOf("\n", from); return end < 0 ? body.length : end; };
+  let top = body.lastIndexOf("\n", at - 1) + 1, end = endOf(at);
+  while (top > 0 && !BLOCK.test(body.slice(top, endOf(top)))) {
+    const above = body.lastIndexOf("\n", top - 2) + 1, line = body.slice(above, top - 1);
+    if (!line.trim() || ALONE_ON_LINE.test(line)) break;
+    top = above;
+  }
+  if (!ALONE_ON_LINE.test(body.slice(top, end))) while (end < body.length && !BLOCK.test(body.slice(end + 1, endOf(end + 1)))) end = endOf(end + 1);
+  return [top, end];
+}
+
+// The words that show the first of `words` the page really shows, starting a little before it. One
+// inside a link's address is passed over. They lose their marks before they're cut, since a cut through
+// bold words would leave their stars, and only the part of a huge paragraph around the word is read.
+const AROUND = 1000;
 function placeOf(body, low, words) {
   for (const word of words) {
-    for (let at = low.indexOf(word), tries = 0; at >= 0 && tries < 5; at = low.indexOf(word, at + 1), tries++) {
-      const top = body.lastIndexOf("\n", at - 1) + 1, end = body.indexOf("\n", at), space = at - top > 40 ? body.indexOf(" ", at - 40) : -1;
-      const start = space >= 0 && space < at ? space + 1 : at - top > 40 ? at : top;
-      const line = plain(body.slice(start, Math.min(end < 0 ? body.length : end, start + 300)).replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, ""));
-      if (line.toLowerCase().includes(word)) return `${start > top ? "…" : ""}${line}`;
+    for (let at = indexOfWord(low, word), tries = 0; at >= 0 && tries < 5; at = indexOfWord(low, word, at + 1), tries++) {
+      const [top, end] = around(body, at), from = Math.max(top, at - AROUND);
+      const line = plain(body.slice(from, Math.min(end, at + AROUND)).replace(/\n\s*/g, " ").replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, "")), hit = indexOfWord(line.toLowerCase(), word);
+      if (hit < 0) continue;
+      const space = hit > 40 ? line.indexOf(" ", hit - 40) : -1, start = hit <= 40 ? 0 : space >= 0 && space < hit ? space + 1 : hit;
+      return `${start || from > top ? "…" : ""}${line.slice(start, start + 300)}`;
     }
   }
   return null;

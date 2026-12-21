@@ -41,7 +41,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, markRead, markUnread, markOpened, forgetMarks, marks, copyImage, folderThere, openDocs, staleDocs, lookedAt } from "./store.js";
@@ -882,7 +882,7 @@ export default class Docs extends View {
   // line where the pane is wide, so the list is easy to run down.
   // `name` is its session's, which leads the first line.
   // `stands` is a doc's own last sentence, for one that leads the page: its words are what it's about, and this is where it is.
-  under(t, id, words, color, { less = 0, hit = false, name = null, app = null, carded = false, stands = "" } = {}) {
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, carded = false, stands = "" } = {}) {
     if ((!words && !name && !stands) || (this.short() && !hit)) return [];
     const icon = appIcon(app, ICON_PX, t), room = (name ? Math.min(Math.ceil(wide(name, 14) * 1.03), NAME) : 0) + (icon ? ICON_PX + (name ? 6 : 0) : 0);
     const { first, rest, cut } = twoLines(words, 14, this.across().column - less, room && room + 8), one = this.short() || (carded && !stands && !this.tight()), lines = one ? [words] : [first, rest].filter((line, i) => line || (!i && room));
@@ -890,8 +890,17 @@ export default class Docs extends View {
       .children(lines.map((line, i) => h_flex().h(20).gap(8).line_height("20px")
         .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().gap(6).when(Boolean(icon), (e) => e.child(this.harness(id, app, icon)))
           .when(Boolean(name), (e) => e.child(div().id(`from-${id}`).max_w(NAME).truncate().font_medium().text_color(t.muted).child(name)))))
-        .child(div().flex_1().min_w(0).truncate().child(line))))
+        .child(this.lit(t, line, 14, this.across().column - less - (i ? 0 : room), found).flex_1())))
       .children(this.standing(stands, less).map((line) => div().h(20).line_height("20px").truncate().text_color(t.foreground).child(line)))];
+  }
+
+  // A line of a search's result with the searched words on the editor's yellow, or just the line. The
+  // part after the last one takes the ellipsis, so one too far right to show isn't marked.
+  lit(t, text, size, room, on) {
+    const line = div().min_w(0).truncate(), fits = !on || wide(text, size) <= room, spots = on ? spotsOf(text, searchWords(this.query)).filter(([, to]) => fits || wide(text.slice(0, to), size) + size < room) : [];
+    if (!spots.length) return line.child(text);
+    const parts = spots.flatMap(([from, to], i) => [div().flex_none().child(text.slice(spots[i - 1]?.[1] ?? 0, from)), div().flex_none().rounded(3).bg(tint(t, false)).text_color(t.foreground).child(text.slice(from, to))]);
+    return line.flex().children([...parts, div().min_w(0).truncate().child(text.slice(spots.at(-1)[1]))]);
   }
 
   // On one line, or two in a tight pane.
@@ -995,13 +1004,13 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().h(22).gap(14).items_center()
           .child(h_flex().flex_1().min_w(0).gap(10).items_center()
-            .child(div().min_w(0).truncate().text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground).child(this.titled(doc, !chip || !this.tight())))
+            .child(this.lit(t, this.titled(doc, !chip || !this.tight()), 16, this.across().column - 150, hit).text_size(16).font_medium().text_color(quiet ? t.muted : t.foreground))
             // A tight pane gives its room to the title, and the card still says it.
             .when(chip && !this.tight(), (e) => e.child(this.chip(t, doc, quiet))))
           .when(asks, (e) => e.child(this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
             : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)))
           .child(div().flex_none().pt(4).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().text_size(13).font_medium().text_color(t.dim).child(this.dated(doc.at, day)))) // Down onto the title's baseline.
-        .children(this.under(t, id, says, leads ? t.muted : t.dim, { stands, less: inside ? text - pad : 0, hit: Boolean(hit?.place), ...(inside ? {} : this.whose(doc)), carded })));
+        .children(this.under(t, id, says, leads ? t.muted : t.dim, { stands, less: inside ? text - pad : 0, hit: Boolean(hit?.place), found: hit, ...(inside ? {} : this.whose(doc)), carded })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says) : row;
   }
 
