@@ -1937,7 +1937,7 @@ async function pictured() {
   const at = () => { const el = find(docs.render(fly), "zoomed-picture"); return el && ["left", "top", "w", "h"].map((side) => style(el, side)); };
   return { ...page, fly, next, waits, press, at, hidden: () => style(find(docs.render(fly), `frame-${id}`), "opacity") === 0 };
 }
-const HOME = [302, 202, 400, 200], FULL = [300, 250, 800, 400];
+const HOME = [302, 202, 400, 200], FULL = [300, 205, 800, 400]; // In the middle of what its caption and the bar leave.
 
 test("a pressed picture grows out of its place in the doc, which is empty meanwhile, and flies back there", async () => {
   const { docs, fly, next, waits, press, at, hidden } = await pictured();
@@ -1978,6 +1978,113 @@ test("a picture whose place has moved, or that a command opened, doesn't fly", a
   assert.equal(docs.leaving, null, "nor when the page goes elsewhere");
 });
 
+// A doc with four pictures, the third of them gone, and the first one enlarged by a press on it.
+async function gallery(name = "a.md") {
+  const pics = ["one", "two", "gone", "one"].map((file, i) => `![Caption ${i + 1}](${file}.png)`);
+  const files = { "a.md": `# A\n\n${pics.join("\n\nText.\n\n")}\n`, "b.md": "# B\n\n![Only](one.png)\n" };
+  const page = await open(files, here), { docs, draw, cx } = page, k = key(name);
+  Object.assign(docs, { width: 1000, height: 800 }); docs.show(k, cx); draw();
+  const hash = docs.doc().hash, sizes = { one: { width: 800, height: 400 }, two: { width: 2000, height: 300 } };
+  for (const [file, size] of Object.entries(sizes)) docs.images.set(`${k}|${file}.png`, { hash, path: `docs-images/${file}.png`, size });
+  docs.images.set(`${k}|gone.png`, { hash });
+  const first = docs.doc().blocks.findIndex((b) => b.kind === "image") + 1;
+  click(find(draw(), `image-${k}|${first}`), cx);
+  const event = { ...cx, stop_propagation() {} };
+  return {
+    ...page, k, event, save: async (change) => { files[name] = change(files[name]); await docs.load(cx); draw(); }, press: (id) => { const el = find(draw(), id); el.handlers.on_click?.({}, event); }, keys: (...names) => names.forEach((one) => docs.key({ key: one }, event)),
+    says: () => { const at = find(draw(), "zoomed-at"), words = find(draw(), "zoomed-words"); return [at && text(at), words && text(words)]; },
+  };
+}
+
+test("the enlarged picture steps through the doc's pictures by button and by key, and stops at both ends", async () => {
+  const { docs, draw, press, keys, says } = await gallery();
+  assert.deepEqual(says(), ["1 of 4", "Caption 1"]);
+  keys("left");
+  assert.deepEqual(says(), ["1 of 4", "Caption 1"], "nothing before the first");
+  press("zoomed-next");
+  assert.deepEqual([says(), docs.zoomed.path], [["2 of 4", "Caption 2"], "docs-images/two.png"]);
+  keys("right");
+  assert.deepEqual(says(), ["3 of 4", null], "one that is gone says so in its place");
+  assert.match(text(find(draw(), "zoomed")), /Couldn't show the image “Caption 3”\./);
+  press("zoomed-in"); keys("+"); assert.deepEqual([says()[0], docs.zoomed.view], ["3 of 4", null], "with nothing to zoom");
+  keys("right", "right");
+  assert.deepEqual(says(), ["4 of 4", "Caption 4"], "the same file twice is two pictures");
+  press("zoomed-prev"); keys("left");
+  assert.deepEqual(says(), ["2 of 4", "Caption 2"]);
+});
+
+test("each picture opens whole, and zoomed in the arrow keys move it instead of stepping", async () => {
+  const { docs, draw, press, keys, says } = await gallery();
+  const percent = () => text(find(draw(), "zoomed-real")), whole = percent();
+  keys("+", "right");
+  assert.equal(says()[0], "1 of 4", "on its way in already");
+  docs.zoomed.jump({ ...docs.zoomed.aim() }); assert.notEqual(percent(), whole);
+  const { x } = docs.zoomed.aim(); keys("right");
+  assert.deepEqual([says()[0], docs.zoomed.aim().x < x], ["1 of 4", true]);
+  press("zoomed-next"); press("zoomed-prev");
+  assert.deepEqual([says()[0], percent()], ["1 of 4", whole]);
+});
+
+test("closing leaves the page at the picture last looked at, and where it was when that is in view", async () => {
+  const { docs, draw, keys, k } = await gallery(), scroll = docs.scrolls.get(k);
+  scroll.viewport_size = () => ({ width: 1000, height: 800 });
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 500));
+  keys("escape");
+  assert.equal(docs.held?.moved ?? false, false, "closed on the first, it stays put");
+  click(find(draw(), `image-${k}|1`), { stop_propagation() {}, notify() {}, spawn() {}, timer: { after() {} } }); draw();
+  keys("right", "right", "right");
+  const last = docs.zoomed.set.index + 1; keys("escape");
+  assert.equal(docs.zoomed, null);
+  assert.deepEqual([docs.held.piece, docs.held.share], [last, 0]);
+  assert.ok(docs.held.down >= 0 && docs.held.down + 500 <= 800, "all of it in view");
+});
+
+test("closing with the page scrolled moves it only when the picture isn't all in view", async () => {
+  const { docs, draw, keys, event, k } = await gallery(), scroll = docs.scrolls.get(k), start = docs.zoomed.set.index + 1;
+  scroll.viewport_size = () => ({ width: 1000, height: 800 });
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 200));
+  const second = docs.tops(docs.doc())[start + 2]; // A line of text sits between the two.
+  const closed = (y) => { keys("escape"); docs.held = null; scroll.offset = () => ({ x: 0, y }); click(find(draw(), `image-${k}|${start}`), event); keys("right"); keys("escape"); return docs.held?.piece ?? null; };
+  assert.deepEqual([second - 300, second - 600, second - 601, second + 1].map(closed), [null, null, start + 2, start + 2]);
+});
+
+test("a doc saved while its picture is enlarged keeps to that picture, and closing still goes to the last one", async () => {
+  const { docs, keys, says, save, k } = await gallery();
+  keys("right", "right", "right");
+  await save((words) => words.replace("# A\n", "# A\n\nMore on top.\n").replace("Caption 4", "New words"));
+  assert.deepEqual(says(), ["4 of 4", "New words"], "the second of the same file, not the first");
+  keys("left", "left");
+  assert.deepEqual(says(), ["2 of 4", "Caption 2"]);
+  await save((words) => words.replace("two.png", "three.png"));
+  assert.equal(says()[0], "2 of 4", "under a new name it's still the second");
+  docs.scrolls.get(k).viewport_size = () => ({ width: 1000, height: 800 });
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 500));
+  keys("right", "right"); const last = docs.zoomed.set.index + 1; keys("escape");
+  assert.deepEqual([docs.held?.piece, docs.held?.jumped], [last, true]);
+  assert.equal(docs.doc().blocks[last - 1].alt, "New words");
+});
+
+test("the bar keeps its arrows and count as it fades out, and a press on them then does nothing", async () => {
+  const { docs, draw, press, keys, says, save } = await gallery();
+  draw(); docs.zoomed.phase = "open"; keys("escape");
+  assert.ok(docs.leaving); assert.equal(says()[0], "1 of 4");
+  press("zoomed-next");
+  assert.equal(docs.zoomed, null);
+  await save((words) => words.replace(/!\[.*\n/g, "")); // With no pictures left, there is nothing to draw it from.
+});
+
+test("a file that goes missing while it's zoomed in ends the zoom", async () => {
+  const { docs, draw, keys, says, k } = await gallery();
+  keys("+"); docs.images.set(`${k}|one.png`, { hash: docs.doc().hash }); draw();
+  assert.deepEqual([docs.zoomed.goal, docs.zoomed.view, says()[0]], [null, null, "1 of 4"]);
+});
+
+test("one picture has no arrows or count, and the keys do nothing", async () => {
+  const { docs, draw, keys, says } = await gallery("b.md");
+  keys("right", "left");
+  assert.deepEqual([says(), find(draw(), "zoomed-next"), docs.zoomed.path], [[null, "Only"], null, "docs-images/one.png"]);
+});
+
 test("dragging a zoomed image moves it and is never a click, and letting go outside the page ends it", async () => {
   const { docs, send, at, click: press } = await enlarged();
   await press(500, 400);
@@ -2006,7 +2113,7 @@ test("a wider pane never shows an image smaller than fitted", async () => {
   send("on_pinch", { delta: 1.5, ...at(200, 400) });
   assert.equal(percent(), "44%");
   docs.width = 1600;
-  assert.equal(percent(), "75%");
+  assert.equal(percent(), "69%", "all of it, above the bar");
 });
 
 test("the second half of a double click on a doc's image doesn't close it", async () => {

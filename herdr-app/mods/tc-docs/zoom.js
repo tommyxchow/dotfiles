@@ -11,9 +11,9 @@ export function fitted(size, room) {
   return placed({ scale, x: 0, y: 0 }, size, room);
 }
 
-// An image smaller than the pane stays in its middle, and a larger one can't be dragged away.
+// An image smaller than the pane stays in its middle, on whole pixels, and a larger one can't be dragged away.
 export function placed({ scale, x, y }, size, room) {
-  const along = (at, long, has) => (long + 2 * MARGIN <= has ? (has - long) / 2 : Math.min(MARGIN, Math.max(has - long - MARGIN, at)));
+  const along = (at, long, has) => (long + 2 * MARGIN <= has ? Math.round((has - long) / 2) : Math.min(MARGIN, Math.max(has - long - MARGIN, at)));
   return { scale, x: along(x, size.width * scale, room.width), y: along(y, size.height * scale, room.height) };
 }
 

@@ -1,6 +1,7 @@
 // An image over the whole page. It opens fitted; the wheel or a pinch zooms where the pointer
 // is, dragging moves it, a click on a fitted one goes to its real size, a double click fits it
-// again, and a click beside it closes it. zoom.js holds where it sits.
+// again, and a click beside it closes it. zoom.js holds where it sits. Its caption and the tools have
+// room of their own under a fitted one. With more pictures on the page, the bar steps through them.
 //
 // Opened with a click, it grows out of its place in the doc and flies back there when it closes, on
 // Herdr's own animation, so a long doc isn't drawn again for every frame. `phase` is where that is:
@@ -13,10 +14,15 @@ import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
 import { figuresPx } from "./shared/figures.js";
+import { textPx } from "./shared/lines.js";
 import { lit } from "./shared/motion.js";
+import { plain } from "./shared/markdown.js";
+import { noPicture } from "./shared/page.js";
 
 const STEP = 1.5, ARROW = 80;
 export const GROW = 260, BACK = 200; // In ms: long enough to follow, and shorter going, since by then it's in the way.
+const EDGE = 16, BAR = 36, GAP = 10, LINE = 19, CAPTION = 640, LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
+const LEAST = 240; // A pane that would leave the picture less than this has them over it.
 const DRAGGED = 4; // A press that moves less than this is a click.
 // A mouse wheel reports lines, three to a notch, and a trackpad only pixels.
 const PER_LINE = 0.07, PER_PIXEL = 0.005;
@@ -25,11 +31,13 @@ export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
-  constructor({ path, size, alt, id = null, from = null, phase = "open" }, focus) { Object.assign(this, { path, size, alt, id, from, phase, focus, view: null, goal: null, drag: null, entered: false, moving: false, closed: false, room: { width: 1, height: 1 } }); }
+  constructor({ path, size, alt, id = null, from = null, phase = "open" }, focus) { Object.assign(this, { path, size, alt, id, from, phase, focus, set: null, among: null, loading: false, view: null, goal: null, drag: null, entered: false, moving: false, closed: false, room: { width: 1, height: 1 } }); }
 
   fit() { return fitted(this.size, this.room); }
   // A pane made larger can fit more of the image than the zoom did.
   zoomedIn() { return Boolean(this.view) && this.view.scale > this.fit().scale; }
+  // Zoomed in or on the way there, so an arrow key moves it.
+  pans() { return Boolean(this.size) && this.aim().scale > this.fit().scale; }
   shown() { return this.zoomedIn() ? placed(this.view, this.size, this.room) : this.fit(); }
   aim() { return this.goal ?? this.shown(); }
   middle() { return { x: this.room.width / 2, y: this.room.height / 2 }; }
@@ -126,14 +134,25 @@ export class ImageView {
     return at && { x: at.x / zoom, y: at.y / zoom };
   }
 
+  // What the caption takes of the pane's width, and its lines.
+  caption(room) {
+    const words = plain(this.alt ?? ""), wide = Math.min(CAPTION, room.width - 2 * EDGE);
+    return { words, wide, tall: words ? Math.min(LINES, Math.ceil(textPx(words, 13) / wide)) * LINE + GAP : 0 };
+  }
+
+  // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
   draw(t, room, icons, close) {
-    this.room = room;
+    const { among } = this;
+    const caption = this.caption(room), taken = EDGE + BAR + GAP + caption.tall;
+    this.room = room.height - taken < LEAST ? room : { width: room.width, height: room.height - taken };
     const { path, size, phase } = this, home = phase === "placed" || phase === "back", ms = { duration: phase === "back" ? BACK : phase === "open" ? 0 : GROW, easing: "ease-out" };
     const view = size && this.shown(), inside = view && this.zoomedIn();
+    // Closer to its picture than to the bar. Over the picture, it's right above the bar.
+    const under = (e) => (this.room === room ? e.bottom(EDGE + BAR + GAP) : e.top(this.room.height - GAP));
     const quiet = (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_up("left", (_e, cx) => cx.stop_propagation());
     const button = (id, glyph, tip, onClick, on = true) => iconButton(id, `${icons}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
-    const word = (id, label, tip, onClick) => lit(t, id, div(), { radius: 7 }).h(28).px(8).flex().items_center().justify_center().text_size(13).text_color(t.muted).cursor_pointer().tooltip(tip)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
+    const word = (id, label, tip, onClick, on = Boolean(size)) => (!on ? div().id(id).text_color(`${t.dim}80`) : lit(t, id, div(), { radius: 7 }).text_color(t.muted)).h(28).px(8).flex().items_center().justify_center().text_size(13).when(on, (e) => e.cursor_pointer().tooltip(tip)
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })).child(label);
     const place = home && this.from ? this.from : size && { x: view.x, y: view.y, width: size.width * view.scale, height: size.height * view.scale };
     const faded = (el, out) => el.opacity(out ? 0 : 1).transition("opacity", ms), shade = (el) => faded(el, home), moving = (el) => ["left", "top", "width", "height"].reduce((e, side) => e.transition(side, ms), el);
     // On its way back the page under it takes the clicks again.
@@ -147,14 +166,22 @@ export class ImageView {
     return stage.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
       .child(size
         ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().when(phase !== "open", (e) => e.rounded(7)))
-        : div().size_full().flex().items_center().justify_center().child(image(path).max_w(room.width - 48)))
+        : div().w_full().h(this.room.height).flex().items_center().justify_center().child(path ? image(path).max_w(room.width - 48).max_h(this.room.height - 48) : div().max_w(Math.min(CAPTION, room.width - 48)).text_size(16).text_color(t.muted).child(noPicture(this.alt, this.src, this.loading))))
+      .when(Boolean(caption.words && (path || this.loading)), (e) => e.child(under(shade(div().id("zoomed-caption")).absolute()).left(0).right(0).flex().justify_center()
+        // Zoomed in, it would lie over the picture.
+        .child(div().id("zoomed-words").max_w(caption.wide).max_h(LINES * LINE).overflow_hidden().text_size(13).line_height(`${LINE}px`).text_center().text_color(t.muted).opacity(inside ? 0 : 1).transition("opacity", 120).child(caption.words))))
       .child(quiet(shade(div().id("zoomed-close")).absolute().top(12).right(12).rounded(9).border_1().border_color(t.border).bg(t.popover).p(1)).child(button("zoomed-x", "x", "Close", close)))
-      .when(Boolean(size), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(16).left(0).right(0).flex().justify_center()
+      // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
+      .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(3).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg())
+          .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous picture (Left)", (cx) => among.step(-1, cx), among.at > 1))
+            .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, 13)).flex_none().flex().justify_center().text_size(13).text_color(t.foreground).child(`${among.at} of ${among.of}`))
+            .child(button("zoomed-next", "arrow-right", "Next picture (Right)", (cx) => among.step(1, cx), among.at < among.of))
+            .child(div().w(1).h(16).mx(2).bg(t.border)))
           .child(button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)))
-          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(`${Math.round(view.scale * 100)}%`), "Real size", (cx) => this.real(cx)))
-          .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx)))
+          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(size ? `${Math.round(view.scale * 100)}%` : "–"), "Real size", (cx) => this.real(cx)))
+          .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
-          .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx))))));
+          .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx), Boolean(inside))))));
   }
 }

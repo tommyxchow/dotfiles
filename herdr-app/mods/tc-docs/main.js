@@ -26,7 +26,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -93,6 +93,14 @@ const TABS = 44; // The bar over a doc.
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
+const picturesIn = (blocks) => blocks.flatMap((block, index) => (block.kind === "image" ? [{ block, index }] : []));
+// Where the picture at `index` is once its doc was saved: the same file, and which one of them it was when it's
+// there more than once. For a file that's gone, the one now in its turn, and -1 with no pictures left.
+export function pictureAfter(before, after, index) {
+  const was = picturesIn(before), at = was.findIndex((one) => one.index === index), now = picturesIn(after), src = was[at]?.block.src;
+  const same = now.filter((one) => one.block.src === src), nth = was.slice(0, at).filter((one) => one.block.src === src).length;
+  return (same[nth] ?? same.at(-1) ?? now[Math.min(at, now.length - 1)])?.index ?? -1;
+}
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
@@ -293,6 +301,7 @@ export default class Docs extends View {
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if (command === "contents") this.contents = !this.contents;
+    else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
     else if (command === "view=day" || command === "view=kind") this.group(command.slice(5));
     else if (command.startsWith("unfold=")) this.fold(command.slice(7), cx);
@@ -775,6 +784,8 @@ export default class Docs extends View {
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
     else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);
+    // Zoomed in, they move the picture instead.
+    else if (this.zoomed?.set && !this.zoomed.pans() && ["left", "right"].includes(e.keystroke ?? e.key)) this.stepImage(e.key === "left" ? -1 : 1, cx);
     else if (this.zoomed?.key(e, cx)) { /* it moved */ }
     else return;
     cx.stop_propagation(); cx.notify();
@@ -815,9 +826,9 @@ export default class Docs extends View {
 
   // The doc's first image, as a click on it would, or at a scale.
   enlarge(doc, scale) {
-    const block = doc?.blocks.find((b) => b.kind === "image"), copy = block && this.images.get(`${doc.key}|${block.src}`);
+    const index = doc?.blocks.findIndex((b) => b.kind === "image") ?? -1, block = doc?.blocks[index], copy = block && this.images.get(`${doc.key}|${block.src}`);
     if (!copy?.path) return;
-    this.openImage({ path: copy.path, size: copy.size, alt: block.alt });
+    this.openImage({ path: copy.path, size: copy.size, alt: block.alt }, null, { doc, blocks: doc.blocks, index });
     if (copy.size && scale) { this.zoomed.room = { width: this.width, height: this.height }; this.zoomed.jump(scaledTo(this.zoomed.fit(), scale, this.zoomed.middle(), copy.size, this.zoomed.room)); }
   }
 
@@ -1247,7 +1258,7 @@ export default class Docs extends View {
 
   logPage(t, cx) {
     return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
-      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() }, cx);
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() }, cx);
   }
 
   // ---- a doc
@@ -1363,7 +1374,7 @@ export default class Docs extends View {
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
     return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, onSelect: this.selects(doc, index + 1), fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
-      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
+      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
   }
 
   // What's selected in one piece of the doc. A sweep over several is one selection in each.
@@ -1464,13 +1475,53 @@ export default class Docs extends View {
   }
 
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
-  openImage(found, cx = null) {
+  // `set` is { doc, blocks, index }: the page the picture is from and its place there.
+  openImage(found, cx = null, set = null) {
     const flies = Boolean(cx && found.size);
     this.closeImage();
     this.zoomed = new ImageView({ ...found, from: flies ? this.placeOf(this.pressed) : null, phase: flies ? "placed" : "open" }, () => this.handle.focus());
     this.zoomed.opened = `${this.width}x${this.height} ${this.doc()?.hash}`;
+    if (set) this.zoomed.set = { ...set, first: { index: set.index, id: this.zoomed.id, from: this.zoomed.from } };
     this.pressed = null;
     this.handle.focus();
+  }
+  // The page's pictures and which one is enlarged, as { at, all }.
+  among({ blocks, index }) {
+    const all = picturesIn(blocks);
+    return { all, at: all.findIndex((one) => one.index === index) };
+  }
+  // The next picture is just there, with no motion, since the arrow keys are pressed over and over.
+  stepImage(by, cx) {
+    const view = this.zoomed;
+    if (!view?.set) return; // It can be pressed as it fades out.
+    const { set } = view, { all, at } = this.among(set), next = at >= 0 && all[at + by];
+    if (!next) return;
+    view.closed = true;
+    const back = next.index === set.first.index;
+    this.zoomed = new ImageView({ path: null, size: null, alt: next.block.alt, id: back ? set.first.id : null, from: back ? set.first.from : null }, () => this.handle.focus());
+    Object.assign(this.zoomed, { opened: view.opened, set: { ...set, index: next.index } });
+    this.readImage(this.zoomed, cx);
+    this.handle.focus();
+  }
+  // Its file as it is now: it can still be loading, or be drawn again while it's enlarged. A save can move it too.
+  readImage(view, cx) {
+    const { set } = view, now = this.doc(set.doc.key);
+    if (now && now.hash !== set.doc.hash) Object.assign(set, { doc: now, blocks: now.blocks, index: pictureAfter(set.blocks, now.blocks, set.index), first: { ...set.first, index: pictureAfter(set.blocks, now.blocks, set.first.index) } });
+    const { all, at } = this.among(set), block = all[at]?.block;
+    if (block) {
+      const { path = null, size = null, loading = false } = this.imageOf(block, set.doc, cx);
+      Object.assign(view, { path, size, loading, src: block.src, alt: block.alt }, !size && { goal: null, view: null });
+    }
+    view.among = at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
+  }
+  // Leaves the page at the picture last looked at, unless it's in view already.
+  showPicture({ doc, index, first }) {
+    const here = this.doc();
+    if (index === first.index || here?.key !== doc.key || here.hash !== doc.hash) return;
+    const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, tops = this.tops(here), high = tops[index + 2] - tops[index + 1], top = tops[index + 1] - scroll.offset().y;
+    if (top >= 0 && top + high <= tall) return;
+    this.jumpedTo = null; this.search.anchor = null;
+    this.held = { hash: here.hash, piece: index + 1, share: 0, down: Math.max(0, (tall - high) / 2), moved: true, anchor: null, jumped: true, until: Date.now() + HOLD };
   }
   // With `cx` it flies back. Without, the page is going elsewhere too, so it's gone at once.
   closeImage(cx = null) {
@@ -1479,6 +1530,7 @@ export default class Docs extends View {
     if (!view) return;
     view.closed = true; this.zoomed = null;
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
+    if (cx && view.set) this.showPicture(view.set);
     if (!cx || !view.size) return;
     if (view.opened !== `${this.width}x${this.height} ${this.doc()?.hash}`) view.from = null; // Its place has moved.
     view.phase = "back"; this.leaving = view;
@@ -1509,6 +1561,7 @@ export default class Docs extends View {
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
+    if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {

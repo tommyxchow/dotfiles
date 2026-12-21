@@ -49,6 +49,9 @@ const rounded = (t, child) => div().relative().child(div().overflow_hidden().chi
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
   .children(edges(t));
 
+// What a picture that isn't there says, on the page and enlarged.
+export const noPicture = (alt, src, loading) => (loading ? "Loading image…" : `Couldn't show the image ${alt ? `“${alt}”` : src}.`);
+
 // An image no wider than `width`, its height set from the file where that could be read.
 const drawn = (path, size, width) => {
   if (!size) return image(path).max_w(width);
@@ -188,7 +191,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
-    if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
+    if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(noPicture(block.alt, block.src, loading));
     const { wide, out } = imageBox(size, across), caption = captionOf(blocks, index, size);
     return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.

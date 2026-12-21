@@ -214,6 +214,6 @@ export class ActivityPage {
     const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
     return v_flex().w(width).mt(4).pt(6).border_t(1).border_color(t.border).font_family(pageFont())
       .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
-      .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: docs.openPicture, pressPicture: docs.pressPicture, away: docs.away === `${doc.key}|${i}` })));
+      .children((blocks ?? []).map((block, i) => drawPiece(t, `${doc.key}|${i}`, blocks, i, { column: width, left: 0, height }, { onLink: (url, cx) => this.follow(url, cx), picture: (b) => docs.picture(b, doc, cx), openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }), pressPicture: docs.pressPicture, away: docs.away === `${doc.key}|${i}` })));
   }
 }
