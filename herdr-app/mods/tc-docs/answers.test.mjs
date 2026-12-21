@@ -337,7 +337,8 @@ test("a doc whose pieces change height while a note is typed is drawn whole agai
   }
 });
 
-test("a draw or the row's timer copies what's saved as often for many docs as for one", async () => {
+test("a draw or the row's timer copies what's saved as often for many docs as for one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // A draw reads afresh after 40ms, which a slow computer takes.
   const copies = async (many, part) => {
     const page = await open(), count = { n: 0 };
     for (let i = 0; i < many; i++) page.files[`more-${i}.md`] = PICKS.replace("# Picks", `# More ${i}`);

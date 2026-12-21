@@ -25,9 +25,10 @@ const DOCS = {
   "report.md": "# The report\n\nVerdict: keep the old font.\n\nFirst line.\n\nSecond line.\n",
 };
 
-// The page over these files. `files` can change between loads, as a save would.
+// The page over these files. `files` can change between loads, as a save would, and one that did has a later time.
 async function open(files = DOCS, { width = 1400, ...state } = {}) {
-  const read = () => Object.entries(files).map(([name, body], i) => `${NOW - i * 1000} ${body.length} ${PLANS}/${name}`).join("\n");
+  const last = new Map(), saves = (name, body) => { const was = last.get(name), n = was && was.body !== body ? was.n + 1 : was?.n ?? 0; last.set(name, { body, n }); return n; };
+  const read = () => Object.entries(files).map(([name, body], i) => `${NOW - i * 1000 + saves(name, body)} ${body.length} ${PLANS}/${name}`).join("\n");
   host.reset({
     appHome: mkdtempSync(join(tmpdir(), "docs-test-")),
     window: { platform: "macos", visible: true },
@@ -479,7 +480,7 @@ test("a save while stepping counts the changes again", async (t) => {
 });
 
 test("the time in the bar is when the version it compares with was read, through read and unread", async (t) => {
-  const read = new Date(); read.setDate(read.getDate() - 1); read.setHours(22, 49);
+  const read = new Date(); read.setDate(read.getDate() - 1); read.setHours(22, 49, 0, 0);
   const real = Date.now, back = real() - read.getTime(), clock = t.mock.method(Date, "now", () => real() - back); // It still runs.
   const { docs, cx, files, measure, bar } = await reread("timed.md", LONG, LONGER), said = "3 changes since yesterday 10:49pm";
   clock.mock.restore();
@@ -1439,14 +1440,14 @@ test("a doc moved into a folder keeps its read, opened and done marks, its answe
   files["report.md"] += "\nOne more line.\n"; // Saved again after it was read, then moved.
   await docs.load(cx);
   const before = { asks: stateOf("asks.md"), report: stateOf("report.md") };
-  assert.ok(before.asks.done && before.report.seen && before.report.opened);
+  assert.ok(before.asks.done && before.report.seen && before.report.opened, JSON.stringify(before));
 
   move(files, "asks.md", "font/asks.md"); move(files, "report.md", "font/report.md");
   await docs.load(cx);
   assert.deepEqual({ asks: stateOf("font/asks.md"), report: stateOf("font/report.md") }, before);
   assert.deepEqual(host.state.shared["tc.docs.answers"][key("font/asks.md")].said, { 1: { pick: "a" } });
   click(find(draw(), `doc-${key("font/report.md")}`), cx);
-  assert.ok(oneNew(draw()));
+  assert.match(text(find(draw(), "updated")), /, 1 change since you read it/);
 });
 
 test("a doc with the same text as one that's gone or missing for a moment takes none of its marks", async () => {
@@ -2024,7 +2025,8 @@ test("a title the row cuts is whole on its card, however much sits beside it", a
   doc.title += "m"; assert.ok(card().startsWith(doc.title));
 });
 
-test("only the row last pointed at has a filled card, which has the next three points of its doc", async () => {
+test("only the row last pointed at has a filled card, which has the next three points of its doc", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW }); // Saved just now, however long the tests before it took.
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);

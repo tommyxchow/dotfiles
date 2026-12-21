@@ -10,9 +10,10 @@ import { drawable, dull, filesIn, hunkOf, jobNames, look, runLook, smaller, tidy
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "look-")));
 after(() => rmSync(root, { recursive: true, force: true }));
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-const git = (folder, ...args) => execFileSync("git", ["-C", folder, "-c", "user.email=me@example.test", "-c", "user.name=x", ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const START = Math.floor(Date.now() / 1000) * 1000 - 60_000;
+// Every commit is made a minute after the start, by Git's clock too, however long the tests before it took.
+const MADE = START / 1000 + 60, env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_COMMITTER_DATE: `${MADE} +0000` };
+const git = (folder, ...args) => execFileSync("git", ["-C", folder, "-c", "user.email=me@example.test", "-c", "user.name=x", ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 // A file changed `seconds` after the start.
 function put(path, words, seconds) { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, words); const at = (START + seconds * 1000) / 1000; utimesSync(path, at, at); }
 function repo(name) {
@@ -60,8 +61,7 @@ test("with nothing pending it's the last commit made there, the code ahead of it
   const seen = await one({ folder });
   assert.deepEqual([seen.name, seen.key, seen.lines], ["app.js", git(folder, "rev-parse", "HEAD").trim(), [["+", "four"]]]);
   assert.deepEqual(await one({ folder, known: seen.key }), { same: true });
-  // A cutoff taken after the commit above, so it's in the past however long the file's earlier tests took.
-  assert.equal(await one({ folder, since: Date.now() + 1000 }), null, "one made before it started isn't its own");
+  assert.equal(await one({ folder, since: (MADE + 1) * 1000 }), null, "one made before it started isn't its own");
 });
 
 test("a commit the checkout only moved to isn't its work", async () => {

@@ -20,7 +20,11 @@ async function home(agents, { found = {}, words = {}, ...state } = {}) {
     exec: async (_node, args) => { if (!args[0].endsWith("/look.mjs")) return { code: 1, stdout: "", stderr: "no" }; const all = JSON.parse(args[1]); asked.push(all); return { code: 0, stdout: JSON.stringify(typeof found === "function" ? found(all) : found), stderr: "" }; },
     hc: async ([, address]) => ({ code: 0, stdout: words[address] ?? "", stderr: "" }), ...state,
   });
-  return { ...page, asked, tick: async () => { page.draw(); page.tick(); await page.settle(); } };
+  // A look that was answered is over once its picture is read or can't be, which takes the disk as long as it takes. The next
+  // look, in any test after this one too, waits for it.
+  const { looks } = page.it, look = looks.look; let under = null;
+  looks.look = (...args) => (under = look.apply(looks, args));
+  return { ...page, asked, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }
 const cards = (page) => findAll(page.draw(), (n) => /^foot-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
