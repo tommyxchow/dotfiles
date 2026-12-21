@@ -5,7 +5,8 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+const { textPx } = await loadMod("../shared/lines.js");
 
 let root, home;
 const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
@@ -68,6 +69,89 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.match(text(find(page, "summary-source")), /^From 2 commit messages · 1 file also has uncommitted changes$/);
   assert.match(text(page), /Save at once\d+:\d\d[ap]mSay to install twice/);
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
+});
+
+test("the files' totals end the heading, in the columns of the numbers they add up", async () => {
+  const { draw } = await open(), page = draw();
+  const widths = (node) => findAll(node, (n) => /^[+−]\d+$/.test(text(n)) && style(n, "w")).map((n) => style(n, "w"));
+  const heading = findAll(page, (n) => /^4 files[+]\d+−\d+$/.test(text(n))).at(-1);
+
+  assert.ok(heading, "the count, then the totals");
+  assert.equal(widths(heading).length, 2);
+  assert.deepEqual(widths(heading), widths(find(page, "line-guide.md")));
+});
+
+test("a branch with nothing committed is titled for the branch, and only Uncommitted says uncommitted", async () => {
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  try {
+    const { panel, draw, settle, cx } = await open();
+    assert.match(text(draw()), /Quick save/);
+    assert.doesNotMatch(text(draw()), /Uncommitted changes/);
+    panel.setOption("compare", "uncommitted", cx); await settle();
+    assert.match(text(draw()), /Uncommitted changes/);
+  } finally { git("update-ref", "refs/remotes/origin/main", "main"); }
+});
+
+test("a page takes the readable width until it's asked for the whole one, and the panel's other view doesn't follow", async () => {
+  const { panel, draw, click } = await open({ width: 1200 });
+  assert.equal(panel.reader.across().column, 640);
+  assert.equal(find(draw(), "changes-width").tip, "Full width");
+
+  click("changes-width");
+  assert.equal(panel.reader.across().column, 1200 - 72);
+  assert.deepEqual([panel.wide("reader"), panel.wide("list")], [true, true]);
+  click("changes-width");
+  assert.deepEqual([panel.wide("reader"), panel.wide("list")], [false, true]);
+});
+
+test("in a panel no wider than the page, there's no width to switch", async () => {
+  const { draw } = await open({ width: 700 });
+  assert.equal(find(draw(), "changes-width"), null);
+});
+
+test("the width switch is in the header or, with no room there, in the View menu, and never in both", async () => {
+  const { panel, draw, cx } = await open({ width: 720 });
+  find(draw(), "view-menu").handlers.on_open_change(true, cx);
+  const places = new Set();
+  for (let taken = 0; taken < 300; taken += 10) {
+    panel.planPx = () => ({ plan: taken, planCount: 0 }); // The header's other parts, a little wider each time.
+    const page = draw(), row = find(page, "full-width"), button = find(page, "changes-width");
+    assert.equal(Boolean(row), !button, `${taken}px taken`);
+    places.add(row ? "menu" : "header");
+    if (row && !panel.wide("reader")) { row.handlers.on_click({}, cx); assert.equal(panel.wide("reader"), true); }
+  }
+  assert.deepEqual([...places].sort(), ["header", "menu"]);
+});
+
+test("a narrow page's viewed count leaves before it pushes the totals out", async () => {
+  const { panel, draw } = await open();
+  panel.files[0].viewed = true;
+  assert.match(text(draw()), /4 files1 viewed\+/);
+  for (const file of panel.reader.page.files) Object.assign(file, { add: 40000, del: 40000 });
+  panel.width = 280;
+  assert.match(text(draw()), /4 files\+160,000/);
+});
+
+test("a file's name shows whole while its line has room, and an empty note takes none", async () => {
+  const { panel } = await open(), t = theme(), long = "customer-email-address-verification-banner-for-invoices.tsx";
+  panel.reader.names.set("guide.md", long);
+  const name = (column) => findAll(panel.reader.fileLines(t, column), (node) => text(node) === long && style(node, "max_w"))[0];
+  assert.ok(textPx(long, 13) > 640 * 0.45, "longer than its usual share");
+  assert.ok(style(name(640), "max_w") >= textPx(long, 13), `${style(name(640), "max_w")}px for ${textPx(long, 13)}px`);
+  const line = findAll(panel.reader.fileLines(t, 244), (node) => node.elementId === "line-guide.md")[0];
+  assert.equal(findAll(line, (node) => style(node, "flex_1"))[0] && style(findAll(line, (node) => style(node, "flex_1"))[0], "ml"), -10, "the empty note gives back the gap before it");
+});
+
+test("a deleted file's bar stands as far from the file above as any other", async () => {
+  const { panel } = await open(), t = theme(), band = (alone, close) => style(panel.reader.fileBand({ path: "old.js", file: { path: "old.js", status: "D", add: 0, del: 1 }, alone, close, note: alone ? "Deleted" : "" }, t, 640), "pt");
+  assert.equal(band(true, false), band(false, false));
+  assert.ok(band(true, true) < band(true, false), "two in a row stay a list");
+});
+
+test("a narrow bar drops its counts before they'd cut the file's name, however long they are", async () => {
+  const { panel } = await open(), t = theme(), band = (add) => panel.reader.fileBand({ path: "guide.md", file: { path: "guide.md", status: "M", add, del: add }, alone: false }, t, 250);
+  assert.match(text(band(6)), /guide\.md\+6−6$/);
+  assert.match(text(band(30000)), /guide\.md$/);
 });
 
 test("in Serif the page is set in it, and its file rows, bars and counts stay in Herdr's own font", async () => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { rowPitch, lineView } from "./diff.js";
-import { TEXT, ROW, BAR, BESIDE_AT } from "../../shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, dress, lookOf } from "../../shared/look.js";
 import { textPx } from "../../shared/lines.js";
 
 // These are about List and the header over both views; reader-view.test.mjs has Reader.
@@ -692,7 +692,7 @@ test("in a panel too narrow for it, an unreadable plan says so in the View menu"
   assert.equal(text(row), "Can't read plan");
   assert.match(row.tip, /C:\/plans\/gone\.md/);
   assert.equal(row.handlers.on_click, undefined, "nothing to open");
-  assert.equal(style(row, "text_color"), theme().dim);
+  assert.equal(style(row, "text_color"), lookOf(dress(theme())).faint);
 });
 
 test("a plan its session named but Changes can't read says so, and opens nothing", async () => {
@@ -801,7 +801,7 @@ test("a filter that matches nothing says so in red inside the box, not under it"
   panel.filter = "zzzz";
 
   const root = panel.render(cx);
-  const [, note] = kids(find(root, "file-filter"));
+  const note = findAll(find(root, "file-filter"), (node) => text(node) === "No files match" && style(node, "text_color"))[0];
 
   assert.equal(text(note), "No files match");
   assert.equal(style(note, "text_color"), theme().ansi1);
@@ -1056,7 +1056,7 @@ test("with no files, the empty line sits where a file row would and no line runs
   const panel = await panelOnRepo([]);
 
   const root = panel.render(cx);
-  const line = stateLine(root, "No uncommitted changes (whitespace hidden)");
+  const line = stateLine(root, "No changes on this branch (whitespace hidden)");
   const box = findAll(root, (node) => style(node, "min_h") === 28 + 12 + 1)[0];
 
   assert.ok(line, "the empty line is drawn in a 28px row's slot");
@@ -1070,7 +1070,7 @@ test("in a wide tab with no files, the empty line sits over the diff instead of 
   panel.width = 1600;
 
   const root = panel.render(cx);
-  const line = stateLine(root, "No uncommitted changes (whitespace hidden)");
+  const line = stateLine(root, "No changes on this branch (whitespace hidden)");
 
   assert.ok(line, "the empty line is drawn");
   assert.equal(findAll(listColumn(root), (node) => node === line).length, 0, "not in the file column");
@@ -2935,4 +2935,120 @@ test("a refresh learns the branch, which is what the plan is looked for by", asy
   panel.refresh(live);
   for (let i = 0; i < 40 && panel.branch === undefined; i++) await new Promise((resolve) => setImmediate(resolve));
   assert.equal(panel.branch, "me/two", panel.error);
+});
+
+// ---- readable or full width
+
+const DIFF_LINES = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"];
+const widthButton = (panel) => find(find(panel.render(cx), "changes-header"), "changes-width");
+
+test("a wide diff fills its panel side by side, and at the readable width is one column that wraps at about 100 characters", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  assert.deepEqual([widthButton(panel).tip, panel.split], ["Readable width", true]);
+
+  widthButton(panel).handlers.on_click({}, cx);
+  assert.deepEqual([widthButton(panel).tip, panel.split], ["Full width", false]);
+  const columns = panel.wrapColumns(14);
+  assert.ok(columns >= 95 && columns <= 110, `${columns} characters`);
+  const t = dress(theme()), row = panel.withInline(panel.diffRow(panel.rows[1], 1, t, 14, new Set()), 1, t, 14);
+  assert.equal(style(row, "w"), undefined, "the row and its color still run to the panel's edge");
+  assert.ok(findAll(panel.hunkRow({ ...panel.rows[0], text: "@@ -9,3 +9,3 @@ function a()" }, t, 14, 80, 1), (node) => style(node, "w") === panel.diffWidth() - 10).length, "and so does a band");
+
+  widthButton(panel).handlers.on_click({}, cx); panel.render(cx);
+  assert.equal(panel.split, true);
+});
+
+test("side by side asked for at the readable width wraps each side as one column does", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  Object.assign(panel, { width: 3000, frameWidth: 2640 });
+  widthButton(panel).handlers.on_click({}, cx); panel.render(cx);
+  const one = panel.wrapColumns(14);
+  panel.toggleSplit(); panel.render(cx);
+  assert.equal(panel.split, true);
+  assert.ok(panel.wrapColumns(14) >= one && panel.wrapColumns(14) <= one + 8, "a side has one number column fewer");
+});
+
+test("at the readable width a press past the words still selects its line", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  widthButton(panel).handlers.on_click({}, cx); panel.render(cx);
+  panel.pointAt = () => ({ index: 1, below: null }); panel.sel = null;
+  panel.pressRow({ local_position: { x: panel.frameWidth - 20, y: 20 }, modifiers: {} }, cx);
+  assert.deepEqual([panel.sel?.a, panel.sel?.b], [1, 1]);
+});
+
+test("picking a width lets go of a side by side picked by hand, so the diff follows the new width", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  panel.render(cx); panel.toggleSplit(); panel.render(cx);
+  assert.deepEqual([panel.split, panel.splitOverride], [false, false], "one column, by hand");
+  widthButton(panel).handlers.on_click({}, cx); widthButton(panel).handlers.on_click({}, cx); panel.render(cx);
+  assert.deepEqual([panel.split, panel.splitOverride], [true, null]);
+});
+
+test("picking Reader's width leaves List's side by side as it was", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  panel.render(cx); panel.toggleSplit();
+  panel.view = () => "reader"; panel.pickWide(true);
+  assert.equal(panel.splitOverride, false);
+  assert.deepEqual(host.state.shared["tc.wide"], { "changes.reader": true });
+});
+
+test("a diff just wide enough for side by side still follows a readable width, and still has the switch", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  panel.width = 1310; panel.render(cx);
+  assert.ok(panel.diffWidth() >= 900 && panel.diffWidth() < 975, `${panel.diffWidth()}px, less than the readable width`);
+  assert.equal(panel.split, true);
+  widthButton(panel).handlers.on_click({}, cx);
+  assert.equal(widthButton(panel).tip, "Full width");
+  assert.equal(panel.split, false);
+});
+
+test("with the panel open twice, a command flips the setting they share once, and again when it's sent again", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, panels = [];
+  for (let i = 0; i < 2; i++) { const p = new Panel(); p.init({ bare: true }, live); p.width = 1600; panels.push(p); }
+  const send = async (command) => {
+    for (const name of ["widthCommand", "wrapCommand"]) { const last = globalThis[Symbol.for(`tc-changes.${name}`)]; last.at = (last.at ?? 0) - 100; } // A tenth of a second goes by.
+    host.command(`tc-changes.${command}`); host.command(`tc-changes.${command}`);
+    await new Promise((r) => setImmediate(r));
+  };
+  await send("toggle-wide"); assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": false });
+  await send("toggle-wide"); assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": true });
+  const wrapped = panels[0].wrapping();
+  await send("toggle-wrap"); assert.equal(panels[0].wrapping(), !wrapped);
+});
+
+test("with nothing changed there's no width switch, since there's nothing to widen", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  assert.ok(widthButton(panel));
+  Object.assign(panel, { files: [], open: null, rows: [], cells: [], cellAt: [], split: false });
+  assert.equal(widthButton(panel), null);
+});
+
+test("the width switch is there only where the widths differ, and not for a diff whose lines don't wrap", async () => {
+  const panel = await splitPanel(DIFF_LINES, true);
+  assert.ok(widthButton(panel));
+  panel.width = 830; assert.equal(widthButton(panel), null, "beside the terminals a diff is narrower than the readable width");
+  const loose = await splitPanel(DIFF_LINES, false);
+  assert.equal(widthButton(loose), null);
+  assert.equal(loose.split, true, "and it's side by side as before");
+});
+
+test("the open file's row keeps its name's weight, and its M takes the amber that reads on the stronger fill", async () => {
+  const panel = await panelOnRepo([{ path: "a.js", status: "M", add: 1, del: 1 }, { path: "b.js", status: "M", add: 1, del: 1 }]);
+  const t = dress(theme()), slots = { add: 10, del: 10 };
+  panel.open = "a.js";
+  const [open, other] = panel.files.map((f) => panel.fileRow(f, t, slots)), letter = (row) => style(findAll(row, (node) => text(node) === "M")[0], "text_color");
+  assert.equal(findAll(open, (node) => style(node, "font_medium")).length, 0);
+  assert.deepEqual([letter(open), letter(other)], [theme().ansi11, theme().ansi3]);
+  assert.deepEqual([style(open, "bg"), style(other, "bg")], [t.selected, undefined]);
+});
+
+test("the x in Filter files empties it and shows every file again", async () => {
+  const panel = await panelOnRepo(manyFiles);
+  assert.equal(find(panel.render(cx), "file-filter-clear"), null, "nothing to clear yet");
+  panel.filter = "file-1";
+  find(panel.render(cx), "file-filter-clear").handlers.on_click({}, cx);
+  assert.equal(panel.filter, "");
+  assert.equal(panel.shownFiles().length, manyFiles.length);
 });

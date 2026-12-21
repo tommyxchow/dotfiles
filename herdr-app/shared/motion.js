@@ -231,8 +231,9 @@ export const more = (t) => ({ color: `${t.foreground}08`, press: `${t.foreground
 export const lit = (t, id, el, { radius = lookOf(t).corner, layer = id, ...rest } = {}) => el.id(id).rounded(radius).map(lights(t, layer, { radius, ...rest }));
 // The same highlight for something already drawn with its id and corners: `.map(lights(t, id))` before
 // its children, where a hover style would go. Not on a row of a virtual list, which takes no handlers
-// and keeps its hover style. Every view makes a Motion; only a test's bare theme has none.
-export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press })) : el);
+// and keeps its hover style. `foot` is the bottom corners' radius, where a thicker line there leaves less.
+// Every view makes a Motion; only a test's bare theme has none.
+export const lights = (t, id, { radius = lookOf(t).corner, color = t.hover, press = color === NO_FILL ? NO_FILL : t.selected, foot = radius } = {}) => (el) => (t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press }).rounded_b(foot)) : el);
 
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the
 // card would leave a pointer at its bottom edge and shake there. The strip the card rises off takes the

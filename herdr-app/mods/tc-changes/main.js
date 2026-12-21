@@ -15,8 +15,8 @@
 //   works out what it shows): a summary taken from the pull request, the commit messages or what the
 //   session last said, then a line for each file, then each file's changes to read on one page. A
 //   doc shows as its page with a bar beside what changed, the new words tinted and the old ones struck above, code only
-//   its changed parts. Both views keep the place in the other, and a session keeps the view last
-//   used for it. Comments, find, wrapping and side by side are List's, so a comment opens there.
+//   its changed parts. A line per file has its counts at the right, under the totals that add them up. Both views
+//   keep the place in the other, and a session keeps the view last used for it. Comments, find, wrapping and side by side are List's, so a comment opens there.
 // - Diff base: from where the branch left the default branch (origin/HEAD when its
 //   target exists, else origin/main, origin/master, main, master) to the working
 //   tree, plus untracked files, so a worker's committed slices show too; the header,
@@ -105,6 +105,11 @@
 //   keep counting rows; a wrapped row is that many terminal rows tall, and the row at the top of
 //   the view stays there when wrapping or the width changes. A find match or change deep in a
 //   line taller than the view scrolls to the line's start, since the list scrolls by whole rows.
+// - Width: a switch in the header, in View where the header has no room, takes a view between a readable width and the
+//   whole panel, and is there only where the two differ (shared/width-switch.js). Reader starts readable, at
+//   Docs' reading width. List starts at the full width; readable, its lines wrap at about 100 characters, one
+//   column unless side by side is asked for in View, while the rows and their colors still run to the panel's
+//   edge. Each view's choice is kept in Herdr's shared state, for the panel and a tab alike.
 // - Open in tab: a header button opens the same panel as a tab of its own, on
 //   the shown session and file (handed over through shared state, since a copy
 //   with props would get its own localStorage); in a tab holding only this
@@ -146,8 +151,10 @@
 //   boxes (shared/figures.js, since the kit has no tabular-figures setting), so a
 //   ticking number's digits don't shift either.
 // - Code draws in the terminal's font and weight (shared/code-font.js).
-// - Look: the sizes, rows, corners and buttons all our mods share, from Docs (shared/look.js
-//   and shared/buttons.js), in Herdr's colors. Bare in the layout's sheet (no border, corners
+// - Look: the approved one, as Files has it, which is all in shared/look.js; the rows, text boxes, switches,
+//   buttons and menus are the shared pieces that read it (shared/row.js, field.js, buttons.js, menu.js). The
+//   open file's row has a clearly stronger fill than one under the pointer, and its name keeps its weight. The comment
+//   box is a text box, sunk into the page, and a comment is a card. Bare in the layout's sheet (no border, corners
 //   or fill); as a tab of its own, a filled background without
 //   the old card's border. One text size, so a name and its details differ by color; empty,
 //   loading and error lines sit in the slot of the first row of the list they stand in for, so
@@ -167,7 +174,7 @@
 // - Commands for keys.json or `herdr-app do tc-changes.<command>`: next-session,
 //   prev-session, next-file, prev-file, next-change, prev-change, toggle-viewed,
 //   find, find=<text>, send, compare-branch, compare-uncommitted, compare-last,
-//   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, open-tab,
+//   toggle-whitespace, toggle-whole-file, toggle-split, toggle-wrap, toggle-wide, open-tab,
 //   open-plan, open-files, toggle-gap=<n> (the nth row that
 //   shows or hides lines, counting the end row; the click's keyboard path).
 //   The tab icons are Lucide's (ISC) too.
@@ -193,7 +200,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
@@ -205,11 +212,14 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { codeFont } from "./shared/code-font.js";
 import { textEm, textPx } from "./shared/lines.js";
 import { notice } from "./shared/notice.js";
-import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { iconButton, textButton, solidButton, raised, keyOf, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
-import { statusColor, greenText } from "./shared/status.js";
-import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, FLOAT_RADIUS, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
-import { Motion, lights } from "./shared/motion.js";
+import { statusColor, greenText, amberText } from "./shared/status.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge, dress, lookOf } from "./shared/look.js";
+import { row as listRow } from "./shared/row.js";
+import { field } from "./shared/field.js";
+import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
+import { Motion, NO_FILL, lights } from "./shared/motion.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -247,9 +257,11 @@ const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
 // Every shown copy gets each command, so one that opens something acts only on the first in a
 // second, which takes care of a double click too. The times are shared by every copy.
 const tabToggle = globalThis[Symbol.for("tc-changes.tabToggle")] ??= {};
-const planCommand = globalThis[Symbol.for("tc-changes.planCommand")] ??= {};
-function firstCopy(last) {
-  if (Date.now() - (last.at ?? 0) < 1000) return false;
+const planCommand = globalThis[Symbol.for("tc-changes.planCommand")] ??= {}, widthCommand = globalThis[Symbol.for("tc-changes.widthCommand")] ??= {};
+// One that flips a setting every copy shares only has to outlast the copies' turns, so a second press still counts.
+const wrapCommand = globalThis[Symbol.for("tc-changes.wrapCommand")] ??= {}, FLIP = 100;
+function firstCopy(last, within = 1000) {
+  if (Date.now() - (last.at ?? 0) < within) return false;
   last.at = Date.now();
   return true;
 }
@@ -320,6 +332,9 @@ const UNTRACKED_COUNTED = 200;
 const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
 const WRAP_MARGIN = 10;
+// How wide a diff is at its readable width: about 100 characters of code after its numbers, past which a
+// line is hard to follow back to its start. It goes by the font alone, so it's the same for every file.
+const codeCap = (size) => Math.round(116 * charWidth(size));
 // Inline comments, in written px. A card is its 1px border, 4px over and 8px under its 24px label
 // row, then 18px a line of text, up to 12; each sits 4px under its line and 6px over the next.
 // The comment box's field grows with its text from 2 lines to BOX_ROWS, then scrolls. Its height
@@ -328,6 +343,8 @@ const WRAP_MARGIN = 10;
 const CARD_FRAME = 38, CARD_LINE = 18, CARD_LINES = 12, INLINE_GAP = 10, BOX_HEIGHT = 110, BOX_ROWS = 10, INLINE_MAX = 720;
 // The least width that fits the box's lines label beside Copy lines, and Cancel and Add comment.
 const BOX_MIN_WIDTH = 300;
+// From a card's edge to its buttons: its 1px line and 4px.
+const CARD_PAD = 5;
 // A removed comment's line: which one it was, then a 24px Undo button 8px after it.
 const REMOVED_HEIGHT = 24, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
 const removedWords = (c) => `Removed “${c.text.replace(/\s*\n\s*/g, " ")}”`;
@@ -409,9 +426,9 @@ const FILE_MENU_WIDTH = 180;
 // What leaves the header as the panel narrows, first to last. The base and the totals only repeat
 // what Branch's tooltip and the rows say. Then the compare choices move into the View menu, whose
 // button names the picked one, so it's always in sight; the plan's count goes, and last its button,
-// to a row of the same menu. Reader and List turn into icons first, and go there last of all. The
+// to a row of the same menu, as the width switch does before any of these. Reader and List turn into icons first, and go there last of all. The
 // readouts go as soon as the session's name would cut.
-const GIVE_WAY = ["base", "totals", "count", "compare", "planCount", "viewWords", "plan", "view"], READOUTS = ["base", "totals", "count", "planCount"];
+const GIVE_WAY = ["base", "totals", "count", "width", "compare", "planCount", "viewWords", "plan", "view"], READOUTS = ["base", "totals", "count", "planCount"];
 const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
 
 // Where plans live on this computer, and a file's folder.
@@ -539,7 +556,8 @@ export default class Changes extends View {
         else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
         else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
         else if (command === "toggle-split") this.toggleSplit();
-        else if (command === "toggle-wrap") this.toggleWrap();
+        else if (command === "toggle-wrap") { if (firstCopy(wrapCommand, FLIP)) this.toggleWrap(); }
+        else if (command === "toggle-wide") { if (this.canWiden() && firstCopy(widthCommand, FLIP)) this.pickWide(!this.wide()); }
         else if (command === "open-tab") this.toggleTab();
         // A copy with no plan to open leaves the turn to one that has it.
         else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
@@ -1227,12 +1245,28 @@ export default class Changes extends View {
 
   wrapping() { return readWrap(shared(WRAP_KEY)); }
 
+  // Whether each view takes the whole width: Reader is a page to read unless you say so, and List's
+  // diff fills the panel unless you say so.
+  wide(view = this.view()) { return isWide(`changes.${view}`, view === "list"); }
+  // Whether the two differ here. In List that's also where only the full width goes side by side. Lines that
+  // don't wrap would run past a readable width, so there it changes nothing.
+  canWiden(view = this.view()) { return view === "reader" ? widens(this.reader.room()) : this.wrapping() && (this.diffWidth() >= SIDES_AT || widens(this.diffWidth(), codeCap(settings().font_size))); }
+  // Side by side is most of what List's full width gives, so picking its width also lets go of one picked by hand.
+  pickWide(wide) {
+    if (this.view() === "list") this.splitOverride = null;
+    setWide(`changes.${this.view()}`, wide);
+  }
+  autoSplit() { return this.diffWidth() >= SIDES_AT && (this.wide("list") || !this.wrapping()); }
+
   // How many columns of code fit beside the numbers while wrapping, each half's side by side, with
   // WRAP_MARGIN clear at the right under the scrollbar; 0, so nothing wraps, while off or before
   // the panel is measured.
   wrapColumns(size) {
     if (!this.wrapping() || !this.width) return 0;
-    const code = this.split ? (this.diffWidth() - 1) / 2 - this.codeInset(1, size) : this.diffWidth() - this.codeInset(this.numberColumns.length, size);
+    // At the readable width only the words stop short: the rows and their colors still run to the panel's edge, so
+    // the space past the words reads as room left over rather than as a diff cut off.
+    const room = this.split ? (this.diffWidth() - 1) / 2 : this.diffWidth();
+    const code = (this.wide("list") ? room : Math.min(room, codeCap(settings().font_size))) - this.codeInset(this.split ? 1 : this.numberColumns.length, size);
     return Math.max(8, Math.floor((code - WRAP_MARGIN) / charWidth(size)));
   }
 
@@ -1259,7 +1293,7 @@ export default class Changes extends View {
   // Flips the view from what the width picked; once the width would pick the same, it follows the width again.
   toggleSplit() {
     const next = !this.split;
-    this.splitOverride = next === (this.diffWidth() >= SIDES_AT) ? null : next;
+    this.splitOverride = next === this.autoSplit() ? null : next;
   }
 
   // One setting for this panel, Files and every copy of each: setShared redraws them all.
@@ -1973,10 +2007,9 @@ export default class Changes extends View {
     cx.notify();
   }
 
-  // On a branch with nothing ahead, the branch view is the uncommitted view, so it says that.
-  emptyText(branchDiff) {
+  emptyText() {
     const compare = this.options.compare;
-    const text = !this.hasHead ? "No changes yet" : compare === "branch" && !branchDiff ? EMPTY_TEXT.uncommitted : EMPTY_TEXT[compare];
+    const text = this.hasHead ? EMPTY_TEXT[compare] : "No changes yet";
     return this.options.hideWhitespace ? `${text} (whitespace hidden)` : text;
   }
 
@@ -2011,7 +2044,7 @@ export default class Changes extends View {
     if (!action && index === 0 && /^Lines? /.test(named)) return div().w_full().h(height).flex_none();
     // 4px in from the comment bar's edge and 1px off each neighbor, so a commented line's bar
     // never runs into it; the label keeps the code's start, inside it.
-    const band = h_flex().relative().h_full().w(Math.max(0, this.diffWidth() - 10)).rounded(4).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
+    const band = h_flex().relative().h_full().w(Math.max(0, this.diffWidth() - 10)).rounded(lookOf(t).corner - 3).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
     const tinted = action
       // Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
       ? band.cursor_pointer().text_color(t.accent).bg(pressed ? t.accent + "80" : t.accent + "24").hover((s) => s.bg(pressed ? t.accent + "80" : t.accent + "5c"))
@@ -2205,9 +2238,10 @@ export default class Changes extends View {
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard({ c, side, lines }, t, size) {
     const { left, width } = this.inlineBox(side, size);
-    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(24).flex_none().flex().items_center().justify_center().rounded(FLOAT_RADIUS).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
+    const { box, card, line } = lookOf(t);
+    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(24).flex_none().flex().items_center().justify_center().rounded(box - CARD_PAD).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
     return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
-      .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.background).text_size(TEXT).line_height(`${CARD_LINE}px`)
+      .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(box).border_1().border_color(line).bg(card).text_size(TEXT).line_height(`${CARD_LINE}px`)
         .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(TEXT)
           .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
           // 4px in from the card's line.
@@ -2218,11 +2252,13 @@ export default class Changes extends View {
   // What a card turns into once removed: its words, where the card's were, and Undo right after them.
   // Undo isn't where the x was, so a double click on that can't bring the comment straight back.
   removedCard({ c, side }, t, size) {
-    const { left, width } = this.inlineBox(side, size);
+    const { left, width } = this.inlineBox(side, size), key = keyOf(t);
+    const undo = div().id(`card-undo-${c.id}`).w(UNDO_PX).h(24).flex_none().flex().items_center().justify_center().font_medium();
     return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(4).pl(left + 11)
       .child(h_flex().h(REMOVED_HEIGHT).gap(UNDO_GAP).items_center().text_size(TEXT).line_height(`${CARD_LINE}px`)
         .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c)))
-        .child(div().id(`card-undo-${c.id}`).w(UNDO_PX).h(24).flex_none().flex().items_center().justify_center().rounded(RADIUS).border_1().border_color(edge(t)).cursor_pointer().font_medium().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child("Undo")));
+        .child((key ? raised(t, `card-undo-${c.id}`, undo, key, true).text_color(t.foreground)
+          : undo.rounded(lookOf(t).corner).border_1().border_color(edge(t)).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))).child("Undo")));
   }
 
   // The comment box's place in the list, drawn like the box, so a frame where the box lags a
@@ -2230,7 +2266,12 @@ export default class Changes extends View {
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
     return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(4).pl(left)
-      .child(div().w(width).h(this.boxHeight).rounded(CARD_RADIUS).border_1().border_color(this.commenting ? t.accent : t.border).bg(t.background));
+      .child(this.sunk(div().w(width).h(this.boxHeight), t));
+  }
+  // The comment box is the text box it holds, sunk into the page like every other, with its buttons inside.
+  sunk(el, t) {
+    const { box, field, fieldLine } = lookOf(t);
+    return el.rounded(box).border_1().border_color(this.commenting ? t.accent : field === NO_FILL ? t.border : fieldLine).bg(t.background).when(field !== NO_FILL, (e) => e.child(div().absolute().inset_0().rounded(box - 1).bg(field)));
   }
 
   // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
@@ -2253,8 +2294,9 @@ export default class Changes extends View {
     const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + 4 - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, this.sel.side));
-    return v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10).rounded(CARD_RADIUS).border_1()
-      .border_color(this.commenting ? t.accent : t.border).bg(t.background).text_size(TEXT).line_height("18px")
+    return this.sunk(v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10), t).text_size(TEXT).line_height("18px")
+      // The ring a text box has while you type in it, outside its line.
+      .when(this.commenting, (e) => e.child(div().absolute().top(-4).bottom(-4).left(-4).right(-4).rounded(lookOf(t).box + 3).border(3).border_color(`${t.accent}38`)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_size_change((box, cx) => {
         const height = Math.round(box.height / (settings().zoom ?? 1));
@@ -2270,15 +2312,15 @@ export default class Changes extends View {
       // in, so a card's label and text keep their places as it turns into the box.
       .child(h_flex().h(24).flex_none().pr(4).gap(4).items_center()
         .child(div().flex_1().min_w(0).pl(4).truncate().text_size(TEXT).text_color(!edited && this.copied ? greenText(t) : t.muted).child(label))
-        .when(!edited, (e) => e.child(textButton("selection-copy", "Copy lines", t, (cx) => this.copySelection(cx)).h(24)))
+        .when(!edited, (e) => e.child(textButton("selection-copy", "Copy lines", t, (cx) => this.copySelection(cx), null, true).h(24).mr(-6)))
         // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
         .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pr(1).text_size(TEXT).text_color(t.dim)
           .tooltip("The comment you were writing comes back when you save or cancel this edit").child("Your new comment is kept"))))
       .child(div().id("comment-text").flex_none().px(4).cursor_text().child(Textarea.new(this.comment).w_full().text_size(TEXT).text_color(t.foreground)))
       // 11px in from the box's edges, as the text is.
       .child(h_flex().h(ROW).mt(6).flex_none().pr(4).gap(4).items_center().justify_end()
-        .child(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx)))
-        .child(div().id("comment-add").h(ROW).px(14).flex().items_center().rounded(RADIUS).font_medium().bg(canAdd ? t.solid : t.raised).text_color(canAdd ? t.solid_foreground : t.dim).when(canAdd, (e) => e.cursor_pointer()).on_click((_e, cx) => this.submitBox(cx)).child(edited ? "Save" : "Add comment")));
+        .child(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, true))
+        .child(solidButton("comment-add", edited ? "Save" : "Add comment", t, (cx) => this.submitBox(cx), !canAdd)));
   }
 
   diffRow(row, index, t, size, marked) {
@@ -2316,7 +2358,7 @@ export default class Changes extends View {
   // its folder. A folder cuts at its start, since its end says the most. One that tells two files of
   // the same name apart always shows in the list: the name stays whole while that folder still has
   // FOLDER_MIN, else both cut at their ends. The whole path is a hover away.
-  pathParts(f, room, t, tight = false) {
+  pathParts(f, room, t, tight = false, dim = t.dim) {
     const px = (text) => textPx(text, TEXT), name = basename(f.path), folder = f.path.slice(0, -name.length - 1);
     const left = room - px(name) - FOLDER_GAP, apart = !f.oldPath && (!this.width || px(folder) <= left) ? "" : this.folderApart(f);
     const after = apart || (f.oldPath ? `from ${f.oldPath}` : folder);
@@ -2324,7 +2366,7 @@ export default class Changes extends View {
     const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)), beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
     // A name that fits takes no part in the squeeze: losing a fraction of a pixel would cut it by letters.
     return [div().min_w(0).when(Boolean(shown && !apart) && this.width > 0, (e) => e.flex_none()).truncate().when(cut, (e) => e.text_ellipsis_start()).when(!cut && !apart, (e) => e.text_ellipsis_middle()).child(name),
-      shown && div().ml(FOLDER_GAP).truncate().text_color(t.dim).when(Boolean(apart), (e) => e.flex_none().when(this.width > 0, (e) => e.max_w(beside)))
+      shown && div().ml(FOLDER_GAP).truncate().text_color(dim).when(Boolean(apart), (e) => e.flex_none().when(this.width > 0, (e) => e.max_w(beside)))
         .when(!apart, (e) => e.min_w(0).flex_shrink(1000).text_ellipsis_start()).child(after)].filter(Boolean);
   }
 
@@ -2349,15 +2391,15 @@ export default class Changes extends View {
     return this.listWidth() - besides - Number(this.columned()); // The column's own line.
   }
 
-  // The open file's name is the heavier one, as over its diff, since its gray alone is close to a
-  // pointed-at row's. One already viewed steps back, with a check in place of its letter.
+  // One already viewed steps back, with a check in place of its letter.
   fileRow(f, t, slots) {
-    const open = this.open === f.path, viewed = Boolean(f.viewed);
+    const open = this.open === f.path, viewed = Boolean(f.viewed), dim = open ? lookOf(t).faint : t.dim;
     const count = (text, width, color) => h_flex().flex_none().min_w(width).justify_end().text_color(color).when(viewed, (e) => e.opacity(0.7)).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return h_flex().id(`file-${f.path}`).h(ROW).flex_none().px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().when(open, (e) => e.bg(t.selected)).hover((s) => s.bg(open ? t.selected : t.hover)).active((s) => s.bg(t.selected))
+    return listRow(t, open).id(`file-${f.path}`).gap(8)
       .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
-      .child(h_flex().w(ICON).flex_none().text_color(viewed ? t.dim : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
-      .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).when(open, (e) => e.font_medium()).children(this.pathParts(f, this.pathRoom(slots, f), t)))
+      // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
+      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? amberText(t) : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
+      .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, this.pathRoom(slots, f), t, false, dim)))
       .when(f.add > 0, (e) => e.child(count(`+${short(f.add)}`, slots.add, greenText(t))))
       .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(count(f.del > 0 && `−${short(f.del)}`, slots.del, t.ansi1)));
   }
@@ -2376,7 +2418,7 @@ export default class Changes extends View {
   // PICKER_FLOOR. The View and expand buttons, `fixed` wide given what shows, always stay.
   headerFit(px, pickerPx, fixed) {
     const shown = Object.fromEntries(GIVE_WAY.map((part) => [part, px[part] > 0]));
-    const besides = () => 12 + [...fixed(shown), ...["base", "totals", "count", "compare"].filter((part) => shown[part]).map((part) => px[part]),
+    const besides = () => 12 + [...fixed(shown), ...["base", "totals", "count", "width", "compare"].filter((part) => shown[part]).map((part) => px[part]),
       ...(shown.view ? [px.view - (shown.viewWords ? 0 : px.viewWords)] : []),
       ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : [])].reduce((sum, w) => sum + w + HEADER_GAP, 0);
     const over = (part) => besides() + (READOUTS.includes(part) ? pickerPx : Math.min(pickerPx, PICKER_FLOOR)) > this.width;
@@ -2393,7 +2435,7 @@ export default class Changes extends View {
 
   // Everything that changes how a diff is drawn. While the header has no room for the compare
   // choices they head this menu, as the plan ends it once its button goes.
-  viewRows(shown, canCompare, baseLabel) {
+  viewRows(shown, canCompare, baseLabel, canWiden) {
     const o = this.options;
     const flip = (id, label, on, action) => ({ id, label, on, action }), list = this.view() === "list";
     return [
@@ -2402,6 +2444,7 @@ export default class Changes extends View {
         id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: baseLabel.slice(3), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
         action: (cx) => this.setOption("compare", value, cx),
       })) : []),
+      ...(canWiden && !shown.width ? [widthRow(this.wide(), (wide) => this.pickWide(wide))] : []),
       // Reader always wraps and shows only what changed.
       ...(list ? [flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
         flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
@@ -2413,10 +2456,10 @@ export default class Changes extends View {
   }
 
   // GitHub's per-file Viewed checkbox.
-  viewedToggle(file, t, labeled, id = "file-viewed", radius = RADIUS) {
+  viewedToggle(file, t, labeled, id = "file-viewed", radius = lookOf(t).corner) {
     return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(radius).cursor_pointer().map(lights(t, id, { radius }))
       .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
-      .child(div().size(14).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
+      .child(div().size(14).flex_none().rounded(4).border_1().border_color(file.viewed ? t.solid : lookOf(t).faint).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
       .when(!labeled, (e) => e.tooltip(file.viewed ? "Viewed" : "Mark as viewed"));
@@ -2460,14 +2503,14 @@ export default class Changes extends View {
     const count = this.matches.length, limited = count >= 10000;
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border)
       // The count sits inside the box at its right, as in Filter files, so the box keeps its width as it ticks.
-      .child(h_flex().id("find-text").flex_1().min_w(0).h(ROW).px(7).gap(8).items_center().rounded(RADIUS).border_1().border_color(this.finding ? t.accent : edge(t)).cursor_text()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().min_w(0).h_full().child(Input.new(this.findInput).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
-        .child(div().id("find-count").flex_none().text_size(TEXT).text_color(this.query && !count ? t.ansi1 : t.dim).child(figures(!this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", TEXT))))
+      // It has no x of its own, since the bar's is right beside it.
+      .child(field(t, "find-text", this.findInput, this.finding, { note: !this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", tone: this.query && !count ? t.ansi1 : undefined }).flex_1().min_w(0))
       .child(iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
       .child(iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
       .child(iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
   }
+
+  clearFilter(cx) { this.filter = ""; this.filterInput.set_value(""); cx.notify(); }
 
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
@@ -2489,8 +2532,7 @@ export default class Changes extends View {
     if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(this.planTip()).child(PLAN_MISSING);
     const count = counted && planCount(progress);
     return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? greenText(t) : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
-      // A quieter outline than a button's usual one, since it's a side trip from the diff.
-      .border_color(t.border).tooltip(this.planTip());
+      .tooltip(this.planTip());
   }
   planPx() {
     const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
@@ -2513,7 +2555,7 @@ export default class Changes extends View {
     else if (this.shownView && this.view() !== this.shownView && !this.loading && this.files.length) this.followView(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
-    const split = this.splitOverride ?? this.diffWidth() >= SIDES_AT;
+    const split = this.splitOverride ?? this.autoSplit();
     if (split !== this.split) {
       const [top] = this.visibleRows(undefined, this.drawnSpans());
       this.split = split; this.sel = null; this.dragging = false; this.dropStashedSelection();
@@ -2523,7 +2565,7 @@ export default class Changes extends View {
     else this.diffX = Math.min(this.diffX, this.maxDiffX());
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
-    const reading = this.view() === "reader", t = this.motion.on(theme(), cx), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
+    const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const sessions = this.sessions(), comments = this.pending(), target = this.target(), shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     // A comment removed or sent from another copy of the panel while open here ends its edit.
@@ -2575,10 +2617,11 @@ export default class Changes extends View {
     const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
     const viewPx = switchPx(VIEWS.map(({ label }) => label));
+    const widening = layout.options && !empty && this.canWiden();
     const { shown: parts, room } = this.headerFit({
       base: baseLabel && layout.options ? textPx(baseLabel, TEXT) : 0,
       // Reader's page has both.
-      totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT), count: reading ? 0 : figuresPx(countLabel, TEXT),
+      totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT), count: reading ? 0 : figuresPx(countLabel, TEXT), width: widening ? ROW : 0,
       view: layout.options ? viewPx : 0, viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
       compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0, ...this.planPx(),
     }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);
@@ -2602,7 +2645,7 @@ export default class Changes extends View {
         if (e.key !== "escape") return;
         if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
         if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
-        else if (this.filtering) { this.filter = ""; this.filterInput.set_value(""); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); }
+        else if (this.filtering) { this.clearFilter(cx); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); }
       })
       // The one row over the change, padded 6px like the rows under it so its buttons line up with theirs.
       .child(h_flex().id("changes-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT)
@@ -2619,8 +2662,10 @@ export default class Changes extends View {
           .child(div().flex_none().text_color(greenText(t)).child(figures(addLabel, TEXT)))
           .child(div().flex_none().text_color(t.ansi1).child(figures(delLabel, TEXT)))))
         .when(Boolean(plan), (e) => e.child(plan))
+        // Left of what's always there, so nothing moves as this comes and goes with the width.
+        .when(parts.width, (e) => e.child(widthButton(t, this.wide(), (wide) => this.pickWide(wide), "changes-width")))
         .when(parts.view, (e) => e.child(switcher("view", VIEWS.map(({ icon, ...choice }) => (parts.viewWords ? choice : { ...choice, tip: choice.label, icon })), reading ? "reader" : "list", t, (view, cx) => this.showView(view, cx))))
-        .child(this.viewMenu.render(t, div().flex_none().child(merged ? picked : "View"), this.viewRows(parts, layout.options, baseLabel), {
+        .child(this.viewMenu.render(t, div().flex_none().child(merged ? picked : "View"), this.viewRows(parts, layout.options, baseLabel, widening), {
           // Its right edge is the button's, so this much keeps its left edge inside the panel.
           width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
         }))
@@ -2630,7 +2675,7 @@ export default class Changes extends View {
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.
-    const stateLine = !shown.length && !this.filter.trim() && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText(branchDiff) : "No folder"), this.error ? t.ansi1 : t.dim);
+    const stateLine = !shown.length && !this.filter.trim() && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText() : "No folder"), this.error ? t.ansi1 : t.dim);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
@@ -2643,24 +2688,23 @@ export default class Changes extends View {
           // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(RADIUS).cursor_pointer().map(lights(t, "comments-toggle"))
+          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
             .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.
             .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? plural(comments.length, "comment", "comments") : "No comments"))
-            .child(div().id("comments-send").h(ROW).px(14).flex().items_center().rounded(RADIUS).font_medium().max_w(200).bg(canSend ? t.solid : t.raised).text_color(canSend ? t.solid_foreground : t.dim).text_size(TEXT).when(canSend, (e) => e.cursor_pointer()).on_click((_e, cx) => { cx.stop_propagation(); this.send(cx); })
+            .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
-              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
-              .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send")))))
+              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
+        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
             // The words go under the lines they're about, as one row would cut both.
             .child(v_flex().flex_1().min_w(0)
               .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").map(lights(t, `comment-remove-${c.id}`, { color: t.raised })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
@@ -2668,14 +2712,14 @@ export default class Changes extends View {
     if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice("Loading changes…", t.dim)), ...sendBar]);
     const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
-      // its text and count 14px in, on the rows' inset.
+      // its icon and count 14px in, on the rows' inset.
       // In the column it sits in a band level with the file header, so the line under both runs
       // straight across, 4px above and below the box, which puts its text on the file name's baseline.
-      layout.filter && div().flex_none().px(6).when(!columned, (e) => e.pt(6)).when(columned, (e) => e.h(BAR).pt(4).border_b(1).border_color(t.border))
-        .child(h_flex().id("file-filter").h(ROW).px(7).gap(8).items_center().rounded(RADIUS).border_1().border_color(this.filtering ? t.accent : edge(t)).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(div().flex_1().min_w(0).h_full().child(Input.new(this.filterInput).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
-          .when(Boolean(this.filter.trim()), (e) => e.child(div().flex_none().text_size(TEXT).text_color(shown.length ? t.dim : t.ansi1)
-            .child(figures(shown.length ? plural(shown.length, "match", "matches") : "No files match", TEXT))))),
+      layout.filter && div().flex_none().px(6).pt(4).h(columned ? BAR : BAR - 1).when(columned, (e) => e.border_b(1).border_color(t.border))
+        .child(field(t, "file-filter", this.filterInput, this.filtering, {
+          note: this.filter.trim() ? (shown.length ? plural(shown.length, "match", "matches") : "No files match") : "", tone: shown.length ? undefined : t.ansi1,
+          clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
+        })),
       // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row
       // scrolls a pixel and shows its fade. A state line holds the same height, growing only
       // when a long error wraps. Once git says there are no files nothing sits under the box,

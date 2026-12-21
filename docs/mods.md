@@ -26,13 +26,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   view. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
   knows, like a failed CI run, under `MARKS` in `shared/work-states.js`.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
-  corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, a hover that
+  corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, the readable or
+  full width switch from `width-switch.js`, a hover that
   carries more than a line from `hover-card.js`, a list's rows from `row.js`, a text box from `field.js`,
   anything that lights up, fades, rises or folds from `motion.js`, the font of code from `code-font.js`,
   anything else from `tc-docs`, and colors from Herdr's theme unless ours would be better, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. Herdr's default icons, rows and marks are a starting point, not a limit: replace one when ours would be better, and say so in the close. Look at Herdr's own design again only when it ships a redesign or a design update: then check what we still take from its defaults and whether to base ours on the new one. A total overhaul of Herdr's look is fine when it's needed, too.
 - **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** The panels take
-  it one at a time, Files first: a panel puts it on with `const t = dress(...)` in `render`, draws
+  it one at a time, Files then Changes so far: a panel puts it on with `const t = dress(...)` in `render`, draws
   with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
