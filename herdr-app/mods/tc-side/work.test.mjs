@@ -52,6 +52,15 @@ test("a narrow sidebar keeps the mark and the bar, and gives its words to the na
   assert.equal(slots("nav").filter(Boolean).length, 6);
 });
 
+test("a name keeps its room: words for the step give way to a computer's name and to the arrow over an agent's helpers", async () => {
+  const says = async (more) => { const { row } = await sidebar({ width: 330, workers: [], ...more }); return text(row("mark-nav") ?? row("mark-far-away-machine/nav")); };
+  const own = (address) => ({ agents: [{ address, status: "working", pane: "p2", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 2, pinned: false, focused: false }] });
+  const k = worker("nav", { parent: null, status: "working" }), helper = { ...worker("helper", { status: "working" }), parent: "nav" };
+  assert.equal(await says({ ...own("nav"), terminals: [k] }), "Working");
+  assert.equal(await says({ ...own("nav"), terminals: [k, helper] }), "");
+  assert.equal(await says({ ...own("far-away-machine/nav"), terminals: [{ ...k, address: "far-away-machine/nav" }] }), "");
+});
+
 test("work in a checkout two agents share is neither's, and has a row that goes by what it is, whose card names both but not HQ", async () => {
   const { row, restOn, side, cx } = await sidebar({ terminals: [{ ...hq, cwd: "/code/nav" }, worker("nav"), worker("menu", { cwd: "/code/nav" })], workers: [worker("nav")], folders: { nav: { made: [["shared", Date.now() / 1000]] } }, pushes: [push("shared", "failed")] });
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
@@ -272,6 +281,8 @@ test("what an agent shipped still shows after midnight and after it did somethin
   const live = [closed("a", at - DAY - 5000, { sha: "abc", branch: "main", ahead: 0 }), { id: "push-abc", push: "passed", at: at - DAY, since: at - DAY - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }], read = { id: "doc", kind: "read", at: at - 1000, title: "What was tried", by: "nav", repo: "app" };
   const lines = (all) => entriesIn([all.map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), of = async (log, more = {}) => (await sidebar({ workers: [worker("nav", { created_ms: at - 2 * DAY, ...more })], log: lines(log), localStorageMore: { "idle.open": "true" } })).slots("nav");
   assert.deepEqual([(await of(live)).at(-1), (await of([...live, read])).at(-1)], [t.ansi2, t.ansi2]);
+  const home = async (log, more = {}) => (await sidebar({ workers: [worker("nav", { created_ms: at - 2 * DAY, ...more })], log: lines(log) })).side.agents.forHome().find((one) => one.address === "nav").finished?.title;
+  assert.deepEqual([await home(live), await home([...live, read]), await home(live, { created_ms: at - 1000 })], ["a", "What was tried", undefined], "and Home's card says what that was");
   assert.equal((await of(live, { status: "working" })).at(-1), null, "on the next thing");
   assert.equal((await of(live, { created_ms: at - 1000 })).at(-1), null, "another had its name");
 });

@@ -11,8 +11,12 @@ export const STALE_MS = 3 * 60_000;
 // that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
-// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, url, address, by }, where `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
+// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `finished` is the last thing it finished since it started, { title, at }, or null. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, url, address, by }, where `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
 export const WORK = "tc.home.work";
+
+// An agent that came to rest this long after what it finished last did something else since. Its CI takes less.
+const LATER_MS = 20 * 60_000;
+export const laterThan = ({ since }, finished) => Boolean(finished && since) && since - finished.at > LATER_MS;
 
 // The agents of WORK that stopped on a prompt, alone and always shared, so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";

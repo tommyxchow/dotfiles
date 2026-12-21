@@ -1,8 +1,8 @@
-// What each agent on the page last had in front of it, for its card (cards.js): a picture, a change, the CI run it
-// waits on, or its last words. look.mjs finds the first three. Only agents on screen are looked at, and one at
+// What an agent last had in front of it, for the card that opens on its own (home-cards.js): a picture, a change or the CI
+// run it waits on, which look.mjs finds, and its last words. Only an agent whose card is open is looked at, and one at
 // rest only once, since nothing of it changes until it works again or who it shares its checkout with does.
 
-import { appHome, exec, hc, home, terminals } from "herdr";
+import { agents, appHome, exec, hc, home, terminals } from "herdr";
 import { imageCopier } from "./shared/doc-images.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { lastWords } from "./shared/last-words.js";
@@ -14,6 +14,8 @@ const RUN_MS = 30_000;
 // Two changes of state in a row are one look.
 const SOON_MS = 2000;
 const LIMIT_MS = 30_000;
+// What it was still writing as it came to rest is its own.
+const SETTLE_MS = 10_000;
 // One that keeps failing is asked for twice as rarely each time, up to this.
 const FAILING_MS = 300_000;
 const LIVE = new Set(["working", "waiting", "blocked"]);
@@ -21,7 +23,6 @@ const LIVE = new Set(["working", "waiting", "blocked"]);
 // Shared by every Home, so one opened later draws whole at once: address -> { stamp, among, at, fails, unseen, seen, own, settled, run, runAt, runOf, runFailed, words }.
 const known = new Map();
 const copy = imageCopier("home-images");
-let busy = 0;
 
 const local = (agent) => !agent.address.includes("/"); // Another computer's files aren't here.
 const slashed = (path) => path.replace(/\\/g, "/");
@@ -32,25 +33,26 @@ export function foldersOf({ name, plan }, base) {
 }
 
 export class Looks {
-  constructor() { this.wanted = []; this.all = []; this.opened = new Map(); this.warned = false; }
+  constructor() { this.wanted = []; this.all = []; this.live = () => true; this.opened = new Map(); this.warned = false; this.busy = 0; }
 
-  // What's on screen now, out of all the sidebar shares.
-  want(agents, all = agents) { this.wanted = agents; this.all = all; }
+  // The agents with a card on the page, out of all the sidebar shares, and `live`, which says whether one's is open. A pointer that only
+  // brushed a card draws nothing as it leaves, so that's asked at each look and not kept from the last draw.
+  want(agents, all = agents, live = () => true) { this.wanted = agents; this.all = all; this.live = live; }
 
-  // What to draw for one: what it waits on or what stopped it, and otherwise the newest it has. Null until it's known.
+  // What to draw for one: what it waits on or what stopped it, and otherwise the newest it has. Null until it's known, and with nothing.
   of({ address, state }) {
     const it = known.get(address);
     if (!it) return null;
-    const { seen, run, words } = it, began = run && Math.max(0, ...run.jobs.map((job) => job.from ?? 0));
+    const { seen, run } = it, began = run && Math.max(0, ...run.jobs.map((job) => job.from ?? 0));
     if (run && (state === "waiting" || state === "wrong" || !seen || began > seen.at)) return { kind: "run", ...run };
-    if (seen) return seen;
-    return words ? { kind: "words", words } : it.read ? { kind: "none" } : null;
+    return seen ?? null;
   }
   // Its last words for the card that opens on its name, read again each time one does, which `opened` counts.
   said({ address }, opened) {
     const it = known.get(address);
     if (opened != null && this.cx && this.opened.get(address) !== opened) {
       this.opened.set(address, opened);
+      this.tick(this.cx); // Now, so what it has in front of it is there as the card opens.
       this.cx.spawn(async (cx) => { if (await this.read(address)) cx.notify(); });
     }
     return it?.words ?? "";
@@ -66,11 +68,11 @@ export class Looks {
   }
 
   tick(cx, now = Date.now()) {
-    if (busy > now) return;
-    const among = amongOf(this.all), due = this.wanted.filter((agent) => this.due(agent, now, among));
+    if (this.busy > now) return;
+    const among = amongOf(this.all), due = this.wanted.filter((agent) => this.live(agent) && this.due(agent, now, among));
     if (!due.length) return;
-    busy = now + LIMIT_MS; // A page closed meanwhile never hears the answer.
-    cx.spawn(async (cx) => { try { await this.look(cx, due, now, among); } finally { busy = 0; } });
+    this.busy = now + LIMIT_MS; // Each page's own, since one closed meanwhile never hears the answer and would hold up the rest.
+    cx.spawn(async (cx) => { try { await this.look(cx, due, now, among); } finally { this.busy = 0; } });
   }
 
   async look(cx, due, now, among) {
@@ -78,10 +80,13 @@ export class Looks {
     const asked = new Set(due.map((agent) => agent.address)), runs = new Map();
     // How many turns each has ended, HQ's own agents too. The sidebar's `since` moves when only its state does.
     const turns = new Map(terminals().map((k) => [k.address, k.turn]));
+    // When Herdr saw each stop. The sidebar's `since` can be from before Herdr was last closed, or from a later change of state, but
+    // it's all there is for one with no pane.
+    const stops = new Map(agents().map((a) => [a.address, a.since]));
     const ask = this.all.filter(local).map((agent) => {
-      const it = known.get(agent.address), run = asked.has(agent.address) && agent.run && (it?.runOf !== agent.run || (now - it.runAt >= RUN_MS && !ended(it, agent))) ? agent.run : null;
+      const it = known.get(agent.address), stop = stops.get(agent.address) ?? agent.since, run = asked.has(agent.address) && agent.run && (it?.runOf !== agent.run || (now - it.runAt >= RUN_MS && !ended(it, agent))) ? agent.run : null;
       if (run) runs.set(agent.address, run);
-      return { id: agent.address, folder: agent.folder, docs: foldersOf(agent, home()), since: agent.born, known: it?.seen?.key, run, skip: !asked.has(agent.address) };
+      return { id: agent.address, folder: agent.folder, docs: foldersOf(agent, home()), since: agent.born, ...(!LIVE.has(agent.state) && stop && { until: stop + SETTLE_MS }), known: it?.seen?.key, run, skip: !asked.has(agent.address) };
     });
     const found = ask.some((one) => !one.skip) ? await this.ask(ask) : {};
     let changed = false;
@@ -102,7 +107,6 @@ export class Looks {
       next.unseen = local(agent) && said?.seen === undefined;
       next.fails = next.unseen || (agent.run && next.runFailed) ? (was?.stamp === next.stamp ? was.fails ?? 0 : 0) + 1 : 0;
       known.set(address, next);
-      if (!next.seen && !next.run) await this.read(address);
       changed ||= JSON.stringify({ ...was, at: 0, stamp: "", among: "" }) !== JSON.stringify({ ...known.get(address), at: 0, stamp: "", among: "" });
     }
     if (changed) cx.notify();
@@ -110,8 +114,8 @@ export class Looks {
 
   // Its last words, out of its terminal. True when they're new.
   async read(address) {
-    const r = await hc(["read", address]).catch(() => null), it = known.get(address) ?? {}, words = (r?.code === 0 && lastWords(r.stdout)) || it.words || "", changed = words !== it.words || !it.read;
-    known.set(address, { ...it, words, read: true });
+    const r = await hc(["read", address]).catch(() => null), it = known.get(address) ?? {}, words = (r?.code === 0 && lastWords(r.stdout)) || it.words || "", changed = words !== it.words;
+    known.set(address, { ...it, words });
     return changed;
   }
 

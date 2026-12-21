@@ -204,7 +204,6 @@ test("an area keeps the capitals of its name", async () => {
   assert.match(text(page.at("section-shipped")), /See allUIName the check.*OpenCodeRecord a turn/);
 });
 
-
 test("what shipped reads as the change and not as its CI run, once each, and opens in Activity", async () => {
   const noon = at(0, 0), page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu"), ship("b", noon + 2, "feat(nav): add a menu"), ship("c", noon + 1, null, { title: "The banner is live" })] });
   assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menunav-menu.*SiteThe banner is livenav-menu/);
@@ -216,7 +215,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
 });
 
 test("a lone agent's card fills the row, and two still share one", async () => {
-  const px = async (...agents) => { const page = await mod({ ...shared(CLEAR, work(agents)), width: 1500 }); return agents.map(({ address }) => style(page.at(`foot-${address}`), "w")); };
+  const px = async (...agents) => { const page = await mod({ ...shared(CLEAR, work(agents)), width: 1500 }); return agents.map(({ address }) => style(page.at(`face-${address}`), "w")); };
   const [one] = await px(agent("a", "working")), [left, right] = await px(agent("a", "working"), agent("b", "working"));
   const { AGENT_GAP } = await loadMod("tc-docs/home-style.js");
   assert.equal(left, right); assert.ok(Math.abs(one - left * 2 - AGENT_GAP) <= 1);

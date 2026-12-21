@@ -13,7 +13,7 @@ const RUN = "https://github.com/o/r/actions/runs/7", run = { url: RUN, name: "CI
 
 // What looks.js knows of an agent outlives a page, so each test that looks at one names its own.
 // A page with these agents. `found` is what look.mjs answers, and `words` what each terminal says.
-async function home(agents, { found = {}, words = {}, ...state } = {}) {
+async function home(agents, { found = {}, words = {}, open = true, ...state } = {}) {
   const asked = [], page = await homePage({
     panes: [PAGE], agents: agents.map(({ address }) => ({ address, pane: `pane-${address}` })), terminals: agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 })),
     shared: { [NEEDS]: { at: Date.now() + 1000, open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] }, [WORK]: { at: Date.now() + 1000, agents, loose: [] } },
@@ -22,20 +22,96 @@ async function home(agents, { found = {}, words = {}, ...state } = {}) {
   });
   // A look that was answered is over once its picture is read or can't be, which takes the disk as long as it takes. The next
   // look, in any test after this one too, waits for it.
-  const { looks } = page.it, look = looks.look; let under = null;
+  const { looks, cards } = page.it, look = looks.look; let under = null;
   looks.look = (...args) => (under = look.apply(looks, args));
-  return { ...page, asked, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
+  // What an agent has in front of it is on the card that opens on its own, and only one that's open is looked at. Here all of them count as open.
+  if (open) cards.live = () => true;
+  const opened = (name) => { cards.on = `home-${name}`; return findAll(page.draw(), (n) => n.kind === "hover_card").find((n) => n.card && find(n.card, `card-head-${name}`))?.card ?? null; };
+  const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
+  return { ...page, asked, opened, at, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }
-const cards = (page) => findAll(page.draw(), (n) => /^foot-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
+const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
 
-test("a card shows the change its agent is on, its line, and the step it stands on", async () => {
-  const page = await home([agent("nav", "working", { says: "Moving the menu" })], { found: { nav: { seen: change, run: null } } });
-  assert.equal(text(page.at("look-nav")), "", "nothing is claimed before it's known");
+test("a card says what its agent is for, what it's doing, what it finished and where it is, and no code", async () => {
+  const page = await home([agent("nav", "working", { task: "A calmer menu", says: "Moving the menu", finished: { title: "The menu has a test", at: new Date().setHours(0, 33) }, since: Date.now() - 65 * 60_000 })], { found: { nav: { seen: change, run: null } } });
   await page.tick();
-  assert.equal(text(page.at("look-nav")), "−old+newnav.js+12−3");
-  assert.match(text(page.at("foot-nav")), /navMoving the menu/);
-  assert.equal(text(page.at("walker-nav")), "Build");
+  assert.equal(text(page.at("face-nav")), "navWorking1h 5mA calmer menuMoving the menuThe menu has a test12:33amBuild2 of 6");
+  assert.equal(text(page.at("look-nav")), "−old+newnav.js+12−3", "that's on the card that opens on it");
+});
+
+test("a card says only what something said: a plain session leads with its name, and one with no line has none", async () => {
+  const bare = { steps: null, model: null, since: null, folder: "/code/shop" }, page = await home([agent("fix the login", "working", { ...bare, folder: "/code/Fix the login", says: "Reading the page" }), agent("quiet", "working", bare), agent("asks", "blocked", bare)]);
+  assert.equal(text(page.at("face-fix the login")), "fix the loginWorkingReading the pageNo steps yet", "once, though its folder has that name too");
+  assert.match(text(page.at("face-quiet")), /^shopWorkingquiet/, "over its name, the folder it runs in");
+  assert.equal(text(page.at("lines-quiet")), "");
+  assert.equal(text(page.at("lines-asks")), "Needs an answer");
+});
+
+test("one that ended says what it finished and when, once, and one that says it already doesn't say it twice", async () => {
+  const at = new Date().setHours(0, 5), last = { finished: { title: "The menu is live", at }, since: at + 60_000 }, later = { ...last, since: at + 3_600_000 };
+  const page = await home([agent("a", "shipped", { ...last, says: "Pushed and installed" }), agent("b", "done", { says: "Ready for you to look" }), agent("c", "working", { ...last, says: "The menu is live." }), agent("d", "done", { ...later, says: "Answered your question" })]);
+  assert.equal(text(page.at("face-a")), "aShippedThe menu is live12:05amBuild2 of 6", "with one time, the one it finished at");
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`lines-${id}`))), ["The menu is live12:05am", "Ready for you to look", "The menu is live.", "Answered your questionThe menu is live12:05am"]);
+  const again = await home([agent("e", "shipped", { ...later, says: "Answered your question" })]);
+  assert.equal(text(again.at("face-e")), "eShippedAnswered your questionThe menu is live12:05amBuild2 of 6", "and never a later turn's as when it shipped");
+});
+
+test("cards in a row are one height, so their steps are level, and a long goal takes two lines and no more", async () => {
+  const goal = "Every small flaw on the list that came in at half past two is fixed, the step bars and the red cards and the tabs that were cut off among them, and nothing else moves";
+  const page = await home([agent("short"), agent("long", "working", { task: goal, says: "On it", finished: { title: "One", at: Date.now() } })]);
+  assert.equal(findAll(page.at("title-long"), (n) => style(n, "truncate")).length, 2);
+  assert.equal(style(page.at("face-short"), "h"), style(page.at("face-long"), "h"));
+});
+
+test("nothing is claimed of what an agent has in front of it before it's known, or with nothing there", async () => {
+  const page = await home([agent("new")]);
+  assert.equal(page.at("look-new"), null);
+  await page.tick();
+  assert.equal(page.at("look-new"), null);
+});
+
+test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
+  const steps = stepsOf({ done: ["build", "shipped"] }), page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);
+  assert.equal(text(page.at("walker-again-on-it")) + text(page.at("ahead-again-on-it")), "");
+  assert.equal(text(page.at("ahead-rests-now")), "Shipped");
+});
+
+test("a pointer that only brushes a card starts no look, then or later", async () => {
+  const page = await home([agent("brushed"), agent("beside")], { open: false }), { cards } = page.it;
+  cards.enter("home-brushed", "row", page.cx);
+  page.draw();
+  cards.leave("home-brushed", "row", page.cx);
+  for (const s of [1, 2, 30, 59]) await later(s * 1000, async () => { page.it.looks.tick(page.cx); await page.settle(); });
+  assert.deepEqual(page.asked, []);
+});
+
+test("a page closed in the middle of a look doesn't hold up the next one", async () => {
+  const never = await home([agent("left")], { exec: () => new Promise(() => {}) });
+  await never.tick();
+  const page = await home([agent("next")]);
+  await page.tick();
+  assert.deepEqual(page.asked.map((all) => all.map(({ id }) => id)), [["next"]]);
+});
+
+test("one at rest is asked about up to when it stopped, since a later change there is someone else's", async () => {
+  const page = await home([agent("stopped", "idle", { since: 5000 }), agent("going"), agent("no-pane", "idle", { since: 5000 })], { agents: [{ address: "stopped", since: 7000 }, { address: "going", since: 6000 }] });
+  page.show("agents");
+  await page.tick();
+  assert.deepEqual(page.asked[0].map(({ id, until }) => [id, until]), [["stopped", 17_000], ["going", undefined], ["no-pane", 15_000]], "by Herdr's own time where it has one");
+});
+
+test("an agent is looked at only while its card is open, at once, and not again after", async () => {
+  const page = await home([agent("rested on"), agent("other")], { open: false, found: { "rested on": { seen: change, run: null } } }), who = () => page.asked.map((all) => all.filter(({ skip }) => !skip).map(({ id }) => id));
+  await page.tick();
+  assert.deepEqual(who(), []);
+  const { cards } = page.it;
+  cards.enter("home-rested on", "row", page.cx); cards.opens("home-rested on");
+  page.draw(); await page.settle();
+  assert.deepEqual(who(), [["rested on"]], "without waiting for the next second");
+  cards.reset();
+  await later(60_000, page.tick);
+  assert.equal(page.asked.length, 1);
 });
 
 test("an agent waiting on CI shows its jobs, the failed one first, and one back at work shows its newer change", async () => {
@@ -46,21 +122,6 @@ test("an agent waiting on CI shows its jobs, the failed one first, and one back 
   const works = await home([agent("works", "working", { run: RUN })], { found: { works: answer.found.waits } });
   await works.tick();
   assert.match(text(works.at("look-works")), /nav\.js/);
-});
-
-test("with nothing found it shows its last words, and says so when there are none", async () => {
-  const page = await home([agent("quiet"), agent("new")], { words: { quiet: "● The menu holds at every width.\n\n" } });
-  await page.tick();
-  assert.equal(text(page.at("look-quiet")), "The menu holds at every width.Last said");
-  assert.equal(text(page.at("look-new")), "Nothing to show");
-});
-
-test("a row with nothing to show has no empty box, and one with a few words a lower one", async () => {
-  const { roomFor } = await loadMod("tc-docs/home-cards.js"), of = (words, says = "On it") => roomFor({ kind: "words", words }, says, 400, 126);
-  assert.deepEqual([roomFor({ kind: "none" }, "", 400, 126), of("On it"), of("Two words."), of("a\nb\nc\nd"), roomFor({ kind: "change" }, "", 400, 126), roomFor(null, "", 400, 126)], [0, 0, 72, 126, 126, 126]);
-  const page = await home([agent("new"), agent("newer")], {});
-  await page.tick();
-  assert.equal(page.at("look-new"), null);
 });
 
 test("a card opened before its agent was ever looked at is still looked at", async () => {
@@ -125,6 +186,14 @@ test("more pushed to a pull request, or a run started again, is asked for though
   assert.match(text(page.at("look-again")), /so far/);
 });
 
+test("what's in front of an agent is only as tall as it needs, up to its limit", async () => {
+  const long = { ...change, lines: Array.from({ length: 30 }, (_, i) => ["+", `line ${i}`]) }, done = { ...run, jobs: [{ name: "test", state: "passed", from: 0, to: 60_000 }] };
+  const page = await home([agent("brief"), agent("lengthy"), agent("onejob", "waiting", { run: RUN })], { found: { brief: { seen: change, run: null }, lengthy: { seen: long, run: null }, onejob: { seen: null, run: done } } });
+  await page.tick();
+  const tall = (id) => { page.at(`look-${id}`); return style(find(page.opened(id), `look-room-${id}`), "h"); };
+  assert.deepEqual(["brief", "lengthy", "onejob"].map(tall), [36, 126, 36]);
+});
+
 test("one that failed is looked at while its other jobs run on", async () => {
   let jobs = run.jobs;
   const page = await home([agent("halfway", "wrong", { run: RUN })], { found: () => ({ halfway: { seen: null, run: { ...run, jobs } } }) });
@@ -166,7 +235,7 @@ test("one whose look keeps failing is asked for ever more rarely", async () => {
   assert.deepEqual(at, [0, 20, 60, 140, 300, 600, 900]);
 });
 
-test("an agent whose card isn't drawn is named too, since it could share a checkout", async () => {
+test("an agent whose card isn't open is named too, since it could share a checkout", async () => {
   const its = [...Array.from({ length: 6 }, (_, i) => agent(`crowd${i}`)), agent("sits", "idle", { steps: null })], page = await home(its);
   await page.tick();
   assert.deepEqual(page.asked[0].map(({ id, skip }) => [id, skip]), its.map(({ name }, i) => [name, i > 3]));
@@ -308,7 +377,8 @@ test("nothing is looked at with no Home on screen, or for another computer's age
   const far = await home([agent("box/t1")], { words: { "box/t1": "● Hi from the box.\n" } });
   await far.tick();
   assert.equal(far.asked.length, 0);
-  assert.match(text(far.at("look-box/t1")), /Hi from the box/);
+  far.it.cards.opens("home-box/t1"); far.opened("box/t1"); await far.settle();
+  assert.match(text(far.opened("box/t1")), /Last saidHi from the box/);
 });
 
 test("an agent isn't looked at while the page shows its steps and not its card", async () => {
@@ -344,15 +414,15 @@ test("an agent that only sits there is left to Agents, and with none under way t
 test("it stands on the step under way, at the end once shipped, and on no step while nothing is known of its work", async () => {
   const done = ["plan", "build", "ci", "review", "uat"];
   const page = await home([agent("a", "wrong", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "done", { steps: stepsOf({ now: "shipped", done }) }), agent("c", "shipped", { steps: stepsOf({ done: [...done, "shipped"] }) }), agent("d", "working", { steps: null })]);
-  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(page.at(`walker-${id}`))), ["CI", "To ship", "Shipped", "No step yet"]);
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => text(page.at(`ahead-${id}`)) + text(page.at(`walker-${id}`))), ["CI3 of 6", "To ship", "Shipped", "No steps yet"]);
   const left = (id) => style(page.at(`walker-${id}`), "left");
   assert.equal(left("d"), 0);
   assert.ok(left("a") > left("d") && left("b") > left("a"), "where it is on the card, so a walk to the last step goes forward");
   assert.equal(left("b"), left("c"));
-  assert.ok(Math.abs(left("b") + 24 - (style(page.at("steps-b"), "w") ?? 0)) < 0.01, "at the bar's end, which its six pieces fill");
-  const same = (id) => style(page.at(`step-d-${id}`), "bg");
-  assert.equal(new Set(["plan", "build", "ci", "review", "uat", "shipped"].map(same)).size, 1, "none of them is done or under way");
-  assert.notEqual(same("plan"), style(page.at("step-a-build"), "bg"));
+  const { AGENT_X } = await loadMod("tc-docs/home-style.js"), room = style(page.at("face-b"), "w") - 2 * AGENT_X;
+  assert.equal(left("b") + 24, room);
+  assert.equal(Math.round(style(page.at("steps-b"), "w")), room, "the bar ends where the card's words do");
+  assert.equal(page.at("step-d-plan"), null, "no bar, since six empty pieces would say none of them is done");
 });
 
 test("a skipped step is a hollow slot on the card, never a filled one", async () => {
@@ -377,9 +447,8 @@ test("a card opens its agent", async () => {
 
 test("the card that opens on its name has the state in a word, and the rest", async () => {
   const page = await home([agent("nav", "working", { says: "Moving the menu to the left of the page", task: "A calmer menu", context: { percent: 45, high: false, says: "45% of 400K" }, work: [{ icon: "icons/arrow-up.svg", hue: "foreground", says: "2 commits to push", url: null }] })]);
-  assert.doesNotMatch(text(page.at("foot-nav")), /45%/, "how full it is stays off the card itself");
-  page.it.cards.on = "home-nav";
-  const card = findAll(page.draw(), (n) => n.kind === "hover_card")[0].card;
+  assert.doesNotMatch(text(page.at("face-nav")), /45%/, "how full it is stays off the card itself");
+  const card = page.opened("nav");
   assert.match(text(find(card, "card-head-nav")), /^navWorking, .+A calmer menu$/);
   assert.match(text(card), /Moving the menu to the left.*2 commits to push.*45% of 400K.*Opus/s);
 });

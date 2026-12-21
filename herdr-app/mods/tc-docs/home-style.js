@@ -65,14 +65,12 @@ export const KIND_AT = 480;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
 // The agents' cards: how wide one is at least, which gives three across on all of my screen, and the least one of two
-// abreast, since half a screen has room for two beside the charts. Then the gap between them, and what the agent has in
-// front of it, lower on a short page, with its name under it in a strip.
-export const AGENT_LEAST = 320, AGENT_LEAST_TWO = 255, AGENT_GAP = 12, LOOK = 126, LOOK_SHORT = 72, LOOK_NAME = 26;
-// The room beside a picture too low to fill that, on a mat of its own.
-export const MAT = 12;
-// Around that, then between its edge and the words in it, and between the card's edge and the words under it, which
-// puts both on one line, past the box's border.
-export const AGENT_PAD = 6, LOOK_X = 9, AGENT_X = 16;
+// abreast, since half a screen has room for two beside the charts. Then the gap between them, the room inside one, and the
+// size of what it's for.
+export const AGENT_LEAST = 320, AGENT_LEAST_TWO = 255, AGENT_GAP = 12, AGENT_X = 16, AGENT_Y = 12, GOAL = 15;
+// What the agent has in front of it, on the card that opens on its own: how tall it is at most, with its name under it in a strip,
+// and the room beside its words.
+export const LOOK = 126, LOOK_NAME = 26, LOOK_X = 9;
 // A line of code in it, small so about 50 letters fit.
 export const CODE = 12, CODE_LINE = 18;
 // The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the

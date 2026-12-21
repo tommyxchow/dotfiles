@@ -64,6 +64,15 @@ test("with nothing pending it's the last commit made there, the code ahead of it
   assert.equal(await one({ folder, since: (MADE + 1) * 1000 }), null, "one made before it started isn't its own");
 });
 
+test("what changed after an agent stopped isn't its own, whether it was committed or not", async () => {
+  const folder = repo("stopped");
+  put(join(folder, "app.js"), "mine\n", 100);
+  const mine = (await one({ folder })).at;
+  put(join(folder, "guest.js"), "theirs\n", 200);
+  assert.deepEqual([(await one({ folder })).name, (await one({ folder, until: mine })).name], ["guest.js", "app.js"]);
+  assert.equal(await one({ folder: repo("stopped-before"), until: START - 1 }), null);
+});
+
 test("a commit the checkout only moved to isn't its work", async () => {
   const from = repo("from"), clone = join(root, "clone");
   git(root, "clone", "-q", from, clone);

@@ -76,8 +76,6 @@ const approved = (t) => {
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
     card: step(0.07), cardOver: step(0.11), cardPress: step(0.15),
-    // What a picture too small for its frame lies on, inside a card.
-    mat: step(0.13),
     // The second button, and the lower edge of it and of the solid one.
     key: step(0.12), keyOver: step(0.17), keySide: dark ? "#000000" : step(0.32), solidSide: mix(t.solid, dark ? "#000000" : "#ffffff", 0.32),
     // A text box, resting and pointed at. In light it's a step past the card, or only its edge would tell the two apart.
@@ -101,7 +99,7 @@ const approved = (t) => {
 // and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
 const NONE = "#00000000";
 const today = (t) => ({
-  over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected, mat: t.selected,
+  over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
   key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, done: t.dim, ahead: `${t.dim}59`, skipped: `${t.dim}66` },
   dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
@@ -110,7 +108,7 @@ const today = (t) => ({
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
 const original = (t) => {
   const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
-  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), mat: mix(t.background, t.foreground, 0.1), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
+  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
 };
 
 // The one word to change to go back: `original`, or `today`.

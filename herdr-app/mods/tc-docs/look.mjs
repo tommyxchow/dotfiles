@@ -1,7 +1,7 @@
 // Prints what each agent last had in front of it, as JSON: the newest picture in its task's folder or the newest change
-// in its checkout, and the jobs of the CI run its work is in. The Home page's agent cards (looks.js) run it as
-// `node look.mjs <agents>`, where each agent is { id, folder, docs, since, known, run }: its checkout, the folders its
-// pictures could be in, when it started, the `key` of what the page has, and the address of a run or pull request.
+// in its checkout, and the jobs of the CI run its work is in. The card that opens on an agent on Home (home-looks.js) runs it as
+// `node look.mjs <agents>`, where each agent is { id, folder, docs, since, until, known, run }: its checkout, the folders its
+// pictures could be in, when it started and when it came to rest, since a change made there later is someone else's, the `key` of what the page has, and the address of a run or pull request.
 // It answers { <id>: { seen, run } }: `seen` is { same: true } when that key still stands, and null with nothing since it
 // started. Either is left out when Git or GitHub didn't answer, so the page keeps what it had.
 
@@ -127,11 +127,12 @@ function fresh(path) {
 const MADE = /^(commit(?! \(merge\))|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)/;
 // Read out of Git's own log of where HEAD went, `<from> <to> <who> <seconds> <zone>\t<what>` a line, since each look asks
 // this of every agent and starting Git costs more than the rest of it.
-function committed(root, since) {
+const WHEN = /^\S+ (\S+) .* (\d+) [+-]\d+\t/;
+function committed(root, since, until) {
   const dot = join(root, ".git"), dir = statSync(dot).isDirectory() ? dot : resolve(root, /^gitdir: (.+)$/m.exec(readFileSync(dot, "utf8"))?.[1].trim() ?? "");
   let log = "";
   try { log = readFileSync(join(dir, "logs", "HEAD"), "utf8"); } catch { /* None made yet. */ }
-  const line = log.split("\n").findLast((line) => MADE.test(line.split("\t")[1] ?? "")), [, sha, at] = /^\S+ (\S+) .* (\d+) [+-]\d+\t/.exec(line ?? "") ?? [];
+  const line = log.split("\n").findLast((line) => MADE.test(line.split("\t")[1] ?? "") && WHEN.exec(line)?.[2] * 1000 <= until), [, sha, at] = WHEN.exec(line ?? "") ?? [];
   return sha && at * 1000 >= since ? { sha, at: at * 1000 } : null;
 }
 // What a commit changed most, tests and docs only when there's nothing else.
@@ -146,9 +147,9 @@ async function commitLook(root, { sha, at }) {
 }
 
 // The newest change in a checkout since then: one not committed yet, or the last commit made there.
-async function changeIn(root, since, before, known) {
-  const commit = committed(root, since), status = await git(root, "status", "--porcelain=v1", "-z", "-uall");
-  const files = newest(filesIn(status).slice(0, FILES).filter((path) => !dull(path)).map((path) => join(root, path)), Math.max(since, commit?.at ?? 0));
+async function changeIn(root, since, until, before, known) {
+  const commit = committed(root, since, until), status = await git(root, "status", "--porcelain=v1", "-z", "-uall");
+  const files = newest(filesIn(status).slice(0, FILES).filter((path) => !dull(path)).map((path) => join(root, path)), Math.max(since, commit?.at ?? 0)).filter(({ at }) => at <= until);
   for (const { path, at } of files.slice(0, 5)) {
     if (at < before) return null; // A picture is newer.
     const key = `${path} ${at}`, name = path.slice(root.length + 1).replace(/\\/g, "/");
@@ -164,8 +165,8 @@ async function changeIn(root, since, before, known) {
 }
 
 // `mine` is whether its checkout is its own: in one it shares, Git can't say whose change it is.
-async function seen({ docs = [], since, known }, root, mine) {
-  const image = pictureIn(docs, since), change = root && mine ? await changeIn(root, since, image?.at ?? 0, known) : null;
+async function seen({ docs = [], since, until = Infinity, known }, root, mine) {
+  const image = pictureIn(docs, since), change = root && mine ? await changeIn(root, since, until, image?.at ?? 0, known) : null;
   if (change) return change;
   return image && (`${image.path} ${image.at}` === known ? { same: true } : picture(image));
 }

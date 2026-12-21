@@ -3,7 +3,7 @@
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
 // { id, name, icon, state, says, age, task, note, steps, now, work: [{ icon, color, says, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
-// `task` is what it's for, and `note` a quiet line under the name, like whose work it is.
+// `task` is what it's for, `note` a quiet line under the name, like whose work it is, and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -29,9 +29,9 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
 // next to someone who doesn't follow them. Without it the name leads.
-const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const goalOf = ({ task, name }) => (task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null);
 export function cardHead(t, { id, name, icon, state, says, age, task, note }) {
-  const goal = task && !same(task, name) ? task : null;
+  const goal = goalOf({ task, name });
   return v_flex().id(`card-head-${id}`).gap(2)
     .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(name))
       .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(state === "blocked" || state === "wrong" ? stateColor(t, state) : t.muted).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
@@ -53,7 +53,7 @@ const DOING = { blocked: "", working: "Now", waiting: "Now" };
 export const cardWords = (t, title, words, color = t.foreground) => v_flex().when(Boolean(title), (el) => el.child(label(t, title))).child(div().text_color(color).child(words));
 
 export function agentCard(t, facts) {
-  const { id, state, steps, now, work = [], doing, said, model, context, did = [] } = facts;
+  const { id, state, steps, now, work = [], doing, said, model, context, did = [], shows } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts),
     doing && cardWords(t, DOING[state] ?? "Status", doing, state === "blocked" ? stateColor(t, state) : t.foreground),
@@ -61,6 +61,7 @@ export function agentCard(t, facts) {
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).child(div().flex_1().min_w(0).child(one.says)))),
     said && said !== doing && cardWords(t, "Last said", said),
     did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),
+    shows,
     (context || model) && cardMeter(t, facts),
   ].filter(Boolean));
 }
