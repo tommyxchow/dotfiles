@@ -6,7 +6,7 @@ import { read, write } from "./one-read.js";
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
 // `sent` is when it went, `was` is the answer that went before one changed since, and `sending` beside `from` is when a send still under way began,
-// with `sendId` naming it, "page-..." for one from the Docs page and "side-..." for one from the sidebar.
+// with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs.
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its

@@ -1402,6 +1402,17 @@ test("an answer sent before Docs had read the doc stays on HQ's row when the doc
   }
 });
 
+test("one answer sent to HQ is never left for another doc's question, though both are on its board", async () => {
+  const OTHER = `${HOME}/.claude/plans/other.md`, files = { [BOARD]: "## Needs you\n- 20. one: keep the tabs (a, pick: yes / b: no). In ~/.claude/plans/picks.md.\n- 21. two: ship it (a, pick: yes / b: no). In ~/.claude/plans/other.md.\n", [PICKS]: "# Picks", [OTHER]: "# Other" };
+  const { row, cx } = await answerHQ({ files, shared: { "tc.docs.needs": [] } });
+  for (const id of ["question-row-20", "choice-20-a", "send-hq"]) click(row(id), cx);
+  await settle();
+  const kept = host.state.shared["tc.docs.answers"];
+  assert.deepEqual(Object.keys(kept[asking().key].early), ["20"]);
+  assert.equal(kept["~/.claude/plans/other.md"].early, undefined);
+  assert.equal(kept["~/.claude/plans/other.md"].sending, null, "and it's free again too");
+});
+
 test("an answer sent for a choice with no words keeps its letter as the words", async () => {
   const { inDoc } = await loadMod("../shared/answer-text.js"), blank = [{ letter: "b", label: "" }];
   assert.equal(inDoc({ pick: "b", sent: 1 }, blank, [{ letter: "b", label: "Publish now" }]).words, "b on HQ's board");

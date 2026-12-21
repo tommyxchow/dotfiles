@@ -182,10 +182,11 @@ export class Answering {
   }
   // Says a send is still under way, or over, to Docs and to another window's sidebar. A board
   // question's doc is held by its path too, since Docs may read the doc for the first time during
-  // the send, and could then send the same pick. `id` names the send, so a doc moved during it is found.
+  // the send, and could then send the same pick. `id` names the send, so a doc moved during it is found, and each doc's
+  // part has a name of its own, so one's answers are never left in another that is held with it.
   markSending({ group, id }, at) {
     keepOwn({ sending: { ...own().sending, [group.id]: at } });
-    for (const doc of docsOf(group)) for (const place of sentAs(doc, id)) keepAnswers(place, { sending: at, sendId: at && id });
+    for (const doc of docsOf(group)) for (const place of sentAs(doc, idIn(id, doc))) keepAnswers(place, { sending: at, sendId: at && idIn(id, doc) });
   }
   renew() { for (const going of this.outgoing.values()) this.markSending(going, Date.now()); }
 
@@ -223,12 +224,12 @@ export class Answering {
       const result = await hc(["send", group.to.address, answerText(group.title, list.map((ask) => this.spelled(ask, went[ask.key])), went, "in the sidebar")]);
       if (result.code !== 0) throw new Error(sendFailure(result));
       const at = Date.now();
-      for (const ask of list) for (const doc of ask.doc ? sentAs(ask.doc, going.id) : [null]) {
+      for (const ask of list) for (const doc of ask.doc ? sentAs(ask.doc, idIn(going.id, ask.doc)) : [null]) {
         const there = doc ? { ...ask, doc } : ask;
         if (unchanged(went, { [ask.key]: this.answer(there) })(ask)) this.keep(there, sentNow(asAsked(ask), { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }));
       }
       // Docs takes these as it reads their doc, or it could send them again, and the doc would ask on.
-      for (const ask of list) if (ask.path && !ask.doc && !ask.apart) for (const place of sentAs({ key: keyOf(slash(ask.path)) }, going.id)) {
+      for (const ask of list) if (ask.path && !ask.doc && !ask.apart) for (const place of sentAs(docAt(ask.path), idIn(going.id, docAt(ask.path)))) {
         leaveEarly(place, ask.id, sentNow(ask, { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }), ask.board);
         tellDocs(`changed=${place.key}`);
       }
@@ -236,7 +237,7 @@ export class Answering {
       const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
       cx.spawn(() => logDecision(list, went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, to: group.to.address, path: paths.size === 1 ? [...paths][0] : null }));
       // Docs decides whether the doc still asks for anything.
-      for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, going.id).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
+      for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, idIn(going.id, ask.doc)).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
     } catch (e) {
       this.failed = { group: group.id, text: `Couldn't send to ${group.to.name}: ${e?.message ?? e}. Your answers are still here.` };
     }
@@ -257,5 +258,6 @@ const isStill = (ask, { id, title, pick, says: meant }) => ask.id === id && same
 const toldOf = (ask, group) => ({ to: group.to.address, who: ask.boardKey ? ask.who : null, via: Boolean(ask.boardKey) });
 // What was picked or sent is kept already, so with no Docs row to hear this, nothing here has failed.
 function tellDocs(words) { try { run(`tc-docs.${words}`); } catch (e) { console.log(`tc-side: Docs didn't hear ${words}: ${e?.message ?? e}`); } }
+const idIn = (id, doc) => `${id} ${doc.key}`, docAt = (path) => ({ key: keyOf(slash(path)) });
 // The docs a group's questions are in, by the doc Docs read or else the path the board names.
-const docsOf = (group) => [...new Map(group.asks.map((ask) => ask.doc ?? (ask.path && { key: keyOf(slash(ask.path)) })).filter(Boolean).map((doc) => [doc.key, doc])).values()];
+const docsOf = (group) => [...new Map(group.asks.map((ask) => ask.doc ?? (ask.path && docAt(ask.path))).filter(Boolean).map((doc) => [doc.key, doc])).values()];
