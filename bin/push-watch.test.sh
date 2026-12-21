@@ -5,7 +5,7 @@
 # through the command's own --jq filter, and a stub sleep skips the 10 seconds
 # between looks.
 cmd="$(cd "$(dirname "$0")" && pwd)/push-watch"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
@@ -133,14 +133,14 @@ expect 0 'GREEN: *(test (windows) skipped)*' "a green run says which job was ski
 
 for event in schedule issue_comment dynamic workflow_dispatch; do
   fresh; look 1 "[${passed/\{/\{\"event\": \"$event\",}]"
-  expect 3 'NO RESULT: *no CI run*' "a passing $event run isn't this push's" 2
+  expect 3 'NO RESULT: *no CI run*' "a passing $event run isn't this push's" main 2
 done
 fresh
 look 1 "[{\"databaseId\": 3, \"headSha\": \"0000\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"databaseId\": 4, \"headBranch\": \"other\", \"status\": \"completed\", \"conclusion\": \"success\"}]"
-expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" 2
+expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" main 2
 
 fresh; look 1 "[$running]"
-expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" 2
+expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" main 2
 noted ''
 
 fresh; look 1 fail; look 2 "[$passed]"; jobs 1 "$mac"
@@ -154,14 +154,14 @@ expect 0 'NO CI: *nothing tested it*' "a repo with no workflow says so"
 remote_at main "$sha"; never_asked_gh
 
 fresh; look 1 hang; start=$SECONDS
-expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" 2
+expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 2
 ((SECONDS - start < 25)) || fail "took $((SECONDS - start))s for a 2-second deadline"
 
 fresh; look 1 "[$passed]"; jobs 1 "$mac"
-expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" 0
+expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" main 0
 
 fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"
-expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" 4
+expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 4
 
 # Pushes that don't land, or can't be confirmed.
 fresh
@@ -211,7 +211,15 @@ remote_at mian ""
 fresh; git switch -q --detach
 expect 64 '*detached*' "a detached HEAD needs a branch named"
 remote_at main "$(git rev-parse HEAD~)"
-for args in "main other" "--force" "HEAD:main" "5 6"; do
+# A branch can be all digits, so a number alone is never a deadline.
+fresh; git push -q origin HEAD~:refs/heads/123 2>/dev/null
+look 1 '[{"databaseId": 1, "headBranch": "123", "status": "completed", "conclusion": "success"}]'; jobs 1 "$mac"
+expect 0 'GREEN: *(123)*' "a branch named with digits is pushed to, not the current one" 123
+remote_at 123 "$sha"; remote_at main "$(git rev-parse HEAD~)"
+fresh
+expect 2 'NOT PUSHED: *no branch 600*push-watch main 600' "a deadline with no branch pushes nothing, and says how to give one" 600
+remote_at main "$(git rev-parse HEAD~)"; never_asked_gh
+for args in "main other" "--force" "HEAD:main" "main 5 6" "main 5x"; do
   # shellcheck disable=SC2086
   expect 64 'usage: *' "bad arguments: $args" $args
 done

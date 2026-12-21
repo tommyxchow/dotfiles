@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# push-watch [branch] [deadline-seconds=1500]
+# push-watch [<branch> [deadline-seconds=1500]]
 # Pushes HEAD to that branch on origin (the current branch by default), waits
 # for the GitHub Actions runs of that exact commit, and prints each job's
 # result as GitHub reports it. The last line is always the verdict, so output
@@ -14,7 +14,7 @@
 # commit origin already has is only watched, so running it again picks the
 # watch back up. It never forces: force a rebased branch by hand, then run this.
 # The deadline starts once the push is done, since a pre-push hook can be slow.
-usage="usage: push-watch [branch] [deadline-seconds=1500]"
+usage="usage: push-watch [<branch> [deadline-seconds=1500]]"
 began=$(date +%s)
 poll=10     # seconds between looks
 appear=120  # how long GitHub gets to create a run
@@ -23,14 +23,22 @@ appear=120  # how long GitHub gets to create a run
 [ -t 0 ] || export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 export GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=60
 
+# The first argument is always the branch, since 123 is a valid branch name and
+# read as a deadline it would push the current branch instead.
 branch= deadline=
 for arg in "$@"; do
   case "$arg" in
     -h | --help) echo "$usage"; exit 0 ;;
     '' | -* | refs/* | *:*) echo "$usage" >&2; exit 64 ;;
-    *[!0-9]*) [ -z "$branch" ] || { echo "$usage" >&2; exit 64; }; branch=$arg ;;
-    *) [ -z "$deadline" ] || { echo "$usage" >&2; exit 64; }; deadline=$arg ;;
   esac
+  if [ -z "$branch" ]; then
+    branch=$arg
+  elif [ -z "$deadline" ] && [ -z "${arg//[0-9]/}" ]; then
+    deadline=$arg
+  else
+    echo "$usage" >&2
+    exit 64
+  fi
 done
 deadline=$((10#${deadline:-1500}))
 
@@ -118,8 +126,10 @@ there=$?
 [ "$there" != 2 ] || finish 3 "NO RESULT: couldn't reach origin, see above, so nothing was pushed this time and whether origin/$branch already has $short is unknown."
 # A new branch is only made under the current branch's name, so a typo like
 # `push-watch mian` doesn't create one.
+hint=
+[ -n "${branch//[0-9]/}" ] || hint=" For a deadline, name the branch first: push-watch ${current:-<branch>} $branch"
 [ -n "$exists" ] || [ "$branch" = "$current" ] ||
-  finish 2 "NOT PUSHED: origin has no branch $branch, and it isn't the one checked out here."
+  finish 2 "NOT PUSHED: origin has no branch $branch, and it isn't the one checked out here.$hint"
 
 if [ "$there" = 0 ]; then
   echo "origin/$branch already has $short, so there was nothing to push."
