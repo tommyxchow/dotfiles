@@ -92,7 +92,7 @@ import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
-import { COVERED, ChangesBar, counted, landing } from "./changes.js";
+import { STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
@@ -585,12 +585,14 @@ export default class Docs extends View {
 
   // The changes to step through and what the bar for it says now, or null when there's none to show.
   tintedIn(doc) { return this.highlighted(doc) ? marks(doc).pieces : NOTHING; }
+  // How tall the view is over the bar for them, whether or not it's there now.
+  overBar(doc) { return this.scrolls.get(doc.key).viewport_size().height + this.changed.takes - STRIP; }
   changesAt(doc) {
     const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.height >= FLAT && this.measured(doc);
-    return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall } : null, this.glide.moving(scroll) || Boolean(this.holding()));
+    return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) } : null, this.glide.moving(scroll) || Boolean(this.holding()));
   }
   goToChange(doc, stop, cx) {
-    const down = landing(stop, this.scrolls.get(doc.key).viewport_size().height);
+    const down = landing(stop, this.overBar(doc));
     this.jump(doc, stop.at, cx, this.inCard(doc, stop.at) ? -1 : stop.lead, down); // In the card, it's part of the header.
   }
   stepChange(doc, on, cx) {
@@ -826,11 +828,14 @@ export default class Docs extends View {
     }
     return held?.anchor ? [held.anchor] : gliding ? [gliding] : [];
   }
+  // The space after a doc's last piece. It has the changes bar's height too while that isn't there, so the page ends at the
+  // same place either way, and its last lines hold still as the bar comes and goes.
+  after(doc) { return AFTER + this.changed.spare(this.tintedIn(doc)); }
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
     const tall = this.scrolls.get(doc.key).viewport_size().height, tops = this.tops(doc);
     const top = tops[held.piece] + (this.heights.get(`${doc.key}|${held.piece}`) ?? 0) * held.share + (this.inCard(doc, held.card)?.top ?? 0) - (held.down ?? tall / 3);
-    return { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + AFTER - tall)), tall };
+    return { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + this.after(doc) - tall)), tall };
   }
 
   // The headings being read: the last ones above the reading line, or the one just clicked, since a
@@ -1677,7 +1682,7 @@ export default class Docs extends View {
     cx.timer.after(SETTLES, (cx) => {
       const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), index = doc && this.comments.opensAt(doc);
       if (index == null || index === VERDICT || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc)) return;
-      const y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc), under = tops[index + 2] - (y + tall - (this.comments.waiting(doc).length ? 8 : BAR_ROOM) - (this.changed.waits(this.tintedIn(doc)) ? COVERED : 0));
+      const y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc), under = tops[index + 2] - (y + tall - (this.comments.waiting(doc).length ? 8 : BAR_ROOM) - this.changed.spare(this.tintedIn(doc)));
       if (under <= 0) return;
       this.jumpedTo = null; this.held = null;
       const place = () => { const now = this.doc(doc.key); return now?.hash === doc.hash ? { item: now.blocks.length + 2, tops: this.tops(now), at: index + 1, down: tops[index + 1] - y - under } : null; };
@@ -1753,9 +1758,9 @@ export default class Docs extends View {
   }
 
   // It fades as something wide needs its room or the pane gets too narrow for it. It's behind the page, so
-  // what is wide passes over it while it goes. `shows` is whether it can be pressed.
+  // what is wide passes over it while it goes, and it ends over the changes bar. `shows` is whether it can be pressed.
   outline(t, doc, left, shows) {
-    return v_flex().id("outline").absolute().top(0).bottom(0).left(left).w(OUTLINE).overflow_y_scroll()
+    return v_flex().id("outline").absolute().top(0).bottom(this.changed.takes).left(left).w(OUTLINE).overflow_y_scroll()
       // Its own in each doc, or one as tall as the last doc's would never say how tall it is.
       .child(v_flex().id(`outline-in-${doc.key}`).flex_none().pt(this.top() + 4).pb(24).gap(2)
         .on_size_change((size, cx) => { this.outlineTall = size.height / (settings().zoom ?? 1); cx.notify(); })
@@ -1832,6 +1837,7 @@ export default class Docs extends View {
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
     const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;
     this.changed.now = now; if (now) this.changed.last = now;
+    const bar = putBar && says; this.changed.takes = bar ? STRIP : 0;
     // Until each piece has been drawn once nobody knows what the outline is beside, so it waits a frame, unseen.
     if (this.measured(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
     const shows = outlined && !this.drawnPassing;
@@ -1851,15 +1857,15 @@ export default class Docs extends View {
     const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
       : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
     const blank = this.blanks(doc), space = (i) => div().id(`piece-${doc.key}|${i}`).w_full().flex_none().h(this.heights.get(`${doc.key}|${i}`));
-    return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
+    return v_flex().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.outlineLeft ?? left + column + OUTLINE_GAP, shows && this.laidOut === doc.key))))
-      .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
+      .child(v_flex().id(`scroll-${doc.key}`).w_full().flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.drawWhole(cx); this.glide.stop(); this.followScroll(cx); })
         .child(child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top())))
         .children(this.inTime(doc, cx, across, (i) => (blank(i) ? space(i) : child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))))))
-        .child(div().h(AFTER).flex_none())
+        .child(div().h(this.after(doc)).flex_none())
         .children(this.anchors(doc).map(scrollAnchor)))
-      .when(Boolean(putBar && says), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, go: (stop, cx) => this.goToChange(doc, stop, cx) })))
+      .when(Boolean(bar), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, go: (stop, cx) => this.goToChange(doc, stop, cx) })))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }

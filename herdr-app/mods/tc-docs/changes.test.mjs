@@ -51,7 +51,7 @@ test("down goes to a change that's cut off at the bottom, not past it", () => {
 test("a change lands a quarter down, and a tall one high enough to show its end", () => {
   assert.equal(landing({ from: 500, bottom: 540 }, 800), 200);
   const high = landing({ from: 500, bottom: 1100 }, 800);
-  assert.ok(high > 24 && high < 200 && high + 600 < 800 - 38);
+  assert.ok(high > 24 && high < 200 && high + 600 < 800);
   assert.equal(landing({ from: 500, bottom: 3000 }, 800), 24, "with one that can't fit, its start is what shows");
 });
 

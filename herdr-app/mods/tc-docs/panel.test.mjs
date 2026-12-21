@@ -425,8 +425,19 @@ test("there's no bar with every change in view, with none, before the page is me
   assert.equal(bar(), null, "changed back");
 });
 
+test("the bar has a strip under the page, and the page ends at the same place with it and without", async () => {
+  const { docs, draw, scroll, bar } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n")), end = () => style(kids(find(draw(), `scroll-${key("long.md")}`)).findLast((el) => style(el, "h")), "h");
+  assert.ok(bar());
+  const strip = style(find(draw(), "changes-at"), "h"), under = end();
+  assert.equal(find(find(draw(), `scroll-${key("long.md")}`), "changes-at"), null, "not in what scrolls");
+  assert.equal(style(find(draw(), "changes-at"), "absolute"), undefined, "nor over it");
+  scroll.y = 900; scroll.viewport += strip; docs.motion.asides.clear();
+  assert.deepEqual([bar(), end()], [null, under + strip]);
+  assert.equal(docs.overBar(docs.doc()), 400);
+});
+
 test("the bar and the marks follow the page's width, and the change being read stays where it is", async () => {
-  const { docs, draw, bar, press, scroll } = await reread("long.md", LONG, LONGER), at = () => ["left", "w"].map((side) => style(find(draw(), "changes-at"), side));
+  const { docs, draw, bar, press, scroll } = await reread("long.md", LONG, LONGER), at = () => [style(find(draw(), "changes-at"), "pl"), style(find(draw(), "changes-bar"), "w")];
   const { left, column } = docs.across(docs.doc());
   assert.deepEqual(at(), [left, column]);
   press("changes-next"); scroll.y = 700; docs.glide.stop(); docs.held = null; press("width");
