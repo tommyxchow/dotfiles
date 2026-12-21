@@ -926,12 +926,66 @@ test("a note never becomes the answer to another question that takes its number"
   assert.match(bar(same), /^0 of 1 answered/, "though both are a yes or a no");
 });
 
-test("a note goes along when its question only gains a few words", async () => {
+test("what you wrote stays with the words it was for when its question asks for more, in sight and never sent, until you take it over", async () => {
+  const BODY = PICKS.replace("Which direction?", "Deploy to staging?").replace("**a. The list.**", "**a. Today.**").replace("**b. The reader.**", "**b. Tomorrow.**");
+  for (const typing of [false, true]) {
+    const page = await open({ body: BODY });
+    if (!typing) await page.click(page.choice(0, "a"));
+    page.type(0, "Approved for tonight"); if (!typing) page.docs.answers.keepNotes(page.docs.doc());
+    await saved(page, "Deploy to staging?", "Deploy to staging and production?");
+    const [first] = await keysNow(page);
+    assert.match(bar(page), /^0 of 2 answered/);
+    await page.click("answers-send");
+    assert.deepEqual(page.sent, []);
+    assert.equal(text(page.at(`left-${first}`)), `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "a: Today"}Approved for tonightUse the note hereDismiss`);
+    await page.click(`use-${page.q[0]}`);
+    assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "Approved for tonight");
+    assert.equal(page.at(`left-${first}`) && text(page.at(`left-${first}`)), typing ? null : "Not sent, from when it asked “Deploy to staging?”a: TodayDismiss", "only the note moves");
+    await page.click("answers-send");
+    assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20: Approved for tonight"]);
+  }
+});
+
+test("what you wrote for a question that's gone shows under the last one, and what a pick was for when only its choices changed", async () => {
   const page = await open();
-  page.type(0, "Neither, do it like the Files panel."); page.docs.answers.keepNotes(page.docs.doc());
-  page.type(1, "Yes, here."); page.docs.answers.keepNotes(page.docs.doc());
-  await saved(page, "Which direction?", "Which direction for the panel?"); await saved(page, "Answer here?", "Answer anywhere but here?");
-  assert.match(bar(page), /^1 of 2 answered/, "but not where a yes could mean the opposite now");
+  page.type(0, "Neither."); page.docs.answers.keepNotes(page.docs.doc());
+  await page.click(page.choice(1, "b"));
+  await saved(page, /## 20[\s\S]*?(?=## 21)/, ""); await saved(page, "**b. No.**", "**b. Later.**");
+  const [last] = await keysNow(page);
+  assert.equal(text(page.at(`left-${last}`)), "Not sent, from question 20, “Which direction?”Neither.DismissNot sent, from before its choices changedb: NoDismiss");
+  assert.equal(page.at(`use-${page.q[0]}`), null, "it was for another question");
+  await page.click(`choice-${last}-a`); await page.click("answers-send");
+  assert.equal(page.sent[0][2].split("\n")[0], "21a");
+  assert.equal(page.at(`left-${last}`), null, "until that's answered");
+});
+
+test("a pick asked again with Undo goes along when its question is worded another way", async () => {
+  const page = await open();
+  for (const nth of [0, 1]) await page.click(page.choice(nth, "b"));
+  await page.click("answers-send");
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+  await saved(page, "Which direction?", "Which direction should it go?");
+  assert.equal(kept()[(await keysNow(page))[0]].pick, "b");
+});
+
+test("a note that stayed behind is still in sight after Undo, only under its own question, and Dismiss lets it go", async () => {
+  const page = await open({ body: PICKS.replace("Which direction?", "Deploy to staging?") });
+  page.type(0, "Approved for tonight"); page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, "Deploy to staging?", "Deploy to staging and production?");
+  const [one, two] = await keysNow(page);
+  for (const key of [one, two]) await page.click(`choice-${key}-b`);
+  await page.click("answers-send");
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+  assert.match(text(page.at(`left-${one}`)), /Approved for tonight/);
+  await page.click(`drop-${page.q[0]}`);
+  assert.equal(page.at(`left-${one}`), null);
+  assert.equal(kept()[page.q[0]], undefined);
+
+  const choices = "\n\n- **a. Yes.** Ok.\n- **b. No.** Ok.\n\n", many = await open({ body: `# P\n\nVerdict: needs you: three.\n\n## Rename the file?${choices}## Delete the old repo?${choices}## Ship it?${choices}` });
+  many.type(0, "Yes, go ahead"); many.docs.answers.keepNotes(many.docs.doc());
+  await saved(many, "Rename the file?", "Rename the file and the folder?");
+  const keys = await keysNow(many);
+  assert.deepEqual(keys.map((key) => many.at(`left-${key}`) && text(many.at(`left-${key}`))), [null, null, "Not sent, from “Rename the file?”Yes, go aheadDismiss"], "with no number, it's no other question's to use");
 });
 
 test("a note that went stays gone from its box when the question gets other choices", async () => {
@@ -1155,7 +1209,10 @@ test("a yes never carries over to a question that says something else, however f
   const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"), of = (title) => ({ id: "21", title, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] });
   const same = (one, other) => isReworded({ of: sameAs(of(one)), title: one }, of(other));
   for (const [one, other] of [["Should we enable public file sharing?", "Should we disable public file sharing?"], ["Replace the old list with the new list?", "Replace the new list with the old list?"], ["Delete the old branch in each repo?", "Delete the old branches in each repo?"],
-    ["Keep the tabs and the menu?", "Keep the tabs or the menu?"], ["Write the helper in C++?", "Write the helper in C#?"], ["Keep docs for 5 days?", "Keep docs for 50 days?"], ["Move the docs, notes and plans to Home?", "Move the docs, notes and plans from Home?"]]) assert.equal(same(one, other), false, other);
+    ["Keep the tabs and the menu?", "Keep the tabs or the menu?"], ["Write the helper in C++?", "Write the helper in C#?"], ["Keep docs for 5 days?", "Keep docs for 50 days?"], ["Move the docs, notes and plans to Home?", "Move the docs, notes and plans from Home?"],
+    ["Remove the Go service?", "Remove the service?"], ["Should we go live?", "Should we live?"], ["Delete the IT folder?", "Delete the folder?"], ["IT folder: delete it?", "Folder: delete it?"], ["Deploy to staging?", "Deploy to staging and production?"]]) assert.equal(same(one, other), false, other);
+  assert.equal(same("Which direction?", "Which direction should it go?"), true);
+  assert.equal(same("Should We Keep It?", "Should we keep it?"), true);
   for (const other of ["Enable **public** file sharing", "Should we enable \u201cpublic\u201d file sharing?", "Should we enable public file sharing \u2014 ?"]) assert.equal(same("Should we enable public file sharing?", other), true, other);
   assert.equal(same("Go?", "Should it?"), false, "with nothing left to compare it's asked again");
 });

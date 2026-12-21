@@ -3,7 +3,7 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
-import { askOf } from "./questions.js";
+import { askOf, questionsIn } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
@@ -144,10 +144,11 @@ function publishNeeds() {
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 
-// Asked again with Undo: what was picked stays, and can be changed and sent again.
+// Asked again with Undo: what was picked stays, and can be changed and sent again. An answer that went to a question's
+// older words goes, since the question has its own by now, and it would come back as a pick nobody made.
 function reopen(doc) {
-  const { said } = answersTo(doc);
-  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).map(([key, { pick, note }]) => [key, { pick, note }])) });
+  const { said } = answersTo(doc), here = new Set(questionsIn(doc).map((q) => q.key));
+  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).filter(([key, answer]) => here.has(key) || !answer.sent).map(([key, { pick, note, asked }]) => [key, { pick, note, asked }])) });
 }
 
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
