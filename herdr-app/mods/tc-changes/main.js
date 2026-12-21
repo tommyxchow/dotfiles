@@ -237,7 +237,7 @@ const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`
 // A test tool: `herdr-app do tc-changes.debug-delay=3000` holds each file list, diff and plan
 // read that long, so a screenshot can catch the loading state; `debug-delay=0` ends it.
 const debugDelay = () => Number(localStorage.getItem("tc.debug.delay")) || 0;
-const PLAN_MISSING = "Can't read plan";
+const PLAN_MISSING = "Couldn't read the plan";
 // The file header's Viewed checkbox: 7px padding each side, the 14px box, a 5px gap, the word.
 const VIEWED_WIDTH = 14 + 14 + 5 + textPx("Viewed", TEXT);
 // The room the file header's name keeps, about "main.test.js", before its buttons take any: they go
@@ -642,7 +642,7 @@ export default class Changes extends View {
       try {
         await this.load(path, context);
         if (shows() && this.view() === "list") { this.stale = false; this.jumpToMark(); this.goToLine(); }
-      } catch (e) { if (shows()) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
+      } catch (e) { if (shows()) this.note = failed("Couldn't show these changes", e); }
       if (this.rereading === reading) this.rereading = null;
       cx.notify();
     });
@@ -1803,7 +1803,7 @@ export default class Changes extends View {
         if (this.stale) { await this.reader.load(context, cx); }
         else if (this.open) {
           try { await this.load(this.open, context); }
-          catch { if (this.current(context)) this.setLines(["Cannot preview this diff (too large or unreadable)"]); }
+          catch { if (this.current(context)) this.setLines(["Couldn't show these changes. They may be too large."]); }
         }
       } catch (e) {
         context.top = null;
@@ -1853,7 +1853,7 @@ export default class Changes extends View {
     let lines, fileLines = null, textLines = null, answer = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
-      if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
+      if (text === null) lines = ["Couldn't show this file. It may be binary or too large."];
       else if (text.includes("\0")) lines = ["Binary file · no text diff"];
       else {
         file.add = countLines(text);
@@ -2076,7 +2076,7 @@ export default class Changes extends View {
         if (debugDelay()) await cx.sleep(debugDelay());
         await this.load(path, context);
       }
-      catch (e) { if (this.current(context) && this.open === path) this.note = `Cannot preview this diff (too large or unreadable): ${e}`; }
+      catch (e) { if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e); }
       cx.notify();
     });
     cx.notify();

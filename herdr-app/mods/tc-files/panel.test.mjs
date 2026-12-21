@@ -711,7 +711,7 @@ test("a file opened while the tree is still reaching the last one leaves the tre
 test("a folder that's gone closes with those in it, and git's letters still update", async () => {
   const { panel, run, read } = await treePanel(830), load = panel.loadFolder, gone = new Set();
   panel.loadFolder = async (path) => {
-    if (gone.has(path)) throw new Error("Cannot list this folder");
+    if (gone.has(path)) throw new Error("Listing it ended with code 1.");
     await load(path);
     if (gone.has("src/deep") && path === "src") panel.entries.set("src", [{ name: "z.js", dir: false }]);
   };
@@ -743,7 +743,7 @@ test("a folder that's gone closes with those in it, and git's letters still upda
 
 test("a link into a folder that isn't there opens nothing in the tree past the last one that is", async () => {
   const { panel, run } = await treePanel(830), load = panel.loadFolder;
-  panel.loadFolder = async (path) => { if (path.startsWith("src/gone")) throw new Error("Cannot list this folder"); await load(path); };
+  panel.loadFolder = async (path) => { if (path.startsWith("src/gone")) throw new Error("Listing it ended with code 1."); await load(path); };
 
   await run((cx) => panel.show({ path: "src/gone/for/good.md" }, cx));
 
@@ -969,7 +969,7 @@ test("a file that isn't text any more says so in a read that throws, and one tha
   const { readTextFile } = host.state;
   host.state.readTextFile = async () => { throw new Error("too large"); };
   await panel.followPage(cx);
-  assert.ok(text(draw()).includes("Cannot preview this file (binary, too large, or unreadable)"));
+  assert.ok(text(draw()).includes("Couldn't show this file. It may be binary or too large."));
   host.state.readTextFile = readTextFile;
 
   await run((cx) => panel.show({ path: "new.js" }, cx));

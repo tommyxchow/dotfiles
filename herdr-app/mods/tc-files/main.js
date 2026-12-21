@@ -216,7 +216,7 @@ async function directory(path, on) {
     // Other reparse points (OneDrive's folders) have no LinkType and are folders.
     // PowerShell reads curly single quotes as quotes too, so they're doubled like '.
     const r = await exec("powershell", ["-NoProfile", "-Command", "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) @(Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop | Where-Object Name -ne '.git' | Select-Object -First 501 | ForEach-Object { @{ name=$_.Name; dir=($_.PSIsContainer -and (-not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or -not $_.LinkType -or ($_.Target -and [IO.Directory]::Exists(([IO.Path]::Combine([IO.Path]::GetDirectoryName($_.FullName), $_.Target[0])))))) } }) | ConvertTo-Json -Compress } '" + path.replace(/['‘’‚‛]/g, "$&$&") + "'"], { on });
-    if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
+    if (r.code !== 0) throw new Error(r.stderr || `Listing it ended with code ${r.code}.`);
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
@@ -228,13 +228,13 @@ async function directory(path, on) {
     if (on && String(e).includes("cannot start sh: program not found")) return windowsDirectory();
     throw e;
   }
-  if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
+  if (r.code !== 0) throw new Error(r.stderr || `Listing it ended with code ${r.code}.`);
   const fields = r.stdout.split("\0"), out = [];
   for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
   return out;
 }
 
-const UNREADABLE = "Cannot preview this file (binary, too large, or unreadable)";
+const UNREADABLE = "Couldn't show this file. It may be binary or too large.";
 // Why a file's text can't be shown, or null when it can. A read gives null for a file that isn't there.
 const whyNot = (text) => (text === null ? "This file is no longer available" : text.includes("\0") ? "Binary file, no text preview" : null);
 
@@ -444,7 +444,7 @@ export default class Files extends View {
         const grep = async (args) => {
           const r = await exec("git", [...READ, "--literal-pathspecs", "grep", "-I", "-i", "-z", "-F", "--untracked", "--no-color", ...args], { cwd: context.cwd, on: context.on, timeout: 60000 });
           // git grep exits 1 when nothing matched.
-          if (r.code > 1) throw new Error(r.stderr.trim() || `git grep exited ${r.code}`);
+          if (r.code > 1) throw new Error(r.stderr.trim() || `It ended with code ${r.code}.`);
           return r.stdout;
         };
         const { batches, limited, capped } = grepPlan(await grep(["--count", "-e", query]));
@@ -462,7 +462,7 @@ export default class Files extends View {
         results.rows = results.groups.flatMap(g => [{ group: g }, ...g.hits.map(hit => ({ path: g.path, hit }))]);
         results.numberChars = String(Math.max(1, ...results.rows.map(row => row.hit?.line ?? 0))).length;
       } catch (e) {
-        if (this.results === results) results.error = `Search failed: ${e?.message ?? e}`;
+        if (this.results === results) results.error = failed("Couldn't search these files", e);
       } finally {
         if (this.results === results) results.searching = false;
         cx.notify();
@@ -911,9 +911,9 @@ export default class Files extends View {
     cx.spawn(async cx => {
       try {
         const r = await exec(cmd, args, { cwd: this.root });
-        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `exited ${r.code}`);
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `It ended with code ${r.code}.`);
       } catch (e) {
-        if (this.file === file) this.launchError = `Couldn't start VS Code: ${e?.message ?? e}. Is its command-line launcher on PATH?`;
+        if (this.file === file) this.launchError = `${failed("Couldn't open VS Code", e).replace(/[.\s]*$/, ".")} Check that its ${cmd} command is installed.`;
       } finally { cx.notify(); }
     });
   }

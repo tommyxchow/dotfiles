@@ -696,7 +696,7 @@ test("in a panel too narrow for it, an unreadable plan says so in the View menu"
   const row = find(root, "plan-missing");
 
   assert.ok(find(find(header, "view-menu-list"), "plan-missing"), "in the menu, not beside it");
-  assert.equal(text(row), "Can't read plan");
+  assert.equal(text(row), "Couldn't read the plan");
   assert.match(row.tip, /C:\/plans\/gone\.md/);
   assert.equal(row.handlers.on_click, undefined, "nothing to open");
   assert.equal(style(row, "text_color"), lookOf(dress(theme())).faint);

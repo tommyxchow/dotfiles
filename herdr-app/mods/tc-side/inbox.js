@@ -218,7 +218,7 @@ export class Inbox {
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
     const hq = hqTerminal(), asked = this.questions.length;
     if (!hq && this.board && asked > 0) return { kind: "unknown", says: `HQ closed with ${count(asked, "question")} open` };
-    if (!this.board || this.board.unreadable || (hq && !this.board.found) || all.some((k) => isHq(k) && k.address !== hq?.address)) return { kind: "unknown", says: "Can't read HQ's questions" };
+    if (!this.board || this.board.unreadable || (hq && !this.board.found) || all.some((k) => isHq(k) && k.address !== hq?.address)) return { kind: "unknown", says: "Couldn't read HQ's questions" };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 

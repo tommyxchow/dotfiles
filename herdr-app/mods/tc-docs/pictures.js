@@ -31,7 +31,7 @@ export async function copyPicture(path, platform = window()?.platform) {
   const { code, stderr } = platform === "windows"
     ? await exec("powershell", ["-NoProfile", "-STA", "-Command", forWindows(path)], { timeout: 15000 })
     : await exec("osascript", ["-l", "JavaScript", "-e", FOR_MAC, path], { timeout: 15000 });
-  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `It ended with ${code}.`);
+  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `It ended with code ${code}.`);
 }
 
 // An SVG is a drawing, not pixels, so only its path can be copied.

@@ -22,7 +22,7 @@ const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home()
 
 // Both scripts end in `exit 0`, so any other code means the system didn't run them.
 function listed({ code, stdout, stderr }) {
-  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `Listing the files failed (${code}).`);
+  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `Listing the files ended with code ${code}.`);
   return parseListing(stdout);
 }
 

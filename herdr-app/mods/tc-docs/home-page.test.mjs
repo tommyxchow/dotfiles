@@ -33,7 +33,7 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   const { headlineOf } = await loadMod("tc-docs/home-needs.js");
   assert.deepEqual(headlineOf(asks([doc(1), { kind: "agent" }])).says, "things need you");
   assert.deepEqual([headlineOf(CLEAR).clear, headlineOf(CLEAR).says], [true, "Nothing needs you"]);
-  assert.equal(headlineOf({ ...CLEAR, quiet: { kind: "unknown", says: "Can't read HQ's questions" } }).clear, false);
+  assert.equal(headlineOf({ ...CLEAR, quiet: { kind: "unknown", says: "Couldn't read HQ's questions" } }).clear, false);
   assert.equal(headlineOf({ ...CLEAR, quiet: null, older: 1 }).says, "1 older doc is waiting");
   assert.equal(headlineOf(null).says, "");
 });

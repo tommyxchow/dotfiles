@@ -442,7 +442,7 @@ test("questions that can't be read are never called clear", async () => {
   const none = { terminals: [hq], shared: {} }, empty = { [BOARD]: "## Needs you\n\n- A note with no number." };
   const says = async (state) => text((await open({ ...none, ...state })).row("section-answer"));
   assert.equal(await says({ files: empty }), "InboxNothing needs you");
-  const unread = "InboxCan't read HQ's questions";
+  const unread = "InboxCouldn't read HQ's questions";
   for (const [why, state, line] of [
     ["HQ runs and has no board", { files: {} }, unread],
     ["HQ is on another machine", { files: empty, terminals: [{ ...hq, address: "vps/t1" }] }, unread],
@@ -470,10 +470,10 @@ test("a board that can't be read for a moment keeps its questions, and is read a
   assert.equal(text(row("section-answer")), "InboxNothing needs you");
   host.state.readTextFile = async () => { throw new Error("busy"); };
   await sections.load(cx);
-  assert.equal(text(row("section-answer")), "InboxCan't read HQ's questions", "clear a moment ago, and not known now");
+  assert.equal(text(row("section-answer")), "InboxCouldn't read HQ's questions", "clear a moment ago, and not known now");
 
   const failed = await open({ terminals: [], shared: {}, readTextFile: async () => { throw new Error("busy"); } });
-  assert.equal(text(failed.row("section-answer")), "InboxCan't read HQ's questions", "not known yet");
+  assert.equal(text(failed.row("section-answer")), "InboxCouldn't read HQ's questions", "not known yet");
 });
 
 test("until when HQ holds new work back is told to its card, and goes with the file", async () => {
