@@ -1,8 +1,8 @@
 // What each agent on the page last had in front of it, for its card (cards.js): a picture, a change, the CI run it
 // waits on, or its last words. look.mjs finds the first three. Only agents on screen are looked at, and one at
-// rest only once, since nothing of it changes until it works again.
+// rest only once, since nothing of it changes until it works again or who it shares its checkout with does.
 
-import { appHome, exec, hc, home } from "herdr";
+import { appHome, exec, hc, home, terminals } from "herdr";
 import { imageCopier } from "./shared/doc-images.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { lastWords } from "./shared/last-words.js";
@@ -18,7 +18,7 @@ const LIMIT_MS = 30_000;
 const FAILING_MS = 300_000;
 const LIVE = new Set(["working", "waiting", "blocked"]);
 
-// Shared by every Home, so one opened later draws whole at once: address -> { stamp, at, fails, unseen, seen, run, runAt, runOf, runFailed, words }.
+// Shared by every Home, so one opened later draws whole at once: address -> { stamp, among, at, fails, unseen, seen, own, settled, run, runAt, runOf, runFailed, words }.
 const known = new Map();
 const copy = imageCopier("home-images");
 let busy = 0;
@@ -56,10 +56,10 @@ export class Looks {
     return it?.words ?? "";
   }
 
-  due(agent, now) {
+  due(agent, now, among) {
     const it = known.get(agent.address), stamp = stampOf(agent);
     if (!it?.stamp) return true; // Its card may have opened before it was ever looked at.
-    if (it.stamp !== stamp) return now - it.at >= SOON_MS;
+    if (it.stamp !== stamp || it.among !== among) return now - it.at >= SOON_MS;
     if (LIVE.has(agent.state) && !it.unseen) return now - it.at >= EVERY_MS;
     if (it.fails) return now - it.at >= Math.min(FAILING_MS, EVERY_MS * 2 ** (it.fails - 1)); // It's owed another.
     return Boolean(agent.run && it.run && !ended(it, agent)) && now - it.at >= EVERY_MS; // Failed, while its other jobs run on.
@@ -67,15 +67,17 @@ export class Looks {
 
   tick(cx, now = Date.now()) {
     if (busy > now) return;
-    const due = this.wanted.filter((agent) => this.due(agent, now));
+    const among = amongOf(this.all), due = this.wanted.filter((agent) => this.due(agent, now, among));
     if (!due.length) return;
     busy = now + LIMIT_MS; // A page closed meanwhile never hears the answer.
-    cx.spawn(async (cx) => { try { await this.look(cx, due, now); } finally { busy = 0; } });
+    cx.spawn(async (cx) => { try { await this.look(cx, due, now, among); } finally { busy = 0; } });
   }
 
-  async look(cx, due, now) {
+  async look(cx, due, now, among) {
     // The rest are named too, on screen or not, since whose a change is depends on who else is in the checkout.
     const asked = new Set(due.map((agent) => agent.address)), runs = new Map();
+    // How many turns each has ended, HQ's own agents too. The sidebar's `since` moves when only its state does.
+    const turns = new Map(terminals().map((k) => [k.address, k.turn]));
     const ask = this.all.filter(local).map((agent) => {
       const it = known.get(agent.address), run = asked.has(agent.address) && agent.run && (it?.runOf !== agent.run || (now - it.runAt >= RUN_MS && !ended(it, agent))) ? agent.run : null;
       if (run) runs.set(agent.address, run);
@@ -84,17 +86,24 @@ export class Looks {
     const found = ask.some((one) => !one.skip) ? await this.ask(ask) : {};
     let changed = false;
     for (const agent of due) {
-      const { address } = agent, was = known.get(address), said = found[address], asks = runs.has(address), next = { ...was, at: now, stamp: stampOf(agent) };
+      const { address } = agent, was = known.get(address), said = found[address], asks = runs.has(address);
+      // Nothing new at rest is its own work: whoever else was in its checkout made that. So once it was looked at after
+      // its last turn, a look can only hide what it had or bring it back, and add a picture in its own folders.
+      const live = LIVE.has(agent.state), turn = turns.get(address), rested = !live && turn != null && was?.settled === turn, next = { ...was, at: now, stamp: stampOf(agent), among };
       // With no answer, or a picture that can't be read, like one still being written, what it had stands.
-      if (said?.seen !== undefined && !said.seen?.same) next.seen = said.seen?.kind === "image" ? (await this.picture(said.seen, cx)) ?? was?.seen : said.seen;
+      if (said?.seen && rested && !said.seen.same && !foldersOf(agent, home()).some((folder) => slashed(said.seen.key).startsWith(`${folder}/`))) next.seen = was.own ?? null;
+      else if (said?.seen !== undefined && !said.seen?.same) next.seen = said.seen?.kind === "image" ? (await this.picture(said.seen, cx)) ?? was?.seen : said.seen;
+      if (!rested) Object.assign(next, { own: next.seen, settled: live || said?.seen === undefined ? null : turn });
+      else if (next.seen?.kind === "image" && next.seen.at > (was.own?.at ?? 0)) next.own = next.seen;
       if (asks) Object.assign(next, { runOf: agent.run, runAt: now, runFailed: said?.run === undefined, runStamp: next.stamp });
       if (asks && said?.run !== undefined) next.run = said.run;
       if (next.run?.url !== agent.run) next.run = null;
+      if (!agent.run) next.runOf = null; // Should it come back, its jobs are asked for again.
       next.unseen = local(agent) && said?.seen === undefined;
       next.fails = next.unseen || (agent.run && next.runFailed) ? (was?.stamp === next.stamp ? was.fails ?? 0 : 0) + 1 : 0;
       known.set(address, next);
       if (!next.seen && !next.run) await this.read(address);
-      changed ||= JSON.stringify({ ...was, at: 0, stamp: "" }) !== JSON.stringify({ ...known.get(address), at: 0, stamp: "" });
+      changed ||= JSON.stringify({ ...was, at: 0, stamp: "", among: "" }) !== JSON.stringify({ ...known.get(address), at: 0, stamp: "", among: "" });
     }
     if (changed) cx.notify();
   }
@@ -124,6 +133,8 @@ export class Looks {
     return {};
   }
 }
+// Every agent here and its folder, since only look.mjs can tell which folders are one checkout.
+const amongOf = (all) => all.filter(local).map(({ address, folder }) => `${address} ${folder}`).sort().join("\n");
 const stampOf = (agent) => [agent.state, agent.since, agent.run, agent.going].join("|");
 // A run whose answer is final. A pull request keeps its address when more is pushed, and a run when it's started again, so
 // that holds only while the sidebar says nothing new of it.
