@@ -9,7 +9,7 @@ import { BOARD_ANSWERS as OWN, answersTo, isChanged, keepAnswers, leaveEarly, me
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
-import { cameBack, hasBegun, hasStopped, isOut, isReworded, reworking, went as sentNow } from "./shared/sent-back.js";
+import { cameBack, hasBegun, hasStopped, isOut, isReworded, reworking, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 
 // When the newest answer typed in chat that was taken here was given, so none is taken twice.
@@ -77,6 +77,7 @@ export class Answering {
     // A copy went wherever it was pasted, never to HQ, which still waits for the answer.
     return ask.boardKey && answer.sent && answer.copied ? { ...answer, sent: null, copied: null } : answer;
   }
+  told(ask) { return lastSaidOf((ask.doc ? answersTo(ask.doc) : own()).said, ask.key, ask.id); }
   keep(ask, value) {
     if (ask.doc) say(ask.doc, ask, value);
     else keepOwn({ said: { ...own().said, [ask.key]: value } });
@@ -101,8 +102,8 @@ export class Answering {
     this.reword(questions);
     const asked = new Set(questions.map(boardKeyOf)), { said, links } = own(), left = (all) => Object.fromEntries(Object.entries(all).filter(([key]) => asked.has(key)));
     // One asked again under its number, with other choices, has no answer now, which a doc that asks for it has to hear.
-    const again = questions.filter((q) => !said[boardKeyOf(q)] && !links[boardKeyOf(q)] && Object.entries(said).some(([key, one]) => !asked.has(key) && one.sent && String(one.asked?.id) === String(q.number)));
-    if ([said, links].some((all) => Object.keys(all).some((key) => !asked.has(key)))) keepOwn({ said: { ...left(said), ...Object.fromEntries(again.map((q) => [boardKeyOf(q), { pick: null, note: null, sent: null, asked: { id: q.number } }])) }, links: left(links) });
+    const again = questions.filter((q) => !said[boardKeyOf(q)] && !links[boardKeyOf(q)] && Object.entries(said).some(([key, one]) => !asked.has(key) && (one.sent || one.told) && String(one.asked?.id) === String(q.number)));
+    if ([said, links].some((all) => Object.keys(all).some((key) => !asked.has(key)))) keepOwn({ said: { ...left(said), ...Object.fromEntries(again.map((q) => [boardKeyOf(q), { pick: null, note: null, sent: null, asked: { id: q.number }, told: lastSaidOf(said, boardKeyOf(q), q.number) }])) }, links: left(links) });
   }
 
   // One HQ words another way keeps the answer that went, while its number and its choices are the same.
@@ -118,7 +119,7 @@ export class Answering {
       if (!isOut(answer)) continue;
       const begun = hasBegun(answer);
       if (begun !== Boolean(answer.asked?.begun)) this.keep(ask, { ...answer, asked: { ...answer.asked, begun } });
-      if (hasStopped({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, { ...answer, ...cameBack });
+      if (hasStopped({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, cameBack(answer));
     }
   }
 
@@ -158,7 +159,7 @@ export class Answering {
   pick(group, ask, letter) {
     // `asked` stays on one of the board's, since a doc that asks for its number finds it by that.
     if (this.sending(group)) return;
-    const { pick, note, words: went, sent, was: before, asked } = this.answer(ask), which = !ask.doc && asked && { asked }, was = sent ? { pick, note, words: went, sent, ...which } : before ?? null;
+    const { pick, note, words: went, sent, was: before, asked, told } = this.answer(ask), which = !ask.doc && asked && { asked, ...(told && { told }) }, was = sent ? { pick, note, words: went, sent, ...which } : before ?? null;
     if (sent && pick === letter) return;
     this.failed = null;
     const back = was && (pick === letter || was.pick === letter), words = (n) => (n ?? "").trim();

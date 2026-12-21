@@ -389,10 +389,12 @@ export class Inbox {
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
+    const last = this.lastNote(ask, answer);
     return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : this.cards.card(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, answer)))
         .when(Boolean(answer.note?.trim()) && !(answer.sent && answer.pick), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
+        .when(Boolean(last), (box) => box.child(div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(last)))
         // Its doc has the whole reasons, and a box for an answer that isn't one of these.
         .when(Boolean(ask.path) && !this.besideSend(group, ask, room), (box) => box.child(this.docLink(t, name, ask, OWN_WORDS[0])))));
   }
@@ -410,8 +412,12 @@ export class Inbox {
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
 
+  // What was said to the round before this one, which went, so it's no answer to this one.
+  lastNote(ask, answer) { const told = !answer.sent && this.answering.told(ask); return told ? `Your last note, sent ${shortDay(told.at, Date.now())}: ${told.text}` : null; }
+
   // What resting on a closed question shows: all of it, with each choice's whole reason.
   choicesCard(t, ask, answer) {
+    const last = this.lastNote(ask, answer);
     return v_flex().gap(10).child(v_flex().child(div().font_semibold().child(ask.id ? `${ask.id}. ${ask.title}` : ask.title)).child(div().text_color(t.dim).child(`Asked by ${ask.who}`)))
       .children(ask.options.map((option) => h_flex().gap(GAP).items_start()
         .child(div().w(LETTER_PX).flex_none().text_color(t.dim).child(option.letter))
@@ -419,7 +425,8 @@ export class Inbox {
           .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).when(Boolean(option.label), (el) => el.font_medium()).child(option.label || whole(option)))
             .when(option.recommended || answer.pick === option.letter, (el) => el.child(div().flex_none().text_color(t.dim).child(answer.pick === option.letter ? "Your pick" : "Recommended"))))
           .when(Boolean(option.label && option.why), (el) => el.child(div().text_color(t.muted).child(whole(option)))))))
-      .when(Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)));
+      .when(Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
+      .when(Boolean(last), (el) => el.child(div().text_color(t.muted).child(last)));
   }
 
   choice(t, group, ask, option, name, on, room, { sent, note }) {

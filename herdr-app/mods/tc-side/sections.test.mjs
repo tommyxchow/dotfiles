@@ -1613,6 +1613,30 @@ test("a question HQ words another way keeps what was sent, and one with other ch
   assert.doesNotMatch(text(row("question-row-10")), /Sent/);
 });
 
+test("a note that was sent back isn't offered to send again, and shows as sent", async () => {
+  const at = Date.now() - 60_000, said = { k1: { pick: null, note: "", sent: null, returned: true, told: { text: "Show more", at }, asked: { id: "1" } } };
+  const { ids, row, cx } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()], "tc.docs.answers": { [asking().key]: { said } } } });
+  assert.ok(!ids().includes(DOC_ID), "nothing is left to send");
+  click(row(`question-row-${PICKS}-k1`), cx);
+  assert.match(text(row(`told-${PICKS}-k1`)), /^Your last note, sent .*: Show more$/);
+  for (const id of [`choice-${PICKS}-k1-a`, DOC_ID]) click(row(id), cx);
+  await settle();
+  const { pick, sent, told } = host.state.shared["tc.docs.answers"][asking().key].said.k1;
+  assert.deepEqual([pick, Boolean(sent), told], ["a", true, null], "answered, so that round is over");
+});
+
+test("a note's round on HQ's board is remembered until a later one is answered, whatever its choices", async () => {
+  const at = Date.now() - 60_000, files = { [BOARD]: board, [PICKS]: "# Picks" }, { sections, row, cx } = await answerHQ({ files }), { lastSaidOf } = await loadMod("../shared/sent-back.js");
+  const own = () => host.state.shared["tc.side.answers"].said, [group] = sections.inbox.answers().groups, ask = group.asks.find((one) => one.id === "10");
+  sections.answering.keep(ask, { pick: null, note: "", sent: null, returned: true, told: { text: "Show more", at }, asked: { id: "10" } });
+  files[BOARD] = board.replace("one list", "two lists");
+  await sections.load(cx); click(row("question-row-10"), cx);
+  assert.match(text(row("told-10")), /Show more$/);
+  for (const id of ["choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  assert.equal(lastSaidOf(own(), "another", "10"), null, "answered since");
+});
+
 test("a doc's row says which question came back with the same choices", async () => {
   const { row } = await open({ shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [asking({ whole: false })], "tc.docs.answers": { [asking().key]: { said: { k1: { pick: null, note: "Show more", sent: null, returned: true } } } } } });
   assert.match(text(row(`needs-${PICKS}`)), /Stopped with the same choices for 1$/);

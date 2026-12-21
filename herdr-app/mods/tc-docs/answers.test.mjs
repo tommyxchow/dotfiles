@@ -825,6 +825,12 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.equal(kept()[page.q[0]].returned, true);
   assert.ok(kept()[page.q[1]].sent, "the other stays answered");
   assert.match(text(page.at("answer-bar")), /hq stopped with the same choices for 20\./);
+  // What was said went, so the box is empty and nothing would send it again.
+  page.docs.answers.ready(page.docs.doc());
+  assert.equal(page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(), "");
+  assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
+  assert.match(text(page.at("answer-bar")), /1 of 2 answered, 1 sent/);
+  assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
   await page.click(page.choice(0, "a"));
   assert.doesNotMatch(text(page.at("answer-bar")), /stopped/);
 });
@@ -854,7 +860,16 @@ test("a question sent back is asked afresh when its session says the new choices
   const page = await answered(back);
   askNow(page.docs.doc());
   assert.ok(page.asks());
-  assert.deepEqual(kept()[page.q[0]], {}, "with no note from the last round");
+  const { note, sent, returned, told } = kept()[page.q[0]];
+  assert.deepEqual([note, sent, returned, told.text], ["", null, undefined, "Show me two more."], "the last round's note is only what was said");
+  // With other choices it's another question, which has the note too, until it's answered.
+  await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  page.look();
+  const [changed] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.match(text(page.at(`told-${changed.key}`)), /Show me two more\.$/);
+  await page.click(`choice-${changed.key}-a`);
+  await page.click("answers-send");
+  assert.ok(!page.at(`told-${changed.key}`));
 });
 
 test("a question sent back counts as worked on until its session asks it another way or the doc is settled", async () => {

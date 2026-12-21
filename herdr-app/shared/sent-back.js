@@ -54,11 +54,23 @@ export function isReworded({ of, title } = {}, question) {
 // An answer as it's kept once it went, `at` when. `asked` is what to know its question by later: `to` is
 // the session told, and `who` the name of the one it's for where HQ passes it on, which `via` says it does.
 export const went = (question, { pick = null, note, words }, { at, to = null, who = null, via = false, copied = null }) =>
-  ({ pick, note, ...(words && { words }), sent: at, copied, was: null, returned: false, back: isSentBack(question, { pick, note, words }), asked: { id: question.id ?? null, of: sameAs(question), title: question.title ?? "", to, who, via } });
-// And once its session stopped with the same choices: open again, with what was said still there.
-export const cameBack = { sent: null, back: false, returned: true };
+  ({ pick, note, ...(words && { words }), sent: at, copied, was: null, told: null, returned: false, back: isSentBack(question, { pick, note, words }), asked: { id: question.id ?? null, of: sameAs(question), title: question.title ?? "", to, who, via } });
 
 export const isOut = (answer) => Boolean(answer?.sent && answer.back);
+
+// Asked again, a question has no answer yet. What you said to its last round went, so it's kept apart as
+// `told`, { text, at }, where nothing takes it for an answer still to send.
+export const askedAgain = ({ note, sent, asked }) => ({ pick: null, note: "", words: null, sent: null, back: false, told: { text: note.trim(), at: sent }, asked });
+// And the same once its session stopped with the same choices.
+export const cameBack = (answer) => ({ ...askedAgain(answer), returned: true });
+// The note a question's last round was sent back with, also where its choices changed since, which makes
+// it another question with that number. Null once a later round was answered.
+export function lastSaidOf(said, key, id) {
+  if (said[key]?.told || said[key]?.sent) return said[key].told ?? null;
+  const at = (answer) => answer.sent || answer.told?.at || 0;
+  const last = Object.entries(said).filter(([other, answer]) => other !== key && id && String(answer.asked?.id) === String(id)).map(([, answer]) => answer).sort((a, b) => at(b) - at(a))[0];
+  return last ? (isOut(last) ? askedAgain(last).told : last.told ?? null) : null;
+}
 
 // Every question on its way back now, by its session's address or name: Map of that to their numbers. One
 // that is `off` isn't asked at the moment, so nobody is on it.

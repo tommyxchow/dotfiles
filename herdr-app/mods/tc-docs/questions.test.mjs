@@ -131,6 +131,11 @@ test("a choice may carry its question's number, and a second number starts a sec
   assert.deepEqual(shape("## Both\n\n- **1a. Yes.**\n- **1b. No.**\n- **2a. Yes.**\n- **2b. No.**\n"), ["1ab", "2ab"]);
 });
 
+test("a short word on how it's recommended still marks it, and a condition doesn't", () => {
+  const [q] = asks("## 20. Which?\n\n- **a. Bar.** Recommended, as reworked: it's short.\n- **b. List.** Recommended, if it rains: it's long.\n- **c. Fold.** Recommended, but not yet: it's new.\n- **d. Grid.** Recommended, as long as it's dry: it's wide.\n- **e. Row.** Recommended, now if we can: it's thin.\n");
+  assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[true, "It's short."], [false, "Recommended, if it rains: it's long."], [false, "Recommended, but not yet: it's new."], [false, "Recommended, as long as it's dry: it's wide."], [false, "Recommended, now if we can: it's thin."]]);
+});
+
 test("a choice the doc warns against isn't the recommended one, and keeps its words", () => {
   const [q] = asks("## 20. Drop it?\n\n- **a. Drop it.** Not recommended: can't undo.\n- **b. Keep it.** It works. Recommended: safer.\n");
   assert.deepEqual(q.options.map((o) => [o.recommended, o.body.text]), [[false, "Not recommended: can't undo."], [true, "It works. Safer."]]);

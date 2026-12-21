@@ -13,8 +13,9 @@ const CHOICE = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|(?=[ \t]*\(recom
 const LETTERED = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|[ \t]*\()/i;
 const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
 const NUMBER = /^([A-Z]{0,2}\d+)[.):]\s+/;
-// Only to open a sentence or after a comma or dash, since "Not recommended:" says the opposite.
-const REASON = /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended:[ \t]*/i;
+// Only to open a sentence or after a comma or dash, since "Not recommended:" says the opposite. "Recommended, as
+// reworked:" is one too, where "Recommended, if it rains:" or ", as long as it's dry:" is only sometimes.
+const REASON = /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended(?:, (?:as|now|still|again)\b(?![^:]*\b(?:long as|soon as|if|unless|until|only|when|once|but|not)\b)[^:.;,\n]{0,30})?:[ \t]*/i;
 
 // Part of a choice's source as it's drawn, and where a range of that source lands in it: null
 // for one outside. `cuts` are the stretches left out.

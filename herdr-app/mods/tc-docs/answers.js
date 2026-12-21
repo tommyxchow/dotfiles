@@ -15,7 +15,7 @@ import { ANSWERS, BOARD_ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnd
 import { inDoc } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
-import { cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, went as sentNow } from "./shared/sent-back.js";
+import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -183,7 +183,7 @@ function followOne(doc, now) {
   // Marked done by hand, a doc has nothing settled, and stays done.
   const back = questions.filter((q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasStopped(said[q.key], now));
   if (back.length) {
-    for (const q of back) say(doc, q, cameBack);
+    for (const q of back) say(doc, q, cameBack(said[q.key]));
     again();
   } else if (asking) {
     if (open.length || missed) { if (settled) keepAnswers(doc, { settled: null }); return; }
@@ -218,7 +218,7 @@ export function askNow(doc) {
   const { said, held } = answersTo(doc), text = doc.verdict?.text, questions = questionsIn(doc), back = questions.filter((q) => isOut(said[q.key]));
   if (!text) return;
   const again = held === text || questions.some((q) => !said[q.key]?.sent || isOut(said[q.key]));
-  keepAnswers(doc, { ready: text, held: null, ...(again && { settled: null }), said: { ...said, ...Object.fromEntries(back.map((q) => [q.key, {}])) } });
+  keepAnswers(doc, { ready: text, held: null, ...(again && { settled: null }), said: { ...said, ...Object.fromEntries(back.map((q) => [q.key, askedAgain(said[q.key])])) } });
   if (again) askAgain(doc);
 }
 
@@ -262,7 +262,8 @@ export class Answers {
     const { said } = answersTo(doc);
     for (const q of questionsIn(doc)) {
       const key = this.noteKey(doc, q), kept = said[q.key]?.note ?? "", known = this.notes.get(key);
-      if (known) { if (!known.typed && !known.focused && known.input.value() !== kept) known.input.set_value(kept); continue; }
+      // One that went leaves the box, though it was sent with the caret still in it.
+      if (known) { if (!known.typed && (!known.focused || known.input.value().trim() === said[q.key]?.told?.text) && known.input.value() !== kept) known.input.set_value(kept); continue; }
       const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, focused: false, typed: 0, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
       input.on("change", (_e, cx) => {
@@ -437,7 +438,11 @@ export class Answers {
   note(t, doc, q) {
     const note = this.notes.get(this.noteKey(doc, q));
     const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(8).border_1().border_color(note?.focused ? t.accent : t.border).bg(`${t.raised}50`).cursor_text();
-    return note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box;
+    const last = lastSaidOf(answersTo(doc).said, q.key, q.id);
+    // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
+    return v_flex().gap(8).when(Boolean(last), (e) => e.child(v_flex().id(`told-${q.key}`).px(13).pt(4).gap(2).line_height(1.5)
+      .child(this.went(t, { sent: last.at }, "Your last note")).child(div().text_color(t.foreground).child(last.text))))
+      .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
   }
 
   // Stays put after everything is sent, to say so, until the doc is left.
