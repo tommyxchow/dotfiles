@@ -108,6 +108,7 @@ test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc,
     ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
   ]);
   assert.deepEqual([open, quiet, items[1].doc], [3, null, "Nav plan"]);
+  assert.deepEqual([items[0].app?.icon, items[0].runs], [claude.icon, true], "with its harness, for the icon beside its name");
 });
 
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {

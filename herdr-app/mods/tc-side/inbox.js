@@ -220,17 +220,21 @@ export class Inbox {
   // The same for the Home page (shared/home-data.js), which has a card for each. Null until HQ's board was read.
   forHome() {
     if (loading() || this.board === undefined) return null;
+    this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answers(), { stopped, only, waiting, docs, open, older } = answers, titles = new Map([...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]));
     const quiet = this.quiet(answers);
     return {
       open, older, quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items: [
-        ...[only, ...stopped].filter(Boolean).map(({ address, name, says }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address })),
-        ...waiting.map((ask) => ({ id: `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`, kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null })),
+        ...[only, ...stopped].filter(Boolean).map(({ address, name, says, app }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address, ...this.ran({ app, address }) })),
+        ...waiting.map((ask) => ({ id: `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`, kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, ...this.ran(this.owner(ask.path, ask.who)), doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null })),
         ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
       ],
     };
   }
+
+  // The harness a session runs in, as another mod can draw its icon.
+  ran({ app, address }) { return { app: app?.icon ? { name: app.name, icon: app.icon, tint: Boolean(app.tint) } : null, runs: Boolean(address) }; }
 
   // ---- how tall it is
 
@@ -393,7 +397,7 @@ export class Inbox {
     this.laid = [];
     this.heights = all ? this.card.heights : this.sizes; // The card's rows wrap at its own width.
     // This computer's first, then the newest, so a name two sessions share goes to the likelier one.
-    this.sessions = terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => isRemote(a) - isRemote(b) || (b.created_ms ?? 0) - (a.created_ms ?? 0));
+    this.sessions = this.agents();
     if (!all && this.folded()) return [];
     const answers = this.answers(), { stopped: many, only, groups, docs, older } = answers, lately = all || this.looking() ? this.decided(answers) : [], stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
     // The widest number sets where every row's words start.
@@ -493,6 +497,7 @@ export class Inbox {
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
   }
 
+  agents() { return terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => isRemote(a) - isRemote(b) || (b.created_ms ?? 0) - (a.created_ms ?? 0)); }
   // Whose a row is, as { name, address, app }, so it carries the name that chat and the agents list use: the
   // session that asked, else a live one that calls the doc its plan, else the doc's own task folder.
   // Only a live session has an address to go to, and `app` is its harness, which the activity log knows of a closed one.

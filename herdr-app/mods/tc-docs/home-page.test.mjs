@@ -92,6 +92,13 @@ test("a card goes where its answer is given: the doc at its question, the agent,
   assert.deepEqual(said(), [["tc-docs.read=/docs/1.md"], ["tc-docs.read=/docs/r.md#165"], ["pane.focus", { pane: "p9" }], ["terminal.peek", { terminal: "hq" }], ["tc-docs.mark-done=/docs/1.md"]]);
 });
 
+test("a card shows the harness icon beside the session that asked, and none where it isn't known", async () => {
+  const app = { name: "Claude Code", icon: "icons/claude.svg", tint: false }, asked = { kind: "question", number: "9", title: "Now?", path: null, address: "hq", doc: null };
+  const { draw } = await mod(shared(asks([{ ...asked, id: "q", from: "nav", app, runs: true }, { ...asked, id: "r", from: "shop", app: null, runs: false }]), work()));
+  assert.ok(find(draw(), "app-needs-q"));
+  assert.ok(!find(draw(), "app-needs-r"));
+});
+
 test("past four cards the rest wait behind a button, but never just one", async () => {
   const cards = (page) => findAll(page.draw(), (n) => /^needs-doc \d+-card$/.test(n.elementId ?? "")).length;
   const many = await mod(shared(asks([1, 2, 3, 4, 5, 6, 7].map(doc)), work()));

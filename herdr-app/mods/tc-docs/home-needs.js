@@ -6,14 +6,15 @@ import { h_flex, v_flex } from "gpui-base";
 import { run } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { solidButton, textButton } from "./shared/buttons.js";
-import { dayOf } from "./shared/activity.js";
 import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
+import { NAME_GAP } from "./shared/activity-view.js";
+import { harnessIcon } from "./shared/app-icon.js";
 import { TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { clock, count } from "./shared/format.js";
+import { count, day } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD } from "./home-style.js";
 
@@ -50,11 +51,10 @@ function actOf({ kind, path, question, address }) {
   if (path) return ["Answer", () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)];
   return ["Go to HQ", () => address && goTo(address)];
 }
-const when = (at) => (!at ? null : dayOf(at) === dayOf(Date.now()) ? clock(at) : "yesterday");
 
 function card(t, item, room, tight, done) {
   const [label, act] = actOf(item), go = done ? () => {} : act, name = `needs-${item.id}`;
-  const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" ? item.from : null, when(item.at)].filter(Boolean);
+  const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" ? item.from : null, item.at && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
   const under = room < BESIDE_AT, mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, () => { if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true);
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
   // Whole to two lines, and to four for a session's own question, which can be a command it wants to run.
@@ -67,7 +67,7 @@ function card(t, item, room, tight, done) {
     .child(v_flex().flex_1().min_w(0)
       .when(whole, (e) => e.child(div().max_h(88).overflow_hidden().text_size(ASK).line_height("22px").font_medium().text_color(t.foreground).child([first, rest && "…"].join(""))))
       .children(whole ? [] : [first, rest].filter(Boolean).map((line) => div().text_size(ASK).line_height("22px").font_medium().text_color(t.foreground).truncate().child(line)))
-      .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).child(div().min_w(0).truncate().text_color(t.muted).child(facts[0])).children(facts.slice(1).map((fact) => div().flex_none().child(fact)))))
+      .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).children(facts.map((fact, i) => { const words = i ? div().flex_none() : div().min_w(0).truncate().text_color(t.muted); return fact === item.from && icon.length ? h_flex().min_w(0).when(i > 0, (e) => e.flex_none()).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }))))
       .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark), (row) => row.child(mark)))))
     .when(!under, (e) => e.child(buttons(h_flex()).self_center().when(Boolean(mark), (row) => row.child(mark)).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
