@@ -499,7 +499,7 @@ export class Answers {
       .child(v_flex().flex_1().min_w(0).gap(2)
         .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
         .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
