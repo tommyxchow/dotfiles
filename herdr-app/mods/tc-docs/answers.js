@@ -2,7 +2,7 @@
 // question, and a bar that sends every answer as one message to the session that asked.
 // questions.js finds the questions and store.js keeps what was picked.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, when } from "./docs.js";
@@ -20,9 +20,12 @@ import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { NO_FILL, PICK, checkOver, lit } from "./shared/motion.js";
+import { ICON } from "./shared/look.js";
 
 // How strong a picked choice's fill is, in hex: under 3%, since its border and its letter already say it.
-const PICKED = "07";
+const PICKED = "07", CHECK = "mods/tc-docs/check.svg";
+// And once it's sent, 7%: it's the answer now, so it reads from across the desk.
+const ANSWERED = "12";
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -303,17 +306,23 @@ export class Answers {
   folded(doc, q) { return Boolean(answersTo(doc).said[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
   line(t, doc, q) {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
-    // Open, the picked choice below has its name and the note, so the line only says when it went.
-    const [says, ...more] = open && option ? ["Your answer"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
-    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(8).border_1().border_color(t.border).cursor_pointer().tooltip(open ? "Hide the choices" : "Show the choices")
+    // Open, the picked choice below has all of it.
+    const below = open && Boolean(option), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
+    return lit(t, `answered-${q.key}`, h_flex(), { radius: 7 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(8).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(`${t.foreground}${ANSWERED}`)).cursor_pointer().when(!below, (e) => e.tooltip(open ? "Hide the choices" : "Show the choices"))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
-      .when(Boolean(option) && !open, (e) => e.child(this.letter(t, option.letter, true)))
       // Their own words show whole, under the pick they came with.
-      .child(v_flex().flex_1().min_w(0).gap(2).child(div().font_medium().text_color(t.foreground).child(says)).children(more.map((words) => div().text_color(t.muted).child(words))))
-      .child(div().flex_none().pt(3).text_size(13).font_medium().text_color(t.dim).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
+        .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
       .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { radius: 6, color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
+  // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
+  went(t, answer, says) {
+    return h_flex().gap(6).items_center().text_size(13).font_medium().text_color(t.foreground).child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)).child(says)
+      .child(div().text_color(t.muted).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`));
+  }
+
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring
   // around it drew soft. Picking it only brightens it, since a change of weight nudges the letter.
   letter(t, letter, on) {
@@ -330,17 +339,18 @@ export class Answers {
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.dim).child("Recommended");
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
-    const spot = `choice-${q.key}-${option.letter}`, fill = `${t.foreground}${PICKED}`;
+    const spot = `choice-${q.key}-${option.letter}`, fill = `${t.foreground}${answer.sent ? ANSWERED : PICKED}`;
     const card = (open ? lit(t, spot, h_flex(), { radius: 7, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative()).w_full().px(13).py(11).gap(12).items_start().rounded(8).border_1().border_color(t.border)
       .child(div().id(`${spot}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(8).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(answer.sent) && !on, (e) => e.opacity(0.6))
       .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); cx.notify(); }))
       .child(this.letter(t, option.letter, on))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
+        .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
         // The tag ends the choice's first line, its name or else its only text.
         .child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(option.label, "label") : words(option.body, "body")))
-          .when(option.recommended, (line) => line.child(tag())))
+          .when(option.recommended && (!(on && answer.sent) || Boolean(hit)), (line) => line.child(tag())))
         .when(named && Boolean(option.body.text), (e) => e.child(div().child(words(option.body, "body").text_color(t.muted))))
         .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`))));
     return v_flex().gap(8).when(Boolean(answer.sent) && nth === 0, (e) => e.child(this.line(t, doc, q))).child(card).when(last && !answer.sent, (e) => e.child(this.note(t, doc, q)));

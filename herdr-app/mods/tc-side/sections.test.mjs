@@ -378,6 +378,13 @@ test("a board question its doc also asks has the doc's choices and the note writ
   assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home. for now$/);
 });
 
+test("a sent answer its doc words differently still says what it was once it's opened, and its day once that has passed", async () => {
+  const doc = asking({ questions: [{ ...asking().questions[0], id: "10" }] }), said = { pick: null, words: "one list", sent: Date.now() - 3 * 86400000 };
+  const { row, cx } = await answerHQ({ shared: { "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: said } } } } });
+  click(row("question-row-10"), cx);
+  assert.match(text(row("question-row-10")), / · Sent (?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\w*: one list$/);
+});
+
 test("with no HQ running an old board asks nothing, and the docs still show", async () => {
   for (const terminals of [[], [{ ...hq, state: "finished" }], [{ ...hq, program: { name: "pwsh", agent: false } }]]) {
     const { ids } = await open({ terminals });

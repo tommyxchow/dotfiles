@@ -27,9 +27,15 @@ test("a number with words and no letter sends the question back, and so does a p
   assert.deepEqual(read("5: call it Home"), ["5 | call it Home"]);
   assert.deepEqual(read("20a\n20: only on the wide one"), ["20a | only on the wide one"], "a pick and its note on two lines are one answer");
   assert.deepEqual(read("20a, please\n21b\n20: pin it. or is there a way to do that?"), ["21b", "20a | please\npin it. or is there a way to do that?"]);
-  for (const asked of ["but why not both?", "is it safe on the phone?", "which one is cheaper?", "should it be both?"]) assert.deepEqual(read(`20a\n20: ${asked}`), [`20 | ${asked}`]);
+  for (const asked of ["but why not both?", "is it safe on the phone?", "which one is cheaper?", "should it be both?", "will it work on Mac?", "isn't that slower?", "do we need it?", "can it do both?"]) {
+    assert.deepEqual(read(`20a\n20: ${asked}`), [`20 | ${asked}`]);
+    for (const mark of [",", ":", "."]) assert.deepEqual(read(`20a${mark} ${asked}`), [`20 | 20a${mark} ${asked}`]);
+  }
   assert.deepEqual(read("20a\n20: can you also fix the footer?"), ["20a | can you also fix the footer?"]);
+  for (const more of ["could you fix the footer too?", "do the footer too, ok?", "don't forget the footer, ok?", "could we also fix the footer?", "when that's done can you also fix the footer?"]) assert.deepEqual(read(`20a, ${more}`), [`20a | ${more}`]);
 });
+
+test("a pick called fine isn't sent back by a request after it", () => assert.deepEqual(read("20a is fine, can you also fix the footer?"), []));
 
 test("only what's typed around a paste is read, and a quoted line isn't", () => {
   const paste = (words, id = "c043") => `\n\n<pasted_content id="${id}">\n${words}\n</pasted_content id="${id}">\n\n`;

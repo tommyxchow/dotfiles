@@ -15,7 +15,7 @@ import { openList } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { LogReader } from "./shared/activity-view.js";
-import { answersOf, clock } from "./shared/activity.js";
+import { answersOf } from "./shared/activity.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -355,7 +355,7 @@ export class Inbox {
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const says = answer.sent ? (open ? `Sent ${clock(answer.sent)}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
+    const says = answer.sent ? (open ? `Sent ${shortDay(answer.sent, Date.now())}${!answer.pick && answer.words ? `: ${answer.words}` : ""}` : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your note: ${note}`}`) : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}${note ? `. ${note}` : ""}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = id; cx.notify(); return; }
@@ -368,11 +368,11 @@ export class Inbox {
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
-          .child(this.says(t, name, owner, says, room, { color: done ? t.foreground : t.muted })));
+          .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : this.cards.card(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
-        .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, Boolean(answer.sent))))
-        .when(Boolean(answer.note?.trim()), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
+        .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, answer)))
+        .when(Boolean(answer.note?.trim()) && !(answer.sent && answer.pick), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
         // Its doc has the whole reasons, and a box for an answer that isn't one of these.
         .when(Boolean(ask.path) && !this.besideSend(group, ask, room), (box) => box.child(this.docLink(t, name, ask, OWN_WORDS[0])))));
   }
@@ -402,10 +402,10 @@ export class Inbox {
       .when(Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)));
   }
 
-  choice(t, group, ask, option, name, on, room, sent) {
-    const only = option.label || option.why, locked = this.answering.sending(group), beside = option.recommended && !twoLines(only, TEXT, room - TAG_PX).rest, first = option.why || only;
+  choice(t, group, ask, option, name, on, room, { sent, note }) {
+    const only = option.label || option.why, locked = this.answering.sending(group), picked = Boolean(sent) && on, beside = option.recommended && !picked && !twoLines(only, TEXT, room - TAG_PX).rest, first = option.why || only;
     // Shortened where the whole word would be left on a line by itself.
-    const lead = !option.recommended || beside ? "" : twoLines(`Recommended: ${first}`, TEXT, room).first.length > "Recommended:".length ? "Recommended: " : "Rec: ";
+    const lead = !option.recommended || beside || picked ? "" : twoLines(`Recommended: ${first}`, TEXT, room).first.length > "Recommended:".length ? "Recommended: " : "Rec: ";
     // This is where you choose, so nothing here is cut.
     const wrapped = (text) => div().min_w(0).line_height(`${LINE_PX}px`).child(text), why = option.label && option.why ? lead + option.why : "";
     return h_flex().id(`choice-${name}-${option.letter}`).px(7).py(4).gap(GAP).items_start().rounded(RADIUS)
@@ -413,7 +413,7 @@ export class Inbox {
       .border_1().border_color(`${t.foreground}00`)
       .when(!locked, (el) => el.map(lights(t, `choice-${name}-${option.letter}`, { radius: RADIUS - 1, color: on ? NO_FILL : t.hover })))
       .relative().child(div().id(`choice-${name}-${option.letter}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(RADIUS).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(on ? 1 : 0).transition("opacity", PICK))
-      .when(sent && !on, (el) => el.opacity(0.6)) // As Docs quiets what wasn't picked.
+      .when(Boolean(sent) && !on, (el) => el.opacity(0.6)) // As Docs quiets what wasn't picked.
       .when(Boolean(option.more), (el) => el.tooltip(option.more))
       .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { 
         this.answering.pick(group, ask, option.letter);
@@ -426,8 +426,10 @@ export class Inbox {
       .child(line(option.letter).w(LETTER_PX).flex_none().text_color(on ? t.foreground : t.dim).when(on, (el) => el.font_semibold()))
       .child(v_flex().flex_1().min_w(0)
         // A choice can be a whole sentence with no name, which would be a lot of bold.
-        .child(h_flex().gap(GAP).items_start().child(wrapped(why ? only : lead + only).flex_1().when(Boolean(option.label), (el) => el.font_medium())).when(beside, (el) => el.child(line("Recommended").flex_none().text_color(t.dim))))
-        .when(Boolean(why), (el) => el.child(wrapped(why).text_color(t.muted))));
+        .child(h_flex().gap(GAP).items_start().child(wrapped(why ? only : lead + only).flex_1().when(Boolean(option.label), (el) => el.font_medium())).when(beside, (el) => el.child(line("Recommended").flex_none().text_color(t.dim)))
+          .when(picked, (el) => el.child(h_flex().h(LINE_PX).flex_none().gap(4).items_center().child(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)).child(line("Picked").font_medium()))))
+        .when(Boolean(why), (el) => el.child(wrapped(why).text_color(t.muted)))
+        .when(picked && Boolean(note?.trim()), (el) => el.child(wrapped(`Your note: ${note.trim()}`).id(`note-${name}`).mt(4))));
   }
 
   // What the button under a group's questions says, the longest of these its line has room for, and all of it for resting on it.

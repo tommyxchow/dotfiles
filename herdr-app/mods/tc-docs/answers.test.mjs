@@ -106,7 +106,7 @@ test("nothing is sent before Send, and then every answer goes as one message and
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
-  assert.match(text(page.draw()), /Done.*The reader\.Sent .*both, for nowSent /s);
+  assert.match(text(page.draw()), /Done.*Picked bSent \S+The reader\..*AnsweredSent \S+both, for now/s);
   assert.match(bar(page), /^Sent to hq$/);
 });
 
@@ -131,6 +131,8 @@ test("an answered question opens to show its choices again, which no longer take
   await page.click(page.choice(0, "b")); await page.click("answers-send");
   await page.click(`answered-${page.q[0]}`);
   assert.ok(page.at(page.choice(0, "a")));
+  assert.match(text(page.at(page.choice(0, "b"))), /PickedSent \d/, "the one that was picked says so, with when it went");
+  assert.doesNotMatch(text(page.at(page.choice(0, "a"))), /Picked/);
   assert.equal(page.at(page.choice(0, "a")).handlers.on_click, undefined);
 });
 
@@ -308,6 +310,11 @@ test("find marks the Recommended tag for the word it stands for", async () => {
   assert.equal(tags().length, 0);
   page.docs.openFind(); page.docs.look("recommended", page.cx);
   assert.equal(tags().length, 2);
+  page.docs.closeFind(); page.docs.runCommand("recommended", page.cx); await page.click("answers-send");
+  await settle();
+  assert.equal(page.sent.length, 1);
+  page.docs.openFind(); page.docs.look("recommended", page.cx);
+  assert.equal(tags().length, 2, "also on the ones that were picked and sent");
 });
 
 test("a send that takes minutes stays locked, here and on a second page", async (t) => {
