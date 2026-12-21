@@ -99,7 +99,7 @@ import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, FLOAT_PAD, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
@@ -1847,7 +1847,7 @@ export default class Docs extends View {
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
     return rows.map(({ at, sub, fresh, asks, answered }) => {
       const here = !sub && at === section, now = here || at === reading;
-      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(asks ? 6 : 10).py(sub ? 3 : 5).gap(asks ? 4 : 8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
+      return (onPick ? lit(t, `to-${at}`, h_flex(), { color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(lookOf(t).corner)).relative().pl(sub ? 28 : 16).pr(asks ? 6 : 10).py(sub ? 3 : 5).gap(asks ? 4 : 8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
         .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.accent))))
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
@@ -1880,8 +1880,8 @@ export default class Docs extends View {
     // It ends under its own button while there's room to its left: 32 for each tool after that one.
     const after = 12 + 32 * [this.across(doc).widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length;
     return this.layer("contents-back", () => { this.contents = false; })
-      .child(v_flex().id("contents-menu").absolute().top(48).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).max_h(Math.max(60, this.height - 72)).p(6).gap(2).overflow_y_scroll()
-        .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .child(v_flex().id("contents-menu").absolute().top(48).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).max_h(Math.max(60, this.height - 72)).p(FLOAT_PAD).gap(2).overflow_y_scroll()
+        .rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
         .children(this.sectionLinks(t, doc, (i, cx) => { this.contents = false; this.jump(doc, i, cx); })));
   }
 

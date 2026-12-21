@@ -2769,7 +2769,7 @@ test("the enlarged picture that was copied has the check, not the next one, whic
   while (path() !== first) keys("left"); assert.ok(!checked());
 });
 
-const HOME = [302, 202, 400, 200], FULL = [300, 205, 800, 400]; // In the middle of what its caption and the bar leave.
+const HOME = [302, 202, 400, 200], FULL = [300, 204, 800, 400]; // In the middle of what its caption and the bar leave.
 
 test("a pressed picture grows out of its place in the doc, which is empty meanwhile, and flies back there", async () => {
   const { docs, fly, next, waits, press, at, hidden } = await pictured();

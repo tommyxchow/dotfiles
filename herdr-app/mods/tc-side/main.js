@@ -142,8 +142,8 @@ export default class SheetSide extends View {
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
-      .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(7)
-        .text_size(12.5).text_color(t.muted).map(lights(t, "sheet-machines", { radius: 7 })).hover(s => s.text_color(t.foreground)).cursor_pointer().on_click(openMachines)
+      .child(h_flex().id("sheet-machines").h(ROW).min_w(0).px(8).gap(9).items_center().rounded(lookOf(t).corner)
+        .text_size(TEXT).text_color(t.muted).map(lights(t, "sheet-machines")).hover(s => s.text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
       .child(settings);
