@@ -38,7 +38,7 @@ export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
-// Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's card is in the Agents part.
+// Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's row is in the Agents part.
 export const HOLDING = "tc.side.holding";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");

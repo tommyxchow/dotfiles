@@ -88,8 +88,8 @@ const approved = (t) => {
     apart: 1, drop: 4,
     // The six steps: one is `h` tall, the one it's at `nowH`, so where work stands is read off its shape too, and `w` wide in a row's bar.
     steps: { w: 9, h: 4, nowH: 6, done: `${t.muted}bf`, ahead: step(dark ? 0.3 : 0.32), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
-    // The dot that says something needs you, and HQ's card: its icon, its name and the room inside it.
-    dot: 10, lead: { icon: 16, name: 15, x: 12, y: 11 },
+    // The dot that says something needs you.
+    dot: 10,
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
     tab: { tall: ROW, icon: 1 },
     // The check beside "Nothing needs you" (262a), heavy enough to hold up next to words that size.
@@ -104,8 +104,7 @@ const today = (t) => ({
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected, mat: t.selected,
   key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowH: 4, done: t.dim, ahead: `${t.dim}59`, skipped: `${t.dim}66` },
-  dot: 8, lead: { icon: ICON, name: TEXT, x: 8, y: 10 },
-  tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
+  dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.

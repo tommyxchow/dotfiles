@@ -124,22 +124,26 @@ test("a terminal that can't be read leaves its last words out of the card", asyn
   assert.ok(!text(page.rest("nav")).includes("Last said"));
 });
 
-test("HQ's row is a card that says what it holds back and what shipped today, and how full it is only on hover", async () => {
+test("HQ's row is drawn like the rows under it, with what shipped today where they have their steps", async () => {
   const now = Date.now(), shipped = (id, more = {}) => ({ id, at: now, kind: "shipped", title: id, by: "nav", links: [], ...more });
   const log = [shipped("a"), shipped("b"), shipped("c", { kind: "decided" }), shipped("d", { at: now - 48 * 3600_000 })];
-  const terminals = [{ ...hq, labels: { "tc.agent": "hq", ctx: "20% 80K/400K" } }, worker("nav")], shared = { "tc.side.holding": "until 3:40pm" };
+  const terminals = [{ ...hq, report: { msg: "Two building" }, labels: { "tc.agent": "hq", ctx: "20% 80K/400K" } }, worker("nav", { report: { msg: "Done" } })], shared = { "tc.side.holding": "until 3:40pm" };
   const { row, rest } = await sidebar({ log, terminals, shared, width: 430 });
-  assert.equal(text(row("hq-under")), "Holding new work until 3:40pm2 shipped today");
+  assert.equal(text(row("status-hq")), "Two building2 shipped today");
+  assert.equal(text(row("hq-holding")), "Holding new work until 3:40pm");
   assert.ok(!text(row("agent-hq")).includes("20%"));
   assert.match(text(rest("hq")), /20% of 400K/);
-  assert.ok(style(row("agent-hq"), "bg"));
-  assert.equal(style(row("agent-nav"), "bg"), undefined);
-  const at = async (width) => text((await sidebar({ log, terminals, shared, width })).row("hq-under"));
-  assert.deepEqual([await at(340), await at(260), await at(160)], ["Holding until 3:40pm2 shipped today", "Holding new work until 3:40pm", "until 3:40pm"], "the hold gives way before the count is cut, and the count before the time");
-  assert.equal(text((await sidebar({ log, terminals })).row("hq-under")), "2 shipped today");
+  const look = (id) => ["px", "pt", "pb", "rounded", "bg", "mb"].map((name) => style(row(`agent-${id}`), name));
+  assert.deepEqual(look("hq"), look("nav"));
 
-  const alone = await sidebar({ log, shared, terminals: [{ ...hq, labels: {} }] });
-  assert.deepEqual([alone.row("hq-under"), style(alone.row("agent-hq"), "bg")], [null, undefined]);
+  const at = async (width) => { const page = await sidebar({ log, terminals, shared, width }); return ["hq-shipped", "hq-holding"].map((id) => page.row(id) && text(page.row(id))); };
+  assert.deepEqual([await at(300), await at(240), await at(160)], [["2 shipped", "Holding new work until 3:40pm"], ["2 shipped", "Holding until 3:40pm"], [null, "until 3:40pm"]], "each is said shorter before it's cut");
+  assert.equal((await sidebar({ log, terminals })).row("hq-holding"), null);
+  const asks = await sidebar({ log, terminals: [{ ...terminals[0], status: "blocked", report: { msg: "Push both to main now?" } }], width: 240, agents: [{ address: "hq", status: "blocked", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }] });
+  assert.equal(text(asks.row("status-hq")), "Push both to main now?", "and it goes before it cuts what HQ asks you");
+
+  const plain = await sidebar({ log, shared, terminals: [{ ...hq, labels: {} }] });
+  assert.deepEqual([plain.row("hq-shipped"), plain.row("hq-holding")], [null, null], "a session that isn't HQ has neither");
 });
 
 test("an agent at rest with work under way is never hidden with the idle ones", async () => {

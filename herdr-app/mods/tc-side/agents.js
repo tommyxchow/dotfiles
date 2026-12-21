@@ -12,8 +12,8 @@
 //   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
 //   The six steps its work goes through sit at its end (shared/steps-view.js, work.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
-//   grouped by state like the rest (Herdr nests them under it). Its row is a card, on a surface of its own, with
-//   whether it holds new work back and what shipped today; what makes it one is each `lead` in row(). By space they stay under it.
+//   grouped by state like the rest (Herdr nests them under it). Its row is like any other, with what shipped today where
+//   theirs have the six steps, and a line more while it holds new work back. By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
 //   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
 //   group folds to the same thing, its name, its count and an arrow, and says who's in it on hover.
@@ -59,7 +59,7 @@ import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
-import { NO_FILL, lights, more, swap } from "./shared/motion.js";
+import { NO_FILL, lights, swap } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -124,6 +124,8 @@ const STATUS_LINE_PX = 18;
 const GAP = 8, INDENT_PX = ICON + GAP;
 // Under this much room the words need the whole line, so the steps wait for the card.
 const STEPS_FROM_PX = 130, STEPS_BESIDE_PX = 230;
+// What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
+const SAYS_PX = 200;
 // The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
@@ -365,8 +367,8 @@ export class AgentList {
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
   // where it runs, and failing both, its model and effort. The six steps sit at its end, while its work is known.
-  // Null with nothing to say, so the row is its name line alone. `room`: how wide it is.
-  status(t, k, status, { room, where = null, focused = false }) {
+  // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
+  status(t, k, status, { room, where = null, focused = false, end = null }) {
     const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
     const counts = [g.added && div().flex_none().text_color(greenText(t)).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.ansi1).child(figures(g.removed, TEXT))].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
@@ -374,9 +376,9 @@ export class AgentList {
     const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
-    // On a narrow sidebar what needs you or went wrong is said whole before its steps are drawn.
-    const tight = room < STEPS_BESIDE_PX && (status === "blocked" || status === "wrong") && says && textPx(says, TEXT) > room - stepBarPx(t) - GAP;
-    const steps = work.steps && room >= STEPS_FROM_PX && !tight ? stepBar(t, id, work.steps, this.work.color(t, status, work)) : null;
+    // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
+    const fits = (px) => room >= STEPS_BESIDE_PX || !(status === "blocked" || status === "wrong") || !says || textPx(says, TEXT) <= room - px - GAP;
+    const steps = work.steps && room >= STEPS_FROM_PX && fits(stepBarPx(t)) ? stepBar(t, id, work.steps, this.work.color(t, status, work)) : end && fits(end.px) ? end.el : null;
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
@@ -407,16 +409,18 @@ export class AgentList {
   // Shows an agent, and closes the card its row is in.
   go(cx, show) { show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
 
-  // Whether HQ starts nothing new, and what shipped today, while there's either. One line: the hold gets shorter
-  // before the count would be cut, and where even that leaves it no room the count goes.
-  underHq(t, room) {
-    const until = shared(HOLDING), { shipped } = this.work ?? {}, today = shipped > 0 ? `${shipped} shipped today` : "";
-    if (!until && !today) return null;
-    const px = says => ICON + 6 + textPx(says, TEXT), says = until ? [`Holding new work ${until}`, `Holding ${until}`] : [];
-    const both = says.find(words => px(words) + (today && 16 + px(today)) <= room), words = both ?? says.find(words => px(words) <= room) ?? until;
-    return h_flex().id("hq-under").h(STATUS_LINE_PX).mt(6).gap(16).items_center()
-      .when(Boolean(until), el => el.child(h_flex().id("hq-holding").flex_none().max_w_full().gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(words))))
-      .when(Boolean(today && (!until || both)), el => el.child(h_flex().id("hq-shipped").min_w(0).gap(6).items_center().text_color(t.muted).child(stateMark(t, "shipped")).child(div().min_w(0).truncate().child(today))));
+  // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where
+  // that leaves what HQ is doing most of the line, and goes where the steps would.
+  shippedToday(t, room) {
+    const { shipped } = this.work ?? {}, wide = (words) => ICON + 5 + textPx(words, TEXT), says = [`${shipped} shipped today`, `${shipped} shipped`].find((words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX);
+    return shipped > 0 && room >= STEPS_FROM_PX ? { px: wide(says), el: h_flex().id("hq-shipped").flex_none().gap(5).items_center().child(stateMark(t, "shipped")).child(says) } : null;
+  }
+  // A line of its own while HQ starts nothing new, shortened before it's cut.
+  holding(t, room) {
+    const until = shared(HOLDING);
+    if (!until) return null;
+    const says = [`Holding new work ${until}`, `Holding ${until}`].find((words) => ICON + 6 + textPx(words, TEXT) <= room) ?? until;
+    return h_flex().id("hq-holding").h(STATUS_LINE_PX).gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(says));
   }
 
   row(t, a, { detail, tab }, members, now, byPriority, folded, forced) {
@@ -427,8 +431,8 @@ export class AgentList {
     };
     const since = now - this.changed[a.address].at;
     const machine = machineOf(a.address);
-    const lead = this.isHq(a), look = lookOf(t), { icon, name, x, y } = lead ? look.lead : { icon: ICON, name: TEXT, x: 8 };
-    const pic = appIcon(a.program, icon, t), corner = lead ? look.box : look.corner;
+    const lead = this.isHq(a), look = lookOf(t);
+    const pic = appIcon(a.program, ICON, t);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const title = detail || a.program?.name || a.tab_name;
@@ -437,10 +441,10 @@ export class AgentList {
     const where = [tab !== title && tab, full && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
-    const indent = pic ? icon + GAP : 0;
+    const indent = pic ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
-    const room = this.width - 16 - 2 * x - indent, status = this.status(t, k, a.status, { room, where, focused: a.focused });
-    const under = lead ? this.underHq(t, room) : null;
+    const room = this.width - 32 - indent, status = this.status(t, k, a.status, { room, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null });
+    const under = lead ? this.holding(t, room) : null;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
       .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
@@ -449,10 +453,9 @@ export class AgentList {
         this.togglePin(a, cx);
       })
       .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
-    const row = v_flex().id(`agent-${a.address}`).px(x).pt(7).pb(8).mb(look.apart).gap(1).rounded(corner).flex_none()
-      .when(lead, el => el.bg(this.within ? t.hover : look.card).py(y).mb(4))
+    const row = v_flex().id(`agent-${a.address}`).px(8).pt(7).pb(8).mb(look.apart).gap(1).rounded(look.corner).flex_none()
       .when(a.focused, el => el.bg(t.selected))
-      .map(lights(t, `agent-${a.address}`, { radius: corner, ...(a.focused ? { color: NO_FILL } : lead ? more(t) : {}) })).cursor_pointer()
+      .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover })).cursor_pointer()
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
@@ -462,7 +465,7 @@ export class AgentList {
       .child(h_flex().h(20).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
           .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-        .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).when(lead, el => el.font_semibold().text_size(name)).text_color(a.status === "idle" && !a.focused && !lead ? t.muted : t.foreground).child(title))
+        .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
           .text_color(folded ? statusText(t, helperStatus) ?? look.faint : look.faint)

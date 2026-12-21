@@ -128,7 +128,7 @@ export class Inbox {
     const questions = questionsOn(board, userHome());
     const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null));
     if (stale()) return;
-    if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's card says it (agents.js).
+    if (holding !== (shared(HOLDING) ?? null)) setShared(HOLDING, holding); // HQ's row says it (agents.js).
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
