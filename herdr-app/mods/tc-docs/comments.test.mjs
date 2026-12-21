@@ -257,6 +257,24 @@ test("what's remembered of a removed comment that went is forgotten after a day"
   assert.deepEqual(kept().gone, [recent]);
 });
 
+test("a doc cut down to its title still shows its comments, to edit or remove", async () => {
+  const page = await open(); await page.write("First", "Why?");
+  const [id] = ids();
+  await page.save("# Plan\n");
+  assert.match(text(page.at(`comment-card-${id}`)), /Why\?/);
+  await page.click(`remove-${id}`);
+  assert.deepEqual(kept().list, []);
+  await page.click(`undo-${id}`);
+  assert.equal(kept().list.length, 1);
+
+  const { docs } = page, went = [];
+  docs.scrolls.set(KEY, { offset: () => ({ y: 0 }), viewport_size: () => ({ height: 100 }) });
+  docs.measured = () => true; docs.glide.to = (_scroll, place) => { went.push(place()); };
+  docs.comments.edit(docs.doc(), id);
+  docs.showBox({ timer: { after: (_ms, run) => run({ spawn: (work) => work({}) }) } });
+  assert.deepEqual(went, [], "its box is at the top, so there's nowhere to scroll to");
+});
+
 test("a comment changed while it's on its way still has to go", async () => {
   let done;
   const page = await open({ hc: () => new Promise((resolve) => { done = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });

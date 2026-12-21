@@ -1478,10 +1478,13 @@ export default class Docs extends View {
       .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(t, div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly new to you" : `${stops ? counted(stops) : "changed"} since you read it`}` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
         .children(stops ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
       .child(this.readMark(t, doc));
+    // Under the title in a doc with nothing else left to be on.
+    const bare = !v && !doc.blocks.length;
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
         .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title) }, this.copyDoc(t, doc, "title")))))
       .child(about)
+      .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
@@ -1552,7 +1555,7 @@ export default class Docs extends View {
   showBox(cx) {
     cx.timer.after(SETTLES, (cx) => {
       const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key), index = doc && this.comments.opensAt(doc);
-      if (index == null || index === VERDICT || this.inCard(doc, index) || !this.measured(doc)) return;
+      if (index == null || index === VERDICT || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc)) return;
       const y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc), under = tops[index + 2] - (y + tall - (this.comments.waiting(doc).length ? 8 : BAR_ROOM) - (this.changed.waits(this.tintedIn(doc)) ? COVERED : 0));
       if (under <= 0) return;
       this.jumpedTo = null; this.held = null;
