@@ -147,9 +147,8 @@
 //   in place when lines above it changed; session status marks sit in a fixed slot;
 //   the file header's "n/N" and the find count keep the width of their longest
 //   value, and the header's file count a width set by its length, so nothing beside
-//   them shifts as digits tick; every count, total and n/N draws its digits in fixed
-//   boxes (shared/figures.js, since the kit has no tabular-figures setting), so a
-//   ticking number's digits don't shift either.
+//   them shifts as digits tick; every count, total and n/N draws tabular
+//   digits (shared/figures.js), so a ticking number's digits don't shift either.
 // - Code draws in the terminal's font and weight (shared/code-font.js).
 // - Look: the approved one, as Files has it, which is all in shared/look.js; the rows, text boxes, switches,
 //   buttons and menus are the shared pieces that read it (shared/row.js, field.js, buttons.js, menu.js). The

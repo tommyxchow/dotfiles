@@ -99,7 +99,7 @@ host.command = (words) => heard.shift()?.(words);
 export const notify = (note) => host.state.notify?.(note);
 export const terminalRows = () => [];
 export const commands = () => [];
-export const fonts = () => [];
+export const fonts = () => host.state.fonts ?? ["Allo TT Tabular"];
 export const knownAgents = () => [];
 export const placement = () => null;
 export const setWindowTitle = () => {};

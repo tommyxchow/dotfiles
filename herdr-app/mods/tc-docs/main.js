@@ -67,7 +67,7 @@ import { field } from "./shared/field.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
 import { appIcon } from "./shared/app-icon.js";
-import { figuresPx } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
@@ -821,7 +821,7 @@ export default class Docs extends View {
       .child(div().id("find-text").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(7).border_1().border_color(focused ? t.accent : `${t.dim}cc`)
         .child(Input.new(input).h_full().w_full().text_size(13).text_color(t.foreground)))
       // Its slot fits a two-digit count and it ends at the right, so "of 17" holds still.
-      .child(h_flex().id("find-count").flex_none().min_w(figuresPx("99 of 99", 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(says))
+      .child(h_flex().id("find-count").flex_none().min_w(figuresPx("99 of 99", 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(figures(says, 13)))
       .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
       .child(button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"))
       .child(button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"));
@@ -1079,7 +1079,7 @@ export default class Docs extends View {
   lineRoom(who, less = 0) { return this.across().column - less - (this.tight() ? 0 : this.whosePx(who)); }
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
-    const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && textPx(String(many), 13)].filter(Boolean);
+    const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
     return this.across().column - less - 14 - Math.max(textPx(facts, 13), 54) - beside.reduce((sum, px) => sum + px + 10, 0);
   }
   // How much of a row's line its session takes, with the space before it.
@@ -1151,7 +1151,7 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
-          many: this.facts(t).id(`many-${folder}`).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)),
+          many: this.facts(t).id(`many-${folder}`).tooltip(count(docs.length, "doc", "docs")).child(figures(docs.length, 13)),
           right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
     return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
@@ -1174,7 +1174,7 @@ export default class Docs extends View {
   foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
     return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(String(many)))))
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(figures(many, strong ? 14 : 13)))))
       .children(this.motion.folded(key, open, rows, 2))];
   }
   // The rest of a long section, folded, quieter than a section's own heading.
@@ -1191,7 +1191,7 @@ export default class Docs extends View {
       return { key, name, many, body: this.foldable(t, key, name, many, () => [...first.map(draw), ...this.rest(t, `rest:${name}`, "Earlier", docsIn(rest), () => rest.map(draw))]) };
     });
   }
-  dayHead(t, name, many) { return h_flex().pl(this.rowEdge().text).pb(4).gap(8).text_size(13).font_medium().text_color(t.dim).child(div().child(name)).child(div().child(String(many))); }
+  dayHead(t, name, many) { return h_flex().pl(this.rowEdge().text).pb(4).gap(8).text_size(13).font_medium().text_color(t.dim).child(div().child(name)).child(div().child(figures(many, 13))); }
   byKinds(t, docs) {
     const sorted = [...docs].sort((a, b) => b.at - a.at), line = (d) => this.line(t, d, { chip: false });
     return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of]) => {
@@ -1208,7 +1208,7 @@ export default class Docs extends View {
       const on = picked === id, back = picked !== null && !on, hue = kind && hueOf(t, kind.color);
       return lit(t, `${name}-${id}`, h_flex(), on ? { color: NO_FILL } : kind ? { color: `${hue}24` } : more(t)).h(ROW).px(10).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
         .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover).text_color(kind ? inkOf(t, kind, back) : t.foreground)
-        .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(many)));
+        .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(figures(many, TEXT_PX)));
     }));
   }
   // Goes to a section of the list, open. It opens at once, since one still growing couldn't reach the top.

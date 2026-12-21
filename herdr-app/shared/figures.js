@@ -1,31 +1,33 @@
-// Tabular figures for numbers that change in place, like an age, a percentage or a count.
-// The kit has no font-feature setting (no tnum), and the UI font's digits are proportional
-// (at 13px a 1 advances about 5px and a 4 about 8), so a number's digits shift as it
-// ticks. Each digit gets a box as wide as the widest digit, centered in it, and the other
-// characters draw as they are, so "11" and "88" take the same width.
+// Tabular digits, each as wide as the next, for a number that changes in place or sits in a column of them, so nothing
+// shifts as it ticks. Herdr can't turn a font's features on, so they come from a second family, the UI font with its own
+// tabular digits as the plain ones (fonts/allo-tt/build-allo-tt.py). Its 1 has a foot, which fills the width: a plain 1
+// spread out to it leaves a gap, and "16" reads as "1 6". A number inside a sentence draws as plain text instead.
 
-import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { fonts } from "herdr";
 import { textEm } from "./lines.js";
 
-// The widest digit's advance in the UI font, rounded up: Allo's 4 runs 0.631em at Regular and
-// 0.651em at SemiBold.
-const FIGURE_EM = 0.66;
+export const TABULAR = "Allo TT Tabular";
+
+// A digit's width in it at SemiBold, the widest weight it has, rounded up. At Regular it runs 0.607em.
+const FIGURE_EM = 0.63;
 
 export const figureWidth = (size) => size * FIGURE_EM;
 
-// How wide `text` draws through figures(): its digits exactly, the rest as any text.
+// How wide `text` draws through figures(), a little over: its digits by their width, the rest as any text.
 export function figuresPx(text, size) {
   const others = String(text).replace(/\d/g, "");
   return Math.ceil((String(text).length - others.length) * figureWidth(size) + textEm(others) * size);
 }
 
-// `text` drawn with each digit in a fixed box; `size` is the text size it draws at, which
-// the caller still sets on an element around it.
-export function figures(text, size) {
-  const parts = String(text).match(/\d|\D+/g) ?? [];
-  const width = figureWidth(size);
-  return h_flex().flex_none().children(parts.map((part) => /\d/.test(part)
-    ? div().w(width).flex_none().flex().justify_center().child(part)
-    : div().flex_none().child(part)));
+// A window open since before the family was installed doesn't have it, and would draw a stand-in font.
+// Until it does, a number keeps the font around it. Asked again now and then, since the list of fonts is long.
+const AGAIN = 5000;
+let has = false, asked = -Infinity;
+function installed() {
+  if (!has && Date.now() - asked > AGAIN) { asked = Date.now(); has = fonts().includes(TABULAR); }
+  return has;
 }
+
+// `text` in tabular digits, at `size`. Its weight and color are the ones around it.
+export const figures = (text, size) => h_flex().flex_none().text_size(size).when(installed(), (e) => e.font_family(TABULAR)).child(String(text));

@@ -116,7 +116,7 @@ base="$(git -C "$repo" merge-base HEAD origin/main)" || die "no commit in common
 if [ "$set_name" = before ]; then
   tree="$work/before"
   mkdir -p "$tree"
-  git -C "$repo" archive "$base" herdr-app | tar -x -C "$tree" || die "couldn't read the code at $base"
+  git -C "$repo" archive "$base" herdr-app fonts | tar -x -C "$tree" || die "couldn't read the code at $base"
 fi
 mods=""
 for mod in "$tree"/herdr-app/mods/*/mod.json; do mods="$mods ${mod%/mod.json}"; done
@@ -134,11 +134,11 @@ agent() {
     node "$here/photos-demo.mjs" agent "$status" "$name" "$line" >/dev/null || die "the stand-in session $name didn't start"
 }
 
-# The layout and themes of this code, which the installed ones the window copied can
+# The layout, themes and fonts of this code, which the installed ones the window copied can
 # differ from, and no toasts: one shows when a session starts waiting, at its own time.
 put_looks() {
   local home="$work/home/try/home" version
-  mkdir -p "$home/mods/toast" "$home/themes"
+  mkdir -p "$home/mods/toast" "$home/themes" "$home/fonts"
   cat > "$home/mods/toast/main.js" <<'JS'
 import { View, div } from "gpui-kit";
 import { props, closeOverlay } from "herdr";
@@ -148,6 +148,7 @@ export default class Toast extends View {
 }
 JS
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
+  cp "$tree"/fonts/{allo-tt,libron}/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
   node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" > "$work/layout.json" || die "make-layout.mjs failed"
   cmp -s "$work/layout.json" "$home/layouts/tc.json" && return

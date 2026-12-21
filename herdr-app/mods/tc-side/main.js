@@ -112,7 +112,7 @@ export default class SheetSide extends View {
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
-      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, TEXT))));
+      .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 
   // Spaces and Agents fold by their heading as the sections under them do (parts.js), each

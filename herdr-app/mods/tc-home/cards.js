@@ -7,6 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agentCard, drawn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
+import { figures } from "./shared/figures.js";
 import { CARD_RADIUS, ICON, TEXT } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
@@ -69,7 +70,7 @@ const none = (t) => h_flex().size_full().items_center().justify_center().text_co
 
 const DRAWS = { image: picture, change: code, run: jobs, words, none };
 function look(t, id, it, tall, wide) {
-  const counts = it?.kind === "change" ? [it.added && div().text_color(greenText(t)).child(`+${it.added}`), it.removed && div().text_color(t.ansi1).child(`−${it.removed}`)].filter(Boolean) : [];
+  const counts = it?.kind === "change" ? [it.added && div().text_color(greenText(t)).child(figures(`+${it.added}`, SMALL)), it.removed && div().text_color(t.ansi1).child(figures(`−${it.removed}`, SMALL))].filter(Boolean) : [];
   const bare = it?.kind === "none", name = it?.kind === "words" ? "Last said" : it?.name ?? "";
   return v_flex().id(`look-${id}`).w_full().flex_none().overflow_hidden().rounded(LOOK_RADIUS).border_1().border_color(t.border).bg(t.background)
     .child(div().h(bare ? tall + LOOK_NAME : tall).w_full().flex_none().overflow_hidden().children(it ? [DRAWS[it.kind](t, it, tall, Date.now(), wide)] : []))

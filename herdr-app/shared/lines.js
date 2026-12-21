@@ -1,6 +1,6 @@
 // How wide text draws in the UI font, letter by letter, so a row can decide what fits before it
 // is drawn: Herdr only says a size after the fact. A change of UI font changes this table and
-// FIGURE_EM in figures.js, and nothing else that measures.
+// the tabular family and FIGURE_EM in figures.js, and nothing else that measures.
 // It also breaks a sentence into the two lines a row has room for. Herdr cuts text with "…" on one
 // line only (its kit has no line clamp), so the break is made here and the second line is
 // drawn as a one-line text that Herdr cuts.

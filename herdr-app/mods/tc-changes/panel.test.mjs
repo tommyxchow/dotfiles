@@ -6,6 +6,8 @@ import { rowPitch, lineView } from "./diff.js";
 import { TEXT, ROW, BAR, BESIDE_AT, dress, lookOf } from "../../shared/look.js";
 import { textPx } from "../../shared/lines.js";
 
+const TABULAR = "Allo TT Tabular";
+
 // These are about List and the header over both views; reader-view.test.mjs has Reader.
 const loadMod = async (path) => {
   const mod = await load(path);
@@ -329,8 +331,8 @@ test("the place keeps the width of its longest value, thousands separators and a
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
   assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" at 13px: eight tabular digits at 8.58px, two commas at 0.3em and a slash at 0.4em.
-  assert.equal(style(place, "min_w"), 82);
+  // "1,200/1,200" at 13px: eight tabular digits at 8.19px, two commas at 0.3em and a slash at 0.4em.
+  assert.equal(style(place, "min_w"), 79);
 });
 
 test("as the panel narrows the header's tools fold into a menu, then the file steps go, then the word Viewed, and the name keeps its room", async () => {
@@ -897,14 +899,13 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(2));
 
-  // At 13px a tabular digit is 8.58px and a sign 0.65em and "." and "k" under that: "+1.2k" 37px and "−30" 26px.
-  assert.deepEqual(counts.map((row) => row.map((cell) => style(cell, "min_w"))), [[37, 26], [37, 26], [26]]);
+  // At 13px a tabular digit is 8.19px and a sign 0.65em and "." and "k" under that: "+1.2k" 36px and "−30" 25px.
+  assert.deepEqual(counts.map((row) => row.map((cell) => style(cell, "min_w"))), [[36, 25], [36, 25], [25]]);
   assert.deepEqual(counts.map((row) => row.map(text)), [["+1", "−1"], ["+1.2k", ""], ["−30"]], "a file with nothing added leaves that room to its name");
-  assert.deepEqual(files.map((f) => panel.pathRoom(slots, f) - panel.pathRoom(slots, files[0])), [0, 0, 37 + 8]);
+  assert.deepEqual(files.map((f) => panel.pathRoom(slots, f) - panel.pathRoom(slots, files[0])), [0, 0, 36 + 8]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
-  const digitWidths = (node) => findAll(node, (n) => /^\d$/.test(text(n)) && style(n, "w") !== undefined).map((n) => style(n, "w"));
-  assert.deepEqual(digitWidths(counts[1][0]), Array(2).fill(TEXT * 0.66), "each digit of +1.2k in a box as wide as the widest");
+  assert.equal(findAll(counts[1][0], (n) => style(n, "font_family") === TABULAR).length, 1, "+1.2k in the font's own tabular digits");
 });
 
 test("a huge file's counts are shortened in its row, so they don't take the names' room, and its tooltip has them whole", async () => {

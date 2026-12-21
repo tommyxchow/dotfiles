@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { UI_FONT } from "../make-layout.mjs";
+import { host, loadMod, style } from "../test/fake-host.mjs";
 import { textPx, twoLines } from "./lines.js";
 
 test("text that fits stays on one line", () => {
@@ -71,6 +72,28 @@ function advances(file) {
   }
   return (text) => [...text].reduce((sum, c) => sum + b.readUInt16BE(tables.get("hmtx") + 4 * Math.min(map.get(c.codePointAt(0)), last)) / em, 0);
 }
+
+test("the tabular font's digits are all one width, and figuresPx leaves them room at every weight, and signs at the two that are measured", async () => {
+  const { figuresPx, TABULAR } = await loadMod("../shared/figures.js");
+  assert.equal(TABULAR, `${UI_FONT} Tabular`);
+  for (const weight of ["Regular", "Medium", "SemiBold"]) {
+    const em = advances(`allo-tt/AlloTTTabular-${weight}.ttf`);
+    assert.equal(new Set([..."0123456789"].map(em)).size, 1, weight);
+    for (const label of ["0", "888", ...(weight === "SemiBold" ? [] : ["11/16", "+1,204", "↑12", "100%"])]) assert.ok(figuresPx(label, 100) >= em(label) * 100, `${weight} ${label}`);
+  }
+});
+
+test("a number takes the tabular font once the window has it, and keeps the font around it until then", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e6 });
+  const { figures, TABULAR } = await loadMod("../shared/figures.js"), family = () => style(figures(16, 13), "font_family");
+  host.reset({ fonts: [] });
+  assert.equal(family(), undefined);
+  host.state.fonts = [TABULAR];
+  t.mock.timers.tick(4000);
+  assert.equal(family(), undefined, "it asks only now and then");
+  t.mock.timers.tick(2000);
+  assert.equal(family(), TABULAR);
+});
 
 test("text measures at least as wide as the UI font draws it, and at most a tenth over", () => {
   assert.equal(UI_FONT, "Allo TT", "another font needs its own letter widths in lines.js, and its files here");

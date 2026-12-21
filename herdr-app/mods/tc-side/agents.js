@@ -416,7 +416,7 @@ export class AgentList {
     const both = says.find(words => px(words) + (today && 16 + px(today)) <= room), words = both ?? says.find(words => px(words) <= room) ?? until;
     return h_flex().id("hq-under").h(STATUS_LINE_PX).mt(6).gap(16).items_center()
       .when(Boolean(until), el => el.child(h_flex().id("hq-holding").flex_none().max_w_full().gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(words))))
-      .when(Boolean(today && (!until || both)), el => el.child(h_flex().id("hq-shipped").min_w(0).gap(6).items_center().text_color(t.muted).child(stateMark(t, "shipped")).child(div().min_w(0).truncate().child(figures(today, TEXT)))));
+      .when(Boolean(today && (!until || both)), el => el.child(h_flex().id("hq-shipped").min_w(0).gap(6).items_center().text_color(t.muted).child(stateMark(t, "shipped")).child(div().min_w(0).truncate().child(today))));
   }
 
   row(t, a, { detail, tab }, members, now, byPriority, folded, forced) {

@@ -84,7 +84,7 @@ A picture I pick from or compare, like directions, a before and after, or a work
 
 One format per kind of value, the same on every screen. A mod formats each one in one place, not inline.
 
-- A number that changes in place, like a count, a timer, or a price, is set in tabular figures (`tabular-nums` in Tailwind, `FontFeature.tabularFigures()` in Flutter), which only works when the font has them, so check that it does. Digits stacked in a column are tabular too; a number inside a sentence stays proportional.
+- A number that changes in place, like a count, a timer, or a price, is set in tabular figures (`tabular-nums` in Tailwind, `FontFeature.tabularFigures()` in Flutter), which only works when the font has them, so check that it does. When the app can't turn that feature on, ship a copy of the font with those digits as its plain ones, and don't space plain digits out to one width instead, since a narrow 1 then floats in a gap and 16 reads as "1 6". Digits stacked in a column are tabular too; a number inside a sentence stays proportional.
 - A clock time is 12-hour and lowercase with its minutes and no space, like 3:40pm. A date is `Dec 19` in a list and `December 19` in a sentence or title, with the year only outside the current one, no ordinals, and ISO only for machines.
 - When something happened steps down with age: the time today, `Yesterday`, the weekday for two to six days back, then the date. With room the time follows the day, and a narrow slot drops it first. How long something has been going is a duration instead.
 - A duration is `1h 48m` where space is tight, at most two units, and spelled out in a sentence or tooltip, like "3 minutes". `1:05:09` is only for a timer or a media length.

@@ -176,7 +176,7 @@ export class ActivityPage {
     return h_flex().id(`activity-kind-${kind ?? "all"}`).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).border_1().border_color(on ? t.selected : t.border).cursor_pointer().text_size(TEXT).font_medium()
       .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground)).active((s) => s.bg(t.selected)) // A pointed-at one only brightens, since two filled ones read as two picks.
       .on_click((_e, cx) => { this.pick(on ? null : kind); cx.notify(); })
-      .when(Boolean(kind), (el) => el.child(kindIcon(t, kind))).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(count)));
+      .when(Boolean(kind), (el) => el.child(kindIcon(t, kind))).child(label).child(div().text_color(on ? t.muted : t.dim).child(figures(count, TEXT)));
   }
 
   day(t, at, column) {

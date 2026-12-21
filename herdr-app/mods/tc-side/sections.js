@@ -140,7 +140,7 @@ export class Sections {
   heading(t, id, count, closed, onClick, kept = false) {
     // Its count says what it's of, where there's room.
     const says = `${count} today`, whole = textPx(`${TITLES[id]} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
-    return heading(t, id, TITLES[id], { label: t.muted, count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(figures(says, TEXT)), end: [!closed && this.seeAll(t)] });
+    return heading(t, id, TITLES[id], { label: t.muted, count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(says), end: [!closed && this.seeAll(t)] });
   }
 
   seeAll(t) {

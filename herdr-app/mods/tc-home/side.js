@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { KINDS, clock, dayOf } from "./shared/activity.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
+import { figures } from "./shared/figures.js";
 import { TEXT } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./grid.js";
@@ -40,7 +41,7 @@ export function today(t, view) {
   const hours = hoursOf(entries, now), { dots, tallest } = dotsOf(entries, hours, room), tall = Math.min(STACKS_MOST, Math.max(STACKS, tallest * STACK)), step = tallest > 1 ? Math.min(STACK, (tall - DOT) / (tallest - 1)) : STACK;
   const span = (hours.to - hours.from) / HOUR, every = Math.max(1, Math.ceil(span / Math.floor(room / 76))), marks = Array.from({ length: Math.floor(span / every) + 1 }, (_, i) => i * every).filter((h) => h * (room / span) <= room - 34);
   return section("today", heading(t, "today", "Today", null, { says: "See all", out: true, go: () => openActivity() }),
-    h_flex().flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(n))).child(div().text_color(t.muted).child(WORDS[id]))))),
+    h_flex().flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(WORDS[id]))))),
     div().relative().h(tall + 22).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
         .tooltip(`${clock(entry.at)} ${entry.title}`).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
@@ -65,7 +66,7 @@ const column = (t, view, days, at, wide, fill) => v_flex().w(wide).children(days
   .on_hover((over, cx) => { if (over) view.point(one.day, cx); }).child(square(t, one, at, fill))));
 const dayCard = (t, { title, says, rows }) => v_flex().gap(8)
   .child(v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)))
-  .when(rows.length > 0, (e) => e.child(v_flex().gap(2).children(rows.map(([name, n]) => h_flex().items_start().gap(12).child(div().flex_1().min_w(0).child(name)).child(div().flex_none().text_color(t.muted).child(n))))));
+  .when(rows.length > 0, (e) => e.child(v_flex().gap(2).children(rows.map(([name, n]) => h_flex().items_start().gap(12).child(div().flex_1().min_w(0).child(name)).child(div().flex_none().text_color(t.muted).child(figures(n, TEXT)))))));
 
 export function commits(t, view) {
   const weeks = view.commits ? weeksOf(view.commits.days, Date.now()) : [], sum = weeks.length ? countOf(weeks.at(-1)) : 0;
@@ -94,7 +95,7 @@ export function commits(t, view) {
 function limit(t, room, { id, name, used, says }) {
   return v_flex().id(`limit-${id}`).gap(6)
     .child(h_flex().gap(8).items_center().child(div().flex_none().text_color(t.muted).child(name)).child(div().flex_1())
-      .child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(`${used}%`)).when(Boolean(says), (e) => e.child(div().flex_none().text_color(t.dim).child(says))))
+      .child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(figures(`${used}%`, TEXT))).when(Boolean(says), (e) => e.child(div().flex_none().text_color(t.dim).child(says))))
     .child(div().h(LIMIT).w(room).rounded(LIMIT / 2).bg(track(t)).child(div().id(`limit-${id}-bar`).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(used > 0 ? Math.max(LIMIT, Math.round((room * Math.min(used, 100)) / 100)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT))));
 }
 

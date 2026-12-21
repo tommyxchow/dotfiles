@@ -13,7 +13,7 @@ import { h_flex } from "gpui-base";
 import { settings } from "herdr";
 import { fitted, placed, scaledTo, panned, closer, over, toward, MOST } from "./zoom.js";
 import { iconButton } from "./shared/buttons.js";
-import { figuresPx } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { lit } from "./shared/motion.js";
 import { plain } from "./shared/markdown.js";
@@ -175,11 +175,11 @@ export class ImageView {
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(3).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg())
           .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous picture (Left)", (cx) => among.step(-1, cx), among.at > 1))
-            .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, 13)).flex_none().flex().justify_center().text_size(13).text_color(t.foreground).child(`${among.at} of ${among.of}`))
+            .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, 13)).flex_none().flex().justify_center().text_size(13).text_color(t.foreground).child(figures(`${among.at} of ${among.of}`, 13)))
             .child(button("zoomed-next", "arrow-right", "Next picture (Right)", (cx) => among.step(1, cx), among.at < among.of))
             .child(div().w(1).h(16).mx(2).bg(t.border)))
           .child(button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)))
-          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(size ? `${Math.round(view.scale * 100)}%` : "–"), "Real size", (cx) => this.real(cx)))
+          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)), "Real size", (cx) => this.real(cx)))
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
           .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx), Boolean(inside))))));

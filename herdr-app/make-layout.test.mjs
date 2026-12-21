@@ -130,6 +130,13 @@ test("Herdr's interface is set in Allo, the font the installer copies into the h
   assert.ok(readdirSync(new URL("../fonts/allo-tt/", import.meta.url)).includes("AlloTT-Regular.ttf"));
 });
 
+test("the layout names every font file the installer copies, so adding one changes it and an open window loads it", () => {
+  const files = ["allo-tt", "libron"].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url))).filter((name) => /\.(ttf|otf)$/.test(name));
+
+  assert.deepEqual([...tcLayout(main(), "0.1.20").tc_fonts].sort(), files.sort());
+  assert.ok(files.includes("AlloTTTabular-Regular.ttf"));
+});
+
 test("building again from the same main gives the same layout, so a rerun writes nothing", () => {
   assert.deepEqual(tcLayout(main(), "0.1.20"), tcLayout(main(), "0.1.20"));
 });

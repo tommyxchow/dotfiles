@@ -1,6 +1,7 @@
-"""Builds the six "Allo TT" files from an unpacked Allo v1.2.5 release.
+"""Builds the six "Allo TT" files from an unpacked Allo v1.2.5 release, and three "Allo TT Tabular" ones from those.
 
     python build-allo-tt.py <path to Allo-1.2.5> <output folder>
+    python build-allo-tt.py tabular <folder with the Allo TT files>    only the second three
 
 Needs fontTools (built with 4.63). Nothing here draws or changes a letter:
 
@@ -15,7 +16,11 @@ Why: Windows snaps the stems of PostScript-outline (CFF) fonts to whole pixels, 
 shipped .otf files draw half bold at 16px and uneven at 13 and 14px in Herdr. TrueType
 outlines are not snapped that way.
 
-Every file is named "Allo TT", and the STAT table is dropped: Windows folds a STAT's extra
+Allo TT Tabular is Allo TT with its tabular digits (the tnum feature) as the plain ones, all as wide
+as each other, since Herdr can't turn a font's features on. The font's own feature picks a 1 with a foot,
+which fills that width where the plain 1 leaves a gap. It has only the weights numbers draw in.
+
+Every file is named for its family, and the STAT table is dropped: Windows folds a STAT's extra
 axis names into the family name, and Herdr then can't find the family.
 """
 import sys
@@ -27,23 +32,25 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 FAMILY = "Allo TT"
 NOTE = "Allo TT is Allo 1.2.5 by Josh Puckett converted to TrueType outlines; the letter shapes are unchanged."
+TABULAR = "Allo TT Tabular"
+TABULAR_STYLES = ("Regular", "Medium", "SemiBold")
 # style: (weight class, bold, italic)
 STYLES = {"Regular": (400, False, False), "Medium": (500, False, False), "SemiBold": (600, False, False),
           "Bold": (700, True, False), "Italic": (400, False, True), "Bold Italic": (700, True, True)}
 
 
-def name_it(font, style):
+def name_it(font, style, family=FAMILY, note=NOTE):
     weight, bold, italic = STYLES[style]
     names = font["name"]
     keep = {0: names.getDebugName(0), 5: names.getDebugName(5), 9: names.getDebugName(9), 11: names.getDebugName(11),
             13: names.getDebugName(13), 14: names.getDebugName(14)}
     names.names = []
     basic = style in ("Regular", "Bold", "Italic", "Bold Italic")  # the four styles a plain family holds
-    values = {1: FAMILY if basic else f"{FAMILY} {style}", 2: style if basic else "Regular",
-              3: f"{FAMILY} {style} 1.205", 4: f"{FAMILY} {style}", 6: f"{FAMILY.replace(' ', '')}-{style.replace(' ', '')}",
-              10: NOTE}
+    values = {1: family if basic else f"{family} {style}", 2: style if basic else "Regular",
+              3: f"{family} {style} 1.205", 4: f"{family} {style}", 6: f"{family.replace(' ', '')}-{style.replace(' ', '')}",
+              10: note}
     if not basic:
-        values[16], values[17] = FAMILY, style
+        values[16], values[17] = family, style
     for i, v in {**keep, **values}.items():
         if v:
             names.setName(v, i, 3, 1, 0x409)
@@ -88,6 +95,29 @@ def to_truetype(otf):
     return font
 
 
+def tabular(folder):
+    for style in TABULAR_STYLES:
+        font = TTFont(folder / f"AlloTT-{style}.ttf")
+        gsub = font["GSUB"].table
+        tnum = {i for r in gsub.FeatureList.FeatureRecord if r.FeatureTag == "tnum" for i in r.Feature.LookupListIndex}
+        swap = {}
+        for i in tnum:
+            for sub in gsub.LookupList.Lookup[i].SubTable:
+                swap.update(getattr(sub, "ExtSubTable", sub).mapping)
+        for table in font["cmap"].tables:
+            for digit in range(ord("0"), ord("9") + 1):
+                if digit in table.cmap:
+                    name = table.cmap[digit]  # Two tables can share one map, so a digit may be swapped already.
+                    table.cmap[digit] = swap.get(name, name)
+        widths = {font["hmtx"][font.getBestCmap()[digit]][0] for digit in range(ord("0"), ord("9") + 1)}
+        if len(widths) != 1:
+            sys.exit(f"{style}: the tabular digits come in {len(widths)} widths")
+        name_it(font, style, TABULAR, f"{TABULAR} is {FAMILY} with its tabular digits as the default ones. {NOTE}")
+        path = folder / f"AlloTTTabular-{style}.ttf"
+        font.save(path)
+        print(f"{path.name}  {path.stat().st_size // 1024} KB  a digit is {widths.pop() / font['head'].unitsPerEm:.3f}em")
+
+
 def main(release, out):
     release, out = Path(release), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -105,9 +135,13 @@ def main(release, out):
         path = out / f"AlloTT-{style.replace(' ', '')}.ttf"
         font.save(path)
         print(f"{path.name}  {path.stat().st_size // 1024} KB")
+    tabular(out)
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(sys.argv[1], sys.argv[2])
+    if sys.argv[1] == "tabular":
+        tabular(Path(sys.argv[2]))
+    else:
+        main(sys.argv[1], sys.argv[2])
