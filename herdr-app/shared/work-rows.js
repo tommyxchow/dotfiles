@@ -1,7 +1,26 @@
 // The work no one agent has, like a pull request whose session has closed, as rows in the sidebar (tc-side) and on Home
-// (tc-docs). What a click on one does is here, so both do the same.
+// (tc-docs). What they're headed, whose they are and what a click on one does is here, so both say and do the same.
 
 import { focused } from "herdr";
+
+// In order. `tip` says what the heading has no room for. They never go by "agent", since under that they read as
+// sessions that had closed.
+const GROUPS = [
+  { id: "prs", name: "Your pull requests", tip: "Open ones in the repos your agents are in. Each opens on GitHub.", has: ({ url, number }) => url && number },
+  { id: "pushes", name: "Your pushes", tip: "Without a pull request, in the repos your agents are in. Each opens its CI run on GitHub.", has: ({ url, number }) => url && !number },
+  { id: "folder", name: "Not pushed yet", tip: "Commits and edits still on this computer. Each opens the session that was there last.", has: ({ url }) => !url },
+];
+// The groups that have any of `rows`, each { id, name, tip, rows }.
+export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, rows: rows.filter(has) })).filter((group) => group.rows.length);
+
+// "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
+// Null for one that's no session's here.
+const NAMED = 3;
+export function byline(by = []) {
+  if (by.length < 2) return by.length ? `by ${by[0]}` : null;
+  const more = by.length - NAMED, names = more > 0 ? [...by.slice(0, NAMED - 1), `${more + 1} more`] : by;
+  return `shared by ${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
 
 // Long enough to read two words, and gone before the next click.
 const SAID_MS = 2500;

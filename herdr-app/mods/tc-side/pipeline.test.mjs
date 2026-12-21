@@ -12,10 +12,11 @@ const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: 
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
 const { STATES, newsOf, pipelineRows, stepsFor, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
-// Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
+// Each row as "whose: words", or by what it is when it's no session's. With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
-const rows = (state) => told(state).map((row) => `${row.name}: ${wordsOf(row)}`);
+const whoOf = (row) => row.whose?.map((at) => at.slice(2)).join(", ") || row.name;
+const rows = (state) => told(state).map((row) => `${whoOf(row)}: ${wordsOf(row)}`);
 
 test("the worst comes first, whatever order it was found in", () => {
   assert.deepEqual(rows({
@@ -30,7 +31,7 @@ test("a pull request's failed CI outranks its review, and a running one only sho
   assert.deepEqual([state("approved", "failed"), state("approved", "stopped"), state("changes", "running"), state("approved", "running"), state("open", "running"), state("open", null)], ["#1 CI failed", "#1 CI cancelled", "#1 changes asked", "#1 approved", "#1 CI running", "#1 in review"]);
 });
 
-test("a push takes the name of the session that made its commit, and the commit's title otherwise", () => {
+test("a push belongs to the session that made its commit", () => {
   const folders = { "/code/nav": folder("/code/nav", { made: made("a") }), "/code/other": folder("/code/other") };
   assert.deepEqual(rows({ folders, pushes: [push("a", "running", 1), push("b", "running", 2)] }), ["nav: CI running", "Add b: CI running"]);
   // Git can't say which session in a checkout it was, so each that had started by then is named.
@@ -58,7 +59,7 @@ test("a run cancelled because a newer push took its place isn't shown, and one c
 test("one session's work is one row, its worst state, with the rest on hover", () => {
   const [row, ...more] = told({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), ahead: 1, added: "+3" }) }, pushes: [push("a", "failed", 5)] });
   assert.equal(more.length, 0);
-  assert.equal(`${row.name}: ${wordsOf(row)}`, "nav: CI failed");
+  assert.equal(`${whoOf(row)}: ${wordsOf(row)}`, "nav: CI failed");
   assert.deepEqual([row, ...row.also].map(spelled), ["CI failed", "1 commit to push", "3 lines added, not committed"]);
   // Passed is the one state that says less than work still here.
   assert.deepEqual(rows({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), added: "+3" }) }, pushes: [push("a", "passed", 5)] }), ["nav: +3"]);
@@ -81,7 +82,7 @@ test("a session's own fix takes the place of the push that failed", () => {
   assert.deepEqual(rows({ folders, pushes: [push("c", "running", 1), push("b", "stopped", 5), push("a", "failed", 9)] }), ["Add c: CI running"]);
 });
 
-test("a pull request stands for its branch's pushes, and takes the name of the session on that branch", () => {
+test("a pull request stands for its branch's pushes, and belongs to the session on that branch", () => {
   const folders = { "/code/nav": folder("/code/nav", { branch: "pr-7", made: made("a"), ahead: 2 }) };
   assert.deepEqual(rows({ folders, prs: [pr(7, "open")], pushes: [push("a", "failed", 1, { branch: "pr-7" })] }), ["nav: #7 in review"]);
 });
@@ -99,7 +100,7 @@ test("a fork's push of the same commit is its own work, not the session's that m
 test("a repo cloned through an SSH alias and by its address is one repo, so its push has the session that made it", () => {
   const folders = { "/code/app": folder("/code/app", { repo: "github.com/me/app", made: made("a") }), "/code/app2": folder("/code/app2", { repo: "work/me/app" }) };
   const pushes = [push("a", "failed", 9)], [row, ...more] = told({ folders, repos: { "github.com/me/app": { pushes }, "work/me/app": { pushes } } });
-  assert.deepEqual([row.name, more], ["app", []]);
+  assert.deepEqual([whoOf(row), more], ["app", []]);
   // The log hears of it once, from the one with that session, whichever GitHub answered for first.
   for (const order of [["github.com/me/app", "work/me/app"], ["work/me/app", "github.com/me/app"]]) {
     const news = newsOf({ folders, repos: Object.fromEntries(order.map((repo) => [repo, { pushes }])) }, [session("app"), session("app2")], NOW);
@@ -113,7 +114,13 @@ test("a branch of the same name in another repo isn't the pull request's", () =>
   assert.deepEqual(rows({ folders, repos }), ["Title 7: #7 in review"]);
 });
 
-test("two sessions in one checkout share its lines and both are named, the newest first, and nothing shows for a repo with no session", () => {
+test("a row goes by what the work is, its title without the kind of change, or the folder it's still in", () => {
+  const names = (state) => told(state).map(({ name }) => name), folders = { "/code/nav": folder("/code/nav", { branch: "pr-7", ahead: 1 }) };
+  assert.deepEqual(names({ folders }), ["nav"]);
+  assert.deepEqual(names({ folders, prs: [pr(7, "open", { title: "fix(nav)!: keep the links" })] }), ["Keep the links"]);
+});
+
+test("two sessions in one checkout share its lines and it's either's, the newest first, and nothing shows for a repo with no session", () => {
   const folders = { "/code/nav": folder("/code/nav", { added: "+3" }), "/code/nav/src": folder("/code/nav", { added: "+3" }) };
   assert.deepEqual(rows({ folders, sessions: [session("old", "/code/nav", 1), session("new", "/code/nav/src", 2)] }), ["new, old: +3"]);
   assert.deepEqual(rows({ folders, sessions: [], pushes: [push("a", "failed", 1)], prs: [pr(1, "open")] }), []);
@@ -160,7 +167,7 @@ test("a title or a name that starts with a dash reaches the log as words", () =>
 
 test("work of a session with no row of its own has one after the agents, and a click opens the run, or the session while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
   row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
   assert.deepEqual(cx.opened, ["https://ci/a"]);
 
@@ -170,9 +177,9 @@ test("work of a session with no row of its own has one after the agents, and a c
 });
 
 test("with no agents, or nothing on its way out, there is no section", async () => {
-  assert.equal((await sidebar(() => answer([]))).row("section-pipeline"), null);
+  assert.equal((await sidebar(() => answer([]))).row("section-pushes"), null);
   const { row, asked } = await sidebar(() => answer([fresh("a", "failed")]), { terminals: [] });
-  assert.equal(row("section-pipeline"), null);
+  assert.equal(row("section-pushes"), null);
   assert.deepEqual(asked, [], "and nothing is looked up");
 });
 
@@ -200,12 +207,12 @@ const STEPS_SAY = "PlanBuildCIReviewUATShippedPlan skipped: no plan fileNo revie
 // The words of the card that resting on a row opens, which are only there while the pointer is.
 const rest = ({ side, row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); for (const { cards } of [side.sections, side.agents]) cards.warm = Boolean(cards.on); return row(`${id}-inside`); };
 const { stateColor } = await loadMod("../shared/work-states.js");
-test("resting on a row shows whose work it is, its whole title, its steps, and every state it is in", async () => {
+test("resting on a row shows whose work it could be, its whole title, its steps, and every state it is in", async () => {
   const page = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" }));
   assert.equal(page.row("work-push-/code/app/.git-main-a").tip, undefined, "a tooltip would open over the card");
-  assert.equal(text(rest(page, "work-push-/code/app/.git-main-a")), `navfeat(app): add a${STEPS_SAY}CI failed3 lines added, not committed`);
+  assert.equal(text(rest(page, "work-push-/code/app/.git-main-a")), `Add aby nav${STEPS_SAY}CI failed3 lines added, not committed`);
 
-  // Named after its own title, which the card then says once.
+  // No session's here.
   const other = await sidebar(() => answer([fresh("b", "failed")]));
   assert.equal(text(rest(other, "work-push-/code/app/.git-main-b")), `Add b${STEPS_SAY}CI failed`);
 });
@@ -248,7 +255,7 @@ test("while GitHub can't be asked, what it said last stays beside the new counts
   const page = await sidebar(() => says), { row, minute, settle } = page;
   says = answer(null, { added: "+9" });
   minute(); await settle();
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
   assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /9 lines added/);
 });
 
@@ -306,7 +313,7 @@ test("the log hears of one commit again when it reaches another branch or anothe
 test("a new copy of the sidebar draws what was last found at once", async () => {
   const { found } = { found: JSON.parse(answer([fresh("a", "failed")]).stdout) };
   const { row } = await sidebar(() => new Promise(() => {}), { localStorage: { pipeline: JSON.stringify(found) } });
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
 });
 
 test("the six steps sit at the end of a row's second line, and wait for the card where the words need all of it", async () => {
@@ -343,7 +350,7 @@ test("a look while Herdr is still loading its terminals keeps what was known, an
   host.state.terminals = [nav]; host.state.machines = machines("ready");
   draw(); await settle();
   assert.equal(asked.length, 1);
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
 });
 
 test("a folder git can't read this time keeps its counts and its repo's rows", async () => {

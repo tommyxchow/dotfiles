@@ -58,7 +58,7 @@ function prStateOf(pr) {
 }
 
 // What the script answered, as rows: { id, state, name, title, number, count, added, removed, url,
-// address, whose, also }, where `whose` are the addresses it could belong to. `sessions` are the agents as { address, name, folder, since }. The work in one
+// address, whose, also }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
 // checkout is one row, its worst state, with the rest of it in `also`.
 export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
   const byFolder = new Map();
@@ -67,13 +67,13 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     if (at?.repo) byFolder.set(at.checkout, { at, sessions: [...(byFolder.get(at.checkout)?.sessions ?? []), s] });
   }
   // Git can't say which session in a checkout did the work, so each one there that could have is
-  // named, the newest first.
-  const checkouts = [...byFolder.values()], names = (all) => all.map((s) => s.name).join(", ");
+  // in `whose`, the newest first.
+  const checkouts = [...byFolder.values()];
   const made = new Map();
   for (const checkout of checkouts) for (const [sha, at] of checkout.at.made ?? []) {
     const could = checkout.sessions.filter((s) => s.since <= at * 1000 + 999);
     const commit = commitIn(checkout.at.repo, sha);
-    if (could.length && !made.has(commit)) made.set(commit, { checkout, name: names(could), whose: could.map((s) => s.address) });
+    if (could.length && !made.has(commit)) made.set(commit, { checkout, whose: could.map((s) => s.address) });
   }
 
   const rows = [], live = new Set(checkouts.map(({ at }) => at.repo));
@@ -81,7 +81,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     if (!live.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
-      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, name: checkout && names(checkout.sessions), whose: checkout?.sessions.map((s) => s.address), title: pr.title, number: pr.number, ci: pr.ci, url: pr.url, at: pr.at });
+      rows.push({ id: `pr-${repo}-${pr.number}`, state: prStateOf(pr), checkout, whose: checkout?.sessions.map((s) => s.address), title: pr.title, number: pr.number, ci: pr.ci, url: pr.url, at: pr.at });
     }
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)), passed = new Set(), later = new Set(), told = new Set();
@@ -96,11 +96,11 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       // A checkout's newest push is the one that tells where its work stands.
       if (over || told.has(mine)) { if (mine) told.add(mine); continue; }
       if (mine) told.add(mine);
-      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: push.state, checkout: own?.checkout, name: own?.name, whose: own?.whose, title: push.title, url: push.url, at: push.at, main: Boolean(push.main) });
+      rows.push({ id: `push-${repo}-${push.branch}-${push.sha}`, state: push.state, checkout: own?.checkout, whose: own?.whose, title: push.title, url: push.url, at: push.at, main: Boolean(push.main) });
     }
   }
   for (const checkout of checkouts) {
-    const { ahead, added, removed, lines } = checkout.at, row = { checkout, name: names(checkout.sessions), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
+    const { ahead, added, removed, lines } = checkout.at, row = { checkout, name: checkout.at.checkout.split("/").at(-1), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
     if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead });
     if (added || removed) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
   }

@@ -13,7 +13,7 @@ import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
-import { steps } from "./home-steps.js";
+import { loose, steps } from "./home-steps.js";
 import { commits, today, usage } from "./home-side.js";
 import { LEAD, SECTION, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
@@ -30,7 +30,7 @@ export const HOME = "home", AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
 // both fit, which are about as tall as each other.
-const SECTIONS = { main: [needs, agents], side: [today, commits, usage], halves: [[today, usage], [commits]] };
+const SECTIONS = { main: [needs, agents, loose], side: [today, commits, usage], halves: [[today, usage], [commits]] };
 const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];
 const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
@@ -82,14 +82,14 @@ export class HomePage {
   // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the
   // sidebar has shared there's nothing said at all, since that would read as an answer.
   agents(t, view, cx) {
-    const { at, work } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = Boolean(work?.agents.length || work?.loose.length);
+    const { at, work } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = Boolean(work?.agents.length), under = { ...view, at: { ...at, main: room } };
     const stands = !work ? "" : work.stale ? HIDDEN : agentsLine(work, true) || "No agents are running. Each one you start shows here.";
     const beside = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, line = stands && div().id("agents-stand").min_w(0).text_size(LEAD).text_color(t.muted).child(stands);
     return v_flex().w(room).gap(at.short ? 12 : 20)
       .child(h_flex().gap(24).items_center().justify_between()
         .child((beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4)).min_w(0).child(div().flex_none().text_size(at.headline).line_height(1.2).font_semibold().text_color(t.foreground).child("Agents")).when(Boolean(line), (e) => e.child(line)))
         .when(any, (e) => e.child(switcher("agents-view", VIEWS, shown.id, t, (id, cx) => { this.pick(id); cx.notify(); }))))
-      .when(any, (e) => e.child(shown.draw(t, { ...view, at: { ...at, main: room } }, cx)));
+      .child(v_flex().gap(SECTION).children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)));
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, show(id) }, where `top` is

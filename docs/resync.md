@@ -316,8 +316,8 @@ task it belongs to, and a click on a live session's name goes there. A question 
 pick. Without `hq`, Inbox has only the docs, and one whose session is still
 running shows its questions the same way. Work on its way out, like uncommitted lines,
 commits to push, my pushes with their CI, and my open pull requests, shows on its
-own agent's row, and under "Other work" when it could be several agents' or "No agent on it" when it's
-no one's. Activity has today's, a row for each session: what shipped, what I
+own agent's row. What is no one agent's has sections of its own: "Your pull requests", "Your pushes" and "Not
+pushed yet" for what is still on this computer. Activity has today's, a row for each session: what shipped, what I
 decided, what went wrong and what is ready to read, from the log `bin/activity.mjs` keeps,
 and opens the whole log on the Activity page.
 The spaces list reruns the badge when a checkout

@@ -113,7 +113,7 @@ test("past four cards the rest wait behind a button, but never just one", async 
   assert.equal(cards(await mod(shared(asks([1, 2, 3, 4, 5].map(doc)), work()))), 5);
 });
 
-const PR = { ...agent("Fix uploads", "idle"), app: null, id: "pr", address: null, icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", says: "#3 in review" };
+const PR = { id: "pr", name: "Fix uploads", number: 3, state: "idle", icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", address: null, says: "#3 in review", by: [] };
 
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
@@ -124,16 +124,14 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   for (const [id, says] of [["docs", "Pick a red"], ["nav", "CI failed"], ["scratch", "Idle"]]) assert.equal(text(page.at(`now-${id}`)), says);
   assert.equal(style(page.at("now-docs"), "text_color"), stateColor(t, "blocked"));
   assert.match(text(page.at("work-scratch")), /A look around/);
-  assert.match(text(page.at("work-pr")), /Fix uploads.*No agent on it.*#3 in review/);
-  page.click("work-pr");
+  assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
+  assert.equal(text(page.at("section-loose")), "Your pull requestsFix uploads#3 in review");
+  page.click("loose-pr");
   assert.deepEqual(page.opened, ["https://x/pull/3"]);
 
   const kept = localStorage.getItem("agents.view"), again = await mod(facts);
   localStorage.setItem("agents.view", kept);
   assert.ok(again.at("work-docs"));
-  const half = await mod({ ...facts, width: 480 });
-  localStorage.setItem("agents.view", "steps");
-  assert.match(text(half.at("work-pr")), /No agent on it, #3 in review/, "with no column for how it stands");
 });
 
 test("the table's steps are the bar a row has: filled when done, hollow when skipped, and the state's color on the one it's at", async () => {
@@ -144,18 +142,19 @@ test("the table's steps are the bar a row has: filled when done, hollow when ski
   assert.equal(fill("b", "shipped"), t.ansi2);
 });
 
-test("work a helper has, or agents that share a folder, never says no agent is on it", async () => {
-  const helped = { ...PR, taken: true }, page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [helped])) });
-  assert.equal(text(page.at("section-loose")), "Other workFix uploads#3 in review");
-  const half = await mod({ page: "agents", ...shared(CLEAR, work([agent("nav", "working")], [helped])), width: 480 });
-  localStorage.setItem("agents.view", "steps");
-  assert.doesNotMatch(text(half.at("work-pr")), /No agent/);
+test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
+  const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "3 lines added, not committed", by: ["nav", "menu", "docs", "side"] };
+  const page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])) });
+  assert.equal(text(page.at("section-prs")), "Your pull requests1Fix uploads#3 in review, by fix");
+  assert.equal(text(page.at("section-folder")), "Not pushed yet1app3 lines added, not committed, shared by nav, menu and 2 more");
+  page.click("loose-app");
+  assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "nav" }]);
 });
 
-test("work no agent has is a line under the cards, on Home and on Agents, and opens where it is", async () => {
+test("work no agent has is a line under the agents, on Home and on Agents, and opens where it is", async () => {
   for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
     const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-    assert.equal(text(page.at("section-loose")), "Other workFix uploads#3 in review, no agent on it", name);
+    assert.equal(text(page.at("section-loose")), "Your pull requestsFix uploads#3 in review", name);
     page.click("loose-pr");
     assert.deepEqual(page.opened, ["https://x/pull/3"]);
     assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
@@ -163,7 +162,7 @@ test("work no agent has is a line under the cards, on Home and on Agents, and op
 });
 
 test("one row of other work has its heading beside it, and more or a narrow page put the heading over them", async () => {
-  const heads = async (rows, width) => kids((await mod({ page: "home", width, ...shared(CLEAR, work([agent("nav", "working")], rows)) })).at("section-loose")).length;
+  const heads = async (rows, width) => { const page = await mod({ page: "home", width, ...shared(CLEAR, work([agent("nav", "working")], rows)) }); return kids(page.at("section-prs") ?? page.at("section-loose")).length; };
   assert.equal(await heads([PR], 740), 1);
   assert.equal(await heads([PR, { ...PR, id: "pr2" }], 740), 2);
   assert.equal(await heads([PR], 480), 2);

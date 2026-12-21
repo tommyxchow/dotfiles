@@ -16,7 +16,7 @@ import { STEPS } from "./shared/steps.js";
 import { slotIn, slotLeft, slotTop, stepBar } from "./shared/steps-view.js";
 import { stateColor, stateMark, workColor } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
-import { loose, nowOf } from "./home-steps.js";
+import { nowOf } from "./home-steps.js";
 import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_PAD, AGENT_X, CODE, CODE_LINE, LEAD, LOOK, LOOK_NAME, LOOK_SHORT, LOOK_X, MAT, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
@@ -127,14 +127,11 @@ function grid(t, view, shown) {
   return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent) => card(t, agent, view, width, tall)));
 }
 
-// The cards, and the work no card has close under them.
-const withLoose = (t, view, el) => v_flex().gap(20).children([el, loose(t, view)].filter(Boolean));
-
 // Home's: a few of them, and a way to the rest.
 export function agents(t, view) {
   const all = view.work?.agents ?? [], across = acrossOf(view.at), shown = all.filter(busy).slice(0, across * rowsOn(view.at, across));
-  if (!shown.length) return loose(t, view);
-  return section("agents", heading(t, "agents", "Agents", all.length, shown.length < all.length && { says: "See all", go: (cx) => view.show("agents", cx) }), withLoose(t, view, grid(t, view, shown)));
+  if (!shown.length) return null;
+  return section("agents", heading(t, "agents", "Agents", all.length, shown.length < all.length && { says: "See all", go: (cx) => view.show("agents", cx) }), grid(t, view, shown));
 }
 // The Agents page's, every one.
-export const cards = (t, view) => withLoose(t, view, view.work.agents.length > 0 && grid(t, view, view.work.agents));
+export const cards = (t, view) => grid(t, view, view.work.agents);

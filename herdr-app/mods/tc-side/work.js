@@ -16,7 +16,8 @@ import { isShipped } from "./shared/steps-view.js";
 import { workColor, workState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
-const hueName = (row) => { const { color, loud } = stateOf(row.state); return loud ? "wrong" : color; };
+// By name, for Home to draw in its own theme.
+export const hueName = (row) => { const { color, loud } = stateOf(row.state); return loud ? "wrong" : color; };
 export const hueOf = (t, row) => hueIn(t, hueName(row));
 
 // A row and the rest of its checkout's work, a line each, for a card.
@@ -29,7 +30,7 @@ const LABELS = "work.labels", LABELS_MOST = 100;
 
 export class Work {
   constructor(pipeline, log, persist) {
-    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map();
+    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.loose = [];
     try { this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []); } catch { this.labels = new Map(); }
   }
 
@@ -37,17 +38,20 @@ export class Work {
   // task of its own, and a helper in its parent's folder is on its parent's.
   // `drawn` are the addresses with a row: work of one without has a row of its own.
   look(drawn, now = Date.now()) {
-    const live = new Map(terminals().filter((k) => k.state === "live" && drawn.has(k.address)).map((k) => [k.address, k]));
+    const running = new Map(terminals().filter((k) => k.state === "live").map((k) => [k.address, k])), live = new Map([...running].filter(([at]) => drawn.has(at)));
     this.owned = new Map();
     this.loose = [];
-    this.all = []; // Every row with its agent, or null, in the order they're shown.
+    this.all = []; // Every row with its agent, or null, and the names of each it could be from, in the order they're shown.
     for (const row of this.pipeline.rows(now)) {
       const could = (row.whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))), own = could.filter((at) => !could.includes(live.get(at).parent));
       const owner = own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
       if (owner) this.owned.set(owner, row);
       else if (loading()) continue; // Until Herdr knows every agent, whose it is can't be told.
-      else this.loose.push(row);
-      this.all.push({ row, owner });
+      const from = (row.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))), whose = from.filter((at) => !from.includes(running.get(at).parent)), by = whose.map((at) => nameOf(running.get(at)));
+      // A click goes to one its card names, and to HQ only when the work is nobody else's.
+      const address = row.url ? null : whose[0] ?? row.address;
+      if (!owner) this.loose.push({ ...row, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
+      this.all.push({ row: { ...row, address }, owner, by });
     }
     // When each one's step label last changed. One that was there from the start could be from any time.
     let changed = false;
@@ -69,7 +73,7 @@ export class Work {
     this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
   }
 
-  // { row, owner } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
+  // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
   besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)); }
 
   // { row, steps, wrong, plan, did } for one agent.

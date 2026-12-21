@@ -276,7 +276,7 @@ export default class SheetSide extends View {
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
-    const rows = this.agents.rows(t, this.agents.arrange(cx)), loose = this.sections.loose(t, width);
+    const rows = this.agents.rows(t, this.agents.arrange(cx));
     const sectionRows = this.sections.rows(t, width);
     this.sections.scrollTo(this.scroll, 1, cx);
     const folded = this.folded(), below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
@@ -298,8 +298,7 @@ export default class SheetSide extends View {
             .when(empty && !folded && !loading(), block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .map(tipOn(t, "agents-block", "Older versions and agents inside tmux may not report it."))
               .child("No agents to show yet. Each one you start shows here.")))
-            // What no agent has stays when they're folded away, since their count doesn't say it.
-            .children(folded ? loose : [...rows, ...loose])
+            .children(folded ? [] : rows)
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
           .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)))))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))

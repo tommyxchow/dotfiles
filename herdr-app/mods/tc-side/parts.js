@@ -51,9 +51,9 @@ export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).trunc
 export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = false, onClick = null, extra = null, end = [], kept = false } = {}) {
   return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
     .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${kept ? "-kept" : ""}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
-    .child(div().flex_none().text_color(label).child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
+    .child(div().min_w(0).truncate().text_color(label).child(title)).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
-    .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
+    .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON).flex_none()));
 }
 // One thing on the folded sidebar.
 export const RAIL_H = 36;

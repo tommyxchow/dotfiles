@@ -1,15 +1,15 @@
-// What comes under the agents: work on its way out that is no agent's here (pipeline.js, work.js), as rows of
-// the same list, and Activity, with today's of what shipped, got decided, went wrong or is ready to read. Neither
+// What comes under the agents: work on its way out that is no agent's here (pipeline.js, work.js), like your open pull
+// requests, and Activity, with today's of what shipped, got decided, went wrong or is ready to read. Neither
 // needs HQ: any session's closing message is in the activity log (shared/activity.js), and the Docs page has all
 // of it. A section isn't drawn with nothing in it.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings } from "herdr";
-import { GAP, GROUP_H, GROUP_TOP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
 import { answeredCard, cardIcon, cardTop } from "./inbox-cards.js";
 import { Pipeline, spelled, stateOf, stepsFor } from "./pipeline.js";
-import { Work, hueOf, linesOf } from "./work.js";
+import { Work, hueName, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
@@ -23,14 +23,13 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { bare } from "./shared/titles.js";
-import { Clicks } from "./shared/work-rows.js";
+import { Clicks, byline, grouped } from "./shared/work-rows.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
-const TITLES = { activity: "Activity" };
+const ACTIVITY = "Activity";
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3, EARLIER = 6;
 const SEE_ALL = "See all";
@@ -66,8 +65,8 @@ export class Sections {
   // The work none of the agents Home shows has, as Home shows it (shared/home-data.js): what's no agent's, and what's
   // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
   forHome(agents) {
-    return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, owner }) => {
-      return { id: row.id, name: row.name, app: null, icon: stateOf(row.state).icon, state: standing(row), says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: standing(row) === "wrong", url: row.url ?? null, address: row.address ?? null, taken: Boolean(owner || row.whose?.length) };
+    return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, by }) => {
+      return { id: row.id, name: row.name, number: row.number ?? null, icon: stateOf(row.state).icon, hue: hueName(row), state: standing(row), says: spelled(row), url: row.url ?? null, address: row.address ?? null, by };
     });
   }
 
@@ -87,12 +86,14 @@ export class Sections {
     });
   }
 
-  // Work with no agent of its own here, like a pull request whose session has closed, after the agents. Drawn
-  // once they are, since that's what says whose work is whose.
+  // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
+  // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
+  inWork(t, width) {
+    return grouped(this.work.loose).flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => rows.map((row) => this.lay(id, `work-row-${row.id}`, this.loosely(t, row, width - SIDES_PX - INDENT_PX)))));
+  }
+  // The same in the folded sidebar's card, where nothing folds, and under the same line.
   loose(t, width) {
-    const { loose } = this.work;
-    // Under a heading, or it would read as part of the state above it. Agents who share a folder are named on its row.
-    return loose.length ? [heading(t, "loose", loose.some(({ whose }) => whose?.length) ? "Other work" : "No agent on it", { count: loose.length }).mt(GROUP_TOP).h(GROUP_H), ...loose.map((row) => this.loosely(t, row, width - SIDES_PX - INDENT_PX))] : [];
+    return grouped(this.work.loose).flatMap(({ id, name, rows }) => [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border), heading(t, id, name, { label: t.muted, count: rows.length }).mt(HEADING_TOP).mb(HEADING_BOTTOM), ...rows.map((row) => this.loosely(t, row, width - SIDES_PX - INDENT_PX))]);
   }
 
   // As an agent's row is: a mark, a name, what it says, and the six steps. A click opens the run or the pull
@@ -110,13 +111,14 @@ export class Sections {
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? row.title : null, steps, now: nowHue(t, row),
+    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), task: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowHue(t, row),
       work: linesOf(t, row) });
   }
 
   rows(t, width) {
     this.laid = [];
-    return this.inActivity(t, width);
+    this.width = width;
+    return [...this.inWork(t, width), ...this.inActivity(t, width)];
   }
 
   // All of today, a row for each session, so one that did ten things is one row that says so. Before today has
@@ -125,7 +127,6 @@ export class Sections {
     const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX, today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
     const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
     const live = running();
-    this.width = width;
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
     const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
     return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 }))));
@@ -145,9 +146,13 @@ export class Sections {
   }
 
   heading(t, id, count, closed, onClick, kept = false) {
+    if (id !== "activity") {
+      const { name, tip } = grouped(this.work.loose).find((group) => group.id === id);
+      return heading(t, id, name, { label: t.muted, count, closed, onClick, kept }).map(tipOn(t, `section-${id}${kept ? "-kept" : ""}`, tip)); // It can be in the list too.
+    }
     // Its count says what it's of, where there's room.
-    const says = `${count} today`, whole = textPx(`${TITLES[id]} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
-    return heading(t, id, TITLES[id], { label: t.muted, count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(says), end: [!closed && this.seeAll(t)] });
+    const says = `${count} today`, whole = textPx(`${ACTIVITY} ${says} ${SEE_ALL}`, TEXT) + 2 * GAP <= this.width - SIDES_PX;
+    return heading(t, id, ACTIVITY, { label: t.muted, count: whole ? 0 : count, closed, onClick, kept, extra: whole && count > 0 && div().id("activity-today").font_normal().child(says), end: [!closed && this.seeAll(t)] });
   }
 
   seeAll(t) {
@@ -180,7 +185,7 @@ export class Sections {
     this.look = { scroll, above, room };
     this.kept = headings.join("|");
     if (!headings.length) return null;
-    const counts = { activity: this.today() };
+    const counts = { activity: this.today(), ...Object.fromEntries(grouped(this.work.loose).map(({ id, rows }) => [id, rows.length])) };
     return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
       .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); this.reveal = id; cx.notify(); }, true)));
   }

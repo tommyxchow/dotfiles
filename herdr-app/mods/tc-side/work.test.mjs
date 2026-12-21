@@ -29,11 +29,11 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
   const row = (id) => find(side.render(cx), id), settle = () => new Promise((resolve) => setImmediate(resolve));
   // Resting there long enough for every timer it starts to go off, as one does before a card opens.
-  const rest = (id) => { timers.length = 0; row(`row-agent-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`agent-${id}-inside`); };
+  const restOn = (id) => { timers.length = 0; row(`row-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`${id}-inside`); }, rest = (id) => restOn(`agent-${id}`);
   const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
   const markOf = (id) => { const [mark] = kids(row(`mark-${id}`)); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
   const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
-  return { side, cx, asked, row, rest, away, settle, slots, markOf, fire: () => { for (const fn of timers.splice(0)) fn(cx); } };
+  return { side, cx, asked, row, rest, restOn, away, settle, slots, markOf, fire: () => { for (const fn of timers.splice(0)) fn(cx); } };
 }
 
 test("work shows on its own agent's row, as the six steps and what went wrong, and isn't listed again", async () => {
@@ -45,11 +45,13 @@ test("work shows on its own agent's row, as the six steps and what went wrong, a
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
 
-test("work in a checkout two agents share is neither's, and has a row that names both", async () => {
-  const { row } = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], folders: { nav: { made: [["shared", Date.now() / 1000]] } }, pushes: [push("shared", "failed")] });
+test("work in a checkout two agents share is neither's, and has a row that goes by what it is, whose card names both but not HQ", async () => {
+  const { row, restOn, side, cx } = await sidebar({ terminals: [{ ...hq, cwd: "/code/nav" }, worker("nav"), worker("menu", { cwd: "/code/nav" })], workers: [worker("nav")], folders: { nav: { made: [["shared", Date.now() / 1000]] } }, pushes: [push("shared", "failed")] });
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
-  assert.match(text(row(`work-push-${REPO}-main-shared`)), /^(nav, menu|menu, nav)CI failed/);
-  assert.match(text(row("section-loose")), /^Other work/);
+  const id = `work-push-${REPO}-main-shared`;
+  assert.match(text(row(id)), /^Add sharedCI failed/);
+  assert.match(text(restOn(id)), /^Add sharedshared by (nav and menu|menu and nav)/);
+  assert.equal(text(find(side.render(cx), "agents-block")).includes("Add shared"), false, "it isn't in the agents' list");
 });
 
 test("a click on work no one agent has always says something, and only one that leads to a session goes there", async () => {
@@ -82,6 +84,31 @@ test("a click on work no one agent has always says something, and only one that 
   assert.match(text(online.row(gone)), /Couldn't open it/);
 });
 
+test("what isn't pushed says which session a click opens, HQ too", async () => {
+  const card = async (more) => text((await sidebar({ folders: { nav: { added: "+3" } }, ...more })).restOn("work-lines-/code/nav"));
+  assert.match(await card({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })] }), /^navshared by (nav and menu, opens nav|menu and nav, opens menu)/);
+  assert.match(await card({ terminals: [{ ...hq, cwd: "/code/nav" }], workers: [worker("nav")] }), /^navopens hq/);
+  // A newer helper, and HQ, are in none of its words, so a click doesn't go to one either.
+  const { row, cx } = await sidebar({ workers: [worker("nav", { created_ms: 1 }), worker("menu", { cwd: "/code/nav", created_ms: 2 }), worker("aide", { cwd: "/code/nav", parent: "nav", created_ms: 3 })], folders: { nav: { added: "+3" } } });
+  row("work-lines-/code/nav").handlers.on_click({}, cx);
+  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "menu" }]);
+});
+
+test("each kind of work no agent has is a section that says what it is, and folds", async () => {
+  const pr = { number: 41, title: "feat: x", url: "https://pr/41", branch: "old", review: "open", ci: "passed", at: Date.now() }, pushed = push("gone", "failed", { branch: "other" });
+  const heads = async (more) => { const { row } = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], ...more }); return ["prs", "pushes", "folder"].map((id) => { const head = row(`section-${id}`); return head && text(head); }); };
+  assert.deepEqual(await heads({}), [null, null, null]);
+  assert.deepEqual(await heads({ prs: [pr], folders: { nav: { added: "+3" } } }), ["Your pull requests1", null, "Not pushed yet1"]);
+  assert.deepEqual(await heads({ pushes: [pushed] }), [null, "Your pushes1", null]);
+  assert.deepEqual(await heads({ prs: [pr], pushes: [pushed] }), ["Your pull requests1", "Your pushes1", null]);
+
+  const { row, cx } = await sidebar({ workers: [worker("nav")], prs: [pr] });
+  assert.ok(row(`work-pr-${REPO}-41`));
+  row("section-prs").handlers.on_click({}, cx);
+  assert.equal(row(`work-pr-${REPO}-41`), null);
+  assert.ok(row("section-prs"));
+});
+
 test("a helper in its parent's checkout is on the parent's work", async () => {
   const helper = { ...worker("tests"), parent: "nav", cwd: "/code/nav" }, { row } = await sidebar({ workers: [worker("nav"), helper], folders: { nav: { added: "+3" } } });
   assert.ok(row("steps-nav"));
@@ -95,8 +122,8 @@ test("on Home, a helper's failed run in a checkout of its own is listed, and nob
   row("nav");
   const agents = side.agents.forHome(), loose = side.sections.forHome(agents);
   assert.deepEqual(agents.map((one) => one.address).sort(), ["lead", "nav"]);
-  assert.deepEqual(loose.map((one) => [one.name, one.state]).sort(), [["Add gone", "wrong"], ["deep", "wrong"], ["fix", "wrong"]]);
-  assert.deepEqual(loose.filter((one) => one.taken).map((one) => one.name).sort(), ["deep", "fix"]);
+  assert.deepEqual(loose.map((one) => [one.name, one.state]).sort(), [["Add deep", "wrong"], ["Add fix", "wrong"], ["Add gone", "wrong"]]);
+  assert.deepEqual(loose.map((one) => [one.name, ...one.by]).sort(), [["Add deep", "deep"], ["Add fix", "fix"], ["Add gone"]]);
   assert.equal(row(`work-push-${REPO}-main-fix`), null, "the sidebar has it on the helper's own row");
 });
 
