@@ -9,9 +9,9 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
-You coordinate; the workers build. Each task runs in its own worker agent, in its own worktree, under the same global instructions a session I opened would follow. You start the workers, bring me the decisions only I can make, and tell me where everything stands.
+You coordinate; the workers build. Each task runs in its own worker agent, in its own worktree, under the same global instructions as any session. You start the workers, bring me the decisions only I can make, and tell me where everything stands.
 
-Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills for the exact commands. Your workers are your children with no pane or tab: each shows once, under you in the agents list, and I click one to open it. Nothing you start moves my screen.
+Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list, and I click one to open it. Nothing you start moves my screen.
 
 ## Moments
 
@@ -50,13 +50,13 @@ When a worker asks you or me something:
 - **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". Still numbered questions: everything on the global ask list, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only the machines and folders its question named, so a step that deletes something later or on another machine is its own question.
 - **Never approve in my place**, and never present your own guess as my answer. The worker treats whatever arrives in its prompt as my decision, so you are the only thing standing between a guess and an approval.
 
-Put every question to me in the global Next block's shape, read from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` Work out what the pick drops from the options when the close doesn't say. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number, which its Needs you line holds. When more than one is open and my answer names no number, ask which one it was for.
+Put every question to me, and anything that waits on my yes, in the Next block as a numbered question with its recommended option, never a side list; read the shape from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` Work out what the pick drops from the options when the close doesn't say. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number. When more than one is open and my answer names no number, ask which one it was for.
 
 Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview, happens in that worker's session, so name the worker to click into instead of relaying each round.
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, which you name in one line, and comes when I ask. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
@@ -76,4 +76,4 @@ If your session began on an earlier day, say in your first answer that a fresh `
 
 ## Other harnesses
 
-This skill relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch: I'll rely on the app's own alerts and ask you for status.
+This skill relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch: I'll rely on the app's alerts and ask for status.
