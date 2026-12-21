@@ -51,16 +51,9 @@ state '{"theme":{"light":"flexoki-light","dark":"flexoki-dark"}}'
 app layout.switch --name tc; app space.new; sleep 2; app layout.resize --id sidebar --px 268; sleep 1
 osascript -e 'tell application "System Events" to set frontmost of process "herdr-app" to true'
 osascript -e 'tell application "System Events" to get {position, size} of window 1 of process "herdr-app"'
-look flex-dark; state '{"appearance":"light"}'; look flex-light; state '{"appearance":"dark"}'
-cliclick m:164,74; sleep 1; look hover-search
-cliclick m:258,74; sleep 1.5; look hover-fold
-cliclick c:164,74; sleep 1; look click-search; cliclick kp:esc; sleep 1
-cliclick c:258,74; sleep 1.5; look click-fold
-cliclick m:50,634; sleep 1.5; look hover-expand; cliclick c:50,634; sleep 1.5; look click-expand
-app layout.resize --id sidebar --px 200; cliclick c:166,74; sleep 1; look click-icon; cliclick kp:esc; sleep 1
-app layout.resize --id sidebar --px 268
-osascript -e 'tell application "System Events" to set value of attribute "AXFullScreen" of window 1 of process "herdr-app" to true'; sleep 4; look full
-app layout.resize --id sidebar --px 76; look full-rail
-osascript -e 'tell application "System Events" to set value of attribute "AXFullScreen" of window 1 of process "herdr-app" to false'; sleep 4; look full-back
+cliclick m:164,74; sleep 2; look tip-box
+cliclick m:258,74; sleep 1; cliclick c:258,74; sleep 1.5; look folded
+cliclick m:50,634; sleep 1; cliclick c:50,634; sleep 1.5; look opened
+app layout.resize --id sidebar --px 200; cliclick m:158,74; sleep 2; look tip-icon
 HERDR_APP_HOME="$w/home" herdr-app status; try down "$w"
 exit 0

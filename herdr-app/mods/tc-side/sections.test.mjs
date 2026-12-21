@@ -521,6 +521,23 @@ test("beside macOS's own buttons, a sidebar too narrow for the search box's word
   const small = await partAt("top", 200, MAC), cx = { stop_propagation() {}, notify() {} };
   click(find(small, "sheet-search"), cx);
   assert.deepEqual(host.ran.at(-1)?.[0], "app.palette");
+  const tiny = await partAt("top", 205, MAC, 0.5);
+  assert.equal(find(tiny, "sheet-search"), null, "with no room for that either, it's left out rather than put under them");
+  assert.ok(find(tiny, "sheet-sidebar-toggle"));
+});
+
+test("folded under macOS's own buttons, the fold button forgets the pointer that was on it", async () => {
+  const at = (px) => ({ id: "root", traffic_lights: [12, 16], children: [{ id: "sidebar", size: { px } }] });
+  host.reset({ props: { part: "top" }, window: MAC, settings: { font_size: 14, zoom: 1 }, layout: at(268) });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { focus_handle, timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  const lit = () => { const layer = find(side.render(cx), "sheet-sidebar-toggle-lit"); return layer && [layer, style(layer, "opacity")]; };
+  lit()[0].handlers.on_hover(true, cx);
+  assert.equal(lit()[1], 1);
+  host.state.layout = at(76);
+  assert.equal(lit(), null, "gone from under the pointer, which Herdr never reports as leaving");
+  host.state.layout = at(268);
+  assert.equal(lit()[1], 0, "so opened again, it isn't lit");
 });
 
 test("the search box's icon is in line with the rows' under it", async () => {
