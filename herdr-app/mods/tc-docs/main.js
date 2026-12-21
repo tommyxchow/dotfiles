@@ -40,7 +40,7 @@
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
 //   for the sidebar's Inbox list, and `read=<path>#<question>` at that question. `activity` opens
-//   Activity there, `activity=<id>` with that entry open, and `report=<id>` with its whole report.
+//   Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like decided, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs.
 // - Icons are Lucide's (ISC).
@@ -83,7 +83,7 @@ import { cheer } from "./shared/cheer.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
-import { appIcon } from "./shared/app-icon.js";
+import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
@@ -1146,11 +1146,11 @@ export default class Docs extends View {
   // search's hit, which says why it's there on one.
   under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], last = null } = {}) {
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
-    const tight = this.tight(), width = this.across().column - less, icon = appIcon(app, ICON_PX, t), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
+    const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
-    const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon ? [this.harness(t, id, app, icon, Boolean(address))] : []).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
+    const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
       .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).map(tipOn(t, `from-${id}`, "Go to this session")).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
-    const whose = icon || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
+    const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own = tight && (whose.length || lead.length || last) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose).when(Boolean(last), (e) => e.child(div().flex_1()).child(small(div()).child(last)))] : [];
@@ -1188,9 +1188,6 @@ export default class Docs extends View {
     return line.flex().children([...parts, div().min_w(0).truncate().child(text.slice(spots.at(-1)[1]))]);
   }
 
-  // The icon of the harness a session runs in, as the agents list has it.
-  // Faded once that has closed, so it doesn't read as still running.
-  harness(t, id, app, icon, runs) { return div().id(`app-${id}`).flex_none().map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`)).opacity(runs ? 1 : 0.45).child(icon); }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
   whose(doc) { const own = this.sessionOf(doc); return { name: beside(doc, own?.name), app: this.harnesses.of(doc, own), address: own?.address ?? null }; }
 
@@ -1511,8 +1508,8 @@ export default class Docs extends View {
   ownOf(doc) { return answersTo(doc).from ? asker(doc, this.sessions) : this.sessionOf(doc); }
   // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
   sessionLink(t, doc) {
-    const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), icon = appIcon(app, ICON_PX, t), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(address ? t.foreground : t.dim);
-    const named = row.when(Boolean(icon), (e) => e.child(this.harness(t, "header", app, icon, Boolean(address))));
+    const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(address ? t.foreground : t.dim);
+    const named = row.children(harnessIcon(t, "header", app, Boolean(address)));
     if (!address) return named.child(div().min_w(0).truncate().child(name));
     return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", "Go to this session"))
       .on_click(() => goToSession(address)).child(div().min_w(0).truncate().child(name)).child(svg(`${ICON}/arrow-right.svg`).size(12).flex_none());

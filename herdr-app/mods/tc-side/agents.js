@@ -47,7 +47,7 @@
 // - A worker's branch cuts at the start, keeping the end that differs.
 // The scroll-edge fades are in main.js.
 
-import { div, image, svg } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { beingRedone } from "./answering.js";
@@ -61,6 +61,7 @@ import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { NO_FILL, lights, more, swap } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
+import { appIcon } from "./shared/app-icon.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { isShipped, stepBar, stepBarPx } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -189,13 +190,6 @@ const RUNS = new Set(["running", "failed", "stopped"]);
 const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address });
 
 const helperName = k => k.name || k.template || k.program?.name || k.address;
-
-function appIcon(program, size, t) {
-  if (!program?.icon) return null;
-  return program.tint
-    ? svg(program.icon).size(size).flex_none().text_color(t.foreground)
-    : image(program.icon).size(size).flex_none();
-}
 
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
 // name doesn't move when it changes.

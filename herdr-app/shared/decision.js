@@ -46,3 +46,29 @@ export const recorded = (asks, answers, { to = null, path = null }) => asks.map(
   const { pick, note } = answers[ask.key], doc = ask.path ?? path, says = pick && named(ask.options.find((o) => o.letter === pick));
   return { ...(ask.id && { id: String(ask.id) }), key: ask.key, title: flat(ask.title), ...(pick && { pick }), ...(says && { says }), ...(note?.trim() && { note: note.trim() }), ...(isSentBack(ask, answers[ask.key]) && { back: true }), ...(doc && { doc }), ...(to && { to }) };
 });
+
+// The same read back: each question answered in the log's lines (activity.js), the newest first and once each, with ones
+// answered together in the order they were asked, as
+// { row, key, id, title, pick, says, over, note, at, entry, by, doc }. `row` tells it from every other doc's, `key` is the
+// question's own, `over` is what lost, as { letter, says }, and `entry` the log's entry. One sent back since isn't in it, for nothing is decided until it's asked again.
+export function answered(lines) {
+  const found = new Map();
+  for (const { answers = [], more = "", at, id: entry, by = "" } of lines) answers.forEach((one, i) => {
+    const row = `${one.doc}#${one.id || one.key}`, told = wordsOf(one, more.split("\n")[i] ?? "");
+    found.set(row, { row, key: one.key, id: one.id || null, title: one.title, pick: one.pick || null, says: one.says || told.says, over: told.over, note: one.note, at, entry, by, doc: one.doc || null, back: one.back });
+  });
+  return [...found.values()].filter((one) => !one.back).sort((a, b) => b.at - a.at);
+}
+// What `decision` wrote of one answer: "10. Menu look. Picked a, one list. Over b, two; c, none. Your note: ..."
+function wordsOf({ id, title, pick }, line) {
+  const lead = `${id ? `${id}. ` : ""}${ended(title)} Picked ${pick}`, [, says = "", over = "", end = "."] = (pick && line.startsWith(lead) && /^(?:, (.*?))?[.!?…](?: Over ([a-z](?:, .*?|; .*?)?)([.!?…]))?(?= Your note: |$)/.exec(line.slice(lead.length))) || [];
+  const lost = [];
+  // A choice's own words can hold "; b, " too, but the letters only go up, never name the pick, and the last of one is it.
+  for (const part of over ? `${over}${end === "." ? "" : end}`.split(/; (?=[a-z](?:, |;|$))/) : []) {
+    const last = lost.at(-1), again = part[0] === last?.letter && lost.length > 1;
+    if (last && !again && (part[0] === pick || part[0] <= last.letter)) { last.says += `; ${part}`; continue; }
+    if (again) { lost.pop(); lost.at(-1).says += `; ${last.letter}, ${last.says}`; }
+    lost.push({ letter: part[0], says: part.slice(3) });
+  }
+  return { says, over: lost };
+}

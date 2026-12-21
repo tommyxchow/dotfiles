@@ -1933,3 +1933,97 @@ test("the Agents list says it's empty only once Herdr knows every terminal", asy
   const says = async (layout) => text((await sidebar(268, { terminals: [], agents: [], shared: {}, files: {}, machines: [{ name: null, layout }] }, "agents")).draw()).includes("No agents to show yet");
   assert.deepEqual([await says("ready"), await says("loading")], [true, false]);
 });
+
+// Two answers sent together and an older one asked in no doc, with nothing waiting now.
+const answered = (id, pick, says, over, doc) => ({ more: `${id}. Question ${id}. Picked ${pick}, ${says}. Over ${over}.`, answers: [{ id, key: `k${id}`, title: `Question ${id}`, pick, note: "", back: false, doc, to: "t1" }] });
+const answers = (doc) => {
+  const [ten, eleven] = [answered("10", "b", "one list", "a, three; c, none", doc), answered("11", "a", "blue", "b, red", doc)];
+  return [{ id: "e2", kind: "decided", minutes: 5, by: "nav-menu", more: `${ten.more}\n${eleven.more}`, answers: [...ten.answers, ...eleven.answers] }, { id: "e1", kind: "decided", minutes: 50, by: "gone", ...answered("7", "a", "keep it", "b, drop it", null) }];
+};
+async function until(there) { for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(there(), String(there)); }
+// Inbox over a log of those answers, with their doc still there unless it says `gone`, `none` where nothing was answered, and HQ's board as `board` has it.
+const inbox = ({ entries, none, gone, board: said, ...state } = {}) => atNoon(async () => {
+  const home = mkdtempSync(join(tmpdir(), "side-test-")).replaceAll("\\", "/"), doc = `${home}/docs/checkout/plan.md`;
+  const { readTextFile } = logged(entries?.(doc) ?? answers(doc), home), files = { ...(gone ? {} : { [doc]: "# Checkout" }), ...(said ? { [`${home}/.local/state/hq/board.md`]: said } : {}) };
+  const page = await sidebar(362, { terminals: [], agents: [], shared: {}, home, ...state, files, readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? readTextFile(path) }, "inbox");
+  await until(() => page.side.inbox.lately.length || none);
+  const row = (id) => atNoonNow(() => find(page.draw(), id)), rows = () => atNoonNow(() => findAll(page.draw(), (el) => /^decided-row-/.test(el.elementId ?? "")).map((el) => el.elementId.slice(12)));
+  return { ...page, doc, files, row, rows };
+});
+const OPENED = { localStorage: { "answer.decided": "true" } };
+
+test("with nothing waiting, Decided opens what you last answered, with your pick and what it beat, and stays as you left it", async () => {
+  const { doc, row, rows, cx } = await inbox();
+  assert.deepEqual(rows(), [], "closed until you ask");
+  click(row("section-answer"), cx);
+  assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
+  assert.match(text(row(`decided-${doc}#10`)), /Question 10.*Picked b: One list.*Over a: Three; c: None/);
+  assert.equal(localStorage.getItem("answer.decided"), "true");
+  click(row("section-answer"), cx);
+  assert.deepEqual([rows(), host.ran], [[], []]);
+});
+
+test("a decided question opens its doc there, one asked in no doc or in one that's gone opens its Activity entry, and See all opens every one", async () => {
+  const { doc, row, cx } = await inbox(OPENED);
+  for (const id of [`decided-${doc}#11`, "decided-#7", "decided-all"]) { const before = host.ran.length; click(row(id), cx); await until(() => host.ran.length > before); }
+  assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#11`, undefined], ["tc-docs.activity=e1", undefined], ["tc-docs.activity=decided", undefined]]);
+  const gone = await inbox({ ...OPENED, gone: true });
+  click(gone.row(`decided-${gone.doc}#11`), gone.cx);
+  await until(() => host.ran.length);
+  assert.deepEqual(host.ran, [["tc-docs.activity=e2", undefined]]);
+  const moved = await inbox(OPENED);
+  moved.files[moved.doc] = undefined; // Since the log was read.
+  click(moved.row(`decided-${moved.doc}#11`), moved.cx);
+  await until(() => host.ran.length);
+  assert.deepEqual(host.ran, [["tc-docs.activity=e2", undefined]]);
+});
+
+test("while a question waits there is no Decided, and with nothing ever answered there is none either", async () => {
+  const waiting = await inbox({ ...OPENED, board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }] });
+  assert.match(text(waiting.row("section-answer")), /^Inbox1/);
+  assert.deepEqual([waiting.rows(), waiting.row("inbox-decided")], [[], null]);
+  const closed = await inbox({ ...OPENED, board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n" });
+  assert.match(text(closed.row("section-answer")), /HQ closed with 1 question open$/);
+  assert.equal(closed.row("inbox-decided"), null);
+  const never = await inbox({ ...OPENED, none: true, entries: () => [{ id: "s" }] });
+  assert.deepEqual([never.rows(), never.row("inbox-decided")], [[], null]);
+});
+
+test("the folded sidebar's check opens the same answers in a card, open there whatever the fold says", async () => {
+  const page = await inbox();
+  host.state.sidebarWidth = 44;
+  page.row("answer-card").handlers.on_open_change(true, page.cx);
+  assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10.*Picked b.*Question 7.*See all/);
+  const never = await inbox({ none: true, entries: () => [{ id: "s" }] });
+  host.state.sidebarWidth = 44;
+  assert.equal(never.row("answer-card"), null);
+  assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
+});
+
+test("a session's harness icon is by its name in Inbox and in Activity, faded once it has closed", async () => {
+  const app = { ...claude, icon: "claude.svg" }, stopped = { address: "t9", name: "nav-menu", status: "blocked", program: app, state: "live", pane: "p9" };
+  const { rest } = await activity([{ id: "a", by: "nav" }, { id: "b", by: "gone", session: "ses_1" }, { id: "c", by: "who" }], { terminals: [{ address: "t2", state: "live", program: app, name: "nav", created_ms: 1 }], agents: [] });
+  const icon = (entry) => { const el = find(rest(`activity-${entry}`), `app-credit-${entry}`); return el && style(el, "opacity"); };
+  const [runs, closed, unknown] = ["a", "b", "c"].map(icon);
+  assert.ok(closed < runs);
+  assert.equal(unknown, null, "one whose harness nothing says");
+  assert.ok(find((await inbox({ none: true, entries: () => [{ id: "s" }], terminals: [stopped], agents: [stopped] })).row("section-answer"), "app-inbox-quiet"));
+});
+
+test("an answer from days ago is still in Decided, whatever has been logged since", async () => {
+  const day = 24 * HOUR, { rows, doc } = await inbox({ ...OPENED, entries: (doc) => [{ id: "s1" }, { id: "s2", minutes: day }, { id: "s3", minutes: 2 * day }, { id: "e", kind: "decided", minutes: 3 * day, ...answered("7", "a", "keep it", "b, drop it", doc) }] });
+  assert.deepEqual(rows(), [`${doc}#7`]);
+  const older = await inbox({ ...OPENED, none: true, entries: (doc) => [...Array(7)].map((_, i) => ({ id: `s${i}`, minutes: i * day + 1, by: "nav", session: "ses_1" })).concat({ id: "e", kind: "decided", minutes: 7 * day, ...answered("7", "a", "keep it", "b, drop it", doc) }) });
+  await until(() => older.side.inbox.apps.names.size);
+  assert.deepEqual(older.rows(), [], "one past the days Activity opens on would have no entry there");
+});
+
+test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {
+  const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
+  const { doc, row, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
+  row(`row-${id}`).handlers.on_hover(true, cx);
+  assert.match(text(find(row(`${id}-card`).card, `${id}-inside`)), /^Which\?.*a.*Your pick.*b.*c$/);
+  click(row(id), cx);
+  await until(() => host.ran.length);
+  assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);
+});

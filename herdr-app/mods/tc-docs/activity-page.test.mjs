@@ -269,3 +269,20 @@ test("in a narrow pane the time and the name go under the title", async () => {
   page.docs.showPage("activity", page.cx);
   assert.equal(text(page.at("entry-c")), "Work c12:02pmin app");
 });
+
+test("asked for one kind, the page opens on that kind alone, and an entry of another kind asked for next takes the filter off", async () => {
+  const page = await open();
+  page.docs.activity.ask("decided", undefined, page.cx); page.docs.showPage("activity", page.cx); await page.tick();
+  assert.equal(lines(page).length, 2);
+  assert.match(lines(page)[1], /Work b$/);
+  page.docs.activity.ask("c", undefined, page.cx); await page.tick();
+  assert.ok(page.at("entry-c-box"));
+});
+
+test("a session's closing line gives its name an icon, though it adds no entry", async () => {
+  const page = await open([{ id: "a", by: "nav" }]), known = () => page.docs.activity.log.apps.names.get("nav")?.name;
+  assert.equal(known(), undefined);
+  write(page.home, [{ id: "z", by: "nav", kind: undefined, closed: true, session: "ses_1", ahead: 1, sha: "f", branch: "x" }]);
+  await page.docs.activity.log.load(page.cx);
+  assert.deepEqual([page.docs.activity.log.entries.length, known()], [1, "OpenCode"]);
+});

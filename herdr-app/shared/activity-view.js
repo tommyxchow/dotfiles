@@ -3,13 +3,16 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, readTextFile, run, watchFolder } from "herdr";
+import { home, readTextFile, run, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, clock, dayIn, entriesOf, kindOf, linesIn } from "./activity.js";
+import { harnessIcon } from "./app-icon.js";
 import { textButton } from "./buttons.js";
 import { inDocs } from "./docs-open.js";
+import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
 import { tipOn } from "./tip.js";
+import { ownTitle } from "./titles.js";
 import { mix } from "./wash.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
@@ -32,6 +35,9 @@ export class LogReader {
     for (const name of this.known.keys()) if (!names.includes(name)) this.known.delete(name);
     return lines;
   }
+
+  // When the days asked for start, since `lines` has the one before too. Null when that's all there is.
+  from() { return this.before && new Date(`${dayIn(this.before)}T00:00`).setHours(24); }
 
   // A day's file only ever grows, so each look reads what was added.
   async linesOf(name) {
@@ -63,12 +69,14 @@ export class LogReader {
 }
 
 export class ActivityLog extends LogReader {
-  constructor(days) { super(days); this.entries = []; this.more = false; this.ready = false; }
+  constructor(days) { super(days); this.entries = []; this.apps = appsIn([]); this.more = false; this.ready = false; }
 
   async load(cx) {
-    const lines = await this.lines(), from = this.before && new Date(`${dayIn(this.before)}T00:00`).setHours(24), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(this.before);
-    if (this.ready && this.more === more && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
-    Object.assign(this, { entries, more, ready: true });
+    const lines = await this.lines(), from = this.from(), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(this.before);
+    // A session's closing line can say its harness and add no entry.
+    const apps = appsIn(lines), told = JSON.stringify([...apps.names]);
+    if (this.ready && this.more === more && this.told === told && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
+    Object.assign(this, { entries, more, apps, told, ready: true });
     cx.notify();
   }
   watch(cx) { return super.watch(cx, (cx) => this.load(cx)); }
@@ -81,6 +89,15 @@ export function kindColor(t, kind) {
   return Array.isArray(color) ? mix(t[color[0]], t[color[1]], 0.5) : t[color];
 }
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
+
+// Between a session's harness and its name, about a space, so the two read as one thing.
+export const NAME_GAP = 4;
+// The sessions running now, by the name the agents list gives each: { address, program }. The newest of a name, since a
+// session started again keeps it. Asked once for a draw, since every row looks in it.
+export const running = () => new Map(terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0)).map((k) => [k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address), k]));
+// The harness an entry's session ran in: as the entry's own session says, else a session of that name that runs now,
+// else the last one of it in the log. Null for an entry of no known session.
+export const appOf = ({ entries, names }, { id, by }, live) => (by && (entries.get(id) ?? live.get(by)?.program ?? names.get(by.toLowerCase()))) || null;
 
 // The line that joins the kinds down a day, so it reads as one: a piece over the icon and one under it, each a little off
 // it. The icon stands `top` down from the top of what this goes in, `left` from its side.
@@ -146,7 +163,9 @@ function moment(at, now) {
   const day = days <= 0 ? "" : days === 1 ? "yesterday" : days < 7 ? WEEKDAYS[d.getDay()] : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
   return day ? `${day} at ${clock(at)}` : clock(at);
 }
-export const credit = (entry, now) => `${kindOf(entry.kind).says} ${moment(entry.at, now)}${entry.by ? ` by ${entry.by}` : entry.repo ? ` in ${entry.repo}` : ""}`;
+// `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running.
+export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${moment(entry.at, now)}${entry.by ? " by\u00a0" : entry.repo ? ` in ${entry.repo}` : ""}`))
+  .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");
 export const actions = (links, copy) => h_flex().pt(4).gap(14).items_end().child(h_flex().flex_1().min_w(0).gap_x(14).flex_wrap().children(links)).child(copy);

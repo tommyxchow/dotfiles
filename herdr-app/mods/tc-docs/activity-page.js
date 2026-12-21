@@ -7,7 +7,9 @@ import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { readTextFile } from "herdr";
 import { KEEP_DAYS, KINDS, clock, dayOf, kindOf } from "./shared/activity.js";
-import { ActivityLog, ChatCopy, actions, follow, joints, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, whose } from "./shared/activity-view.js";
+import { textPx } from "./shared/lines.js";
+import { ActivityLog, ChatCopy, NAME_GAP, actions, appOf, follow, joints, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, running, whose } from "./shared/activity-view.js";
+import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
 import { drawPiece, pageFont } from "./shared/page.js";
@@ -54,8 +56,8 @@ export class ActivityPage {
 
   any() { return this.log.entries.length > 0; }
 
-  // Opens one entry, from the sidebar.
-  ask(id, report, cx) { this.wanted = { id, report }; this.find(cx); }
+  // Opens one entry, from the sidebar, or only the entries of one kind.
+  ask(id, report, cx) { if (kindOf(id)) return this.showKind(id, cx); this.wanted = { id, report }; this.find(cx); }
   find(cx) {
     // The log has grown since the search on screen.
     if (this.looked !== this.log.entries && searchWords(this.query).length) cx.spawn((cx) => this.look(cx));
@@ -66,13 +68,15 @@ export class ActivityPage {
     const { id, report } = this.wanted, entry = this.log.entries.find((one) => one.id === id);
     this.wanted = null;
     if (!entry) return;
-    this.before = null; this.query = ""; this.hits = null; this.turn += 1; this.box.set_value("");
+    this.latest();
     if (this.kind !== entry.kind) this.pick(null);
     this.open(id);
     if (report) this.read(entry, cx);
     this.scrollTo = id;
     cx.notify();
   }
+  showKind(kind, cx) { this.latest(); this.pick(kind); this.toTop = true; cx.notify(); }
+  latest() { this.before = null; this.query = ""; this.hits = null; this.turn += 1; this.box.set_value(""); }
   // What's open, for the page to take along when it moves.
   place() { return { id: this.opened, report: Boolean(this.opened) && this.reading === this.opened }; }
   open(id) { this.opened = id; this.reading = null; localStorage.setItem("activity.opened", id ?? ""); }
@@ -152,6 +156,9 @@ export class ActivityPage {
     const { left, column, tight, top } = layout, { shown: all, more } = this.week(), searching = Boolean(this.hits), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
     const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
+    this.live = running();
+    // As wide as the longest name on the page, so the icons before them are one column.
+    this.namesPx = Math.min(NAME_MAX, Math.max(0, ...shown.map((entry) => textPx(whose(entry) ?? "", TEXT) + 2)));
     const ends = (i) => ({ first: Boolean(rows[i - 1]?.day), last: !rows[i + 1] || Boolean(rows[i + 1].day) });
     const line = (el) => div().pl(left).w_full().flex_none().child(el);
     if (this.scrollTo) {
@@ -189,7 +196,8 @@ export class ActivityPage {
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
   entry(t, entry, ends, layout, docs, cx) {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
-    const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), by = () => div().max_w(NAME_MAX).truncate().child(name);
+    const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
+    const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().child(name));
     const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, `${longDay(entry.at)} at ${clock(entry.at)}`)).child(figures(clock(entry.at), TEXT));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })

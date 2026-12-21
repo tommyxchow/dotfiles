@@ -30,6 +30,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   view. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
   knows, like a failed CI run, under `MARKS` in `shared/work-states.js`.
 - **`tc-menu` is every small menu Herdr would draw itself**: a right-click on a terminal, a tab or a space, and the + beside the tabs. `items.js` lists what each one holds, copied from Herdr's `menu`, `new-menu` and `sheet-side`, so look there for new items after an update. A menu inside one of our panels is `shared/menu.js`. One a mod opens over the window goes through `shared/open-menu.js`, which leaves room for its shadow.
+- **A session's name has its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
+  session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
 - **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where the lines for each part of the day are one list. It says nothing while an agent's work has gone wrong.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, the readable or

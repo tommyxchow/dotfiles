@@ -5,12 +5,10 @@
 // - the docs history (bin/docs-history.mjs), where it's set up, whose saves name the session and its harness.
 
 import { exec, home, terminals } from "herdr";
+import { HARNESSES } from "./shared/harness.js";
 import { folderThere } from "./store.js";
 
-const NAMED = {
-  "Claude Code": { name: "Claude Code", icon: "icons/claude.svg", tint: false },
-  OpenCode: { name: "OpenCode", icon: "icons/opencode.svg", tint: true },
-};
+const NAMED = Object.fromEntries(Object.values(HARNESSES).map((app) => [app.name, app]));
 const SAVES = 1000; // The newest saves looked through: weeks of them, and git lists them in 50ms.
 const SAVED = /(?:added|changed|deleted)(?: by |, saved when )(.+?)(?: finished a turn)?\t.*\((Claude Code|OpenCode)\b/;
 
