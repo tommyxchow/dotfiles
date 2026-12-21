@@ -30,22 +30,32 @@ cat >"$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 # `run list` answers looks/1.json, then 2, and repeats the last. A look that
 # holds `fail` is an error, and one that holds `hang` never answers. Runs are narrowed by commit and branch, as GitHub does.
+# `api graphql` answers others/1.json the same way: a list of commits, newest
+# first, each shaped as GitHub's history gives it. With none, nothing else posted.
 echo "$*" >>"$FAKE/gh.log"
-verb=$2 id=$3 repo= commit= branch= filter=
+args=" $* "
+verb=$2 id=$3 repo= commit= branch= filter= looks=looks count=n
 while [ $# -gt 0 ]; do
   case "$1" in
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
+    --hostname) repo=$2 ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
   esac
   shift
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
 if [ "$verb" = view ]; then jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
-n=$(($(cat "$FAKE/n") + 1)); echo "$n" >"$FAKE/n"
-while [ ! -e "$FAKE/looks/$n.json" ]; do n=$((n - 1)); done
-[ "$(cat "$FAKE/looks/$n.json")" != hang ] || exec sleep 300
-[ "$(cat "$FAKE/looks/$n.json")" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
+[ "$verb" = list ] || { looks=others count=others-n; }
+n=$(($(cat "$FAKE/$count") + 1)); echo "$n" >"$FAKE/$count"
+while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
+[ "$(cat "$FAKE/$looks/$n.json")" != hang ] || exec sleep 300
+[ "$(cat "$FAKE/$looks/$n.json")" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
+if [ "$verb" = graphql ]; then
+  # The earlier commits come only when asked for, as they cost more to read.
+  past=false; case "$args" in *" past=true "*) past=true ;; esac
+  jq --argjson past "$past" '{data: {repository: {object: (.[0] + if $past then {history: {nodes: .}} else {} end)}}}' "$FAKE/others/$n.json" | jq -r "$filter" | tr -d '\r'; exit
+fi
 jq --arg c "$commit" --arg b "$branch" \
-  'map({headSha: $c, headBranch: "main", event: "push", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
+  'map({headSha: $c, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
     | select(.headSha == $c and .headBranch == $b))' "$FAKE/looks/$n.json" | jq -r "$filter" | tr -d '\r'
 STUB
 printf '#!/usr/bin/env bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
@@ -63,8 +73,9 @@ git config --global core.autocrlf input
 # commit ahead of it
 fresh() {
   cd "$tmp" || exit 1
-  rm -rf remote.git clone looks jobs-*.json offline drop-* gh.log noted note-exit home/.claude
-  mkdir looks; echo 0 >n; : >gh.log
+  rm -rf remote.git clone looks others jobs-*.json offline drop-* gh.log noted note-exit home/.claude
+  mkdir looks others; echo 0 >n; echo 0 >others-n; : >gh.log
+  others 1 "$(on)"
   git init -q --bare remote.git
   git init -q clone; cd clone || exit 1
   git remote add origin git@github.com:o/r.git
@@ -76,6 +87,25 @@ fresh() {
 }
 look() { printf '%s' "$2" >"$FAKE/looks/$1.json"; }
 jobs() { printf '{"jobs": [%s]}' "$2" >"$FAKE/jobs-$1.json"; }
+others() {
+  local n=$1 IFS=,; shift
+  case "$1" in fail | hang) printf '%s' "$1" ;; *) printf '[%s]' "$*" ;; esac >"$FAKE/others/$n.json"
+}
+# on [<check>...]: a commit pushed to $at (main), where every installed app has a
+# suite, empty or not, as GitHub makes them. posted <state> [<name>] is a check.
+on() {
+  local IFS=, suite="\"branch\": {\"name\": \"${at:-main}\"}, \"checkRuns\": {\"nodes\":"
+  echo "{\"status\": ${statuses:-null}, \"checkSuites\": {\"nodes\": [
+    {\"app\": {\"slug\": \"github-actions\", \"name\": \"GitHub Actions\"}, $suite [$(posted FAILURE nightly)]}},
+    {\"app\": {\"slug\": \"claude\", \"name\": \"Claude\"}, $suite []}},
+    {\"app\": {\"slug\": \"cloudflare\", \"name\": \"Cloudflare\"}, $suite [$*]}}]}}"
+}
+posted() {
+  local status=COMPLETED conclusion="\"$1\"" ended="\"${ended:-2099-01-01T00:00:00Z}\""
+  [ "$1" != IN_PROGRESS ] || status=$1 conclusion=null ended=null
+  echo "{\"name\": \"${2:-site}\", \"status\": \"$status\", \"conclusion\": $conclusion, \"completedAt\": $ended, \"detailsUrl\": \"https://dash.example/${2:-site}\"}"
+}
+nothing='{"status": null, "checkSuites": {"nodes": []}}'  # a commit under the tip of a push
 mac='{"name": "test (macos)", "conclusion": "success"}'
 win='{"name": "test (windows)", "conclusion": "success"}'
 passed='{"databaseId": 1, "status": "completed", "conclusion": "success"}'
@@ -151,7 +181,7 @@ has "HTTP 502"
 
 fresh no-ci
 expect 0 'NO CI: *nothing tested it*' "a repo with no workflow says so"
-remote_at main "$sha"; never_asked_gh
+remote_at main "$sha"
 
 fresh; look 1 hang; start=$SECONDS
 expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 2
@@ -162,6 +192,88 @@ expect 0 'GREEN: *' "a run already finished at the deadline still gives its resu
 
 fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 4
+
+# Checks other apps post on the commit, like a deploy.
+ci_passes() { fresh "$1"; look 1 "[$passed]"; jobs 1 "$mac"; }
+ci_passes
+expect 0 "GREEN: CI passed on ${sha:0:7} (main) https://github.com/o/r/runs/1" "with no other app's checks the verdict is only about CI"
+[ "$(grep -c graphql "$FAKE/gh.log")" = 1 ] || fail "looked for other checks more than once"
+
+ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *Cloudflare / site passed*runs/1 https://dash.example/site' "a deploy still going is waited for and named"
+has "Cloudflare / site: success"
+noted "*--link https://github.com/o/r/runs/1 --link https://dash.example/site"
+
+for bad in FAILURE CANCELLED TIMED_OUT ACTION_REQUIRED STALE; do
+  ci_passes; others 1 "$(on "$(posted IN_PROGRESS other)" "$(posted "$bad")")"
+  expect 1 "RED: CI passed *Cloudflare / site $(tr '[:upper:]' '[:lower:]' <<<"$bad")*https://dash.example/site" "a deploy that ended $bad is red"
+done
+noted "*pushed failed *"
+
+ci_passes; others 1 "$(on "$(posted NEUTRAL)")"
+expect 0 'GREEN: *(Cloudflare / site neutral)*' "a neutral check doesn't fail the push, and is said"
+
+ci_passes; others 1 "$(on)" "$nothing" "$(on)" "$(on)" "$(on "$(posted SUCCESS)")"; others 3 "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that posts late is waited for when an earlier push had it"
+[ "$(grep -c past=true "$FAKE/gh.log")" = 1 ] || fail "read the earlier pushes more than once"
+ci_passes; others 1 "$(on)" "$(on "$(posted SUCCESS)")"
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy that never posts is given up on and named" main 2
+noted ''
+ci_passes; others 1 "$(on)" "$(on)" "$(on)" "$(on)" "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *' "an app gone from the last three pushes isn't waited for"
+ci_passes; others 1 "$(on)" "$(at=topic on "$(posted SUCCESS)")"
+expect 0 'GREEN: *' "a check only another branch's push had isn't waited for"
+
+ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"
+expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "a deploy still going at the deadline isn't green" main 2
+
+# The commit was on another branch first, whose own result says nothing of this push.
+ci_passes; old=$(ended=2020-01-01T00:00:00Z posted SUCCESS)
+others 1 "$(on "$old")" "$(on "$(posted SUCCESS)")"; others 2 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *' "a result from before this push doesn't count"
+rm "$FAKE/others/2.json"
+expect 3 'NO RESULT: *Cloudflare / site*never*' "nor when the commit is only watched" main 2
+others 1 "$(on "$(ended=2026-01-01T00:01:00Z posted SUCCESS)")" "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *Cloudflare / site passed*' "a commit pushed a while ago has the results posted since"
+ci_passes; look 1 "[${passed/\{/{\"createdAt\": \"2099-01-02T00:00:00Z\", }]"; others 1 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *' "a deploy that failed before GitHub was done creating the run counts"
+# Every app has one suite per commit, filed under the first branch, or none once
+# that branch is gone. Actions has its own for each branch.
+gone=$(on "$(posted SUCCESS)" | jq -c '.checkSuites.nodes[2].branch = null')
+ci_passes; others 1 "$(on)" "$gone"; others 2 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *' "a deploy is waited for when earlier commits came through a branch"
+
+ci_passes; look 1 '[]'; others 1 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when no workflow ran" main 2
+ci_passes; look 1 '[]'; others 1 "$(on "$(posted SUCCESS)")"
+expect 3 'NO RESULT: *no CI run*' "a deploy that passed doesn't stand in for CI" main 2
+ci_passes; look 1 fail; others 1 "$(on "$(posted IN_PROGRESS)")"
+expect 3 "NO RESULT: *couldn't read its CI*" "with CI unreadable, a deploy still going isn't waited for" main 20
+[ "$(grep -c graphql "$FAKE/gh.log")" = 1 ] || fail "looked for other checks more than once"
+
+deploy() { echo "{\"contexts\": [{\"context\": \"deploy/site\", \"state\": \"$1\", \"targetUrl\": null, \"createdAt\": \"2099-01-01T00:00:00Z\"}]}"; }
+ci_passes; others 1 "$(statuses=$(deploy PENDING) on)"; others 2 "$(statuses=$(deploy SUCCESS) on)"
+expect 0 'GREEN: *deploy/site passed*' "a commit status is waited for too"
+ci_passes; others 1 "$(statuses=$(deploy ERROR) on)"
+expect 1 'RED: *deploy/site error*' "a commit status that errored is red"
+ci_passes; others 1 "$(on)" "$(statuses=$(deploy SUCCESS) on)"
+expect 3 "NO RESULT: *deploy/site*never*" "a status an earlier push had is waited for" main 2
+
+ci_passes; others 1 fail; others 2 "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *site passed*' "one failed read of the other checks is retried"
+ci_passes; others 1 fail
+expect 3 "NO RESULT: CI passed *couldn't read*" "other checks that can't be read aren't green"
+ci_passes; others 1 hang
+expect 3 "NO RESULT: CI passed *couldn't read*" "a hung read of the other checks stops near the deadline" main 2
+
+ci_passes no-ci; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 "$(on "$(posted FAILURE)")"
+expect 1 'RED: *Cloudflare / site failure*' "a repo with no workflow still waits for its deploy"
+ci_passes no-ci; others 1 "$(on "$(posted SUCCESS)")"
+expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that passed is green with no workflow"
+ci_passes no-ci; others 1 fail
+expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still say NO CI"
+ci_passes no-ci; others 1 "$(on "$(posted NEUTRAL)")"
+expect 0 "NO CI: *(Cloudflare / site neutral)*" "a neutral check with no workflow tested nothing"
 
 # Pushes that don't land, or can't be confirmed.
 fresh
