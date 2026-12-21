@@ -430,10 +430,10 @@ export class Reader {
   }
 
   // Only what's in view or a screen from it is drawn, as a line of code takes 0.2ms and a page can
-  // have thousands. The rest keep their place by height, and the ones never drawn at this width
+  // have thousands. The rest keep their place by height, and the ones never drawn at this width and font
   // take turns until each has been, so a jump lands where it should.
   nearby(column, at) {
-    const { page } = this, tops = this.tops(), tall = this.height || 1000, size = `${column}|${settings().font_size}|${settings().terminal_line_height}`;
+    const { page } = this, tops = this.tops(), tall = this.height || 1000, size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
     if (page.size !== size) { if (page.size) this.holdPlace(); page.size = size; page.measured.clear(); }
     this.drawnAt = at;
     return page.items.map((_item, i) => tops[i + 1] >= at - tall && tops[i] <= at + 2 * tall);

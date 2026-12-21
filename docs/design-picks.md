@@ -79,6 +79,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 55a, one switch between Sans (Allo) and Serif (Libron), and either one sets the title, headings and text.
 - **Lost:** a menu of three named fonts, and a serif that changed only the paragraphs. Libron beat Literata and Platypi.
 - **Why:** "just pick between serif and sans serif not have that many options if it causes bloat". For the serif I asked for "polished, readable, nice sharp crisp fancy, consistent, and not too weird/quirky".
+- **Since:** 12/21, 294a and 295b, "Not sure how I feel about libron anymore feels a bit too thick or off". Settings > Look also lists Literata, IBM Plex Serif and Platypi to try, and the ones that lose come out.
 - **Source:** 12/19, `serif-ranking` and `allo-everywhere`. Live.
 
 ## Lists and rows

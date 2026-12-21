@@ -333,6 +333,16 @@ test("only what's near the view is drawn once every item has been measured", asy
   assert.ok(drawn.length > 0 && drawn.length <= 3, `${drawn.length} drawn`);
 });
 
+test("another serif picked in Settings measures the whole page again", async () => {
+  const { panel, draw, measure } = await open({ layoutOptions: { docs_font: "libron" } });
+  measure(); panel.reader.height = 100; panel.reader.page.heights.forEach((_h, key, map) => map.set(key, 1000));
+  const drawn = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-")).length, near = drawn();
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
+
+  assert.ok(near < panel.reader.page.items.length);
+  assert.equal(drawn(), panel.reader.page.items.length);
+});
+
 test("a comment on the first file opens List with its lines, though Reader never loaded them", async () => {
   const { panel, cx, settle } = await open(), first = panel.open;
   panel.openComment({ id: "c1", path: first, lines: "7", marks: ["+7"], quote: ["+x"], text: "Why?" }, cx);

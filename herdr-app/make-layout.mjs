@@ -19,12 +19,14 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
+import { SERIFS } from "./shared/serifs.js";
+
 // The family name of the Allo files in fonts/allo-tt.
 export const UI_FONT = "Allo TT";
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
 // loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
-const FONT_FILES = ["allo-tt", "libron"].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url)).filter((name) => name.endsWith(".ttf")).sort());
+const FONT_FILES = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url)).filter((name) => name.endsWith(".ttf")).sort());
 
 const OURS = {
   files: () => "tc-files",
@@ -65,6 +67,15 @@ const DOCS_FONT = {
   choices: [{ value: "allo", label: "Sans" }, { value: "libron", label: "Serif" }],
 };
 
+// Which font Serif means, right under it. shared/serifs.js lists them.
+const DOCS_SERIF = {
+  kind: "choice",
+  label: "Docs serif",
+  description: "The font Serif uses, here and on a doc's Aa button.",
+  default: SERIFS[0].value,
+  choices: SERIFS.map(({ value, label }) => ({ value, label })),
+};
+
 export function tcLayout(main, version) {
   const swap = (node) => {
     const content = node.content && OURS[node.content.mod]
@@ -77,7 +88,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), HOME_ROW, DOCS_ROW, INBOX] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  return { ...swap(main), ui_font: UI_FONT, tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

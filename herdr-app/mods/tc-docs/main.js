@@ -676,7 +676,7 @@ export default class Docs extends View {
     if (doc) this.answers.keepNotes(doc);
     moveDocs(place, this.here() === ACTIVITY ? { activity: this.activity.place() } : { path: doc?.path ?? null, place: this.readAt() });
   }
-  switchFont() { this.holdPlace(); choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
+  switchFont() { choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
 
   // A saved doc may have other pieces, so the place is for one version of it.
   holding() {
@@ -1598,7 +1598,7 @@ export default class Docs extends View {
   }
   // What a doc was drawn whole as. A save, a new size or font, or a question folding changes how tall its
   // pieces are, so it's drawn whole again before any are left blank.
-  lies(doc) { return [doc.key, doc.hash, this.width, this.height, this.isWide(doc), serif(), ...this.answers.shown(doc).map((q) => q.key + this.answers.folded(doc, q))].join("|"); }
+  lies(doc) { return [doc.key, doc.hash, this.width, this.height, this.isWide(doc), pageFont(), ...this.answers.shown(doc).map((q) => q.key + this.answers.folded(doc, q))].join("|"); }
   known(doc) { return this.laid === this.lies(doc) && this.measured(doc) && !this.pieces.left?.rest && !this.holding() && !this.loading(doc); }
   // Whether other pieces should be blank by now: the view has gone far enough to come near what was, or the
   // doc has settled since a key drew it whole.
@@ -1619,6 +1619,9 @@ export default class Docs extends View {
       .map((el, i) => el ?? div().id(`gap-${id(i)}`).w_full().flex_none().h(heights[i] ?? 0)).slice(1);
   }
   page(t, doc, cx) {
+    // The Aa button and Settings > Look both change it, and the text above would push what's being read away.
+    if (this.font && this.font !== pageFont()) this.holdPlace();
+    this.font = pageFont();
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
     const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;

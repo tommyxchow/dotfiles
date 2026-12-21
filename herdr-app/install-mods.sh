@@ -165,21 +165,23 @@ copy_herdr_app_mods() {
       printf "  COPY  %s -> herdr-app/themes/%s\n" "$target" "$name"
     fi
   done
-  # The tc layout's UI font (Allo, OFL) and the serif a doc can be read in
-  # (Libron, OFL), copied into the home's fonts/ folder, which Herdr loads at
-  # start and on the next look change, so both draw even where the per-user
-  # install in install-fonts.sh failed.
+  # The tc layout's UI font (Allo, OFL) and the serifs a doc can be read in
+  # (all OFL, listed in shared/serifs.js), copied into the home's fonts/ folder,
+  # which Herdr loads at start and on the next look change, so they draw even
+  # where the per-user install in install-fonts.sh failed.
   mkdir -p "$HERDR_APP_DIR/fonts"
-  for src in "$DOTFILES"/fonts/{allo-tt,libron}/*.ttf; do
-    [ -f "$src" ] || continue
-    name="$(basename "$src")"
-    target="$HERDR_APP_DIR/fonts/$name"
-    if cmp -s "$src" "$target"; then
-      printf "  OK    %s\n" "$target"
-    else
-      cp "$src" "$target"
-      printf "  COPY  %s -> %s\n" "$target" "${src#"$DOTFILES"/}"
-    fi
+  for folder in allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$DOTFILES/herdr-app/shared/serifs.js"); do
+    for src in "$DOTFILES/fonts/$folder"/*.ttf; do
+      [ -f "$src" ] || continue
+      name="$(basename "$src")"
+      target="$HERDR_APP_DIR/fonts/$name"
+      if cmp -s "$src" "$target"; then
+        printf "  OK    %s\n" "$target"
+      else
+        cp "$src" "$target"
+        printf "  COPY  %s -> %s\n" "$target" "${src#"$DOTFILES"/}"
+      fi
+    done
   done
   # Under set -e an unguarded node failure would end the whole install here.
   if command -v node >/dev/null 2>&1 && ! node "$DOTFILES/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$DOTFILES"/herdr-app/themes/*.json; then

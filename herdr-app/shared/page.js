@@ -9,6 +9,7 @@ import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js"
 import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
+import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD } from "./look.js";
 
@@ -20,10 +21,11 @@ export const TEXT_WIDTH = 640;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The font a page is set in, title to tables. Settings > Look offers two (make-layout.mjs): Serif,
-// saved as "libron", and Sans, which is also what a layout without the setting gets, and
-// "figtree", a third choice until December 2026.
+// saved as "libron" whichever serif it means, and Sans, which is also what a layout without the
+// setting gets, and "figtree", a third choice until December 2026. The setting under it says which serif.
 export const serif = () => layoutOptions().docs_font === "libron";
-export const pageFont = () => (serif() ? "Libron H" : UI_FONT);
+const serifFont = () => (SERIFS.find((s) => s.value === layoutOptions().docs_serif) ?? SERIFS[0]).family;
+export const pageFont = () => (serif() ? serifFont() : UI_FONT);
 // Herdr's own font (make-layout.mjs), for the rows of a page that are controls, not reading.
 export const UI_FONT = "Allo TT";
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
@@ -111,17 +113,19 @@ export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%
 
 // A title or heading with its copy button right after its last word. Over more than one line only Herdr
 // knows where that word ends, so the words are laid out again, unseen, one by one, and the last one
-// carries the button. The room beside them keeps it inside `width`, and the unseen ones have a space more,
-// since the one that ends a line hangs past it. In the middle of the line's height the button would sit over
-// the middle of its letters, so it goes down to between that of the capitals and that of the rest.
+// carries the button. The room beside them keeps it inside `width`. Herdr counts the space that ends a line
+// as part of it, so the unseen ones each carry theirs and get no more room than the words do. It also rounds
+// each one's width up, half a pixel on average, so every second one gives a pixel back; without that a line of ten
+// is 5px too long and breaks a word early. In the middle of the line's height the button would sit over the middle
+// of its letters, so it goes down to between that of the capitals and that of the rest.
 const BUTTON = 24, AFTER_WORDS = 4;
 export function withButton(id, text, found, { width, size, onSelect }, button) {
   const drawn = markedWords(id, text, found, onSelect), room = width - BUTTON - AFTER_WORDS, lowered = div().flex_none().relative().top(Math.floor(size / 11)).child(button);
   // Semibold, and the serif, run wider than textPx says.
   if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(lowered);
   const all = text.split(" "), last = all.pop();
-  return div().relative().w(room).child(drawn).child(h_flex().absolute().top(0).left(0).w(room + textPx(" ", size)).flex_wrap().items_center()
-    .children(all.map((word) => div().max_w_full().opacity(0).child(`${word}\u00a0`)))
+  return div().relative().w(room).child(drawn).child(h_flex().absolute().top(0).left(0).w(room).flex_wrap().items_center()
+    .children(all.map((word, i) => div().max_w_full().mr(i % 2 ? -1 : 0).opacity(0).child(`${word}\u00a0`)))
     .child(div().relative().max_w(room).child(div().opacity(0).child(last)).child(div().absolute().top(0).bottom(0).right(-BUTTON - AFTER_WORDS).flex().items_center().child(lowered))));
 }
 

@@ -148,7 +148,7 @@ export default class Toast extends View {
 }
 JS
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
-  cp "$tree"/fonts/{allo-tt,libron}/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
+  cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
   node "$tree/herdr-app/make-layout.mjs" "$home/layouts/main.json" "$version" > "$work/layout.json" || die "make-layout.mjs failed"
   cmp -s "$work/layout.json" "$home/layouts/tc.json" && return

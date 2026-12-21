@@ -933,6 +933,8 @@ test("the page's font button saves the same choice Settings > Look does, and lea
   assert.deepEqual(saved.body, { theme: "x", layouts: { tc: { docs_open: "tab", docs_font: "libron" }, other: { docs_font: "allo" } } });
   host.state.layoutOptions = { docs_font: "libron" };
   assert.deepEqual(button(), ["Switch to sans", "Libron H", true], "lit while the page is in serif");
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
+  assert.deepEqual(button(), ["Switch to sans", "Literata", true]);
   click(find(draw(), "font"), cx); await settle();
   assert.equal(saved.body.layouts.tc.docs_font, "allo");
   host.state.layoutOptions = { docs_font: "figtree" };
@@ -1128,7 +1130,26 @@ test("the font picked for docs sets the whole page, and no piece of it takes ano
   host.state.layoutOptions = { docs_font: "figtree" };
   assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""], "a choice saved before there were two");
   host.state.layoutOptions = { docs_font: "libron" };
-  assert.deepEqual(fonts(), ["Libron H", "", "", "", "", ""]);
+  assert.deepEqual(fonts(), ["Libron H", "", "", "", "", ""], "a layout without a choice of serif");
+  const laid = docs.lies(docs.doc());
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" };
+  assert.deepEqual(fonts(), ["Literata", "", "", "", "", ""]);
+  assert.notEqual(docs.lies(docs.doc()), laid, "its pieces are measured again");
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "gone" };
+  assert.deepEqual(fonts(), ["Libron H", "", "", "", "", ""], "a serif no longer listed");
+  host.state.layoutOptions = { docs_font: "allo", docs_serif: "literata" };
+  assert.deepEqual(fonts(), ["Allo TT", "", "", "", "", ""], "Sans, whatever Serif means");
+  host.state.layoutOptions = {};
+});
+
+test("a font changed in Settings keeps what's being read in place, as the Aa button does", async () => {
+  const { docs, draw, cx } = await open({ "a.md": `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i}.`).join("\n\n")}\n` }, { ...here, layoutOptions: { docs_font: "libron" } }), id = key("a.md");
+  docs.show(id, cx); draw();
+  for (let i = 0; i <= 8; i++) docs.heights.set(`${id}|${i}`, 300);
+  Object.assign(docs.scrolls.get(id), { viewport: 400, content: 2700, y: 1067 }); docs.held = null; draw();
+  assert.equal(docs.held, null);
+  host.state.layoutOptions = { docs_font: "libron", docs_serif: "literata" }; draw();
+  assert.equal(docs.held?.piece, 4);
   host.state.layoutOptions = {};
 });
 

@@ -18,8 +18,13 @@ printf '{ "name": "demo", "version": "0.1.21" }\n' > "$mod/mod.json"
 printf 'export default {};\n' > "$mod/main.js"
 printf 'test\n' > "$mod/main.test.mjs"
 printf '{}\n' > "$DOTFILES/herdr-app/themes/demo.json"
-mkdir -p "$DOTFILES/fonts/libron"
-printf 'font\n' > "$DOTFILES/fonts/libron/Reading-Regular.ttf"
+# The real list, so a serif added to it is one the installer finds.
+cp "$here/shared/serifs.js" "$DOTFILES/herdr-app/shared/serifs.js"
+serifs="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { SERIFS } = await import(pathToFileURL(process.argv[1])); console.log(SERIFS.map((s) => s.folder).join(" "))' "$here/shared/serifs.js")"
+for folder in $serifs; do
+  mkdir -p "$DOTFILES/fonts/$folder"
+  printf 'font\n' > "$DOTFILES/fonts/$folder/$folder-Regular.ttf"
+done
 mkdir -p "$DOTFILES/fonts/allo-tt"
 printf 'font\n' > "$DOTFILES/fonts/allo-tt/Demo-Regular.ttf"
 printf 'license\n' > "$DOTFILES/fonts/allo-tt/OFL.txt"
@@ -133,10 +138,12 @@ if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Demo-Regular.
   echo "FAIL  the first run copies the UI font into the app's fonts/ folder"
   failed=1
 fi
-if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/Reading-Regular.ttf"; then
-  echo "FAIL  the first run copies the Docs reading font into the app's fonts/ folder"
+[ -n "$serifs" ] || { echo "FAIL  no serif is listed"; failed=1; }
+for folder in $serifs; do
+  printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/fonts/$folder-Regular.ttf" && continue
+  echo "FAIL  the first run copies the serif $folder into the app's fonts/ folder"
   failed=1
-fi
+done
 if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then
   echo "FAIL  only font files go into the app's fonts/ folder"
   failed=1

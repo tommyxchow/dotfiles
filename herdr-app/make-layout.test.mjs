@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { SERIFS } from "./shared/serifs.js";
 import { tcLayout } from "./make-layout.mjs";
 
 // The shape of Herdr 0.1.20's layouts/main.json, trimmed to the nodes the script
@@ -93,7 +94,25 @@ test("what a doc is set in is Sans or Serif in Settings > Look, Sans at first, w
   const allo = readdirSync(new URL("../fonts/allo-tt/", import.meta.url));
   for (const name of ["Regular", "Medium", "SemiBold", "Bold", "Italic", "BoldItalic"]) assert.ok(allo.includes(`AlloTT-${name}.ttf`), name);
   assert.ok(allo.includes("OFL.txt"));
-  assert.ok(readdirSync(new URL("../fonts/libron/", import.meta.url)).includes("Libron_H-Regular.ttf"));
+});
+
+test("which serif Serif means is a second choice under it, Libron at first, and each one ships in four styles with its license", () => {
+  const { options } = tcLayout(main(), "0.1.20"), { docs_serif: serif } = options, names = Object.keys(options);
+
+  assert.equal(names.indexOf("docs_serif"), names.indexOf("docs_font") + 1);
+  assert.equal(serif.default, "libron", "so nothing changes until another is picked");
+  assert.deepEqual(serif.choices, SERIFS.map(({ value, label }) => ({ value, label })));
+  assert.ok(serif.choices.length >= 2 && serif.choices.length <= 6, "as many as Herdr's Settings takes");
+  for (const { family, folder } of SERIFS) {
+    const dir = new URL(`../fonts/${folder}/`, import.meta.url), files = readdirSync(dir);
+    for (const style of ["Regular", "Bold", "Italic", "BoldItalic"]) {
+      const file = files.find((name) => name.endsWith(`-${style}.ttf`));
+      assert.ok(file, `${folder} ${style}`);
+      // Windows' names in a font are UTF-16 with the big end first.
+      assert.ok(readFileSync(new URL(file, dir)).includes(Buffer.from(family, "utf16le").swap16()), `${file} is named ${family}`);
+    }
+    assert.ok(files.includes("OFL.txt"), folder);
+  }
 });
 
 test("a doc's path clicked in a terminal goes to tc-docs first, then to whatever main listed", () => {
@@ -131,7 +150,7 @@ test("Herdr's interface is set in Allo, the font the installer copies into the h
 });
 
 test("the layout names every font file the installer copies, so adding one changes it and an open window loads it", () => {
-  const files = ["allo-tt", "libron"].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url))).filter((name) => /\.(ttf|otf)$/.test(name));
+  const files = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url))).filter((name) => /\.(ttf|otf)$/.test(name));
 
   assert.deepEqual([...tcLayout(main(), "0.1.20").tc_fonts].sort(), files.sort());
   assert.ok(files.includes("AlloTTTabular-Regular.ttf"));
