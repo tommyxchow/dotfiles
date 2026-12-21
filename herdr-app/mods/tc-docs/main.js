@@ -51,7 +51,7 @@ import { theme, settings, shared, setShared, nextCommand, checking, props, watch
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -205,7 +205,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.pictures = new Pictures(cx, () => this.handle.focus()); this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
@@ -1341,11 +1341,37 @@ export default class Docs extends View {
   // The arrow of a row that opens in place, in the column the marks hang in.
   arrow(t, id, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().text_color(t.dim).child(swap(id, open, `${ICON}/chevron-right.svg`, `${ICON}/chevron-down.svg`, ICON_PX)); }
 
-  // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count.
-  foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim } = {}) {
+  // Old ones pile up, and clearing them one by one is the chore. They fold away into one line that says so, with Undo
+  // right after its words, far from where the button was. `rows` are what the section showed, to draw as it folds.
+  markWaiting(rows, cx) {
+    const docs = rows.filter((doc) => needsYou(doc, state()));
+    setAllDone(docs, true);
+    this.cleared = { asks: new Map(docs.map((doc) => [doc.key, doc.verdict.text])), rows };
+    this.marked.clear();
+    this.motion.fold("waiting", false, cx);
+  }
+  unmarkWaiting(cx) {
+    // One saved with another ask since, or settled again, isn't this press's any more.
+    const { asks } = this.cleared, { done } = state();
+    setAllDone([...asks].filter(([key, ask]) => done[key] === ask && this.doc(key)?.verdict?.text === ask).map(([key]) => this.doc(key)), false);
+    this.cleared = null; this.back = Date.now();
+    this.motion.fold("waiting", true, cx);
+  }
+  clearedLine(t) {
+    const { pad, gap } = this.rowEdge(), check = svg(`${ICON}/check.svg`).size(ICON_PX).flex_none().text_color(t.ansi2);
+    return h_flex().id("waiting-cleared").py(6).gap(gap).px(pad).items_center().child(div().w(8).h(20).flex_none().flex().items_center().justify_center().child(check))
+      .child(h_flex().h(20).gap(4).items_center().text_size(14).font_medium().text_color(t.muted).child(`${count(this.cleared.asks.size, "doc", "docs")} marked done`)
+        .child(div().relative().top(1).child(this.button(t, "waiting-undo", "Undo", (cx) => this.unmarkWaiting(cx), null, true).text_color(t.foreground))));
+  }
+
+  // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count, and
+  // `tool` is a button for all of them, at its far end while they show.
+  foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim, tool = null } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
-    return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).children(many ? [div().text_color(count).child(figures(many, strong ? 14 : 13))] : [])))
+    return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer()
+      // The second press of a double click on Undo lands here, once the heading is back under it.
+      .on_click((_e, cx) => { if (Date.now() - this.back > TWICE) this.fold(key, cx); cx.notify(); })
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).children(many ? [div().text_color(count).child(figures(many, strong ? 14 : 13))] : [])).children(tool && open ? [div().ml_auto().mt(-3).mb(-5).mr(-9).child(tool)] : []))
       .children(this.motion.folded(key, open, rows, 2))];
   }
   // The rest of a long section, folded, quieter than a section's own heading.
@@ -1446,14 +1472,18 @@ export default class Docs extends View {
     // has its full width and the pane the height.
     const some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
-    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key)), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d)), marked = listed.filter((d) => this.marked.has(d.key) && !asksNow(d.at) && !needsYou(d, state())), waiting = [...older, ...marked].sort((a, b) => b.at - a.at), reading = updated.filter((d) => still(d) && !marked.includes(d));
+    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d)), marked = listed.filter((d) => this.marked.has(d.key) && !asksNow(d.at) && !needsYou(d, state())), emptied = this.cleared && !older.length && !marked.length, waiting = [...older, ...marked].sort((a, b) => b.at - a.at), reading = updated.filter((d) => still(d) && !marked.includes(d));
     if (folding.size && !this.hushed) { this.hushed = true; this.cards.reset(); }
     const holds = new Set([...needs, ...updated, ...marked]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = () => field(t, "find", this.find, this.finding, searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
-    const above = (key, name, docs, asks, count, many = docs.length) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
+    const above = (key, name, docs, asks, count, many = docs.length, tool = null) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count, tool })) }] : [];
+    // All of them just marked done at once, until the list is left or another one has waited too long.
+    const gone = () => [{ key: "waiting", body: v_flex().pt(space).child(this.clearedLine(t)).children(this.motion.folded("waiting", false, () => lines(newest(this.cleared.rows, IN_DAY)[0], true), 2)) }];
+    // From two up, since one alone has its own check.
+    const clearAll = older.length > 1 ? this.button(t, "waiting-all", "Mark all done", (cx) => this.markWaiting(waiting, cx), null, true).text_color(t.dim) : null;
     // The switch sits on the heading of what it changes, so what comes first stays put.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
     const everything = rest.length ? [{ key: "everything", body: under(v_flex().pt(space).pb(6).gap(8).child(titled([holds.size || folding.size ? "Everything else" : "All docs", rest.length], switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); })))
@@ -1462,7 +1492,7 @@ export default class Docs extends View {
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
       .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
-    const parts = [...above("waiting", "Still waiting", waiting, true, t.ansi9, older.length), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
+    const parts = [...(emptied && !searching ? gone() : above("waiting", "Still waiting", waiting, true, t.ansi9, older.length, clearAll)), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
     this.sections = ["top", ...parts.map(({ key }) => key)];
@@ -1962,7 +1992,7 @@ export default class Docs extends View {
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
-    if (this.here() !== null) this.marked.clear();
+    if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
     const menu = () => this.menus().find((one) => one.open);
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {

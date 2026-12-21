@@ -2425,6 +2425,47 @@ async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick on
   return { ...page, row, point, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
 }
 
+test("Mark all done clears what still waits into one line, whose Undo brings back just those", async () => {
+  const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n" };
+  const { docs, draw, cx, point, button, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
+  docs.doc(key("new.md")).at = Date.now();
+  point("old.md"); click(button("old.md"), cx);
+  assert.equal(text(find(draw(), "waiting-all")).trim(), "Mark all done");
+
+  click(find(draw(), "waiting-all"), cx);
+  assert.deepEqual(needs(), ["New"], "what was asked today isn't one of them");
+  assert.match(list(), /2 docs marked done ?Undo/);
+  assert.ok(!list().includes("Still waiting"));
+  click(find(draw(), "waiting-undo"), cx);
+  assert.deepEqual(needs(), ["New", "Older", "Oldest"], "the one marked done before that stays done");
+  assert.match(list(), /Still waiting2/);
+
+  click(find(draw(), "waiting-all"), cx); docs.show(key("new.md"), cx); draw(); docs.show(null, cx);
+  assert.ok(!list().includes("marked done"), "the line goes once the list is left");
+});
+
+test("undoing Mark all done leaves a doc alone that asked something else since and was settled again", async () => {
+  const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n" };
+  const { docs, draw, cx, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
+  click(find(draw(), "waiting-all"), cx);
+  files["old.md"] = files["old.md"].replace("pick one", "say yes");
+  await docs.load(cx); for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
+  docs.markHere(docs.doc(key("old.md")), true); draw();
+  docs.marked.clear();
+  click(find(draw(), "waiting-undo"), cx);
+  assert.deepEqual(needs(), ["Older"]);
+
+  find(draw(), "more-waiting").handlers.on_click({}, cx);
+  assert.ok(list().includes("Pick two."), "the second press of a double click on Undo doesn't fold what it brought back");
+});
+
+test("Still waiting offers no Mark all done over a single doc, or while it's folded", async () => {
+  const { docs, draw, cx, point, button } = await waiting(), all = () => find(draw(), "waiting-all");
+  assert.ok(all());
+  docs.fold("waiting"); assert.ok(!all());
+  docs.fold("waiting"); point("old.md"); click(button("old.md"), cx); assert.ok(!all());
+});
+
 test("an older ask reads like any other row until the pointer is on it, at every width", async () => {
   const { docs, row, point, button } = await waiting();
   for (const width of [1400, 420]) {

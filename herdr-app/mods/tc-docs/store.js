@@ -124,11 +124,15 @@ function followMoves(docs) {
   }
   if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
 }
-export function setDone(doc, done) {
-  if (done) markRead(doc); // Answered, so it isn't new either.
+export function setDone(doc, done) { setAllDone([doc], done); }
+// Several at once are one write and one word to the sidebar, since each of those takes a few ms.
+export function setAllDone(docs, done) {
+  if (done) markAllRead(docs); // Answered, so they aren't new either.
   const s = state(), marks = { ...s.done };
-  if (done) marks[doc.key] = doc.verdict.text;
-  else { delete marks[doc.key]; reopen(doc); }
+  for (const doc of docs) {
+    if (done) marks[doc.key] = doc.verdict.text;
+    else { delete marks[doc.key]; reopen(doc); }
+  }
   write(STATE, { ...s, done: marks });
   publishNeeds();
 }
@@ -208,11 +212,12 @@ export function markOpened(doc) {
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now() });
 }
-export function markRead(doc) {
-  const s = state();
-  if (s.seen[doc.key] === doc.hash) return false;
-  if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
-  write(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
+export function markRead(doc) { return markAllRead([doc]); }
+function markAllRead(all) {
+  const s = state(), docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
+  if (!docs.length) return false;
+  for (const doc of docs) if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
+  write(STATE, { ...s, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
   return true;
 }
 // Undoes markRead, so what had changed is marked again too.
