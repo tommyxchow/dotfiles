@@ -439,6 +439,10 @@ export function columnsOf(block) {
   return tables.get(block);
 }
 
+// Whether a table's first row says nothing. Markdown gives every table a header, so one that needs none is
+// written with it blank.
+export const headless = ({ kind, text }) => kind === "table" && /^[\s|]*$/.test(text.split("\n", 1)[0]);
+
 // A link or image source as a full path, from the folder of the doc that holds it; null for
 // anything with a web address or that isn't a path.
 export function resolvePath(target, from) {

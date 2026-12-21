@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frontBlock, splitFront, pageOf, pieceLines } from "./markdown.js";
+import { frontBlock, headless, splitFront, pageOf, pieceLines } from "./markdown.js";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -195,4 +195,13 @@ test("links by name are found one paragraph at a time, and what isn't one is lef
   assert.equal(body("[![Build](https://example.com/b.svg)][Build\nStatus] ok\n\n[Build Status]: https://example.com"), "[Build](https://example.com)\n ok", "each line keeps its number");
   for (const same of ["[g](other.md)", "![two\nwords][g]", "<table>\n<tr><td>[g]</td></tr>\n</table>", "```\n[g]\n```", "~~~\n[g]\n~~~"]) assert.equal(body(same), same);
   assert.equal(body("> The [parse\n> phases][g]\n> - a `stray\n> - b ` [g]"), "> The [parse\n> phases](g.md)\n> - a `stray\n> - b ` [g](g.md)", "words that wrap in a quote");
+});
+
+test("a table has no header when every cell of its first row is blank, and only then", () => {
+  const blank = (...rows) => headless({ kind: "table", text: rows.join("\n") });
+  assert.ok(blank("| | |", "|---|---|", "| a | b |"));
+  assert.ok(blank("|  |\t|  |  |  |", "|---|---|---|---|---|", "| a | b | c | d | e |"));
+  assert.ok(!blank("| | Now |", "|---|---|", "| a | b |"));
+  assert.ok(!blank("| a | b |", "|---|---|", "| | |"), "a blank row further down");
+  assert.ok(!headless({ kind: "text", text: "" }));
 });

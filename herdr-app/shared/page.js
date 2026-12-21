@@ -5,7 +5,7 @@
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, layoutOptions, settings } from "herdr";
-import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js";
+import { listOf, columnsOf, headless, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
@@ -48,9 +48,20 @@ const ROUND = 8, corner = (x, y) => PathBuilder.fill().move_to(x, y).line_to(x ?
 const CORNERS = [["top", "left", corner(0, 0)], ["top", "right", corner("100%", 0)], ["bottom", "right", corner("100%", "100%")], ["bottom", "left", corner(0, "100%")]];
 const edges = (t) => [0, 1].map(() => div().absolute().top(0).left(0).size_full().rounded(ROUND).border_1().border_color(t.border));
 // It hides what is behind it, since a wide one can pass over the contents list as that fades.
-const rounded = (t, child) => div().relative().rounded(ROUND).bg(t.background).child(div().overflow_hidden().child(div().m(-1).child(child)))
+// `cut` is how much of its top goes, its own edge and all.
+const rounded = (t, child, cut = 1) => div().relative().rounded(ROUND).bg(t.background).child(div().overflow_hidden().child(div().m(-1).mt(-cut).child(child)))
   .children(CORNERS.map(([y, x, shape]) => div().absolute()[y](0)[x](0).size(ROUND).child(globalThis.window.paint_path(shape, t.background).size_full())))
   .children(edges(t));
+
+// Herdr draws a table's header even when it's blank, as an empty gray strip, so a table with nothing in it is
+// drawn without: what's cut is as tall as a table that is only such a header, edges and all. One of those is drawn
+// out of sight to say how tall, so it stays right when Herdr's own space around a cell changes.
+let blankHead = 16; // What it measures today, for the first frame.
+const table = (t, id, block, child) => (!headless(block) ? rounded(t, child) : rounded(t, child, blankHead)
+  .child(div().id(`head-${id}`).absolute().top(0).left(0).opacity(0).on_size_change(({ height }, cx) => {
+    const tall = height / (settings().zoom ?? 1);
+    if (Math.abs(tall - blankHead) > 0.01) { blankHead = tall; cx.notify(); }
+  }).child(TextView.markdown(`${id}-head`, "| |\n|-|"))));
 
 // What a picture that isn't there says, on the page and enlarged.
 export const noPicture = (alt, src, loading) => (loading ? "Loading image…" : `Couldn't show the image ${alt ? `“${alt}”` : src}.`);
@@ -235,6 +246,7 @@ export function spaceAround(blocks, index) {
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, framed = (el) => el, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
+  if (headless(block) && block.text.split("\n").length < 3) return div(); // A table with nothing in it at all.
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2", [top, bottom] = spaceAround(blocks, index);
     const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
@@ -261,10 +273,10 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
   if (box.full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll()
-    .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
+    .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(table(t, id, block, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const [top, bottom] = spaceAround(blocks, index);
-  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(block.kind === "code", (e) => e.map(codeFont())).child(wide ? rounded(t, text) : text);
+  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(block.kind === "code", (e) => e.map(codeFont())).child(block.kind === "table" ? table(t, id, block, text) : wide ? rounded(t, text) : text);
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
