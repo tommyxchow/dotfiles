@@ -78,7 +78,7 @@ import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom,
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, spaceAround, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
@@ -1627,7 +1627,7 @@ export default class Docs extends View {
     const bare = !v && !doc.blocks.length;
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
-        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title) }, this.copyDoc(t, doc, "title")))))
+        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
@@ -1683,7 +1683,7 @@ export default class Docs extends View {
       .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.accent).when(marked, (e) => e.bg(t.accent))).child(marked ? "Hide highlights" : "Show highlights");
   }
 
-  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip, { below }); }
+  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on, ...sized }, tip, { below }); }
 
   // A piece with its comments under it, and the button for one in the margin. The choices of a question have a note
   // of their own under them, so they get no button.

@@ -382,6 +382,10 @@ async function reread(name, was, now) {
 }
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
 const { anchorOf } = await loadMod("tc-docs/comment-store.js");
+// Herdr says how tall a title or heading came out up to each place it can break: `lines(words)` is how many lines that is.
+function laysOut(page, words, cx, lines = () => 1) {
+  for (const n of findAll(page, (n) => n.elementId?.includes?.(`|${words}|`) && n.handlers.on_size_change)) n.handlers.on_size_change({ width: 600, height: 30 * lines(text(n)) }, cx);
+}
 const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
 
 test("the bar counts what changed since the doc was read, and steps to each with its section's name", async () => {
@@ -1729,7 +1733,7 @@ test("a short pane closes up the top of the page, and a flat one leaves the answ
   const files = { "q.md": "# Q\n\nVerdict: needs you: pick one.\n\nText.\n\n## 1. Which way?\n\n- **1a (recommended): This one.** It's short.\n- **1b: That one.** It's long.\n" };
   const { docs, draw, cx } = await open(files, here);
   docs.show(key("q.md"), cx);
-  const at = (height) => { docs.height = height; docs.draws?.clear?.(); const page = draw(); return { title: style(findAll(page, (n) => style(n, "text_size") && text(n) === "Q" && style(n, "font_semibold") !== undefined)[0], "text_size"), bar: says(page, "0 of 1 answered"), hint: says(page, "Copy them to the session that asked.") }; };
+  const at = (height) => { docs.height = height; docs.draws?.clear?.(); const page = draw(); return { title: style(findAll(page, (n) => style(n, "text_size") && text(n).startsWith("Q") && style(n, "font_semibold") !== undefined)[0], "text_size"), bar: says(page, "0 of 1 answered"), hint: says(page, "Copy them to the session that asked.") }; };
   assert.deepEqual([at(600), at(304), at(120)], [{ title: 30, bar: true, hint: true }, { title: 24, bar: true, hint: false }, { title: 24, bar: false, hint: false }]);
   docs.height = 304; assert.ok(says(draw(), "Use recommended"), "the shorter label keeps the bar to one line");
 });
@@ -3582,9 +3586,12 @@ test("a heading's button copies the doc's title, the section and the path, then 
   copy.spawn = (fn) => { fn(copy); };
   const button = () => find(draw(), `link-${id}`);
 
-  assert.equal(style(button(), "opacity"), 0);
-  find(draw(), `heading-${id}`).handlers.on_hover(true, cx);
+  assert.equal(button(), null, "nothing is laid out for a heading the pointer was never on");
+  find(draw(), `heading-${id}`).handlers.on_hover(true, cx); laysOut(draw(), "Two", cx);
   assert.equal(style(button(), "opacity"), 1);
+  find(draw(), `heading-${id}`).handlers.on_hover(false, cx);
+  assert.equal(style(button(), "opacity"), 0, "it fades out in its place");
+  find(draw(), `heading-${id}`).handlers.on_hover(true, cx);
 
   click(button(), copy);
   assert.equal(copied, `Pick a font, section "Two": ${PLANS}/asks.md`);
@@ -3593,18 +3600,19 @@ test("a heading's button copies the doc's title, the section and the path, then 
   assert.equal(button().tip, "Copy a link to this section");
 });
 
-test("a heading too long for one line keeps its copy button by its last word, over text that can be selected", async () => {
-  const long = "What the sign-in page does now that the nav waits for the session to load first";
-  const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: good, done.\n\n## ${long}\n\ntext\n\n## Short one\n\ntext\n` });
+test("a title's copy button follows its last letter, on whichever line Herdr puts it", async () => {
+  const long = "What tc-docs/main.js does on 2026-12-21, now that the nav waits first", { docs, draw, cx } = await open({ "a.md": `# ${long}\n\nVerdict: good, done.\n\ntext\n` });
   docs.show(key("a.md"), cx);
-  const heading = (words) => { const at = docs.doc().blocks.findIndex((b) => b.text === words); return kids(find(draw(), `heading-${key("a.md")}|${at + 1}`)); };
-  const [line] = heading(long), [drawn, unseen] = kids(line), pieces = kids(unseen);
-  assert.equal(text(drawn), long);
-  assert.ok(style(drawn, "selectable"));
-  assert.equal(text(unseen).replaceAll("\u00a0", " "), long, "the same words, to find where the last one ends");
-  assert.equal(text(pieces.at(-1)), "first");
-  assert.ok(find(pieces.at(-1), `link-${key("a.md")}|${docs.doc().blocks.findIndex((b) => b.text === long) + 1}`), "the button wraps with the last word");
-  assert.deepEqual(kids(heading("Short one")[0]).map((n) => text(n)), ["Short one", ""], "the words and the button");
+  const button = () => find(draw(), `copy-title-${key("a.md")}`), line = () => { const carries = findAll(draw(), (n) => style(n, "whitespace_nowrap") !== undefined && find(n, `copy-title-${key("a.md")}`)); return text(kids(carries[0])[0]); };
+  const drawn = findAll(draw(), (n) => text(n) === long && style(n, "selectable"));
+  assert.equal(drawn.length, 1, "the words themselves can be selected"); assert.equal(button(), null, "until Herdr has said where they end");
+
+  laysOut(draw(), long, cx); assert.equal(line(), long, "all on one line");
+  laysOut(draw(), long, cx, (words) => (words.length > 41 ? 2 : 1)); assert.equal(line(), "now that the nav waits first");
+  laysOut(draw(), long, cx, (words) => (words.length > 13 ? 2 : 1)); assert.equal(line(), long.slice(13), "broken inside a word, after its slash");
+  laysOut(draw(), long, cx, (words) => (words.length > long.length - 5 ? 3 : words.length > 13 ? 2 : 1)); assert.equal(line(), "first", "one word alone on the third");
+  docs.width -= 7; docs.draws?.clear?.();
+  assert.equal(line(), "first", "a pane being dragged keeps the last place until the new one is known");
 });
 
 test("pressing the button by a selection copies it though the press clears it, and then says so", async () => {
@@ -3670,7 +3678,7 @@ test("a doc's title, its row on the list and words selected in it each copy wher
   click(find(draw(), `copy-row-doc-${row}`), copy);
   assert.equal(copied, `${docs.doc(row).title}: ${PLANS}/report.md`);
 
-  docs.show(key("asks.md"), cx);
+  docs.show(key("asks.md"), cx); laysOut(draw(), "Pick a font", cx);
   click(find(draw(), `copy-title-${key("asks.md")}`), copy);
   assert.equal(copied, link);
   assert.equal(find(draw(), `copy-title-${key("asks.md")}`).tip, "Copied");

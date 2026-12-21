@@ -110,22 +110,39 @@ export const markedWords = (id, text, found, onSelect = null) => found.reduce((e
 
 export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest. It's the blue of anything unread, since amber means working.
 
-// A title or heading with its copy button right after its last word. Over more than one line only Herdr
-// knows where that word ends, so the words are laid out again, unseen, one by one, and the last one
-// carries the button. The room beside them keeps it inside `width`. Herdr counts the space that ends a line
-// as part of it, so the unseen ones each carry theirs and get no more room than the words do. It also rounds
-// each one's width up, half a pixel on average, so every second one gives a pixel back; without that a line of ten
-// is 5px too long and breaks a word early. In the middle of the line's height the button would sit over the middle
-// of its letters, so it goes down to between that of the capitals and that of the rest.
+// A title or heading with its copy button right after its last letter, on whichever line that is. Only Herdr
+// knows where it breaks a line, and all it says is how tall something came out. So the text is laid out unseen
+// up to each place it could break: the first of those as tall as all of it holds the start of the last line, which
+// is drawn once more, unseen, to carry the button. A word too long for a line breaks anywhere, so one that the last line
+// starts in is tried letter by letter after that. It's all known a frame or two after the first draw, so with `on` false,
+// for a button that isn't showing, none of that is done. In the middle of the line's height the button would sit
+// over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
 const BUTTON = 24, AFTER_WORDS = 4;
-export function withButton(id, text, found, { width, size, onSelect }, button) {
-  const drawn = markedWords(id, text, found, onSelect), room = width - BUTTON - AFTER_WORDS, lowered = div().flex_none().relative().top(Math.floor(size / 11)).child(button);
-  // Semibold, and the serif, run wider than textPx says.
-  if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(lowered);
-  const all = text.split(" "), last = all.pop();
-  return div().relative().w(room).child(drawn).child(h_flex().absolute().top(0).left(0).w(room).flex_wrap().items_center()
-    .children(all.map((word, i) => div().max_w_full().mr(i % 2 ? -1 : 0).opacity(0).child(`${word}\u00a0`)))
-    .child(div().relative().max_w(room).child(div().opacity(0).child(last)).child(div().absolute().top(0).bottom(0).right(-BUTTON - AFTER_WORDS).flex().items_center().child(lowered))));
+// Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
+// beside a Chinese or Japanese letter or an emoji.
+const WIDE_LETTER = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Emoji_Presentation}";
+const BREAKS = new RegExp(`(?<=\\s)(?=\\S)|(?<=[-/])(?=\\p{L})|(?<=[!?}|–—…])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?=—)|(?<=[\\p{L}\\p{N}${WIDE_LETTER}])(?=[${WIDE_LETTER}])|(?<=[${WIDE_LETTER}])(?=[\\p{L}\\p{N}])`, "u");
+// How tall each came out, by what's drawn and how wide, for the newest few hundred: more than a page shows, and
+// every width of a pane being dragged is one. `ends` has the last line as it last was, for the frame before a new width is known.
+const LAID = 400, laid = new Map(), ends = new Map();
+const keep = (map, key, value) => { map.delete(key); map.set(key, value); if (map.size > LAID) map.delete(map.keys().next().value); return value; };
+export const partsOf = (text) => text.split(BREAKS);
+export const lastLineOf = (parts, tall) => parts.slice(parts.findIndex((_part, i) => tall[i] > tall[parts.length - 1] - 1)).join("");
+// The parts again with the one the last line starts in as letters, when it's more than a line tall by itself, or null.
+export function lettersOf(parts, tall, size) {
+  const at = parts.findIndex((_part, i) => tall[i] > tall[parts.length - 1] - 1);
+  return tall[at] - (tall[at - 1] ?? 0) > 1.9 * size ? parts.toSpliced(at, 1, ...parts[at]) : null;
+}
+export function withButton(id, text, found, { width, size, onSelect, on = true, box = BUTTON }, button) {
+  const room = width - box - AFTER_WORDS, words = div().relative().w(room).child(markedWords(id, text, found, onSelect));
+  if (!on && !ends.has(`${id}|${text}`)) return words;
+  const heights = (key) => keep(laid, key, laid.get(key) ?? []), whole = `${id}|${size}|${room}|${text}`, pieces = partsOf(text), all = (parts, tall) => parts.every((_part, i) => tall[i] > 0);
+  const letters = all(pieces, heights(whole)) ? lettersOf(pieces, heights(whole), size) : null;
+  const parts = letters ?? pieces, key = letters ? `${whole}|letters` : whole, tall = heights(key), known = all(parts, tall), last = known ? keep(ends, `${id}|${text}`, lastLineOf(parts, tall)) : ends.get(`${id}|${text}`);
+  return words.when(on, (e) => e.children(parts.map((_part, i) => div().id(`${key}|${i}`).absolute().top(0).left(0).w(room).opacity(0).child(parts.slice(0, i + 1).join(""))
+    .on_size_change((size, cx) => { const height = size.height / (settings().zoom ?? 1); if (tall[i] !== height) { tall[i] = height; cx.notify(); } }))))
+    .when(last !== undefined, (e) => e.child(div().absolute().bottom(0).left(0).max_w(room).whitespace_nowrap().child(div().opacity(0).child(last))
+      .child(div().absolute().top(0).bottom(0).right(-box - AFTER_WORDS).flex().items_center().child(div().flex_none().relative().top(Math.floor(size / 11)).child(button)))));
 }
 
 // A block of code with its buttons in a strip along its top, where Herdr has the language's name. With none
@@ -223,7 +240,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
       .when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
-    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
+    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: copy.on || copy.done }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
@@ -252,12 +269,14 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
-export function copyButton(t, id, { on = true, done, click }, tip, side) {
-  return lit(t, id, div()).size(BUTTON).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
+// Beside a title it grows with the letters, or it would look like a speck there.
+export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
+export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON }, tip, side) {
+  return lit(t, id, div()).size(box).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
     .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip, side))
     .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
-    .child(checkOver(t, id, "mods/tc-docs/copy.svg", done));
+    .child(checkOver(t, id, "mods/tc-docs/copy.svg", done, undefined, icon));
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.

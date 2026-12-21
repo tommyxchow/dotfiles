@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { captionOf, drawOrder, Glide, Pieces } = await loadMod("../shared/page.js");
+const { partsOf, lettersOf, captionOf, drawOrder, Glide, Pieces } = await loadMod("../shared/page.js");
 
 test("a picture's caption is its alt text, unless that says nothing new", () => {
   const caption = (alt, { heading = "The menu", src = "docs/shot.png", width = 1600 } = {}) => captionOf([{ kind: "h2", text: heading }, { kind: "text", text: "Text." }, { kind: "image", alt, src }], 2, { width, height: 900 });
@@ -11,6 +11,13 @@ test("a picture's caption is its alt text, unless that says nothing new", () => 
   assert.equal(caption("Build passing", { width: 90 }), null, "a badge");
   assert.equal(captionOf([{ kind: "image", alt: "The menu", src: "a.png" }], 0, { width: 800, height: 400 }), "The menu", "with no heading over it");
   assert.equal(captionOf([{ kind: "image", alt: "The menu", src: "a.svg" }], 0, null), "The menu", "an SVG, whose size isn't read");
+});
+
+test("a line can break where Herdr breaks one, tried mark by mark in it", () => {
+  const broken = (text) => partsOf(text).join("|");
+  assert.equal(broken("Fix sign-in, tc-docs/main.js and a_b.c:d"), "Fix |sign-|in, |tc-|docs/|main.js |and |a_b.c:d");
+  assert.equal(broken("On 2026-12-21 at 1/2 (really) what?yes a--b"), "On |2026-12-21 |at |1/2 |(really) |what?|yes |a--|b");
+  assert.equal(broken("a…b 漢字 now 😀ok"), "a…|b |漢|字 |now |😀|ok");
 });
 
 // A scroll area that moves a frame after it's asked to, as Herdr's does, and a clock that a sleep moves.
@@ -136,4 +143,11 @@ test("a page out of time leaves out only what's off screen, and draws again as t
   const tall = Array(30).fill(undefined); let draws = 0;
   do { drawn.length = 0; draw(99, tall); for (const i of drawn) tall[i] = 100; draws++; } while (pieces.near(0) && draws < 50);
   assert.ok(draws > 1 && draws < 6 && tall.every(Boolean), `${draws} draws`);
+});
+
+test("a word taller than a line by itself is tried letter by letter, and only where the last line starts in it", () => {
+  assert.deepEqual(lettersOf(["Say ", "long_name"], [34, 102], 30), ["Say ", ..."long_name"]);
+  assert.deepEqual(lettersOf(["long_name"], [68], 30), [..."long_name"]);
+  assert.equal(lettersOf(["Say ", "it ", "twice"], [34, 34, 68], 30), null, "each part is a line at most");
+  assert.equal(lettersOf(["long_name ", "then more"], [68, 102], 30), null);
 });
