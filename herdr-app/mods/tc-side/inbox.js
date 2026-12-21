@@ -12,7 +12,7 @@ import { listedAgents, needingYou } from "./agents.js";
 import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, LINE_PX, LIST_FADE, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { splitPx, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
-import { hoverCard } from "./shared/hover-card.js";
+import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -49,6 +49,7 @@ const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 export class Inbox {
   constructor(cx, persist) {
     this.persist = persist;
+    this.cards = new HoverCards();
     this.questions = [];
     this.laid = []; // What the last draw put in the list, in order: { id, margin, group }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
@@ -351,7 +352,7 @@ export class Inbox {
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
           .child(this.says(t, name, owner, says, room, { color: done ? t.foreground : t.muted })));
-    return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : hoverCard(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
+    return v_flex().id(`question-${name}`).flex_none().child(open || !can ? row : this.cards.card(`question-${name}`, t, row, this.choicesCard(t, ask, answer), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(INDENT_PX).pb(6).gap(2)
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8)))
         .when(Boolean(answer.note?.trim()), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).truncate().text_color(t.dim).tooltip(answer.note.trim()).child(`Your note: ${answer.note.trim().replace(/\s+/g, " ")}`)))

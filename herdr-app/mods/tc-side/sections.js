@@ -11,7 +11,7 @@ import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, firstFew, goTo, 
 import { Pipeline, spelled, stagesOf, stateOf, wordsOf } from "./pipeline.js";
 import { dayOf } from "./shared/activity.js";
 import { ActivityLog, ChatCopy, actions, credit, kindIcon, linkTo, linksOf, paragraphs, whose } from "./shared/activity-view.js";
-import { hoverCard } from "./shared/hover-card.js";
+import { HoverCards } from "./shared/hover-card.js";
 import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -40,6 +40,7 @@ export class Sections {
   constructor(cx, persist) {
     this.log = new ActivityLog(DAYS);
     this.copy = new ChatCopy();
+    this.cards = new HoverCards();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
@@ -83,7 +84,7 @@ export class Sections {
       .child(svg(icon).size(ICON).flex_none().text_color(t[color]))
       .child(div().flex_1().min_w(0).truncate().child(row.name))
       .when(Boolean(says), (el) => el.child(div().flex_none().text_color(loud ? t.ansi9 : t.dim).child(says)));
-    return div().id(`work-row-${row.id}`).flex_none().child(hoverCard(`work-${row.id}`, t, el, this.workCard(t, row), { beside: true }));
+    return div().id(`work-row-${row.id}`).flex_none().child(this.cards.card(`work-${row.id}`, t, el, this.workCard(t, row), { beside: true }));
   }
 
   // All that one row stands for: whose work it is, what it's called, each state it is in, and how far
@@ -208,7 +209,7 @@ export class Sections {
       .child(h_flex().pl(INDENT_PX).gap(GAP).text_color(t.dim).child(h_flex().flex_1().min_w(0).when(Boolean(name), (el) => el.child(line(name).id(`${id}-by`).min_w(0)
         .when(Boolean(address), (by) => by.hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); goTo(address); })))))
         .when(both || !name, (el) => el.child(line(at).flex_none())));
-    return div().id(`activity-row-${entry.id}`).flex_none().child(hoverCard(id, t, row, this.entryCard(t, entry, now), { beside: true, width: CARD }));
+    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, this.entryCard(t, entry, now), { beside: true, width: CARD }));
   }
 
   entryCard(t, entry, now) {

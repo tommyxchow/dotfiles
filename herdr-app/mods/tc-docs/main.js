@@ -61,7 +61,7 @@ import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, ca
 import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
-import { hoverCard } from "./shared/hover-card.js";
+import { HoverCards } from "./shared/hover-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
@@ -138,7 +138,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words);
+      this.copies = new SectionLinks((words) => words); this.cards = new HoverCards();
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
@@ -388,7 +388,7 @@ export default class Docs extends View {
     if (this.doc()) this.answers.keepNotes(this.doc());
     if (key !== this.active) this.answers.told = null;
     this.sync();
-    this.over = null; // What it was on goes with the page, and Herdr doesn't say the pointer left it.
+    this.over = null; this.cards.reset(); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.active = to; this.jumpedTo = null; this.held = null; this.arriving = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
@@ -1014,8 +1014,7 @@ export default class Docs extends View {
       .children(words.length ? words.map((point) => h_flex().items_start().gap(10).child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)).child(div().flex_1().min_w(0).child(brief(point)))) : says && !whole ? [div().child(says)] : [])
       // Where it stands comes last, as on the docs that lead the page.
       .when((words.length > 0 || more) && Boolean(gist(doc)), (e) => e.child(div().text_color(t.muted).child(gist(doc))));
-    return div().id(`row-${id}`).flex_none().on_hover((over, cx) => { if (over && this.pointed !== id) { this.pointed = id; cx.notify(); } })
-      .child(hoverCard(id, t, row, this.pointed === id ? card() : div(), { width: Math.min(CARD, column) }));
+    return this.cards.card(id, t, row, card, { width: Math.min(CARD, column) });
   }
 
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
