@@ -13,7 +13,7 @@ import { ICON, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { STEPS } from "./shared/steps.js";
-import { slotIn, slotLeft, stepBar } from "./shared/steps-view.js";
+import { slotIn, slotLeft, slotTop, stepBar } from "./shared/steps-view.js";
 import { stateColor, stateMark, workColor, workState } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { loose, nowOf } from "./home-steps.js";
@@ -88,14 +88,14 @@ const NONE = STEPS.map(({ id }) => ({ id, at: "next" }));
 
 function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t), slot = slotIn(room);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot);
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot), stand = slotTop(t, now >= 0) - under;
   const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), label = !steps ? unknown(agent) : now === 5 ? "To ship" : steps[at].name; // "Shipped" would say it has.
   // On the last step it stands at the very end and the name goes ahead of it, where there's room, once it's there.
   const last = at === 5, x = last ? left + slot - size : left, moves = !isStill(), says = (id, on) => h_flex().id(`${id}-${address}`).h(size).text_size(SMALL).text_color(t.muted).whitespace_nowrap().child(on ? label : "");
   return div().relative().w(room).h(WALK_ROOM).flex_none()
     .child(div().absolute().left(0).bottom(0).child(stepBar(t, address, steps ?? NONE, color, slot)))
-    .child(says("ahead", last).absolute().bottom(4 - under).left(0).w(x - 4).justify_end().opacity(last ? 1 : 0).when(moves, (e) => e.transition("opacity", last ? ARRIVED : { duration: 1 })))
-    .child(h_flex().id(`walker-${address}`).absolute().bottom(4 - under).left(x).gap(4).items_center()
+    .child(says("ahead", last).absolute().bottom(stand).left(0).w(x - 4).justify_end().opacity(last ? 1 : 0).when(moves, (e) => e.transition("opacity", last ? ARRIVED : { duration: 1 })))
+    .child(h_flex().id(`walker-${address}`).absolute().bottom(stand).left(x).gap(4).items_center()
       .when(moves, (e) => e.transition("left", WALK)).children(body ? [body, says("step", !last)] : [says("step", !last)]));
 }
 

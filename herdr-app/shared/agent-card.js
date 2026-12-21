@@ -9,7 +9,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./activity-view.js";
 import { ICON } from "./look.js";
 import { amberText } from "./status.js";
-import { stepTimeline } from "./steps-view.js";
+import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark } from "./work-states.js";
 
 const GAP = 8, METER_PX = 48;
@@ -42,7 +42,7 @@ export function agentCard(t, facts) {
   const { id, state, steps, now, work = [], doing, said, model, context, did = [] } = facts;
   return v_flex().gap(10).children([
     cardHead(t, facts),
-    steps && stepTimeline(t, id, steps, now ?? stateColor(t, state) ?? t.foreground),
+    steps && namedSteps(t, id, steps, now ?? stateColor(t, state) ?? t.foreground),
     work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).child(div().flex_1().min_w(0).child(one.says)))),
     doing && cardWords(t, DOING[state] ?? "Status", doing),
     said && said !== doing && cardWords(t, "Last said", said),
