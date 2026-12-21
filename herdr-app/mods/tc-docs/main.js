@@ -41,7 +41,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
-import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify } from "herdr";
+import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
@@ -58,7 +58,7 @@ import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
-import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
+import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
@@ -152,7 +152,7 @@ export default class Docs extends View {
       this.strip = ScrollHandle.new(); // The tabs.
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
-      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.drawnIn = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -186,7 +186,7 @@ export default class Docs extends View {
     if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { namePanes(); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -578,6 +578,21 @@ export default class Docs extends View {
     const place = placeIn(doc);
     this.held = place && { ...place, down: null, moved: drawn && this.measured(doc), anchor: null, until: Infinity, resuming: true };
   }
+  // The tab says which doc is open in it. Herdr doesn't tell a page which tab it's in, but it only draws the one
+  // on screen, so it's in the shown tab once it was drawn before each of two ticks that found the same one shown.
+  // One draw isn't enough: a page is drawn a moment before its tab counts as shown, or on the way past it. A page
+  // that took another's tab finds its own the same way, the next time it's looked at.
+  nameOwnTab(cx) {
+    if (!this.docs) return;
+    const shown = shownDocs()?.alone ? focused().tab : null, came = shown !== this.seenIn;
+    this.drawnIn = shown && !came && this.drew ? this.drawnIn + 1 : 0;
+    this.seenIn = shown; this.drew = false;
+    if (this.drawnIn >= 2) this.tab = shown;
+    if (this.tab && !nameTab(this.tab, this.doc()?.title)) this.tab = null;
+    // Nothing else may draw it again, and asked for more often a page out of sight would never stop.
+    if (shown && shown !== this.tab && (came || this.drawnIn === 1)) cx.notify();
+  }
+
   // Kept whenever the scrolling rests, since a window can close without a word, and only when it was this
   // page that scrolled: one out of sight or going to its place says nothing about where someone is.
   // One at the top or the end has been left or finished.
@@ -1556,6 +1571,7 @@ export default class Docs extends View {
   away() { const view = this.leaving ?? this.zoomed; return view?.from ? view.id : null; }
 
   render(cx) {
+    this.drew = true;
     const t = this.motion.on(theme(), cx);
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t);

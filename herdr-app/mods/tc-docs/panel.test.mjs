@@ -2467,7 +2467,7 @@ test("a doc that needs you waits in a tab behind the one on screen, once, and a 
   assert.deepEqual(waiting(), ["Pick a font"], "a doc that needs nothing doesn't wait");
 
   await wait("later.md");
-  assert.deepEqual(waiting(), ["A later question"]);
+  assert.deepEqual(waiting(), ["Later question"]);
 });
 
 test("a waiting tab closes once its doc needs nothing, but never while it's the one on screen", async () => {
@@ -2483,6 +2483,131 @@ test("a waiting tab closes once its doc needs nothing, but never while it's the 
   host.state.focused = { tab: "tab1", pane: "p1" };
   await tick();
   assert.deepEqual(waiting(), []);
+});
+
+// Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.
+async function tabbed(files, tabs) {
+  const opened = await open(files, { spaces: [{ id: "s1", active: true, tabs }], panes: tabs.map((tab, i) => ({ pane: `p${i + 1}`, mod: "tc-docs", name: "Docs", tab: tab.id })), focused: { tab: tabs[0].id, pane: "p1" } });
+  const Docs = (await docsMod()).default, pages = tabs.map(() => { const page = new Docs(), cx = context(); page.asked = true; cx.notify = () => { page.asked = true; }; page.init(null, cx); page.width = 1400; return { page, cx }; });
+  await settle();
+  const names = () => tabs.map((tab) => tab.name);
+  return {
+    ...opened, tabs, names, pages,
+    tick: (n = 1) => {
+      for (; n; n--) pages.forEach(({ page, cx }, i) => {
+        if (page.asked && host.state.focused.tab === tabs[i]?.id) { page.asked = false; page.render(cx); }
+        page.nameOwnTab(cx);
+        for (const [command, args] of host.ran.splice(0)) if (command === "tab.rename") { const tab = tabs.find((one) => one.id === args.id); tab.name = args.name; tab.named = true; }
+      });
+      return names();
+    },
+    front: (i) => { host.state.focused = { tab: tabs[i].id, pane: `p${i + 1}` }; pages[i].page.asked = true; },
+  };
+}
+
+test("a tab says the doc open in it, and Docs with none, each page naming only its own", async () => {
+  const w = await tabbed({ ...DOCS, "pick.md": "# A second pick\n\nText.\n" }, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
+  const [one, two] = w.pages;
+  one.page.show(key("report.md"), one.cx); two.page.show(key("pick.md"), two.cx);
+  assert.deepEqual(w.tick(4), ["Report", "Docs"], "one not seen yet says what it was opened as");
+  two.page.render(two.cx); // Drawn a moment before its tab counts as shown, or on the way past it.
+  assert.deepEqual(w.tick(4), ["Report", "Docs"]);
+  w.front(1);
+  assert.deepEqual(w.tick(4), ["Report", "Second pick"]);
+  two.page.show(null, two.cx);
+  assert.deepEqual(w.tick(), ["Report", "Docs"]);
+  one.page.show(key("asks.md"), one.cx);
+  assert.deepEqual(w.tick(), ["Pick a font", "Docs"], "and one out of sight keeps to its own tab");
+  w.tabs[0].name = "My reading";
+  one.page.show(key("report.md"), one.cx);
+  assert.deepEqual(w.tick(3), ["My reading", "Docs"], "a name someone gave it is theirs");
+});
+
+test("a page that took another's tab gives it back once its own is on screen", async () => {
+  const w = await tabbed({ ...DOCS, "pick.md": "# A second pick\n\nText.\n" }, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
+  const [one, two] = w.pages;
+  one.page.show(key("report.md"), one.cx); two.page.show(key("pick.md"), two.cx);
+  w.tick(4); two.page.tab = "tab1";
+  w.front(1);
+  assert.deepEqual(w.tick(5), ["Report", "Second pick"]);
+  w.front(0);
+  assert.deepEqual(w.tick(5), ["Report", "Second pick"]);
+});
+
+test("a tab someone names Docs, or back to an earlier doc, keeps that", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]), [{ page, cx }] = w.pages;
+  page.show(key("report.md"), cx); assert.deepEqual(w.tick(5), ["Report"]);
+  w.tabs[0].name = "Docs";
+  assert.deepEqual(w.tick(3), ["Docs"]);
+  w.tabs[0].name = "Report"; page.show(key("asks.md"), cx); assert.deepEqual(w.tick(3), ["Pick a font"]);
+  w.tabs[0].name = "Report";
+  assert.deepEqual(w.tick(3), ["Report"]);
+});
+
+test("a page out of sight doesn't keep asking to be drawn, nor one on screen", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }, { id: "tab2", name: "Docs", named: true }]);
+  w.tick(4);
+  let asked = 0;
+  for (const { cx } of w.pages) cx.notify = () => { asked++; };
+  w.tick(20);
+  assert.equal(asked, 0);
+});
+
+test("a tab of terminals keeps its name with the page beside them", async () => {
+  const w = await tabbed(DOCS, [{ id: "tab1", name: "1", named: false }]);
+  host.state.panes.push({ pane: "p9", tab: "tab1", terminal: "t1" });
+  w.pages[0].page.show(key("report.md"), w.pages[0].cx);
+  assert.deepEqual(w.tick(4), ["1"]);
+});
+
+test("a waiting tab the page has named for another doc still closes once its own needs nothing", async () => {
+  const files = { ...DOCS }, w = await row(files), { nameTab } = await loadMod("../shared/docs-open.js");
+  await w.wait("asks.md"); await w.tick();
+  assert.equal(nameTab(w.tabs[1].id, "The report"), true);
+  assert.deepEqual(host.ran.splice(0), [["tab.rename", { id: w.tabs[1].id, name: "Report" }]]);
+  w.tabs[1].name = "Report"; w.tabs[1].named = true;
+  await w.tick();
+  good(files, "asks.md");
+  await w.docs.load(w.cx); await w.tick();
+  assert.deepEqual(w.waiting(), []);
+});
+
+test("a waiting tab someone names Docs keeps that, and one whose wait ended still follows its doc", async () => {
+  const w = await row({ ...DOCS }), { nameTab } = await loadMod("../shared/docs-open.js");
+  await w.wait("asks.md"); await w.tick();
+  const tab = w.tabs[1], waited = tab.name;
+  tab.name = "Docs"; tab.named = true; await w.tick(); // Its wait ends with the name.
+  assert.equal(nameTab(tab.id, "Pick a font"), true);
+  assert.deepEqual(host.ran.splice(0), []);
+  tab.name = waited;
+  nameTab(tab.id, "The report");
+  assert.deepEqual(host.ran.splice(0), [["tab.rename", { id: tab.id, name: "Report" }]]);
+});
+
+test("a name Herdr refuses is tried again, and another computer's tabs keep theirs while it's away", async () => {
+  const w = await row({ ...DOCS }), { nameTab } = await loadMod("../shared/docs-open.js");
+  await w.wait("asks.md"); await w.tick();
+  const tab = w.tabs[1], waited = tab.name, named = () => host.state.shared["tc.docs.named"];
+  host.state.shared["tc.docs.named"] = { ...named(), "laptop/tab4": ["Far"], "gone": ["Closed"] };
+  host.refuse = (command) => command === "tab.rename";
+  assert.equal(nameTab(tab.id, "The report"), true);
+  assert.deepEqual(named()[tab.id], [waited]);
+  host.refuse = null;
+  for (const [layout, kept] of [["unavailable", true], ["loading", true], ["ready", false]]) {
+    host.state.machines = [{ name: null, layout: "ready" }, { name: "laptop", layout }];
+    tab.name = named()[tab.id][0];
+    nameTab(tab.id, `The ${layout} report`);
+    assert.equal("laptop/tab4" in named(), kept, layout);
+  }
+  assert.equal("gone" in named(), false);
+  assert.equal(named()[tab.id][0], "Ready report");
+  host.state.machines = [];
+});
+
+test("a tab's name starts with what tells the doc apart", async () => {
+  const { tabName } = await loadMod("../shared/docs-open.js");
+  const names = { "Report: docs-next": "docs-next report", "A Docs homepage you can scan": "Docs homepage you can scan", "The one thing to do, as a button": "One thing to do, as a button", "hq-drive: HQ's scripts": "hq-drive: HQ's scripts", "A": "A", "A or B: which font": "A or B: which font", "A & B: which font": "A & B: which font", "A versus B": "A versus B", "Another look": "Another look", "What Claude Code and OpenCode ship that your sessions should use": "What Claude Code and OpenCode s…" };
+  assert.deepEqual(Object.keys(names).map(tabName), Object.values(names));
 });
 
 const good = (files, name) => { files[name] = files[name].replace(/needs you: .*/, "good, that's settled"); };

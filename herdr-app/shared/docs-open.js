@@ -92,7 +92,7 @@ function open(place = usual(), want = { asLeft: true }) {
     const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
     const tab = panes().find((p) => p.mod === "tc-docs" && tabs.has(p.tab) && !waits.has(p.tab) && p.tab !== focused()?.tab && within(p.tab).length === 1)?.tab;
     if (tab) run("tab.select", { id: tab });
-    else run("tab.new", { mod: "tc-docs", name: "Docs" });
+    else run("tab.new", { mod: "tc-docs", name: LIST });
     return;
   }
   split(place, focused()?.tab, focused()?.pane);
@@ -131,6 +131,42 @@ export function namePanes() {
   for (const { mod, name, pane } of panes()) if (mod === "tc-docs" && !name) run("pane.rename", { pane, name: "Docs" });
 }
 
+// What a tab says while a doc is read in it. A tab bar cuts a name at its end, so what tells one doc from
+// another comes first.
+const NAME_MAX = 32, LIST = "Docs";
+export function tabName(title) {
+  const name = title.replace(/^report:\s*(.+)$/i, "$1 report").replace(/^(?:an?|the)\s+(?!(?:or|and|vs\.?|versus|to)\s)([\p{L}\p{N}"“'`])/iu, (_all, first) => first.toUpperCase());
+  const letters = Array.from(name); // Never half of an emoji, which Herdr would keep as another name.
+  return letters.length > NAME_MAX ? `${letters.slice(0, NAME_MAX - 1).join("").trimEnd()}…` : name;
+}
+
+// For each tab the page has named, that name, and until Herdr says it the one before it too. `first` is
+// what a tab not named yet was opened as. Any other name is someone's own and stays, "Docs" too.
+const NAMED = "tc.docs.named";
+const gave = (tab, first) => (shared(NAMED)?.[tab.id] ?? [first]).includes(tab.name);
+const loadingTabs = () => machines().some((m) => m.layout === "loading");
+function keepNamed(tabs, id, names) {
+  // One not listed is gone only when its computer is there to list it. Another computer's name leads its tabs' ids.
+  const open = new Set(tabs.map((one) => one.id)), away = machines().filter((m) => m.layout !== "ready").map((m) => (m.name ? `${m.name}/` : ""));
+  const isAway = (one) => away.some((lead) => (lead ? one.startsWith(lead) : !one.includes("/"))), kept = Object.entries(shared(NAMED) ?? {}).filter(([one]) => open.has(one) || isAway(one));
+  setShared(NAMED, { ...Object.fromEntries(kept), [id]: names });
+}
+
+// Names the tab `id`, which the page is in, for the doc it shows, or "Docs" with none. False once the page
+// isn't in that tab any more. A tab of terminals that a page was put beside keeps its own name.
+export function nameTab(id, title) {
+  const tabs = allTabs(), tab = tabs.find((one) => one.id === id), held = within(id);
+  if (!tab || !held.some((p) => p.mod === "tc-docs")) return false;
+  const name = title ? tabName(title) : LIST, waits = (shared(WAITING) ?? []).find((wait) => wait.tab === id);
+  const said = shared(NAMED)?.[id];
+  if (said?.length > 1 && tab.name === said[0]) keepNamed(tabs, id, [tab.name]);
+  if (tab.name === name || !(gave(tab, waits?.name ?? LIST) || (!tab.named && held.length === 1))) return true;
+  // Herdr refuses while it can't reach the tab's computer. The page asks again until it's named.
+  try { run("tab.rename", { id, name }); } catch { return true; }
+  keepNamed(tabs, id, [name, tab.name]);
+  return true;
+}
+
 const askForList = () => setShared(HANDOFF, { path: null, at: Date.now() });
 // The page at its list, whatever it was left on: what needs you leads it.
 export function openList() { if (shownDocs()) askForList(); else open(usual(), { path: null }); }
@@ -156,12 +192,14 @@ export function toggleDocs() {
 // the person's screen stays where it is. One waits at a time: a newer one takes its place,
 // unless it's the one being read.
 const WAITING = "tc.docs.waiting";
-const NAME_MAX = 32, MAKING_MS = 5000;
+const MAKING_MS = 5000;
 
 // Herdr doesn't say which tab a command made, so it is the new one with the name and a page.
 function found(wait) {
   if (wait.tab) return wait;
-  const made = allTabs().find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === "tc-docs"));
+  const tabs = allTabs(), made = tabs.find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === "tc-docs"));
+  // The wait can end while the tab stays, and its name is still one Docs gave.
+  if (made) keepNamed(tabs, made.id, [wait.name]);
   return made ? { key: wait.key, name: wait.name, tab: made.id } : wait;
 }
 
@@ -171,11 +209,12 @@ function found(wait) {
 export function tidyWaiting(over) {
   const tabs = allTabs(), all = shared(WAITING) ?? [];
   // Herdr has no tabs, or not all of them, while it starts.
-  if (!all.length || !tabs.length || machines().some((m) => m.layout === "loading")) return;
+  if (!all.length || !tabs.length || loadingTabs()) return;
   const kept = all.map(found).filter((wait) => {
     if (!wait.tab) return Date.now() - wait.at < MAKING_MS;
     const held = within(wait.tab);
-    if (tabs.find((tab) => tab.id === wait.tab)?.name !== wait.name || held.some((p) => p.mod !== "tc-docs")) return false;
+    const tab = tabs.find((one) => one.id === wait.tab);
+    if (!tab || !gave(tab, wait.name) || held.some((p) => p.mod !== "tc-docs")) return false;
     if (!held.length || wait.tab === focused()?.tab || sendUnderWay(wait) || !over(wait.key)) return true;
     run("tab.close", { id: wait.tab });
     return false;
@@ -190,7 +229,7 @@ export function waitsOffScreen(path) {
 }
 
 export function waitWith(doc) {
-  const name = doc.title.length > NAME_MAX ? `${doc.title.slice(0, NAME_MAX - 1).trimEnd()}…` : doc.title;
+  const name = tabName(doc.title);
   tidyWaiting((key) => key !== doc.key);
   const all = shared(WAITING) ?? [], at = Date.now();
   if (all.some((wait) => wait.key === doc.key)) return;
