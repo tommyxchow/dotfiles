@@ -1487,7 +1487,9 @@ test("each doc that needs you is its own filled card with one button, and no bor
     for (const doc of docs.docs) doc.at = Date.now();
     for (let i = 0; i < n; i++) {
       const card = find(draw(), `doc-${key(`q${i}.md`)}`);
-      assert.deepEqual([style(card, "border_color"), style(card, "bg")], [undefined, (await loadMod("../shared/wash.js")).tinted(t, t.blocked)]);
+      assert.deepEqual([style(card, "border_color"), style(card, "bg")], [undefined, (await loadMod("../shared/wash.js")).mix(t.background, t.foreground, 0.07)]);
+      const [near, far] = findAll(card, (node) => node.kind === "paint_path")[0].arg.stops;
+      assert.ok(near.position === 0 && far.color === `${near.color}00` && far.position < 1, "red by the dot, and gone before the far side");
       assert.ok(style(card[RAW].hoverStyle, "bg"), "it changes under the pointer");
       assert.ok(findAll(card, (node) => style(node, "text_size") === (n > 3 ? 16 : 20)).length, `${n} docs: what it asks is ${n > 3 ? "smaller" : "large"}`);
       assert.deepEqual([text(button(i)).trim(), style(button(i), "bg")], [i ? "Open" : "Answer", t.solid], `${n} docs, ${i}`);

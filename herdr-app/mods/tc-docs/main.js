@@ -64,8 +64,9 @@ import { hoverCard } from "./shared/hover-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { wash, needsHue, tinted, mix } from "./shared/wash.js";
-import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX } from "./shared/look.js";
+import { wash, needsHue, mix } from "./shared/wash.js";
+import { glow } from "./glow.js";
+import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, ICON as ICON_PX } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
@@ -770,14 +771,15 @@ export default class Docs extends View {
   // With more than three each is a little smaller, so the docs under them stay in view.
   needsCard(t, doc, many) {
     const tight = this.tight(), { pad, gap, text } = this.rowEdge(), small = many || tight, { name, app } = this.whose(doc), icon = appIcon(app, ICON_PX, t), { about } = aboutOf(doc);
-    const open = (cx) => { this.show(doc.key, cx); cx.notify(); };
+    const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, gray = (part) => mix(t.background, t.foreground, part);
     const done = this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true);
     const next = this.nextOf(doc), go = next ? this.nextButton(t, doc, next) : this.solid(t, `open-${doc.key}`, questionsIn(doc).length ? "Answer" : "Open", open);
     // The buttons sit beside what it asks, so the line above has the whole card for two names.
-    return v_flex().id(`doc-${doc.key}`).gap(small ? 4 : 6).py(this.short() ? 8 : small ? 10 : 14).rounded(10).cursor_pointer().bg(tinted(t, t.blocked))
+    return v_flex().id(`doc-${doc.key}`).gap(small ? 4 : 6).py(this.short() ? 8 : small ? 10 : 14).rounded(CARD_RADIUS).relative().cursor_pointer().bg(gray(0.07))
       // A tight pane has the same room on both sides of it.
       .when(!tight, (e) => e.px(pad)).when(tight, (e) => e.ml(text - 14).mr(pad - 14).px(14))
-      .hover((s) => s.bg(tinted(t, t.blocked, 0.04))).active((s) => s.bg(tinted(t, t.blocked, 0.08))).on_click((_e, cx) => open(cx))
+      .hover((s) => s.bg(gray(0.11))).active((s) => s.bg(gray(0.15))).on_click((_e, cx) => open(cx))
+      .child(glow(t, CARD_RADIUS))
       .child(h_flex().gap(gap).items_center().text_size(13)
         .child(this.mark(t, doc, statusOf(doc, state())))
         .child(h_flex().flex_1().min_w(0).gap(10)
