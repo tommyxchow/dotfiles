@@ -278,6 +278,16 @@ test("watching a commit again is the same push", () => {
   assert.equal(entry.at, at(19, 9, 12), "and doesn't move what it shipped");
 });
 
+test("a push watched twice at once began with the first watch, whichever wrote its line first", () => {
+  const [early, late] = [[9, 0], [9, 8]].map((since) => push("1", "passed", 9, 10, { since: iso(...since) })), close = closed("a", 9, 5);
+  assert.deepEqual(told(close, early, late), ["shipped: Work a"]);
+  assert.deepEqual(told(close, late, early), ["shipped: Work a"]);
+
+  const newer = push("2", "passed", 9, 9, { since: iso(9, 4) }), failed = [[9, 8], [9, 0]].map((since) => push("1", "failed", 9, 10, { since: iso(...since) }));
+  assert.deepEqual(only(newer, ...failed), [], "a push made after it had passed already");
+  assert.deepEqual(only(newer, ...failed.toReversed()), []);
+});
+
 test("a doc handed over is there to read, until its work ships, and a kind that was named always wins", () => {
   assert.deepEqual(told(closed("a", 9, 0, { doc: true })), ["read: Work a"]);
   assert.deepEqual(told(closed("a", 9, 0, { doc: true }), closed("a", 9, 10, { doc: false, title: "An aside" })), ["read: Work a"], "what is said after it has no doc to read");
@@ -798,6 +808,35 @@ test("HQ hears an answer to any agent's question and to its board's, and a plain
   assert.deepEqual(answersOf(where), []);
   type(where, "20a 30b");
   assert.deepEqual(brief(answersOf(where)), [["20", "a", "", false, "t7", "t4"], ["30", "b", "", false, "", "t4"]]);
+});
+
+test("a letter typed to HQ for a question a doc has too is the choice on HQ's board", () => {
+  const HQ = { address: "t4", labels: { "tc.agent": "hq" } }, docIn = ({ home }) => `${home.replaceAll("\\", "/")}/docs/a.md`;
+  const ask = (more, me = HQ) => {
+    const where = asked([], { board: `## Needs you\n\n- 20. nav: ship it (${more} / b: Two). In ~/docs/a.md\n`, me });
+    writeFileSync(join(where.home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": [questionAt(docIn(where), "20")] }));
+    return where;
+  };
+  const told = (where) => answersOf(where).map((one) => [one.key, one.pick, one.says, one.doc === docIn(where)]), other = ask("a, pick: wait");
+  type(other, "20a");
+  assert.deepEqual(told(other), [["board-20", "a", "wait", true]], "its words, where the doc's a is another choice");
+  const marked = ask("a, pick: wait");
+  assert.match(cli(["answer", "20a"], marked).stdout, /Marked 20/);
+  assert.deepEqual(told(marked), [["board-20", "a", "wait", true]]);
+  for (const words of ["a, pick: **One**", "a, pick"]) {
+    const same = ask(words);
+    type(same, "20a");
+    assert.deepEqual(told(same), [["k20", "a", "One", true]], "the doc's own, where the board says nothing else");
+  }
+
+  const nobodys = ask("a, pick: wait", { address: "t7", name: "nav" }), file = join(nobodys.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
+  shared["tc.docs.questions"][0].to = { address: null, name: null };
+  writeFileSync(file, JSON.stringify(shared));
+  assert.match(cli(["answer", "20a"], nobodys).stdout, /Marked 20/, "a doc's whose session isn't known, by any session");
+
+  const own = ask("a, pick: wait", { address: "t7", name: "nav" });
+  type(own, "20a");
+  assert.deepEqual(told(own), [["k20", "a", "One", true]], "typed to the session that asked, it's the doc's");
 });
 
 test("a question that came back as it was can be answered in the same words again", () => {

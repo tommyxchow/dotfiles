@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
+import { sameChoice } from "../herdr-app/shared/answer-text.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
@@ -274,17 +275,21 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8
 const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".config", "herdr-app");
 
 // The questions open now: those in docs, which Docs keeps in the app's shared state, and those on HQ's
-// board. One on both is the doc's. Each is { id, key, title, options, path, to, who, board }.
+// board. One on both is the doc's, but where the board words a choice another way its own is there too, since HQ is
+// answered by its letters: see `heardOf`. Each is { id, key, title, options, path, to, who, board }.
 export function openQuestions(shared, board, home = os.homedir()) {
   const docs = (shared?.["tc.docs.questions"] ?? []).filter((doc) => doc.needs)
     .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "", kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] })));
   const own = Object.values(shared?.["tc.side.answers"]?.said ?? {});
   const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
-  return [...docs, ...listed.filter((q) => !docs.some((doc) => doc.path === q.doc && doc.id === q.number)).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: own.find((one) => one.asked?.id === q.number) }))];
+  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => q.options.some((one) => one.label && !sameChoice(one.letter, q.options, doc.options));
+  return [...docs, ...listed.filter((q) => !inDocs(q) || other(q, inDocs(q))).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number) }))];
 }
 const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
 // Whose questions a session hears the answers to: HQ all of them, and any other its own.
 const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && ask.to === me.address);
+// The ones it hears, once each: what is said to HQ is of its board's choices, not the doc's.
+const heardOf = (asks, me) => asks.filter(heardBy(me)).filter((ask, _, heard) => ask.board || !heard.some((one) => one.board && one.path === ask.path && one.id === ask.id));
 
 // Writes down `found`, each { ask, pick, note }, unless that is what stands. One that came back can be answered in the
 // same words again, and one answered another way since `typedAt` stays, by when that was typed, since both can be read
@@ -318,7 +323,7 @@ function said(input, now = Date.now()) {
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
   if (!me) throw new Error("hc didn't say which terminal this is, so what this message answers wasn't written down");
-  const before = lately(), found = answersTyped(message, open.filter(heardBy(me)));
+  const before = lately(), found = answersTyped(message, heardOf(open, me));
   writeAnswers(found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)), me, now, Number.isFinite(typedAt) ? typedAt : now);
 }
 
@@ -327,9 +332,11 @@ const isNobodys = (ask) => !ask.to && !ask.board, sameId = (ask, id) => String(a
 // never known, which it can be with no other open question of that number. HQ hears every agent's, so none of those comes
 // first for it. Two docs often share a number, so `doc` says which where that isn't clear.
 function numbered(open, id, me, doc = null) {
-  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = all.filter(heardBy(me)), own = heard.filter((ask) => ask.board || ask.to === me.address);
+  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = heardOf(all, me), own = heard.filter((ask) => ask.board || ask.to === me.address);
   if (heard.length) return own.length && heard.every((ask) => own.includes(ask) || isNobodys(ask)) ? own : heard;
-  return all.every(isNobodys) || doc ? all.filter(isNobodys) : [];
+  // HQ's board can have a doc's question too, in words of its own, which only HQ answers by.
+  const others = all.filter((ask) => !ask.board || !all.some((one) => !one.board && one.path === ask.path));
+  return others.every(isNobodys) || doc ? others.filter(isNobodys) : [];
 }
 // Whether another doc's question with this number was answered lately, so the number may still mean that one. `told`
 // says whose answers count.

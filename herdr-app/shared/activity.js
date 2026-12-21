@@ -38,8 +38,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // `sha`, the `branch`, and `since`, when its wait for CI began. Reading joins them: see `shipped`.
 //
 // `answers` is what the person said to a session's questions, however they said it, word for word:
-//   { id, key, title, pick, note, back, doc, to, typed, typedAt }
-// `id` is the question's number and `key` the one the Docs page knows it by, `back` marks a note with no
+//   { id, key, title, pick, says, note, back, doc, to, typed, typedAt }
+// `id` is the question's number and `key` the one the Docs page knows it by, `says` the picked choice in words, `back` marks a note with no
 // pick, which asks for another round, `to` is the terminal of the session that asked, and `typed` the
 // terminal it was typed in, for one that was, with `typedAt` for when, in ms, since an answer can be read
 // and written down a while after. HQ's wait (hq-wait.sh) wakes on a new one for a session it
@@ -148,6 +148,8 @@ const commitAt = ({ links = [], sha }) => { const repo = sha && links.map((link)
 // The same commit can be pushed in a repo and in its fork, and each is a push of its own. The id has only the
 // commit, so lines written before this read right too.
 const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
+// Two watches of one push can end together, and the later one's line be first, so a push began at the earliest of them.
+const startOf = (line) => line.since || line.at;
 
 // The closing messages that are live, each with when that was and its commit's page. A push that
 // passed speaks for the first message of its session after it began, when that left nothing unpushed
@@ -159,9 +161,9 @@ function shipped(lines) {
   // Watching a commit again is still the same push, which began when it first did.
   for (const line of lines.filter((one) => one.push)) {
     const was = pushes.get(pushOf(line));
-    pushes.set(pushOf(line), { ...line, ...was, ...(line.push === "passed" && { push: "passed", at: was?.push === "passed" ? was.at : line.at }) });
+    pushes.set(pushOf(line), { ...line, ...was, since: Math.min(was?.since ?? Infinity, startOf(line)), ...(line.push === "passed" && { push: "passed", at: was?.push === "passed" ? was.at : line.at }) });
   }
-  const all = [...pushes.values()].map((push) => ({ ...push, since: push.since || push.at }));
+  const all = [...pushes.values()];
   // Looked up rather than gone through for each push, since Herdr stops what takes it too long, and the
   // whole log is thousands of lines.
   const by = (name, list) => { const groups = Map.groupBy(list.filter((one) => one[name]), (one) => `${one[name]}\n${one.repo}`); return (push) => (push[name] && groups.get(`${push[name]}\n${push.repo}`)) || []; };
@@ -179,10 +181,9 @@ function shipped(lines) {
 // in another order than the pushes were made in, and only one made after the last that failed fixes it.
 function failures(lines) {
   const open = new Map(), passes = new Map(), began = new Map(), all = [];
+  for (const push of lines.filter((line) => line.push)) began.set(pushOf(push), Math.min(began.get(pushOf(push)) ?? Infinity, startOf(push)));
   for (const push of lines.filter((line) => line.push)) {
-    const where = `${push.repo} ${push.branch}`, run = open.get(where), one = pushOf(push);
-    if (!began.has(one)) began.set(one, push.since || push.at); // Watching it again isn't another push.
-    const since = began.get(one);
+    const where = `${push.repo} ${push.branch}`, run = open.get(where), since = began.get(pushOf(push)); // Watching it again isn't another push.
     if (push.push === "passed") {
       passes.set(where, Math.max(passes.get(where) ?? 0, since));
       if (run && since >= run.since) { run.passed = push.at; open.delete(where); }
