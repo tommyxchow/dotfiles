@@ -81,4 +81,4 @@ Stretches where the frame doesn't change are cut down to a short hold, and a spi
 - **The page changed but the recording didn't:** the capture stalled.
 - **With ffmpeg:** `blackdetect` on the picture and on its negative (a blank page is usually white) for a stretch over a second that is nearly empty, and, on a cut video, `freezedetect` for a frozen stretch over five seconds, which the cut never leaves. `node walk.mjs check <video>` runs all three on any video and assumes it was cut, so a real-time one will show its waits as frozen.
 
-The video and logs are evidence for the report or the PR, and they stay out of the repo.
+The video and contact sheet are evidence for the report or the PR, so copy those two beside the report, as the skill says. The logs stay in the scratch folder, and all of it stays out of the repo.
