@@ -19,20 +19,23 @@ copy_herdr_file() {
   fi
 }
 # The herdr-app/shared files the mod folder $1 imports, directly or through
-# another shared file, one name per line.
+# another shared file, one name per line. One grep per round rather than one per
+# file, since starting a process is slow on Windows: that took 3s a mod.
 herdr_shared_imports() {
-  local src file wanted="" grew=1
-  while [ "$grew" = 1 ]; do
-    grew=0
-    for src in "$DOTFILES"/herdr-app/shared/*.js; do
-      file="$(basename "$src")"
+  local dir="$DOTFILES/herdr-app/shared" file found new wanted=""
+  new="$(grep -ohE '"\./shared/[^"/]+\.js"' "$1"/*.js)"
+  while [ -n "$new" ]; do
+    found=""
+    for file in $new; do
+      file="${file##*/}"
+      file="${file%\"}"
       case " $wanted " in *" $file "*) continue ;; esac
-      if grep -qF "\"./shared/$file\"" "$1"/*.js ||
-        { [ -n "$wanted" ] && (cd "$DOTFILES/herdr-app/shared" && grep -qF "\"./$file\"" $wanted); }; then
-        wanted="$wanted $file"
-        grew=1
-      fi
+      [ -f "$dir/$file" ] || continue
+      wanted="$wanted $file"
+      found="$found $file"
     done
+    [ -n "$found" ] || break
+    new="$(cd "$dir" && grep -ohE '"\./[^"/]+\.js"' $found)"
   done
   printf '%s\n' $wanted
 }
@@ -44,7 +47,7 @@ herdr_mod_files() {
   local src file
   echo mod.json
   for src in "${1%/}"/*; do
-    file="$(basename "$src")"
+    file="${src##*/}"
     [ -f "$src" ] || continue
     case "$file" in mod.json | main.js | *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
     printf '%s\n' "$file"
