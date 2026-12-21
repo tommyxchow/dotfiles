@@ -127,7 +127,8 @@ export class Comments {
     const back = this.removed.find((r) => r.comment.id === id);
     if (!back) return;
     this.removed = this.removed.filter((r) => r !== back);
-    keepComments(doc, { list: putBack(commentsOn(doc).list, back.comment, back.before) });
+    const { list, gone } = commentsOn(doc);
+    keepComments(doc, { list: putBack(list, received(back.comment, gone), back.before), gone: without(gone, id) });
   }
 
   // Every comment as it reads now, with what's in this page's box and in the others'.
@@ -145,11 +146,10 @@ export class Comments {
   }
   // One edited while it was on its way went as it was, so it has to go again.
   went(place, sent, how) {
-    const { list } = commentsOn(place), words = new Map(sent.map((c) => [c.id, c.text]));
-    const after = (c) => (!words.has(c.id) ? c : words.get(c.id) === c.text ? { id: c.id, on: c.on, text: c.text, sent: how.at, to: how.to, copied: how.copied } : { ...c, was: how.at });
-    if (sent.length) keepComments(place, { list: list.map(after) });
-    // One removed meanwhile went too, so Undo brings it back as sent.
-    for (const one of this.removed) if (!one.comment.sent) one.comment = after(one.comment);
+    const { list, gone } = commentsOn(place), receipts = sent.map(({ id, text }) => ({ id, text, sent: how.at, to: how.to, copied: how.copied }));
+    // One removed meanwhile, here or in another page, went too, so Undo brings it back as sent.
+    const missing = receipts.filter(({ id }) => !list.some((c) => c.id === id));
+    if (sent.length) keepComments(place, { list: list.map((c) => received(c, receipts)), gone: [...gone, ...missing] });
   }
 
   // ---- drawing
@@ -239,6 +239,12 @@ export class Comments {
 
 // Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
+// A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
+function received(comment, receipts) {
+  const receipt = receipts.find(({ id }) => id === comment.id);
+  if (!receipt) return comment;
+  return receipt.text === comment.text ? { on: comment.on, ...receipt } : { ...comment, was: receipt.sent };
+}
 const without = (list, id) => list.filter((c) => c.id !== id);
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
 function into(list, { id, on, text }) {

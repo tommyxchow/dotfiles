@@ -7,15 +7,17 @@ import { commentItem } from "./shared/comments.js";
 import { read, write } from "./shared/one-read.js";
 
 // By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
-// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text }] } }.
+// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text }], gone: [{ id, text, sent, to, copied }] } }.
 // `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
 // each page's open box, with the id of the comment it edits or its own, so two pages never write over each other.
+// `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
-const NONE = { list: [], drafts: [] };
+const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
+const NONE = { list: [], drafts: [], gone: [] };
 export const commentsOn = (doc) => ({ ...NONE, ...read(COMMENTS)?.[doc.key] });
 export function keepComments(doc, change) {
   const { [doc.key]: _was, ...others } = read(COMMENTS) ?? {}, now = { ...commentsOn(doc), ...change };
-  write(COMMENTS, now.list.length || now.drafts.length ? { ...others, [doc.key]: now } : others);
+  write(COMMENTS, now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others);
 }
 
 // ---- which part
@@ -132,9 +134,9 @@ export function followed(doc, comment) {
   return now && Object.entries(now).some(([name, value]) => comment.on[name] !== value) ? { ...comment, on: { ...comment.on, ...now } } : comment;
 }
 export function followParts(doc) {
-  const { list, drafts } = commentsOn(doc), move = (comment) => followed(doc, comment);
+  const { list, drafts, gone } = commentsOn(doc), recent = gone.filter((one) => Date.now() - one.sent < GONE_MS), move = (comment) => followed(doc, comment);
   const next = list.map(move), open = drafts.map(move);
-  if ([...next, ...open].some((comment, i) => comment !== [...list, ...drafts][i])) keepComments(doc, { list: next, drafts: open });
+  if (recent.length < gone.length || [...next, ...open].some((comment, i) => comment !== [...list, ...drafts][i])) keepComments(doc, { list: next, drafts: open, gone: recent });
 }
 
 // ---- the message

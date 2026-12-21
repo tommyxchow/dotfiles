@@ -239,6 +239,24 @@ test("a saved comment's box that's been emptied stays empty for what's typed nex
   assert.deepEqual(kept().list.map((c) => c.text), ["New"]);
 });
 
+test("a comment removed in another page while it's being sent isn't sent again by its Undo", async () => {
+  let go; const one = await open({ hc: () => new Promise((resolve) => { go = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });
+  await one.write("First", "Only once.");
+  const [id] = ids(), two = await one.page();
+  await one.click("answers-send"); await two.click(`remove-${id}`);
+  go(); await settle();
+  await two.click(`undo-${id}`);
+  assert.ok(kept().list[0].sent, "it went");
+  assert.deepEqual(two.docs.comments.waiting(two.docs.doc()), []);
+});
+
+test("what's remembered of a removed comment that went is forgotten after a day", async () => {
+  const page = await open(), old = { id: "old", text: "Gone.", sent: Date.now() - 90_000_000 }, recent = { id: "recent", text: "Gone.", sent: Date.now() - 1000 };
+  host.state.shared["tc.docs.comments"] = { [KEY]: { list: [], drafts: [], gone: [old, recent] } };
+  await page.save(`${page.docs.doc().body ?? ""}\n\nMore.`);
+  assert.deepEqual(kept().gone, [recent]);
+});
+
 test("a comment changed while it's on its way still has to go", async () => {
   let done;
   const page = await open({ hc: () => new Promise((resolve) => { done = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });
