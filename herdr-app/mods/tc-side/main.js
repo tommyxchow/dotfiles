@@ -1,8 +1,8 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
 // and agents parts of the `tc` layout and its top; the foot stays on Herdr's own
-// sheet-side. Changes here: the search box takes the rows' inset, corners, text size and icon
-// column, with a magnifier in place of Herdr's picture (which sits 2 to 5px off them); both lists' scroll edges fade into the sidebar while
+// sheet-side. Changes here: the top row is drawn in top.js, where the search box looks like every other
+// text box of ours, with a magnifier in place of Herdr's picture, and the button beside it has our own tooltip; both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, whose worst state stays on the folded
@@ -27,21 +27,23 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
+import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
+import { searchBox, topRow } from "./top.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { HomeShare } from "./home.js";
 import { Inbox } from "./inbox.js";
-import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
+import { SORT_GLYPHS, SidebarMenu, icon } from "./menus.js";
 import { LIST_FADE, loading } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
+import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
-import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
-import { Motion, lights, more } from "./shared/motion.js";
+import { Tips } from "./shared/hover-card.js";
+import { TEXT, ROW, RADIUS, ICON, dress } from "./shared/look.js";
+import { Motion, lights } from "./shared/motion.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
@@ -53,6 +55,7 @@ export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     this.motion = new Motion();
+    this.tips = new Tips(); // The top row's tooltips; the lists' are still Herdr's.
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
@@ -97,33 +100,6 @@ export default class SheetSide extends View {
   // list's heading has its own chevron there.
   headingButton(t, narrow, id, glyph, label, action) {
     return this.button(t, id, glyph, label, (e, cx) => { cx?.stop_propagation(); action(e, cx); }).when(!narrow && !this.folded(), el => el.mr(-7));
-  }
-
-  search(t, mac, width) {
-    const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
-    return h_flex().id("sheet-search").h(ROW).flex_1().min_w(0).items_center().px(8).gap(8).rounded(RADIUS)
-      .bg(t.hover).text_color(t.dim).map(lights(t, "sheet-search", more(t))).hover(s => s.text_color(t.foreground)).cursor_pointer()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
-      .child(icon("mods/tc-side/search.svg", ICON).flex_none())
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT).child("Search or run"))
-      .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).child(hint)));
-  }
-
-  top(t, narrow, mac, width) {
-    const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Fold sidebar";
-    const toggle = this.button(t, "sheet-sidebar-toggle", "sidebar", label,
-      toggleSidebar);
-    const hasLights = mac && !window()?.fullscreen;
-    if (narrow) {
-      // The bottom expand button stays clear of the native title bar at any zoom.
-      const rail = h_flex().size_full().justify_center();
-      return hasLights && window()?.titlebar === "none" ? rail : rail.pt(11).items_center().child(toggle);
-    }
-
-    // The window buttons take this row's left side, so the search field sits under them.
-    // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
-    if (hasLights) return h_flex().size_full().pt(11).pr(8).items_center().justify_end().child(toggle);
-    return h_flex().size_full().pt(11).px(8).gap(4).items_center().child(this.search(t, mac, width)).child(toggle);
   }
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
@@ -247,7 +223,7 @@ export default class SheetSide extends View {
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
-      .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
+      .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(searchBox(dress(t), width))))
       .child(this.heading(t, narrow, h_flex().gap(6).child(div().text_color(t.muted).child("Spaces")).when(folded, el => el.child(figures(allSpaces.length, TEXT))),
         this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(narrow ? 1 : LIST_END).mx(narrow ? 0 : 8))
       .child(div().relative().flex_1().min_h(0)
@@ -343,7 +319,7 @@ export default class SheetSide extends View {
     const narrow = !expanded(width);
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
-      case "top": return this.top(t, narrow, window()?.platform === "macos", width);
+      case "top": return topRow(dress(t), this.tips, { narrow, mac: window()?.platform === "macos", width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": return this.agents ? this.agentList(t, narrow, width, cx) : div().size_full();

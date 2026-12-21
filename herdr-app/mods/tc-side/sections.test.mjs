@@ -451,13 +451,12 @@ test("while HQ holds new work back, Inbox's last line says until when, and it go
   assert.equal(without.row("holding"), null, "left behind by an HQ that closed");
 });
 
-test("the search box and the Docs row share the rows' inset, icon column and corners", async () => {
+test("the search box's icon is in line with the rows' under it", async () => {
   host.reset({ props: { part: "top" }, sidebarWidth: 362 });
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { timer: { every() {}, after() {} }, notify() {}, spawn() {} };
   side.init(null, cx);
   const top = side.render(cx), search = find(top, "sheet-search");
-  assert.deepEqual(["px", "gap", "rounded", "h"].map((name) => style(search, name)), [8, 8, 7, 28]);
-  assert.equal(style(top, "px"), 8);
+  assert.equal(style(top, "px") + 1 + style(search, "pl"), 16, "its icon, past the box's line, starts where a row's does");
 });
 
 test("the tint behind Inbox is red while something waits, green when all is clear, and gone until that's known", async () => {

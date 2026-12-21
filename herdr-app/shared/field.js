@@ -10,18 +10,30 @@ import { lit } from "./motion.js";
 // How far the ring reaches past the box, so whatever holds one leaves that much around it.
 const RING = 3;
 
+// Its shape: the icon starts 8px in with the box's line, and what ends it stops 8px in, which is where a row's do.
+const box = (t, id) => h_flex().id(id).h(ROW).pl(7).pr(7).gap(7).items_center().rounded(lookOf(t).corner).border_1().bg(lookOf(t).field);
+const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(color);
+
+// One that is really a button, for a search that opens somewhere else. `hint` is its shortcut.
+export function fieldButton(t, id, label, onClick, hint = "") {
+  const { fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
+  return box(t, id).min_w(0).border_color(fieldLine).hover((s) => s.border_color(fieldLineOver).bg(fieldOver)).cursor_pointer().accessibility_label(label)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => onClick(cx))
+    .child(glass(faint)).child(div().flex_1().min_w(0).truncate().text_size(TEXT).text_color(faint).child(label))
+    .when(Boolean(hint), (e) => e.child(div().flex_none().text_size(TEXT).text_color(faint).child(hint)));
+}
+
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
-// drawn at the end in `tone`, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it. The icon
-// starts 8px in with the box's line, and the note or the x ends 8px in, which is where a row's do.
+// drawn at the end in `tone`, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
 export function field(t, id, input, focused, { note = "", tone, clear } = {}) {
-  const { corner, field, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
+  const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
   return div().relative().flex_none()
     // Its own layer behind the box, since a box takes only the shadows the kit names.
     .when(focused, (e) => e.child(div().absolute().top(-RING).bottom(-RING).left(-RING).right(-RING).rounded(corner + RING).border(RING).border_color(`${t.accent}38`)))
-    .child(h_flex().id(id).h(ROW).pl(7).pr(clear ? 3 : 7).gap(7).items_center().rounded(corner).border_1().border_color(focused ? t.accent : fieldLine).bg(field).cursor_text()
+    .child(box(t, id).when(Boolean(clear), (e) => e.pr(3)).border_color(focused ? t.accent : fieldLine).cursor_text()
       .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(focused ? t.foreground : faint))
+      .child(glass(focused ? t.foreground : faint))
       .child(div().flex_1().min_w(0).h_full().child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
       .when(Boolean(note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(tone ?? faint).child(figures(note, TEXT))))
       .when(Boolean(clear), (e) => e.child(lit(t, `${id}-clear`, div(), { radius: corner - 4 }).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(faint).hover((s) => s.text_color(t.foreground)).tooltip("Clear")

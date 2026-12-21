@@ -224,7 +224,7 @@ docs_tab() {
 
 # Sets a scene up from whatever the last one left, so it looks the same alone.
 arrange() {
-  local rail=44
+  local rail=48
   [ "$(uname -s)" != Darwin ] || rail=76
   case "$1" in
     rail-home) docs_tab off; side_panel off; sidebar "$rail"; home_half on "$2" ;;
