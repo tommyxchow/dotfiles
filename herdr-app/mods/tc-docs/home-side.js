@@ -11,6 +11,7 @@ import { TEXT, lookOf } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
+import { weekIn } from "./home-repos.js";
 import { heading, rows, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
 import { dayIndex, dollars, until } from "./home-usage.js";
@@ -72,7 +73,7 @@ const dayCard = (t, { title, says, rows }) => v_flex().gap(8)
   .when(rows.length > 0, (e) => e.child(v_flex().gap(2).children(rows.map(([name, n]) => h_flex().items_start().gap(12).child(div().flex_1().min_w(0).child(name)).child(div().flex_none().text_color(t.muted).child(figures(n, TEXT)))))));
 
 export function commits(t, view) {
-  const weeks = view.commits ? weeksOf(view.commits.days, Date.now()) : [], sum = weeks.length ? countOf(weeks.at(-1)) : 0;
+  const weeks = view.commits ? weeksOf(view.commits.days, Date.now()) : [], sum = view.commits ? [...weekIn(view.commits.days, Date.now()).values()].reduce((all, n) => all + n, 0) : 0; // The same seven days as Repos has.
   if (!weeks.some(countOf)) return null;
   const strength = strengths(weeks), at = gridOf(view.at.side, WEEKS), fill = (count) => dayFill(t, strength(count));
   // A month's name shows only where the next one, or "Now", leaves it room.
@@ -85,7 +86,7 @@ export function commits(t, view) {
   const squares = div().relative().w(at.wide - from).h(at.tall + CARD_GAP)
     .children(weeks.map(({ days }, week) => column(t, view, days, at, week < WEEKS - 1 ? at.left(week + 1) - at.left(week) : at.size, fill).absolute().top(0).left(at.left(week) - from)));
   const under = () => div().absolute().top(5).whitespace_nowrap();
-  return section("commits", heading(t, "commits", "Commits", !view.commits.current ? null : sum ? `${thousands(sum)} this week` : "none this week"),
+  return section("commits", heading(t, "commits", "Commits", !view.commits.current ? null : sum ? `${thousands(sum)} in 7 days` : "none in 7 days"),
     div().w(at.wide).text_size(SMALL).text_color(t.dim)
       .child(div().relative().h(at.tall)
         .children(DAYS.flatMap((name, i) => (i % 2 === weekday % 2 ? [h_flex().absolute().left(0).top(i * at.pitch).h(at.size).items_center().when(i === weekday, (e) => e.text_color(t.foreground)).child(name)] : [])))

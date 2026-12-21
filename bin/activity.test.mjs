@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
-import { KEEP_DAYS, answersIn, dayIn, dayOf, entriesIn, firstDay } from "../herdr-app/shared/activity.js";
+import { KEEP_DAYS, answersIn, dayIn, dayOf, entriesIn, firstDay, linesIn, pushesIn } from "../herdr-app/shared/activity.js";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), "activity-"));
@@ -319,6 +319,16 @@ test("what shipped keeps the change it went out with, and a failure when it was 
   const failed = push("1", "failed", 12, 4);
   assert.equal(only(failed, push("2", "passed", 12, 9))[0].fixed, at(19, 12, 9));
   assert.equal("fixed" in only(failed)[0], false);
+});
+
+test("a repo's newest push that ended says how its checks stand", () => {
+  const of = (...lines) => [...pushesIn(linesIn([lines.join("\n")])).values()].map(({ repo, passed, link }) => [repo, passed, link]);
+  const failed = push("1", "failed", 12, 4, { links: ["https://ci.test/1"] });
+  assert.deepEqual(of(failed), [["app", false, "https://ci.test/1"]]);
+  assert.deepEqual(of(failed, push("2", "passed", 12, 9), push("3", "passed", 12, 9, { repo: "docs" })), [["app", true, null], ["docs", true, null]]);
+  assert.deepEqual(of(failed, push("0", "passed", 12, 20, { since: iso(11, 50) })), [["app", false, "https://ci.test/1"]], "an older push that ends later says nothing of the newest");
+  assert.deepEqual(of(failed, push("1", "passed", 12, 30, { since: iso(11, 58) })), [["app", true, null]], "two watches of one push can write down its start apart");
+  assert.deepEqual(of(closed("a", 9, 7)), []);
 });
 
 test("a closing message becomes its first sentence, the rest of the story, and what it links", () => {

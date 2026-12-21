@@ -29,6 +29,7 @@ const ROWS = {
   shipped: [3, 12, 18],
   docs: [2, 3, 8],
   decided: [2, 3, 8],
+  repos: [2, 3, 5],
 };
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;

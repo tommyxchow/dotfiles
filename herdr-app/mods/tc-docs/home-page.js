@@ -15,6 +15,7 @@ import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN } from "./home-parts.js";
+import { repos } from "./home-repos.js";
 import { loose, steps } from "./home-steps.js";
 import { commits, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
@@ -48,11 +49,12 @@ const SECTIONS = {
     docs,
     decided,
     usage,
+    repos,
     commits,
   ],
   halves: [
     [today, wrong, docs, usage],
-    [decided, commits],
+    [decided, repos, commits],
   ],
 };
 const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];

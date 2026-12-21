@@ -188,11 +188,26 @@ function shipped(lines) {
   return live;
 }
 
+// When each push began, by the first of the watches that saw it, since two can write it down seconds apart.
+function beganIn(lines) {
+  const began = new Map();
+  for (const push of lines.filter((line) => line.push)) began.set(pushOf(push), Math.min(began.get(pushOf(push)) ?? Infinity, startOf(push)));
+  return began;
+}
+// How the newest push of each repo that ended went, as { repo, at, passed, link }, by the repo's name.
+export function pushesIn(given) {
+  const newest = new Map(), lines = weighed(given), began = beganIn(lines);
+  for (const line of lines) if (["passed", "failed"].includes(line.push) && line.repo) {
+    const was = newest.get(line.repo), since = began.get(pushOf(line));
+    if (!was || since >= was.since) newest.set(line.repo, { repo: line.repo, since, at: line.at, passed: line.push === "passed", link: line.links?.[0] ?? null });
+  }
+  return newest;
+}
+
 // Pushes to a main branch that CI failed, one entry for each stretch until it passed again. CI can end
 // in another order than the pushes were made in, and only one made after the last that failed fixes it.
 function failures(lines) {
-  const open = new Map(), passes = new Map(), began = new Map(), all = [];
-  for (const push of lines.filter((line) => line.push)) began.set(pushOf(push), Math.min(began.get(pushOf(push)) ?? Infinity, startOf(push)));
+  const open = new Map(), passes = new Map(), began = beganIn(lines), all = [];
   for (const push of lines.filter((line) => line.push)) {
     if (push.push === "unknown") continue;
     const where = `${push.repo} ${push.branch}`, run = open.get(where), since = began.get(pushOf(push)); // Watching it again isn't another push.

@@ -274,6 +274,18 @@ test("the docs to read are the unread ones and then the newest, without the ones
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
 });
 
+test("each repo has its week's commits and how its last push ended, which opens on GitHub", async () => {
+  const { reposIn } = await loadMod("tc-docs/home-repos.js"), now = Date.now(), day = (ago) => dayOf(now - ago * 24 * HOUR);
+  const pushes = new Map([["app", { repo: "app", at: now, passed: false, link: "https://github.com/x/app/actions/runs/1" }], ["quiet", { repo: "quiet", at: now - 9 * 24 * HOUR, passed: true, link: null }]]);
+  assert.deepEqual(reposIn({ [day(0)]: { site: 2 }, [day(6)]: { site: 1, app: 1 }, [day(8)]: { site: 50, old: 9 } }, pushes, now).map(({ repo, commits }) => [repo, commits]), [["site", 3], ["app", 1]]);
+  const page = await withCommits({ [day(0)]: { site: 2 } });
+  page.it.log.pushes = pushes;
+  assert.match(text(page.at("section-repos")), /^Reposlast 7 daysCommitsLast pushsite2app0\d/);
+  page.click("repo-app");
+  assert.deepEqual(page.opened, ["https://github.com/x/app/actions/runs/1"]);
+  assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
+});
+
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
   const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) }, page = await mod(facts);
@@ -395,12 +407,12 @@ async function withCommits(days, { now = Date.now(), ...more } = {}) {
   return page;
 }
 
-test("the grid has a square a day up to today, and the week's total beside its name", async () => {
+test("the grid has a square a day up to today, and the last seven days' total beside its name", async () => {
   const now = new Date(2026, 11, 23, 15).getTime();
   const page = await withCommits({ "2026-12-21": { dotfiles: 1200 }, "2026-12-23": { dotfiles: 3, site: 1 }, "2026-12-20": { site: 7 } }, { now });
   later(now - Date.now(), () => {
     const section = page.at("section-commits"), squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
-    assert.match(text(section), /^Commits1,204 this week/);
+    assert.match(text(section), /^Commits1,211 in 7 days/);
     assert.equal(squares.length, 16 * 7);
     assert.notEqual(style(find(section, "square-2026-12-21"), "bg"), style(find(section, "square-2026-12-20"), "bg"));
     assert.equal(style(find(section, "square-2026-12-24"), "bg"), undefined, "a day still to come isn't filled");
@@ -412,7 +424,7 @@ test("today's name is always among the days named beside the grid, and is the br
     const now = new Date(2026, 11, date, 15).getTime(), page = await withCommits({ "2026-12-14": { site: 1 } }, { now });
     later(now - Date.now(), () => {
       const section = page.at("section-commits"), bright = findAll(section, (n) => style(n, "text_color") === theme().foreground).map(text);
-      assert.match(text(section), new RegExp(`week${names}Sep`));
+      assert.match(text(section), new RegExp(`days${names}Sep`));
       assert.deepEqual(bright.filter((name) => name !== "Commits"), [today, "Now"]);
     });
   }
@@ -459,9 +471,9 @@ test("on a Monday last week's commits are still there, without a total for a wee
   assert.ok(find(section, `square-${day}`));
 });
 
-test("with no commits this week it says so, and with none in sixteen weeks there's no grid", async () => {
+test("with no commits in seven days it says so, and with none in sixteen weeks there's no grid", async () => {
   const quiet = await withCommits({ [dayOf(Date.now() - 20 * DAY)]: { site: 2 } });
-  assert.match(text(quiet.at("section-commits")), /^Commitsnone this week/);
+  assert.match(text(quiet.at("section-commits")), /^Commitsnone in 7 days/);
   assert.equal((await withCommits({})).at("section-commits"), null);
   assert.equal((await withCommits({ [dayOf(Date.now() - 300 * DAY)]: { site: 2 } })).at("section-commits"), null);
 });
