@@ -198,7 +198,7 @@ test("the folded sidebar counts the work with no agent's row while it's one to a
 
 const STEPS_SAY = "PlanBuildCIReviewUATShippedPlan skipped: no plan fileNo review or UAT planned";
 // The words of the card that resting on a row opens, which are only there while the pointer is.
-const rest = ({ row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); return find(row(`${id}-card`).card, `${id}-inside`); };
+const rest = ({ side, row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); for (const { cards } of [side.sections, side.agents]) cards.warm = Boolean(cards.on); return row(`${id}-inside`); };
 const { stateColor } = await loadMod("../shared/work-states.js");
 test("resting on a row shows whose work it is, its whole title, its steps, and every state it is in", async () => {
   const page = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" }));

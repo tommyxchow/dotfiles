@@ -18,6 +18,8 @@ const board = `## Needs you
 `;
 const needs = [{ path: PICKS, title: "Picks", ask: "Pick a look.", at: Date.now() }, { path: `${HOME}/.claude/plans/audit.md`, title: "Audit", ask: "Choose.", at: Date.now() - 1000 }];
 
+// As if the pointer had been on a row long enough for its card to open.
+const rested = (...parts) => { for (const { cards } of parts.filter(Boolean)) cards.warm = Boolean(cards.on); };
 async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state } = {}) {
   host.reset({
     terminals: [hq], agents: [{ address: "t1", pane: "p1" }], shared: { "tc.docs.needs": needs },
@@ -27,7 +29,7 @@ async function open({ files = { [BOARD]: board, [PICKS]: "# Picks" }, ...state }
   const sections = await panel(cx, true);
   await sections.load(cx);
   const rows = () => sections.rows(theme(), 362);
-  const row = (id) => find({ children: rows() }, id), rest = (id) => { row(`row-${id}`).handlers.on_hover(true, cx); return find(row(`${id}-card`).card, `${id}-inside`); };
+  const row = (id) => find({ children: rows() }, id), rest = (id) => { row(`row-${id}`).handlers.on_hover(true, cx); rested(sections.inbox, sections.under); return row(`${id}-inside`); };
   return { sections, cx, rows, tick: () => ticks.forEach((t) => t(cx)), ids: () => rows().map((r) => r.elementId), row, rest };
 }
 // Inbox and the sections under the agents as one list, from the top of the sidebar down.
@@ -98,7 +100,7 @@ test("the line under a question is a sentence on up to two lines, and resting on
 
   for (const at of [`question-row-${id}`, `choice-${id}-b`]) click(row(at), cx);
   assert.equal(text(says()), "fix-sign-in", "its open choices say the rest");
-  assert.equal(row(`question-${id}-card`), null);
+  assert.equal(row(`row-question-${id}`), null);
   click(row(`question-row-${id}`), cx);
   assert.equal(text(says()), "fix-sign-in · Your pick 1b: Two");
   assert.match(card(), /aOne listRecommended.*bTwoYour pick/);
@@ -1674,7 +1676,7 @@ const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () =>
   const page = await sidebar(width, { terminals: [], agents: [], shared: {}, ...logged(entries), ...state });
   const row = (id) => atNoonNow(() => find(page.draw(), id));
   // The card that resting on a row opens, whose words are only there while the pointer is.
-  const rest = (id) => { row(`row-${id}`).handlers.on_hover(true, page.cx); return find(row(`${id}-card`).card, `${id}-inside`); };
+  const rest = (id) => { row(`row-${id}`).handlers.on_hover(true, page.cx); rested(page.side.inbox, page.side.sections); return row(`${id}-inside`); };
   return { ...page, rest, row, ids: () => atNoonNow(() => kids(find(page.draw(), "sheet-agents")).slice(1).map((el) => el.elementId ?? kids(el)[0].elementId)) }; // The last row is inside the 6px it holds.
 });
 const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
@@ -2187,10 +2189,9 @@ test("a doc's row says which question came back with the same choices", async ()
 });
 
 test("a doc whose questions are all answered but asks for something else has its own row", async () => {
-  const { ids, row, cx } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], points: ["Six failed."] }], "tc.docs.questions": [asking()], "tc.docs.answers": { [asking().key]: { said: { k1: { pick: "a", sent: Date.now() - 3600_000 } } } } } });
+  const { ids, rest } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], points: ["Six failed."] }], "tc.docs.questions": [asking()], "tc.docs.answers": { [asking().key]: { said: { k1: { pick: "a", sent: Date.now() - 3600_000 } } } } } });
   assert.deepEqual(ids(), [...EMPTY, `row-needs-${PICKS}`]);
-  row(`row-needs-${PICKS}`).handlers.on_hover(true, cx);
-  assert.match(text(find(row(`needs-${PICKS}-card`).card, `needs-${PICKS}-inside`)), /In shortSix failed\.$/, "the answered question isn't asked again");
+  assert.match(text(rest(`needs-${PICKS}`)), /In shortSix failed\.$/, "the answered question isn't asked again");
 });
 
 test("a note HQ hasn't passed on yet isn't taken for a worker that stopped", async () => {
@@ -2224,7 +2225,8 @@ const inbox = ({ entries, none, gone, board: said, ...state } = {}) => atNoon(as
   const page = await sidebar(362, { terminals: [], agents: [], shared: {}, home, ...state, files, readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? readTextFile(path) }, "inbox");
   await until(() => page.side.inbox.lately.length || none);
   const row = (id) => atNoonNow(() => find(page.draw(), id)), rows = () => atNoonNow(() => findAll(page.draw(), (el) => /^decided-row-/.test(el.elementId ?? "")).map((el) => el.elementId.slice(12)));
-  return { ...page, doc, files, row, rows };
+  const rest = (id) => { row(`row-${id}`).handlers.on_hover(true, page.cx); rested(page.side.inbox); return row(`${id}-inside`); };
+  return { ...page, doc, files, row, rows, rest };
 });
 const OPENED = { localStorage: { "answer.decided": "true" } };
 
@@ -2282,13 +2284,11 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
 
 test("an answer in your own words is the one that's checked, in quotes, and a note is under the choice it came with", async () => {
   const say = (id, more, rest) => ({ id: `e${id}`, kind: "decided", more, answers: [{ id, key: `k${id}`, title: `Question ${id}`, back: false, doc: null, to: "t1", ...rest }] });
-  const { row, cx } = await inbox({ ...OPENED, entries: () => [say("8", "8. Question 8. Your note: Both, on paper.", { pick: "", note: "Both,\non paper." }), say("9", "9. Question 9. Picked a, yes. Over b, no. Your note: for now.", { pick: "a", note: "for now" })] });
+  const { row, rest } = await inbox({ ...OPENED, entries: () => [say("8", "8. Question 8. Your note: Both, on paper.", { pick: "", note: "Both,\non paper." }), say("9", "9. Question 9. Picked a, yes. Over b, no. Your note: for now.", { pick: "a", note: "for now" })] });
   assert.match(text(row("decided-#8")), /\u201cBoth, on paper\.\u201d$/);
   assert.equal(findAll(row("decided-#8"), (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
-  row("row-decided-#8").handlers.on_hover(true, cx);
-  assert.match(text(find(row("decided-#8-card").card, "decided-#8-inside")), /\d[ap]m\u201cBoth, on paper\.\u201d$/, "its card has it the same way");
-  row("row-decided-#9").handlers.on_hover(true, cx);
-  assert.match(text(find(row("decided-#9-card").card, "decided-#9-inside")), /aYesYour note: for nowbNo$/);
+  assert.match(text(rest("decided-#8")), /\d[ap]m\u201cBoth, on paper\.\u201d$/, "its card has it the same way");
+  assert.match(text(rest("decided-#9")), /aYesYour note: for nowbNo$/);
 });
 
 test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
@@ -2317,17 +2317,15 @@ test("an answer from days ago is still in Decided, whatever has been logged sinc
 });
 
 test("an answer you gave yesterday says so in Decided and on its card", async () => {
-  const { doc, row, cx } = await inbox({ ...OPENED, entries: (doc) => [{ id: "e", kind: "decided", minutes: 24 * HOUR, ...answered("7", "a", "keep it", "b, drop it", doc) }] }), id = `decided-${doc}#7`;
+  const { doc, row, rest } = await inbox({ ...OPENED, entries: (doc) => [{ id: "e", kind: "decided", minutes: 24 * HOUR, ...answered("7", "a", "keep it", "b, drop it", doc) }] }), id = `decided-${doc}#7`;
   assert.match(text(row(id)), /^7Question 7Yesterday/);
-  row(`row-${id}`).handlers.on_hover(true, cx);
-  assert.match(text(row(`${id}-card`).card), /Answered yesterday/);
+  assert.match(text(rest(id)), /Answered yesterday/);
 });
 
 test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {
   const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
-  const { doc, row, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
-  row(`row-${id}`).handlers.on_hover(true, cx);
-  assert.match(text(find(row(`${id}-card`).card, `${id}-inside`)), /^Which\?.*abc$/);
+  const { doc, row, rest, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
+  assert.match(text(rest(id)), /^Which\?.*abc$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);

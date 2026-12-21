@@ -707,7 +707,7 @@ test("every group folds to its name and count and says who's in it on hover, hel
     spaces: space(["tab-t1", "tab-t4"]),
   });
   const { AgentList } = await loadMod("tc-side/agents.js"), { cx } = context(), list = new AgentList(cx, true), ids = (from) => from.rows(theme()).map((r) => r.elementId.replace(/^row-/, "")), at = (from, id) => find({ children: from.rows(theme()) }, id);
-  const card = (from, id) => { at(from, `row-${id}`).handlers.on_hover(true, cx); return text(find(at(from, `${id}-card`).card, `${id}-inside`)); };
+  const card = (from, id) => { at(from, `row-${id}`).handlers.on_hover(true, cx); from.cards.warm = true; return text(at(from, `${id}-inside`)); };
   assert.deepEqual(ids(list), ["agent-section-status-working", "agent-t1", "helper-t1-t2", "agent-section-status-idle"], "Working starts open and Idle folded");
   assert.equal(at(list, "agent-section-status-working-card"), null, "open, its rows say it");
 
@@ -726,8 +726,8 @@ test("a folded group names only who it counts, and a folded space has the worst 
   const state = { agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", name: "api" }, kid("stuck", "blocked"), kid("calm", "idle")], spaces: space(["tab-t1"]) };
   const { AgentList } = await loadMod("tc-side/agents.js"), folded = (more) => { reset({ ...state, ...more }); const { cx } = context(), list = new AgentList(cx, false); list.rows(theme())[0].handlers.on_click(null, cx);
     const [group] = list.rows(theme()), id = group.elementId.slice("row-".length);
-    group.handlers.on_hover(true, cx);
-    return { head: find(group, id), card: text(find(find(list.rows(theme())[0], `${id}-card`).card, `${id}-inside`)) };
+    group.handlers.on_hover(true, cx); list.cards.warm = true;
+    return { head: find(group, id), card: text(find(list.rows(theme())[0], `${id}-inside`)) };
   };
   const byState = folded();
   { const { cx } = context(), list = new AgentList(cx, false), at = () => list.rows(theme())[0]; at().handlers.on_click(null, cx); const id = at().elementId.slice("row-".length); at().handlers.on_hover(true, cx);

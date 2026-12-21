@@ -2,7 +2,7 @@
 // or give a cut name in full are a tooltip (tip.js).
 
 import { div } from "gpui-kit";
-import { v_flex, HoverCard } from "gpui-base";
+import { v_flex, HoverCard, Popup } from "gpui-base";
 import { TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
 
@@ -35,9 +35,20 @@ export class HoverCards {
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
   card(id, t, trigger, content, { width = WIDTH, beside = false, below = false } = {}) {
     const inside = typeof content !== "function" ? content : this.on === id ? content() : null;
-    return this.float(id, trigger, beside ? "left_center" : below ? "top_left" : "bottom_left", inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
+    const draw = inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
       .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
-      .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(inside)));
+      .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(inside));
+    return beside ? this.level(id, trigger, draw) : this.float(id, trigger, below ? "top_left" : "bottom_left", draw);
+  }
+
+  // One beside its row, starting level with the row's top, so the eye goes straight across to its title and it never
+  // reaches up over the tabs. The kit's own hover card can only center there, and one on a row near the window's top was
+  // pushed up over them. So this is the bare surface under it, held to the row's top right corner, and up while
+  // the pointer says so. Near the window's bottom the kit moves it up, as far as it needs to be whole.
+  level(id, trigger, draw) {
+    const over = this.overs(id), up = Boolean(draw) && this.on === id && this.warm;
+    return div().id(`row-${id}`).relative().flex_none().on_hover(over("row")).child(trigger)
+      .child(Popup.new(`${id}-card`, div().w(0).h(0)).absolute().top(0).right(0).anchor("top_left").when(up, (el) => el.content(draw(over("card")))));
   }
 
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is
@@ -45,10 +56,12 @@ export class HoverCards {
   float(id, trigger, anchor, draw) {
     // A card whose row the pointer left for another is drawn under a new name, which the kit takes for
     // one that never opened. Left to close by itself it would stay up over the next one.
-    const turn = this.closed.get(id), name = turn ? `${id}-card-${turn}` : `${id}-card`, over = (part) => (on, cx) => (on ? this.enter(id, part, cx) : this.leave(id, part, cx));
+    const turn = this.closed.get(id), name = turn ? `${id}-card-${turn}` : `${id}-card`, over = this.overs(id);
     return div().id(`row-${id}`).flex_none().on_hover(over("row"))
       .child(HoverCard.new(name).anchor(anchor).open_delay(this.warm ? 0 : this.open).close_delay(this.close).trigger(trigger).content(draw ? draw(over("card")) : div()));
   }
+  // What follows the pointer on and off `id`'s row and its card.
+  overs(id) { return (part) => (on, cx) => (on ? this.enter(id, part, cx) : this.leave(id, part, cx)); }
 
   // Whether `id`'s card is up or about to be, for one that's a lot to draw while nobody sees it.
   live(id) { return this.on === id && (this.warm || this.over.size > 0); }

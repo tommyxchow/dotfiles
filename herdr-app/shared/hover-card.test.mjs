@@ -71,7 +71,24 @@ test("a page that goes away under the pointer starts over when it's back", () =>
   assert.equal(r.wait("a"), 600); assert.equal(r.says("a"), "");
 });
 
-test("a card opens over its row, beside it, or under one whose own picture is above", () => {
+test("a card opens over its row, or under one whose own picture is above", () => {
   const cards = new HoverCards(), anchor = (more) => findAll(cards.card("a", t, "row", "words", more), (n) => n.kind === "hover_card")[0].calls.find(([call]) => call === "anchor")[1][0];
-  assert.deepEqual([anchor(), anchor({ beside: true }), anchor({ below: true })], ["bottom_left", "left_center", "top_left"]);
+  assert.deepEqual([anchor(), anchor({ below: true })], ["bottom_left", "top_left"]);
+});
+
+test("a card beside its row starts level with it, and is up from the pointer's rest until it has left both", () => {
+  const cards = new HoverCards(), waits = [];
+  let now = 0;
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } }, pass = (ms) => { now += ms; for (const due of waits.filter((w) => w.at <= now)) { waits.splice(waits.indexOf(due), 1); due.fn(cx); } };
+  const draw = (id) => cards.card(id, t, "row", () => `about ${id}`, { beside: true }), popup = (id) => findAll(draw(id), (n) => n.kind === "popup")[0], says = (id) => { const inside = findAll(draw(id), (n) => n.elementId === `${id}-inside`)[0]; return inside ? text(inside) : null; };
+  const set = (name) => popup("a").calls.find(([call]) => call === name)?.[1][0];
+  assert.deepEqual([set("anchor"), set("top"), set("right")], ["top_left", 0, 0]);
+  draw("a").handlers.on_hover(true, cx); pass(599); assert.equal(says("a"), null);
+  pass(1); assert.equal(says("a"), "about a");
+  draw("b").handlers.on_hover(true, cx); draw("a").handlers.on_hover(false, cx);
+  assert.deepEqual([says("a"), says("b")], [null, "about b"], "the next row's at once, and never two");
+  const inside = findAll(draw("b"), (n) => n.elementId === "b-inside")[0];
+  draw("b").handlers.on_hover(false, cx); pass(200); inside.handlers.on_hover(true, cx); pass(1000);
+  assert.equal(says("b"), "about b", "on the card");
+  inside.handlers.on_hover(false, cx); pass(300); assert.equal(says("b"), null);
 });

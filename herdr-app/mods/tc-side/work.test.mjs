@@ -29,7 +29,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
   const row = (id) => find(side.render(cx), id), settle = () => new Promise((resolve) => setImmediate(resolve));
   // Resting there long enough for every timer it starts to go off, as one does before a card opens.
-  const rest = (id) => { timers.length = 0; row(`row-agent-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return find(row(`agent-${id}-card`).card, `agent-${id}-inside`); };
+  const rest = (id) => { timers.length = 0; row(`row-agent-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return row(`agent-${id}-inside`); };
   const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
   const markOf = (id) => { const [mark] = kids(row(`mark-${id}`)); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
   const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
@@ -168,14 +168,14 @@ test("each opening of a card reads the agent's words again, and keeps the old on
   const reads = { nav: { code: 0, stdout: "● First thing." } }, { row, rest, away, settle, asked } = await sidebar({ workers: [worker("nav", { status: "working" })], reads });
   const looks = () => asked.filter(([verb]) => verb === "read").length;
   rest("nav"); await settle();
-  assert.match(text(find(row("agent-nav-card").card, "agent-nav-inside")), /First thing/);
+  assert.match(text(row("agent-nav-inside")), /First thing/);
   const once = looks();
   away("nav");
   reads.nav = { code: 0, stdout: "● Second thing." };
   assert.match(text(rest("nav")), /First thing/);
   await settle();
   assert.equal(looks(), once + 1);
-  assert.match(text(find(row("agent-nav-card").card, "agent-nav-inside")), /Second thing/);
+  assert.match(text(row("agent-nav-inside")), /Second thing/);
 });
 
 test("a step an agent moved past is done, and one it starts on after shipping isn't still shipped", async () => {
