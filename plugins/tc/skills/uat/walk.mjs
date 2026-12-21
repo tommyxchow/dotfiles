@@ -399,9 +399,8 @@ async function waitForFile(file, timeoutMs, stopped) {
 }
 
 // A headless Chrome with a throwaway profile and its own debugging port, so it
-// never touches a browser someone else has open.
-async function launchChrome({ width, height }) {
-  const chrome = findChrome();
+// never touches a browser someone else has open. picture.mjs uses it too.
+export async function launchChrome({ width, height }, chrome = findChrome()) {
   if (!chrome) throw new Error('No Chrome found. Install Chrome or set CHROME_PATH.');
   const profile = await mkdtemp(path.join(os.tmpdir(), 'uat-walk-'));
   const proc = spawn(
@@ -1489,15 +1488,15 @@ export function formatSummary(s) {
 // argv keeps the skills link's path while import.meta.url has the real file,
 // so both sides go through realpath. argv[1] may not exist as written, like
 // `node runner` for runner.js, and then this module is being imported.
-function isMain() {
+export function isMain(moduleUrl) {
   try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(moduleUrl));
   } catch {
     return false;
   }
 }
 
-if (process.argv[1] && isMain()) {
+if (isMain(import.meta.url)) {
   const [command, video] = process.argv.slice(2);
   if (command !== 'check' || !video) {
     console.error('usage: node walk.mjs check <video>\nTo record a walk, import recordWalk; see references/walkthrough.md.');
