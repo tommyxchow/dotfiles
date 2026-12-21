@@ -60,7 +60,8 @@ or a paste into a web app, say so in the close.
 ## Playbooks
 
 - **Resync**: when I say resync, update this machine, sync this machine, or
-  catch this machine up, read `docs/resync.md` and follow it. Refreshing a
+  catch this machine up, read `docs/resync.md` and follow it. It pulls first and
+  is then read again, since the copy here can be weeks old. Refreshing a
   product repo is the `refresh` skill, and there resync means only a `git pull`.
 - **Audit**: when I say audit the setup, meta review, optimize my workflow, or
   self review, read `docs/audit.md` and follow it. It proposes changes and waits.

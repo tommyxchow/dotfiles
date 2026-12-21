@@ -29,6 +29,14 @@ repo means `sync from personal`. That is not the machine playbook in
 when I want a note. In this repo, a pasted `UPSTREAM NOTE` block
 means import.
 
+At work, both phrases start from the fork's own copy of this file, which is as
+old as its last sync. So once step 1 has this repo's current state, read this
+file again from there (`git show <remote>/main:docs/upstream.md`, or the one in
+the clone) and follow that copy from step 2 on. When the session didn't start
+in the fork, `readlink ~/.claude/CLAUDE.md`, or `~/.claude/references` when a
+real file replaced that link, prints a path inside its permanent checkout: work
+from there, and never clone the fork again.
+
 ## Keep the fork easy to read
 
 - Shared files (`.claude/`, `plugins/`, `docs/`) stay identical to this repo.

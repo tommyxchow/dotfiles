@@ -15,10 +15,17 @@ reimplement its links. This file is the judgment pass around it.
 
 ## Find the repo
 
-Prefer the current workspace if it is this repo (root `install.sh` plus
-`.claude/CLAUDE.md`). Else `~/dev/dotfiles`. If neither exists, clone
-`https://github.com/tommyxchow/dotfiles.git` to `~/dev/dotfiles` and continue
-from there. Do not search the whole disk.
+Use the checkout this machine already runs from, wherever the session started.
+`readlink ~/.claude/CLAUDE.md` prints `<checkout>/.claude/CLAUDE.md`, since the
+installer made that link. When something saved a real file over it, `readlink
+~/.claude/references` names the same checkout. Installing from any other copy would point every live
+setting at it, so when the current workspace is a different checkout, work in
+the linked one and say so.
+
+With neither link, or a link whose checkout is gone, take the current workspace if
+it is this repo (root `install.sh` plus `.claude/CLAUDE.md`), then
+`~/dev/dotfiles`. Clone `https://github.com/tommyxchow/dotfiles.git` to
+`~/dev/dotfiles` only when none of those exists. Do not search the whole disk.
 
 Never install from a linked worktree of this repo. You are in one when
 `git rev-parse --path-format=absolute --git-common-dir` and `--git-dir` differ;
@@ -34,6 +41,10 @@ clone.
 
 - Dirty or diverged: show `git status` / `git log` and **stop**. Do not stash,
   reset, or force unless the user says so.
+- After the pull, even one that brought nothing in, read this file again from
+  this checkout and follow that copy from Installer down. What you read so far
+  is from before the pull or from another copy, and on a machine weeks behind it
+  can install things this repo has since dropped.
 - After a fast-forward, the repo files are canonical. Ignore stale local copies
   of `enabledPlugins` from before the pull.
 
