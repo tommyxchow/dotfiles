@@ -47,7 +47,13 @@ const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: {
 // need would stop that fit short, which reads as a drag and caps the part there.
 const SPACES_MIN = 42;
 
-// Where those buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
+// How far down macOS's own close, minimize and expand buttons sit. The search box and the tab labels share a line 28.5 from
+// the top (tc-side/top.js), and Herdr's 16 left the buttons over it. They're 16 tall, and 14 in an app built for macOS 26, which
+// Herdr isn't yet, so 21 puts their middle within half a pixel of that line either way. They don't follow the zoom: at 70% and
+// under they reach a few pixels into the empty top of the page buttons.
+const LIGHTS_Y = 21;
+
+// Where the page buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
 const DOCS_OPEN = {
   kind: "choice",
   label: "Pages open",
@@ -86,7 +92,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES, INBOX] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  return { ...swap(main), ...(main.traffic_lights ? { traffic_lights: [main.traffic_lights[0], LIGHTS_Y] } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
