@@ -354,7 +354,7 @@ function mayMeanAnother(before, ask, me, now) {
 
 // The open questions a decision's title says it answers, as decision.js writes one: "20c, 21a and 22: The list". So
 // a session that logs what was decided in chat needn't mark them as well. A title is a weak word for an answer, so it
-// has to give the choice in the choice's own words, and never replaces an answer or a note being written. One with no
+// has to give the choice in the choice's own words, and never replaces an answer, or a pick or a note still to send. One with no
 // letter was answered in words, so that takes `activity answer`.
 const TAG = "[A-Z]{0,2}\\d{1,4}[a-z]?", TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
 // Each choice's words start the title or follow a ";", and end there, so "No" isn't in "Nothing moves".
@@ -366,7 +366,7 @@ function answersNamed(title, now = Date.now()) {
   const [, tags, words] = TAGGED.exec(title) ?? [], me = tags && process.env.HC_TERMINAL_ID && myTerminal();
   if (!me) return null;
   const before = lately(), open = questionsNow(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
-  const answered = (ask) => ask.kept?.sent || ask.kept?.was || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
+  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
   const found = named.flatMap(([, id, pick]) => {
     const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);
     if (asks.length !== 1 || !option || !says(words, optionWords(option)) || answered(ask) || isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)) return [];

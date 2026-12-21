@@ -911,6 +911,11 @@ test("a decision's title never replaces an answer the person gave", () => {
   writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.answers": { [doc.key]: { said: { [doc.questions[0].key]: { pick: null, note: "a long draft" } } } } }));
   cli(["add", "decided", "20a: One"], sent);
   assert.deepEqual(answersOf(sent), [], "nor a note being written");
+  for (const pick of ["b", "a"]) {
+    writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.answers": { [doc.key]: { said: { [doc.questions[0].key]: { pick, note: "" } } } } }));
+    cli(["add", "decided", "20a: One"], sent);
+    assert.deepEqual(answersOf(sent), [], `nor a pick still to send, ${pick}`);
+  }
 });
 
 test("a session's own question comes before one with its number in a doc whose session has closed", () => {
