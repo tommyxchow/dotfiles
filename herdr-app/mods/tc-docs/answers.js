@@ -110,7 +110,7 @@ const MOST_ASKED = 50; // A range past this is a year or a size.
 export function numbersIn(text) {
   let backwards = false; // As "118-20" writes 118 to 120.
   const numbers = [], rest = text.replace(NAMES, (_all, bare, inside) => {
-    const parts = (bare ?? inside).match(/\d+|to|-|–/g);
+    const parts = (bare ?? inside).match(/\d+|to|-|–/gi);
     parts.forEach((part, i) => {
       if (!/\d/.test(part)) return;
       const from = /\d/.test(parts[i - 1] ?? "0") ? Number(part) : Number(parts[i - 2]) + 1;

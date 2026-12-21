@@ -1450,7 +1450,7 @@ test("changing a board answer in the sidebar makes its doc ask again, until the 
 test("a verdict names its questions only when they're clearly all it asks", async () => {
   const { numbersIn } = await loadMod("tc-docs/answers.js");
   for (const [verdict, numbers] of [
-    ["Pick on four ideas for your setup (118 to 121)", "118,119,120,121"], ["Answer questions 118-120", "118,119,120"], ["Answer questions 118 & 119", "118,119"],
+    ["Pick on four ideas for your setup (118 to 121)", "118,119,120,121"], ["Answer questions 118-120", "118,119,120"], ["Answer questions 20 TO 22", "20,21,22"], ["Answer questions 118 & 119", "118,119"],
     ["Pick the page's layout, question 168", "168"], ["Answer question 164 in the HQ chat, whether this goes live without a fourth review", "164"], ["Three picks left, questions 172, 174 and 177", "172,174,177"], ["Pick which of the six merged lines go in (91), and how long a spinner waits (92)", "91,92"],
   ]) assert.equal(numbersIn(verdict)?.join(), numbers, verdict);
   for (const verdict of ["Answer question 118, then 119", "Pick a width (118), then say go on the build", "Sign in to GitHub, then answer question 118 in the HQ chat", "Sign in to GitHub and answer question 118",
