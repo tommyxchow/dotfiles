@@ -2,7 +2,9 @@
 // or give a cut name in full are a tooltip (tip.js).
 
 import { div } from "gpui-kit";
-import { v_flex, HoverCard, Popup } from "gpui-base";
+import { v_flex, HoverCard, Popup, ScrollHandle } from "gpui-base";
+import { settings } from "herdr";
+import { FADE_PX, afterScroll, fadeEdges, fades } from "./fade.js";
 import { TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
 
@@ -11,6 +13,10 @@ import { pop, GONE_MS, NEXT } from "./motion.js";
 const WIDTH = 339;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps.
 const BESIDE = 12;
+// As tall as one gets, about 22 lines, and the room it leaves above and below in a window shorter than that. What says
+// more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
+const TALL = 480, CLEAR = 16, PAD_X = 14, PAD_Y = 12;
+const tallest = () => { const high = globalThis.window?.viewport_size?.().height; return high ? Math.min(TALL, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR) : TALL; };
 
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
 // `SOON` into the rest it's likely to open, which is when to fetch what it says, so it's there by then.
@@ -24,7 +30,7 @@ const OPEN = 600, SOON = 200, CLOSE = 300;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.opening = { id: null, count: 0 }; }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.scroll = ScrollHandle.new(); this.faded = ""; this.opening = { id: null, count: 0 }; }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
@@ -37,9 +43,22 @@ export class HoverCards {
   card(id, t, trigger, content, { width = WIDTH, beside = false, below = false } = {}) {
     const inside = typeof content !== "function" ? content : this.on === id ? content() : null;
     const draw = inside && ((over) => pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over).w(width)
-      .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
-      .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(inside));
+      .when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg()
+      .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(this.within(id, t, inside)));
     return beside ? this.level(id, trigger, draw) : this.float(id, trigger, below ? "top_left" : "bottom_left", draw);
+  }
+
+  // Draws the fades again once the card's sizes or its place are known, when they changed.
+  fadeSoon(cx) { afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.faded) cx.notify(); }); }
+
+  // What a card says, which scrolls once it's taller than a card gets, with a fade where it's cut.
+  within(id, t, inside) {
+    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest() - 2).overflow_y_scroll().track_scroll(this.scroll).px(PAD_X).py(PAD_Y)
+      .on_scroll_wheel((_e, cx) => this.fadeSoon(cx))
+      // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
+      .child(v_flex().flex_none().gap(8).child(inside)))
+      // In from the round corners, which a square fade would stick out of.
+      .child(div().id(`${id}-fades`).absolute().top(0).bottom(0).left(PAD_X / 2).right(PAD_X / 2).children(fades(t.popover, this.faded = fadeEdges(this.scroll), FADE_PX, false)));
   }
 
   // One beside its row, starting level with the row's top, so the eye goes straight across to its title and it never
@@ -80,12 +99,15 @@ export class HoverCards {
 
   enter(id, part, cx) {
     const turn = ++this.turn;
+    // Each opens at its top, the one you just left included.
+    if (this.on !== id || (!this.warm && !this.over.size)) this.scroll = ScrollHandle.new();
     if (this.on !== id) {
       if (this.on) this.closed.set(this.on, turn);
       this.on = id;
       this.over.clear();
       if (this.warm) this.opens(id);
       cx.notify();
+      if (this.warm) this.fadeSoon(cx); // One that takes another's place is drawn once, before it knows how tall it is.
     }
     this.over.add(part);
     if (this.warm && !this.up) { this.up = true; cx.notify(); } // Caught on its way out.

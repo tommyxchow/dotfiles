@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, findAll, text } from "../test/fake-host.mjs";
+import { loadMod, findAll, kids, style, text } from "../test/fake-host.mjs";
 
 const { HoverCards } = await loadMod("../shared/hover-card.js");
 const t = { border: "#333", popover: "#111", foreground: "#fff" };
@@ -91,4 +91,21 @@ test("a card beside its row starts level with it, and is up from the pointer's r
   draw("b").handlers.on_hover(false, cx); pass(200); inside.handlers.on_hover(true, cx); pass(1000);
   assert.equal(says("b"), "about b", "on the card");
   inside.handlers.on_hover(false, cx); pass(300); assert.equal(says("b"), null);
+});
+
+test("a card with too much to say stops at its height and scrolls, from the top each time", () => {
+  const cards = new HoverCards(), cx = { notify() {}, timer: { after() {} } }, says = () => findAll(cards.card("a", t, "row", "words", { beside: true }), (n) => n.elementId === "a-says")[0];
+  cards.on = "a"; cards.warm = true;
+  assert.equal(style(says(), "max_h"), 478);
+  assert.equal(style(kids(says())[0], "flex_none"), true, "squeezed to the card, there would be nothing to scroll");
+  const first = cards.scroll;
+  let soon = 0; cx.timer.after = (ms) => { soon += ms < 100; };
+  cards.enter("b", "row", cx);
+  assert.notEqual(cards.scroll, first);
+  assert.equal(soon, 1, "looks at its fade once more, since it had no size yet");
+  const second = cards.scroll;
+  cards.leave("b", "row", cx); cards.enter("b", "card", cx);
+  assert.equal(cards.scroll, second, "from its row into the card, it stays where it is");
+  cards.leave("b", "card", cx); cards.warm = false; cards.enter("b", "row", cx);
+  assert.notEqual(cards.scroll, second, "closed and opened again, it's back at its top");
 });

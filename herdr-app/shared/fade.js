@@ -18,11 +18,11 @@ function alphas(size) {
   return lines.get(size);
 }
 // Drawn at both edges even when neither is cut, since a transition needs something to start from.
-function fade(color, edge, size, on) {
+function fade(color, edge, size, on, eased) {
   const down = alphas(size);
   return v_flex().id(`fade-${edge}`).absolute().left(0).right(0).h(size)
     .when(edge === "top", (el) => el.top(0)).when(edge === "bottom", (el) => el.bottom(0))
-    .opacity(on ? 1 : 0).transition("opacity", EASE)
+    .opacity(on ? 1 : 0).when(eased, (el) => el.transition("opacity", EASE))
     .children((edge === "top" ? down : down.toReversed()).map((alpha) => div().h(1).flex_none().bg(`${color}${alpha}`)));
 }
 
@@ -43,5 +43,5 @@ export const afterScroll = (cx, check) => cx.timer.after(32, check);
 // The fades for a list drawn into `color`, the surface it sits on as a hex theme color, shown at
 // the edges `fadeEdges` named and eased in and out as those change. `size` is how far each
 // reaches in; a list of tall rows takes more, so a cut that falls in a row's padding still fades
-// text.
-export const fades = (color, edges, size = FADE_PX) => ["top", "bottom"].map((edge) => fade(color, edge, size, edges.split(" ").includes(edge)));
+// text. Not `eased` in what opens over the page, where Herdr leaves the easing at its start and none shows.
+export const fades = (color, edges, size = FADE_PX, eased = true) => ["top", "bottom"].map((edge) => fade(color, edge, size, edges.split(" ").includes(edge), eased));
