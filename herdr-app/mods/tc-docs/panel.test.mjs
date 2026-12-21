@@ -1383,7 +1383,7 @@ test("a row says what the doc says under its title, and nothing when that's noth
 });
 
 test("a row says its session once and keeps to one line, and words that don't fit are on its card", async () => {
-  const long = "the cuts are in and ".repeat(20).trim(), name = key("doc-writing/a.md"), { draw, cx } = await open({ "doc-writing/a.md": `# Cuts\n\nVerdict: keep them, ${long}.\n` }, here), row = () => find(draw(), `row-doc-${name}`);
+  const long = "the cuts are in and ".repeat(20).trim(), name = key("doc-writing/a.md"), { draw, cx } = await open({ "doc-writing/a.md": `# Cuts\n\nVerdict: keep them, ${long}.\n` }, { ...here, shared: readAll }), row = () => find(draw(), `row-doc-${name}`);
   assert.equal(text(find(draw(), `doc-${name}`)).match(/doc.writing/gi).length, 1);
   assert.equal(findAll(find(draw(), `doc-${name}`), (n) => style(n, "line_height") === "20px").length, 1);
   assert.equal(find(draw(), `says-${name}`).tip, undefined, "a tooltip would open over the card");
@@ -1441,11 +1441,39 @@ test("a row's chip says its doc's kind, dimmer on one that's read and gone in a 
   assert.equal(chip("nav/plan.md"), undefined);
 });
 
+test("a doc that leads the page says what it's about and then where it stands, and the rest keep to a line", async () => {
+  const body = "# Menus\n\nVerdict: keep the old menu.\n\n**TL;DR**\n\n- Ten menus were tried.\n- Two were close.\n", files = { "nav/plan.md": body, "bar/ask.md": body.replace("keep the old menu", "needs you: pick a menu") }, { docs, draw, cx } = await open(files, here), row = (name) => text(find(draw(), `doc-${key(name)}`));
+  for (const doc of docs.docs) doc.at = Date.now();
+  assert.match(row("nav/plan.md"), /navTen menus were tried\. Two were close\.Keep the old menu\.$/);
+  assert.match(row("bar/ask.md"), /Ten menus were tried\. Two were close\.Pick a menu\./, "on a card too");
+  docs.toggleRead(docs.doc(key("nav/plan.md")));
+  assert.match(row("nav/plan.md"), /navKeep the old menu\.$/, "once read it's a line again");
+  docs.height = 300;
+  assert.ok(!row("bar/ask.md").includes("Ten menus"), "a short pane has room for the ask only");
+});
+
+const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true }, OPEN = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true };
+const app = (tree, id) => find(tree, `app-${id}`)?.tip ?? null;
+
+test("a session's name has its harness's icon on a row, a card and the doc's header, and keeps it once the session closes", async () => {
+  const files = { "nav/plan.md": "# Menus\n\nText.\n", "bar/ask.md": "# Bars\n\nVerdict: needs you: pick.\n", "solo/plan.md": "# Solo\n\nText.\n" };
+  const { docs, draw, cx } = await open(files, { ...here, terminals: [session("t1", "nav", { program: CLAUDE }), session("t2", "bar", { program: OPEN })] });
+  for (const doc of docs.docs) doc.at = Date.now();
+  const shown = (tree) => ["nav/plan.md", "bar/ask.md", "solo/plan.md"].map((name) => app(tree, key(name)));
+  assert.deepEqual(shown(draw()), ["Claude Code", "OpenCode", null], "none for a doc nobody can say it of");
+  host.state.terminals = [];
+  assert.deepEqual(shown(draw()), ["Claude Code", "OpenCode", null]);
+  const again = await page();
+  assert.deepEqual(shown(again.draw()), ["Claude Code", "OpenCode", null], "and after a reload");
+  docs.show(key("nav/plan.md"), cx);
+  assert.equal(app(draw(), "header"), "Claude Code");
+});
+
 test("only the row last pointed at has a filled card, which has the first three points of its doc", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);
-  assert.match(card(), /^Plan1 min readOne menu, not two\.It opens on hover\.It closes on Esc\.$/);
+  assert.match(card(), /^Plan1 min readOne menu, not two\.It opens on hover\.It closes on Esc\.It's live\.$/, "and then where it stands");
   find(draw(), `row-${folder}`).handlers.on_hover(false, cx);
   assert.notEqual(card(), "", "the pointer may be on the card by now");
   docs.width = 420;

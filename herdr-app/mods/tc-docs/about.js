@@ -66,10 +66,14 @@ function lineOf(doc, points) {
   return capital(brief(points[0] || (kind === "needs" ? "" : opening(doc)) || (kind === "needs" ? "" : says)));
 }
 
-// { kind, line, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
+// What it's about in a sentence or two, for a doc with room to say so: the start of its summary, or else
+// its first paragraph. Where it stands is its verdict's to say.
+const summaryOf = (doc, points) => capital(brief(points.join(" ") || opening(doc), 180));
+
+// { kind, line, about, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
 // kept for each version of a doc, and the page asks for all of them as they load.
 const known = new WeakMap();
 export function aboutOf(doc) {
-  if (!known.has(doc)) { const points = summary(doc); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line: lineOf(doc, points), points }); }
+  if (!known.has(doc)) { const points = summary(doc); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line: lineOf(doc, points), about: summaryOf(doc, points), points }); }
   return known.get(doc);
 }
