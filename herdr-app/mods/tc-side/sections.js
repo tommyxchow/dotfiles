@@ -56,10 +56,10 @@ export class Sections {
     cx.spawn((cx) => this.log.watch(cx));
   }
 
-  // Work with no agent of its own here, as the Home page shows it (shared/home-data.js). After the agents' own, which
-  // is what says whose is whose.
-  forHome() {
-    return (this.work.loose ?? []).map((row) => {
+  // The work none of the agents Home shows has, as Home shows it (shared/home-data.js): what's no agent's, and what's
+  // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
+  forHome(agents) {
+    return this.work.besides(new Set(agents.map(({ address }) => address))).map((row) => {
       return { id: row.id, name: row.name, app: null, state: standing(row), says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: standing(row) === "wrong", url: row.url ?? null, address: row.address ?? null };
     });
   }

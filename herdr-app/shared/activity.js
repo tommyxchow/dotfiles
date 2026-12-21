@@ -74,8 +74,8 @@ export const oneLine = (value) => text(value).replace(/\s+/g, " ");
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
   if (!said || typeof said !== "object") return null;
-  const [id, key, title, pick, doc, to, typed] = ["id", "key", "title", "pick", "doc", "to", "typed"].map((name) => oneLine(said[name])), note = text(said.note);
-  return (id || key) && (pick || note) ? { id, key, title, pick, note, back: said.back === true, doc, to, typed } : null;
+  const [id, key, title, pick, says, doc, to, typed] = ["id", "key", "title", "pick", "says", "doc", "to", "typed"].map((name) => oneLine(said[name])), note = text(said.note);
+  return (id || key) && (pick || note) ? { id, key, title, pick, says, note, back: said.back === true, doc, to, typed } : null;
 }
 
 const FIELDS = {

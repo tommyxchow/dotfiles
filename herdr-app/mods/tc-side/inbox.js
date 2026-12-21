@@ -72,7 +72,7 @@ export class Inbox {
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
     if (!persist) return;
-    cx.timer.every(TICK_MS, () => { this.answering.renew(); const { groups } = this.answers(); this.answering.link(groups); this.answering.follow(groups); });
+    cx.timer.every(TICK_MS, () => { this.answering.renew(); if (hqTerminal() && this.answering.waitsToHear()) this.hear(); const { groups } = this.answers(); this.answering.link(groups); this.answering.follow(groups); });
     cx.spawn((cx) => this.watch(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
@@ -108,10 +108,11 @@ export class Inbox {
     cx.notify();
   }
 
-  // Answers typed in chat. One to a question on HQ's board can only be taken once that has been read.
+  // Answers typed in chat. One to a question on HQ's board can only be taken once that has been read, and while HQ
+  // runs, since its questions are asked only then.
   // What is taken goes in the shared state, which draws this again.
   hear() {
-    if (this.heard && this.board !== undefined) this.answering.hear(this.heard, this.answers().groups);
+    if (this.heard && this.board !== undefined) this.answering.hear(this.heard, this.answers().groups, Boolean(hqTerminal() && this.board?.found));
   }
 
   async onDocsPage(path) {

@@ -11,6 +11,7 @@ import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
+import { read } from "./shared/one-read.js";
 import { ANSWERS, BOARD_ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
@@ -65,11 +66,31 @@ export function adopt(doc) {
 export function settle(doc) {
   if (!doc) return;
   adopt(doc);
-  if (missedSome(doc)) return;
-  const questions = questionsIn(doc), { said } = answersTo(doc);
-  if (!questions.length || !questions.every((q) => said[q.key]?.sent)) return;
-  keepAnswers(doc, { settled: { text: doc.verdict?.text, keys: questions.map((q) => q.key) } });
+  const left = leftIn(doc);
+  if (questionsIn(doc).length && !left.any) finish(doc, left);
+}
+function finish(doc, { named, went }) {
+  keepAnswers(doc, { held: null, settled: { text: doc.verdict?.text, keys: questionsIn(doc).map((q) => q.key) }, ...(named && { named: { ...named, went } }) });
   setDone(doc, true);
+}
+
+// What a doc still asks, which is all that says whether it's done: `own` are its questions with no answer sent,
+// `board` the numbers its verdict asks for that are on HQ's board with none, and `missed` whether it has choices
+// that couldn't be read. A doc with questions of its own waits only for a number HQ's board has now, since
+// another can be a year, or its own question's under another name. `named` is what's known of those on the board,
+// as it's kept (settleNamed), or null for a verdict that names none, `went` the answers they have, and `waited`
+// whether one was still missing a moment ago. One an earlier copy of the doc had, answered since this verdict,
+// needs no other answer.
+function leftIn(doc) {
+  const kept = answersTo(doc), questions = questionsIn(doc), own = questions.filter((q) => !kept.said[q.key]?.sent), missed = missedSome(doc), numbers = doc.verdict?.kind === "needs" ? asksFor(doc) : null;
+  if (!numbers) return { own, board: [], missed, named: null, went: "", any: own.length > 0 || missed };
+  const text = doc.verdict.text, known = kept.named?.text === text ? kept.named : { text, at: doc.at, got: {}, went: null }, here = new Set(questions.map((q) => String(q.id))), ids = numbers.filter((id) => !here.has(id));
+  const stands = (one) => one.sent && !one.back && one.sent >= known.at && one.sent, find = (said, id) => Object.values(said ?? {}).filter((one) => one.asked?.id && String(one.asked.id) === id);
+  const { said: there, links, open = [] } = (ids.length && read(BOARD_ANSWERS)) || {};
+  const linked = (id) => Object.values(links ?? {}).filter((link) => link.doc && link.id === id).map((link) => answersTo({ key: link.doc }).said[link.key]).find(Boolean);
+  const sentAt = (id) => { const one = find(there, id)[0] ?? linked(id); return one ? stands(one) : known.got?.[id] ?? find(kept.said, id).map(stands).find(Boolean); };
+  const got = Object.fromEntries(ids.map((id) => [id, sentAt(id)]).filter(([, sent]) => sent)), board = ids.filter((id) => !got[id] && (!questions.length || open.includes(id)));
+  return { own, board, missed, named: { ...known, got, waits: board }, waited: Boolean(known.waits?.length), went: ids.map((id) => got[id]).filter(Boolean).join(), any: own.length > 0 || board.length > 0 || missed };
 }
 
 // The question numbers a verdict asks for, as "answer question 164 in the HQ chat", "three left, questions 177, 178
@@ -99,23 +120,19 @@ export function numbersIn(text) {
 }
 
 // A doc whose verdict asks for questions that aren't in it, but on HQ's board, stops asking once those are
-// answered there, by answers newer than the verdict. `named` keeps { text, at, got, went }: the verdict, when it was
-// first seen, when each question was answered, since HQ takes one off its board after, and the answers that settled
-// it, so Undo or its session asking again stands until there's a new answer. One changed or sent back asks again. Any
-// question the doc does have counts as ever.
+// answered there, by answers newer than the verdict. `named` keeps { text, at, got, went, waits }: the verdict, when
+// it was first seen, when each question was answered, since HQ takes one off its board after, the answers that
+// settled it, so Undo or its session asking again stands until there's a new answer, and the numbers still waited
+// for. One changed or sent back asks again.
 export function settleNamed(docs) {
-  const said = Object.values(shared(BOARD_ANSWERS)?.said ?? {}).filter((one) => one.asked?.id), of = (id) => said.find((one) => String(one.asked.id) === id);
   for (const doc of docs) {
     if (doc.verdict?.kind !== "needs" || sendUnderWay(doc)) continue;
-    const text = doc.verdict.text, numbers = asksFor(doc), own = new Set(questionsIn(doc).map((q) => String(q.id))), board = numbers?.filter((id) => !own.has(id)) ?? [];
-    if (!board.length || missedSome(doc)) continue;
-    const kept = answersTo(doc), known = kept.named?.text === text ? kept.named : { text, at: doc.at, got: {}, went: null }, stands = (one) => one.sent && !one.back;
-    const got = Object.fromEntries(board.map((id) => [id, of(id) ? stands(of(id)) && of(id).sent >= known.at && of(id).sent : known.got?.[id]]).filter(([, sent]) => sent));
-    const all = board.every((id) => got[id]), next = { ...known, got }, asking = needsYou(doc, state());
-    if (!asking && known.went && !all) { next.went = null; askAgain(doc); }
-    const went = board.map((id) => got[id]).join();
-    if (all && went !== known.went && questionsIn(doc).every((q) => kept.said[q.key]?.sent && !kept.said[q.key].back)) { next.went = went; if (asking) setDone(doc, true); }
-    if (JSON.stringify(next) !== JSON.stringify(kept.named)) keepAnswers(doc, { named: next });
+    const left = leftIn(doc), { named, went } = left, asking = needsYou(doc, state());
+    if (!named || left.missed) continue;
+    // One its own answers settled can have been done before HQ put the number up.
+    if (!asking && left.board.length && (named.went || answersTo(doc).settled?.text === named.text)) { named.went = null; keepAnswers(doc, { held: null, settled: null }); askAgain(doc); }
+    if (!left.any && went && went !== named.went) { if (asking) { finish(doc, left); continue; } named.went = went; }
+    if (JSON.stringify(named) !== JSON.stringify(answersTo(doc).named)) keepAnswers(doc, { named });
   }
 }
 const asked = new WeakMap(); // It's looked at each second.
@@ -163,7 +180,7 @@ export function publishPlans(docs) {
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
 
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
-// - A question worded another way keeps its answer (isReworded).
+// - A question that asks the same, written another way, keeps its answer (isReworded).
 // - A new verdict over questions that are all answered waits until that session stops, so its edits on
 //   the way don't ask you again.
 // - A question sent back asks again once that session stops with the same choices.
@@ -178,7 +195,7 @@ function followOne(doc, now) {
   const questions = questionsIn(doc), asks = doc.verdict?.kind === "needs", text = doc.verdict?.text;
   noteOut(doc, questions);
   if (!asks || !questions.length) return;
-  const { said, held, ready, settled } = answersTo(doc), keys = questions.map((q) => q.key), open = questions.filter((q) => !said[q.key]?.sent), missed = missedSome(doc);
+  const { said, held, ready, settled } = answersTo(doc), keys = questions.map((q) => q.key), left = leftIn(doc), { own: open, board, missed } = left;
   const asking = needsYou(doc, state()), again = (change = {}) => { keepAnswers(doc, { held: null, settled: null, ...change }); askAgain(doc); };
   // Marked done by hand, a doc has nothing settled, and stays done.
   const back = questions.filter((q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasStopped(said[q.key], now));
@@ -186,7 +203,8 @@ function followOne(doc, now) {
     for (const q of back) say(doc, q, cameBack(said[q.key]));
     again();
   } else if (asking) {
-    if (open.length || missed) { if (settled) keepAnswers(doc, { settled: null }); return; }
+    if (open.length || board.length || missed) { if (settled) keepAnswers(doc, { settled: null }); return; }
+    if (left.waited) return finish(doc, left); // The last of it was answered on HQ's board, or taken off it, so this isn't a new request.
     if (ready !== text && settled?.text !== text && isOnIt(lastOf(questions, said).asked)) { keepAnswers(doc, { held: text, settled: { text, keys } }); setDone(doc, true); }
   } else if (settled && (missed || open.some((q) => !settled.keys.includes(q.key)))) again();
   // It has edited the doc since the answers went, so it has heard them.
@@ -456,7 +474,7 @@ export class Answers {
     const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
-    const rest = (sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
+    const rest = (sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
     const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,

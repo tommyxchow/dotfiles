@@ -11,7 +11,7 @@ export const STALE_MS = 3 * 60_000;
 // that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-home/cards.js): `folder` it runs in, `born`
 // when it started, `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
-// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work no agent here has: { id, name, app, state, says, task, steps, wrong, url }.
+// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work none of these agents has, a helper's too: { id, name, app, state, says, task, steps, wrong, url }.
 export const WORK = "tc.home.work";
 
 // { at, open, older, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have

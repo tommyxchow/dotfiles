@@ -3,7 +3,7 @@
 // ready, or when that session stops with the same choices, since then nobody is on it.
 
 import { shared, terminals } from "herdr";
-import { alike } from "./answer-text.js";
+import { alike, sameQuestion } from "./answer-text.js";
 import { isSentBack } from "./decision.js";
 import { ANSWERS } from "./doc-answers.js";
 import { sessionName } from "./sessions.js";
@@ -40,16 +40,9 @@ export function hasStopped({ asked = {}, sent }, now = Date.now()) {
 // A question's number and its choices, as the sidebar has them. Null for one with no number, since two of
 // those can share a yes and a no.
 export const sameAs = ({ id, options }) => (id ? [id, ...options.map((o) => `${o.letter} ${alike(o.label || o.why || "")}`)].join("|") : null);
-const SMALL = new Set(["a", "an", "and", "at", "do", "does", "for", "go", "how", "i", "in", "is", "it", "of", "on", "or", "should", "that", "the", "this", "to", "we", "what", "which", "you"]);
-const wordsIn = (title) => new Set((title ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter((word) => !SMALL.has(word)).map((word) => word.replace(/s$/, "")));
-// Whether an answer's question is this one worded another way: its number, its choices, and most of its
-// words, with few new ones, since "Delete the menu?" has all of "The menu?". An answer kept on another
-// question would hide it.
-export function isReworded({ of, title } = {}, question) {
-  if (!of || of !== sameAs(question)) return false;
-  const [one, other] = [wordsIn(title), wordsIn(question.title)], both = [...one].filter((word) => other.has(word)).length;
-  return both > 0 && both >= 0.75 * Math.max(one.size, other.size);
-}
+// Whether an answer's question is this one written another way: its number, its choices and what it asks. An
+// answer kept on another question would hide it, or say yes to the opposite.
+export const isReworded = ({ of, title } = {}, question) => Boolean(of) && of === sameAs(question) && sameQuestion(title, question.title);
 
 // An answer as it's kept once it went, `at` when. `asked` is what to know its question by later: `to` is
 // the session told, and `who` the name of the one it's for where HQ passes it on, which `via` says it does.

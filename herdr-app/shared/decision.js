@@ -40,8 +40,9 @@ export function decision(asks, answers) {
 }
 
 // The same answers for a program, word for word: see `answers` in activity.js. `to` is the terminal of
-// the session that asked, and `doc` the file a question is in.
+// the session that asked, and `doc` the file a question is in. `says` is the choice in words, since the
+// letter can be another choice by the time it's read.
 export const recorded = (asks, answers, { to = null, path = null }) => asks.map((ask) => {
-  const { pick, note } = answers[ask.key], doc = ask.path ?? path;
-  return { ...(ask.id && { id: String(ask.id) }), key: ask.key, title: flat(ask.title), ...(pick && { pick }), ...(note?.trim() && { note: note.trim() }), ...(isSentBack(ask, answers[ask.key]) && { back: true }), ...(doc && { doc }), ...(to && { to }) };
+  const { pick, note } = answers[ask.key], doc = ask.path ?? path, says = pick && named(ask.options.find((o) => o.letter === pick));
+  return { ...(ask.id && { id: String(ask.id) }), key: ask.key, title: flat(ask.title), ...(pick && { pick }), ...(says && { says }), ...(note?.trim() && { note: note.trim() }), ...(isSentBack(ask, answers[ask.key]) && { back: true }), ...(doc && { doc }), ...(to && { to }) };
 });

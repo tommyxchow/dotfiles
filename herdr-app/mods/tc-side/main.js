@@ -72,7 +72,7 @@ export default class SheetSide extends View {
       this.fadesDrawn = "";
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
-      const home = this.agents && new HomeShare(WORK, () => (loading() ? null : { agents: this.agents.forHome(), loose: this.sections.forHome() }));
+      const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents) }; });
       const marks = this.agents && new MarkShare(() => (loading() ? null : this.agents.tabMarks()));
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;

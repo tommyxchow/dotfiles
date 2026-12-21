@@ -13,7 +13,7 @@ import { read, write } from "./one-read.js";
 // answers made it stop asking: { text, keys }, the verdict and the keys of its questions. `named` is the same for a
 // doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js).
 export const ANSWERS = "tc.docs.answers";
-// And to the questions only HQ's board has, which the sidebar keeps.
+// And to the questions only HQ's board has, which the sidebar keeps, with `open`, the numbers on that board now.
 export const BOARD_ANSWERS = "tc.side.answers";
 export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[doc.key] });
 export function keepAnswers(doc, change) { write(ANSWERS, { ...read(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { answersIn } from "./activity.js";
 import { decision, recorded } from "./decision.js";
 import { host, loadMod } from "../test/fake-host.mjs";
 
@@ -33,9 +34,11 @@ test("a question with no choices is answered by a note", () => {
 
 test("the answers go in the record word for word, each with its doc and the terminal that asked", () => {
   assert.deepEqual(recorded([menu, { ...tax, path: "/docs/tax.md" }], { m: { pick: "a", note: " " }, t: { pick: null, note: " two\n  lines " } }, { to: "t7", path: "/docs/a.md" }), [
-    { id: "41", key: "m", title: "Should the menu stay open after a pick?", pick: "a", doc: "/docs/a.md", to: "t7" },
+    { id: "41", key: "m", title: "Should the menu stay open after a pick?", pick: "a", says: "stay open", doc: "/docs/a.md", to: "t7" },
     { id: "42", key: "t", title: "Which tax line goes first", note: "two\n  lines", back: true, doc: "/docs/tax.md", to: "t7" },
   ]);
+  const [read] = answersIn([JSON.stringify({ id: "e1", at: "2026-12-21T09:00:00Z", answers: recorded([tax], { t: { pick: "b" } }, {}) })]);
+  assert.deepEqual([read.pick, read.says], ["b", "The county's"], "and the choice's words are there for whoever reads it");
 });
 
 test("it runs activity with whose question it was and its doc, whatever the words start with", async () => {

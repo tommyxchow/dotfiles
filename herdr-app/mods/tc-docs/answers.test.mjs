@@ -986,6 +986,27 @@ test("a title that only contains the old one is another question", async () => {
   assert.equal(same("Keep the tabs?", "Should we keep the tabs?"), true);
 });
 
+test("a yes never carries over to a question that says something else, however few words changed", async () => {
+  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"), of = (title) => ({ id: "21", title, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] });
+  const same = (one, other) => isReworded({ of: sameAs(of(one)), title: one }, of(other));
+  for (const [one, other] of [["Should we enable public file sharing?", "Should we disable public file sharing?"], ["Replace the old list with the new list?", "Replace the new list with the old list?"], ["Delete the old branch in each repo?", "Delete the old branches in each repo?"],
+    ["Keep the tabs and the menu?", "Keep the tabs or the menu?"], ["Write the helper in C++?", "Write the helper in C#?"], ["Keep docs for 5 days?", "Keep docs for 50 days?"], ["Move the docs, notes and plans to Home?", "Move the docs, notes and plans from Home?"]]) assert.equal(same(one, other), false, other);
+  for (const other of ["Enable **public** file sharing", "Should we enable \u201cpublic\u201d file sharing?", "Should we enable public file sharing \u2014 ?"]) assert.equal(same("Should we enable public file sharing?", other), true, other);
+  assert.equal(same("Go?", "Should it?"), false, "with nothing left to compare it's asked again");
+});
+
+test("a doc whose question turns into its opposite asks again", async () => {
+  const page = await open({ terminals: [working], body: PICKS.replace("Which direction?", "Should we enable public file sharing?") });
+  for (const nth of [0, 1]) await page.click(page.choice(nth, "a"));
+  await page.click("answers-send");
+  page.files["picks.md"] = page.files["picks.md"].replace("enable public", "disable public");
+  await page.docs.load(page.cx);
+  follow([page.docs.doc()], Date.now());
+  const [q] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.equal(kept()[q.key], undefined);
+  assert.notEqual(done(), page.docs.doc().verdict.text);
+});
+
 test("a doc that asks for a question on HQ's board stops asking once that's answered there", async () => {
   const LATER = Date.now() + 1e9, board = (id, more = {}) => ({ [`board-${id}`]: { pick: "a", sent: LATER, back: false, asked: { id }, ...more } });
   const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state, setDone } = await loadMod("tc-docs/store.js");
@@ -1029,6 +1050,142 @@ test("a doc that asks for a question on HQ's board stops asking once that's answ
   assert.equal(three.after({ ...board("172", { sent: null, was: { pick: "a", sent: LATER } }), ...board("174") }), true);
   assert.equal(three.after(board("177")), true, "172 was changed and never sent again");
   assert.equal(three.after(board("172", { sent: LATER + 3 })), false, "HQ took each line off its board once it was answered");
+});
+
+// A doc that asks for questions 20 and 21, with 20 in it and 21 on HQ's board.
+const MIXED = "# Picks\n\nVerdict: needs you: answer questions 20 and 21\n\n## 20. Which way?\n\n- **a. This.** It fits.\n- **b. That.** It stays.\n";
+async function mixed(body = MIXED) {
+  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state, setDone } = await loadMod("tc-docs/store.js");
+  const page = await open({ terminals: [working], body }), all = () => page.docs.docs, look = () => { follow(all()); settleNamed(all()); return needsYou(page.docs.doc(), state()); };
+  const onBoard = (id, more = {}) => { host.state.shared["tc.side.answers"] = { open: ["21"], said: { [id]: { pick: "a", sent: Date.now() + 1e9, back: false, asked: { id }, ...more } } }; };
+  const here = async () => { await page.click(page.choice(0, "a")); await page.click("answers-send"); };
+  host.state.shared["tc.side.answers"] = { open: ["21"], said: {} };
+  look();
+  return { page, look, onBoard, here, setDone };
+}
+
+test("a doc that asks for a question of its own and one on HQ's board stays until both are answered, whichever is first", async () => {
+  const own = await mixed();
+  await own.here();
+  assert.equal(done(), undefined, "21 is still open on the board");
+  assert.equal(own.look(), true);
+  assert.match(bar(own.page), /Answer the rest in chat\./);
+  own.onBoard("21");
+  assert.equal(own.look(), false);
+  host.state.terminals = [resting];
+  for (const minutes of [2, 3, 4]) follow([own.page.docs.doc()], Date.now() + minutes * MIN);
+  assert.equal(own.look(), false, "nor once its session stops, since all of it is answered");
+
+  const board = await mixed();
+  board.onBoard("21");
+  assert.equal(board.look(), true);
+  await board.here();
+  assert.equal(board.look(), false);
+  board.onBoard("21", { sent: null, was: { pick: "a", sent: 1 } });
+  assert.equal(board.look(), true, "changed on the board since");
+});
+
+test("a doc waits only for a number that's on HQ's board, and not once HQ takes it off", async () => {
+  for (const [verdict, title] of [["answer question 1", "Question 1: Which way?"], ["answer question 1", "Q1. Which way?"], ["pick a layout (2)", "Which layout?"], ["pick the roadmap (2026)", "3. Which roadmap?"]]) {
+    const { look, here } = await mixed(MIXED.replace("answer questions 20 and 21", verdict).replace("20. Which way?", title));
+    await here();
+    assert.equal(look(), false, `${verdict}, ${title}`);
+  }
+  for (const terminal of [working, resting]) {
+    const { look, here } = await mixed();
+    host.state.terminals = [terminal];
+    await here();
+    assert.equal(look(), true);
+    host.state.shared["tc.side.answers"] = { open: [], said: {} };
+    assert.equal(look(), false);
+  }
+});
+
+test("a new request for numbers HQ's board doesn't have yet is still asked", async () => {
+  const { page, look, here } = await mixed(MIXED.replace("questions 20 and 21", "question 20"));
+  await here();
+  host.state.terminals = [resting];
+  page.files["picks.md"] = MIXED.replace("questions 20 and 21", "questions 30 and 31");
+  await page.docs.load(page.cx);
+  look();
+  assert.equal(look(), true);
+});
+
+test("a doc that finished before its number was on HQ's board asks again once it is, unless it was marked done by hand", async () => {
+  const at = (open) => { host.state.shared["tc.side.answers"] = { open, said: {} }; };
+  const early = await mixed();
+  at([]); early.look();
+  await early.here();
+  assert.equal(early.look(), false);
+  at(["21"]);
+  assert.equal(early.look(), true);
+  early.setDone(early.page.docs.doc(), true);
+  assert.equal(early.look(), false);
+  assert.equal(early.look(), false);
+});
+
+test("a doc held while its session works, asked again and then marked done by hand, stays done once that session stops", async () => {
+  const { page, look, here, setDone } = await mixed(MIXED.replace("questions 20 and 21", "question 20"));
+  await here();
+  page.files["picks.md"] = MIXED.replace("questions 20 and 21", "question 30");
+  await page.docs.load(page.cx);
+  assert.equal(look(), false);
+  host.state.shared["tc.side.answers"] = { open: ["30"], said: {} };
+  assert.equal(look(), true);
+  setDone(page.docs.doc(), true);
+  host.state.terminals = [resting];
+  for (const minutes of [2, 3, 4]) follow([page.docs.doc()], Date.now() + minutes * MIN);
+  assert.equal(look(), false);
+});
+
+test("a board question that another doc has too counts for the doc that only asks for its number", async () => {
+  const { look, here } = await mixed(), other = (answer) => { host.state.shared["tc.docs.answers"]["~/other.md"] = { said: { k1: answer } }; };
+  await here();
+  host.state.shared["tc.side.answers"] = { open: ["21"], said: {}, links: { line: { doc: "~/other.md", key: "k1", id: "21" } } };
+  assert.equal(look(), true);
+  other({ pick: "a", sent: Date.now() + 1e9 });
+  assert.equal(look(), false);
+  other({ pick: "b", sent: null, was: { pick: "a", sent: 1 } });
+  assert.equal(look(), true, "changed since");
+});
+
+test("a mixed doc asked again with Undo stays open until there's a new answer", async () => {
+  const { page, look, onBoard, here, setDone } = await mixed();
+  onBoard("21"); look();
+  await here();
+  assert.equal(look(), false);
+  setDone(page.docs.doc(), false);
+  assert.equal(look(), true);
+  assert.equal(look(), true);
+});
+
+test("a doc's new request for a question on HQ's board is asked at once, though its session works on", async () => {
+  const { page, look } = await mixed(MIXED.replace("questions 20 and 21", "question 20"));
+  await page.click(page.choice(0, "a")); await page.click("answers-send");
+  assert.equal(look(), false);
+  page.files["picks.md"] = MIXED.replace("questions 20 and 21", "question 21");
+  await page.docs.load(page.cx);
+  assert.equal(look(), true);
+});
+
+test("an answer from before the doc asked for that number again doesn't count", async () => {
+  const { page, look, here } = await mixed(MIXED.replace("questions 20 and 21", "question 20")), { say } = await loadMod("../shared/doc-answers.js");
+  say(page.docs.doc(), { key: "old" }, { pick: "a", sent: 1, asked: { id: "21" } });
+  page.files["picks.md"] = MIXED;
+  await page.docs.load(page.cx);
+  look();
+  await here();
+  assert.equal(look(), true);
+});
+
+test("a question answered on the doc and then taken out of it isn't waited for", async () => {
+  const two = `${MIXED}\n## 21. Which size?\n\n- **a. Small.** Fits.\n- **b. Large.** Reads.\n`, { page, look } = await mixed(two);
+  await page.click(page.choice(1, "a")); await page.click("answers-send");
+  page.files["picks.md"] = MIXED;
+  await page.docs.load(page.cx);
+  assert.equal(look(), true);
+  await page.click(page.choice(0, "a")); await page.click("answers-send");
+  assert.equal(look(), false);
 });
 
 test("changing a board answer in the sidebar makes its doc ask again, until the change is taken back", async () => {

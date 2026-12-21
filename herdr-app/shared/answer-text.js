@@ -13,6 +13,13 @@ export function sameChoice(letter, from, to) {
   const words = alike(says(from, letter));
   return Boolean(words) && alike(says(to, letter)) === words;
 }
+// Whether two titles ask the same thing: every word the same and in the same order, but for how it's written and
+// a few words that add nothing. One word more, less or moved can turn a yes around, as "enable" and "disable" do, so
+// anything else is another question.
+const ADDS_NOTHING = new Set(["the", "should", "we", "it", "go"]);
+const wordsIn = (title) => (title ?? "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/\s+/).map((word) => word.replace(/^[*_`"\u201c\u201d'([]+|[*_`"\u201c\u201d')\],.;:!?\u2026]+$/g, ""))
+  .filter((word) => word && !/^[-\u2013\u2014]+$/.test(word) && !ADDS_NOTHING.has(word)).join(" ");
+export const sameQuestion = (one, other) => (wordsIn(one) ? wordsIn(one) === wordsIn(other) : Boolean(one) && alike(one) === alike(other ?? ""));
 // An answer picked from the board's choices, as the doc keeps it: by its letter where that says the same
 // there. Elsewhere one that went stays as its words, and one that didn't is asked again.
 export function inDoc(answer, from, to) {

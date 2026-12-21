@@ -40,10 +40,14 @@ export class Work {
     const live = new Map(terminals().filter((k) => k.state === "live" && drawn.has(k.address)).map((k) => [k.address, k]));
     this.owned = new Map();
     this.loose = [];
+    this.all = []; // Every row with its agent, or null, in the order they're shown.
     for (const row of this.pipeline.rows(now)) {
       const could = (row.whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))), own = could.filter((at) => !could.includes(live.get(at).parent));
-      if (own.length === 1 && !this.owned.has(own[0])) this.owned.set(own[0], row);
-      else if (!loading()) this.loose.push(row); // Until Herdr knows every agent, whose it is can't be told.
+      const owner = own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
+      if (owner) this.owned.set(owner, row);
+      else if (loading()) continue; // Until Herdr knows every agent, whose it is can't be told.
+      else this.loose.push(row);
+      this.all.push({ row, owner });
     }
     // When each one's step label last changed. One that was there from the start could be from any time.
     let changed = false;
@@ -61,6 +65,9 @@ export class Work {
     this.did = Map.groupBy(lately.filter((entry) => entry.by), (entry) => entry.by);
     this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
   }
+
+  // The rows no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
+  besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)).map(({ row }) => row); }
 
   // { row, steps, wrong, plan, did } for one agent.
   of(k) {

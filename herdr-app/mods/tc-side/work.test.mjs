@@ -57,6 +57,17 @@ test("a helper in its parent's checkout is on the parent's work", async () => {
   assert.equal(row("steps-tests"), null);
 });
 
+test("on Home, a helper's failed run in a checkout of its own is listed, and nobody's work is there twice", async () => {
+  const lead = { address: "lead", status: "idle", pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false };
+  const nav = worker("nav"), fix = worker("fix", { parent: "lead" }), deep = worker("deep", { parent: "nav" });
+  const { side, row } = await sidebar({ workers: [worker("lead", { parent: undefined }), fix, nav, deep], agents: [lead], pushes: [push("fix", "failed"), push("deep", "failed"), push("nav", "running"), push("gone", "failed", { branch: "old" })] });
+  row("nav");
+  const agents = side.agents.forHome(), loose = side.sections.forHome(agents);
+  assert.deepEqual(agents.map((one) => one.address).sort(), ["lead", "nav"]);
+  assert.deepEqual(loose.map((one) => [one.name, one.state]).sort(), [["Add gone", "wrong"], ["deep", "wrong"], ["fix", "wrong"]]);
+  assert.equal(row(`work-push-${REPO}-main-fix`), null, "the sidebar has it on the helper's own row");
+});
+
 test("an agent at rest whose CI still runs waits on it, and one still working keeps its spinner whatever CI says", async () => {
   const waiting = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "running")] });
   assert.equal(waiting.markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
