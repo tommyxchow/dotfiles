@@ -27,7 +27,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
-import { searchBox, topRow } from "./top.js";
+import { topRow } from "./top.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
@@ -36,7 +36,7 @@ import { CARD_AS, HOLDING, LIST_FADE, loading } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
-import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, lightsRoom, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { count } from "./shared/format.js";
@@ -196,8 +196,7 @@ export default class SheetSide extends View {
     cx.notify();
   }
 
-  spaceList(t, narrow, mac, width) {
-    const searchRow = mac && !narrow && !window()?.fullscreen;
+  spaceList(t, narrow, width) {
     const allSpaces = spaces();
     this.spaces.width = width;
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
@@ -222,7 +221,6 @@ export default class SheetSide extends View {
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
-      .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(searchBox(t, width))))
       .when(!narrow, el => el.child(this.heading(t, h_flex().gap(6).child(div().text_color(t.muted).child("Spaces")).when(folded, el => el.child(figures(allSpaces.length, TEXT))),
         this.headingButton(t, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(LIST_END).mx(8)))
       .when(narrow, el => el.pt(LIST_END))
@@ -264,11 +262,10 @@ export default class SheetSide extends View {
     for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
     agents.within = sections.within = this.rail.cards;
     const cell = this.rail.render(t, counts, agents.face(t, at), Boolean(shared(HOLDING)) && at.list.some(a => agents.isHq(a)), () => [...agents.rows(t, at), ...sections.loose(t, CARD_AS)], () => toggleSidebar());
-    // macOS keeps the window's own buttons where the fold button is, so there's one down here.
-    const mac = window()?.platform === "macos" && window()?.titlebar === "none" && !window()?.fullscreen;
     return v_flex().id("sheet-agents-part").size_full().min_h(0).items_center().pt(LIST_END).pb(LIST_END).text_size(TEXT)
       .on_size_change((size) => this.tellSplit(size))
-      .children([cell, div().flex_1(), mac && this.button(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));
+      // macOS keeps the window's own buttons where the fold button is, so there's one down here.
+      .children([cell, div().flex_1(), lightsRoom() > 0 && this.button(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar())].filter(Boolean));
   }
   tellSplit(size) { if (this.persist) tellSplit(size.height / (settings().zoom ?? 1)); }
 
@@ -319,11 +316,11 @@ export default class SheetSide extends View {
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
-      case "top": return topRow(t, { narrow, mac: window()?.platform === "macos", width });
+      case "top": return topRow(t, { narrow, width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": return !this.agents ? div().size_full() : narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx);
-      default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
+      default: return this.spaces ? this.spaceList(t, narrow, width) : div().size_full();
     }
   }
 }
