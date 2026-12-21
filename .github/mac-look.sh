@@ -41,28 +41,26 @@ state() { node -e '
   Object.assign(t, JSON.parse(process.argv[2])); fs.writeFileSync(f, JSON.stringify(t));' "$w" "$1"; sleep 1.5; }
 look() { sleep 1; try shot "$w" "$out/$1-shot.png"; snap "$1"; echo "$1 done"; }
 export TRY_FOLDER="$HOME/Developer/shop"
-echo "== core"; HC_SESSION=try-none hc server status; echo "== env"; env | grep -E "^(HC|XDG|HERDR)"; hc server status; echo "== end"
-base=4cffeb3e; old="$HOME/old"; git -C "$repo" worktree add -q "$old" $base
+brew install -q cliclick 2>&1 | tail -1
 version="$(herdr-app --version | awk '{print $NF}')"
-for tree in "$old" "$repo"; do
-  if [ "$tree" = "$old" ]; then tag=before; else tag=after; fi
-  w="$HOME/try-$tag"; mkdir -p "$w"
-  TRY_REAL_SPACES=1 TRY_SIZE=1000x640 TRY_SHOW=1 "$tree/herdr-app/try.sh" up "$w" "$tree"/herdr-app/mods/tc-* && try wait "$w" 60
-  node "$tree/herdr-app/make-layout.mjs" "$w/home/layouts/main.json" "$version" > "$w/home/layouts/tc.json"
-  sleep 2; app layout.switch --name tc; app space.new; sleep 2
-  sizes="430 268"; [ $tag = before ] || sizes="430 268 200 76"
-  for size in $sizes; do app layout.resize --id sidebar --px $size; look "$tag-dark-$size"; done
-  if [ $tag = after ]; then
-    app layout.resize --id sidebar --px 268
-    state '{"appearance":"light"}'; look after-light-268
-    state '{"appearance":"dark","zoom":1.3}'; look after-zoom130
-    state '{"zoom":0.8}'; look after-zoom80
-    state '{"zoom":1}'
-    app layout.hide --id sidebar; look after-hidden; app layout.show --id sidebar
-    osascript -e 'tell application "System Events" to keystroke "f" using {control down, command down}'; sleep 3; look after-full
-    osascript -e 'tell application "System Events" to keystroke "f" using {control down, command down}'; sleep 3
-    sed -i '' 's/"titlebar": "none"/"titlebar": "system"/' "$w/home/layouts/tc.json"; sleep 2; look after-system
-  fi
-  HERDR_APP_HOME="$w/home" herdr-app status; try down "$w"
-done
+w="$HOME/try-after"; mkdir -p "$w"
+TRY_REAL_SPACES=1 TRY_SIZE=1000x640 TRY_SHOW=1 try up "$w" "$repo"/herdr-app/mods/tc-* && try wait "$w" 60
+node "$repo/herdr-app/make-layout.mjs" "$w/home/layouts/main.json" "$version" > "$w/home/layouts/tc.json"
+cp "$repo"/herdr-app/themes/*.json "$w/home/themes/"
+state '{"theme":{"light":"flexoki-light","dark":"flexoki-dark"}}'
+app layout.switch --name tc; app space.new; sleep 2; app layout.resize --id sidebar --px 268; sleep 1
+osascript -e 'tell application "System Events" to set frontmost of process "herdr-app" to true'
+osascript -e 'tell application "System Events" to get {position, size} of window 1 of process "herdr-app"'
+look flex-dark; state '{"appearance":"light"}'; look flex-light; state '{"appearance":"dark"}'
+cliclick m:164,74; sleep 1; look hover-search
+cliclick m:258,74; sleep 1.5; look hover-fold
+cliclick c:164,74; sleep 1; look click-search; cliclick kp:esc; sleep 1
+cliclick c:258,74; sleep 1.5; look click-fold
+cliclick m:50,634; sleep 1.5; look hover-expand; cliclick c:50,634; sleep 1.5; look click-expand
+app layout.resize --id sidebar --px 200; cliclick c:166,74; sleep 1; look click-icon; cliclick kp:esc; sleep 1
+app layout.resize --id sidebar --px 268
+osascript -e 'tell application "System Events" to set value of attribute "AXFullScreen" of window 1 of process "herdr-app" to true'; sleep 4; look full
+app layout.resize --id sidebar --px 76; look full-rail
+osascript -e 'tell application "System Events" to set value of attribute "AXFullScreen" of window 1 of process "herdr-app" to false'; sleep 4; look full-back
+HERDR_APP_HOME="$w/home" herdr-app status; try down "$w"
 exit 0
