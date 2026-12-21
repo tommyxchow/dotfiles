@@ -1,5 +1,24 @@
 # The Herdr desktop app's sidebar mods, sourced by install.sh, which sets
 # DOTFILES, HERDR_APP_DIR and link() first. Its test is install-mods.test.sh.
+# The repo the mods are copied from: this one, or the snapshot install.sh takes of it.
+MODS_FROM="$DOTFILES"
+# Points MODS_FROM at a copy of the last commit's herdr-app and fonts, in the empty folder $1. Another
+# session's pull can land while the mods are copied, and would leave a main.js importing a file that
+# was never listed. A commit can't change, so there is nothing to lock or wait for. With autocrlf on,
+# as Git for Windows sets it, archive would write Windows line endings. A copy of the repo with no Git
+# history is installed from the folder itself.
+snapshot_herdr_app() {
+  local why
+  command -v herdr-app >/dev/null 2>&1 && [ -e "$DOTFILES/.git" ] || return 0
+  if ! why="$( (git -C "$DOTFILES" -c core.autocrlf=false archive -o "$1/repo.tar" HEAD herdr-app fonts && cd "$1" && tar -xf repo.tar) 2>&1)"; then
+    printf "  WARN  the panels were copied from the folder itself, since the last commit couldn't be read (%s); a pull that landed meanwhile can leave one half updated, so run this again\n" "$why"
+    return 0
+  fi
+  MODS_FROM="$1"
+  if [ -n "$(git -C "$DOTFILES" --no-optional-locks status --porcelain -- herdr-app fonts 2>/dev/null)" ]; then
+    printf "  WARN  herdr-app or fonts has edits that aren't committed, so the panels were installed without them; commit them and run this again\n"
+  fi
+}
 # Only tc-side runs the badge script; install.sh's sweep prunes links an older run
 # left in the other mod folders.
 link_herdr_badge() {
@@ -33,7 +52,7 @@ herdr_imports_first() {
 # another shared file, one name per line, in the order to copy them. One grep per round
 # rather than one per file, since starting a process is slow on Windows: that took 3s a mod.
 herdr_shared_imports() {
-  local dir="$DOTFILES/herdr-app/shared" file found new wanted=""
+  local dir="$MODS_FROM/herdr-app/shared" file found new wanted=""
   new="$(grep -ohE '"\./shared/[^"/]+\.js"' "$1"/*.js)"
   while [ -n "$new" ]; do
     found=""
@@ -76,7 +95,7 @@ prune_herdr_mod_files() {
     case "$file" in "herdr-app/mods/$1/"*) file="${file#"herdr-app/mods/$1/"}" ;; *) continue ;; esac
     target="$HERDR_APP_DIR/mods/$1/$file"
     case "$file" in "" | */* | gpui-kit.d.ts | jsconfig.json | badge.mjs) continue ;; esac
-    if [ -f "$target" ] && [ ! -e "$DOTFILES/herdr-app/mods/$1/$file" ]; then
+    if [ -f "$target" ] && [ ! -e "$MODS_FROM/herdr-app/mods/$1/$file" ]; then
       rm -f "$target"
       printf "  PRUNE %s (no longer in the repo)\n" "$target"
     fi
@@ -106,7 +125,7 @@ copy_herdr_app_mods() {
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
     # an old link into a deleted path gets fixed and install.sh's sweep keeps it.
-    for dir in "$DOTFILES"/herdr-app/mods/*/; do
+    for dir in "$MODS_FROM"/herdr-app/mods/*/; do
       [ -f "${dir}mod.json" ] || continue
       name="$(basename "$dir")"
       [ -d "$HERDR_APP_DIR/mods/$name" ] || continue
@@ -117,7 +136,7 @@ copy_herdr_app_mods() {
   app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
   # Empty in a copy with no Git history, where nothing is removed.
   dropped="$(git -C "$DOTFILES" log --no-renames --diff-filter=D --format= --name-only -- herdr-app/mods 2>/dev/null)" || dropped=""
-  for dir in "$DOTFILES"/herdr-app/mods/*/; do
+  for dir in "$MODS_FROM"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
     name="$(basename "$dir")"
@@ -145,13 +164,13 @@ copy_herdr_app_mods() {
     # refuses a mod's import from outside its own folder. Only the ones it imports,
     # since the app reloads a mod when any file in its folder changes, and before
     # the mod's own files, so a new import never loads ahead of its file.
-    shared="$(herdr_shared_imports "$DOTFILES/herdr-app/mods/$name")"
+    shared="$(herdr_shared_imports "$MODS_FROM/herdr-app/mods/$name")"
     for file in $shared; do
       mkdir -p "$HERDR_APP_DIR/mods/$name/shared"
-      copy_herdr_file "$DOTFILES/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
+      copy_herdr_file "$MODS_FROM/herdr-app/shared/$file" "$HERDR_APP_DIR/mods/$name/shared/$file" "herdr-app/shared/$file"
     done
     for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
-      copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
+      copy_herdr_file "$MODS_FROM/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
     done
     # Last, once main.js no longer asks for them.
     for target in "$HERDR_APP_DIR/mods/$name/shared"/*.js; do
@@ -166,7 +185,7 @@ copy_herdr_app_mods() {
   done
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
-  for src in "$DOTFILES"/herdr-app/themes/*.json; do
+  for src in "$MODS_FROM"/herdr-app/themes/*.json; do
     name="$(basename "$src")"
     target="$HERDR_APP_DIR/themes/$name"
     if cmp -s "$src" "$target"; then
@@ -181,8 +200,8 @@ copy_herdr_app_mods() {
   # which Herdr loads at start and on the next look change, so they draw even
   # where the per-user install in install-fonts.sh failed.
   mkdir -p "$HERDR_APP_DIR/fonts"
-  for folder in allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$DOTFILES/herdr-app/shared/serifs.js"); do
-    for src in "$DOTFILES/fonts/$folder"/*.ttf; do
+  for folder in allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js"); do
+    for src in "$MODS_FROM/fonts/$folder"/*.ttf; do
       [ -f "$src" ] || continue
       name="$(basename "$src")"
       target="$HERDR_APP_DIR/fonts/$name"
@@ -190,12 +209,12 @@ copy_herdr_app_mods() {
         printf "  OK    %s\n" "$target"
       else
         cp "$src" "$target"
-        printf "  COPY  %s -> %s\n" "$target" "${src#"$DOTFILES"/}"
+        printf "  COPY  %s -> %s\n" "$target" "${src#"$MODS_FROM"/}"
       fi
     done
   done
   # Under set -e an unguarded node failure would end the whole install here.
-  if command -v node >/dev/null 2>&1 && ! node "$DOTFILES/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$DOTFILES"/herdr-app/themes/*.json; then
+  if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
   fi
   write_herdr_app_layout "$app_version" "$held"
@@ -215,7 +234,7 @@ write_herdr_app_keys() {
   fi
   # The layout's step has said so already when there's no node.
   command -v node >/dev/null 2>&1 || return 0
-  if ! node "$DOTFILES/herdr-app/set-keys.mjs" "$target" > "$target.new"; then
+  if ! node "$MODS_FROM/herdr-app/set-keys.mjs" "$target" > "$target.new"; then
     rm -f "$target.new"
     printf "  WARN  herdr-app search shortcut not set: set-keys.mjs failed on %s\n" "$target"
   elif [ -s "$target.new" ]; then
@@ -246,7 +265,7 @@ write_herdr_app_layout() {
     printf "  WARN  herdr-app tc layout not written: node is not on PATH\n"
     return
   fi
-  if ! node "$DOTFILES/herdr-app/make-layout.mjs" "$main" "$app_version" > "$target.new"; then
+  if ! node "$MODS_FROM/herdr-app/make-layout.mjs" "$main" "$app_version" > "$target.new"; then
     rm -f "$target.new"
     printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
     return

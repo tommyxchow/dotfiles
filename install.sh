@@ -223,6 +223,9 @@ link_repo_hooks
 # linked, since node reads it fresh each run.
 HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 . "$DOTFILES/herdr-app/install-mods.sh"
+snapshot="$(mktemp -d)"
+trap 'rm -rf "$snapshot"' EXIT
+snapshot_herdr_app "$snapshot"
 copy_herdr_app_mods
 
 # The fonts in fonts/, installed for this user. Where each platform keeps them

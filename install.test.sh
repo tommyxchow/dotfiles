@@ -68,5 +68,51 @@ done
 [ "$(cat "$home/.claude/skills/demo.bak/notes.md")" = second ] || fail "the newest folder backup is .bak" "$(ls -laR "$home/.claude/skills")"
 [ "$(cat "$home/.claude/skills"/demo.*.bak/notes.md)" = first ] || fail "the older folder backup is kept beside it" "$(ls -laR "$home/.claude/skills")"
 
+# A pull that lands while a panel is being copied, as another session's can. The stand-in cp runs it at
+# the first file of the panel, after the installer has listed what to copy. The app is a stand-in too.
+bin="$tmp/bin"
+panel="$home/herdr-app/mods/demo"
+repo_git() { GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$1" -c user.name=x -c user.email=x@example.test -c core.autocrlf=false "${@:2}" 2>&1; }
+mkdir -p "$bin" "$repo/herdr-app/mods/demo" "$repo/fonts/demo"
+printf 'font\n' > "$repo/fonts/demo/demo.ttf"
+printf '#!/usr/bin/env bash\n[ "$1" != --version ] || echo "herdr-app 0.1.21"\n' > "$bin/herdr-app"
+cat > "$bin/cp" <<STUB
+#!/usr/bin/env bash
+case "\$2" in */mods/demo/about.js)
+  [ ! -e "$tmp/pull" ] || { rm "$tmp/pull"; GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" git -C "$repo" pull -q --ff-only "$tmp/next" HEAD > "$tmp/pulled" 2>&1 && echo pulled >> "$tmp/pulled"; } ;;
+esac
+exec $(command -v cp) "\$@"
+STUB
+chmod +x "$bin/herdr-app" "$bin/cp"
+printf '{ "name": "demo", "version": "0.1.21" }\n' > "$repo/herdr-app/mods/demo/mod.json"
+printf 'export const about = 1;\n' > "$repo/herdr-app/mods/demo/about.js"
+printf 'import "./about.js";\n' > "$repo/herdr-app/mods/demo/main.js"
+repo_git "$repo" add -A > /dev/null && out="$(repo_git "$repo" commit -qm one)" || fail "the first version is committed" "$out"
+out="$(repo_git "$tmp" clone -q "$repo" "$tmp/next")" || fail "the next version has a clone" "$out"
+printf 'export const said = 1;\n' > "$tmp/next/herdr-app/mods/demo/said.js"
+printf 'import "./about.js"; import "./said.js";\n' > "$tmp/next/herdr-app/mods/demo/main.js"
+repo_git "$tmp/next" add -A > /dev/null && out="$(repo_git "$tmp/next" commit -qm two)" || fail "the next version is committed" "$out"
+: > "$tmp/pull"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install with a pull in the middle succeeds" "$out"
+[ "$(tail -n 1 "$tmp/pulled" 2>/dev/null)" = pulled ] || fail "the pull landed during the copy, or this case proves nothing" "$(cat "$tmp/pulled" 2>&1)"
+[ "$(cat "$panel/main.js")" = 'import "./about.js";' ] || fail "a pull in the middle leaves the panel on the version the install started with" "$(ls "$panel"; cat "$panel/main.js")"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "the install after the pull succeeds" "$out"
+[ -s "$panel/said.js" ] && grep -q said "$panel/main.js" || fail "the next install brings the version that was pulled" "$(ls "$panel"; cat "$panel/main.js")"
+case "$out" in *"aren't committed"*) fail "a clean repo gets no warning about uncommitted edits" "$out" ;; esac
+
+# Edits nobody committed yet stay out, and the install says so.
+printf 'export const said = 2;\n' > "$repo/herdr-app/mods/demo/said.js"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install with uncommitted edits succeeds" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 1;' ] || fail "an uncommitted edit isn't installed" "$(cat "$panel/said.js")"
+printf '%s\n' "$out" | grep -q "WARN .*aren't committed" || fail "an uncommitted edit is warned about" "$out"
+
+# With no snapshot to copy from, the folder itself is used, and the install says that too.
+printf '#!/usr/bin/env bash\necho "tar: disk full" >&2\nexit 1\n' > "$bin/tar"
+chmod +x "$bin/tar"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install with no snapshot succeeds" "$out"
+[ "$(cat "$panel/said.js")" = 'export const said = 2;' ] || fail "with no snapshot the panels come from the folder" "$(cat "$panel/said.js")"
+printf '%s\n' "$out" | grep -q "WARN .*tar: disk full" || fail "a failed snapshot is warned about, with why" "$out"
+rm "$bin/tar"
+
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"
