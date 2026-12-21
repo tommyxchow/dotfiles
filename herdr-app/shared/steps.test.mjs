@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
 import { STEPS, labelled, gapsOf, laterOf, stepsOf } from "./steps.js";
 
 const MARK = { done: "✓", now: "●", next: "○", skipped: "–" };
@@ -35,4 +36,11 @@ test("HQ's status names the same six", () => {
   const status = readFileSync(new URL("../../plugins/tc/skills/hq/references/status.md", import.meta.url), "utf8");
   assert.match(status, new RegExp(`${STEPS.map(({ name }) => name).join("\\s+")}\\s+who has it`));
   assert.ok(status.includes("✓ done  ● now  ✗ failed  ○ not yet  – skipped"));
+});
+
+test("the bar's six pieces are one size, and only the color says which one it's at", async () => {
+  const { stepBar } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const bar = stepBar(t, "nav", stepsOf({ now: "ci", done: ["plan", "build"] }), "#f00"), pieces = findAll(bar, (n) => /^step-nav-/.test(n.elementId ?? "")), sizes = new Set([...pieces, ...findAll(bar, (n) => /^cell-nav-/.test(n.elementId ?? ""))].map((n) => style(n, "h")));
+  assert.deepEqual([pieces.length, sizes.size], [6, 1]);
+  assert.deepEqual(pieces.filter((n) => style(n, "bg") === "#f00").map((n) => n.elementId), ["step-nav-ci"]);
 });

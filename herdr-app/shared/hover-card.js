@@ -6,8 +6,9 @@ import { v_flex, HoverCard, Popup } from "gpui-base";
 import { TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
 
-// Wide enough for a sentence to run about eight words a line, and narrower than a half-window pane.
-const WIDTH = 340;
+// Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
+// steps in an agent's card come out one width, to the pixel.
+const WIDTH = 339;
 // Past the 8px a sidebar keeps beside its rows, and 4 more, as the card above a row keeps.
 const BESIDE = 12;
 

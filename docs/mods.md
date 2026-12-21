@@ -48,8 +48,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
-  draws the bar wherever steps show: six equal pieces, filled for done, thicker and in the state's color for the one it's
-  at, faint for one ahead and hollow for one skipped. Only the width differs, so never draw steps by hand.
+  draws the bar wherever steps show: six pieces of one size, filled for done, in the state's color for the one it's at,
+  faint for one ahead and hollow for one skipped. Only the width differs, so never draw steps by hand.
 - Build a mod so changing it is cheap: each panel stands alone on the shared code, and a list a person might change, like kinds, steps, sections and their order, or colors, is data in one place with its default in code, read from the machine's settings where one exists, never scattered through the drawing code. That is structure, not options: don't add a setting nobody asked for, and don't split a list into its own file until another mod needs it.
 - A few words that name an icon button or give a value's full form are a tooltip: `.map(tipOn(t, id, words))` from `shared/tip.js`, where `id` is the control's own. Two controls sharing one id both show it, and a click hides it by itself. Herdr's own `.tooltip()` can't be given our look, so it stays only on rows inside `v_virtual_list`, which take no handlers. When a hover has to carry more, like a reason, several fields, or a link, use a hover card, and a `Popover` when it holds controls. One can't open inside another, so a control within a control with a tooltip changes the outer one's words.
 - `on_window_mouse_up` runs before the same release reaches the control under the pointer, so clear a remembered press there from a 1ms timer, or no click arrives. The Node tests can't show the order: click it in a private window.
