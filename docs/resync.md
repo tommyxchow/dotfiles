@@ -98,6 +98,23 @@ the report.
 OpenCode's installer and the Herdr binaries come straight from their vendors
 and can't be read this way; report their old and new versions.
 
+## New built-ins
+
+Name at most three things Claude Code or OpenCode added since the last resync
+that are worth using here, each with what it would replace or save. Name none
+when nothing is, and turn nothing on: they go in the report for Tommy to pick.
+
+- `~/.local/state/dotfiles/last-resync` holds the versions the last resync read
+  up to. Without that file, read the last month.
+- Claude Code: `gh api repos/anthropics/claude-code/contents/CHANGELOG.md -H 'Accept: application/vnd.github.raw'`,
+  from the top down to that version.
+- OpenCode: `gh release list -R anomalyco/opencode`, then
+  `gh release view <tag> -R anomalyco/opencode` for each newer one.
+- Check `docs/decisions.md` and "Rejected, don't propose again" in
+  `docs/audit.md` first, so nothing already turned down comes back.
+- Then write the newest version you read of each to that file, one per line,
+  like `claude 2.1.353`.
+
 ## Marketplace plugins
 
 Only if `claude` is on PATH. OpenCode 2 does not load these. A machine with
@@ -387,6 +404,7 @@ the global memory rule says, and stays in memory until I pick.
 
 What changed, anything still broken, and what the user must do.
 
+- New built-ins: up to three, each with what it would replace or save, or one line saying none were worth it.
 - OpenCode 2: links are updated on disk. Reload or start a new session if it has not loaded the revised instructions; link presence alone does not prove that.
 - Claude Code: `/reload-plugins` if marketplace plugins changed.
 - If the installer warned that `~/.local/bin` is not on PATH, you added the export line it prints to the shell profile: say which file, and that `wait-for` resolves from the next shell on.

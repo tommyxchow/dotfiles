@@ -19,10 +19,9 @@ Collect the evidence with commands, never by reading a transcript whole. Claude 
 3. **`token-spend today`** (or `token-spend 1` run on that day) for dollars by session and model. For a past date, read `day.mjs`'s token column instead and say so.
 4. **`node ~/.claude/skills/hq/watch.mjs --hours 24`** only when the date is today and the digest's Rule breaks section looks thin; `day.mjs` already runs the same scan over the day.
 5. **HQ's board**, `~/.local/state/hq/board.md`: its Needs you and Parked lines, so nothing already handled or already asked is proposed twice. **The queues**: the newest `Retro *.md` in `~/docs/retro/` from the last few days, open follow-ups in the memory index, and any plan file a close names.
-6. **`/insights` facets**, `~/.claude/usage-data/facets/*.json`, when that folder exists: `friction_counts` and `friction_detail`, matched to the day's sessions by `session_id`, since a facet file's date says nothing. When it doesn't exist, say so in one line of the doc and move on.
-7. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
-8. **The last seven days**: the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
-9. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select(.type=="user" and .origin.kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. A worker's brief carries the same tag, so skip those. The digest's corrections only catch a message that opens with one, so read these for the rest.
+6. **Review comments and tester replies** on the day's PRs, when it had any (`gh pr view <number> --json reviews,comments`, plus the PR's inline comments through `gh api`).
+7. **The last seven days**: the picks in that week's `Retro *.md` docs, and the fixes that shipped from them.
+8. **What the user asked for.** This prints each message typed into a session with its line, on every transcript HQ had that day and any other session the user worked in directly: `jq -r 'select(.type=="user" and .origin.kind=="human") | "\(input_line_number) \(.timestamp) \(.message.content | if type=="string" then . else map(.text // empty) | join(" ") end | gsub("\\s+"; " "))"' <file>`. A worker's brief carries the same tag, so skip those. The digest's corrections only catch a message that opens with one, so read these for the rest.
 
 Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1-600`, or a short script. Hand anything that would print more than a few dozen lines to the `lookup` agent with the exact question and file, and take back its answer, not the text. OpenCode sessions aren't covered yet; say so when the day had any.
 
@@ -124,6 +123,6 @@ Picks go worst first, weighing each pattern by what it took to recover as well a
 
 ## Close
 
-End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, and what you couldn't read (facets missing, OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
+End with a short close for HQ: the doc's path, the day in one sentence, then the picks as one line each with their number, route, and few words, `dispatch` ones first, and what you couldn't read (OpenCode sessions, a transcript too big). End with the `Checks:` line the global rules ask for; this skill runs no tests, so it names what you read and what you skipped.
 
 The retro runs when the user asks for one and starts from that day's evidence, searching wider only for where else a lesson applies. The dotfiles audit looks across weeks of memory feedback and PRs, and it can take recent retro docs as a source for mistakes that keep happening rather than finding them again.
