@@ -177,15 +177,15 @@ export class ImageView {
       // The zoom stays there, dimmed, for a picture that can't be shown, so the arrows hold still.
       .when(Boolean(size || among), (e) => e.child(shade(div().id("zoomed-tools")).absolute().bottom(EDGE).left(0).right(0).flex().justify_center()
         .child(quiet(h_flex().id("zoomed-bar").items_center().gap(2).p(3).rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg())
-          .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous picture (Left)", (cx) => among.step(-1, cx), among.at > 1))
+          .when(Boolean(among), (e) => e.child(button("zoomed-prev", "arrow-left", "Previous image (Left)", (cx) => among.step(-1, cx), among.at > 1))
             .child(div().id("zoomed-at").w(figuresPx(`${among.of} of ${among.of}`, 13)).flex_none().flex().justify_center().text_size(13).text_color(t.foreground).child(figures(`${among.at} of ${among.of}`, 13)))
-            .child(button("zoomed-next", "arrow-right", "Next picture (Right)", (cx) => among.step(1, cx), among.at < among.of))
+            .child(button("zoomed-next", "arrow-right", "Next image (Right)", (cx) => among.step(1, cx), among.at < among.of))
             .child(div().w(1).h(16).mx(2).bg(t.border)))
           .child(button("zoomed-out", "minus", "Zoom out", (cx) => this.zoom(1 / STEP, this.middle(), cx), Boolean(inside)))
-          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)), "Real size", (cx) => this.real(cx)))
+          .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)), "Actual size", (cx) => this.real(cx)))
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
-          .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx), Boolean(inside)))
+          .child(word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside)))
           .when(Boolean(copy), (e) => e.child(div().w(1).h(16).mx(2).bg(t.border)).child(copy)))));
   }
 }

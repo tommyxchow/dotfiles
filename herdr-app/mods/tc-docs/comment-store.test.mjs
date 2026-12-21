@@ -55,7 +55,7 @@ test("the message names the doc, quotes each part and keeps comments apart from 
   assert.equal(commentsText(d, [{ on: on("Friday"), text: "Why Friday?\n\nMonday works." }, { on: on("One item"), text: "Drop it." }]),
     'My comments on "T", from Docs (C:/docs/x.md):\n\nComment 1: on the paragraph in "Plan"\n   > It ships on *Friday*.\n   Why Friday?\n\n   Monday works.\n\nComment 2: on the list item in "Plan"\n   > - One item.\n   Drop it.');
   assert.match(commentsText(d, [{ on: on("ls"), text: "x" }], true), /^Apart from those answers, my comments on parts of that doc \(C:\/docs\/x\.md\):\n\nComment 1: on the code in "Plan"\n   > ```sh\n   > ls/);
-  assert.match(commentsText(d, [{ on: on("Shot"), text: "x" }]), /on the picture in "Plan"\n   > !\[Shot\]\(a\.png\)/);
+  assert.match(commentsText(d, [{ on: on("Shot"), text: "x" }]), /on the image in "Plan"\n   > !\[Shot\]\(a\.png\)/);
   assert.match(commentsText(doc("Other."), [{ on: on("Friday"), text: "x" }]), /on the paragraph in "Plan", which has changed since I wrote this\n   > It ships/);
   assert.match(commentsText(d, [{ on: on("Friday"), text: "x", was: new Date(2020, 0, 2, 15, 40).getTime() }]), /Comment 1, sent before \(.*2020\) and edited since: on the paragraph/);
 });

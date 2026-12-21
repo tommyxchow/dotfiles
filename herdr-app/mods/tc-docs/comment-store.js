@@ -141,7 +141,7 @@ export function followParts(doc) {
 
 // ---- the message
 
-const NAMES = { h2: "heading", h3: "heading", table: "table", code: "code", image: "picture", front: "details", verdict: "verdict" };
+const NAMES = { h2: "heading", h3: "heading", table: "table", code: "code", image: "image", front: "details", verdict: "verdict" };
 const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
 // Every comment not sent yet in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
 // message, whose words name the doc, so nothing here can be taken for one of them.
