@@ -214,7 +214,9 @@ ever pushed to this repo.
    sidebar mods, gets fixed on the machine or in the fork's own settings
    before the sync is committed. A missing-tool `WARN` is the exception:
    don't run its install line, since nothing gets installed without Tommy
-   seeing it; quote it in the close for him to run.
+   seeing it; quote it in the close for him to run. A `BAK` or `KEEP` line
+   means a real file sat where a link belongs: read that backup the way the
+   Leftover sweep in `docs/resync.md` says, and keep it until then.
 6. Commit the sync as one commit whose body ends with a
    `Synced-from: <short hash>` trailer naming the commit here that it took.
    The next sync and the next note start from that trailer.

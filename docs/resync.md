@@ -210,10 +210,14 @@ Delete only what is clearly leftover from an older layout:
 - Any installer target that is a link whose target no longer exists. Check every
   path the installer prints, not only the roots above (Windows can produce dead
   links when Developer Mode is off)
-- Identical `.bak` next to installer targets (the installer already drops those;
-  remove a remaining `.bak` only when it is a pre-link leftover and the live
-  file is the symlink). `~/.config/opencode/cli.json.bak` is the exception: it
-  holds settings OpenCode saved, so copy them into `opencode/cli.json` first
+- Backups next to installer targets, once they're read: `.bak`, and older ones
+  under a date, like `cli.json.2026-12-21.bak`. The installer already drops a
+  `.bak` that matches the repo's file, so one that is left can hold settings
+  nothing else has. Compare each with the file its link points at now. Carry over
+  what every machine should have, like what OpenCode saved in `cli.json`, and
+  show Tommy the rest, such as a setting only this machine or work needs, with
+  any secret named by its key and never its value. Remove a backup only when
+  everything in it is carried over or he has said to drop it
 - Plugin cache dirs under `~/.claude/plugins/cache` for plugins **not** in
   `installed_plugins.json` (skip this if there is no Claude plugin cache)
 - Empty `~/.agents` / `~/.agents/skills` / `~/.config/opencode/skills` after
