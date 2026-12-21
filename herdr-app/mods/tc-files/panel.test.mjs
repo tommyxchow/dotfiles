@@ -1007,6 +1007,17 @@ test("a search hit a page leaves out opens as code at its line, and one it shows
   assert.equal(panel.file.line, 15);
 });
 
+test("a search hit only in where a link goes opens as code, and one in a code block or the link's words opens the page", async () => {
+  const text = ["## [Guide](needle.md)", "", "See [it](needle.md) and **this**, a_needle_b.", "", "```md", "[x](needle.md)", "```", "", "![A needle](p.png)", "", "| a | [b](needle.md) |", "| --- | --- |", "| needle | c |", "", "Write `[x](needle.md)` or [`y`](needle.md)."].join("\n"), front = "---\nsee: \"[x](needle.md)\"\n---\n\nWords.";
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.md": text, "C:/repos/api/b.md": front }), shown = [];
+  for (const [line, mark, path = "a.md"] of [[1, "needle"], [1, "guide"], [3, "needle.md"], [3, "a_needle_b"], [3, "**this**"], [6, "needle.md"], [9, "needle"], [11, "needle"], [13, "needle"], [15, "x](needle"], [2, "needle", "b.md"]]) {
+    panel.file = null; panel.page = null;
+    await run((cx) => { cx.sleep = async () => { if (panel.page) measure(draw(), 100); }; panel.show({ path, line, mark }, cx); });
+    shown.push([line, mark, panel.page ? "page" : "code"]);
+  }
+  assert.deepEqual(shown, [[1, "needle", "code"], [1, "guide", "page"], [3, "needle.md", "code"], [3, "a_needle_b", "page"], [3, "**this**", "page"], [6, "needle.md", "page"], [9, "needle", "page"], [11, "needle", "code"], [13, "needle", "page"], [15, "x](needle", "page"], [2, "needle", "page"]]);
+});
+
 test("a search hit opens the page at its piece with its line tinted, and Code opens at that line", async () => {
   const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": README });
   await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 11, mark: "push" }, cx); });

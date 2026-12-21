@@ -91,7 +91,7 @@ import { failed, notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { amberText, statusColor } from "./shared/status.js";
-import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
+import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { codeFont } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -238,9 +238,10 @@ const UNREADABLE = "Cannot preview this file (binary, too large, or unreadable)"
 // Why a file's text can't be shown, or null when it can. A read gives null for a file that isn't there.
 const whyNot = (text) => (text === null ? "This file is no longer available" : text.includes("\0") ? "Binary file, no text preview" : null);
 
-// Whether a page leaves out the words a search found on a line of its file, like ones in a comment.
+// Whether a page leaves out the words a search found on a line of its file, like ones in a comment or in where a link goes.
 function leavesOut({ line, mark }, { title, titleLine, blocks, body, above }) {
-  const shown = line === titleLine ? title : line <= above ? (blocks[0]?.rows ?? []).map((row) => row.join(": ")).join("\n") : body.split("\n")[line - 1 - above] ?? "";
+  const says = line === titleLine ? title : line <= above ? (blocks[0]?.rows ?? []).map((row) => row.join(": ")).join("\n") : body.split("\n")[line - 1 - above] ?? "";
+  const piece = blocks[pieceLines({ blocks, body, above }).findLastIndex((start) => start <= line)], shown = line <= above || piece?.kind === "code" ? says : withoutAddresses(says);
   return !shown.toLowerCase().includes(mark.toLowerCase());
 }
 

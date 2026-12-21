@@ -92,6 +92,8 @@ function codeSpans(line) {
   return spans;
 }
 const overSpans = (line, put) => { let out = "", at = 0; for (const [from, to] of codeSpans(line)) { out += line.slice(at, from) + put(line.slice(from, to)); at = to; } return out + line.slice(at); };
+// A line without where its links go, which a page doesn't show. One in a code span is shown as written.
+export const withoutAddresses = (line) => { const spans = []; return overSpans(line, (s) => `\0${spans.push(s) - 1}\0`).replace(/\]\([^)]*\)/g, "]").replace(/\0(\d+)\0/g, (_, n) => spans[n]); };
 const blanked = (line) => overSpans(line, (s) => " ".repeat(s.length));
 
 // The lines with HTML comments blanked, since what they hide can be a heading or a picture. One in
