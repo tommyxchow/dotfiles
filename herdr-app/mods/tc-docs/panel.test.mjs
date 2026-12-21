@@ -633,6 +633,29 @@ test("the page moves to its own tab and back beside its terminal, and goes on fr
   assert.equal(find(draw(), "move"), null, "no terminal to go back to");
 });
 
+test("a long doc opens where it was left, after its tab closed, and its row says how much is left", async () => {
+  const body = `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i} ${"word ".repeat(150)}`).join("\n\n")}\n`, { docs, draw, cx } = await open({ "a.md": body, "b.md": "# B\n\nText.\n" }, here), id = key("a.md");
+  for (const doc of docs.docs) doc.at = Date.now();
+  const tick = () => { for (const fn of cx.ticks) fn(cx); }, row = () => text(find(draw(), `doc-${id}`)), rest = (y) => { docs.scrolls.get(id).y = y; tick(); tick(); };
+  const fresh = () => { const handle = new (docs.scrolls.get("list").constructor)(); handle.viewport = 0; docs.scrolls.set(id, handle); docs.show(id, cx); return handle; };
+  docs.show(id, cx); for (let i = 0; i <= 8; i++) docs.heights.set(`${id}|${i}`, 300);
+  docs.scrolls.get(id).content = 2700; docs.held = null;
+  rest(1067); // The view is 400 tall, so what's a third of the way down it is the middle of the fourth part.
+  docs.close(id, cx);
+  assert.match(row(), /, 3 min left/);
+
+  const handle = fresh();
+  assert.deepEqual([docs.held.piece, docs.held.share.toFixed(1)], [4, "0.0"]);
+  tick(); tick();
+  assert.match((docs.show(null, cx), row()), /3 min left/, "a page that hasn't drawn it yet doesn't lose the place");
+  docs.show(id, cx); handle.viewport = 400; handle.content = 2700; handle.y = 1067;
+  docs.held = null; rest(2300);
+  docs.close(id, cx);
+  assert.match(row(), /, 5 min read/, "read to its end, it starts over");
+  fresh();
+  assert.equal(docs.held, null);
+});
+
 test("the page goes back to the terminal it left, even after another page opened in a different tab", async () => {
   const two = [TERM, { pane: "p5", tab: "tab3", terminal: "t5" }], spaces = [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }];
   const { docs, draw, cx } = await open(DOCS, { focused: { tab: "tab3", pane: "p5" }, panes: two, spaces });
