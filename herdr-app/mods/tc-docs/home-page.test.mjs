@@ -188,6 +188,13 @@ test("a question from HQ's board says what it recommends", async () => {
   assert.match(text(page.at("needs-question 4-card")), /4\. Build it\?Recommended: Build the button/);
 });
 
+test("a lone agent's card fills the row, and two still share one", async () => {
+  const px = async (...agents) => { const page = await mod({ ...shared(CLEAR, work(agents)), width: 1500 }); return agents.map(({ address }) => style(page.at(`foot-${address}`), "w")); };
+  const [one] = await px(agent("a", "working")), [left, right] = await px(agent("a", "working"), agent("b", "working"));
+  const { AGENT_GAP } = await loadMod("tc-docs/home-style.js");
+  assert.equal(left, right); assert.ok(Math.abs(one - left * 2 - AGENT_GAP) <= 1);
+});
+
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
   const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) }, page = await mod(facts);

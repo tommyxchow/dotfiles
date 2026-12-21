@@ -9,7 +9,9 @@ import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures } from "./shared/figures.js";
 import { thousands } from "./shared/format.js";
-import { ICON, lookOf } from "./shared/look.js";
+import { flat } from "./shared/decision.js";
+import { textPx } from "./shared/lines.js";
+import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { STEPS } from "./shared/steps.js";
@@ -71,6 +73,15 @@ const words = (t, { words: said }) => div().size_full().px(LOOK_X).py(8).overflo
 const none = (t) => h_flex().size_full().items_center().justify_center().text_color(t.dim).child("Nothing to show");
 
 const DRAWS = { image: picture, change: code, run: jobs, words, none };
+// How much room what an agent has in front of it needs: none when there's nothing, or only the line the card says anyway,
+// and less for a few words than for a picture or a change. One not known yet keeps its room, so nothing jumps as it comes.
+export function roomFor(it, says, wide, most) {
+  if (it?.kind === "none") return 0;
+  if (it?.kind !== "words") return most;
+  const lines = it.words.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(textPx(line, TEXT) / (wide - 2 * LOOK_X))), 0);
+  return flat(it.words) === flat(says) ? 0 : lines <= 3 ? Math.min(most, LOOK_SHORT) : most;
+}
+
 function look(t, id, it, tall, wide) {
   const counts = it?.kind === "change" ? [it.added && div().text_color(greenText(t)).child(figures(`+${thousands(it.added)}`, SMALL)), it.removed && div().text_color(t.ansi1).child(figures(`−${thousands(it.removed)}`, SMALL))].filter(Boolean) : [];
   const bare = it?.kind === "none", name = it?.kind === "words" ? "Last said" : it?.name ?? "";
@@ -88,7 +99,7 @@ const NONE = STEPS.map(({ id }) => ({ id, at: "next" }));
 
 function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t), slot = slotIn(room);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot), stand = slotTop(t, now >= 0) - under;
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot), stand = slotTop(t) - under;
   const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), label = !steps ? unknown(agent) : now === 5 ? "To ship" : steps[at].name; // "Shipped" would say it has.
   // On the last step it stands at the very end and the name goes ahead of it, where there's room, once it's there.
   const last = at === 5, x = last ? left + slot - size : left, moves = !isStill(), says = (id, on) => h_flex().id(`${id}-${address}`).h(size).text_size(SMALL).text_color(t.muted).whitespace_nowrap().child(on ? label : "");
@@ -113,7 +124,7 @@ function card(t, agent, view, width, tall) {
     .child(div().pt(6).child(walk(t, agent, width - 2 * AGENT_X)));
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
-    .child(div().p(AGENT_PAD).pb(0).child(look(t, address, view.looks.of(agent), tall, wide)))
+    .when(tall > 0, (e) => e.child(div().p(AGENT_PAD).pb(0).child(look(t, address, view.looks.of(agent), tall, wide))))
     .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(`home-${address}`)))), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
 }
 
@@ -122,16 +133,18 @@ const busy = (agent) => agent.state !== "idle" || agent.steps;
 
 const acrossOf = ({ main }) => { const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP)); return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO))); };
 function grid(t, view, shown) {
-  const { at, work } = view, across = acrossOf(at), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across), tall = at.short ? LOOK_SHORT : LOOK;
+  const { at, work } = view, across = Math.min(acrossOf(at), shown.length || 1), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across), most = at.short ? LOOK_SHORT : LOOK;
   view.looks.want(shown, work.agents);
-  return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent) => card(t, agent, view, width, tall)));
+  // One agent, or two where three fit, still fill the row. A row is as high as its fullest card, so its steps stay level.
+  const needs = shown.map((agent) => roomFor(view.looks.of(agent), nowOf(t, agent)[0], width - 2 * AGENT_PAD - 2, most)), highOf = (i) => { const from = i - (i % across); return Math.max(...needs.slice(from, from + across)); };
+  return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent, i) => card(t, agent, view, width, highOf(i))));
 }
 
-// Home's: a few of them, and a way to the rest.
+// Home's: a few of them, and the way to the page with every one and its steps.
 export function agents(t, view) {
   const all = view.work?.agents ?? [], across = acrossOf(view.at), shown = all.filter(busy).slice(0, across * rowsOn(view.at, across));
   if (!shown.length) return null;
-  return section("agents", heading(t, "agents", "Agents", all.length, shown.length < all.length && { says: "See all", go: (cx) => view.show("agents", cx) }), grid(t, view, shown));
+  return section("agents", heading(t, "agents", "Agents", all.length, { says: "See all", go: (cx) => view.show("agents", cx) }), grid(t, view, shown));
 }
 // The Agents page's, every one.
 export const cards = (t, view) => grid(t, view, view.work.agents);

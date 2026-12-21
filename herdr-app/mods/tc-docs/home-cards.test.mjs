@@ -55,6 +55,14 @@ test("with nothing found it shows its last words, and says so when there are non
   assert.equal(text(page.at("look-new")), "Nothing to show");
 });
 
+test("a row with nothing to show has no empty box, and one with a few words a lower one", async () => {
+  const { roomFor } = await loadMod("tc-docs/home-cards.js"), of = (words, says = "On it") => roomFor({ kind: "words", words }, says, 400, 126);
+  assert.deepEqual([roomFor({ kind: "none" }, "", 400, 126), of("On it"), of("Two words."), of("a\nb\nc\nd"), roomFor({ kind: "change" }, "", 400, 126), roomFor(null, "", 400, 126)], [0, 0, 72, 126, 126, 126]);
+  const page = await home([agent("new"), agent("newer")], {});
+  await page.tick();
+  assert.equal(page.at("look-new"), null);
+});
+
 test("a card opened before its agent was ever looked at is still looked at", async () => {
   const page = await home([agent("hovered")], { found: { hovered: { seen: change, run: null } }, words: { hovered: "● Hello there.\n" } });
   page.draw();
