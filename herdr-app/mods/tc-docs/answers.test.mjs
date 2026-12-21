@@ -142,10 +142,18 @@ test("Use all recommended fills only what was left alone", async () => {
   assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
 });
 
+test("how many are answered sits right before the buttons, with anything to look out for on the line above", async () => {
+  const page = await open({ hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) }), lines = () => page.at("answer-bar")[RAW].children.map((n) => text(n));
+  await page.click(page.choice(0, "b"));
+  assert.deepEqual(lines(), ["1 of 2 answeredUse all recommendedSend to hq"]);
+  await page.click("answers-send");
+  assert.equal(lines().length, 2); assert.match(lines()[0], /^Couldn't send/); assert.match(lines()[1], /^1 of 2 answered/);
+});
+
 test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.match(bar(page), /1 of 2 answered.*Couldn't send to hq: it's waiting on a prompt/);
+  assert.match(bar(page), /Couldn't send to hq: it's waiting on a prompt.*1 of 2 answered/);
   assert.ok(find(page.draw(), "mark-done"));
   assert.ok(page.at(page.choice(0, "a")).handlers.on_click, "it can still change");
 });

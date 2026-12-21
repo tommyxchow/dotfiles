@@ -36,7 +36,10 @@ const RAIL_PX = 32;
 // A choice's letter, in a column as wide as an icon so its words start where a row's would, and
 // "Recommended" at the end of one, with a gap. Where the choice's name would wrap beside the tag,
 // the tag leads its reason instead, so it never takes a line of its own.
-const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP;
+// What a question's row and the parts of it are named after.
+const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
+const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_PX = 22; // A button's sides.
+const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP, LINK_SIDES = 16 + LETTER_PX + GAP;
 // Over the first doc under the questions, which a row's measured height leaves out.
 const APART = 6;
 
@@ -225,7 +228,7 @@ export class Inbox {
         .child(div().relative().flex_1().min_h(0)
           .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows))
           .children(fades(t.chrome, this.fadesDrawn = this.edges(), LIST_FADE)))
-        .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX).px(16).pt(6).border_t(1).border_color(t.border))));
+        .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX, true).px(16).pt(6).border_t(1).border_color(t.border))));
   }
 
   // The folded sidebar's mark: how many wait on you, or a check once nothing does.
@@ -329,7 +332,7 @@ export class Inbox {
   }
 
   question(t, group, ask, room) {
-    const { answering } = this, id = idOf(group, ask), name = ask.boardKey ? ask.id : `${group.id}-${ask.key}`, answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
+    const { answering } = this, id = idOf(group, ask), name = nameOfAsk(group, ask), answer = answering.answer(ask), can = ask.options.length > 0, open = can && answering.opened === id;
     const { first, rest, cut } = twoLines(ask.title, TEXT, ask.path ? room - ICON - GAP : room), chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter, option = ask.options.find((o) => o.letter === chosen);
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
@@ -357,9 +360,13 @@ export class Inbox {
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8)))
         .when(Boolean(answer.note?.trim()), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).truncate().text_color(t.dim).tooltip(answer.note.trim()).child(`Your note: ${answer.note.trim().replace(/\s+/g, " ")}`)))
         // Its doc has the whole reasons, and a box for an answer that isn't one of these.
-        .when(Boolean(ask.path), (box) => box.child(h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(RADIUS).cursor_pointer().text_color(t.accent)
-          .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip("Open its doc, with the full reasons and a box for your own words").on_click(() => openDoc(ask.path, ask))
-          .child(div().w(LETTER_PX + GAP).flex_none()).child(line("Open the doc to write your own").flex_1().min_w(0))))));
+        .when(Boolean(ask.path) && !this.besideSend(group, ask, room), (box) => box.child(this.docLink(t, name, ask, OWN_WORDS[0])))));
+  }
+
+  docLink(t, name, ask, words) {
+    return h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(RADIUS).cursor_pointer().text_color(t.accent)
+      .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).tooltip("Open its doc, with the full reasons and a box for your own words").on_click(() => openDoc(ask.path, ask))
+      .child(div().w(LETTER_PX + GAP).flex_none()).child(line(words).flex_1().min_w(0));
   }
 
   // In sight whether or not its choices are, since a click on the row only shows those.
@@ -406,19 +413,33 @@ export class Inbox {
         .when(Boolean(why), (el) => el.child(wrapped(why).text_color(t.muted))));
   }
 
+  // What the button under a group's questions says, the longest of these its line has room for, and all of it for resting on it.
+  sendWords(group, room) {
+    const { answering } = this, waiting = answering.waiting(group), to = ` to ${group.to.name}`, ids = waiting.map((ask) => `${ask.id ?? ""}${answering.answer(ask).pick ?? ""}`).join(" ");
+    const named = waiting.length && waiting.every((ask) => ask.id) ? [`Send ${ids}${to}`, `Send ${ids}`] : [], counted = `Send ${waiting.length === 1 ? "answer" : `${waiting.length} answers`}`;
+    // The bar is as wide as a row with no icon.
+    return { words: [...named, `${counted}${to}`].find((words) => !twoLines(words, TEXT, room + INDENT_PX - BUTTON_PX).rest) ?? counted, whole: named[0] ?? `${counted}${to}` };
+  }
+  // The words of the link under the last question's choices when it goes beside the button that sends
+  // them, or null where even the short ones don't fit and it keeps a line of its own.
+  besideSend(group, ask, room) {
+    if (ask !== group.asks.at(-1) || !ask.path || this.answering.opened !== idOf(group, ask) || !(this.answering.waiting(group).length || this.answering.sending(group))) return null;
+    // The bar starts 8 further left than the link does.
+    const left = room + 8 - BUTTON_PX - textPx(this.sendWords(group, room).words, TEXT) - GAP - LINK_SIDES;
+    return OWN_WORDS.find((words) => textPx(words, TEXT) <= left) ?? null;
+  }
+
   // Under a group's questions once something is picked: one button, with what goes out and to whom.
-  sendBar(t, group, room) {
+  // `alone` is for the one kept at the bottom edge, away from the questions.
+  sendBar(t, group, room, alone = false) {
     const { answering } = this, waiting = answering.waiting(group), sending = answering.sending(group), failed = answering.failed?.group === group.id ? answering.failed.text : null;
     if (!waiting.length && !sending && !failed) return null;
-    const ids = waiting.map((ask) => `${ask.id ?? ""}${answering.answer(ask).pick ?? ""}`).join(" "), to = ` to ${group.to.name}`;
-    const named = waiting.every((ask) => ask.id) ? [`Send ${ids}${to}`, `Send ${ids}`] : [], counted = `Send ${waiting.length === 1 ? "answer" : `${waiting.length} answers`}`;
-    // 22: the button's padding and border, and the bar is as wide as a row with no icon.
-    const fits = (words) => !twoLines(words, TEXT, room + INDENT_PX - 22).rest;
-    const label = sending ? "Sending…" : [...named, `${counted}${to}`].find(fits) ?? counted;
+    const { words, whole } = this.sendWords(group, room), last = group.asks.at(-1), link = !alone && last ? this.besideSend(group, last, room) : null;
     return v_flex().id(`send-bar-${group.id}`).flex_none().px(8).pt(4).pb(8).gap(6)
-      .when(waiting.length > 0 || sending, (bar) => bar.child(h_flex().justify_end().child(h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().items_center().rounded(RADIUS).font_medium().bg(t.solid).text_color(t.solid_foreground)
-        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().tooltip(named[0] ?? `${counted}${to}`).hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
-        .child(div().min_w(0).truncate().child(label)))))
+      .when(waiting.length > 0 || sending, (bar) => bar.child(h_flex().gap(GAP).items_center().justify_end().when(Boolean(link), (el) => el.child(this.docLink(t, nameOfAsk(group, last), last, link).ml(INDENT_PX - 8).flex_1().min_w(0)))
+        .child(h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().when(Boolean(link), (b) => b.flex_none()).items_center().rounded(RADIUS).font_medium().bg(t.solid).text_color(t.solid_foreground)
+        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().tooltip(whole).hover((s) => s.opacity(0.9)).active((s) => s.opacity(0.8)).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
+        .child(div().min_w(0).truncate().child(sending ? "Sending…" : words)))))
       .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
   }
 

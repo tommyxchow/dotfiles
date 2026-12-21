@@ -231,11 +231,24 @@ test("a sent answer can be changed and sent again, and stays sent after a restar
   assert.equal(sent.length, 1);
 });
 
+test("the link under the last question shares the send button's line, shorter where it has to be, and has its own where neither fits", async () => {
+  const { sections, row, cx } = await open(), at = (id, width) => find({ children: sections.rows(theme(), width) }, id), bar = (width) => text(at("send-bar-hq", width));
+  click(row("question-row-10"), cx);
+  assert.equal(text(at("question-doc-10", 480)), "Open the doc to write your own", "with nothing picked there is no button to share with");
+  click(row("choice-10-a"), cx);
+  assert.equal(bar(480), "Open the doc to write your ownSend 10a to hq");
+  assert.equal(findAll({ children: sections.rows(theme(), 480) }, (n) => n.elementId === "question-doc-10").length, 1, "and is there once");
+  assert.equal(bar(320), "Write your ownSend 10a to hq");
+  assert.equal(bar(220), "Send 10a to hq"); assert.equal(text(at("question-doc-10", 220)), "Open the doc to write your own");
+  click(row("question-row-10"), cx);
+  assert.equal(bar(480), "Send 10a to hq", "a closed question shows no link");
+});
+
 test("a send that fails says why and keeps the picks, and one under way can't be sent twice or changed", async () => {
   let finish;
   const { row, cx } = await open({ hc: () => new Promise((resolve) => { finish = resolve; }) });
   for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(row(id), cx);
-  assert.equal(text(row("send-bar-hq")), "Sending…");
+  assert.equal(text(row("send-hq")), "Sending…");
   assert.equal(row("send-hq").handlers.on_click, undefined);
   assert.equal(row("choice-10-b").handlers.on_click, undefined);
 
@@ -691,6 +704,7 @@ test("in a long Inbox the Send button stays in reach once something is picked, u
   click(find(draw(), "choice-10-b"), cx);
   lay();
   assert.deepEqual(kept(lay()), ["send-bar-hq"]);
+  assert.equal(findAll(find(lay(), "inbox-room"), (n) => n.elementId === "question-doc-10").length, 1, "and the one at the edge, away from the question, has no link");
   // Two questions and the button end at 84, and the list at 118.
   assert.deepEqual(kept(lay({ y: 46 })), ["send-bar-hq"], "its own place is in the list's fade, which would gray it");
   assert.deepEqual(kept(lay({ y: 47 })), [], "nothing more is below, so nothing is faded");

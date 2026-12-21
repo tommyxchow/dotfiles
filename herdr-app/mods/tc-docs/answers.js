@@ -290,19 +290,21 @@ export class Answers {
     const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
     const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
-    const says = h_flex().flex_wrap().gap_x(12).items_center().text_size(13).font_medium()
-      .child(h_flex().flex_none().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told))
-      .when(asks && Boolean(aside) && !hint, (e) => e.child(div().min_w(0).text_color(failed ? t.ansi9 : t.muted).child(aside)));
+    // All of it is about sending them, so it sits with the button: how many are answered right beside it,
+    // and what went wrong or to look out for on a line above.
+    const says = h_flex().min_w(0).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told);
     const go = h_flex().id("answers-send").h(30).px(14).flex_none().max_w(220).items_center().rounded(7).text_size(13).font_medium()
       .bg(ready ? t.solid : t.raised).text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.opacity(0.85)))
       .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint))
       .on_click((_e, cx) => { if (ready) cx.spawn((cx) => this.send(doc, cx)); })
       .child(div().min_w(0).truncate().child(sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers"));
     return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
-      // A narrow pane gives the buttons a row of their own.
-      .child(h_flex().id("answer-bar").w(column).min_h(30).when(!line, (e) => e.flex_wrap()).gap_x(12).gap_y(8).items_center().child(line ? div().flex_none().child(says) : div().flex_1().min_w(column < 480 ? Math.min(column, 240) : 0).child(says))
-        .when(asks, (e) => e.child(h_flex().when(line, (e) => e.flex_1().min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().ml_auto().gap(12)
+      .child(v_flex().id("answer-bar").w(column).gap(6)
+        .when(asks && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))
+        // A narrow pane gives the buttons a row of their own.
+        .child(h_flex().min_h(30).when(!line, (e) => e.flex_wrap()).justify_end().gap_x(12).gap_y(8).items_center().child(says)
+          .when(asks, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
           .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc)).h(30)))
-          .child(go))));
+          .child(go)))));
   }
 }
