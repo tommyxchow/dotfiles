@@ -15,7 +15,7 @@ export XDG_STATE_HOME="$tmp/state" LOG="$tmp/log" PHOTOS_NO_WAIT=1
 repo="$tmp/photos-test-$$"
 mkdir -p "$repo/herdr-app/mods/tc-side" "$tmp/bin" "$tmp/home/.config/herdr-app"
 export HOME="$tmp/home"
-cp "$here/photos.sh" "$here/photos-demo.mjs" "$repo/herdr-app/"
+cp -r "$here/photos.sh" "$here/photos-demo.mjs" "$here/settle.mjs" "$here/parts" "$here/shared" "$repo/herdr-app/"
 printf '{}\n' > "$repo/herdr-app/mods/tc-side/mod.json"
 mkdir -p "$repo/herdr-app/themes" "$repo/fonts/allo-tt" "$repo/fonts/libron"
 printf 'font\n' | tee "$repo/fonts/allo-tt/Demo.ttf" > "$repo/fonts/libron/Reading.ttf"
@@ -34,9 +34,10 @@ case "$cmd" in
   up) mkdir -p "$dir/home/layouts"; printf '%s\n' "${RUN:-}" > "$dir/owner"; printf '{}\n' > "$dir/home/settings.json"; printf '{}\n' > "$dir/home/layouts/tc.json"
       printf 'up %s\n' "$TRY_SIZE" >> "$LOG"
       printf '%s\n' "${TRY_SIZE#*x}" > "$dir/tall"
-      for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; done ;;
+      for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; mkdir -p "$dir/home/mods/$(basename "$mod")/shared"; cp "$mod/main.js" "$dir/home/mods/$(basename "$mod")/"; done ;;
   shot) [ ! -f "$LOG.no-shot" ] || exit 1
         printf 'theme %s\n' "$(cat "$dir/home/themes/ours.json")" >> "$LOG"
+        [ ! -f "$dir/home/mods/tc-side/own.js" ] || printf 'probed %s\n' "$(cat "$dir/home/mods/tc-side/own.js")" >> "$LOG"
         # A PNG's first bytes, 1920 wide and as tall as asked unless the screen is short.
         tall="$(cat "$dir/tall")"
         [ ! -f "$LOG.short" ] || tall=1080
@@ -100,6 +101,12 @@ check "$(grep -oE 'tab.new|tab.close --id tb9|child [a-z]+' "$LOG" | tr '\n' ' '
   "a scene looks the same alone: Docs' tab is gone before the Changes one, whatever order they were asked in"
 photos after files >/dev/null
 check "$(ls "$mine/after" | sed 's/-.*//' | sort -u)" files "a new run replaces the last set"
+
+photos heavy docs home >/dev/null
+check "$(ls "$mine/heavy" | tr '\n' ' ')$(grep '^probed' "$LOG" | sort -u)" "docs-dark.png docs-light.png home-dark.png home-light.png index.html probed my edit" \
+  "a set of parts takes the scenes named, of this checkout with the probe in, and writes their page"
+check "$(photos heavy nowhere | grep -c 'no scene called nowhere')" 1 "a scene there isn't is said"
+rm -rf "${mine:?}/heavy"
 
 out="$(photos after files)"
 case "$out" in *"run before again"*) fail "after a before set of the same main says nothing: $out" ;; *) pass "after a before set of the same main says nothing" ;; esac

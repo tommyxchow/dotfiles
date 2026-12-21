@@ -2,6 +2,7 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
+// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With
 // `agent <state> <title> <line>` it stands in for a session instead: it reports
 // that state to Herdr, prints the line, and waits.
 
@@ -82,9 +83,61 @@ function build(home) {
   rmSync(join(repo, "src/old-export.js"));
 }
 
+// What `photos.sh parts` adds, so every list has its hard cases: a question on HQ's board, a day of activity with one
+// of each kind, a doc nobody has read, and a second repo whose changes are one session's own.
+function addParts(home) {
+  const put = (name, text) => { mkdirSync(dirname(join(home, name)), { recursive: true }); writeFileSync(join(home, name), text); };
+  put(".local/state/hq/board.md", "# Board\n\n## Needs you\n\n- 41. invoice-export: which date goes on a resent invoice? (a, pick: the day it was first sent / b: the day it was sent again). See ~/docs/invoice-export/report-failed-invoices.md.\n");
+  put("docs/checkout/plan-one-page-checkout-with-saved-cards-and-a-guest-path.md", `# One page checkout, with saved cards and a guest path that remembers the email address\n\nVerdict: good, nothing for you\n\n**TL;DR**\n\n- **Checkout is one page.** It was three.\n\n## What changes\n\nThe card form moves under the address.\n`);
+  const now = Date.now(), at = (minutes) => new Date(now - minutes * 60_000).toISOString(), doc = `${home.replaceAll("\\", "/")}/docs/invoice-export/report-failed-invoices.md`;
+  const lines = [
+    { id: "p1", at: at(9), kind: "shipped", title: "The banner asks customers to check their email", more: "It shows until they do. It used to go away after one visit.", by: "customer-email-verification-run", repo: "shop", links: ["https://example.com/shop/commit/7f417ed50ab30c"] },
+    { id: "p2", at: at(16), kind: "decided", title: "20a: Keep the nav's own shape. What shows while it waits?", more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.", by: "nav-flicker", repo: "shop", links: [doc], answers: [{ id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", doc }] },
+    { id: "p3", at: at(24), kind: "wrong", title: "The export job timed out twice", more: "Both runs stopped at 1,204 invoices.", by: "invoice-export", repo: "billing", links: [] },
+    { id: "p4", at: at(31), kind: "read", title: "Which invoices fail to export", by: "invoice-export", repo: "billing", links: [doc] },
+  ];
+  const day = new Date(now), two = (n) => String(n).padStart(2, "0");
+  put(`.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`, lines.reverse().map((line) => JSON.stringify(line)).join("\n") + "\n");
+  const repo = join(home, "Developer/billing"), git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "-c", "commit.gpgsign=false", ...args], { stdio: "ignore" });
+  put("Developer/billing/export.js", invoice("rows.length"));
+  git("init", "-b", "main"); git("add", "."); git("commit", "-m", "feat(export): write every invoice to one file");
+  put("Developer/billing/export.js", invoice("rows.filter(ready).length"));
+}
+
+// What `photos.sh heavy` adds: far more of everything than fits, and every word as long as a real one gets.
+function addHeavy(home) {
+  addParts(home);
+  const put = (name, text) => { mkdirSync(dirname(join(home, name)), { recursive: true }); writeFileSync(join(home, name), text); };
+  const wordy = "Should the export stop at the first invoice it can't read, or skip it, write down its number and the customer it belongs to, and go on to the next one until it has been through all 1,204 of them?";
+  const link = "https://example.com/shop/billing/invoices/export?from=2024-01-01&to=2026-12-31&status=unpaid,overdue,refunded&columns=number,customer,address,total";
+  const path = "~/docs/invoice-export/report-failed-invoices.md", asks = Array.from({ length: 9 }, (_, i) => `- ${50 + i}. banner-copy-${i % 3 + 1}: which words go on banner ${i + 1}? (a, pick: Check your email / b: Confirm it's you). See ${path}.`);
+  put(".local/state/hq/board.md", `# Board\n\n## Needs you\n\n- 41. invoice-export: ${wordy[0].toLowerCase()}${wordy.slice(1, -1)}? (a, pick: skip it and write its number, its customer and its total to a list you can work through afterward / b: stop at once / c: ${link} / d: ask each time / e: leave it as it is). See ${path}.\n${asks.join("\n")}\n`);
+  const words = "Move every saved card and billing address to the new checkout tables, one country at a time, and keep the old ones readable until the last";
+  for (let i = 1; i <= 24; i++) put(`docs/${i % 5 ? "checkout" : `customer-email-address-verification-and-reminders-${i}`}/plan-${i}.md`, `# ${i % 4 ? `Checkout, part ${i}` : `${words} (${i})`}\n\nVerdict: ${i % 6 ? "good, nothing for you" : `needs you: ${wordy}`}\n\n**TL;DR**\n\n- **${words}.** ${wordy}\n`);
+  const options = ["a", "b", "c", "d", "e"].map((letter, i) => `- **${letter}. ${i ? words : "Skip it"}.** ${i ? "" : "Recommended: "}${wordy} ${wordy}`).join("\n");
+  put("docs/nav-flicker/plan.md", `# ${words}\n\nVerdict: needs you: ${wordy}\n\n**TL;DR**\n\n${Array.from({ length: 12 }, () => `- **${words}.** ${wordy}`).join("\n")}\n\n## 1. ${wordy}\n\n${options}\n\n## The numbers\n\n| ${Array.from({ length: 12 }, (_, i) => `Column ${i + 1}`).join(" | ")} |\n|${"---|".repeat(12)}\n${Array.from({ length: 30 }, (_, row) => `| ${Array.from({ length: 12 }, (_, i) => (i ? 1204 * (row + i) : words)).join(" | ")} |`).join("\n")}\n\n\`\`\`js\nconst to = "${link}${link}";\n\`\`\`\n\n${Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}, ${words}\n\n${wordy}`).join("\n\n")}\n`);
+  const now = Date.now(), day = new Date(now), two = (n) => String(n).padStart(2, "0"), kinds = ["shipped", "decided", "wrong", "read"];
+  const entries = Array.from({ length: 70 }, (_, i) => ({ id: `h${i}`, at: new Date(now - (70 - i) * 7 * 60_000).toISOString(), kind: kinds[i % 4], title: i % 3 ? `${words} ${i}` : `Banner ${i}`, more: `${wordy} ${link} ${wordy}`, by: i % 2 ? "move-saved-cards-to-new-checkout" : "nav-flicker", repo: "shop", links: [] })).filter((one) => new Date(one.at).getDate() === day.getDate());
+  put(`.local/state/activity/${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}.jsonl`, entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  for (let i = 1; i <= 90; i++) put(`Developer/shop/src/${i % 3 ? "components/invoices/customer-email-address-verification" : "lib"}/step-${i}.js`, `export const link${i} = "${i % 7 ? i : link + link}";\n`.repeat(i % 9 ? 3 : 400));
+}
+
+// What `photos.sh few` has: one session, an empty board, one doc with a line in it, and a repo with nothing changed.
+function addFew(home) {
+  for (const name of ["docs/invoice-export", "docs/releases"]) rmSync(join(home, name), { recursive: true });
+  writeFileSync(join(home, "docs/nav-flicker/plan.md"), "# Nav\n\nOk.\n");
+  mkdirSync(join(home, ".local/state/hq"), { recursive: true });
+  writeFileSync(join(home, ".local/state/hq/board.md"), "# Board\n\n## Needs you\n\nNothing.\n");
+  execFileSync("git", ["-C", join(home, "Developer/shop"), "checkout", "--", "."], { stdio: "ignore" });
+  rmSync(join(home, "Developer/shop/src/skeleton.js"));
+}
+
 const [first, state, title, line] = process.argv.slice(2);
 if (first === "agent") {
   const said = Buffer.from(line).toString("base64");
   process.stdout.write(`\x1b]7501;state=${state}:app=claude-code:msg=${said}\x1b\\\x1b]0;${title}\x07\x1b[2J\x1b[H\x1b[?25l● ${line}\n`);
   setInterval(() => {}, 1e6);
-} else build(first);
+} else if (first === "parts") addParts(state);
+else if (first === "heavy") addHeavy(state);
+else if (first === "few") addFew(state);
+else build(first);

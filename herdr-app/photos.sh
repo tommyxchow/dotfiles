@@ -6,6 +6,14 @@
 #   photos.sh before <screen>...   the code on main that this branch started
 #                                  from, so it's right even after an edit
 #   photos.sh after <screen>...    this checkout as it is now
+#   photos.sh parts [scene]...     every part of our screens on one page, in this
+#                                  checkout: the shared ones in each state, and
+#                                  the same thing as each screen draws it, side
+#                                  by side. It takes about four minutes, and one
+#                                  of parts/same.mjs's scenes, half of one.
+#   photos.sh heavy [scene]...     our screens with far too much in them, and
+#   photos.sh few [scene]...       with next to nothing, for what grows without
+#                                  end or looks lost.
 #
 # Screens: sidebar home docs changes files search, or all. Photos go to
 # ~/.local/state/herdr-photos/<checkout>/<before or after>/, named
@@ -43,13 +51,16 @@ die() {
 }
 
 usage() {
-  sed -n '6,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,22p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 set_name="${1:-}"
-case "$set_name" in before | after) shift ;; *) usage ;; esac
-[ $# -gt 0 ] || usage
+case "$set_name" in
+  before | after) shift; [ $# -gt 0 ] || usage ;;
+  parts | heavy | few) shift; parts_wanted="$*"; set --; SIZES="1920x2160" ;; # The tall one, so whole lists are on it.
+  *) usage ;;
+esac
 
 for screen in "$@"; do
   case "$screen" in
@@ -159,15 +170,16 @@ mods=()
 for mod in "$tree"/herdr-app/mods/*/mod.json; do mods+=("${mod%/mod.json}"); done
 
 node "$here/photos-demo.mjs" "$work/home" || die "couldn't build the demo home"
+case "$set_name" in parts | heavy | few) node "$here/photos-demo.mjs" "$set_name" "$work/home" || die "couldn't build the demo home" ;; esac
 # The mods read docs from the home folder, so the window gets the made-up one.
 export TRY_FOLDER="$work/home/Developer/shop"
 export HOME="$work/home" USERPROFILE="$work/home"
 
 # agent <name> <state> <line> [hc label...]: a stand-in session in a tab.
 agent() {
-  local name="$1" status="$2" line="$3"
+  local name="$1" status="$2" line="$3" folder="${agent_in:-$TRY_FOLDER}"
   shift 3
-  try hc "$work/home/try" run --bg --no-parent --no-notify --name "$name" --cwd "$TRY_FOLDER" --label herdr.space=try "$@" -- \
+  try hc "$work/home/try" run --bg --no-parent --no-notify --name "$name" --cwd "$folder" --label herdr.space=try "$@" -- \
     node "$here/photos-demo.mjs" agent "$status" "$name" "$line" >/dev/null || die "the stand-in session $name didn't start"
 }
 
@@ -195,7 +207,7 @@ JS
 
 # Opens the window at a size, with HQ in front.
 open_window() {
-  local first hq said tries=0
+  local first hq said tries=0 sessions=4
   said="$(close)" || die "the last window didn't close: $said"
   # The mods are only copied for the first size; the second opens on the same copy.
   # Bash 3.2 calls an empty list unset.
@@ -205,10 +217,12 @@ open_window() {
   put_looks
   first="$(listed '.spaces[0].tabs[0].id')"
   agent hq working "Two sessions building, one waiting on you" --label tc.agent=hq
-  agent nav-flicker blocked "Push it to main?" --label tc.step=build
-  agent invoice-export working "Running the tests" --label tc.step=ci
-  agent customer-email-verification-run idle "The banner is live" --label tc.step=shipped
-  until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = 4 ]; do
+  if [ "$set_name" = few ]; then sessions=1; else
+    agent nav-flicker blocked "Push it to main?" --label tc.step=build
+    agent invoice-export working "Running the tests" --label tc.step=ci
+    agent customer-email-verification-run idle "The banner is live" --label tc.step=shipped
+  fi
+  until [ "$(listed '[.spaces[].tabs[].terminals[].status | select(. != null)] | length')" = "$sessions" ]; do
     tries=$((tries + 1))
     [ "$tries" -lt 50 ] || die "the stand-in sessions never showed in the window"
     pause 0.2
@@ -218,7 +232,7 @@ open_window() {
   app tab.close --id "$first" --confirmed true
   hq_tab="$hq"
   hq_pane="$(listed '.spaces[].tabs[].terminals[] | select(.name == "hq").pane')"
-  half="" docs=""
+  half="" docs="" parts=""
 }
 
 home_mod() { if [ -d "$tree/herdr-app/mods/tc-home" ]; then echo tc-home; else echo tc-docs; fi; }
@@ -263,6 +277,14 @@ docs_tab() {
   fi
 }
 
+# The page of shared parts, in a tab of its own.
+parts_tab() {
+  if [ -n "$parts" ]; then app tab.select --id "$parts"; return; fi
+  app tab.new --mod tc-parts --name Parts
+  parts="$(printf '%s' "$said" | jq -r .tab)"
+  pause 2 # Its page can be turned once it has loaded.
+}
+
 # The search, or Herdr's own command list in a set from before it.
 open_search() {
   if [ -d "$tree/herdr-app/mods/tc-search" ]; then app mod.open --name tc-search; else app app.palette; fi
@@ -280,6 +302,9 @@ arrange() {
     changes) docs_tab off; home_half off; sidebar "$OPEN"; side_panel changes ;;
     files) docs_tab off; home_half off; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
     search) docs_tab off; home_half off; side_panel off; sidebar "$OPEN"; open_search ;;
+    page) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on ;;
+    open) docs_tab off; home_half off; side_panel off; sidebar "$OPEN" ;;
+    parts) home_half off; side_panel off; sidebar "$OPEN"; parts_tab ;;
   esac
 }
 
@@ -299,10 +324,86 @@ check_size() {
     printf 'photos.sh: the %s photos are %s, since this screen has no room for more\n' "$2" "$got" >&2
 }
 
+# Puts the page of shared parts in the window's copy, and the probe that finds and presses things in each of our mods.
+put_parts() {
+  local mods="$work/home/try/home/mods" mod
+  if [ "$set_name" = parts ]; then
+    mkdir -p "$mods/tc-parts/shared"
+    cp "$here"/shared/*.js "$mods/tc-parts/shared/" && cp "$here/parts/tc-parts"/* "$mods/tc-parts/" || die "couldn't copy the page of parts"
+  fi
+  for mod in "$mods"/tc-*/; do
+    cp "$here/parts/probe.js" "$mod/shared/probe.js" && mv "$mod/main.js" "$mod/own.js" || die "couldn't put the probe in $mod"
+    cat > "$mod/main.js" <<JS
+import { drawnBy, probe } from "./shared/probe.js";
+import Own from "./own.js";
+export default class Probed extends Own {
+  init(props, cx) { super.init?.(props, cx); probe(this, cx, "$(basename "$mod")"); }
+  render(cx) { return drawnBy("$(basename "$mod")", () => super.render(cx)); }
+}
+JS
+  done
+}
+
+# More sessions, for a list's harder cases: a long line, a bar nearly full, work of its own, and for `heavy` a crowd.
+# Herdr takes a name of 32 letters at most.
+more_agents() {
+  local n
+  [ "$set_name" != few ] || return 0
+  agent_in="$work/home/Developer/billing" agent export-retry working "Trying the export again with a longer limit, and writing down which invoices it skips" \
+    --label tc.step=plan,build,ci --label "ctx=62% 124K/200K" --label "model=Opus 5.6" --label effort=high --label "limits=5h:82: 7d:40:"
+  agent checkout-copy idle "Waiting for a word on the button" --label tc.step=plan --label "ctxhigh=91% 182K/200K" --label "model=Sonnet 5.6"
+  [ "$set_name" = heavy ] || return 0
+  agent move-saved-cards-to-new-checkout blocked "Run node scripts/backfill.mjs --from=2024-01-01 --to=2026-12-31 --tables=customers,addresses,cards,invoices --write against the shared database, or stop here so you can look at the 1,204 rows it would change first?" --label tc.step=plan,build
+  agent invoice-links working "請求書の書き出し https://example.com/shop/actions/runs/20418834417/attempts/3/checks?check_suite_focus=true#step:14:1204" --label tc.step=build
+  agent x idle "Ok" --label tc.step=plan
+  for n in 1 2 3; do
+    agent "banner-copy-$n" blocked "Which words go on the banner?" --label tc.step=plan
+    agent "tax-rules-$n" working "Reading how each country rounds a line" --label tc.step=build
+    agent "old-export-$n" idle "Done, and pushed" --label tc.step=shipped
+  done
+}
+
+# Photographs each scene of parts/same.mjs in both themes, and once more with what it names filled in, which says where each is.
+photograph_parts() {
+  local home="$work/home/try/home" scene setup command look
+  put_parts
+  more_agents
+  same() { node "$here/parts/same.mjs" "$@" || die "parts/same.mjs $1 failed"; }
+  # Herdr takes a mod's new code within a second, and lists the new sessions.
+  pause 2
+  HERDR_APP_HOME="$home" herdr-app ls > "$work/ls.json" || die "couldn't list the sessions"
+  # The scenes not asked for keep the photos they have.
+  [ -z "$parts_wanted" ] || [ ! -d "$out" ] || cp "$out"/*.png "$work/photos/" || die "couldn't copy the photos there are"
+  same scenes "$set_name" $parts_wanted > "$work/scenes"
+  while read -r scene setup command; do
+    arrange "$setup" "$1"
+    for look in $command; do app "$look"; done
+    # A pane without the keyboard is drawn a little faded, and Home is in one.
+    case "$setup" in *-home) app pane.focus --pane "$half" ;; esac
+    pause 0.6
+    same ask "$scene" act "$work" "$home"
+    pause 1.2 # A card waits for the pointer to rest, and then rises.
+    for look in $THEMES; do
+      theme "$look"
+      try shot "$work/home/try" "$work/photos/$scene-$look.png" >/dev/null || die "no photo of $scene in $look"
+      count=$((count + 1))
+    done
+    if [ "$set_name" = parts ]; then
+      same ask "$scene" mark "$work" "$home"
+      pause 0.4
+      HERDR_APP_HOME="$home" herdr-app shot "$work/photos/$scene-marks.png" >/dev/null || die "no photo of $scene's marks"
+    fi
+    same ask "$scene" rest "$work" "$home"
+    case "$scene" in search* | menu-tab | menu-space) app overlay.close ;; esac
+  done < "$work/scenes"
+  same draw "$set_name" "$work/photos"
+}
+
 mkdir -p "$work/photos"
 count=0
 for size in $SIZES; do
   open_window "$size"
+  case "$set_name" in parts | heavy | few) photograph_parts "$size"; continue ;; esac
   checked=""
   for scene in $wanted; do
     arrange "$scene" "$size"
@@ -318,7 +419,7 @@ done
 
 # Swapped in only once it's whole, so a run that fails keeps the last set.
 rm -rf "${out_new:?}" "${out_old:?}"
-mkdir -p "$out_new" && cp "$work/photos"/*.png "$out_new/" && diff -rq "$work/photos" "$out_new" >/dev/null ||
+mkdir -p "$out_new" && cp "$work/photos"/* "$out_new/" && diff -rq "$work/photos" "$out_new" >/dev/null ||
   { rm -rf "${out_new:?}"; die "couldn't save the photos in $sets/$checkout, so the last set is as it was"; }
 [ ! -e "$out" ] || mv "$out" "$out_old" || { rm -rf "${out_new:?}"; die "couldn't replace the photos in $out, so the last set is as it was"; }
 if ! mv "$out_new" "$out"; then
@@ -331,10 +432,11 @@ printf '%s\n' "$repo" > "$sets/$checkout/checkout"
 # A rebase brings in other people's changes, which would look like this task's.
 if [ "$set_name" = before ]; then
   printf '%s\n' "$base" > "$sets/$checkout/base"
-elif [ -d "$sets/$checkout/before" ] && [ "$(cat "$sets/$checkout/base" 2>/dev/null)" != "$base" ]; then
+elif [ "$set_name" = after ] && [ -d "$sets/$checkout/before" ] && [ "$(cat "$sets/$checkout/base" 2>/dev/null)" != "$base" ]; then
   printf 'photos.sh: the before set is of an older main than this checkout is on; run before again\n' >&2
 fi
 for file in "$sets"/*/checkout; do
   [ -d "$(cat "$file")" ] || rm -rf "${file%/checkout}"
 done
 printf '%s photos in %ss: %s\n' "$count" "$((SECONDS - started))" "$out"
+case "$set_name" in parts | heavy | few) echo "Look at $out/index.html" ;; esac
