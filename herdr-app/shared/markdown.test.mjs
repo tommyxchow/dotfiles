@@ -36,6 +36,19 @@ test("code set in under a list item is a piece of its own, however deep, and the
   assert.deepEqual(read("- One\n\nText.\n\n      ```\n      x\n      ```\n").map(([kind]) => kind).includes("code"), false, "nor once the list has ended");
 });
 
+test("a fence set in too far to be one, after a code block in the same item, is an example and hides nothing under it", () => {
+  const read = (text) => pageOf(text).blocks.map((b) => [b.kind, b.text]);
+  assert.deepEqual(read("- Run\n\n    ```sh\n    pnpm dev\n    ```\n\n      ```\n      words\n\n## After\n"),
+    [["text", "- Run"], ["code", "```sh\npnpm dev\n```"], ["text", "    ```\n    words"], ["h2", "After"]]);
+  assert.deepEqual(read("1. One\n   - Two\n\n       ~~~\n       a\n       ~~~\n\n         ~~~\n\n# After\n").map(([kind]) => kind), ["text", "code", "text", "h2"], "in a list within a list");
+  assert.deepEqual(read("- Run\n\n    ```\n    a\n    ```\n    Then this.\n\n     ```\n     b\n     ```\n").slice(2), [["text", "Then this."], ["code", "```\nb\n```"]], "and one that can be a fence still is");
+  assert.deepEqual(read("1. Run\n\n    ```\n    a\n    ```\n\n    | a |\n    |---|\n    | b |\n\n    ### Sub\n\n    One.\n\n    Two.\n").slice(2),
+    [["table", "| a |\n|---|\n| b |"], ["h3", "Sub"], ["text", "One."], ["text", "Two."]], "and what else the item has after its code is what it was");
+  assert.deepEqual(read("- Run\n\n      ```\n      x\n      ```\n\n  - nested\n  - two\n").at(-1), ["text", "- Run\n\n      ```\n      x\n      ```\n\n  - nested\n  - two"], "an example alone leaves the bullets under it set in");
+  assert.deepEqual(read("- Run\n\n    ```\n    a\n    ```\n\n      ```\n      x\n      ```\n\n    ### Sub\n\n    | a |\n    |---|\n").slice(3).map(([kind]) => kind), ["h3", "table"], "and what follows one is read as before it");
+  assert.deepEqual(read("- Run\n\n    ```\n    a\n    ```\n\n      ```\n      - one\n      - two\n      ```\n\n## After\n").slice(2), [["text", "    ```\n    - one\n    - two\n    ```"], ["h2", "After"]], "and a list in one is part of it");
+});
+
 test("a picture on the web is a link, since opening a file fetches nothing, and a local one is drawn", () => {
   const { blocks } = pageOf("[![CI](https://example.com/ci.svg)](https://example.com) ![](https://example.com/a.png)\n\n[![Shot](shot.png)](https://example.com)\n\n`![x](https://example.com/b.png)`\n");
   assert.deepEqual(blocks.map((b) => [b.kind, b.src ?? b.text]), [
