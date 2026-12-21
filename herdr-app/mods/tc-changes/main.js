@@ -2504,7 +2504,8 @@ export default class Changes extends View {
     return fadeEdges(this.fileScroll) !== this.fileFades;
   }
 
-  render(cx) {
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
     else if (this.shownView && this.view() !== this.shownView && !this.loading && this.files.length) this.followView(cx);

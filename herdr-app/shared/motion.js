@@ -3,8 +3,9 @@
 // a highlight is a layer that fades in behind a row rather than a color that changes.
 
 import { div, svg } from "gpui-kit";
-import { exec, settings, window } from "herdr";
+import { checking, exec, settings, window } from "herdr";
 import { ICON, lookOf } from "./look.js";
+import { oneRead } from "./one-read.js";
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.
@@ -31,6 +32,8 @@ export const NEXT = 32;
 // The most of a section that folds: what's past it is off the screen, where a long list would only
 // make the end of its slide too fast to follow.
 const FOLD_MOST = 900;
+// How soon a draw that was cut off is tried again, twice as long after each miss, and at most how long.
+const AGAIN = 80, SELDOM = 10_000;
 
 // Whether this computer asks for less motion. Fades stay, since they say what changed; nothing
 // slides, lifts or folds. Asked once, since a mod is told nothing when the setting changes.
@@ -77,7 +80,28 @@ export const swap = (id, on, first, second, size = ICON) => div().relative().siz
 // one in init() and draws with `const t = this.motion.on(theme(), cx)`, which carries it to every
 // shared piece, so a button needs no state of its own.
 export class Motion {
-  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; }
+  constructor() { this.over = new Set(); this.drawn = new Set(); this.folds = new Map(); this.sizes = new Map(); this.coming = new Set(); this.shown = new Set(); this.settled = new Set(); this.cx = null; this.lists = new Map(); this.asides = new Map(); this.turn = 0; this.began = 0; this.whole = true; this.looking = false; this.missed = 0; }
+
+  // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
+  // re-rendered" until one makes it, and a busy computer can do that to any of them. Nothing in the draw
+  // can catch it, so a look a moment later sees whether it finished and draws again. One that keeps
+  // missing is tried less and less often, since its bar would stay otherwise.
+  drawing(cx, draw) {
+    this.began = Date.now(); this.whole = false;
+    // A check tears the view down after one draw, and reports a timer still waiting.
+    if (!this.looking && cx?.timer?.after && !checking()) {
+      this.looking = true;
+      cx.timer.after(Math.min(AGAIN * 2 ** this.missed, SELDOM), (cx) => {
+        this.looking = false; this.missed = this.whole ? 0 : this.missed + 1;
+        if (this.missed) cx.notify();
+      });
+    }
+    const el = oneRead(draw);
+    this.whole = true;
+    return el;
+  }
+  // How long this draw has taken so far.
+  get spent() { return Date.now() - this.began; }
 
   on(t, cx) {
     // Herdr never says the pointer left something that went away under it, so what the last draw

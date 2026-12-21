@@ -829,6 +829,27 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.doesNotMatch(text(page.at("answer-bar")), /stopped/);
 });
 
+test("a question folding while it's off screen with no time gives up its place", async () => {
+  const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc();
+  [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
+  docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
+  const second = (await loadMod("tc-docs/questions.js")).questionsIn(doc)[1], gap = `gap-${doc.key}|${second.options[1].at + 1}`;
+  docs.pieces.enough = 0; assert.ok(page.at(gap));
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [second.key]: { pick: "a", sent: Date.now(), asked: { to: "t14" } } } } };
+  assert.ok(!page.at(gap), "it's drawn again, as nothing");
+  page.at("answer-bar"); page.at("answer-bar"); assert.ok(page.at(gap), "known by now");
+  docs.search.open = true; assert.ok(!page.at(gap), "Find unfolds it, so it's measured open");
+});
+
+test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {
+  const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc(), q = page.q[1];
+  [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
+  docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
+  docs.pieces.enough = 0; page.at("answer-bar"); assert.ok(!page.at(`note-${q}`));
+  docs.answers.notes.get(docs.answers.noteKey(doc, { key: q })).focused = true;
+  assert.ok(page.at(`note-${q}`));
+});
+
 test("a question sent back is asked afresh when its session says the new choices are ready", async () => {
   const page = await answered(back);
   askNow(page.docs.doc());

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { captionOf, Glide } = await loadMod("../shared/page.js");
+const { captionOf, drawOrder, Glide, Pieces } = await loadMod("../shared/page.js");
 
 test("a picture's caption is its alt text, unless that says nothing new", () => {
   const caption = (alt, { heading = "The menu", src = "docs/shot.png", width = 1600 } = {}) => captionOf([{ kind: "h2", text: heading }, { kind: "text", text: "Text." }, { kind: "image", alt, src }], 2, { width, height: 900 });
@@ -98,4 +98,34 @@ test("a jump whose page goes away stops", async (t) => {
   let n = 0;
   await g.glide.to(g.scroll, () => (++n < 6 ? { item: 9, tops: g.tops, at: 2 } : null), { notify() {}, sleep: async (ms) => t.mock.timers.tick(ms) });
   assert.equal(g.glide.goal, null);
+});
+
+test("a page draws what's on screen, then what was never measured, then what's nearest", () => {
+  const heights = Array(10).fill(100); heights[8] = undefined;
+  assert.deepEqual(drawOrder(heights, [310], 150), { order: [3, 4, 8, 2, 5, 1, 6, 0, 7, 9], seen: 2 });
+  assert.equal(drawOrder(heights, [310, 900], 50).seen, 2, "where it's going counts as on screen");
+});
+
+test("a page out of time leaves out only what's off screen, and draws again as that comes near", () => {
+  const pieces = new Pieces(), waits = [], drawn = [];
+  let redrawn = 0, y = 0;
+  const cx = { notify() { redrawn++; }, timer: { after: (_ms, fn) => waits.push(fn) } }, look = () => waits.shift()(cx);
+  const draw = (spent, heights = Array(10).fill(100)) => pieces.draw(cx, { spent }, { now: () => heights, views: [y], tall: 150, keep: (i) => i === 9, where: () => y }, (i) => { drawn.push(i); return `p${i}`; });
+  assert.ok(draw(0).every(Boolean)); assert.equal(waits.length, 0, "all of it fits");
+  assert.deepEqual(draw(99), ["p0", "p1", null, null, null, null, null, null, null, "p9"]);
+  look(); assert.equal(redrawn, 0, "still where it was"); assert.equal(waits.length, 1);
+  y = 60; look(); assert.equal(redrawn, 1, "half a screen from the next");
+  draw(99); y = 700; assert.ok(pieces.near(y), "dragged far down"); look(); assert.equal(redrawn, 2);
+  draw(99); y = null; look(); assert.deepEqual([redrawn, waits.length, pieces.left], [2, 0, null], "another page is up");
+  y = 0; waits.length = 0; pieces.looking = false; redrawn = 0;
+  // One page looks, and another that's out of time comes up before it does.
+  let first = 0; pieces.draw(cx, { spent: 99 }, { now: () => Array(10).fill(100), views: [0], tall: 150, keep: () => false, where: () => first }, String);
+  first = null; draw(99, [100, 100, ...Array(28)]); assert.equal(waits.length, 1);
+  look(); assert.equal(redrawn, 1, "the new page still gets the rest");
+  const heights = Array(10).fill(100); draw(99, heights); heights.fill(30, 0, 2);
+  assert.ok(pieces.near(0), "what's on screen got shorter, so the next shows");
+  // With never any time, each draw still measures a few, so it ends.
+  const tall = Array(30).fill(undefined); let draws = 0;
+  do { drawn.length = 0; draw(99, tall); for (const i of drawn) tall[i] = 100; draws++; } while (pieces.near(0) && draws < 50);
+  assert.ok(draws > 1 && draws < 6 && tall.every(Boolean), `${draws} draws`);
 });

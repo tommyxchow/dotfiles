@@ -45,7 +45,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   script engine is far slower than Node, so time heavy work in the window, and do work over
   every doc or file once, not on each draw. Herdr also copies a shared value whole each time
   `shared()` is called, so work that asks for one again for each doc or piece goes inside `oneRead` from
-  `shared/one-read.js`.
+  `shared/one-read.js`. The limit is about 50ms, and a busy computer uses some of it. A view draws
+  inside `this.motion.drawing(cx, …)`, which reads that way and tries a draw that was cut off again,
+  and a long page draws its pieces through `Pieces` in `shared/page.js`, which leaves out what's off
+  screen once time runs short. Nothing in a cut-off draw runs after it, a `finally` included.
 - **The Node tests stand in for Herdr without its layout or time limit, and with built-ins its
   engine lacks, like `Intl`.** So before a push,
   open the change in the window the way I'd meet it: a first open, before anything has been

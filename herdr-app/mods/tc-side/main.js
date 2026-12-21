@@ -312,7 +312,8 @@ export default class SheetSide extends View {
           .on_click(toggleSidebar).child("»"))));
   }
 
-  render(cx) {
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     const t = this.motion.on(theme(), cx);
     if (this.menu) return this.menu.render(t);
     const root = layout();

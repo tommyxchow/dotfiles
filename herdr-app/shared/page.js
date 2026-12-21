@@ -4,7 +4,7 @@
 
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
-import { layoutOptions, settings } from "herdr";
+import { checking, layoutOptions, settings } from "herdr";
 import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
@@ -295,6 +295,59 @@ export function topsOf(heights) {
   const tops = [0];
   for (const height of heights) tops.push(tops.at(-1) + (height ?? 0));
   return tops;
+}
+
+// ---- drawing a long page in time
+
+// Herdr cuts off a draw at about 50ms, and a long page on a busy computer takes that. So what's on screen is
+// drawn first and the rest while there's time. What didn't fit holds its place, as tall as it was when last
+// drawn, until it's drawn again on the way to it.
+const ENOUGH = 20, GUESS = 40, LOOK = 60, FEW = 8;
+
+// The pieces in the order to draw them: on screen, not measured as the page is now, then nearest first. `heights` is
+// each one's, or undefined, and `views` where the top of the screen is and is going. `seen` is how many are on screen.
+export function drawOrder(heights, views, tall, known = (i) => heights[i] != null) {
+  const tops = topsOf(heights.map((height) => height ?? GUESS));
+  const away = heights.map((_height, i) => Math.min(...views.map((y) => Math.max(0, tops[i] - y - tall, y - tops[i + 1]))));
+  const rank = (i) => (away[i] === 0 ? 0 : known(i) ? 2 : 1);
+  return { order: [...heights.keys()].sort((a, b) => rank(a) - rank(b) || away[a] - away[b]), seen: away.filter((px) => px === 0).length };
+}
+
+export class Pieces {
+  constructor() { this.enough = ENOUGH; this.left = null; this.looking = false; this.where = null; }
+
+  // What `make(i)` draws for each piece, and null for one left out. `keep(i)` is one that has to be there.
+  // `now()` is each one's height, and `known(i)` whether that's from the page as it is now. A few that aren't are
+  // drawn each time even with no time left, so a page that never has any still gets to know them all.
+  // `where()` is where the top of the screen is, or null once another page is up.
+  draw(cx, motion, { now, known = (i) => now()[i] != null, views, tall, keep, where }, make) {
+    const heights = now(), { order, seen } = drawOrder(heights, views, tall, known), made = heights.map(() => null), out = [];
+    let few = FEW;
+    order.forEach((i, nth) => { if (nth < seen || keep(i) || motion.spent < this.enough || (!known(i) && few-- > 0)) made[i] = make(i); else out.push(i); });
+    this.left = out.length ? { out, tall, y: views[0], now, rest: out.some((i) => !known(i)) } : null;
+    this.where = where;
+    this.look(cx);
+    return made;
+  }
+
+  // Dragging the scrollbar tells a mod nothing, so while something is left out this looks where the page is.
+  // Another page can come up while it waits, so it asks for the one drawn last.
+  look(cx) {
+    if (!this.left || this.looking || !cx?.timer?.after || checking()) return;
+    this.looking = true;
+    cx.timer.after(LOOK, (cx) => {
+      this.looking = false;
+      const y = this.where();
+      if (y == null) this.left = null; else if (this.near(y)) cx.notify(); else this.look(cx);
+    });
+  }
+  // Whether the page at `y` needs what was left out. Half a screen early, so it's there before it shows.
+  near(y) {
+    if (!this.left) return false;
+    // What was drawn can have come out shorter since, which brings up what's under it.
+    const { out, tall, now, rest } = this.left, tops = topsOf(now()), shows = (room) => out.some((i) => tops[i] < y + tall + room && tops[i + 1] > y - room);
+    return rest || shows(0) || (Math.abs(y - this.left.y) > tall / 4 && shows(tall / 2));
+  }
 }
 
 // Herdr scrolls a piece into view with the least movement, which leaves one further down at

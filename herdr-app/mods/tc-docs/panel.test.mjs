@@ -43,6 +43,7 @@ async function page(width = 1400) {
   docsMod = async () => loaded;
   const cx = context(), docs = new Docs();
   docs.init(null, cx);
+  docs.pieces.enough = Infinity; // However slow the computer the tests run on.
   await settle();
   docs.width = width;
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
@@ -3146,4 +3147,52 @@ test("the doc on screen and its section can be looked up, once the scrolling res
   assert.deepEqual(here(), ["asks.md", "Two"], "a page that isn't drawn isn't on screen");
   draw(); tick(); tick();
   assert.deepEqual(here(), ["report.md", null]);
+});
+
+test("a long doc drawn when there's no time keeps what's on screen, and the rest holds its place", async () => {
+  const body = Array.from({ length: 40 }, (_v, i) => `Line ${i + 1}.`).join("\n\n"), { docs, draw, cx } = await open({ "a.md": `# Long\n\nVerdict: good, done.\n\n${body}\n` });
+  docs.show(key("a.md"), cx); draw();
+  const k = docs.doc().key, scroll = docs.scrolls.get(k), has = (n) => says(draw(), `Line ${n}.`), gap = (i) => find(draw(), `gap-${k}|${i}`);
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 100 + i));
+  scroll.viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null;
+  docs.pieces.enough = 0;
+  assert.deepEqual([has(1), has(3), has(20), has(40)], [true, true, false, false]);
+  assert.equal(style(gap(20), "h"), 120, "as tall as it was");
+  scroll.offset = () => ({ x: 0, y: docs.tops(docs.doc())[20] });
+  assert.ok(docs.pieces.near(scroll.offset().y)); assert.deepEqual([has(1), has(20), gap(20)], [false, true, null]);
+  docs.pieces.enough = Infinity;
+  assert.deepEqual([has(1), has(40), gap(1)], [true, true, null], "with time, all of it");
+});
+
+test("a page wider than before measures all of it again, though there's no time", async () => {
+  const body = Array.from({ length: 40 }, (_v, i) => `Line ${i + 1}.`).join("\n\n"), { docs, draw, cx } = await open({ "a.md": `# Long\n\nVerdict: good, done.\n\n${body}\n` });
+  docs.show(key("a.md"), cx); docs.width = 900; draw(); docs.held = null;
+  const k = docs.doc().key;
+  [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${k}|${i}`, 100));
+  docs.scrolls.get(k).viewport_size = () => ({ width: 1000, height: 400 }); docs.pieces.enough = 0;
+  draw(); assert.ok(!docs.pieces.near(0), "all known at this width");
+  docs.width = 500; let draws = 0;
+  do { draw(); draws++; } while (docs.pieces.near(0) && draws < 50);
+  assert.ok(draws > 1 && draws < 8, `${draws} draws`); assert.equal(docs.sized.pieces.size, docs.doc().blocks.length + 1);
+  // One that Herdr cuts off had drawn it all at the new width, and none of it was measured.
+  docs.width = 700; docs.pieces.enough = Infinity;
+  docs.draw(cx); docs.pieces.enough = 0; draw();
+  assert.ok(docs.pieces.near(0) && docs.sized.pieces.size < 30, "so the next still has them to do");
+  // Nor was it drawn whole, so a key in Find leaves nothing blank at a height from before.
+  docs.pieces.enough = Infinity; draw(); docs.width = 800; const { laid } = docs;
+  docs.search.typing = true; docs.draw(cx); assert.equal(docs.laid, laid); draw(); assert.notEqual(docs.laid, laid);
+  // An enlarged picture covers the page, which has nothing to catch up on under it.
+  docs.search.typing = false; docs.width = 600; docs.pieces.enough = 0; draw();
+  let asked = 0; const tick = () => { asked = 0; docs.followScroll({ ...cx, notify: () => { asked++; } }); return asked; };
+  docs.drawnPassing = docs.passing(docs.doc());
+  assert.equal(tick(), 1); docs.zoomed = { phase: "open" }; assert.equal(tick(), 0); docs.zoomed = null;
+});
+
+test("a draw of the page that was cut off is tried again", async () => {
+  const { docs, cx } = await open();
+  const waits = []; let redrawn = 0;
+  const own = { ...cx, notify() { redrawn++; }, timer: { ...cx.timer, after: (_ms, fn) => waits.push(fn) } };
+  docs.motion.looking = false; docs.draw = () => { throw new Error("interrupted"); };
+  assert.throws(() => docs.render(own)); waits.shift()(own);
+  assert.equal(redrawn, 1);
 });

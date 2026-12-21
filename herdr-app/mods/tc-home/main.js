@@ -149,7 +149,8 @@ export default class Home extends View {
     return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
   }
 
-  render(cx) {
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     const t = this.motion.on(theme(), cx);
     if (this.row) return this.sidebarRow(t);
     const want = wanted(this.taken);

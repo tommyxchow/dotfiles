@@ -25,3 +25,15 @@ test("it sees its own writes, and one that fails leaves nothing held", async () 
   state.a = { n: 3 };
   assert.equal(read("a").n, 3);
 });
+
+test("a stretch Herdr cut off leaves nothing read for a click after it", async (t) => {
+  const { read, write, oneRead, state } = await counting({ a: 1 });
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  // Herdr runs nothing more of a draw it cuts off, at about 50ms, so its reads are over before that.
+  oneRead(() => {
+    read("a"); state.a = 2;
+    t.mock.timers.tick(39); assert.equal(read("a"), 1);
+    t.mock.timers.tick(1); assert.equal(read("a"), 2);
+    oneRead(() => { read("a"); write("a", 3); assert.equal(read("a"), 3, "and the next draw begins its own"); });
+  });
+});

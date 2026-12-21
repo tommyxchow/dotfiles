@@ -368,13 +368,16 @@ export class Answers {
   // ---- drawing
 
   // The question whose choices block `index` is one of, and which choice it is.
-  at(doc, index) {
-    for (const question of this.shown(doc)) {
+  at(doc, index, shown = this.shown(doc)) {
+    for (const question of shown) {
       const nth = question.options.findIndex((o) => o.at === index);
       if (nth >= 0) return { question, nth };
     }
     return null;
   }
+
+  // The block with the note box being typed in, which is the question's last choice, or -1.
+  typingAt(doc) { return questionsIn(doc).find((q) => this.notes.get(this.noteKey(doc, q))?.focused)?.options.at(-1).at ?? -1; }
 
   // An answered question is one line with what was picked, and a click shows its choices again.
   // Its first choice draws the line, and the others draw nothing.

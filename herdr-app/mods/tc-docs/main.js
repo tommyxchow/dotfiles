@@ -61,7 +61,7 @@ import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
@@ -141,6 +141,7 @@ export default class Docs extends View {
   init(_props, cx) {
     this.row = props()?.part === "row";
     this.motion = new Motion();
+    this.pieces = new Pieces(); this.sized = { drawn: [] };
     if (props()?.part === "send") { if (!checking()) this.sender = new SendBar(cx); return; }
     this.docs = lastDocs(); this.error = null;
     if (!this.row) {
@@ -723,7 +724,7 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc) || this.blanksOther(doc))) cx.notify();
+    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc) || this.blanksOther(doc) || (this.zoomed?.phase !== "open" && this.pieces.near(this.scrolls.get(doc.key).offset().y)))) cx.notify();
   }
 
   // ---- finding in a doc
@@ -856,6 +857,7 @@ export default class Docs extends View {
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
+      if (this.doc()?.key === doc.key) this.doc().blocks.forEach((b, i) => { if (b.src === block.src) this.sized.pieces?.delete(i + 1); }); // As tall as its picture now.
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       cx.notify();
     });
@@ -1406,7 +1408,7 @@ export default class Docs extends View {
     const fresh = parts ? { above: Boolean(pieces[index - 1]), below: Boolean(pieces[index + 1]) } : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
-    const asked = this.answers.at(doc, index), within = asked ? null : this.answers.shown(doc).find((q) => index > q.options[0].at && index < q.options.at(-1).at);
+    const asked = this.answers.at(doc, index, this.asks), within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
     if (within && !this.search.open && this.answers.folded(doc, within)) return div(); // A picture or code that goes with its choices.
     if (asked && !this.search.open && this.answers.folded(doc, asked.question)) return asked.nth ? div() : div().w(width).pt(8).pb(12).text_size(16).child(this.answers.line(t, doc, asked.question));
     if (asked) {
@@ -1496,7 +1498,7 @@ export default class Docs extends View {
   // key, which takes more than a frame in a long doc.
   blanks(doc) {
     this.near = null;
-    if (!this.typesIn() || !this.known(doc)) { this.laid = this.lies(doc); return () => false; }
+    if (!this.typesIn() || !this.known(doc)) { this.laying = this.lies(doc); return () => false; }
     const { writing } = this.answers, { open, anchor } = this.search, scroll = this.scrolls.get(doc.key), y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc);
     this.near = { y, tall };
     // The box being typed in stays wherever it is, since one that isn't drawn loses the keyboard.
@@ -1516,11 +1518,25 @@ export default class Docs extends View {
   // What a doc was drawn whole as. A save, a new size or font, or a question folding changes how tall its
   // pieces are, so it's drawn whole again before any are left blank.
   lies(doc) { return [doc.key, doc.hash, this.width, this.height, this.isWide(doc), serif(), ...this.answers.shown(doc).map((q) => q.key + this.answers.folded(doc, q))].join("|"); }
-  known(doc) { return this.laid === this.lies(doc) && this.measured(doc) && !this.holding() && !this.loading(doc); }
+  known(doc) { return this.laid === this.lies(doc) && this.measured(doc) && !this.pieces.left?.rest && !this.holding() && !this.loading(doc); }
   // Whether other pieces should be blank by now: the view has gone far enough to come near what was, or the
   // doc has settled since a key drew it whole.
   blanksOther(doc) { return this.near ? Math.abs(this.scrolls.get(doc.key).offset().y - this.near.y) > this.near.tall / 2 : this.typesIn() && this.known(doc); }
 
+  // The pieces under the header, each drawn, or an empty space as tall while there's no time for it.
+  inTime(doc, cx, across, make) {
+    const scroll = this.scrolls.get(doc.key), held = this.holding(), y = scroll.offset().y, id = (i) => `${doc.key}|${i}`;
+    const now = () => [null, ...doc.blocks].map((_block, i) => this.heights.get(id(i))), heights = now();
+    // Every height is from another page once the doc, its width or its text has changed, until its piece is drawn again.
+    const as = [this.lies(doc), this.search.open, across.left, across.column, across.past, settings().zoom].join("|");
+    if (this.sized.as !== as) this.sized = { as, pieces: new Set(), drawn: [] };
+    const { pieces } = this.sized, known = (i) => heights[i] != null && pieces.has(i);
+    const goals = [this.glide.moving(scroll) ? this.glide.goal : null, held ? this.heldAt(doc, held).top : null, this.search.open ? this.search.anchor?.top : null];
+    // A selection goes with the text it's in, and typing with its box, so those stay drawn.
+    const typing = this.answers.typingAt(doc), keep = (i) => i === held?.piece || i === typing + 1 || Boolean(this.picked?.hash === doc.hash && this.picked.parts.has(i));
+    return this.pieces.draw(cx, this.motion, { now, known, views: [y, ...goals.filter((top) => top != null)], tall: scroll.viewport_size().height || this.height, keep, where: () => (this.doc()?.key === doc.key ? scroll.offset().y : null) }, (i) => { this.sized.drawn.push(i); return i ? make(i) : true; })
+      .map((el, i) => el ?? div().id(`gap-${id(i)}`).w_full().flex_none().h(heights[i] ?? 0)).slice(1);
+  }
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
@@ -1530,7 +1546,7 @@ export default class Docs extends View {
     if (shows) this.contents = false; // The menu isn't needed, and shouldn't be back when this one goes.
     if (shows) this.outlineLeft = left + column + OUTLINE_GAP; // On its way out it stays where it was.
     const put = this.laidOut === doc.key ? this.motion.aside("outline", shows, doc.key) : outlined ? (el) => el.opacity(0) : null;
-    this.tinted = this.highlighted(doc) ? marks(doc).pieces : []; // Asked once a draw, not for every piece.
+    this.tinted = this.highlighted(doc) ? marks(doc).pieces : []; this.asks = this.answers.shown(doc); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes.
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
@@ -1548,7 +1564,7 @@ export default class Docs extends View {
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.drawWhole(cx); this.glide.stop(); this.followScroll(cx); })
         .child(child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top())))
-        .children(doc.blocks.map((b, i) => blank(i + 1) ? space(i + 1) : child(i + 1, apart(i, this.piece(t, doc, b, i, across, cx)))))
+        .children(this.inTime(doc, cx, across, (i) => (blank(i) ? space(i) : child(i, apart(i - 1, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx))))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(scrollAnchor)))
       .children(this.quoteButton(t, doc))
@@ -1635,7 +1651,14 @@ export default class Docs extends View {
   // The picture in the doc that a flying one stands in for, so it isn't there twice.
   away() { const view = this.leaving ?? this.zoomed; return view?.from ? view.id : null; }
 
-  render(cx) { return oneRead(() => this.draw(cx)); }
+  render(cx) {
+    // A draw that Herdr cuts off gets no further, and nothing it drew was measured, so what it noted counts from here.
+    this.sized.drawn = []; this.laying = null;
+    const el = this.motion.drawing(cx, () => this.draw(cx));
+    for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
+    if (this.laying) this.laid = this.laying;
+    return el;
+  }
   draw(cx) {
     this.drew = true;
     const t = this.motion.on(theme(), cx);

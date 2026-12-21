@@ -57,3 +57,20 @@ test("an item that leaves a list folds away in its place, unless it comes back o
   m.motion.forget("l"); list(b, c); m.motion.forget("l");
   assert.equal(list(b), "b", "gone while nobody was looking");
 });
+
+test("a draw Herdr cut off is drawn again a moment later, and one that finished isn't", () => {
+  const motion = new Motion(), waits = [];
+  let redrawn = 0;
+  const cx = { notify() { redrawn++; }, timer: { after: (ms, fn) => waits.push([ms, fn]) } }, look = () => waits.shift()[1](cx);
+  // A draw that's cut off never comes back, which a throw stands in for.
+  const cut = () => { try { motion.drawing(cx, () => { throw new Error("interrupted"); }); } catch { /* Herdr shows its bar */ } };
+  assert.equal(motion.drawing(cx, () => "page"), "page");
+  look(); assert.equal(redrawn, 0);
+  cut(); cut(); assert.equal(waits.length, 1, "one look, however many draws");
+  look(); assert.equal(redrawn, 1);
+  motion.drawing(cx, () => "page"); look(); assert.equal(redrawn, 1, "it made it, so nothing more");
+  // One that goes on missing is tried less and less often, for as long as its bar would stay.
+  const apart = [];
+  for (cut(); apart.length < 10; cut()) { apart.push(waits[0][0]); look(); }
+  assert.deepEqual(apart, [80, 160, 320, 640, 1280, 2560, 5120, 10_000, 10_000, 10_000]);
+});

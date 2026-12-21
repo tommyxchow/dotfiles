@@ -1124,7 +1124,8 @@ export default class Files extends View {
       ], { width: 200, align: "right" }));
   }
 
-  render(cx) {
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     if (shared(HANDOFF)) this.takeHandoff(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
