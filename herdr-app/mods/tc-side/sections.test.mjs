@@ -1755,6 +1755,11 @@ test("a click opens the entry on the Docs page, its card's name goes to its sess
   assert.match(text(find(rest("activity-c"), "card-c-by")), /in app$/, "with no session known, the repo says whose it is");
 });
 
+test("a doc's link has its folder's name too when its own is one word", async () => {
+  const { linkName } = await loadMod("../shared/activity-view.js");
+  assert.deepEqual(["~/docs/nav/plan.md", "~/docs/nav/nav-plan.md", "~/docs/nav/before.png", "https://a.test/nav/plan.md"].map(linkName), ["nav/plan", "nav-plan", "before.png", "a.test"]);
+});
+
 test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = mkdtempSync(join(tmpdir(), "side-test-"));
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/nav-plan.md`, "https://five.test/x"] };

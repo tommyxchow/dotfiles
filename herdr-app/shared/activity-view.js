@@ -116,7 +116,9 @@ export function linkName(link) {
   if (sha) return sha;
   if (/\/actions\/runs\//.test(link)) return "CI run";
   if (/^https?:/i.test(link)) return link.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "");
-  return link.split("/").at(-1).replace(/\.md$/i, "");
+  // "plan" could be anyone's, so a doc of one word has its folder's name too.
+  const [folder, file] = link.split("/").slice(-2), name = (file ?? folder).replace(/\.md$/i, "");
+  return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
 // The kit opens web addresses only, so a file that isn't a doc is copied by its path.
 export function follow(link, cx) {
@@ -130,7 +132,7 @@ export function linkTo(t, id, label, tip, onClick) {
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
 }
 const LINKS = 4; // A row of them, with the report's. A longer story links the rest from its report.
-export const linksOf = (t, id, entry) => entry.links.slice(0, LINKS).map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx)).max_w(160));
+export const linksOf = (t, id, entry) => entry.links.slice(0, LINKS).map((link, i) => linkTo(t, `${id}-link-${i}`, linkName(link), /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`, (cx) => follow(link, cx)).max_w(160).text_ellipsis_middle());
 
 // The story's lines, each a paragraph of its own.
 const paragraphs = (entry) => entry.more.split("\n").map((line) => line.trim()).filter(Boolean);
