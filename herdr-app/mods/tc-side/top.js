@@ -1,4 +1,4 @@
-// The sidebar's top row: the search box, which opens Herdr's list of commands, and the button that folds the
+// The sidebar's top row: the search box, which opens our search (tc-search), and the button that folds the
 // sidebar. On macOS the window's own buttons are on the row too, at its left, so the box starts after them.
 
 import { h_flex } from "gpui-base";
@@ -8,11 +8,14 @@ import { iconButton } from "./shared/buttons.js";
 import { fieldButton } from "./shared/field.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT } from "./shared/look.js";
+import { HERDRS, SEARCH } from "./shared/search.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 
 const EDGE = 8, GAP = 4;
-const WORDS = "Search or run", search = () => run("app.palette");
+const WORDS = "Search or run", search = () => run(SEARCH.name, SEARCH.args);
+// Until the installer has pointed the shortcut at our search it opens Herdr's list, and is still the one to show.
+const shortcut = () => shortcutFor(SEARCH.name, SEARCH.args.name) || shortcutFor(HERDRS.name);
 // The least box with room for the shortcut after the words, and for the words after the icon (field.js: 8 at each end, the icon and a gap of 7).
 const HINT_FROM = 162, WORDS_FROM = 37 + textPx(WORDS, TEXT);
 // A press on a button isn't the start of a drag of the window.
@@ -30,7 +33,7 @@ export function topRow(t, { narrow, width }) {
   // Beside them a narrow sidebar has no room for the words, so the box is a button like the one next to it. Zoomed far
   // out there's no room for that either, and it would slide under them.
   // Where the shortcut doesn't fit, the tooltip has it.
-  const keys = shortcutFor("app.palette"), hint = room >= HINT_FROM ? keys : "", tip = keys ? `${WORDS} (${keys})` : WORDS;
+  const keys = shortcut(), hint = room >= HINT_FROM ? keys : "", tip = keys ? `${WORDS} (${keys})` : WORDS;
   const box = lights && room < ROW ? null : lights && room < WORDS_FROM ? pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, search, tip))
     : fieldButton(t, "sheet-search", WORDS, search, hint).flex_1().map(tipOn(t, "sheet-search", keys && !hint ? tip : ""));
   // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.

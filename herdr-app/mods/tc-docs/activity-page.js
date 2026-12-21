@@ -197,20 +197,20 @@ export class ActivityPage {
 
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
   entry(t, entry, ends, layout, docs, cx) {
-    const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
+    const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
     const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, moment(entry.at))).child(figures(clock(entry.at), TEXT));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
-      .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time())))
       .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says)).child(kindIcon(t, entry.kind)))
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(open, (el) => el.font_semibold()).child(entry.title))
         .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))
-      .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())));
+      .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())))
+      .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time()))); // At the end, so every row starts at the page's edge.
     // The line goes on past a title that wraps, and past an open one's story.
-    const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joints(t, { ...ends, top: ROW_PAD + (LINE - ICON) / 2, left: PAD + (tight ? 0 : TIME + GAP) }));
+    const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joints(t, { ...ends, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
     if (!open) return box.child(row);
     const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), (cx) => this.read(entry, cx)).flex_none();
     return box.bg(t.hover).child(row).child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5)

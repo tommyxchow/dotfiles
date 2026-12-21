@@ -40,7 +40,7 @@ import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, lightsRo
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { count } from "./shared/format.js";
-import { NEEDS, WORK } from "./shared/home-data.js";
+import { NEEDS, STOPPED, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, lights } from "./shared/motion.js";
@@ -73,11 +73,11 @@ export default class SheetSide extends View {
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents) }; });
-      const marks = this.agents && new MarkShare(() => (loading() ? null : this.agents.tabMarks()));
+      const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED)] : [];
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         home?.tick();
-        marks?.tick();
+        for (const one of marks) one.tick();
         if (this.agents) { fitRail(); this.rail.moved(cx); }
         this.sortMenu?.closeIfLeft(cx);
         if (this.part === "spaces") this.fitSpaces();

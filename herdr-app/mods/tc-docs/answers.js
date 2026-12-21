@@ -499,7 +499,7 @@ export class Answers {
       .child(v_flex().flex_1().min_w(0).gap(2)
         .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
         .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-4).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
@@ -565,7 +565,7 @@ export class Answers {
     if (!asks && !comments && !told) return null;
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : `Copy them to the session that ${asks ? "asked" : "wrote this"}.`;
+    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed${ready ? ", so copy them instead" : ""}.` : `Copy them to the session that ${asks ? "asked" : "wrote this"}.`;
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;

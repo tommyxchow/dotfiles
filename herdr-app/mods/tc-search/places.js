@@ -1,0 +1,68 @@
+// What the search finds besides commands: the four pages, the agents running now, the docs, and what else is open.
+// Each is { id, kind, title, more, go } and any of `note` (quiet words after its name), `icon` (an svg's path) or `lead`
+// (a drawn one), `state` (an agent's) and `at` (when a doc was saved).
+
+import { div } from "gpui-kit";
+import { agents, home, panes, run, shared, spaces, terminals } from "herdr";
+import { appIcon } from "./shared/app-icon.js";
+import { goToSession } from "./shared/doc-session.js";
+import { openDoc, openPage, slash } from "./shared/docs-open.js";
+import { DOC_LIST, taskOf } from "./shared/docs-page.js";
+import { ICON } from "./shared/look.js";
+import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";
+import { sessionName } from "./shared/sessions.js";
+import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
+import { liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
+import { SHELLS_ONLY } from "./shared/waiting.js";
+import { urgency } from "./shared/work-states.js";
+
+const PAGE_WORDS = { home: "overview dashboard today usage commits needs you", agents: "pipeline steps cards sessions", docs: "plans reports briefing read", activity: "log timeline shipped decided went wrong" };
+export const pageItems = () => PAGES.map(({ id, name, icon }) => ({ id: `page:${id}`, kind: "page", title: name, more: `page ${PAGE_WORDS[id] ?? ""}`, icon, go: () => openPage(id) }));
+
+const saidBy = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg.replace(/\s+/g, " ") : ""; };
+const spaceNames = () => new Map(spaces().map((space) => [space.id, space.name]));
+
+// The ones that need you first, then the busy ones, as the sidebar has them.
+export function agentItems(t) {
+  const live = liveTerminals(), told = new Map(agents().map((agent) => [agent.address, agent])), named = spaceNames();
+  // The name you gave the tab an agent is in, which is what the row of tabs calls it by.
+  const tabs = new Map(spaces().flatMap((space) => space.tabs).filter((tab) => tab.named).map((tab) => [tab.id, tab.name]));
+  const tabOf = new Map(panes().map((pane) => [pane.terminal, tabs.get(pane.tab)]));
+  return terminals().filter((k) => k.state === "live" && k.program?.agent).map((each) => {
+    const k = live.get(each.address), shown = paneState({ terminal: k.address, status: k.status }, k);
+    // One with no pane stays "done" for good, since nothing marks it as seen, so it's at rest here as in the sidebar.
+    const state = shown === "done" && !told.has(k.address) ? null : shown, busy = state === "blocked" || state === "working" || state === "waiting";
+    const place = named.get(told.get(k.address)?.space) ?? "", says = busy ? saidBy(k) : "", title = sessionName(k, k.cwd ?? "") || k.address;
+    return { id: `agent:${k.address}`, kind: "agent", title, note: says || (place === title ? "" : place), more: `agent session ${k.program?.name ?? ""} ${place} ${tabOf.get(k.address) ?? ""} ${k.address}`, lead: appIcon(k.program, ICON, t), state, since: k.created_ms ?? 0, go: () => goToSession(k.address) };
+  }).sort((a, b) => urgency(b.state) - urgency(a.state) || b.since - a.since);
+}
+
+// Newest first, as Docs shares them. A doc's folder is its task, said after its name unless the name has it.
+export function docItems() {
+  const own = slash(home());
+  return (shared(DOC_LIST) ?? []).map(({ path, title, at }) => {
+    const task = taskOf(path, own) ?? "";
+    return { id: `doc:${path}`, kind: "doc", title, note: title.toLowerCase().includes(task.toLowerCase()) ? "" : task, more: `${task} ${path.slice(path.lastIndexOf("/") + 1)}`, icon: "mods/tc-docs/file-text.svg", at, go: () => openDoc(path) };
+  });
+}
+
+// The spaces, then what's open in them that isn't an agent or one of our pages, since those are found by name already.
+export function placeItems(t) {
+  const colors = shared("space.colors") ?? {}, all = panes(), live = liveTerminals(), items = [];
+  for (const space of spaces()) {
+    items.push({ id: `space:${space.id}`, kind: "place", title: space.name, note: space.machine ?? "", more: "space workspace", go: () => run("space.select", { id: space.id }),
+      lead: div().size(10).flex_none().rounded(3).bg(markFill(t, colors[space.id] ?? DEFAULT_COLOR)) });
+  }
+  for (const space of spaces()) for (const tab of space.tabs) {
+    const held = all.filter((pane) => pane.tab === tab.id), rest = held.filter((pane) => pane.mod !== PAGES_MOD && !pane.program?.agent);
+    if (!rest.length) continue;
+    const face = tabFace(tab, held, live), lead = held.find((pane) => pane.program?.agent) ?? held[0], ours = lead?.mod !== PAGES_MOD && !lead?.program?.agent;
+    if (ours) items.push({ id: `tab:${tab.id}`, kind: "place", title: face.name, note: space.name, more: `tab terminal ${face.others.join(" ")} ${space.name}`, lead: picture(face, t.muted), go: () => run("tab.select", { id: tab.id }) });
+    for (const pane of rest) {
+      if (ours && pane === lead) continue;
+      const title = paneName(pane, live.get(pane.terminal));
+      items.push({ id: `pane:${pane.pane}`, kind: "place", title, note: [face.name, space.name].filter((name, i, both) => name !== title && both.indexOf(name) === i).join(", "), more: `pane terminal ${pane.program?.name ?? ""} ${face.name} ${space.name}`, lead: appIcon(pane.program, ICON, t), go: () => run("pane.focus", { pane: pane.pane }) });
+    }
+  }
+  return items;
+}

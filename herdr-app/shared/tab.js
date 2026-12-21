@@ -1,13 +1,13 @@
-// What a tab says: its name, its picture and its mark, out of what is open in it. It names an agent and marks how it's
+// What a tab says, in the row of tabs and in the search: its name, its picture and its mark, out of what is open in it. It names an agent and marks how it's
 // doing the way the sidebar's agents list does, so a session is called and drawn the same in both places.
 
 import { image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
-import { ICON } from "./shared/look.js";
-import { MOD, PAGES, pageIn, pageOf } from "./shared/pages.js";
-import { ownTitle } from "./shared/titles.js";
-import { waitingOnly } from "./shared/waiting.js";
-import { MARKS, urgency, workState } from "./shared/work-states.js";
+import { ICON } from "./look.js";
+import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
+import { ownTitle } from "./titles.js";
+import { waitingOnly } from "./waiting.js";
+import { MARKS, urgency, workState } from "./work-states.js";
 
 // Our page, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
 const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
@@ -48,7 +48,7 @@ export const worst = (states) => states.reduce((top, next) => (urgency(next) > u
 export const markOf = (state) => (state === "done" ? "shipped" : state);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
-const stateWords = (state) => (state === "done" ? "Finished" : workState(state)?.name);
+export const stateWords = (state) => (state === "done" ? "Finished" : workState(state)?.name);
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip.

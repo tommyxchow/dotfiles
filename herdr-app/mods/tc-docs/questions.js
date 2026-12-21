@@ -17,6 +17,11 @@ const NUMBER = /^([A-Z]{0,2}\d+)[.):]\s+/;
 // reworked:" is one too, where "Recommended, if it rains:" or ", as long as it's dry:" is only sometimes.
 const REASON = /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended(?:, (?:as|now|still|again)\b(?![^:]*\b(?:long as|soon as|if|unless|until|only|when|once|but|not)\b)[^:.;,\n]{0,30})?:[ \t]*/i;
 
+// A list of what was already built, for a veto: its heading or a label right above says so, or most of its items have a
+// sentence saying what he'd get instead. "Denser, instead of a card" only compares.
+const BUILT = /\b(?:built this way|say if not)\b/i, LABEL = /^\W*(?:built this way|say if not)\b/i;
+const INSTEAD = /[.;:!?]["”')*]*\s+(?:instead|otherwise)\b(?!\s+of\b)/i;
+
 // Part of a choice's source as it's drawn, and where a range of that source lands in it: null
 // for one outside. `cuts` are the stretches left out.
 function part(source, from, to, cuts = []) {
@@ -70,6 +75,17 @@ function choicesAt(blocks, i) {
   return options;
 }
 
+// Whether lettered bullets, `items` as block indexes, tell him what was built rather than ask him to pick one. Each is
+// its own item there, so drawn as choices, "no c" would have no place to go and a pick would drop the one before it.
+// Anything that sounds like asking keeps it a question, since one that's hidden never gets its answer.
+function builtAlready(blocks, items, title) {
+  let above = items[0] - 1;
+  while (blocks[above]?.kind === "image") above--;
+  const { kind, text = "" } = blocks[above] ?? {}, lead = kind === "text" && !/^\s*(?:[-*+]|\d+[.)])\s/.test(text) ? text : "";
+  if (`${title} ${lead}`.includes("?") || items.some((i) => choice(blocks[i])?.recommended)) return false;
+  return BUILT.test(title) || LABEL.test(lead) || items.filter((i) => INSTEAD.test(blocks[i].text)).length * 2 > items.length;
+}
+
 // Each is { key, id, title, options }: `id` is its number, "20" or "R1", or null, and each option's
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
 // question and what its choices say do, so a pick never moves to a choice that now says something else.
@@ -82,8 +98,9 @@ function read(doc) {
   let name = null, above = null, section = null;
   for (let i = 0; i < blocks.length; i++) {
     const options = choicesAt(blocks, i), number = options[0]?.number, by = name ?? (number ? above : null);
-    if (options.length > 1 && by) {
-      const id = number ?? by.id, base = [id, by.title, ...options.map((o) => o.letter + (o.label.text || o.body.text))].join("|");
+    const id = number ?? by?.id;
+    if (options.length > 1 && by && (id || !builtAlready(blocks, options.map((o) => o.at), by.title))) {
+      const base = [id, by.title, ...options.map((o) => o.letter + (o.label.text || o.body.text))].join("|");
       let key = hash(base);
       for (let n = 2; taken.has(key); n++) key = hash(`${base}|${n}`);
       taken.add(key);
@@ -101,7 +118,16 @@ function read(doc) {
   }
   // Next to another choice with its number, since a lone "**21a.** Answer from the doc" records a decision.
   const asked = new Set(found.flatMap((q) => q.options.map((o) => blocks[o.at])));
-  const left = blocks.filter((block) => block.kind !== "image").map((block) => { const m = block.kind === "text" && LETTERED.exec(block.text); return m && { number: m[1], letter: m[2], asked: asked.has(block) }; });
+  const left = blocks.flatMap((block, i) => { const m = block.kind === "text" && LETTERED.exec(block.text); return block.kind === "image" ? [] : [m && { number: m[1], letter: m[2], at: i, asked: asked.has(block) }]; });
+  // One that carries on from another list's letters, at q say, is never read above, so its whole run is judged here.
+  for (let i = 0, title = ""; i < left.length; i++) {
+    if (!left[i] || left[i].number || left[i].asked) continue;
+    const run = [];
+    for (let n = i; left[n] && !left[n].number && !left[n].asked; n++) run.push(left[n]);
+    for (let n = run[0].at - 1; n >= 0; n--) if (/^h[1-6]$/.test(blocks[n].kind)) { title = blocks[n].text; break; }
+    if (builtAlready(blocks, run.map((m) => m.at), title)) for (const m of run) m.asked = true;
+    i += run.length - 1;
+  }
   const beside = (m, other) => other && other.number === m.number && other.letter !== m.letter;
   const result = { found, missed: left.some((m, i) => m && !m.asked && (beside(m, left[i - 1]) || beside(m, left[i + 1]))) };
   known.set(doc, result);

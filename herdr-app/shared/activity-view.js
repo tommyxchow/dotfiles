@@ -161,10 +161,10 @@ export class ChatCopy {
   }
 }
 
-// "Shipped 8:36pm by nav-menu", with the day for one that isn't today's.
+// "Shipped 8:36pm by nav-menu", or "Decided 8:36pm for nav-menu", since you decide what a session asked, with the day for one that isn't today's.
 const since = (at, now) => (daysAgo(at, now) <= 0 ? clock(at) : `${day(at, { now, spelled: true })} at ${clock(at)}`);
 // `app` is its session's harness, whose icon goes before the name, and `runs` whether that's running.
-export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${since(entry.at, now)}${entry.by ? " by\u00a0" : entry.repo ? ` in ${entry.repo}` : ""}`))
+export const credit = (t, entry, now, app = null, runs = false) => h_flex().items_center().child(div().flex_none().child(`${kindOf(entry.kind).says} ${since(entry.at, now)}${entry.by ? ` ${entry.kind === "decided" ? "for" : "by"}\u00a0` : entry.repo ? ` in ${entry.repo}` : ""}`))
   .children(entry.by ? [...harnessIcon(t, `credit-${entry.id}`, app, runs).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(entry.by)] : []);
 // Whose a row is: the session, or the repo for one no session is known for.
 export const whose = (entry) => entry.by || (entry.repo ? `in ${entry.repo}` : "");

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { kids, host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+const { dress } = await loadMod("../shared/look.js"), { done, ahead } = dress(theme()).look.steps;
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -233,12 +234,12 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
-test("the card has a check for a step that's done, its state's color on the one it's at, and a dash for a skipped one", async () => {
+test("the card names each step under the bar, and says why one was skipped", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
-  const dot = (step) => find(card, `dot-${id}-${step}`);
-  const sign = (step) => { const [one] = kids(dot(step)); return /(check|minus)\.svg/.exec(JSON.stringify(one))?.[1] ?? style(one, "bg") ?? "ring"; };
-  assert.deepEqual(["build", "ci", "shipped"].map(sign), ["check", stateColor(t, "wrong"), "ring"]);
-  assert.deepEqual(["plan", "review", "uat"].map(sign), ["minus", "minus", "minus"]);
+  const fill = (step) => style(find(card, `step-${id}-${step}`), "bg") ?? "hollow";
+  assert.deepEqual(["build", "ci", "shipped"].map(fill), [done, stateColor(t, "wrong"), ahead]);
+  assert.deepEqual(["plan", "review", "uat"].map(fill), ["hollow", "hollow", "hollow"]);
+  assert.equal(text(find(card, `name-${id}-ci`)), "CI");
   assert.match(text(card), /Plan skipped: no plan file/);
 });
 

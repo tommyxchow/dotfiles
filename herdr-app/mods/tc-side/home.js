@@ -24,14 +24,14 @@ export class HomeShare {
   }
 }
 
-// The marks an agent's tab can't work out on its own, shared whether or not a Home or the sidebar itself is on screen,
-// and only when one changed.
+// What the tab bar and the Inbox can't work out on their own, like an agent's mark, shared whether or not a Home or the
+// sidebar itself is on screen, and only when it changed.
 export class MarkShare {
-  constructor(read) { this.read = read; this.looked = 0; }
+  constructor(read, key = MARKS) { this.read = read; this.key = key; this.looked = 0; }
   tick(now = Date.now()) {
     if (now - this.looked < EVERY_MS) return;
     this.looked = now;
     const marks = this.read();
-    if (marks && JSON.stringify(marks) !== JSON.stringify(shared(MARKS) ?? {})) setShared(MARKS, marks);
+    if (marks && JSON.stringify(marks) !== JSON.stringify(shared(this.key) ?? {})) setShared(this.key, marks);
   }
 }

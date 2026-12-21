@@ -4,7 +4,7 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agentCard, drawn } from "./shared/agent-card.js";
+import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures } from "./shared/figures.js";
@@ -13,8 +13,8 @@ import { ICON, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { STEPS } from "./shared/steps.js";
-import { slotIn, slotLeft, stepBar } from "./shared/steps-view.js";
-import { stateColor, stateMark, workColor, workState } from "./shared/work-states.js";
+import { slotIn, slotLeft, slotTop, stepBar } from "./shared/steps-view.js";
+import { stateColor, stateMark, workColor } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { loose, nowOf } from "./home-steps.js";
 import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_PAD, AGENT_X, CODE, CODE_LINE, LEAD, LOOK, LOOK_NAME, LOOK_SHORT, LOOK_X, MAT, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
@@ -88,14 +88,14 @@ const NONE = STEPS.map(({ id }) => ({ id, at: "next" }));
 
 function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t), slot = slotIn(room);
-  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot);
+  const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot), stand = slotTop(t, now >= 0) - under;
   const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), label = !steps ? unknown(agent) : now === 5 ? "To ship" : steps[at].name; // "Shipped" would say it has.
   // On the last step it stands at the very end and the name goes ahead of it, where there's room, once it's there.
   const last = at === 5, x = last ? left + slot - size : left, moves = !isStill(), says = (id, on) => h_flex().id(`${id}-${address}`).h(size).text_size(SMALL).text_color(t.muted).whitespace_nowrap().child(on ? label : "");
   return div().relative().w(room).h(WALK_ROOM).flex_none()
     .child(div().absolute().left(0).bottom(0).child(stepBar(t, address, steps ?? NONE, color, slot)))
-    .child(says("ahead", last).absolute().bottom(4 - under).left(0).w(x - 4).justify_end().opacity(last ? 1 : 0).when(moves, (e) => e.transition("opacity", last ? ARRIVED : { duration: 1 })))
-    .child(h_flex().id(`walker-${address}`).absolute().bottom(4 - under).left(x).gap(4).items_center()
+    .child(says("ahead", last).absolute().bottom(stand).left(0).w(x - 4).justify_end().opacity(last ? 1 : 0).when(moves, (e) => e.transition("opacity", last ? ARRIVED : { duration: 1 })))
+    .child(h_flex().id(`walker-${address}`).absolute().bottom(stand).left(x).gap(4).items_center()
       .when(moves, (e) => e.transition("left", WALK)).children(body ? [body, says("step", !last)] : [says("step", !last)]));
 }
 
@@ -103,12 +103,6 @@ function walk(t, agent, room) {
 
 // The one that opens on it is as wide as it is, where that leaves its lines room.
 const CARD_LEAST = 300, CARD_MOST = 340;
-
-const STATE_SAYS = { done: "Finished", idle: "Idle" };
-function facts(t, agent, view) {
-  const { address, name, app, state, wrong, says, task, steps, model, work, context, did } = agent;
-  return { id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: STATE_SAYS[state] ?? workState(state)?.name, task, steps, model, now: workColor(t, state === "shipped" ? "idle" : state, wrong), doing: says, said: view.looks.said(agent, view.cards.openingOf(`home-${address}`)), ...drawn(t, { work, context, did }) };
-}
 
 function card(t, agent, view, width, tall) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t);
@@ -120,7 +114,7 @@ function card(t, agent, view, width, tall) {
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
     .child(div().p(AGENT_PAD).pb(0).child(look(t, address, view.looks.of(agent), tall, wide)))
-    .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, facts(t, agent, view)), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
+    .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(`home-${address}`)))), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
 }
 
 // Those with something under way: a session that only sits there has a card on the Agents page.

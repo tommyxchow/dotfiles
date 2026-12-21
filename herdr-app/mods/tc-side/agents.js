@@ -160,6 +160,8 @@ function labelsFor(list, ownName) {
   return labels;
 }
 
+// How many a folded group's card names, and one line of a card's words.
+const GROUP_MOST = 8, CARD_LINE = 19;
 // How a card's head puts it, before its age.
 const STATE_SAYS = { blocked: "Needs you", wrong: "Went wrong", working: "Working", waiting: "Waiting", done: "Finished", idle: "Idle" };
 
@@ -390,6 +392,18 @@ export class AgentList {
     return this.cards.card(`agent-${k.address}`, t, row, () => agentCard(t, facts()), { beside: true });
   }
 
+  // What a folded group holds: who, and what each says, as its row would have it.
+  groupCard(t, label, everyone) {
+    const more = everyone.length - GROUP_MOST;
+    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))))
+      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name }) => {
+        const says = this.says(k, status), work = this.work?.of(k) ?? {};
+        return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
+          .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says)))).child(h_flex().h(CARD_LINE).flex_none().gap(GAP).items_center().children([work.steps && stepBar(t, `group-${address}`, work.steps, this.work.color(t, status, work)), this.marked(k, status) !== "idle" && mark(t, this.marked(k, status))].filter(Boolean)));
+      }))
+      .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more`)));
+  }
+
   // Shows an agent, and closes the card its row is in.
   go(cx, show) { show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
 
@@ -515,11 +529,11 @@ export class AgentList {
   hqs({ list, helpers }) { return list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)); }
 
   // What the Home page shows of them (shared/home-data.js), worst first.
-  forHome() {
+  forHome(some = () => true) {
     const now = this.current(terminals()), { list } = now, titles = labelsFor(list, a => this.ownName(a));
     const own = list.filter(a => !this.isHq(a)).map(a => ({ address: a.address, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
     const hqs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
-    return [...own, ...hqs].map(({ address, status, name }) => {
+    return [...own, ...hqs].filter(some).map(({ address, status, name }) => {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
         task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
@@ -527,6 +541,9 @@ export class AgentList {
         model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
+
+  // Those stopped on a prompt, for the Inbox's cards.
+  stopped() { return this.forHome(({ status }) => status === "blocked"); }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
   // none, is there only once it went wrong, which the all clear's friendly line keeps quiet for (shared/cheer.js).
@@ -602,6 +619,7 @@ export class AgentList {
       // The card is the whole list, so nothing in it is folded.
       const all = Boolean(this.within), open = all || (idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
       const toggle = (_e, cx) => {
+        this.cards.reset(); // Open, it has no card, and Herdr never says the pointer left the one it had.
         if (idle) {
           this.idleOpen = !open;
           if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
@@ -619,8 +637,8 @@ export class AgentList {
       const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
       // Folded, the ones it counts are named on hover, helpers too.
       const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
-      const everyone = open ? null : members.flatMap(({ agent: a }) => [counted(a.status) && (titles.get(a.address).detail || a.program?.name || a.tab_name), ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && helperName(k))]).filter(Boolean);
-      const header = h_flex().id(`agent-section-${id}`).mt(GROUP_TOP).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).when(Boolean(everyone), el => el.map(tipOn(t, `agent-section-${id}`, everyone.join(", "))))
+      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean);
+      const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
@@ -631,7 +649,7 @@ export class AgentList {
         .when(!open, el => el.child(svg(`mods/workspace-chrome/chevron-right.svg`).size(ICON).text_color(t.dim)));
       // Closed, Idle still shows the ones with work under way, so none of it is out of sight.
       const kept = idle && !open ? members.filter(({ agent: a }) => [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k))) : [];
-      return [header, ...(open ? members : kept).flatMap(rowsOf)];
+      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...(open ? members : kept).flatMap(rowsOf)];
     });
   }
 }

@@ -68,7 +68,7 @@ import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments } from "./comments.js";
-import { VERDICT, commentsOn, placeOf } from "./comment-store.js";
+import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
@@ -80,6 +80,7 @@ import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, 
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
+import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
@@ -185,6 +186,7 @@ export default class Docs extends View {
       this.places = new Menu("place", cx); this.at = null; // The tab it's in, once it can tell.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
+      this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
       this.strip = ScrollHandle.new(); // The tabs.
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
@@ -303,7 +305,9 @@ export default class Docs extends View {
   async load(cx) {
     let read = false;
     try {
-      this.docs = await loadDocs();
+      const docs = await loadDocs();
+      if (!this.row) this.holdOver(docs);
+      this.docs = docs;
       this.docs.forEach(aboutOf); // Here and not as the list is drawn, which Herdr stops when it takes too long.
       this.error = null; read = true;
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
@@ -558,7 +562,7 @@ export default class Docs extends View {
     if (at >= 0) this.open.splice(at, 1);
     this.save();
     if (this.active === key) { this.past.push(key); this.future = []; this.active = null; this.show(next, cx, true); }
-    this.scrolls.get(key)?.release(); this.scrolls.delete(key); this.noted.delete(key);
+    this.scrolls.get(key)?.release(); this.scrolls.delete(key); this.noted.delete(key); this.savedAt.delete(key);
     if (this.laidOut === key) this.laidOut = null; // Opened again, it's laid out from nothing.
   }
 
@@ -671,18 +675,62 @@ export default class Docs extends View {
     this.held.until = this.zoomed ? Infinity : Date.now() + HOLD;
   }
   // The piece a third of the way down the view and how far into it that is, or null at the top.
-  readAt() {
-    const doc = this.doc(), scroll = doc && this.scrolls.get(doc.key);
+  readAt(doc = this.doc()) {
+    const scroll = doc && this.scrolls.get(doc.key);
     if (!doc || scroll.offset().y <= 0) return null;
     const down = scroll.viewport_size().height / 3, y = scroll.offset().y + down, tops = this.tops(doc);
     const piece = Math.min(doc.blocks.length, tops.findLastIndex((top) => top <= y));
     return { hash: doc.hash, piece, down, share: (y - tops[piece]) / (this.heights.get(`${doc.key}|${piece}`) || 1) };
+  }
+  // A save can add or take out text above, so before its docs take the old ones' place, where someone is gets found
+  // in what was saved and held where it is in the view: the box they're typing in, or what they're reading. At its top
+  // with nothing being typed, a doc stays there. It's held until it's drawn, since the page may be out of sight, and
+  // one saved while another doc is up keeps its place for the way back.
+  holdOver(docs) {
+    for (const [key, scroll] of this.scrolls) {
+      const was = this.doc(key), now = was && docs.find((d) => d.key === key), up = was === this.doc();
+      if (!now || now.hash === was.hash || !scroll.viewport_size().height) continue;
+      if (up && was.blocks[this.jumpedTo]) { const at = placeOf(now, anchorOf(was, this.jumpedTo)); this.jumpedTo = at.changed ? null : at.index; } // The heading the outline marks.
+      if (up && this.glide.moving(scroll)) continue; // On its way somewhere, it finds that itself.
+      const kept = up ? this.holding() : this.savedAt.get(key), place = kept?.hash === was.hash ? kept : this.measured(was) ? (up && this.typedAt(was)) || this.readAt(was) : null;
+      const next = place && this.placeAfter(was, now, place), held = next && { ...next, hash: now.hash, moved: true, anchor: null, until: Infinity, resuming: true };
+      if (!up) { if (held) this.savedAt.set(key, held); else this.savedAt.delete(key); }
+      else if (held) this.held = held;
+    }
+  }
+  // The box being typed in and how far down the view it is, while it's in view. `card` is its line in the top card.
+  typedAt(doc) {
+    const scroll = this.scrolls.get(doc.key), y = scroll.offset().y, comment = this.comments.typingAt(doc) ?? -1, at = Math.max(this.answers.typingAt(doc), comment);
+    if (at < 0) return null;
+    const line = this.inCard(doc, at), tops = this.tops(doc), top = line?.top ?? tops[at + 1], bottom = line ? line.top + line.tall : tops[at + 2];
+    return bottom > y && top < y + scroll.viewport_size().height ? { piece: line ? 0 : at + 1, card: line ? at : -1, share: 0, down: top - y, box: comment >= 0 } : null;
+  }
+  // `place` in what was saved, or null when there's no such place. A comment's box goes where its part went, and
+  // anything else is held by the nearest part that still says the same, which keeps still what was reworded beside it.
+  placeAfter(was, now, place) {
+    const find = (i) => placeOf(now, anchorOf(was, i));
+    if (place.card >= 0) { const { index } = find(place.card); return this.inCard(now, index) ? { ...place, card: index } : null; }
+    if (!place.piece) return null; // The header is always first.
+    const at = place.piece - 1;
+    if (place.box) return { ...place, piece: find(at).index + 1 };
+    // A divider or a fence says nothing about where it is.
+    const same = (i) => /[\p{L}\p{N}]/u.test(was.blocks[i]?.text ?? "") && !find(i).changed;
+    // Above it first, up to its heading: text is mostly added under what someone reads, and a part below would go with it.
+    const all = was.blocks.map((_b, i) => i), top = Math.max(0, was.blocks.findLastIndex((b, i) => i <= at && /^h\d$/.test(b.kind)));
+    const near = [...all.slice(top, at + 1).reverse(), ...all.slice(at + 1), ...all.slice(0, top).reverse()].find(same);
+    if (near === undefined) return null;
+    if (near === at) return { ...place, piece: find(at).index + 1 };
+    const tops = this.tops(was), tall = this.scrolls.get(was.key).viewport_size().height, share = place.share * (this.heights.get(`${was.key}|${place.piece}`) ?? 0);
+    return { ...place, piece: find(near).index + 1, share: 0, down: (place.down ?? tall / 3) - (tops[place.piece] + share - tops[near + 1]) };
   }
   // Every page shares one place for each doc, so a page only takes it as it opens the doc: one it hasn't
   // drawn yet, or one it has at its top that was read further in another tab. `opening` is a click on it,
   // not a reload, which would move the page under someone reading.
   resume(doc, opening = false) {
     const scroll = this.scrolls.get(doc.key), drawn = scroll.viewport_size().height > 0;
+    const saved = this.savedAt.get(doc.key);
+    if (opening) this.savedAt.delete(doc.key);
+    if (opening && saved?.hash === doc.hash) { this.held = saved; return; }
     if ((this.holding() && !this.held.resuming) || (drawn && !(opening && scroll.offset().y <= 0))) return;
     const place = placeIn(doc);
     this.held = place && { ...place, down: null, moved: drawn && this.measured(doc), anchor: null, until: Infinity, resuming: true };
@@ -941,6 +989,7 @@ export default class Docs extends View {
     if (this.glide.goal !== null) { this.jumpedTo = null; this.held = null; this.glide.stop(); }
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
     else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
+    else if (e.key === "escape" && this.contents) this.contents = false;
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
     else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);
@@ -1443,7 +1492,7 @@ export default class Docs extends View {
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
       .when(Boolean(doc) && !tight, (e) => e.child(line()))
-      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", "Find in this doc (Ctrl+F)", this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
+      .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
       .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
@@ -1630,12 +1679,14 @@ export default class Docs extends View {
     const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
     const rows = outlineOf(doc.blocks, section, { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
-    return rows.map(({ at, sub, fresh, answered }) => {
+    return rows.map(({ at, sub, fresh, asks, answered }) => {
       const here = !sub && at === section, now = here || at === reading;
-      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(10).py(sub ? 3 : 5).gap(8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
+      return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(asks ? 6 : 10).py(sub ? 3 : 5).gap(asks ? 4 : 8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
         .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.accent))))
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
+        // A question's check has its room from the start, or answering would wrap the heading again.
+        .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
         .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().map(tipOn(t, `answered-${at}`, "You answered it")).child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
     });
   }

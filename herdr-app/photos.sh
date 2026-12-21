@@ -7,7 +7,7 @@
 #                                  from, so it's right even after an edit
 #   photos.sh after <screen>...    this checkout as it is now
 #
-# Screens: sidebar home docs changes files, or all. Photos go to
+# Screens: sidebar home docs changes files search, or all. Photos go to
 # ~/.local/state/herdr-photos/<checkout>/<before or after>/, named
 # <scene>-<size>-<theme>.png. A new run replaces that checkout's last set, and
 # clears the sets of worktrees that are gone. On a Mac the window shows over the
@@ -21,13 +21,15 @@ THEMES="dark light"
 # Each scene with the screens it shows. The setups: rail-home has the sidebar
 # folded, HQ, and Home on a half; the docs, changes and files scenes have the
 # sidebar open and HQ full, with Docs in a tab or a panel at the side;
-# open-home has the sidebar open, HQ, and Home on a half.
+# open-home has the sidebar open, HQ, and Home on a half. The search lies over
+# whatever is shown until it's closed, so it's last.
 SCENES="rail-home:sidebar,home
 open-home:sidebar,home
 docs:docs
 doc:docs
 changes:changes
-files:files"
+files:files
+search:search"
 # The widths I keep the open sidebar and the side panel at.
 OPEN=430
 PANEL=830
@@ -51,8 +53,8 @@ case "$set_name" in before | after) shift ;; *) usage ;; esac
 
 for screen in "$@"; do
   case "$screen" in
-    sidebar | home | docs | changes | files | all) ;;
-    *) die "no screen called $screen (sidebar, home, docs, changes, files, or all)" ;;
+    sidebar | home | docs | changes | files | search | all) ;;
+    *) die "no screen called $screen (sidebar, home, docs, changes, files, search, or all)" ;;
   esac
 done
 # The scenes the named screens are in, in the order above whatever order they came in.
@@ -261,10 +263,15 @@ docs_tab() {
   fi
 }
 
+# The search, or Herdr's own command list in a set from before it.
+open_search() {
+  if [ -d "$tree/herdr-app/mods/tc-search" ]; then app mod.open --name tc-search; else app app.palette; fi
+}
+
 # Sets a scene up from whatever the last one left, so it looks the same alone.
 arrange() {
   local rail=48
-  [ "$(uname -s)" != Darwin ] || rail=76
+  [ "$(uname -s)" != Darwin ] || rail=84
   case "$1" in
     rail-home) docs_tab off; side_panel off; sidebar "$rail"; home_half on "$2" ;;
     open-home) docs_tab off; side_panel off; sidebar "$OPEN"; home_half on "$2" ;;
@@ -272,6 +279,7 @@ arrange() {
     doc) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.open=nav-flicker/plan.md ;;
     changes) docs_tab off; home_half off; sidebar "$OPEN"; side_panel changes ;;
     files) docs_tab off; home_half off; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
+    search) docs_tab off; home_half off; side_panel off; sidebar "$OPEN"; open_search ;;
   esac
 }
 

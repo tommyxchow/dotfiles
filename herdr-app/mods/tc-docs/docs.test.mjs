@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, columnsOf, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -103,6 +103,20 @@ test("removed text alone counts as no changed part", () => {
 });
 
 const D = (key, over = {}) => ({ key, hash: "h1", at: 100, verdict: null, title: key, ...over });
+
+test("a line with a picture in it marks only what changed: the words before it, after it, or the picture", () => {
+  const was = "# Night\n\n- **The sidebar** (`226`). ![Open](open.png) It draws right. Not seen on a Mac.\n\nTail that stays, long enough to keep this an edit.";
+  const marked = (now, before = lineKeys(parseDoc("a.md", was).body)) => {
+    const doc = parseDoc("a.md", now), { lines } = changedLines(doc.body, before);
+    return changedPieces(doc.blocks, lines, before).map((ranges, i) => ranges && (ranges.length ? ranges.map(([from, to]) => doc.blocks[i].text.slice(from, to)).join("|") : "all"));
+  };
+  assert.deepEqual(marked(was.replace("Not seen", "Now seen")), [null, null, "Now seen on a Mac.", null]);
+  assert.deepEqual(marked(was.replace("(`226`)", "(`227`)")), ["all", null, null, null]);
+  assert.deepEqual(marked(was.replace("open.png", "shut.png")), [null, "all", null, null]);
+  assert.deepEqual(marked(was.replace(" Not seen on a Mac.", "")), [null, null, "all", null], "words that went leave the bar where they were");
+  assert.deepEqual(marked(was.replace(" It draws right. Not seen on a Mac.", "")), ["all", "all", null], "with nothing left there, on the rest of the line");
+  assert.deepEqual(marked(was.replace("Not seen", "Now seen"), lineKeys(parseDoc("a.md", was).body).split(" ").filter((key) => key !== "!").join(" ")), [null, "all", null, null], "read before that was kept, on the picture");
+});
 
 test("a doc is new, changed or read by what was last opened", () => {
   const state = { since: 50, seen: { a: "h1", b: "h0", d: "h0" }, opened: { a: true, b: true }, done: {} };

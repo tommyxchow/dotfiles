@@ -7,11 +7,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { dayOf } from "./shared/activity.js";
 import { clock } from "./shared/format.js";
 import { appIcon } from "./shared/app-icon.js";
-import { ICON, ROW, lookOf } from "./shared/look.js";
+import { ICON, ROW } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
-import { stepBar, stepMark } from "./shared/steps-view.js";
+import { slotUnder, stepBar } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
-import { stateColor, stateMark, workColor } from "./shared/work-states.js";
+import { stateColor, workColor } from "./shared/work-states.js";
 import { goTo, heading, icon, leaves, pressable, section } from "./home-parts.js";
 import { LEAD, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
@@ -28,20 +28,13 @@ export function nowOf(t, { state, says, since }) {
   return [says || { working: "Working", waiting: "Waiting", done: `Finished${at}` }[state] || "Idle", t.muted];
 }
 
-// The step it's at has the mark of the state the work is in, as the sidebar draws it.
-const nowMark = (t, { state }) => (["blocked", "wrong", "working", "waiting"].includes(state) ? stateMark(t, state) : null);
-
-function stepsOf(t, row, step) {
-  const reached = row.steps.findLastIndex(({ at }) => at === "now" || at === "done");
-  return h_flex().id(`steps-${row.id}`).flex_none().children(row.steps.map((one, i) => h_flex().id(`step-${row.id}-${one.id}`).w(step).h(20).flex_none().items_center()
-    .when(Boolean(one.why), (e) => e.map(tipOn(t, `step-${row.id}-${one.id}`, `${one.name} skipped: ${one.why}`)))
-    .child(h_flex().w(ICON).flex_none().justify_center().child(stepMark(t, one, t.foreground, nowMark(t, row))))
-    // A step's line runs to the next one, and is brighter behind where the work is.
-    .when(i < row.steps.length - 1, (e) => e.child(div().flex_1().h(1).mx(6).bg(i < reached ? t.dim : lookOf(t).rule)))));
-}
+const AFTER_BAR = 16; // Between the last piece and how it stands, so the two don't touch.
+// The bar with a piece under each of the table's columns. A skipped one says why on hover.
+const stepsOf = (t, row, step, color) => h_flex().w(6 * step).flex_none().child(stepBar(t, row.id, row.steps, color, slotUnder(step), { tall: 20, each: ({ name, why }, cell) => cell.when(Boolean(why), (e) => e.map(tipOn(t, `skipped-${row.id}-${name}`, `${name} skipped: ${why}`))) }));
 
 function line(t, row, columns, table) {
   const [who, color] = nowOf(t, row), app = row.app && appIcon(row.app, ICON, t), own = row.app || row.taken ? row.task : NO_AGENT, under = columns.who > 0 ? own : own === NO_AGENT ? `${NO_AGENT}, ${who}` : who; // Never the same words twice on a row.
+  const hue = workColor(t, row.state === "shipped" ? "idle" : row.state, row.wrong);
   const quiet = columns.who > 0 ? t.dim : color === t.muted ? t.dim : color;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(TABLE_ROW).flex_none().items_center()
     .child(h_flex().when(table, (e) => e.w(columns.name).flex_none()).when(!table, (e) => e.flex_1().min_w(0)).pr(16).gap(8).items_start()
@@ -49,8 +42,8 @@ function line(t, row, columns, table) {
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, row.name)).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
           .when(Boolean(row.url), (e) => e.child(leaves(t)))) // Work with no agent here opens in the browser.
         .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).map(tipOn(t, `under-${row.id}`, under)).child(under)))))
-    .child(table ? stepsOf(t, row, columns.step) : stepBar(t, row.id, row.steps, workColor(t, row.state === "shipped" ? "idle" : row.state, row.wrong)))
-    .when(columns.who > 0, (e) => e.child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who)));
+    .child(table ? stepsOf(t, row, columns.step, hue) : stepBar(t, row.id, row.steps, hue))
+    .when(columns.who > 0, (e) => e.child(div().id(`now-${row.id}`).ml(AFTER_BAR).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who)));
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
@@ -58,7 +51,7 @@ export function steps(t, { work, at }) {
   const rows = [...work.agents.map((agent) => ({ ...agent, steps: agent.steps ?? NONE })), ...work.loose].map((row) => ({ ...row, id: row.id ?? row.address })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
   return section("steps", v_flex().when(table, (el) => el.child(h_flex().h(20).text_size(SMALL).text_color(t.dim).child(div().w(columns.name).flex_none())
     .children(STEPS.map(({ id, name }) => div().w(columns.step).flex_none().whitespace_nowrap().child(name)))
-    .when(columns.who > 0, (e) => e.child("Now")))).children(rows.map((row) => line(t, row, columns, table))));
+    .when(columns.who > 0, (e) => e.child(div().ml(AFTER_BAR).child("Now"))))).children(rows.map((row) => line(t, row, columns, table))));
 }
 
 // "Retry failed uploads  #37 in review, no agent on it": what it is, how it stands, and that nobody has it, unless someone does.

@@ -1,7 +1,7 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
-import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, resolvePath } from "./shared/markdown.js";
+import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, imagesIn, resolvePath } from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
@@ -253,30 +253,54 @@ export function shareAbove(block, offset) {
 const sentences = (line) => [...line.matchAll(/\S.*?(?:(?<!\b\w|^\W*\d+)[.!?](?=["')\]*_`]*\s)["')\]*_`]*|$)/g)].map((m) => [m.index, m.index + m[0].trimEnd().length]);
 const said = (text) => `~${hash(text)}`; // Apart from the lines' keys, so a line cut from a longer one still counts as changed.
 
-// Each line as a short key and each of its sentences as another, so what was last read can be kept
-// without keeping the text.
-export const lineKeys = (body) => [...new Set(body.split("\n").map((l) => l.trim()).filter(Boolean)
-  .flatMap((l) => [hash(l), ...sentences(l).map(([from, to]) => said(l.slice(from, to)))]))].join(" ");
+// A line with a picture in it is a few pieces on the page: the words before it, the picture and the words after.
+function cutAtPictures(line) {
+  const words = [], pictures = [];
+  let from = 0;
+  for (const m of imagesIn(line)) { words.push(line.slice(from, m.index).trim()); from = m.index + m[0].length; pictures.push(line.slice(m.index, from)); }
+  return { words: [...words, line.slice(from).trim()].filter(Boolean), pictures };
+}
+const CUT = "!", pieceKey = (piece) => said(`${CUT}${piece}`); // The first says the keys below have these.
+
+// Each line as a short key, and each of its sentences and of the pieces a picture cuts it into as another, so
+// what was last read can be kept without keeping the text.
+export const lineKeys = (body) => [...new Set([CUT, ...body.split("\n").map((l) => l.trim()).filter(Boolean).flatMap((l) => {
+  const { words, pictures } = cutAtPictures(l);
+  return [hash(l), ...words.flatMap((w) => sentences(w).map(([from, to]) => said(w.slice(from, to)))), ...(pictures.length ? [...words, ...pictures].map(pieceKey) : [])];
+})])].join(" ");
+
+// Of the new lines with a picture in them, the words that are new, and the pieces that stayed. A line that only lost
+// something has nothing new in it, so all of it counts.
+function cutLines(lines, known) {
+  const fresh = new Set(), stayed = new Set();
+  if (known.has(CUT)) for (const line of lines) {
+    const { words, pictures } = cutAtPictures(line), all = [...words, ...pictures], kept = all.filter((piece) => known.has(pieceKey(piece)));
+    if (!pictures.length) continue;
+    if (kept.length < all.length) for (const piece of kept) stayed.add(piece);
+    for (const piece of words) if (!stayed.has(piece)) fresh.add(piece);
+  }
+  return { fresh, stayed };
+}
 
 // Where each piece of the page changed since `before`: null when it didn't, and an empty list when all of
 // it is new or it only lost something. Otherwise [from, to] in its text for each new sentence, or each new
 // line of code or of a table. `before` from a doc read before sentences were kept can't say which are new.
 export function changedPieces(blocks, lines, before) {
   if (!lines.size) return [];
-  const known = new Set(before?.split(" ")), sentencesKept = before?.includes("~");
-  return blocks.map((block) => changedIn(block, lines, known, sentencesKept));
+  const known = new Set(before?.split(" ")), sentencesKept = before?.includes("~"), cut = cutLines(lines, known);
+  return blocks.map((block) => changedIn(block, lines, known, sentencesKept, cut));
 }
 // The lines many code blocks and tables share, like a fence, a closing brace or a rule, which say nothing
 // about whether this one is new. A table's header row is left out below for the same reason.
 const FRAME = /^(?:`{3,}.*|~{3,}.*|[^\p{L}\p{N}]+)$/u;
-function changedIn(block, lines, known, sentencesKept) {
+function changedIn(block, lines, known, sentencesKept, cut) {
   if (block.line !== undefined) return lines.has(block.line.trim()) ? [] : null;
-  if (block.kind === "image") return [...lines].some((l) => l.includes(block.text)) ? [] : null;
+  if (block.kind === "image") return !cut.stayed.has(block.text) && [...lines].some((l) => l.includes(block.text)) ? [] : null;
   if (!block.text) return null;
   const prose = block.kind === "text", fresh = [];
   let at = 0, changed = false, kept = false;
   for (const line of block.text.split("\n")) {
-    const isNew = lines.has(line.trim()), parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
+    const isNew = lines.has(line.trim()) || (prose && cut.fresh.has(line.trim())), parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
     changed ||= isNew;
     for (const [from, to] of parts) {
       if (isNew && !(prose && known.has(said(line.slice(from, to))))) fresh.push([at + from, at + to]);

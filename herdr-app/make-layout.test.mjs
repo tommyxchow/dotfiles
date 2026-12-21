@@ -61,11 +61,10 @@ test("the sidebar's top, spaces and agents parts move to tc-side, and its foot s
   assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
-test("macOS's own window buttons keep their place from the left, on the line of the search box", () => {
+test("macOS's own window buttons start in line with the headings under them, on the line of the search box", () => {
   const tc = tcLayout({ ...main(), traffic_lights: [12, 16] }, "0.1.20");
-  const line = 28.5, [x, y] = tc.traffic_lights;
-  assert.equal(x, 12);
-  for (const tall of [14, 16]) assert.ok(Math.abs(y + tall / 2 - line) <= 0.5, `${tall} tall`);
+  const [x, y] = tc.traffic_lights;
+  assert.deepEqual([x + 1, y + 16 / 2], [16, 28.5], "drawn 1 in, and 16 tall");
 });
 
 test("a right-click in a terminal opens our menu", () => {

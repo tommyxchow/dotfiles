@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { PAGE, TERMINAL, homePage, later } from "../../test/home-pages.mjs";
+const { dress } = await loadMod("../shared/look.js"), { done, ahead } = dress(theme()).look.steps;
 
 const { mondayOf } = await loadMod("tc-docs/home-usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -132,12 +133,12 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   assert.match(text(half.at("work-pr")), /No agent on it, #3 in review/, "with no column for how it stands");
 });
 
-test("a step has the same sign as in HQ's status, and the one it's at that of its state", async () => {
+test("the table's steps are the bar a row has: filled when done, hollow when skipped, and the state's color on the one it's at", async () => {
   const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
   localStorage.setItem("agents.view", "steps");
-  const t = theme(), drawn = page.draw(), sign = (id, step) => { const at = kids(find(drawn, `step-${id}-${step}`))[0], it = kids(at)[0]; return /check/.test(JSON.stringify(it)) ? `✓ ${style(it, "text_color")}` : /minus/.test(JSON.stringify(it)) ? "–" : style(it, "border_1") ? "○" : `● ${style(it, "bg")}`; };
-  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => sign("a", step)), ["–", `✓ ${t.muted}`, `● ${stateColor(t, "blocked")}`, "–", "○"]);
-  assert.equal(sign("b", "shipped"), `✓ ${t.ansi2}`);
+  const t = theme(), drawn = page.draw(), fill = (id, step) => style(find(drawn, `step-${id}-${step}`), "bg") ?? "hollow";
+  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => fill("a", step)), ["hollow", done, stateColor(t, "blocked"), "hollow", ahead]);
+  assert.equal(fill("b", "shipped"), t.ansi2);
 });
 
 test("work a helper has, or agents that share a folder, never says no agent is on it", async () => {

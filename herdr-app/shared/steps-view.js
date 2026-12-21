@@ -1,49 +1,43 @@
-// The six steps (steps.js) drawn two ways. A bar of six slots is for a row, too small for signs: a step that's done is
-// filled, the one it's at takes the work's color, one ahead is faint, and one skipped is a hollow outline, fainter still,
-// so it's never taken for done. Where each has room for a sign, on a card and in the Agents page's table, they are the
-// ones HQ's status prints (status.md): a check for done, a dot for the one it's at, a ring for one ahead and a dash for
-// one skipped.
+// The six steps (steps.js) as one drawing wherever they show: six equal pieces in a line, and what each looks like says
+// where it stands. One that's done is filled, the one it's at is thicker and in the work's color, one ahead is faint, and
+// one skipped is a hollow outline, so it's never taken for done. A small row has the pieces alone, a card has each one's
+// name under it, a table lines them up under its columns, and on Home the agent stands on the one it's at. Only the
+// width differs, so a bar learned in one place reads the same in the next. The sizes and colors are the look's (look.js).
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { lookOf } from "./look.js";
 import { gapsOf } from "./steps.js";
 
-// The widest a bar gets, with one of its steps under way.
-export const stepBarPx = (t) => { const { w, nowW, gap } = lookOf(t).steps; return 5 * (w + gap) + nowW; };
-const DOT = 8, SIGN = 12, SLOT_GAP = 3, SLOT_H = 4;
+const GAP = 3;
+// How wide a row's bar is.
+export const stepBarPx = (t) => 6 * lookOf(t).steps.w + 5 * GAP;
+// How wide a piece is in a bar that fills `room`, and where the piece of step `i` starts.
+export const slotIn = (room) => Math.floor((room - 5 * GAP) / 6);
+export const slotLeft = (i, width) => i * (width + GAP);
+// How wide a piece is under a table's columns, `column` apart.
+export const slotUnder = (column) => column - GAP;
+// How far a piece's top is from the bar's bottom, for what stands on it.
+export const slotTop = (t, now) => { const { h, nowH } = lookOf(t).steps; return now ? nowH : (nowH + h) / 2; };
 
 export const isShipped = (steps) => steps.at(-1).at === "done";
 
-// The look says how wide each is, and the one it's at is the widest. With `width` all six are that wide, for a bar something stands on.
-export function stepBar(t, id, steps, color, width = null) {
-  const { done, ahead, skipped, ...sizes } = lookOf(t).steps, shipped = isShipped(steps);
-  const { w, h, nowW, nowH, gap } = width === null ? sizes : { w: width, h: SLOT_H, nowW: width, nowH: SLOT_H, gap: SLOT_GAP };
-  return h_flex().id(`steps-${id}`).when(width !== null, (el) => el.w(6 * w + 5 * gap)).flex_none().gap(gap).items_center().children(steps.map(({ id: step, at }) => {
-    const now = at === "now", tall = now ? nowH : h, slot = div().id(`step-${id}-${step}`).w(now ? nowW : w).h(tall).flex_none().rounded(tall / 2);
-    return at === "skipped" ? slot.border_1().border_color(skipped) : slot.bg(now ? color : at === "next" ? ahead : shipped ? t.ansi2 : done);
+// `width` is one piece's, a row's own when left out, or "fill" for six that share the line. Each sits in a cell `tall`
+// high, which `each` can add to, like a tooltip, since the piece itself is too thin to point at.
+export function stepBar(t, id, steps, color, width = null, { tall = null, each = (_step, cell) => cell } = {}) {
+  const { w, h, nowH, done, ahead, skipped } = lookOf(t).steps, shipped = isShipped(steps), wide = (el) => (width === "fill" ? el.flex_1().min_w(0) : el.w(width ?? w).flex_none());
+  return h_flex().id(`steps-${id}`).when(width === "fill", (el) => el.w_full()).when(width !== "fill", (el) => el.w(6 * (width ?? w) + 5 * GAP)).flex_none().gap(GAP).children(steps.map((step) => {
+    const now = step.at === "now", high = now ? nowH : h, slot = div().id(`step-${id}-${step.id}`).w_full().h(high).rounded(2);
+    return each(step, wide(h_flex().id(`cell-${id}-${step.id}`)).h(tall ?? nowH).items_center())
+      .child(step.at === "skipped" ? slot.border_1().border_color(skipped) : slot.bg(now ? color : step.at === "next" ? ahead : shipped ? t.ansi2 : done));
   }));
 }
-// How wide each is in a bar of equal ones that fills `room`, and where the slot of step `i` starts.
-export const slotIn = (room) => Math.floor((room - 5 * SLOT_GAP) / 6);
-export const slotLeft = (i, width) => i * (width + SLOT_GAP);
 
-// A step's sign. `color` is the work's own, for the step it's at, or `now` what to draw there in place of a dot.
-export function stepMark(t, { id, at }, color, now = null) {
-  const sign = (name, ink, size) => svg(`mods/tc-docs/${name}.svg`).size(size).flex_none().text_color(ink), dot = () => div().size(DOT).flex_none().rounded_full();
-  if (at === "done") return sign("check", id === "shipped" ? t.ansi2 : t.muted, SIGN);
-  if (at === "now") return now ?? dot().bg(color);
-  return at === "next" ? dot().border_1().border_color(t.dim) : sign("minus", lookOf(t).steps.skipped, 10);
-}
-
-// A sign for each step joined by a line, with its name under it, then why each skipped one is.
-export function stepTimeline(t, id, steps, color) {
-  const reached = steps.findLastIndex(({ at }) => at === "now" || at === "done"), gaps = gapsOf(steps);
-  return v_flex().id(`timeline-${id}`).gap(6)
-    .child(h_flex().children(steps.map(({ id: step, name, at }, i) => v_flex().when(i < steps.length - 1, (el) => el.flex_1().min_w(0)).gap(4)
-      .child(h_flex().h(SIGN).items_center()
-        .child(h_flex().id(`dot-${id}-${step}`).w(SIGN).flex_none().justify_center().child(stepMark(t, { id: step, at }, color)))
-        .when(i < steps.length - 1, (el) => el.child(div().flex_1().h(1).mx(3).bg(i < reached ? t.dim : t.border))))
-      .child(div().whitespace_nowrap().text_size(12).text_color(at === "now" ? t.foreground : at === "done" ? t.muted : t.dim).child(name)))))
-    .when(gaps.length > 0, (el) => el.child(v_flex().text_color(t.dim).children(gaps.map((words) => div().child(words)))));
+// The bar with each step's name under its piece, then why each skipped one is.
+export function namedSteps(t, id, steps, color) {
+  const gaps = gapsOf(steps), { faint } = lookOf(t);
+  return v_flex().id(`named-${id}`).gap(4).child(stepBar(t, id, steps, color, "fill"))
+    .child(h_flex().gap(GAP).text_size(12).children(steps.map(({ id: step, name, at }) => div().id(`name-${id}-${step}`).flex_1().min_w(0).whitespace_nowrap()
+      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()).child(name))))
+    .when(gaps.length > 0, (el) => el.child(v_flex().text_color(faint).children(gaps.map((words) => div().child(words)))));
 }
