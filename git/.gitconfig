@@ -2,8 +2,15 @@
 	name = Tommy Chow
 	email = tommyxchow@gmail.com
 [core]
-	fsmonitor = true
-	untrackedCache = true
+	# Off by default. The watcher (git fsmonitor--daemon) is one process per repo
+	# or worktree that runs until its folder is deleted, and tests that leave
+	# scratch repos in the temp folder once built up 2,678 of them holding 102 GB.
+	# Small repos gain nothing from it. The untracked cache goes with it, since
+	# without the watcher it trusts folder times Git calls unreliable on Windows.
+	# For one big repo, about 10,000 files or more, turn both on inside it:
+	#   git config core.fsmonitor true && git config core.untrackedCache true
+	fsmonitor = false
+	untrackedCache = false
 	autocrlf = input
 [index]
 	skipHash = true
