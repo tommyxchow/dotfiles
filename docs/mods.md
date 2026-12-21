@@ -17,8 +17,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
   message are in `shared/comments.js`, since Changes draws its comments the same way.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
-  `home-style.js` holds the sizes that shape a section and the charts' colors, and `home-needs.js`, `home-cards.js`,
-  `home-steps.js`, and `home-side.js` draw them. `commits.mjs` reads
+  `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
+  charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
+  went wrong), `home-docs.js`, `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
+  where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
+  and in `halves` for where they sit two abreast. The bar over all four pages is `pageSwitch` in `pages-row.js`. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. `home-looks.js` keeps
   what each agent on screen last had in front of it, which `look.mjs` finds with Git and GitHub every 20 seconds. They
   work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
