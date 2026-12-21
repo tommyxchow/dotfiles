@@ -1,0 +1,239 @@
+# My design picks, with pictures
+
+Verdict: nothing for you; a session reads this before it designs or changes a screen of mine.
+
+These are choices I made, as of December 21, 2026: what won, what lost, and why. They are examples of my taste, not rules. The rules are in `~/.claude/references/ui.md`, and they win where the two differ. A pick was made for one screen, so take the reason from it before the look.
+
+Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, Changes its diff view, Home a page that sums up the day, and HQ the session that runs the others. In a picture, each option says Picked or Lost, and a part with neither is there for context. A number like 165f is the question and the option. Quotes are what I typed in chat, with only the spelling fixed. Each source is a plan under `~/docs` or `~/.claude/plans`, on the machine where I picked.
+
+## What I'm going for
+
+> i want this all to feel like great, good, fun, and rewarding and good vibes enjoyable lovely pretty to look at all day so that i don't really get tired of it exhausted bored of it
+
+- **Minimal, with a bit more character** (12/19): "i like and enjoy the minimalism and design of it, but just feels a bit TOO boring you know". How much more: "small-medium amount".
+- **Richer parts where they tell me something** (12/20): "i like this timeline view thing, like the richer more details or creative components and visuals like that". That was about [the line of steps](#every-step-shows-even-the-ones-ahead).
+- **Nothing odd for its own sake** (12/19): "things that are like borderline useless or odd or weird like that we shouldn't have". That was a chart whose bars each opened a doc it had picked for me. The click came out.
+
+## Color and emphasis
+
+### The card that needs me is a soft red with a fine edge
+
+![The picked card in dark and light, then the glow and the flat red that lost](design-picks/red-card.webp)
+
+- **Won:** 165f, a quiet red that gets a little lighter toward the bottom, inside a fine edge of the same red. What to do comes first.
+- **Lost:** the glow (126a). I picked it as a drawing, then saw it built: "that gradient looks really ugly". It faded sideways into gray, and the ask sat at the bottom of a tall card. Flat red and an edge with no fill lost too.
+- **Why:** "how come u still using gray what about a transparent gradient or like a more subtle one". The fine edge holds the shape, so the red can stay quiet.
+- **Source:** 12/20, questions 126 (`docs-inspo`) and 165 (`docs-cards`). Live.
+
+### Emphasis that looks cheap comes off
+
+![A card with a red outline, and the same card without it, with the corners zoomed in](design-picks/no-outline.webp)
+
+- **Won:** no loud outline. The dot, the filled surface and one solid button carry it.
+- **Lost:** a bright red border around the card.
+- **Why:** "that red border maybe feels a bit too strong or feels a bit cheap". Borders aren't banned, though: "i'm actually fine with bordered cards if the border is like more subtle or more professional/polished/cleaner". That is how 165f got its edge the next day.
+- **Source:** my words, 12/19 and 12/20; `look-spice`. Live, as 165f.
+
+### A short tint says how a doc stands
+
+![The tint behind a doc's title, red and green, in dark and light](design-picks/tint.webp)
+
+- **Won:** 1a, a short tint behind the title, red when the doc needs me and green when it's good. It scrolls away with the title.
+- **Lost:** a stronger box with no tint, and the first tint, which was twice as tall and stayed behind the text.
+- **Why:** the tall one was "a tad bit too much", and with none "i lowkey missed the red color like some of it at least. i like colors just not overdoing".
+- **Source:** 12/19, `docs-reader`. Live.
+
+### Green got deeper in light, and red stayed as it was in dark
+
+![Line counts in light with the old and deeper green, and in dark with the softer and brighter red](design-picks/green.webp)
+
+- **Won:** 102a, a deeper green for small numbers in light. 112a, the red in dark stays as it was.
+- **Lost:** the paler green, and a brighter red that measured better (6.3:1 against 4.4:1).
+- **Why:** "sometimes accessible colors look really ugly, too bright". On the red I asked which was better, was told the brighter one leaned toward salmon, and kept today's.
+- **Source:** 12/20, questions 102 (`second-look`) and 112 (asked in chat). Live.
+
+### The day is one bar
+
+![Four things that could sit under the search box, with the single bar picked](design-picks/day-bar.webp)
+
+- **Won:** 72d, one bar split into what needs me, unread and read, in the colors of the dots.
+- **Lost:** leaving it empty, which was the recommended pick, a chart by hour, and a dot per doc.
+- **Why:** "the d option the day as one bar thing kinda looks cool, having a visual to see what needs me and unread and read etc maybe helpful idk". So it was a lean: I asked whether to go with nothing instead, was told to go with d, and kept it.
+- **Source:** 12/19, `look-spice`. Live.
+
+## Type
+
+### Allo, everywhere but code
+
+![The same paragraph in converted Allo, Allo as shipped, and Figtree, with letters zoomed in](design-picks/allo.webp)
+
+- **Won:** 21a, Allo, converted to TrueType so Windows draws it evenly. Then 55a and after, across the whole app.
+- **Lost:** Figtree: "feels more like ui/marketing page font than like readability". Wix Madefor Text, Schibsted Grotesk and Commissioner were on the same sheet.
+- **Why:** "i really like allo tbh it's a shame it doesn't work". The font was right and only its file format was wrong, so the fix was the file.
+- **Source:** 12/19, `sans-ranking` and `allo-everywhere`. Live, from `fonts/allo-tt` in this repo.
+
+### Two reading fonts, and a serif covers the whole doc
+
+![A doc set fully in the serif, beside one where only the text is](design-picks/serif.webp)
+
+- **Won:** 55a, one switch between Sans (Allo) and Serif (Libron), and either one sets the title, headings and text.
+- **Lost:** a menu of three named fonts, and a serif that changed only the paragraphs. Libron beat Literata and Platypi.
+- **Why:** "just pick between serif and sans serif not have that many options if it causes bloat". For the serif I asked for "polished, readable, nice sharp crisp fancy, consistent, and not too weird/quirky".
+- **Source:** 12/19, `serif-ranking` and `allo-everywhere`. Live.
+
+## Lists and rows
+
+### What to read leads, and a colored chip names the kind
+
+![The three homepage options, all picked and joined](design-picks/homepage.webp)
+
+- **Won:** 159, all three options joined. Docs worth reading lead, each has a colored chip, and a switch groups them by kind.
+- **Lost:** the kind as a plain word, and one flat list of everything unread. An icon per kind lost in an earlier round.
+- **Why:** "i like the colored chips tho too, and having an option to group or have that grouped view would be cool nice too. so maybe all combined then?" The redesign swapped the chip for a thin bar and a word, and I "kinda missed the before chips felt more readable". I now lean back to the chips (261a).
+- **Source:** 12/20, `docs-cards`. Live.
+
+### One quiet line under a title
+
+![A row with one line under its title, beside the older row with up to three](design-picks/rows.webp)
+
+- **Won:** 166a, one line under the title, with the session's name on the right. 167a, always the clock time.
+- **Lost:** up to three lines in mixed sizes and grays, small text on a line of its own, and "12m ago".
+- **Why:** three lines "feels a bit too much tbh and like the different colors font sizes and the different casings all look a bit too much too inconsistent noisy messy". One bare line was too little the day before: "all one line feels a bit too compact".
+- **Source:** 12/20, `docs-cards`. Live.
+
+### Agents are one list, with less on each row
+
+![The agents list after the note, beside the first drawing](design-picks/agents-list.webp)
+
+- **Won:** 177a, agents and their progress in one list. After my note, a skipped step became a hollow slot, and the step's name moved to hover.
+- **Lost:** two separate lists, and a dot for a skipped step.
+- **Why:** "that dot still feels a bit off weird and it does feel a tad bit cluttered". I had to ask what the dot meant.
+- **Source:** 12/20, `home-page`. Live.
+
+### A timeline entry keeps its icon
+
+![Timeline entries marked with icons, beside the same entries with dots](design-picks/timeline-icons.webp)
+
+- **Won:** 201a, each entry keeps the icon of its kind, on the line.
+- **Lost:** a colored dot.
+- **Why:** the reason I was given and took: nearly every dot was green or teal, so color alone had to tell shipped from decided.
+- **Source:** 12/20, question 201 in `style-sheet/before-after.md`. Not built.
+
+### Every step shows, even the ones ahead
+
+![A step line that stops at the current step, beside one with all six](design-picks/steps.webp)
+
+- **Won:** 171a, the same six steps every time, with the ones ahead muted.
+- **Lost:** a line that ended at the current step, seven steps with Git's own, and four.
+- **Why:** "it should have like the next steps but like muted or faded or something to signify what's left".
+- **Source:** 12/20, my words, then `home-page`. Live.
+
+## Whole screens
+
+### Docs is the look I like
+
+![The Docs homepage and a doc's page](design-picks/docs-look.webp)
+
+- **Won:** a page that says what needs me first, and a calm reading page behind it.
+- **Lost:** a split view and a timeline.
+- **Why:** "the docs view overall design and design language currently i'm a fan of". Files and Changes were then redone to match it.
+- **Source:** 12/19, `docs-reader`. Live.
+
+### Changes opens as a page to read
+
+![Reader and the list beside the diff, both picked, and one long scroll, which lost](design-picks/changes-views.webp)
+
+- **Won:** 20, both a and c. Reader is the default, and the list beside the diff is one click away.
+- **Lost:** 20b, every file in one long scroll.
+- **Why:** I rarely read every diff but want to know what changed. The list is for a change I go through properly.
+- **Source:** 12/19, `panels-overhaul`. Live.
+
+### Text keeps its width, and a wide table takes the margins
+
+![A readable column with a table wider than it, above a doc that went wide as a whole](design-picks/wide-tables.webp)
+
+- **Won:** 196a, with my note "i feel like the table should be centered too". The picture is from before that note.
+- **Lost:** the whole doc going wide, and staying narrow until I press a button.
+- **Why:** the reason I was given and took: a wide table gets its room even in a doc that is mostly text, and lines stay short enough to read.
+- **Source:** 12/20, `docs-cards`. Live, centered.
+
+### Folded, the sidebar counts
+
+![An icon per agent, the counts that replaced it, and the card they open](design-picks/folded-sidebar.webp)
+
+- **Won:** 183a, a count per state, with the full list on hover, in the same order as the open sidebar.
+- **Lost:** an icon for every agent, one ring, and one icon.
+- **Why:** "just need the essentials and a summary", with the agents a hover away.
+- **Source:** 12/20, `style-sheet`. Approved, not live yet.
+
+### Home shows a bit of everything
+
+![Home with what needs me on top and four agent cards](design-picks/home.webp)
+
+- **Won:** 168a, a bit of each section, with a tab for the whole of it. 178a, an agent's card shows what it's looking at and one line on what it's doing. 179a, Activity is one line a row with the rest on hover.
+- **Lost:** one long page, a wall of agents, cards full of an agent's last words, and two lines a row.
+- **Why:** the first card "feels a bit too cluttered". I wanted a "kinda cool interface that lets u basically see what each agent is doing". The mockups: "loving the dashboard mockups it's looking so freakin awesome".
+- **Source:** 12/20, `home-page`. The page is live, and its agent cards come next.
+
+## Character and motion
+
+### More of its own, not a plainer kit
+
+![The sheet with more character, above the plainer one](design-picks/character.webp)
+
+- **Won:** 185a: warmer grays, buttons that look like keys, counts that lead a heading, a thin bar in place of the kind's chip, and six steps that rise into an arc when nothing needs me. 181a, under it, gives buttons and boxes a soft fill with a fine line.
+- **Lost:** the plainer sheet, and buttons with only a line or only a fill.
+- **Why:** I had noticed that it all "feels shadcn like".
+- **Kept on a second look:** "i think i like the refinements done in the afters generally so far". I like totals lined up on the right with the numbers under them. On the button that looks like a key: "i guess i like it".
+- **Changed since:** the line beside a heading and the arc lost, as the next entry shows, and the thin bar is likely to go back to a chip. Don't copy those three from the picture.
+- **Where it stands:** the build started on December 20 (209a), one screen at a time, and the original look is saved in case I go back.
+- **Source:** 12/20, `style-sheet` and its `before-after.md`. Being built.
+
+### A heading needs no line, and all clear is a check
+
+![The heading and the all-clear that won, beside the line and the arc that lost](design-picks/second-look.webp)
+
+- **Won:** 260a, today's heading with the totals moved to the right edge and no line. 262a, "Nothing needs you" at full size with a bolder check.
+- **Lost:** 185a's big count with a line running across, and its arc in a small card. The other options lost too: the big count with no line, and a count of what shipped under the all-clear.
+- **Why:** "still just not really a fan of that header with border/divider thing you're doing in various places". On the arc: "i kinda like miss the checkmark tho a bit maybe?"
+- **Leaning, not settled:** 261a, a filled chip for a doc's kind. I picked it, then asked about adding icons.
+- **Source:** 12/21, `style-sheet/before-after.md`. Not live yet.
+
+### An arc and a bookshelf were too much
+
+![The day drawn as an arc and docs drawn as books, which lost, and agents that walk their steps, which get a try](design-picks/too-much.webp)
+
+- **Lost:** the day drawn as an arc, and docs drawn as books on a shelf.
+- **Why:** "the arc thing changing bending more feels like doing too much, gimmicky, same for the bookshelf thing and i'd have to rotate my head to read things".
+- **Worth a try:** on Home, each agent's icon walks along its steps, which "looks pretty cool too". It gets drawn at real size first, and built if it holds up (216a).
+- **Source:** 12/20, my words on `style-sheet/before-after.md`.
+
+### Small motion, so it feels alive
+
+![A card marked done gets a check, folds away, and the page turns green](design-picks/motion.webp)
+
+- **Won:** backgrounds, tooltips and hover cards that fade in and out. I asked for soft motion on the cards too, and a session chose what you see here: the check, the fold and the green page.
+- **Lost:** backgrounds that snap on and off.
+- **Why:** "having little subtle animations like that is something i like having those nice little touches so that apps feel like polished and alive ish and elegant nice fun to use".
+- **The limit:** "for actions like that happen often quickly we want to avoid animation" (12/19).
+- **Source:** 12/20, my words; `motion-pass` has the rest. Live.
+
+## Smaller calls, in my words
+
+- **Not everything is an icon** (12/19): letters drawn as icons looked "kinda unsharp. we don't HAVE to iconify everything btw only when it makes sense".
+- **A side button stays quiet** (12/19): "the show highlights button feels kinda loud. like maybe a lighter less prominent button type".
+- **No line held open for text that isn't there** (12/19): "in this list it should not have that random weird whitespace it looks off".
+- **Empty space can do a job** (12/19), on a mark that shows up in a row's spare room: "very smart use of space. like that keep that smart usage of space".
+
+## Patterns a session sees, not picks of mine
+
+A session wrote this part from the entries above. Treat it as a guess, and go by the entries where they disagree.
+
+- **Options often get joined.** 20, 159 and 165f each took two or three.
+- **A drawing isn't the last word.** The glow, the skipped-step dot and the arc all won as drawings and lost on a second look.
+- **Short at rest, more on hover.** The rows, the agents list, the folded sidebar and Activity all went this way.
+- **Character has to read at a glance.** The step line and the day's bar stayed. The day as an arc and the shelf were drawn from real data too, and still lost.
+
+## Adding a pick
+
+Add an entry only for a choice I made, with its question or my words as the source and a picture that shows what lost. When a later pick replaces one, change that entry instead of adding a second. This repo is public, so check a picture for file paths, session text and work names, and keep it under about 100KB.
