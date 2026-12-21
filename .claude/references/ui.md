@@ -60,7 +60,8 @@ A picture I pick from or compare, like directions, a before and after, or a work
 - A before and after or options picture marks what changed: numbered callouts on the after panel, matched to a short legend.
 - Before and after show the same content at the same crop and size, and each panel's caption names its size and theme.
 - Anything small, like an icon's alignment or a letter's sharpness, gets a zoomed inset.
-- Each option's panel carries the letter its question uses, so a reply like `31b` names the panel labeled b.
+- Each question's options sit together in one section under its own heading, in question order, with nothing from another question inside it. Each panel carries its question's number and its letter, like `1a` and `1b`, so a reply like `31b` names question 31's panel labeled b.
+- A picture of options sits on a plain dark page, not a light or busy backdrop, with clear space between sections, so each panel reads on its own; I check dark first.
 - A picture is no taller than about two screens; past that it is split by screen, since chat shrinks a tall one and the detail is lost.
 - One caption line names anything that looks off or wasn't tried.
 - A mockup or design I hand over is the spec unless I call it inspiration: match its layout, content, and look, and let the craft skills fill in what a picture can't show, like hover and press states, the motion under Feel by default, empty states, and other sizes. An improvement to the design itself comes to me as a pick beside it, never mixed in.
