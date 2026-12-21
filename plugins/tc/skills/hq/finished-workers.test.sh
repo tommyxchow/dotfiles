@@ -6,7 +6,7 @@ script="$(cd "$(dirname "$0")" && pwd)/finished-workers.sh"
 # The stubs sit on PATH in the shell's own form. Folders use a C:/ path on
 # Windows, so none sits under /tmp, which the orphan sweep's stubbed Mac
 # counts as a temp folder.
-base="$(mktemp -d)"
+base="$(mktemp -d)" || exit 1
 trap 'rm -rf "$base"' EXIT
 tmp=$base
 command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
@@ -28,27 +28,34 @@ mkdir -p "$stub/bin" "$state/closes"
 # after the listing, and one listed in $stub/busy has a background job still
 # working. A terminal's agent pid is 1000 plus its number. keys are logged
 # too. A terminal that got /exit and enter shows as finished in hc get's
-# state, which quit.sh waits for, unless $stub/stuck lists it.
+# state, which quit.sh waits for, unless $stub/stuck lists it. Terminals in
+# $stub/arrived.json show from the second ls of a run on, like a session
+# started after the listing. "<worker> <terminal>" in $stub/resumes puts the
+# worker at work on its next turn once that terminal is killed, as if a message
+# reached it while --apply was stopping its leftovers.
 cat >"$stub/bin/hc" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   ls)
     calls=$(cat "$STUB/ls-calls" 2>/dev/null || echo 0)
     echo $((calls + 1)) >"$STUB/ls-calls"
-    if [ "$calls" -gt 0 ] && [ -s "$STUB/moved" ]; then
-      jq --rawfile moved "$STUB/moved" '.terminals |= map(
-        .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end)' "$STUB/ls.json"
-    else
-      cat "$STUB/ls.json"
-    fi ;;
+    moved=/dev/null arrived=/dev/null
+    [ "$calls" -gt 0 ] && [ -s "$STUB/moved" ] && moved="$STUB/moved"
+    [ "$calls" -gt 0 ] && [ -s "$STUB/arrived.json" ] && arrived="$STUB/arrived.json"
+    jq --rawfile moved "$moved" --slurpfile arrived "$arrived" '.terminals |= (map(
+      .address as $a | if ($moved | split("\n") | any(. == $a)) then .turn += 1 else . end) + ($arrived[0] // []))' "$STUB/ls.json" ;;
   get)
     echo "$2" >>"$STUB/gets"
     busy=false
     grep -qx "$2" "$STUB/busy" 2>/dev/null && busy=true
     quit=false
     grep -qx "keys $2 enter" "$STUB/log" 2>/dev/null && ! grep -qx "$2" "$STUB/stuck" 2>/dev/null && quit=true
-    jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" '.terminals[] | select(.address == $t)
-      | {address, status: {state: .status, app: .agent}, turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
+    resumed=false
+    child=$(awk -v t="$2" '$1 == t { print $2 }' "$STUB/resumes" 2>/dev/null)
+    [ -n "$child" ] && grep -qx "kill $child" "$STUB/log" 2>/dev/null && resumed=true
+    jq --arg t "$2" --argjson busy "$busy" --argjson quit "$quit" --argjson resumed "$resumed" '.terminals[] | select(.address == $t)
+      | if $resumed then .status = "working" | .turn += 1 else . end
+      | {address, status: (if $quit then null else {state: .status, app: .agent} end), turn, status_ms, pid: (1000 + (.address[1:] | tonumber)),
          state: (if $quit then "finished" else "live" end),
          labels: (.labels // {}), records: (if $busy then {job1: {state: "working", title: "Watch CI"}} else {} end)}' "$STUB/ls.json" ;;
   kill | rm) echo "$1 $2" >>"$STUB/log" ;;
@@ -320,6 +327,31 @@ close hand-old "Handed off."
 handoff t73 hand-asks "Handed off. Should I also drop the old page?"
 handoff t74 hand-me "Handed off."
 handoff t75 hand-else "Handed off. The other half is in $tmp/home/.herdr/worktrees/app/gone."
+# A Windows handoff, as hc lists one: the first worker's folder with
+# backslashes, its successor's with forward slashes and a lowercase drive, and
+# the first worker's dev server, which the successor still uses, as its child.
+worktree hand-win
+worker t89 hand-win "$(printf '%s' "$tmp/wt/hand-win" | tr / '\\')" claude-code done
+old_close hand-win "Handed off."
+worker t890 hand-win-next "$(printf '%s' "$tmp/wt/hand-win" | awk '{ print tolower(substr($0, 1, 1)) substr($0, 2) }')" claude-code working
+server t891 t89 "$tmp/wt/hand-win"
+
+# What --apply must catch between the listing and the end: a worker that takes
+# a new turn while its dev server is stopped, one whose successor starts in its
+# worktree after the listing, and one that started an agent whose own agent is still at work.
+worktree resumer;   worker t892 resumer   "$tmp/wt/resumer"   claude-code done
+old_close resumer "Done. Pushed."
+server t893 t892 "$tmp/wt/resumer"
+echo "t892 t893" >"$stub/resumes"
+worktree late;      worker t894 late      "$tmp/wt/late"      claude-code done
+old_close late "Done. Pushed."
+server t895 t894 "$tmp/wt/late"
+jq -n --arg c "$tmp/wt/late" '[{address: "t8940", name: "late-next", cwd: $c, agent: "claude-code", status: "working", turn: 1, parent: "t1"}]' >"$stub/arrived.json"
+worktree parent;    worker t896 parent    "$tmp/wt/parent"    claude-code done
+old_close parent "Done. Pushed."
+terminals=$(jq -c --arg c "$tmp/main" '. + [
+  {address: "t898", name: "between", cwd: $c, agent: "claude-code", status: "idle", turn: 1, parent: "t896"},
+  {address: "t897", name: "helper", cwd: $c, agent: "claude-code", status: "working", turn: 1, parent: "t898"}]' <<<"$terminals")
 
 # The same question, settled: the next session in its worktree has closed since.
 worktree moot;      worker t77 moot      "$tmp/wt/moot"      claude-code done
@@ -406,7 +438,8 @@ jq -n --argjson t "$terminals" '{terminals: $t}' >"$stub/ls.json"
 # Processes started outside hc: the clean worker's dev server, run from a
 # shell under its agent (pid 1010); a server in the shared main checkout;
 # one in the junk worker's worktree, which moves before --apply can end it;
-# the server the outside worker's close leaves up for Tommy; and the drove
+# the server the outside worker's close leaves up for Tommy; the test run the
+# resumer worker's new turn starts, which must stay up; and the drove
 # worker's MCP server, which is no server left up for him.
 TMPDIR="$tmp/temp/"
 mkdir -p "$TMPDIR"
@@ -414,6 +447,8 @@ export TMPDIR
 cat >"$stub/table" <<EOF
 1|0|30-00:00:00|/sbin/launchd|/|/sbin/launchd
 1010|1|03:00:00|/usr/local/bin/claude|$tmp/wt/clean|claude --name clean
+1892|1|03:00:00|/usr/local/bin/claude|$tmp/wt/resumer|claude --name resumer
+2892|1892|00:00:01|/usr/local/bin/node|$tmp/wt/resumer|node --test
 2000|1010|02:00:00|/bin/bash|$tmp/wt/clean|/bin/bash -c node server.js
 2001|2000|02:00:00|/usr/local/bin/node|$tmp/wt/clean|node server.js
 2002|1|1-00:00:00|/usr/local/bin/node|$tmp/main|node server.js --port 3000
@@ -523,6 +558,7 @@ expect check hand-old   "or a server from before its close does, whoever started
 expect keep  hand-asks  "or its close asks something"
 expect check hand-me    "or its board line waits on me"
 expect check hand-else  "or its close names a worktree that can't be read"
+expect check hand-win   "a Windows successor counts whichever slashes and drive case hc gives each folder"
 expect end   moot       "a question is settled once the next session in its worktree has closed"
 expect end   answered   "or once Needs you stops naming it"
 expect keep  asked-anew "but not by a Needs you line from an earlier turn"
@@ -573,12 +609,14 @@ bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a
 mv "$state/board.away" "$state/board.md"
 
 # The oc-done worker's plan sits in a ticket's folder, the reporter worker's
-# label writes the home folder as ~, and a file stands where the turn-ok
+# label writes the home folder as ~, the moot worker's leaves ~/docs, and a file stands where the turn-ok
 # worker's folder would go.
 jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address == "t12")).labels = {"tc.plan": $plan}
-  | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
+  | (.terminals[] | select(.address == "t18")).labels = {"tc.plan": "~/docs/ABC-10/plan.md"}
+  | (.terminals[] | select(.address == "t77")).labels = {"tc.plan": "~/docs/../other/plan.md"}' "$stub/ls.json" >"$stub/ls.new" &&
   mv "$stub/ls.new" "$stub/ls.json"
 mkdir -p "$HOME/docs" && echo "in the way" >"$HOME/docs/turn-ok"
+echo "mine" >"$HOME/report-moot.md"
 
 # --apply, with the junk worker given new work between the listing and its end,
 # and the turn-ok worker never quitting on /exit.
@@ -604,8 +642,8 @@ done
 for t in t10 t30 t31 t12 t18 t24 t33 t36 t37 t38 t40 t41 t54 t63 t65 t77 t78 t79 t88 t91; do
   printf '%s\n' "$log" | grep -qx "rm $t" || { echo "FAIL  --apply removes $t"; failed=1; }
 done
-for t in t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
-  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t90 t330 t880; do
+for t in t892 t894 t895 t8940 t896 t897 t898 t11 t62 t13 t14 t15 t16 t17 t19 t20 t21 t22 t23 t25 t26 t27 t28 t29 t32 t35 t39 \
+  t42 t43 t44 t45 t46 t47 t48 t49 t50 t51 t52 t53 t66 t67 t70 t71 t72 t73 t74 t75 t76 t80 t81 t82 t83 t84 t86 t87 t89 t90 t330 t880 t890 t891; do
   printf '%s\n' "$log" | grep -q " $t\$" && { echo "FAIL  --apply leaves $t alone"; failed=1; }
 done
 # A Claude Code worker gets /exit and is killed only when it doesn't quit, so
@@ -621,11 +659,19 @@ for t in t12 t30; do
   printf '%s\n' "$log" | grep -q "^keys $t " && { echo "FAIL  --apply types nothing into $t, which isn't Claude Code"; failed=1; }
   printf '%s\n' "$log" | grep -qx "kill $t" || { echo "FAIL  --apply kills $t"; failed=1; }
 done
+# A session found gone at a later look did quit.
+[ "$(bash "$(dirname "$script")/quit.sh" --unless-moved 3 t10 1)" = exited ] ||
+  { echo "FAIL  quit.sh reports a session that quit between two looks as exited"; failed=1; }
 # What it ends is noted first, so HQ's wait doesn't wake for the exit.
 for t in t10 t30 t91; do
   grep -q "^$t [0-9]*$" "$state/ended" 2>/dev/null || { echo "FAIL  --apply notes $t as ended on purpose for hq's wait"; failed=1; }
 done
 grep -q '^t90 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker --apply left alone isn't noted as ended"; failed=1; }
+grep -q '^t892 ' "$state/ended" 2>/dev/null && { echo "FAIL  a worker that took a new turn isn't noted as ended, so its exit later reaches hq"; failed=1; }
+for case in "resumer|took a new turn" "late|another agent started" "parent|helper, which it started, is at work"; do
+  printf '%s\n' "$out" | grep -A1 "^[a-z]* *${case%%|*} (" | grep -q "not ended: .*${case#*|}" ||
+    { echo "FAIL  --apply says why it left ${case%%|*} open"; failed=1; }
+done
 # Why each worker stays, for wait-guard.sh: nothing for one that ended.
 tab=$(printf '\t')
 grep -q "^t73${tab}3${tab}0${tab}0${tab}its close asks you something$" "$state/kept" || { echo "FAIL  --apply writes why it kept a worker"; failed=1; }
@@ -645,6 +691,8 @@ grep -qx "# Report: clean" "$docs/clean/report-clean.md" 2>/dev/null && grep -q 
   { echo "FAIL  --apply files the report in the folder its plan label names"; failed=1; }
 [ -f "$docs/ABC-10/report-reporter.md" ] && [ ! -e "$docs/reporter" ] ||
   { echo "FAIL  --apply files the report by a plan label that starts with ~"; failed=1; }
+echo "mine" | cmp -s - "$HOME/report-moot.md" && [ -f "$docs/moot/report-moot.md" ] ||
+  { echo "FAIL  --apply never files a report outside its task's folder, whatever the plan label says"; failed=1; }
 [ -e "$docs/paused" ] && { echo "FAIL  --apply files no report for a paused worker"; failed=1; }
 [ -e "$docs/main" ] && { echo "FAIL  --apply files no report under the default branch's name"; failed=1; }
 printf '%s\n' "$out" | grep -A4 '^      ended turn-ok (t91)' | grep -q "report couldn't be saved" && ls "$state/closes-archive" | grep -q '^turn-ok-' ||

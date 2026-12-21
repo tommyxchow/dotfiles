@@ -67,16 +67,24 @@ board="$state/board.md"
 kept="$state/kept"
 . "$here/board.sh"
 pr_fields='.[] | "\(.state) \(.number) \(.url)"'
+# Whether a terminal works in the folder $c or below it, in jq. hc gives one
+# terminal's folder as C:\Users\... and another's as C:/Users/... (seen
+# 2026-12-20), so both sides compare with forward slashes, no trailing one, and
+# a Windows drive path in lower case, as Windows itself compares them.
+inside='def norm: gsub("\\\\"; "/") | sub("/+$"; "") | if test("^[A-Za-z]:/") then ascii_downcase else . end;
+  def inside($c): (.cwd // "" | norm) as $at | ($c | norm) as $d | $at == $d or ($at | startswith($d + "/"));'
 
 # A worker is a child of this terminal that runs an agent, which leaves out the
 # dev servers a worker or hq started. hc gives a server its program's name as
 # its agent, like pnpm, and no status, so status is what tells them apart.
 terminals=$(hc ls --json) || exit 1
+# The folder turns to forward slashes before @tsv, which would double each
+# backslash.
 workers=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '
   .terminals[]
   | select(.parent == $me and .agent != null and (.status == "done" or .status == "idle"))
-  | [.address, (.name // .address), .cwd, .agent, .status, (.turn | tostring)] | @tsv') || exit 1
-workers=$(printf '%s' "$workers" | tr -d '\r' | tr '\\' '/')
+  | [.address, (.name // .address), (.cwd | gsub("\\\\"; "/")), .agent, .status, (.turn | tostring)] | @tsv') || exit 1
+workers=$(printf '%s' "$workers" | tr -d '\r')
 
 if [ -z "$workers" ]; then
   [ -n "$apply" ] && rm -f "$kept"
@@ -122,9 +130,9 @@ question_settled() {
   # With no Needs you section, its silence says nothing.
   [ "$was_named" = 1 ] && [ -n "$needs_you" ] && return 0
   [ -n "$own" ] || return 1
-  for other in $(printf '%s' "$terminals" | jq -r --arg w "$address" --arg cwd "$cwd" '.terminals[]
+  for other in $(printf '%s' "$terminals" | jq -r --arg w "$address" --arg cwd "$cwd" "$inside"'.terminals[]
     | select(.status != null and .address != $w and .name != null)
-    | select((.cwd | gsub("\\\\"; "/")) as $at | $at == $cwd or ($at | startswith($cwd + "/"))) | .name' | tr -d '\r'); do
+    | select(inside($cwd)) | .name' | tr -d '\r'); do
     [ "$closes/seen/$other.md" -nt "$close" ] && ! is_stop_notice "$closes/seen/$other.md" && return 0
   done
   return 1
@@ -135,6 +143,24 @@ close_still_asks() { close_asks "$close" && ! question_settled; }
 # on a port, which the global rules keep up past the close.
 close_leaves_running() {
   grep -qiE 'localhost:[0-9]+|127\.0\.0\.1:[0-9]+|(^|[^A-Za-z])port [0-9]+' "$1"
+}
+
+# How many other agents are at work in the worktree $1, in the hc ls answer on
+# stdin, like the session a worker handed off to.
+sharers_in() {
+  jq --arg w "$address" --arg cwd "$1" "$inside"'
+    [.terminals[] | select(.status != null and .address != $w and .status != "done" and .status != "idle")
+      | select(inside($cwd))]
+    | length' | tr -d '\r'
+}
+
+# The agents $address started, itself or through another, that are at work, in
+# the hc ls answer on stdin, since its end would take them along.
+busy_children() {
+  jq -r --arg w "$address" '.terminals as $all
+    | def under($p): $all[] | select(.parent == $p) | ., under(.address);
+    [under($w) | select(.status != null and .status != "done" and .status != "idle") | .name // .address]
+    | join(", ")' | tr -d '\r'
 }
 
 # How many background jobs hc still lists as working in the hc get answer on
@@ -297,6 +323,13 @@ forget() {
   for t in "$@"; do printf '%s %s\n' "$t" "$(date +%s)" >>"$state/ended"; done
 }
 
+# remember <address>: takes that note back for one left running after all, so
+# its own exit later still reaches HQ.
+remember() {
+  [ -f "$state/ended" ] || return 0
+  awk -v a="$1" '$1 != a' "$state/ended" >"$state/ended.$$" && mv -f "$state/ended.$$" "$state/ended"
+}
+
 # close_predates_turn: whether the close is more than a minute older than the
 # worker's last status change, which hc get gives as status_ms. A turn that
 # ends on a usage limit or another API error runs no Stop hook, so the close
@@ -328,6 +361,9 @@ task_folder() {
   for base in "$docs" "$HOME/docs" '~/docs'; do
     rest=${plan#"$base"/}
     [ "$rest" != "$plan" ] && [ "$rest" != "${rest#*/}" ] || continue
+    # A folder named only with dots, like the .. in ~/docs/../other/plan.md, or
+    # not at all is no task's, and would put the report outside ~/docs/<task>.
+    case "${rest%%/*}" in *[!.\ ]*) ;; *) continue ;; esac
     printf '%s\n' "$docs/${rest%%/*}"
     return
   done
@@ -359,12 +395,24 @@ quit_seconds=5
 
 # --apply: end the worker at $address unless it moved since the listing.
 end_worker() {
-  local now info pid extra t archive how plan ended="" swept=""
-  # hc ls first, so a worker that moved keeps its news for hq's wait.
-  now=$(hc ls --json | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
+  local fresh now info pid extra t child busy archive how plan ended="" swept=""
+  # The listing's PR lookups take seconds, so everything the end depends on is
+  # read again here, together, before anything stops. hc ls first, so a worker
+  # that moved keeps its news for hq's wait.
+  fresh=$(hc ls --json) || fresh=""
+  now=$(printf '%s' "$fresh" | jq -r --arg t "$address" '.terminals[] | select(.address == $t)
     | "\(.status // "") \(.turn)"' | tr -d '\r') || now=""
   if [ "$now" != "$status $turn" ]; then
     echo "      not ended: $name is ${now%% *} at turn ${now##* } now, not $status at turn $turn"
+    return
+  fi
+  if [ -n "$own" ] && [ "${sharers:-0}" = 0 ] && [ "$(printf '%s' "$fresh" | sharers_in "$cwd")" != 0 ]; then
+    echo "      not ended: another agent started in $name's worktree since the listing"
+    return
+  fi
+  busy=$(printf '%s' "$fresh" | busy_children)
+  if [ -n "$busy" ]; then
+    echo "      not ended: $busy, which it started, is at work"
     return
   fi
   info=$(hc get "$address" --json) || info=""
@@ -384,18 +432,29 @@ end_worker() {
   # Its children, like a dev server it started, and any server still running
   # in its own worktree. A shared checkout's servers may be someone else's.
   # With another session at work there, all of it stays.
-  [ "${sharers:-0}" != 0 ] || extra=$(hc ls --json | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
+  # Each comes as <address>:<turn>, with no turn for a server.
+  [ "${sharers:-0}" != 0 ] || extra=$(printf '%s' "$fresh" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside"'
     .terminals[]
-    | (.cwd | gsub("\\\\"; "/")) as $at
     | select(.parent == $w
-        or ($own == "1" and .status == null and (.parent == $me or .parent == $w)
-            and ($at == $cwd or ($at | startswith($cwd + "/")))))
-    | .address' | tr -d '\r')
-  for t in $extra; do
+        or ($own == "1" and .status == null and (.parent == $me or .parent == $w) and inside($cwd)))
+    | "\(.address):\(if .status == null then "" else .turn end)"' | tr -d '\r')
+  for child in $extra; do
+    t=${child%%:*} child=${child#*:}
     forget "$t"
-    bash "$here/quit.sh" "$t" "$quit_seconds" >/dev/null
+    if ! bash "$here/quit.sh" ${child:+--unless-moved "$child"} "$t" "$quit_seconds" >/dev/null; then
+      remember "$t"
+      echo "      not ended: $t, which it started, took a new turn${ended:+; stopped its terminals$ended}"
+      return
+    fi
     hc rm "$t" >/dev/null 2>&1 && ended="$ended $t"
   done
+  extra=$(printf '%s\n' "$extra" | cut -d: -f1)
+  # Those take seconds, and what a turn begun meanwhile runs isn't left over.
+  now=$(hc get "$address" --json | jq -r '"\(.status.state // "") \(.turn)"' | tr -d '\r') || now=""
+  if [ "$now" != "$status $turn" ]; then
+    echo "      not ended: $name took a new turn, or couldn't be read, while its terminals were being stopped${ended:+; stopped$ended}"
+    return
+  fi
   # What it started outside hc, like a dev server, a test run holding a lock,
   # or a headless browser from a background shell, while its agent process is
   # still there to trace them to. In a shared checkout only what its agent
@@ -410,7 +469,12 @@ end_worker() {
   fi
   forget "$address"
   # /exit first, so a Claude Code worker archives its Remote Control session.
-  how=$(bash "$here/quit.sh" "$address" "$quit_seconds")
+  if ! how=$(bash "$here/quit.sh" --unless-moved "$turn" "$address" "$quit_seconds"); then
+    remember "$address"
+    echo "      not ended: $name took a new turn, or couldn't be read, while its leftovers were being stopped${ended:+; stopped its terminals$ended too}"
+    [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
+    return
+  fi
   if ! hc rm "$address" >/dev/null 2>&1; then
     echo "      not ended: hc rm $address failed, so $name may still be running"
     [ -n "$swept" ] && printf '%s\n' "$swept" | sed 's/^/        /'
@@ -500,18 +564,13 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     is_own_worktree "$cwd" && own=1
     # Another agent still at work in its worktree, like the session it
     # handed off to, owns the loose work there and may use what runs there.
-    [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | jq --arg w "$address" --arg cwd "$cwd" '
-      [.terminals[] | select(.status != null and .address != $w and .status != "done" and .status != "idle")
-        | (.cwd | gsub("\\\\"; "/")) as $at | select($at == $cwd or ($at | startswith($cwd + "/")))]
-      | length' | tr -d '\r')
+    [ -n "$own" ] && sharers=$(printf '%s' "$terminals" | sharers_in "$cwd")
     [ "${sharers:-0}" = 0 ] && unpushed_in "$cwd"
     # Servers --apply would stop with it: its children, and in its own
     # worktree any server hq started there.
-    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" '
+    server_list=$(printf '%s' "$terminals" | jq -r --arg w "$address" --arg me "$HC_TERMINAL_ID" --arg cwd "$cwd" --arg own "$own" "$inside"'
       .terminals[] | select(.status == null)
-        | (.cwd | gsub("\\\\"; "/")) as $at
-        | select(.parent == $w or ($own == "1" and .parent == $me
-            and ($at == $cwd or ($at | startswith($cwd + "/")))))
+        | select(.parent == $w or ($own == "1" and .parent == $me and inside($cwd)))
       | .address' | tr -d '\r')
     servers=$(printf '%s\n' "$server_list" | grep -c .)
     # And what it started outside hc there, which matters only when its close
