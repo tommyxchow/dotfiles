@@ -55,6 +55,21 @@ herdr_mod_files() {
   [ -f "${1%/}/main.js" ] && echo main.js
   return 0
 }
+# Removes the installed files of mod $1 that the repo once had there and dropped or renamed, given every path Git
+# ever saw deleted in $2. Going by that history leaves alone what the repo never had: a file someone added there, or
+# one Herdr made. Its typings and tc-side's linked badge are kept by name too, in case the repo ever tracked them.
+prune_herdr_mod_files() {
+  local file target
+  printf '%s\n' "$2" | while IFS= read -r file; do
+    case "$file" in "herdr-app/mods/$1/"*) file="${file#"herdr-app/mods/$1/"}" ;; *) continue ;; esac
+    target="$HERDR_APP_DIR/mods/$1/$file"
+    case "$file" in "" | */* | gpui-kit.d.ts | jsconfig.json | badge.mjs) continue ;; esac
+    if [ -f "$target" ] && [ ! -e "$DOTFILES/herdr-app/mods/$1/$file" ]; then
+      rm -f "$target"
+      printf "  PRUNE %s (no longer in the repo)\n" "$target"
+    fi
+  done
+}
 # Herdr's own check on the installed mod $1: a load or render error, or any
 # warning it prints, like a timer it reports as stranded, is a WARN here.
 check_herdr_mod() {
@@ -74,7 +89,7 @@ version_older() {
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 copy_herdr_app_mods() {
-  local dir name file src target shared app_version mod_version held=""
+  local dir name file src target shared app_version mod_version dropped held=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -88,6 +103,8 @@ copy_herdr_app_mods() {
     return
   fi
   app_version="$(herdr-app --version 2>/dev/null | tr -d '\r' | awk '{print $NF}')"
+  # Empty in a copy with no Git history, where nothing is removed.
+  dropped="$(git -C "$DOTFILES" log --no-renames --diff-filter=D --format= --name-only -- herdr-app/mods 2>/dev/null)" || dropped=""
   for dir in "$DOTFILES"/herdr-app/mods/*/; do
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
@@ -131,16 +148,8 @@ copy_herdr_app_mods() {
     for file in $(herdr_mod_files "$dir" | grep -vx mod.json); do
       copy_herdr_file "$DOTFILES/herdr-app/mods/$name/$file" "$HERDR_APP_DIR/mods/$name/$file" "herdr-app/mods/$name/$file"
     done
-    # A mod's own copy of a file, before it moved to shared/.
-    case "$name" in
-      tc-changes) target="$HERDR_APP_DIR/mods/$name/fade.js" ;;
-      tc-side) target="$HERDR_APP_DIR/mods/$name/lines.js" ;;
-      *) target="" ;;
-    esac
-    if [ -n "$target" ] && [ -f "$target" ]; then
-      rm -f "$target"
-      printf "  PRUNE %s (moved to shared/)\n" "$target"
-    fi
+    # Last, once main.js no longer asks for them.
+    prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
     check_herdr_mod "$name"
   done

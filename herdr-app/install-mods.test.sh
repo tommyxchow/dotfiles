@@ -47,14 +47,55 @@ run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 first="$(run)"
 second="$(run)"
 
-# A file that moved from a mod to shared/ leaves no old copy installed.
-mkdir -p "$DOTFILES/herdr-app/mods/tc-side" "$HERDR_APP_DIR/mods/tc-side"
-cp "$mod"/mod.json "$mod"/main.js "$DOTFILES/herdr-app/mods/tc-side/"
-printf 'old\n' > "$HERDR_APP_DIR/mods/tc-side/lines.js"
-moved="$(run)"
-if [ -e "$HERDR_APP_DIR/mods/tc-side/lines.js" ]; then
-  echo "FAIL  the sidebar's old lines.js is removed once it lives in shared/; got:"
-  printf '%s\n' "$moved" | sed 's/^/        /'
+# An installed file goes once the repo has dropped or renamed it in that mod, and nothing else does. The repo here has had
+# every file below but mine.js, and still has back.js, which it dropped once.
+side="$DOTFILES/herdr-app/mods/tc-side" cloned="$DOTFILES/herdr-app/mods/cloned"
+installed="$HERDR_APP_DIR/mods/tc-side"
+mkdir -p "$side" "$cloned" "$installed" "$HERDR_APP_DIR/mods/cloned"
+cp "$mod"/mod.json "$mod"/main.js "$side/"
+for file in old.js was.js back.js gpui-kit.d.ts jsconfig.json badge.mjs; do printf '%s\n' "$file" > "$side/$file"; done
+printf 'old\n' > "$cloned/old.js"
+# Fails like a repo with no history, as a downloaded copy of it has none.
+printf 'old\n' > "$installed/old.js"
+bare="$(set -e; run)"
+if [ $? != 0 ] || [ ! -e "$installed/old.js" ]; then
+  echo "FAIL  with no Git history the install finishes and removes nothing; got:"
+  printf '%s\n' "$bare" | sed 's/^/        /'
+  failed=1
+fi
+# Without this machine's own Git settings, since a signing key or a hook it lacks would stop the commits.
+repo_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$DOTFILES" -c user.name=x -c user.email=x@example.test -c core.autocrlf=false "$@" >/dev/null 2>&1; }
+repo_git init && repo_git add -A && repo_git commit -m one
+cp "$side"/* "$installed/"
+cp "$cloned"/* "$HERDR_APP_DIR/mods/cloned/"
+printf 'mine\n' > "$installed/mine.js"
+# A mod whose name would match the other's as a pattern, with a file of the same name that is not the repo's.
+mkdir -p "$DOTFILES/herdr-app/mods/tc.side" "$HERDR_APP_DIR/mods/tc.side"
+cp "$mod"/mod.json "$mod"/main.js "$DOTFILES/herdr-app/mods/tc.side/"
+printf 'mine\n' > "$HERDR_APP_DIR/mods/tc.side/old.js"
+mv "$side/was.js" "$side/now.js"
+rm -r "$cloned"
+for file in old.js back.js gpui-kit.d.ts jsconfig.json badge.mjs; do rm "$side/$file"; done
+repo_git add -A && repo_git commit -m two
+printf 'new\n' > "$side/back.js"
+repo_git add -A && repo_git commit -m three
+dropped="$(run)"
+for file in old.js was.js; do
+  if [ -e "$installed/$file" ] || ! printf '%s\n' "$dropped" | grep -qF "PRUNE $installed/$file "; then
+    echo "FAIL  $file is removed, and said so, once the repo drops it; got:"
+    printf '%s\n' "$dropped" | sed 's/^/        /'
+    failed=1
+  fi
+done
+for file in tc-side/mine.js tc-side/back.js tc-side/main.js tc-side/gpui-kit.d.ts tc-side/jsconfig.json tc-side/badge.mjs tc.side/old.js cloned/old.js; do
+  if [ ! -e "$HERDR_APP_DIR/mods/$file" ]; then
+    echo "FAIL  $file stays: it isn't the repo's, or is still in use"
+    failed=1
+  fi
+done
+# Asked of the output, since the check writes its typings back.
+if printf '%s\n' "$dropped" | grep -E 'PRUNE .*(gpui-kit\.d\.ts|jsconfig\.json)'; then
+  echo "FAIL  Herdr's own typings are left alone"
   failed=1
 fi
 

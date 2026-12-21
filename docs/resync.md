@@ -44,6 +44,8 @@ clone.
 It links configs, first-party skills, the statusline script, and the `bin/` commands
 into `~/.local/bin`, prunes links from older layouts, and copies the Herdr
 desktop app's mods and themes, with the badge script linked beside the mods.
+A mod file the repo once had and has since dropped is removed from Herdr's
+folder too; one the repo never had is left alone.
 The `gh`, `hc`, and `herdr-app` skills are not installer links; see
 Third-party skills below. Act on what it warns about yourself: add the
 `~/.local/bin` export line it prints to the shell profile, and pin the model names it says
