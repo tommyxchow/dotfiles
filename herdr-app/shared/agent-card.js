@@ -6,12 +6,18 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { kindIcon } from "./activity-view.js";
 import { ICON } from "./look.js";
 import { amberText } from "./status.js";
 import { stepTimeline } from "./steps-view.js";
 import { stateColor, stateMark } from "./work-states.js";
 
 const GAP = 8, METER_PX = 48;
+
+// A color by the name plain data can carry: a theme color's, or "wrong" for the one trouble has.
+export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t[name]);
+// Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
+export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 export const cardHead = (t, { id, name, icon, state, says, age, task }) => v_flex().id(`card-head-${id}`)

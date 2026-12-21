@@ -6,20 +6,22 @@ import { shortDay } from "./asks.js";
 import { isHq, loading, nameOf, sayOf } from "./parts.js";
 import { spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf } from "./shared/activity.js";
-import { kindIcon } from "./shared/activity-view.js";
+import { drawn, hueIn } from "./shared/agent-card.js";
 import { PLANS } from "./shared/docs-page.js";
 import { bare } from "./shared/titles.js";
 import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { isShipped } from "./shared/steps-view.js";
-import { stateColor, workColor, workState } from "./shared/work-states.js";
+import { workColor, workState } from "./shared/work-states.js";
 
-// The color a row's state takes: trouble has the one that says something went wrong, everywhere.
-export const hueOf = (t, row) => { const { color, loud } = stateOf(row.state); return loud ? stateColor(t, "wrong") : t[color]; };
+// The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
+const hueName = (row) => { const { color, loud } = stateOf(row.state); return loud ? "wrong" : color; };
+export const hueOf = (t, row) => hueIn(t, hueName(row));
 
 // A row and the rest of its checkout's work, a line each, for a card.
-export const linesOf = (t, row) => [row, ...row.also].map((one) => ({ icon: stateOf(one.state).icon, color: hueOf(t, one), says: spelled(one), url: one.url }));
+const plainLines = (row) => [row, ...row.also].map((one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), url: one.url }));
+export const linesOf = (t, row) => drawn(t, { work: plainLines(row) }).work;
 
 const LATELY = 3;
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
@@ -92,16 +94,23 @@ export class Work {
     return this.words.get(k.address).words;
   }
 
+  // The part of its card that has no words of its own: how full it is, where its work stands and what it did
+  // lately, as plain data, since the Home page draws it too (shared/home-data.js).
+  more(k, { row, did } = this.of(k), now = Date.now()) {
+    const label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, , size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
+    return {
+      work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `${percent}% of ${size}` } : null,
+      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: entry.title, at: shortDay(entry.at, now) })),
+    };
+  }
+
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, says, age, model, icon, opened, now = Date.now() }, cx) {
-    const work = this.of(k), { row, steps, did, wrong } = work, live = status === "idle" && steps && isShipped(steps), label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, used, size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
+  facts(t, k, { name, status, says, age, model, icon, opened }, cx) {
+    const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps);
     return {
       id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: live ? workState("shipped").name : says, age, model, steps,
       task: this.task(work), now: this.color(t, status, { wrong }),
-      work: row ? linesOf(t, row) : [],
-      doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened),
-      context: percent && { percent: Number(percent), high, says: `${percent}% of ${size}` },
-      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, icon: kindIcon(t, entry.kind), title: entry.title, at: shortDay(entry.at, now) })),
+      doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened), ...drawn(t, this.more(k, work)),
     };
   }
 }

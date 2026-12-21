@@ -198,6 +198,9 @@ function contextMeter(t, k, always = false) {
     .when(always && Boolean(pct), el => el.child(fullBar(t, { percent: Number(pct), high: Boolean(l.ctxhigh), width: 22 }))).child(pct ? figures(`${pct}%`, TEXT) : ctx);
 }
 
+// The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
+const RUNS = new Set(["running", "failed", "stopped"]);
+
 const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address });
 
 const helperName = k => k.name || k.template || k.program?.name || k.address;
@@ -547,7 +550,9 @@ export class AgentList {
     return [...own, ...hqs].map(({ address, status, name }) => {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
-        task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong) };
+        task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
+        folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: work.row?.state === "running",
+        model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0));
   }
 

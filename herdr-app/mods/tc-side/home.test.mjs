@@ -41,6 +41,18 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
   for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
 });
 
+test("an agent comes with what its card needs: its folder, plan, how full it is, its work, and a CI run only while there's something to see in it", async () => {
+  const at = Date.now(), plan = "/fake/home/docs/nav/plan.md", { tick } = await part("agents", { shared: { "tc.docs.plans": [{ address: "nav", path: plan, title: "A calmer nav" }] }, workers: [worker("nav", { labels: { ctx: "45% 180K/400K", model: "Opus" }, created_ms: at }), worker("menu"), worker("docs")], pushes: [push("nav", "failed"), push("menu", "passed"), push("docs", "running")] });
+  tick();
+  const { agents } = host.state.shared[WORK], by = Object.fromEntries(agents.map((one) => [one.name, one]));
+  assert.deepEqual([by.nav.folder, by.nav.born, by.nav.run, by.docs.run, by.menu.run], ["/code/nav", at, "https://ci/nav", "https://ci/docs", null]);
+  assert.deepEqual([by.nav.going, by.docs.going, by.menu.going], [false, true, false]);
+  assert.deepEqual([by.nav.plan, by.nav.task, by.menu.plan], [plan, "A calmer nav", null]);
+  assert.deepEqual(by.nav.context, { percent: 45, high: false, says: "45% of 400K" });
+  assert.deepEqual([by.nav.work[0].hue, by.nav.work[0].url, by.menu.context], ["wrong", "https://ci/nav", null]);
+  assert.deepEqual(JSON.parse(JSON.stringify(agents)), agents, "plain data, since it goes from one mod to another");
+});
+
 test("nothing is shared again while it's the same, or before Herdr knows every agent", async () => {
   const machines = [{ name: null, layout: "loading" }], { tick } = await part("agents", { workers: [worker("nav")], machines });
   tick();
