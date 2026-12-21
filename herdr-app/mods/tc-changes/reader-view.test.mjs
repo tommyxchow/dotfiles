@@ -701,3 +701,19 @@ test("when git itself fails, Reader soon stops asking", async () => {
   assert.equal(sections.size, 90);
   assert.ok(asked <= 45, `${asked} calls`);
 });
+
+test("the whole list of files folds away again, and its button stays under the pointer", async () => {
+  for (let i = 0; i < 26; i++) write(`many/file-${i}.txt`, "one\n");
+  try {
+    const { panel, draw, click, measure } = await open(), button = () => find(draw(), "all-files"), lines = () => findAll(draw(), (n) => n.elementId?.startsWith?.("line-")).length;
+    const some = lines();
+    assert.match(text(button()), /^Show \d+ more files$/);
+    click("all-files"); measure();
+    assert.equal(text(button()), "Show fewer files"); assert.ok(lines() > some);
+    assert.equal(panel.reader.held, null, "opening moves nothing");
+    panel.reader.page.scroll.offset = () => ({ x: 0, y: 40 });
+    const at = panel.reader.page.items.findIndex((item) => item.kind === "files"), under = panel.reader.tops()[at] + 100 - 40;
+    click("all-files");
+    assert.equal(lines(), some); assert.deepEqual([panel.reader.held.key, panel.reader.held.share, panel.reader.held.down], ["files", 1, under]);
+  } finally { rmSync(join(root, "many"), { recursive: true, force: true }); }
+});

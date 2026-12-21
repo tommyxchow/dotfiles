@@ -232,7 +232,7 @@ export class Reader {
       add(key, { kind: "commit", commit, foldKey: key, open });
       if (open) body(`${key}|body`, commit.body);
     }
-    if (commits.length < summary.commits.length) add("commits", { kind: "commits", count: summary.commits.length - commits.length });
+    if (summary.commits.length > CAPS.commits + 1) add("commits", { kind: "commits", count: summary.commits.length - commits.length });
     if (files.length) add("files", { kind: "files" });
     const here = new Set(shownHere(files)), names = shortNames(files.map((file) => file.path));
     this.names = new Map(files.map((file, i) => [file.path, names[i]]));
@@ -251,6 +251,15 @@ export class Reader {
     if (onPage.length < files.length) add("past", { kind: "past", count: files.length - onPage.length });
     page.items = items;
     page.changes = items.flatMap((item, i) => (item.change ? [i] : []));
+  }
+
+  // Opens or folds the page's list of files or commits. Folded, its button stays where it was, or a long list would
+  // leave the page far down in code it had not reached yet.
+  toggleList(kind, cx) {
+    const at = () => this.page.items.findIndex((item) => item.kind === kind), folds = this.page.opened.has(kind), i = at();
+    const under = folds && i >= 0 ? this.tops()[i] + this.heightOf(this.page.items[i]) - this.page.scroll.offset().y : null;
+    this.toggle(kind, cx);
+    if (under !== null && at() >= 0) this.hold(this.page.items[at()], 1, under);
   }
 
   toggle(key, cx) {
@@ -519,7 +528,7 @@ export class Reader {
     if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`, item, t));
     if (kind === "rest") return box().pt(8).child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
     const button = (id, label, onClick, top) => box().pt(top).child(h_flex().child(quiet(id, label, t, onClick)));
-    if (kind === "commits") return button("more-commits", `Show ${count(item.count, "earlier commit", "earlier commits")}`, (cx) => this.toggle("commits", cx), 6);
+    if (kind === "commits") return button("more-commits", item.count ? `Show ${count(item.count, "earlier commit", "earlier commits")}` : "Show fewer commits", (cx) => this.toggleList("commits", cx), 6);
     if (kind === "past") return button("past", `Open ${count(item.count, "more file", "more files")} in List`, (cx) => this.panel.toList(null, null, cx), 32);
     return button(`more-${item.key}`, `Open ${item.lines ? count(item.lines, "more changed line", "more changed lines") : count(item.changes, "more change", "more changes")} in List`, (cx) => this.panel.toList(item.path, item.line, cx), 10);
   }
@@ -581,8 +590,9 @@ export class Reader {
           .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(ICON).flex_none().text_color(t.muted)))
           .child(this.counts(file, t, slots));
       }))
-      .when(listed.length < files.length, (e) => e.child(h_flex().pt(6).child(all ? quiet("all-files", `Open all ${thousands(files.length)} files in List`, t, (cx) => this.panel.toList(null, null, cx))
-        : quiet("all-files", `Show ${count(files.length - listed.length, "more file", "more files")}`, t, (cx) => this.toggle("files", cx)))));
+      .when(files.length > CAPS.listed + 2, (e) => e.child(h_flex().pt(6)
+        .child(quiet("all-files", all ? "Show fewer files" : `Show ${count(files.length - listed.length, "more file", "more files")}`, t, (cx) => this.toggleList("files", cx)))
+        .when(all && listed.length < files.length, (row) => row.child(quiet("list-files", `Open all ${thousands(files.length)} files in List`, t, (cx) => this.panel.toList(null, null, cx))))));
   }
 
   // M, A or D in a slot of its own width, so the names after it line up.
