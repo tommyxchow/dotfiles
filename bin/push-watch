@@ -174,7 +174,7 @@ no_ci() {
 # commit. CodeQL's default setup counts as one of those, so it isn't read.
 list_runs() {
   local left=$((deadline - SECONDS))
-  limited $((left > 30 ? 30 : left < 5 ? 5 : left)) gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
+  limited $((left > 30 ? 30 : left < 12 ? 12 : left)) gh run list -R "$repo" --commit "$sha" --branch "$branch" --limit 100 \
     --json databaseId,status,conclusion,event,url,workflowName,createdAt \
     --jq '.[] | select(.event | IN("push", "pull_request", "pull_request_target"))
       | [.databaseId, .status, (if .conclusion == "" then "none" else .conclusion end), .url,
@@ -192,7 +192,7 @@ list_runs() {
 list_others() {
   local left=$((deadline - SECONDS)) path=${repo#*/}
   # shellcheck disable=SC2016
-  PW_BRANCH=$branch PW_SINCE=$since limited $((left > 30 ? 30 : left < 5 ? 5 : left)) \
+  PW_BRANCH=$branch PW_SINCE=$since limited $((left > 30 ? 30 : left < 12 ? 12 : left)) \
     gh api graphql --hostname "${repo%%/*}" -f owner="${path%%/*}" -f name="${path#*/}" -f sha="$sha" -F past="$1" -f query='
       query($owner: String!, $name: String!, $sha: GitObjectID!, $past: Boolean!) {
         repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit {
@@ -218,11 +218,12 @@ list_others() {
       | @tsv'
 }
 
-# `finished` means the last look that worked saw every run done.
-SECONDS=0 errors=0 runs= before= finished= stuck=
+# `finished` means the last look that worked saw every run done, and `looked`
+# that one did work. At the deadline its answer stands, even if a later look failed.
+SECONDS=0 errors=0 runs= before= finished= looked= stuck=
 while [ -n "$has_ci" ]; do
   if now=$(list_runs); then
-    errors=0 runs=$now finished=
+    errors=0 runs=$now finished= looked=1
     if [ -n "$runs" ]; then
       # All done, and the same on two looks, in case a second workflow's run
       # shows up a moment after a quick first one.
@@ -231,8 +232,7 @@ while [ -n "$has_ci" ]; do
         [ "$runs" != "$before" ] || break
       fi
       before=$runs
-    elif ((SECONDS >= appear || SECONDS >= deadline)); then
-      stuck="$short is on origin/$branch, but no CI run for it was found after ${SECONDS}s. No workflow may run on a push to $branch, or it was pushed under a later commit."
+    elif ((SECONDS >= appear)); then
       break
     fi
   else
@@ -242,13 +242,18 @@ while [ -n "$has_ci" ]; do
       break
     fi
   fi
-  if ((SECONDS >= deadline)); then
-    [ -n "$finished" ] || stuck="CI on $short hadn't finished after ${SECONDS}s: $(cut -f4 <<<"$runs" | tr '\n' ' ')"
-    [ -n "$runs" ] || stuck="$short is on origin/$branch, but gh couldn't read its CI runs, see above."
-    break
-  fi
+  ((SECONDS < deadline)) || break
   sleep "$poll"
 done
+if [ -n "$has_ci" ] && [ -z "$finished$stuck" ]; then
+  if [ -n "$runs" ]; then
+    stuck="CI on $short hadn't finished after ${SECONDS}s: $(cut -f4 <<<"$runs" | tr '\n' ' ')"
+  elif [ -n "$looked" ]; then
+    stuck="$short is on origin/$branch, but no CI run for it was found after ${SECONDS}s. No workflow may run on a push to $branch, or it was pushed under a later commit."
+  else
+    stuck="$short is on origin/$branch, but gh couldn't read its CI runs, see above."
+  fi
+fi
 
 # GitHub's own time for this push, where a workflow ran on it, since this
 # machine's clock can be off and a commit only watched was pushed earlier. An app
@@ -300,14 +305,16 @@ while :; do
   else
     errors=$((errors + 1))
     [ -z "$stuck" ] || break
-    if ((errors >= tries || SECONDS >= deadline)); then
-      [ -n "$has_ci" ] || no_ci "Checks from other services couldn't be read, see above."
-      finish 3 "NO RESULT: $ci, but gh couldn't read the checks other apps post on it, see above.$urls"
-    fi
+    ((errors < tries)) || break
   fi
   [ -z "$stuck" ] && ((SECONDS < deadline)) || break
   sleep "$poll"
 done
+# `past` turns false once a look has worked, and at the deadline that one stands.
+if [ -z "$stuck" ] && { ((errors >= tries)) || [ "$past" = true ]; }; then
+  [ -n "$has_ci" ] || no_ci "Checks from other services couldn't be read, see above."
+  finish 3 "NO RESULT: $ci, but gh couldn't read the checks other apps post on it, see above.$urls"
+fi
 
 good=
 while IFS=$'\t' read -r _ name state url; do

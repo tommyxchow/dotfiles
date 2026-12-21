@@ -3,7 +3,7 @@
 # Each case really pushes, through a stub ssh, to a bare repo that stands in
 # for github.com/o/r. A stub gh answers from JSON shaped like GitHub's, put
 # through the command's own --jq filter, and a stub sleep skips the 10 seconds
-# between looks.
+# between looks. The limit on one look is never 10, or it would be skipped too.
 cmd="$(cd "$(dirname "$0")" && pwd)/push-watch"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -169,6 +169,9 @@ fresh
 look 1 "[{\"databaseId\": 3, \"headSha\": \"0000\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"databaseId\": 4, \"headBranch\": \"other\", \"status\": \"completed\", \"conclusion\": \"success\"}]"
 expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" main 2
 
+fresh; look 1 '[]'; look 2 hang
+expect 3 'NO RESULT: *no CI run*' "a look that stalls at the deadline doesn't replace the last answer" main 6
+
 fresh; look 1 "[$running]"
 expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" main 2
 noted ''
@@ -185,7 +188,7 @@ remote_at main "$sha"
 
 fresh; look 1 hang; start=$SECONDS
 expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 2
-((SECONDS - start < 25)) || fail "took $((SECONDS - start))s for a 2-second deadline"
+((SECONDS - start < 40)) || fail "took $((SECONDS - start))s for a 2-second deadline"
 
 fresh; look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" main 0
@@ -226,6 +229,8 @@ expect 0 'GREEN: *' "a check only another branch's push had isn't waited for"
 
 ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"
 expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "a deploy still going at the deadline isn't green" main 2
+ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 hang
+expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "nor when the last look at it stalls" main 6
 
 # The commit was on another branch first, whose own result says nothing of this push.
 ci_passes; old=$(ended=2020-01-01T00:00:00Z posted SUCCESS)
