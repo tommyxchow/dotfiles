@@ -255,6 +255,7 @@ const LONG = PICKS.replace("## 21.", `${"Some words.\n\n".repeat(30)}![A picture
 async function long() {
   const page = await open({ body: LONG }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), pieces = () => [null, ...docs.doc().blocks];
   docs.loading = () => false; // The picture's file isn't there to read.
+  docs.pieces.enough = Infinity; // On a busy machine a draw runs out of time and leaves pieces for the next one.
   const measure = () => pieces().forEach((_b, i) => find(draw(), `piece-${KEY}|${i}`).handlers.on_size_change?.({ width: 900, height: 100 }, cx));
   measure(); draw(); scroll.content = pieces().length * 100;
   // The pieces with nothing in them.
