@@ -3,9 +3,8 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). tc's changes:
 // - A row is a name line and one line under it (Herdr's is one line). The name line ends with its mark, the
-//   same six the whole setup uses (shared/work-states.js), in place of Herdr's dot, bang and words, and with how
-//   full it is once that's worth acting on. On hover the pin takes that place, in a slot as wide, so the name
-//   doesn't move. Resting on a row opens its card (shared/agent-card.js), which has the rest: the task, its
+//   same six the whole setup uses (shared/work-states.js), in place of Herdr's dot, bang and words. On hover the
+//   pin comes in beside it, in a slot kept for it, so the name doesn't move. Resting on a row opens its card (shared/agent-card.js), which has the rest: the task, its
 //   steps, who has it, its last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, red when it waits on you and
 //   orange when its work went wrong; "Reworking 20" while it reworks a question; with no report, where it runs (a
@@ -13,22 +12,21 @@
 //   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
 //   The six steps its work goes through sit at its end (shared/steps-view.js, work.js).
 // - HQ (`tc.agent=hq`) leads the list with no pin, and by priority the sessions it started have rows of their own,
-//   grouped by state like the rest (Herdr nests them under it). Its row is a card, on a surface of its own, with a
-//   bar for how full it is and what shipped today; what makes it one is each `lead` in row(). By space they stay under it.
+//   grouped by state like the rest (Herdr nests them under it). Its row is a card, on a surface of its own, with
+//   whether it holds new work back and what shipped today; what makes it one is each `lead` in row(). By space they stay under it.
 // - The state headings are quiet, with only the count of what needs you or went wrong in color (Herdr colors the
-//   whole heading). Working folds like Idle, though it starts open, into its heading and one line naming its
-//   agents. Its choice is kept as working.open, and the line's tooltip names everyone in it, helpers included.
+//   whole heading). Working folds like Idle, though it starts open, and its choice is kept as working.open. Every
+//   group folds to the same thing, its name, its count and an arrow, and says who's in it on hover.
 // - A helper has the same row, its icon under its parent's name, one step in per level,
 //   with no tree lines. One that is a plain program, like a shell, takes the name line alone.
 // - Pinned agents lead the list with no heading.
-// - On the folded sidebar each helper gets a smaller icon and mark under its parent's, a parent
-//   with its helpers folded away shows their most urgent mark, and tooltips say what the row would.
+// - The folded sidebar has a count for each state in place of Herdr's icon for each agent (rail.js), and this list in a card beside it.
 // - Text, rows, corners and icons take the sizes our mods share (shared/look.js). Red and amber
 //   words are the theme's brighter ones (ansi9, ansi11), which read better in light mode, and the
 //   added-lines count takes the darker of its two greens (shared/status.js).
 // - An agent with no pane whose parent has closed has a row of its own, since it's under nobody.
 // - A helper that runs an ordinary program and reports nothing isn't counted as an agent.
-// - The context percent, line counts, section counts and the helper fold's count draw
+// - Line counts, section counts and the helper fold's count draw
 //   tabular digits (shared/figures.js), so a ticking number's digits hold still.
 // - A forced-open helper fold keeps the button's box, so fold chevrons line up down the list (Herdr's
 //   shift 5px on those rows).
@@ -53,18 +51,18 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { beingRedone } from "./answering.js";
-import { GROUP_H, GROUP_TOP, isHq } from "./parts.js";
+import { GROUP_H, GROUP_TOP, HOLDING, isHq } from "./parts.js";
 import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, RADIUS, CARD_RADIUS, ICON } from "./shared/look.js";
+import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { NO_FILL, lights, more, swap } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
-import { agentCard, fullBar } from "./shared/agent-card.js";
+import { agentCard } from "./shared/agent-card.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { STEP_BAR_PX, isShipped, stepBar } from "./shared/steps-view.js";
+import { isShipped, stepBar, stepBarPx } from "./shared/steps-view.js";
 import { stateColor, stateMark, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
@@ -121,11 +119,9 @@ export function helperTrees(list, all, shownAs = (_k, status) => status) {
 const STATUS_LINE_PX = 18;
 // The name starts this far in, after the icon and its gap, and the status lines up with it.
 const GAP = 8, INDENT_PX = ICON + GAP;
-// How full it is shows from here on, when it's worth acting on. The card has it at any time.
-const FULL_FROM = 75;
 // Under this much room the words need the whole line, so the steps wait for the card.
 const STEPS_FROM_PX = 130, STEPS_BESIDE_PX = 230;
-// The pin that takes the context's place on hover: its icon and 2px around it.
+// The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // Each agent's detail: its own name (`ownName`), else its own title, else the tab
 // someone named (one carrying only the program's name counts as unnamed), and an
@@ -184,16 +180,6 @@ function modelLine(k) {
   const family = raw?.match(/fable|opus|sonnet|haiku/i)?.[0].toLowerCase();
   const model = family ? family[0].toUpperCase() + family.slice(1) : raw;
   return [model, k?.labels?.effort].filter(Boolean).join(" · ") || null;
-}
-
-// The context the dotfiles status line publishes, like "12% 126K/1M", as its percent once it's worth a look;
-// amber past the soft ceiling, `ctxhigh`.
-// HQ's card always has it, with a bar, since a full HQ is what stops everything else.
-function contextMeter(t, k, always = false) {
-  const l = k?.labels ?? {}, ctx = l.ctxhigh || l.ctx, [, pct] = /^(\d+)% \S+\/\S+$/.exec(ctx ?? "") ?? [];
-  if (!ctx || (!always && !l.ctxhigh && !(Number(pct) >= FULL_FROM))) return null;
-  return h_flex().id(`ctx-${k.address}`).gap(GAP).flex_none().items_center().text_color(l.ctxhigh ? amberText(t) : t.muted)
-    .when(always && Boolean(pct), el => el.child(fullBar(t, { percent: Number(pct), high: Boolean(l.ctxhigh), width: 22 }))).child(pct ? figures(`${pct}%`, TEXT) : ctx);
 }
 
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
@@ -268,6 +254,7 @@ export class AgentList {
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
+    this.within = null; // the card it's drawn in (rail.js), with a `hide` for a click that goes to an agent
 
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && listedAgents().length) cx.notify(); });
   }
@@ -400,27 +387,36 @@ export class AgentList {
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
     const says = this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before its steps are drawn.
-    const tight = room < STEPS_BESIDE_PX && (status === "blocked" || status === "wrong") && says && textPx(says, TEXT) > room - STEP_BAR_PX - GAP;
+    const tight = room < STEPS_BESIDE_PX && (status === "blocked" || status === "wrong") && says && textPx(says, TEXT) > room - stepBarPx(t) - GAP;
     const steps = work.steps && room >= STEPS_FROM_PX && !tight ? stepBar(t, id, work.steps, this.work.color(t, status, work)) : null;
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
     return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
-      .text_color(status === "blocked" && says ? t.ansi9 : status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : t.dim)
+      .text_color(status === "blocked" && says ? t.ansi9 : status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
       .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(words ? [div().min_w(0).truncate().child(words)] : place))
       .when(Boolean(steps), el => el.child(steps));
   }
 
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
-    if (!k || !this.work) return row;
+    if (!k || !this.work || this.within) return row; // A card in a card would cover it.
     const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: STATE_SAYS[status], age: since == null ? null : durationWords(since), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
     return this.cards.card(`agent-${k.address}`, t, row, () => agentCard(t, facts()), { beside: true });
   }
 
-  // The end of a name line: how full it is, which gives its place to `over` (the pin) on hover, in a slot
-  // that keeps the pin's room either way, so the name doesn't move.
-  contextSlot(t, k, over = null, always = false) {
-    return h_flex().id(`context-slot-${k?.address ?? "none"}`).min_w(PIN_PX).flex_none().justify_end().items_center().children([over ?? contextMeter(t, k, always)].filter(Boolean));
+  // Shows an agent, and closes the card its row is in.
+  go(cx, show) { show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
+
+  // Whether HQ starts nothing new, and what shipped today, while there's either. One line: the hold gets shorter
+  // before the count would be cut, and where even that leaves it no room the count goes.
+  underHq(t, room) {
+    const until = shared(HOLDING), { shipped } = this.work ?? {}, today = shipped > 0 ? `${shipped} shipped today` : "";
+    if (!until && !today) return null;
+    const px = says => ICON + 6 + textPx(says, TEXT), says = until ? [`Holding new work ${until}`, `Holding ${until}`] : [];
+    const both = says.find(words => px(words) + (today && 16 + px(today)) <= room), words = both ?? says.find(words => px(words) <= room) ?? until;
+    return h_flex().id("hq-under").h(STATUS_LINE_PX).mt(6).gap(16).items_center()
+      .when(Boolean(until), el => el.child(h_flex().id("hq-holding").flex_none().max_w_full().gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(words))))
+      .when(Boolean(today && (!until || both)), el => el.child(h_flex().id("hq-shipped").min_w(0).gap(6).items_center().text_color(t.muted).child(stateMark(t, "shipped")).child(div().min_w(0).truncate().child(figures(today, TEXT)))));
   }
 
   row(t, a, { detail, tab }, members, now, byPriority, folded, forced) {
@@ -431,8 +427,9 @@ export class AgentList {
     };
     const since = now - this.changed[a.address].at;
     const machine = machineOf(a.address);
-    const pic = appIcon(a.program, ICON, t);
-    const lead = this.isHq(a), full = byPriority || a.pinned || lead;
+    const lead = this.isHq(a), look = lookOf(t), { icon, name, x, y } = lead ? look.lead : { icon: ICON, name: TEXT, x: 8 };
+    const pic = appIcon(a.program, icon, t), corner = lead ? look.box : look.corner;
+    const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const title = detail || a.program?.name || a.tab_name;
     // Without a space header above (priority, pinned), the space goes on the second
@@ -440,10 +437,11 @@ export class AgentList {
     const where = [tab !== title && tab, full && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const hovered = this.hovered === a.address;
-    const indent = pic ? INDENT_PX : 0;
-    // 32: the row's padding and the list's, 8 on each side.
-    const status = this.status(t, k, a.status, { room: this.width - 32 - indent, where, focused: a.focused });
-    const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
+    const indent = pic ? icon + GAP : 0;
+    // The row's padding and the list's 8 on each side.
+    const room = this.width - 16 - 2 * x - indent, status = this.status(t, k, a.status, { room, where, focused: a.focused });
+    const under = lead ? this.underHq(t, room) : null;
+    const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
       .tooltip(a.pinned ? "Unpin" : "Pin to the top")
       .on_click((_e, cx) => {
@@ -451,23 +449,23 @@ export class AgentList {
         this.togglePin(a, cx);
       })
       .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
-    const row = v_flex().id(`agent-${a.address}`).px(8).pt(7).pb(8).gap(1).rounded(RADIUS).flex_none()
-      .when(lead, el => el.bg(t.hover).py(10).mb(4).rounded(CARD_RADIUS))
+    const row = v_flex().id(`agent-${a.address}`).px(x).pt(7).pb(8).mb(look.apart).gap(1).rounded(corner).flex_none()
+      .when(lead, el => el.bg(this.within ? t.hover : look.card).py(y).mb(4))
       .when(a.focused, el => el.bg(t.selected))
-      .map(lights(t, `agent-${a.address}`, { radius: lead ? CARD_RADIUS : RADIUS, ...(a.focused ? { color: NO_FILL } : lead ? more(t) : {}) })).cursor_pointer()
+      .map(lights(t, `agent-${a.address}`, { radius: corner, ...(a.focused ? { color: NO_FILL } : lead ? more(t) : {}) })).cursor_pointer()
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
         cx.notify();
       })
-      .on_click(() => open(a))
+      .on_click((_e, cx) => this.go(cx, () => open(a)))
       .child(h_flex().h(20).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
           .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-        .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).when(lead, el => el.font_semibold()).text_color(a.status === "idle" && !a.focused && !lead ? t.muted : t.foreground).child(title))
-        .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(t.dim).child(machine)))
+        .child(div().min_w(0).truncate().when(!members.length, el => el.flex_1()).when(lead, el => el.font_semibold().text_size(name)).text_color(a.status === "idle" && !a.focused && !lead ? t.muted : t.foreground).child(title))
+        .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
         .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
-          .text_color(folded ? statusText(t, helperStatus) ?? t.dim : t.dim)
+          .text_color(folded ? statusText(t, helperStatus) ?? look.faint : look.faint)
           // A forced-open fold keeps the button's box, so its chevron lines up with the others.
           .h(18).px(3).rounded(4)
           .when(!forced, btn => btn.cursor_pointer()
@@ -477,11 +475,10 @@ export class AgentList {
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.
         .when(members.length > 0, el => el.child(div().flex_1()))
-        .child(this.contextSlot(t, k, hovered && !lead ? pin() : null, lead))
+        .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
         .child(mark(t, this.marked(k, a.status)).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
-      .when(lead && this.work?.shipped > 0, el => el.child(h_flex().id("hq-shipped").h(STATUS_LINE_PX).mt(6).pl(indent).gap(6).items_center().text_color(t.muted)
-        .child(stateMark(t, "shipped")).child(figures(`${this.work.shipped} shipped today`, TEXT))));
+      .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
     return this.carded(t, k, row, { name: title, status: a.status, since });
   }
 
@@ -494,28 +491,16 @@ export class AgentList {
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
     const plain = isPlain(k), says = plain ? null : this.status(t, k, status, { room, focused: on });
-    const row = v_flex().id(`helper-${parent}-${k.address}`).pl(left).pr(8).pt(7).pb(8).gap(1).rounded(RADIUS).flex_none()
+    const row = v_flex().id(`helper-${parent}-${k.address}`).pl(left).pr(8).pt(7).pb(8).mb(lookOf(t).apart).gap(1).rounded(lookOf(t).corner).flex_none()
       .when(on, el => el.bg(t.selected)).map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover })).cursor_pointer()
-      .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+      .on_click((_e, cx) => this.go(cx, () => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address })))
       .child(h_flex().h(20).gap(GAP).items_center()
         .when(Boolean(pic), el => el.child(div().w(ICON).flex_none().child(pic)))
         .child(div().flex_1().min_w(0).truncate().text_color((status === "idle" || plain) && !on ? t.muted : t.foreground).child(helperName(k)))
-        // With no context or mark to come, the name has the whole line.
-        .when(!plain, el => el.child(this.contextSlot(t, k)).child(mark(t, this.marked(k, status)))))
+        // With no mark to come, the name has the whole line.
+        .when(!plain, el => el.child(mark(t, this.marked(k, status)))))
       .when(Boolean(says), el => el.child(div().pl(indent).child(says)));
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
-  }
-
-  // One agent on the folded sidebar: its icon and mark, in a fixed cell centered in the rail,
-  // which is wider where window buttons sit above it. The tooltip says what its row would.
-  // `shows` is its mark, which can be a helper's it has folded away.
-  railCell(t, id, pic, status, shows, on, title, k, open, height = 26) {
-    const says = this.says(k, status);
-    return h_flex().flex_none().justify_center().child(h_flex().id(id).w(36).h(height).px(1).gap(3)
-      .rounded(6).flex_none().items_center().cursor_pointer().when(on, el => el.bg(t.selected)).map(lights(t, id, { radius: 6, color: on ? NO_FILL : t.hover }))
-      .tooltip(says ? `${title}: ${says}` : title).on_click(open)
-      .child(h_flex().flex_1().min_w(0).justify_end().child(pic))
-      .child(mark(t, shows)));
   }
 
   // Every agent with a row as it's shown now, and the helpers of each.
@@ -563,7 +548,9 @@ export class AgentList {
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
   ownName(a) { const k = this.byAddr.get(a.address); return k?.name || k?.labels?.["tc.agent"] || null; }
 
-  rows(t, rail, cx = null) {
+  // Who's where in the list, worst first, with what keeps it told: pins, ages and the order the keys go in. Once a
+  // draw, whether or not the rows are drawn after it.
+  arrange(cx = null) {
     const all = terminals();
     this.cx = cx;
     if (this.persist) this.restorePins(all);
@@ -580,29 +567,29 @@ export class AgentList {
     // HQ leads without being pinned, since everything else is what it's running.
     const hq = top.filter(item => this.isHq(item.agent)), others = top.filter(item => !this.isHq(item.agent));
     const leads = [...hq, ...others.filter(item => item.agent.pinned)], rest = others.filter(item => !item.agent.pinned);
-
     const ordered = [...leads, ...rest];
     // Keys move between panes, so one without a pane isn't in the order.
     setAgentOrder(ordered.filter(({ agent }) => agent.pane).map(({ agent }) => agent.address));
+    return { list, helpers, listed, now, byPriority, leads, rest, ordered };
+  }
+
+  // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
+  face(t, { list }) { const a = list.find(a => this.isHq(a)) ?? list[0]; return a ? appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim) : null; }
+
+  // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one
+  // whose work is live counts among what's done. HQ isn't one: everything else is what it's running.
+  counts({ list, helpers }) {
+    const counts = {};
+    for (const status of [...list.filter(a => !this.isHq(a)).map(a => this.marked(this.byAddr.get(a.address), a.status)), ...[...helpers.values()].flat().filter(({ terminal: k }) => !isPlain(k)).map(kid => this.marked(kid.terminal, kid.status))]) counts[status] = (counts[status] ?? 0) + 1;
+    return counts;
+  }
+
+  rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
     const titles = labelsFor(ordered.map(({ agent }) => agent), a => this.ownName(a));
     const shown = focused()?.agent;
     // HQ and pinned agents lead with no heading over them: their place says it, and so does the pin on hover.
     const choices = helperChoices();
     const foldedOf = a => helpersFolded(a.address, helpers.get(a.address), choices);
-    if (rail) return ordered.flatMap(({ agent: a, state }, i) => {
-      const kids = helpers.get(a.address), { folded } = foldedOf(a);
-      const title = titles.get(a.address).detail || a.program?.name || a.tab_name;
-      return [
-        // Helpers folded away are still in its mark, the most urgent of them all.
-        this.railCell(t, `agent-${a.address}`, appIcon(a.program, ICON, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)), a.status, folded && state !== a.status ? state : this.marked(this.byAddr.get(a.address), a.status), a.focused,
-          title, this.byAddr.get(a.address), () => open(a)),
-        // A shell's icon with no mark would say nothing here.
-        ...(folded ? [] : kids.filter(({ terminal: k }) => k.program?.icon && !isPlain(k)).map(({ terminal: k, status }) =>
-          this.railCell(t, `helper-${a.address}-${k.address}`, h_flex().w(ICON).justify_center().child(appIcon(k.program, 11, t)), status, this.marked(k, status), k.address === shown,
-            helperName(k), k, () => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }), 24))),
-      ];
-    });
-
     const groups = leads.length ? [{ id: "leads", members: leads }] : [];
     for (const item of rest) {
       const { agent, state } = item;
@@ -620,7 +607,8 @@ export class AgentList {
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       };
       if (id === "leads") return members.flatMap(rowsOf);
-      const open = idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id);
+      // The card is the whole list, so nothing in it is folded.
+      const all = Boolean(this.within), open = all || (idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
       const toggle = (_e, cx) => {
         if (idle) {
           this.idleOpen = !open;
@@ -632,31 +620,23 @@ export class AgentList {
         else this.folded.delete(id);
         cx.notify();
       };
-      const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
+      const top = members.reduce((top, { state: worst }) => urgency(worst) > urgency(top) ? worst : top, null);
       // A status section counts the agents in its state, helpers included, folded or not, so
       // "Needs you 2" means two Needs you marks; a space counts every agent in it.
       const inState = a => (a.status === state ? 1 : 0) + helpers.get(a.address).filter(k => k.status === state).length;
       const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
-      const header = h_flex().id(`agent-section-${id}`).mt(GROUP_TOP).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(RADIUS).map(lights(t, `agent-section-${id}`))
+      // Folded, the ones it counts are named on hover, helpers too.
+      const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
+      const everyone = open ? null : members.flatMap(({ agent: a }) => [counted(a.status) && (titles.get(a.address).detail || a.program?.name || a.tab_name), ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && helperName(k))]).filter(Boolean);
+      const header = h_flex().id(`agent-section-${id}`).mt(GROUP_TOP).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).when(Boolean(everyone), el => el.tooltip(everyone.join(", ")))
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
-        .cursor_pointer()
-        .on_click(toggle)
+        .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`)).on_click(toggle))
         .child(div().flex_1())
-        .when(!open && (working || (!byPriority && top && top !== "idle")), el => el.child(mark(t, working ? "working" : top)))
-        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(ICON).text_color(t.dim)));
-      if (working && !open) {
-        // A row's padding, icon and gap, so the names start where theirs do.
-        const nameOf = a => titles.get(a.address).detail || a.program?.name || a.tab_name;
-        const names = members.map(({ agent: a }) => nameOf(a)).join(", ");
-        // The line is cut short and leaves helpers out, so its tooltip names everyone in the section.
-        const everyone = members.flatMap(({ agent: a }) => [nameOf(a), ...helpers.get(a.address).map(({ terminal: k }) => helperName(k))]);
-        return [header, h_flex().id("agent-section-working-names").h(20).pl(8 + INDENT_PX).pr(8).flex_none().items_center()
-          .text_color(t.muted).rounded(RADIUS).map(lights(t, "agent-section-working-names")).cursor_pointer()
-          .tooltip(`Show the working agents: ${everyone.join(", ")}`).on_click(toggle)
-          .child(div().min_w(0).truncate().child(names))];
-      }
+        // A space's name doesn't say how its agents are, as a state's does.
+        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
+        .when(!open, el => el.child(svg(`mods/workspace-chrome/chevron-right.svg`).size(ICON).text_color(t.dim)));
       // Closed, Idle still shows the ones with work under way, so none of it is out of sight.
       const kept = idle && !open ? members.filter(({ agent: a }) => [this.byAddr.get(a.address), ...helpers.get(a.address).map(kid => kid.terminal)].some(k => this.underWay(k))) : [];
       return [header, ...(open ? members : kept).flatMap(rowsOf)];

@@ -20,7 +20,7 @@ import { budgetIn } from "./usage.js";
 import { openActivity, openList } from "./shared/docs-open.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
-import { ICON, RADIUS, ROW, TEXT } from "./shared/look.js";
+import { ICON, RADIUS, RAIL_W, ROW, TEXT, dress } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { DRIFT, Motion, NO_FILL, lit } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
@@ -107,7 +107,7 @@ export default class Home extends View {
     }));
     return h_flex().id("home-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
-      .child(narrow ? row.w(ROW).justify_center().tooltip("Home").child(glyph)
+      .child(narrow ? row.w(RAIL_W).justify_center().tooltip("Home").child(glyph)
         : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Home"))
           .on_hover((over, cx) => { this.over = over; cx.notify(); }).when(Boolean(this.over), (e) => e.child(places())));
   }
@@ -152,7 +152,7 @@ export default class Home extends View {
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     const t = this.motion.on(theme(), cx);
-    if (this.row) return this.sidebarRow(t);
+    if (this.row) return this.sidebarRow(dress(t));
     const want = wanted(this.taken);
     if (want) { this.taken = want.at; this.show(want.view); }
     this.look();

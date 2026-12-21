@@ -117,7 +117,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 201a, each entry keeps the icon of its kind, on the line.
 - **Lost:** a colored dot.
 - **Why:** the reason I was given and took: nearly every dot was green or teal, so color alone had to tell shipped from decided.
-- **Source:** 12/20, question 201 in `style-sheet/before-after.md`. Not built.
+- **Source:** 12/20, question 201 in `style-sheet/before-after.md`. Live in the sidebar.
 
 ### Every step shows, even the ones ahead
 
@@ -164,7 +164,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 183a, a count per state, with the full list on hover, in the same order as the open sidebar.
 - **Lost:** an icon for every agent, one ring, and one icon.
 - **Why:** "just need the essentials and a summary", with the agents a hover away.
-- **Source:** 12/20, `style-sheet`. Approved, not live yet.
+- **Source:** 12/20, `style-sheet`. Live.
 
 ### Home shows a bit of everything
 
@@ -197,7 +197,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** 185a's big count with a line running across, and its arc in a small card. The other options lost too: the big count with no line, and a count of what shipped under the all-clear.
 - **Why:** "still just not really a fan of that header with border/divider thing you're doing in various places". On the arc: "i kinda like miss the checkmark tho a bit maybe?"
 - **Leaning, not settled:** 261a, a filled chip for a doc's kind. I picked it, then asked about adding icons.
-- **Source:** 12/21, `style-sheet/before-after.md`. Not live yet.
+- **Source:** 12/21, `style-sheet/before-after.md`. Live in the sidebar.
 
 ### An arc and a bookshelf were too much
 

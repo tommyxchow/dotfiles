@@ -384,7 +384,7 @@ test("every width puts its columns inside the page, and two of them only where b
 // A theme of ours as Herdr gives it. Some of its colors are see-through already, which the stand-in theme's aren't.
 function realTheme(name) {
   const { ansi, colors } = JSON.parse(readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8"));
-  return new Proxy({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }, { get: (all, key) => all[key] ?? "#808080" });
+  return new Proxy({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }, { get: (all, key) => (key === "look" ? undefined : all[key] ?? "#808080") });
 }
 
 test("every color on the page is one Herdr can read, on each day of the week, in the real themes", async () => {

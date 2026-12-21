@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 import { tcLayout } from "../../make-layout.mjs";
 
 // Runs each task a list spawns, so a test can wait for git and the badge script.
@@ -8,7 +8,7 @@ import { tcLayout } from "../../make-layout.mjs";
 // is a folder watch waiting for a change, which never comes in a test.
 function context() {
   const tasks = [];
-  const cx = { timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, spawn: (fn) => tasks.push(fn(cx)) };
+  const cx = { focus_handle, timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, spawn: (fn) => tasks.push(fn(cx)) };
   const turn = () => new Promise((resolve) => setImmediate(resolve));
   return { cx, settle: async () => { while (tasks.length) await Promise.race([tasks.shift(), turn()]); } };
 }
@@ -278,7 +278,7 @@ function sidebarPart(part, { view, content, zoom = 1 }) {
   host.reset({ props: { part }, settings: { zoom }, spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }], shared: { layout: "tc" } });
   return loadMod("tc-side/main.js").then(({ default: SheetSide }) => {
     const side = new SheetSide();
-    const cx = { timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+    const cx = { focus_handle, timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
     side.init({ part }, cx);
     Object.assign(side.scroll, { viewport: view, content });
     return { side, cx, root: side.render(cx) };
@@ -293,7 +293,7 @@ function laidOut(side, root, partHeight, rowHeight) {
   side.fitSpaces();
 }
 const fitState = () => host.state.shared[JSON.stringify(["spaces.fit", "tc"])];
-const sideCx = { timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
+const sideCx = { focus_handle, timer: { every() {} }, spawn() {}, notify() {}, stop_propagation() {} };
 
 test("the Spaces part asks the layout for the height its rows need once it knows its own", async () => {
   // A 501px part with a 465px list viewport around one 30px row: the rows need 501 - 465 + 30.
@@ -400,16 +400,6 @@ test("the Agents list fades 40px, so a cut between agent rows still fades text",
   const root = side.render(cx);
   assert.deepEqual(["top", "bottom"].map((edge) => style(find(root, `fade-${edge}`), "opacity")), [0, 1], "more sits below, so the bottom fades");
   assert.equal(style(find(root, "fade-bottom"), "h"), 40);
-});
-
-test("a folded space's status is a drawn shape, since a font's own ● can be big enough to touch the mark beside it", async () => {
-  const { SpaceList } = await loadMod("tc-side/spaces.js");
-  for (const [status, size] of [["blocked", 5], ["done", 5], ["working", 2]]) {
-    host.reset({ spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, status, tabs: [] }] });
-    const cell = find({ children: new SpaceList(context().cx, true).rows(theme(), true, host.state.spaces) }, "space-s1");
-    assert.equal(text(cell), "");
-    assert.equal(findAll(cell, (el) => style(el, "rounded_full") !== undefined && style(el, "size") === size).length, 1, status);
-  }
 });
 
 test("a click on the Spaces heading folds its rows and gives their room back, remembered, and a drag meanwhile keeps the old ceiling", async () => {

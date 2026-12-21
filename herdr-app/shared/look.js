@@ -51,6 +51,9 @@ export const SIDE_WIDTH = "tc.sideWidth";
 // no big number), "Nothing needs you" (262a: today's, with a bolder check and no arc) and a doc's kind
 // (261a: today's chips). The session that restyles one names what it changes in every look.
 
+// One thing on the folded sidebar, wherever it's drawn: 4px in from each side on Windows, and centered where macOS makes it wider.
+export const RAIL_W = 40;
+
 // `over` laid on `under` at `part` of its strength, as a solid color.
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
@@ -77,8 +80,10 @@ const approved = (t) => {
     corner: 9, box: 14,
     // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
     apart: 1, drop: 4,
-    // The six steps: one is `w` by `h`, and the one it's on is `nowW` by `nowH`.
-    steps: { w: 7, h: 4, nowW: 18, nowH: 6, gap: 3 },
+    // The six steps: one is `w` by `h`, and the one it's on is `nowW` by `nowH`, so where work stands is read off its shape too.
+    steps: { w: 7, h: 4, nowW: 18, nowH: 6, gap: 3, done: t.muted, ahead: step(dark ? 0.2 : 0.22), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
+    // The dot that says something needs you, and HQ's card: its icon, its name and the room inside it.
+    dot: 10, lead: { icon: 16, name: 15, x: 12, y: 11 },
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
     tab: { tall: ROW, icon: 1 },
   };
@@ -90,7 +95,8 @@ const NONE = "#00000000";
 const today = (t) => ({
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, card: t.hover, cardOver: t.selected,
   key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
-  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowW: 10, nowH: 4, gap: 2 },
+  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowW: 10, nowH: 4, gap: 3, done: t.dim, ahead: `${t.dim}59`, skipped: `${t.dim}66` },
+  dot: 8, lead: { icon: ICON, name: TEXT, x: 8, y: 10 },
   tab: { tall: 35, icon: 0.6 },
 });
 

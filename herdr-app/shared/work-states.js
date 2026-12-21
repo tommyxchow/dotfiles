@@ -2,12 +2,13 @@
 // card, the Home page and HQ's status. The list is the order they matter in.
 
 import { div, svg } from "gpui-kit";
+import { lookOf } from "./look.js";
 
 const CHROME = "mods/workspace-chrome", OWN = "mods/tc-side";
 // Halfway from the theme's red to its amber, which is orange in every theme, and no theme has one of its own.
 const between = (a, b) => (/^#[0-9a-f]{6}/i.test(a ?? "") && /^#[0-9a-f]{6}/i.test(b ?? "") ? `#${[1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, "0")).join("")}` : a);
 export const WORK_STATES = [
-  { id: "blocked", name: "Needs you", color: (t) => t.ansi9, draw: (color) => div().size(8).flex_none().rounded_full().bg(color) },
+  { id: "blocked", name: "Needs you", color: (t) => t.ansi9, draw: (color, t) => div().size(lookOf(t).dot).flex_none().rounded_full().bg(color) },
   { id: "wrong", name: "Went wrong", color: (t) => between(t.ansi1, t.ansi3), icon: `${OWN}/triangle-alert.svg` },
   { id: "working", name: "Working", color: (t) => t.working, draw: (color) => svg(`${CHROME}/spinner.svg`).size(12).flex_none().text_color(color).spin(900) },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
@@ -30,5 +31,5 @@ export const workColor = (t, status, wrong) => (status === "blocked" ? stateColo
 // Its mark, for a 14px slot.
 export function stateMark(t, id) {
   const state = byId.get(id);
-  return state ? state.draw?.(state.color(t)) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)) : null;
+  return state ? state.draw?.(state.color(t), t) ?? svg(state.icon).size(12).flex_none().text_color(state.color(t)) : null;
 }

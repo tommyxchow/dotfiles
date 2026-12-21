@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, kids, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, kids, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 const { entriesIn } = await loadMod("../shared/activity.js");
-const { stateColor } = await loadMod("../shared/work-states.js");
+const { stateColor } = await loadMod("../shared/work-states.js"), { dress } = await loadMod("../shared/look.js");
+// A step still ahead and one that's done, as the sidebar's look has them.
+const { ahead, done } = dress(theme()).look.steps;
 const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true };
 const push = (sha, state, more = {}) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now(), ...more });
 // HQ with a pane, and workers under it, each in a checkout of its own where it made the commit named after it.
@@ -21,7 +23,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
     hc: async (args) => { asked.push(args); return reads[args[1]] ?? { code: 1, stdout: "" }; }, ...state,
   });
-  const cx = { redraws: 0, timer: { every() {}, after: (_ms, fn) => { timers.push(fn); } }, notify() { cx.redraws++; }, stop_propagation() {}, open_url() {}, sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const cx = { focus_handle, redraws: 0, timer: { every() {}, after: (_ms, fn) => { timers.push(fn); } }, notify() { cx.redraws++; }, stop_propagation() {}, open_url() {}, sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
@@ -36,7 +38,7 @@ async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log 
 
 test("work shows on its own agent's row, as the six steps and what went wrong, and isn't listed again", async () => {
   const t = theme(), { row, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
-  assert.deepEqual(slots("nav"), ["hollow", t.dim, stateColor(t, "wrong"), "hollow", "hollow", `${t.dim}59`]);
+  assert.deepEqual(slots("nav"), ["hollow", done, stateColor(t, "wrong"), "hollow", "hollow", ahead]);
   assert.match(text(row("status-nav")), /^CI failed/);
   assert.deepEqual(markOf("nav"), ["mods/tc-side/triangle-alert.svg", stateColor(t, "wrong")]);
   assert.equal(row(`work-push-${REPO}-main-nav`), null);
@@ -84,9 +86,10 @@ test("the tab bar is given the marks only the sidebar knows, and none for an age
 test("a plan Docs found is the first step, and a session's own label moves it on", async () => {
   const t = theme(), shared = { "tc.docs.plans": [{ address: "nav", path: "/docs/nav/plan.md", title: "A calmer nav" }] };
   const planned = await sidebar({ workers: [worker("nav")], shared });
-  assert.deepEqual(planned.slots("nav"), [t.foreground, `${t.dim}59`, `${t.dim}59`, "hollow", "hollow", `${t.dim}59`]);
+  assert.notEqual(ahead, done);
+  assert.deepEqual(planned.slots("nav"), [t.foreground, ahead, ahead, "hollow", "hollow", ahead]);
   const said = await sidebar({ workers: [worker("nav", { labels: { "tc.step": "build,review" } })], shared });
-  assert.deepEqual(said.slots("nav"), [t.dim, t.dim, "hollow", t.foreground, "hollow", `${t.dim}59`]);
+  assert.deepEqual(said.slots("nav"), [done, done, "hollow", t.foreground, "hollow", ahead]);
 });
 
 test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
@@ -108,25 +111,22 @@ test("a terminal that can't be read leaves its last words out of the card", asyn
   assert.ok(!text(page.rest("nav")).includes("Last said"));
 });
 
-test("HQ's row is a card with how full it is and what shipped today, and without HQ nothing is", async () => {
-  const at = Date.now(), shipped = (id, more = {}) => ({ id, at, kind: "shipped", title: id, by: "nav", links: [], ...more });
-  const log = [shipped("a"), shipped("b"), shipped("c", { kind: "decided" }), shipped("d", { at: at - 48 * 3600_000 })];
-  const ctx = { labels: { "tc.agent": "hq", ctx: "20% 80K/400K" } }, t = theme();
-  const { row } = await sidebar({ workers: [worker("nav", { labels: { ctx: "20% 80K/400K" } })], log, terminals: [{ ...hq, ...ctx }, worker("nav", { labels: { ctx: "20% 80K/400K" } })] });
-  assert.equal(text(row("hq-shipped")), "2 shipped today");
-  assert.equal(text(row("ctx-hq")), "20%");
-  assert.equal(row("ctx-nav"), null, "the rest wait until it's worth acting on");
-  assert.deepEqual([style(row("agent-hq"), "bg"), style(row("agent-nav"), "bg")], [t.hover, undefined]);
+test("HQ's row is a card that says what it holds back and what shipped today, and how full it is only on hover", async () => {
+  const now = Date.now(), shipped = (id, more = {}) => ({ id, at: now, kind: "shipped", title: id, by: "nav", links: [], ...more });
+  const log = [shipped("a"), shipped("b"), shipped("c", { kind: "decided" }), shipped("d", { at: now - 48 * 3600_000 })];
+  const terminals = [{ ...hq, labels: { "tc.agent": "hq", ctx: "20% 80K/400K" } }, worker("nav")], shared = { "tc.side.holding": "until 3:40pm" };
+  const { row, rest } = await sidebar({ log, terminals, shared, width: 430 });
+  assert.equal(text(row("hq-under")), "Holding new work until 3:40pm2 shipped today");
+  assert.ok(!text(row("agent-hq")).includes("20%"));
+  assert.match(text(rest("hq")), /20% of 400K/);
+  assert.ok(style(row("agent-hq"), "bg"));
+  assert.equal(style(row("agent-nav"), "bg"), undefined);
+  const at = async (width) => text((await sidebar({ log, terminals, shared, width })).row("hq-under"));
+  assert.deepEqual([await at(340), await at(260), await at(160)], ["Holding until 3:40pm2 shipped today", "Holding new work until 3:40pm", "until 3:40pm"], "the hold gives way before the count is cut, and the count before the time");
+  assert.equal(text((await sidebar({ log, terminals })).row("hq-under")), "2 shipped today");
 
-  const alone = await sidebar({ log, terminals: [{ ...hq, labels: {} }] });
-  assert.deepEqual([alone.row("hq-shipped"), style(alone.row("agent-hq"), "bg")], [null, undefined]);
-});
-
-test("the folded sidebar draws a parent whose folded-away helper went wrong, with the helper's mark and its own words", async () => {
-  const parent = worker("nav", { parent: null, labels: { "helpers.x": "" }, report: { msg: "Nav is done" } }), kid = worker("tests", { parent: "nav" });
-  const { row, side } = await sidebar({ workers: [parent, kid], pushes: [push("tests", "failed")], width: 44, layoutOptions: { helpers: "folded" }, agents: [{ address: "nav", status: "idle", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }] });
-  side.agents.idleOpen = false;
-  assert.ok(row("agent-nav"));
+  const alone = await sidebar({ log, shared, terminals: [{ ...hq, labels: {} }] });
+  assert.deepEqual([alone.row("hq-under"), style(alone.row("agent-hq"), "bg")], [null, undefined]);
 });
 
 test("an agent at rest with work under way is never hidden with the idle ones", async () => {

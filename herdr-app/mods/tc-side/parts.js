@@ -2,10 +2,12 @@
 // with, so their headings and rows line up.
 
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, home, machines, run } from "herdr";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
-import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { railWidth } from "./sidebar.js";
+import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
@@ -35,6 +37,8 @@ export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };
+// Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's card is in the Agents part.
+export const HOLDING = "tc.side.holding";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
@@ -44,15 +48,32 @@ export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).trunc
 // `kept` is for a second copy of one that is in the list too: a highlight of its own, or both would light up, and the
 // list's would stay lit once the copy went away under the pointer.
 export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = false, onClick = null, extra = null, end = [], kept = false } = {}) {
-  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(RADIUS).font_medium().text_color(t.dim)
+  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
     .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${kept ? "-kept" : ""}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
     .child(div().flex_none().text_color(label).child(title)).when(count > 0, (el) => el.child(div().text_color(color).child(figures(count, TEXT))))
     .when(Boolean(extra), (el) => el.child(extra)).child(div().flex_1()).children(end.filter(Boolean))
     .when(closed, (el) => el.child(svg(`${CHROME}/chevron-right.svg`).size(ICON)));
 }
-// One of the marks the folded sidebar keeps, as big as its icons' cells.
-export const railCell = (t, id, tip, onClick, child) => h_flex().id(id).w(36).h(26).items_center().justify_center().rounded(6).cursor_pointer().map(lights(t, id, { radius: 6 }))
-  .tooltip(tip).on_click((_e, cx) => onClick(cx)).child(child);
+// One thing on the folded sidebar.
+export const RAIL_H = 36;
+export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_H).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).when(Boolean(tip), (el) => el.tooltip(tip)).child(child);
+// What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
+// under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
+export const CARD_W = 372, CARD_PAD = 4;
+export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).p(CARD_PAD).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
+// Its rows, which scroll past `room` and fade where they're cut, like the sidebar's own.
+export class CardRows {
+  constructor() { this.scroll = ScrollHandle.new(); this.faded = ""; }
+  // Whether the edges it fades are other ones by now, like after a row in it grew.
+  stale() { return fadeEdges(this.scroll) !== this.faded; }
+  draw(t, id, room, rows, moved = null) {
+    return div().relative().min_h(0)
+      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.stale()) cx.notify(); moved?.(cx); })).children(rows))
+      .children(fades(t.popover, this.faded = fadeEdges(this.scroll), LIST_FADE));
+  }
+}
+// The rows in one measure their room as in a sidebar this wide, whose rows are 8px from its edges.
+export const CARD_AS = CARD_W - 2 * (CARD_PAD + 1) + 16;
 // Three name what it is without a tooltip taller than the rail's rows.
 export const firstFew = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
 

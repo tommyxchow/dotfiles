@@ -23,6 +23,7 @@ const OPEN = 600, SOON = 200, CLOSE = 300;
 // The first card fades in and rises out of its row, and the last one fades as it goes. One that takes
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
+  // `close` is how long what opens outlasts the pointer, and `open` how long it rests first.
   constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.opening = { id: null, count: 0 }; }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
@@ -50,10 +51,13 @@ export class HoverCards {
       .child(HoverCard.new(name).anchor(anchor).open_delay(this.warm ? 0 : this.open).close_delay(this.close).trigger(trigger).content(draw ? draw(over("card")) : div()));
   }
 
+  // Whether `id`'s card is up or about to be, for one that's a lot to draw while nobody sees it.
+  live(id) { return this.on === id && (this.warm || this.over.size > 0); }
+
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
   reset() { this.on = null; this.over.clear(); this.warm = false; this.up = false; this.turn++; }
 
-  // Takes down what's open, for a press on what opened it. It's emptied and never drawn under a new name, which would
+  // Takes down what's open, for a press on what opened it, or for a click in it that takes you away. It's emptied and never drawn under a new name, which would
   // rename the control inside it too, and Herdr would then have no click for the press.
   hide(cx) {
     if (!this.on) return;
@@ -87,7 +91,7 @@ export class HoverCards {
     if (this.on !== id || !this.over.delete(part) || this.over.size) return;
     const turn = ++this.turn;
     cx.timer.after(this.close - GONE_MS, (cx) => { if (turn === this.turn && this.up) { this.up = false; cx.notify(); } });
-    cx.timer.after(CLOSE, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; cx.notify(); } });
+    cx.timer.after(this.close, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; cx.notify(); } });
   }
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -110,7 +110,7 @@ const fresh = (sha, state) => push(sha, state, 0, { at: Date.now() });
 async function sidebar(exec, { width = 362, ...state } = {}) {
   const asked = [], timers = [], tasks = [];
   host.reset({ props: { part: "agents" }, sidebarWidth: width, terminals: [nav], exec: async (command, args) => { asked.push(args.slice(1)); return exec(); }, ...state });
-  const cx = { timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const cx = { focus_handle, timer: { every: (ms, fn) => timers.push([ms, fn]), after() {} }, notify() {}, stop_propagation() {}, opened: [], open_url: (url) => cx.opened.push(url), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
   const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
   side.init(null, cx);
   const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -158,15 +158,11 @@ test("with no agents, dropping what an earlier run found doesn't ask for a redra
   assert.deepEqual([errors, asked > 0], [[], true]);
 });
 
-test("folded, the worst of the work with no agent's row keeps a mark while it's one to act on or wait for", async () => {
-  for (const [state, shows] of [["failed", true], ["running", true], ["passed", false]]) {
-    const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 44 });
-    assert.equal(Boolean(row("pipeline-mark")), shows, state);
+test("the folded sidebar counts the work with no agent's row while it's one to act on or wait for", async () => {
+  for (const [state, says] of [["failed", "1"], ["running", "1"], ["passed", null]]) {
+    const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 48 }), at = row({ failed: "count-wrong", running: "count-waiting", passed: "count-wrong" }[state]);
+    assert.equal(at && text(at), says, state);
   }
-  const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]), { width: 44 });
-  assert.equal(row("pipeline-mark").tip, "nav CI failed");
-  row("pipeline-mark").handlers.on_click({}, cx);
-  assert.deepEqual([host.ran.at(-1)[0], host.ran.at(-1)[1].id], ["layout.resize", "sidebar"]);
 });
 
 const STEPS_SAY = "PlanBuildCIReviewUATShippedPlan skipped: no plan fileNo review or UAT planned";

@@ -1,5 +1,5 @@
 import { layout, setShared, shared } from "herdr";
-import { findNode } from "./shared/sidebar.js";
+import { SIDEBAR, findNode, railWidth, resizeSidebar } from "./shared/sidebar.js";
 
 // Its width, and folding or hiding it, which the tab bar does too.
 export * from "./shared/sidebar.js";
@@ -33,4 +33,10 @@ export function fitSpaces(part, need, saved) {
   const cap = dragged || typeof saved?.cap !== "number" ? Math.max(part, OPEN_LEAST) : saved.cap === OLD_LEAST ? NO_CEILING : saved.cap;
   const target = Math.round(Math.min(need, cap));
   return { px: Math.abs(target - part) > 1 ? target : null, save: { cap, set: Math.abs(target - part) > 1 ? target : part } };
+}
+
+// One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for.
+export function fitRail() {
+  const { hidden, size } = findNode(layout(), SIDEBAR.id) ?? {};
+  if (!hidden && size?.px < railWidth()) resizeSidebar(railWidth());
 }

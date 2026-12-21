@@ -33,8 +33,9 @@ import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { RAIL_H } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height in Herdr's sheet-side, so a flipped menu ends 4px above its row:
@@ -79,7 +80,6 @@ function spaceLocations(sp, ps) {
   });
   return { spaceByTab, locations };
 }
-const RAIL_CELL = 32;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
@@ -134,13 +134,6 @@ const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.t
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-
-// A space speaks up only when something in it needs you.
-const loud = (status) => status === "blocked" || status === "done";
-
-function tone(t, status) {
-  return t[status] ?? t.unknown;
-}
 
 export async function coreMachines() {
   const result = await hc(["machine", "ls", "--json"]);
@@ -555,8 +548,8 @@ export class SpaceList {
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: collapsed ? 6 : RADIUS }))
+        .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -581,10 +574,10 @@ export class SpaceList {
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
           .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(ICON).flex_none()));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(RADIUS)
-        .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: collapsed ? 6 : RADIUS })).hover(s => s.text_color(t.foreground))
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
+        .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner })).hover(s => s.text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
+        .when(collapsed, el => el.w(RAIL_W).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
@@ -685,7 +678,7 @@ export class SpaceList {
       .h(ROW)
       .flex_none()
       .justify_center()
-      .rounded(RADIUS)
+      .rounded(lookOf(t).corner)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.map(lights(t, `space-${w.id}`)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -728,7 +721,7 @@ export class SpaceList {
           .when(Boolean(tree), el => el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(ICON).flex_none().items_center().justify_center()
-            .child(emoji ? div().child(emoji) : div().size(9).rounded(3).bg(fill))))
+            .child(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill))))
           // Capped only beside a tail, so the tail keeps room; alone, the name takes the row. Beside
           // one it also keeps a floor, which gitTail leaves room for by dropping marks.
           .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
@@ -737,27 +730,27 @@ export class SpaceList {
       );
   }
 
+  // The folded sidebar's: its color, or its letter or emoji. How its agents are is in the counts under it.
   compact({ w, g, known }, t, fill) {
-    const emoji = EMOJI.exec(w.name)?.[0];
+    const emoji = EMOJI.exec(w.name)?.[0], { corner, apart } = lookOf(t);
     return railCell(h_flex()
       .id(`space-${w.id}`)
-      .relative()
-      .w(RAIL_CELL)
-      .h(26)
-      .rounded(6)
+      .w(RAIL_W)
+      .h(RAIL_H)
+      .mb(apart)
+      .rounded(corner)
       .justify_center()
       .items_center()
+      .cursor_pointer()
       .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`, { radius: 6 })))
+      .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`)))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
-        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
-      // Drawn, not typed: a font's own ● can be big enough to touch the mark beside it.
-      .child(div().absolute().right(loud(w.status) ? 3 : 4).size(loud(w.status) ? 5 : 2).rounded_full().bg(tone(t, w.status))));
+        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75)));
   }
 
   rows(t, collapsed, sp) {

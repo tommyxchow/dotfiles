@@ -5,25 +5,27 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { lookOf } from "./look.js";
 import { gapsOf } from "./steps.js";
 
-// Ten by four, with a gap that still reads as six at a glance.
-const SLOT_PX = 10, SLOT_H = 4, SLOT_GAP = 3;
-export const STEP_BAR_PX = 6 * SLOT_PX + 5 * SLOT_GAP;
-const DOT = 8;
+// The widest a bar gets, with one of its steps under way.
+export const stepBarPx = (t) => { const { w, nowW, gap } = lookOf(t).steps; return 5 * (w + gap) + nowW; };
+const DOT = 8, SLOT_GAP = 3, SLOT_H = 4;
 
 // `color` is the work's own, for the step it's at. Work that shipped is green all along.
 const fillOf = (t, steps, at, color) => (at === "now" ? color : at === "done" ? (isShipped(steps) ? t.ansi2 : t.dim) : `${t.dim}59`);
 export const isShipped = (steps) => steps.at(-1).at === "done";
 
-// The six slots, each `width` wide.
-export function stepBar(t, id, steps, color, width = SLOT_PX) {
-  return h_flex().id(`steps-${id}`).w(6 * width + 5 * SLOT_GAP).flex_none().gap(SLOT_GAP).items_center().children(steps.map(({ id: step, at }) => {
-    const slot = div().id(`step-${id}-${step}`).w(width).h(SLOT_H).flex_none().rounded(SLOT_H / 2);
-    return at === "skipped" ? slot.border_1().border_color(`${t.dim}66`) : slot.bg(fillOf(t, steps, at, color));
+// The look says how wide each is, and the one it's at is the widest. With `width` all six are that wide, for a bar something stands on.
+export function stepBar(t, id, steps, color, width = null) {
+  const { done, ahead, skipped, ...sizes } = lookOf(t).steps, shipped = isShipped(steps);
+  const { w, h, nowW, nowH, gap } = width === null ? sizes : { w: width, h: SLOT_H, nowW: width, nowH: SLOT_H, gap: SLOT_GAP };
+  return h_flex().id(`steps-${id}`).when(width !== null, (el) => el.w(6 * w + 5 * gap)).flex_none().gap(gap).items_center().children(steps.map(({ id: step, at }) => {
+    const now = at === "now", tall = now ? nowH : h, slot = div().id(`step-${id}-${step}`).w(now ? nowW : w).h(tall).flex_none().rounded(tall / 2);
+    return at === "skipped" ? slot.border_1().border_color(skipped) : slot.bg(now ? color : at === "next" ? ahead : shipped ? t.ansi2 : done);
   }));
 }
-// How wide a slot is in a bar that fills `room`, and where the slot of step `i` starts.
+// How wide each is in a bar of equal ones that fills `room`, and where the slot of step `i` starts.
 export const slotIn = (room) => Math.floor((room - 5 * SLOT_GAP) / 6);
 export const slotLeft = (i, width) => i * (width + SLOT_GAP);
 

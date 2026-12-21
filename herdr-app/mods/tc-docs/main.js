@@ -72,7 +72,7 @@ import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, ICON as ICON_PX } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, RAIL_W, ICON as ICON_PX, dress } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
@@ -898,7 +898,7 @@ export default class Docs extends View {
     return h_flex().id("docs-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
       .child(narrow
-        ? row.w(ROW).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
+        ? row.w(RAIL_W).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
         : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
           .on_hover(this.hovering("row"))
           .when(this.over === "row", (e) => e.child(places()))
@@ -1663,7 +1663,7 @@ export default class Docs extends View {
     this.drew = true;
     const t = this.motion.on(theme(), cx);
     if (this.sender) return this.sender.render(t);
-    if (this.row) return this.sidebarRow(t);
+    if (this.row) return this.sidebarRow(dress(t));
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);

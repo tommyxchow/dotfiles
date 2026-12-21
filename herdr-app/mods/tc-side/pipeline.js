@@ -4,7 +4,7 @@
 // failed there is handed to the activity log, which is how a pull request merged on GitHub gets in it.
 //
 // To tune it, as a work fork would, change what is above the line below: the states, their
-// order and words, which of them show on the folded sidebar, and how long a push stays.
+// order and words, which of them the folded sidebar counts, and how long a push stays.
 
 import { exec, readTextFile, terminals, window } from "herdr";
 import { CHROME, loading, userHome } from "./parts.js";
@@ -15,7 +15,7 @@ import { waitingOnly } from "./shared/waiting.js";
 
 const OWN = "mods/tc-side";
 // Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
-// `folded` shows the icon on the folded sidebar, where only what you'd act on or wait for earns one.
+// `folded` counts it on the folded sidebar, where only what you'd act on or wait for is.
 // `step` is the one of the six (shared/steps.js) that the state is at.
 export const STATES = [
   { id: "failed", says: "CI failed", step: "ci", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },

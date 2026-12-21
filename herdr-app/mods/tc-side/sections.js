@@ -7,18 +7,18 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, settings, terminals } from "herdr";
 import { shortDay } from "./asks.js";
-import { GAP, GROUP_H, GROUP_TOP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, firstFew, goTo, heading, line, LINE_PX, nameOf, railCell } from "./parts.js";
-import { Pipeline, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
+import { GAP, GROUP_H, GROUP_TOP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, goTo, heading, line, LINE_PX, nameOf } from "./parts.js";
+import { Pipeline, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { Work, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { ActivityLog, ChatCopy, actions, credit, kindIcon, linkTo, linksOf, paragraphs, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, actions, credit, kindIcon, linkTo, linksOf, paragraphs } from "./shared/activity-view.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stepBar } from "./shared/steps-view.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { bare } from "./shared/titles.js";
 
@@ -28,12 +28,18 @@ const TITLES = { activity: "Activity" };
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
 const BEFORE = 3, EARLIER = 6;
 const SEE_ALL = "See all";
-// From this much room on, a long name is cut to keep the time.
-const NAME_AND_TIME = 160;
+// From this much room on, each entry says when.
+const TIMES_FROM = 200;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
 // A week, so Monday still has Friday's.
 const DAYS = 7;
+
+// Where work with no agent stands, as one of the states an agent has.
+const standing = ({ state }) => { const { loud, step } = stateOf(state); return loud ? "wrong" : step === "ci" && state === "running" ? "waiting" : "idle"; };
+
+// The color of the step it's at, on its row and in its card.
+const nowHue = (t, row) => (stateOf(row.state).color === "muted" ? t.foreground : hueOf(t, row));
 
 export class Sections {
   constructor(cx, persist) {
@@ -42,6 +48,7 @@ export class Sections {
     this.cards = new HoverCards();
     this.laid = []; // What the last draw put in the list, in order: { id, section, margin, heading }.
     this.heights = new Map(); // A row's id -> how tall it was laid out.
+    this.within = null; // As the agents' (agents.js).
     this.kept = ""; // What the last draw kept at the bottom edge, to tell when that changes.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
@@ -53,19 +60,14 @@ export class Sections {
   // is what says whose is whose.
   forHome() {
     return (this.work.loose ?? []).map((row) => {
-      const { loud, step } = stateOf(row.state);
-      return { id: row.id, name: row.name, app: null, state: loud ? "wrong" : step === "ci" && row.state === "running" ? "waiting" : "idle", says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: Boolean(loud), url: row.url ?? null, address: row.address ?? null };
+      return { id: row.id, name: row.name, app: null, state: standing(row), says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: standing(row) === "wrong", url: row.url ?? null, address: row.address ?? null };
     });
   }
 
-  // What the folded sidebar keeps under the agents' icons: the worst of the work that is no agent's here,
-  // while it's one to act on or wait for. An agent's own is its mark. `open` unfolds the sidebar.
-  rail(t, open) {
-    const rows = this.work.loose.filter((row) => stateOf(row.state).folded);
-    if (!rows.length) return null;
-    const { icon, loud } = stateOf(rows[0].state);
-    return v_flex().flex_none().items_center().child(div().w(20).h(1).my(6).bg(t.border))
-      .child(railCell(t, "pipeline-mark", firstFew(rows.map((row) => `${row.name} ${wordsOf(row)}`)), open, loud ? stateMark(t, "wrong") : svg(icon).size(ICON).text_color(hueOf(t, rows[0]))));
+  // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
+  counts() {
+    const rows = this.work.loose.map((row) => stateOf(row.state)).filter(({ folded }) => folded), wrong = rows.filter(({ loud }) => loud).length;
+    return { wrong, waiting: rows.length - wrong };
   }
 
   // Each section's rows are drawn through here, which notes what they are and how tall they come
@@ -90,17 +92,17 @@ export class Sections {
   // request on GitHub, or the session while it's only here.
   loosely(t, row, room) {
     const { icon, loud } = stateOf(row.state), said = loud ? stateColor(t, "wrong") : t.muted, steps = stepsFor(row);
-    const el = v_flex().id(`work-${row.id}`).px(8).pt(7).pb(8).gap(1).rounded(RADIUS).cursor_pointer()
-      .map(lights(t, `work-${row.id}`)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); })
-      .child(h_flex().h(20).gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(row.name))
+    const el = v_flex().id(`work-${row.id}`).px(8).pt(7).pb(8).mb(lookOf(t).apart).gap(1).rounded(lookOf(t).corner).cursor_pointer()
+      .map(lights(t, `work-${row.id}`)).on_click((_e, cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); this.within?.hide(cx); })
+      .child(h_flex().h(20).gap(GAP).items_center().child(svg(icon).size(ICON).flex_none().text_color(hueOf(t, row))).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.name))
         .child(h_flex().w(ICON).flex_none().justify_center().children([loud && stateMark(t, "wrong")].filter(Boolean))))
       .child(h_flex().h(LINE_PX).pl(INDENT_PX).gap(GAP).items_center().text_color(said).child(line(spelled(row)).flex_1().min_w(0))
-        .when(room >= 130, (at) => at.child(stepBar(t, row.id, steps, loud ? said : t.foreground))));
-    return div().id(`work-row-${row.id}`).flex_none().child(this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, steps), { beside: true }));
+        .when(room >= 130, (at) => at.child(stepBar(t, row.id, steps, nowHue(t, row)))));
+    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => this.workCard(t, row, steps), { beside: true }));
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? row.title : null, steps, now: stateOf(row.state).color === "muted" ? t.foreground : hueOf(t, row),
+    return agentCard(t, { id: row.id, name: row.name, task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? row.title : null, steps, now: nowHue(t, row),
       work: linesOf(t, row) });
   }
 
@@ -117,7 +119,9 @@ export class Sections {
     // The newest terminal of a name, since a session started again keeps it.
     const live = new Map(terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0)).map((k) => [nameOf(k), k.address]));
     this.width = width;
-    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more]) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, more, now, room, live.get(entry.by)))));
+    // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
+    const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(shortDay(entry.at, now), TEXT)))) : 0;
+    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.lay("activity", `activity-row-${entry.id}`, this.entry(t, entry, more, { now, times, address: live.get(entry.by), first: !i, last: i === groups.length - 1 }))));
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 
@@ -140,7 +144,7 @@ export class Sections {
   }
 
   seeAll(t) {
-    return h_flex().id("activity-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(RADIUS).cursor_pointer().font_normal().text_color(t.muted)
+    return h_flex().id("activity-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
       .map(lights(t, "activity-all", { color: t.selected })).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); run("tc-docs.activity"); }).child(SEE_ALL);
   }
@@ -193,24 +197,22 @@ export class Sections {
     cx.timer.after(50, (cx) => { scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify(); });
   }
 
-  // What a session did last and how much more it did today, then whose it was and when. On a narrow sidebar
-  // that can't fit both the time goes, since the card has it. A click opens it on the Docs page, and one on
-  // the name goes to the session while it's live.
-  entry(t, entry, more, now, room, address) {
-    const name = whose(entry), id = `activity-${entry.id}`, at = shortDay(entry.at, now), both = room >= NAME_AND_TIME || textPx(`${name}${at}`, TEXT) + GAP <= room;
-    const row = v_flex().id(id).px(8).pt(6).pb(7).gap(1).rounded(RADIUS).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
-      // A height of its own, or the digits' taller line would push the rows that have them apart.
-      .child(h_flex().h(LINE_PX).gap(GAP).items_center().child(kindIcon(t, entry.kind)).child(line(entry.title).flex_1().min_w(0))
-        .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(t.dim).child(figures(`+${more.length}`, TEXT)))))
-      .child(h_flex().pl(INDENT_PX).gap(GAP).text_color(t.dim).child(h_flex().flex_1().min_w(0).when(Boolean(name), (el) => el.child(line(name).id(`${id}-by`).min_w(0)
-        .when(Boolean(address), (by) => by.hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); goTo(address); })))))
-        .when(both || !name, (el) => el.child(line(at).flex_none())));
-    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now), { beside: true, width: CARD }));
+  // One line: when, what kind, what a session did last, and how much more it did today. The icons sit on a line that
+  // joins the day, so it reads down as one. Whose it was is in the card. A click opens it on the Docs page.
+  entry(t, entry, more, { now, times, address, first, last }) {
+    const id = `activity-${entry.id}`, joint = (shown) => div().w(1).flex_1().when(shown, (el) => el.bg(lookOf(t).rule));
+    const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
+      .when(times > 0, (el) => el.child(div().w(times).flex_none().text_right().whitespace_nowrap().text_color(lookOf(t).faint).child(shortDay(entry.at, now))))
+      .child(v_flex().h_full().w(ICON).flex_none().gap(3).items_center().child(joint(!first)).child(kindIcon(t, entry.kind)).child(joint(!last)))
+      .child(line(entry.title).flex_1().min_w(0))
+      .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT))));
+    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address), { beside: true, width: CARD }));
   }
 
-  entryCard(t, entry, more, now) {
+  // The line that says whose it was goes to that session while it's live.
+  entryCard(t, entry, more, now, address) {
     const id = `card-${entry.id}`, report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", () => run(`tc-docs.report=${entry.id}`)).flex_none();
-    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(entry.title)).child(div().text_color(t.dim).child(credit(entry, now))))
+    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(entry.title)).child(div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().tooltip(`Go to ${entry.by}`).hover((s) => s.text_color(t.foreground)).on_click(() => goTo(address))).child(credit(entry, now))))
       .children(paragraphs(entry).map((words) => div().text_color(t.muted).child(words)))
       .child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry)))
       .when(more.length > 0, (el) => el.child(v_flex().pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))

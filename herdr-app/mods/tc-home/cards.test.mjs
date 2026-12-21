@@ -396,7 +396,7 @@ test("more jobs than fit end in how many more there are", async () => {
 test("every color on the cards is one Herdr can read, in the real themes", async () => {
   const wrong = new Set(), found = { a: { seen: change, run: null }, b: { seen: null, run: { ...run, jobs: ["passed", "failed", "running", "waiting", "stopped", "skipped"].map((state) => ({ name: state, state, from: 0, to: 1 })) } } };
   for (const name of ["flexoki-dark", "flexoki-light"]) {
-    const { ansi, colors } = JSON.parse(readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8")), theme = new Proxy({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }, { get: (all, key) => all[key] ?? "#808080" });
+    const { ansi, colors } = JSON.parse(readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8")), theme = new Proxy({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }, { get: (all, key) => (key === "look" ? undefined : all[key] ?? "#808080") });
     const page = await home([agent("a"), agent("b", "waiting", { run: RUN }), agent("c", "shipped"), agent("d", "working", { steps: null })], { found, theme, height: 2000 });
     await page.tick();
     findAll(page.draw(), (n) => { for (const [method, args] of n.calls ?? []) for (const arg of args) if (typeof arg === "string" && arg.startsWith("#") && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(arg)) wrong.add(`${method} ${arg}`); return false; });

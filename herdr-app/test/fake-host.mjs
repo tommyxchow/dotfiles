@@ -78,3 +78,6 @@ export function text(node) {
 export const kids = (node) => raw(node)?.children ?? [];
 
 export { theme, storage } from "./fake-modules/herdr.mjs";
+
+// A context's keyboard, for a view that has a menu or a card to open.
+export const focus_handle = () => ({ focus() {}, is_focused: () => false });
