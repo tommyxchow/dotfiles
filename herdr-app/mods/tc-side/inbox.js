@@ -20,7 +20,7 @@ import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.j
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf } from "./shared/activity.js";
-import { count, day, duration, moment } from "./shared/format.js";
+import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered } from "./shared/decision.js";
@@ -501,7 +501,7 @@ export class Inbox {
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
     // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
     const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
-    return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => { const agent = facts(); return agentCard(t, { ...cardFacts(t, agent), age: agent.since ? duration(Date.now() - agent.since, { words: true }) : null }); }, { beside: true });
+    return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => agentCard(t, cardFacts(t, facts())), { beside: true });
   }
 
   agents() { return terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => isRemote(a) - isRemote(b) || (b.created_ms ?? 0) - (a.created_ms ?? 0)); }

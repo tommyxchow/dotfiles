@@ -8,6 +8,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
+import { duration } from "./format.js";
 import { ICON } from "./look.js";
 import { amberText } from "./status.js";
 import { namedSteps } from "./steps-view.js";
@@ -21,12 +22,12 @@ export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
 const STATE_SAYS = { done: "Finished", idle: "Idle" };
-export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: STATE_SAYS[state] ?? workState(state)?.name,
+export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did, since }, said) => ({ id: address, age: since ? duration(Date.now() - since, { words: true }) : null, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: STATE_SAYS[state] ?? workState(state)?.name,
   task, steps, model, now: workColor(t, state === "shipped" ? "idle" : state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 export const cardHead = (t, { id, name, icon, state, says, age, task }) => v_flex().id(`card-head-${id}`)
-  .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).truncate().font_semibold().child(name))
+  .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).font_semibold().child(name))
     .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(state === "blocked" || state === "wrong" ? stateColor(t, state) : t.muted).children([stateMark(t, state), div().child(age ? `${says}, ${age}` : says)].filter(Boolean)))))
   .when(Boolean(task) && task.toLowerCase() !== name.toLowerCase(), (el) => el.child(div().text_color(t.muted).child(task)));
 

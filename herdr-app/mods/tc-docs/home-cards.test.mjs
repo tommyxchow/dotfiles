@@ -372,7 +372,7 @@ test("the card that opens on its name has the state in a word, and the rest", as
   assert.doesNotMatch(text(page.at("foot-nav")), /45%/, "how full it is stays off the card itself");
   page.it.cards.on = "home-nav";
   const card = findAll(page.draw(), (n) => n.kind === "hover_card")[0].card;
-  assert.match(text(find(card, "card-head-nav")), /^navWorkingA calmer menu$/);
+  assert.match(text(find(card, "card-head-nav")), /^navWorking, .+A calmer menu$/);
   assert.match(text(card), /2 commits to push.*Moving the menu to the left.*45% of 400K.*Opus/s);
 });
 
