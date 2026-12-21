@@ -59,7 +59,7 @@ async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdo
   const measure = () => { draw(); for (const item of items()) panel.reader.page.heights.set(item.key, 100); };
   return { panel, cx, asked, settle, draw, click, items, pieces, measure };
 }
-const lines = (node) => findAll(node, (n) => String(n.elementId ?? "").startsWith("line-")).map(text);
+const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
 test("Changes opens in Reader, saying what the branch does and giving each file a line", async () => {
   const { draw } = await open(), page = draw();
@@ -76,7 +76,7 @@ test("in Serif the page is set in it, and its file rows, bars and counts stay in
   assert.equal(font(`reader-${panel.reader.page.id}`), "Libron H");
   assert.equal(font("line-save.js"), "Allo TT");
   assert.equal(findAll(page, (n) => style(n, "font_family") === "Allo TT" && find(n, "band-save.js")).length > 0, true);
-  const own = findAll(page, (n) => /^(part|gone)-/.test(String(n.elementId ?? "")));
+  const own = findAll(page, (n) => /^(part|gone)-.*(?<!-lit)$/.test(String(n.elementId ?? "")));
   assert.ok(own.length > 0 && own.every((n) => style(n, "font_family") === "Allo TT"), "the caption over a piece of code too");
 });
 

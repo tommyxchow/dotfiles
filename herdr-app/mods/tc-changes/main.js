@@ -207,7 +207,7 @@ import { iconButton, textButton, switcher, switchPx, iconSwitchPx } from "./shar
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { TEXT, ROW, BAR, RADIUS, CARD_RADIUS, FLOAT_RADIUS, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
-import { Motion } from "./shared/motion.js";
+import { Motion, lights } from "./shared/motion.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -2411,8 +2411,8 @@ export default class Changes extends View {
   }
 
   // GitHub's per-file Viewed checkbox.
-  viewedToggle(file, t, labeled, id = "file-viewed") {
-    return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+  viewedToggle(file, t, labeled, id = "file-viewed", radius = RADIUS) {
+    return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(radius).cursor_pointer().map(lights(t, id, { radius }))
       .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
       .child(div().size(14).flex_none().rounded(3).border_1().border_color(file.viewed ? t.solid : t.dim).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
@@ -2640,7 +2640,7 @@ export default class Changes extends View {
           // No right padding: Send ends on the panel's 6px column, like the rows and buttons above.
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(RADIUS).cursor_pointer().map(lights(t, "comments-toggle"))
             .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.
@@ -2651,13 +2651,13 @@ export default class Changes extends View {
               .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`))
               .child(div().min_w(0).truncate().child(this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send")))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).text_size(TEXT)
+        .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
             // The words go under the lines they're about, as one row would cut both.
             .child(v_flex().flex_1().min_w(0)
               .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").hover((s) => s.bg(t.raised).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").map(lights(t, `comment-remove-${c.id}`, { color: t.raised })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),

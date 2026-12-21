@@ -20,6 +20,7 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
 import { TEXT, ROW, RADIUS, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, ICON } from "./shared/look.js";
+import { lights } from "./shared/motion.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -502,7 +503,7 @@ export class Reader {
   commit({ commit, foldKey, open, key }, t, column) {
     const body = Boolean(commit.body);
     return div().w(column).child(h_flex().id(`row-${key}`).ml(-8).mr(-8).px(8).py(4).gap(8).items_start().rounded(RADIUS)
-      .when(body, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.toggle(foldKey, cx)))
+      .when(body, (e) => e.cursor_pointer().map(lights(t, `row-${key}`)).on_click((_e, cx) => this.toggle(foldKey, cx)))
       .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.child(svg(open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).text_color(t.dim))))
       .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
       .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
@@ -534,7 +535,7 @@ export class Reader {
         .when(viewed > 0, (e) => e.child(div().font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child(`${thousands(viewed)} viewed`))))
       .children(listed.map((file) => {
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-        return h_flex().id(`line-${file.path}`).font_family(UI_FONT).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(RADIUS).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
+        return h_flex().id(`line-${file.path}`).font_family(UI_FONT).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(RADIUS).cursor_pointer().map(lights(t, `line-${file.path}`))
           .tooltip(note ? `${path}\n${note}` : path).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
           .child(chip(file))
@@ -563,14 +564,14 @@ export class Reader {
         .when(Boolean(note), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(note))))
       .when(sized, (e) => e.child(this.counts(file, t)))
       .child(h_flex().flex_none().gap(2)
-        .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`).rounded(CARD_RADIUS - BAND_PAD))
-        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List").rounded(CARD_RADIUS - BAND_PAD))));
+        .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, CARD_RADIUS - BAND_PAD))
+        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", CARD_RADIUS - BAND_PAD))));
   }
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.
   band(id, label, { open, foldKey }, t) {
     return h_flex().id(id).font_family(UI_FONT).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(RADIUS).cursor_pointer().text_size(TEXT).text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.toggle(foldKey, cx))
+      .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
       .child(svg(open ? "mods/tc-changes/chevrons-down-up.svg" : "mods/tc-changes/chevrons-up-down.svg").size(ICON).flex_none()).child(label);
   }
 
@@ -580,7 +581,7 @@ export class Reader {
     if (item.count <= 2 && item.text.length < 240) return div().w(column).pt(3).pb(9).child(words);
     return div().w(column).py(10)
       .child(h_flex().id(`gone-${item.key}`).font_family(UI_FONT).h(ROW).px(10).gap(8).items_center().rounded(RADIUS).cursor_pointer().bg(`${t.ansi1}14`).text_size(TEXT).text_color(t.muted)
-        .hover((s) => s.bg(`${t.ansi1}29`)).active((s) => s.bg(`${t.ansi1}3d`)).on_click((_e, cx) => this.toggle(item.foldKey, cx))
+        .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
         .child(svg(item.open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
         .child(div().flex_none().text_color(t.dim).child(plural(item.count, "line", "lines"))))
@@ -601,7 +602,7 @@ export class Reader {
     }
     return div().w(column).pt(14)
       .child(h_flex().child(h_flex().id(`part-${item.key}`).font_family(UI_FONT).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(6).cursor_pointer().text_size(TEXT).text_color(t.dim).tooltip("Open in List")
-        .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => open(cx))
+        .map(lights(t, `part-${item.key}`, { radius: 6 })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))
       .child(v_flex().mt(2).py(5).rounded(8).border_1().border_color(t.border).overflow_hidden().font_family(this.panel.codeFont).text_size(size).line_height(`${height}px`)
@@ -619,13 +620,13 @@ export class Reader {
     return h_flex().id("reader-bar").absolute().bottom(14).left(0).w_full().justify_center()
       .child(h_flex().p(FLOAT_PAD).gap(2).items_center().rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg().text_size(TEXT)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Not a press on the text under it.
-        .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change").rounded(FLOAT_RADIUS))
+        .child(iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change", FLOAT_RADIUS))
         .child(h_flex().px(2).gap(4).text_color(t.muted)
           .child(h_flex().min_w(figuresPx(total, TEXT)).justify_end().child(figures(thousands(at + 1), TEXT))).child("of").child(figures(total, TEXT))
           .when(this.panel.width >= 360, (e) => e.child(changes.length === 1 ? "change" : "changes")))
-        .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change").rounded(FLOAT_RADIUS))
+        .child(iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change", FLOAT_RADIUS))
         .child(div().w(1).h(16).mx(4).bg(t.border))
-        .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(FLOAT_RADIUS).cursor_pointer().font_medium().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => this.viewedNext(cx)).child(next)
+        .child(next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(FLOAT_RADIUS).cursor_pointer().font_medium().map(lights(t, "viewed-next", { radius: FLOAT_RADIUS })).on_click((_e, cx) => this.viewedNext(cx)).child(next)
           : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed")));
   }
 }

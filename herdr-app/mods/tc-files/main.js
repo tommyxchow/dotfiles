@@ -87,7 +87,7 @@ import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./share
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
-import { Motion } from "./shared/motion.js";
+import { Motion, lights } from "./shared/motion.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -1028,7 +1028,7 @@ export default class Files extends View {
       .when(pages, (e) => e.child(div().flex_none().mr(2).when(Boolean(file.long), (e) => e.opacity(0.5))
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(RADIUS).text_size(TEXT)
-          .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)))
+          .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().map(lights(t, "open-editor")).hover((s) => s.text_color(t.foreground)))
         .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
         .on_click((_e, cx) => this.openInEditor(cx))
         .child(svg("mods/tc-files/external-link.svg").size(ICON)).when(!iconOnly, (e) => e.child("VS Code")));
