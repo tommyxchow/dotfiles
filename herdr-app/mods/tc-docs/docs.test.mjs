@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
-import { splitBlocks, manyColumns, plain, imageSize, literal } from "../../shared/markdown.js";
+import { splitBlocks, columnsOf, plain, imageSize, literal } from "../../shared/markdown.js";
 
 const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
 
@@ -311,11 +311,11 @@ test("a doc asks for the full width in its header block, in either of Obsidian's
   assert.equal(wide("# A\n\nwide: true\n"), false);
 });
 
-test("a table of six columns or more is drawn wider than the text", () => {
-  const wider = (head) => manyColumns(splitBlocks(`${head}\n|---|\n`)[0]);
-  assert.equal(wider("| a | b | c | d | e |"), false);
-  assert.equal(wider("| a | b \\| c | d | e | f |"), false, "an escaped bar isn't a column");
-  assert.equal(wider("| a | b | c | d | e | f |"), true);
+test("a table's columns are the words in its cells, without its rule or its marks", () => {
+  const read = (text) => columnsOf(splitBlocks(text)[0]);
+  assert.deepEqual(read("| Name | What |\n|---|---|\n| `one` | **two** |\n| [three](x.md) |\n"), [["Name", "one", "three"], ["What", "two", ""]]);
+  assert.deepEqual(read("| a | b \\| c |\n|---|---|\n"), [["a"], ["b | c"]], "an escaped bar isn't a column");
+  assert.deepEqual(read("Words | and a bar.\n"), []);
 });
 
 // What each match covers in its block's source, with the block it's in.

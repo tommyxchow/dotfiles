@@ -335,7 +335,7 @@ function paragraphs(text) {
 }
 
 // The doc in pieces the page can lay out on its own: headings (so the outline can jump to
-// them), tables (one of many columns goes past the text), code, images (which markdown text can't draw), and
+// them), tables, code, images (which markdown text can't draw), and
 // the text between them. A piece's text is the doc's own, so a changed line can be found in it.
 // A code block under a list item can be set in by more than a fence outside one may be, by what its item is
 // and up to 3 more. Its lines, and the item's lines after it, lose that, or alone they'd read as plain code.
@@ -393,7 +393,8 @@ export function splitBlocks(body) {
 // the fences and without what they're set in by, and how many of its characters name the language.
 // Every draw asks, so each piece is read once. `id` is the same for the same text, and `longest` is its
 // longest line in letters, where a tab takes four and a wide one two.
-const read = new WeakMap(), cells = (line) => [...line].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u2e80" ? 2 : 1), 0);
+export const cells = (line) => [...line].reduce((n, c) => n + (c === "\t" ? 4 : c >= "\u2e80" ? 2 : 1), 0);
+const read = new WeakMap();
 export function codeOf(block) {
   if (!read.has(block)) read.set(block, readCode(block));
   return read.get(block);
@@ -406,9 +407,16 @@ function readCode({ text }) {
   return { language: /^(?:text|txt|plain|plaintext)$/i.test(language) ? "" : language, code: code.join("\n"), named: info.length, id: hash(text), longest: Math.max(0, ...code.map(cells)) };
 }
 
-// A table too dense for the text's column, which the page draws wider.
-export const columnsIn = (block) => (block.kind === "table" ? block.text.split("\n", 1)[0].replace(/\\\|/g, "").split("|").length - 2 : 0);
-export const manyColumns = (block) => columnsIn(block) >= 6;
+// A table's columns, each as the words in its cells, or none for any other piece. Every draw asks, so each is read once.
+const tables = new WeakMap();
+export function columnsOf(block) {
+  if (block.kind !== "table") return [];
+  if (!tables.has(block)) {
+    const rows = block.text.split("\n").filter((_line, i) => i !== 1).map((line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/));
+    tables.set(block, rows[0].map((_cell, i) => rows.map((row) => plain((row[i] ?? "").replace(/\\\|/g, "|").trim()))));
+  }
+  return tables.get(block);
+}
 
 // A link or image source as a full path, from the folder of the doc that holds it; null for
 // anything with a web address or that isn't a path.

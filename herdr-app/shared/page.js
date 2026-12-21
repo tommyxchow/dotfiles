@@ -5,7 +5,7 @@
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { layoutOptions, settings } from "herdr";
-import { listOf, columnsIn, manyColumns, literal, codeOf, plain } from "./markdown.js";
+import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { lit, checkOver } from "./motion.js";
@@ -27,6 +27,9 @@ export const UI_FONT = "Allo TT";
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
+// The most one column asks for, about 60 letters of a table's text, where a sentence in it reads in
+// two or three lines, and what Herdr puts on a cell's sides. `code` in a cell runs wider than textPx says.
+const CELL_MOST = 420, CELL_SIDES = 20, CELL_ROOM = 1.1;
 // A picture over this many pixels wide goes past the text's edge by itself. The text's column would
 // draw it at under half its size, where 16px words in it are under 8. In the plans folder that's
 // the comparison sheets and whole-window shots, from 1868 up; the rest, up to 1200, read well inside it.
@@ -52,14 +55,32 @@ const drawn = (path, size, width) => {
   return image(path).w(w).h(Math.round((w * size.height) / size.width));
 };
 
-// How wide an image's box is, and how far it starts before the text. A wide one takes the room a
-// table of many columns does, up to its real size and as far as all of it still fits in the pane.
+// How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
+// size, and as far as all of it still fits in the pane.
 // It's centered on the text, and moves off that only as far as the pane's edge makes it.
-export function imageBox(size, { column, reach = 0, past = 0, right = past, height }) {
+export function imageBox(size, across) {
+  const { column, reach = 0, past = 0, height } = across;
   if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
   const fits = Math.floor((height - AROUND_IMAGE) * size.width / size.height);
-  const wide = Math.max(column, Math.min(reach + column + right, size.width + 2, fits));
-  return { wide, out: Math.min(reach, Math.max(wide - column - right, Math.round((wide - column) / 2))) };
+  return centered(Math.max(column, Math.min(reach + column + past, size.width + 2, fits)), across);
+}
+const centered = (wide, { column, reach = 0, past = 0 }) => ({ wide, out: Math.min(reach, Math.max(wide - column - past, Math.round((wide - column) / 2))) });
+
+// The same for a table or a block of code, which goes past the text's edges only when its own words need it.
+// It goes as far on both sides, and off that only where a table's columns would get too narrow. `char` is
+// how wide a letter of code is. `full` is how wide a table is that no room is enough for: it scrolls
+// sideways, from edge to edge of the pane.
+const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
+const tableWants = (block) => {
+  if (!wanted.has(block)) wanted.set(block, Math.ceil(columnsOf(block).reduce((sum, column) => sum + Math.min(CELL_MOST, textPx(column.reduce((most, cell) => (cells(cell) > cells(most) ? cell : most)), 14) * CELL_ROOM) + CELL_SIDES, 0)));
+  return wanted.get(block);
+};
+export function blockBox(block, across, char = 0) {
+  const { column, reach = 0, past = 0 } = across, even = column + 2 * Math.min(reach, past);
+  const wants = block.kind === "table" ? tableWants(block) : block.kind === "code" && char ? codeWidth(block, char) : 0;
+  const columns = columnsOf(block).length, squeezed = (room) => columns > 0 && wants > room && room / columns < COLUMN_LEAST;
+  const room = squeezed(even) ? reach + column + past : even, full = squeezed(room) ? columns * COLUMN_FAIR : 0;
+  return { ...centered(Math.max(column, Math.min(room, wants)), across), full };
 }
 
 // What a picture shows, from its alt text, for a line under it. None for one that only says its heading
@@ -104,11 +125,12 @@ export function withButton(id, text, found, { width, size, onSelect }, button) {
 // - `act`, { label, short, tip, click }, is what else its code is for, like typing it into a session.
 //   `short` is its label in a strip too narrow for the whole one.
 const CODE_PAD = 13, STRIP = ROW + 8;
+const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
 function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, onSelect) {
   // A block still being written can be its first line only.
-  const { language, named, longest: letters } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named;
+  const { language, named } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named;
   const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
-  const longest = Math.ceil(letters * char) + 2 * CODE_PAD, long = longest > width, sideways = long && !wrap.on;
+  const longest = codeWidth(block, char), long = longest > width, sideways = long && !wrap.on;
   // Herdr's own edge around the code is cut off, and some of the space above it, which the strip has.
   const body = div().overflow_hidden().child(div().m(-1).mt(-11).child(text));
   const room = width - CODE_PAD - 4 - COPY - 8 - (long ? ROW + 4 : 0) - (language ? textPx(language, TEXT) : 0);
@@ -137,10 +159,10 @@ const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT
 const BAR = 2, BAR_OFF = 14;
 export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.working));
 
-// One piece of a page. `across` is the text's `column`, how far a table of many columns may go past
-// it, `reach` to the left and `past` to the right, and the pane's `height`, which a wide picture has to
-// fit in. The picture goes as far right as `right`, where that isn't `past`. A table too wide for all
-// that scrolls sideways, from `left` before the text, the pane's edge, to `bleed` after it. The last argument is what the mod adds:
+// One piece of a page. `across` is the text's `column`, how far a wide picture, table or block of code may
+// go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
+// fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
+// `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
@@ -149,7 +171,7 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
 // - `code`, what codeBox takes, puts buttons on a block of code; without it the block is only drawn
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
-  const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
+  const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across, code?.char);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
@@ -168,20 +190,20 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
         .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
       .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }
-  if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
+  if (block.kind === "code" && code) return div().ml(-box.out).w(box.wide).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, box.wide, code, [...marks, ...found], onLink, onSelect));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
-  const wide = block.kind !== "text", many = manyColumns(block);
+  const wide = block.kind !== "text";
   // Items of one list sit closer together than paragraphs do.
   const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
   const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
-  const room = many ? reach + width + past : width, columns = columnsIn(block), full = columns && room / columns < COLUMN_LEAST ? columns * COLUMN_FAIR : 0;
+  const edge = left - reach;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
-  if (full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll()
-    .child(div().pt(12).pb(14).w(left + full + left).px(left).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, left)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
+  if (box.full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll()
+    .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
-  return div().ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
+  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while

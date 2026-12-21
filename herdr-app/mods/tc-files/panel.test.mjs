@@ -753,7 +753,7 @@ test("a page's block of code copies without its fences", async () => {
 });
 
 test("a page's table too narrow for its columns scrolls sideways", async () => {
-  const { panel, run, draw } = await docPanel({ "C:/repos/api/T.md": `# T\n\n|${" a |".repeat(5)}\n|${" - |".repeat(5)}\n|${" b |".repeat(5)}\n` });
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/T.md": `# T\n\n|${" ten letters |".repeat(5)}\n|${" - |".repeat(5)}\n|${" b |".repeat(5)}\n` });
   await run((cx) => panel.show({ path: "T.md" }, cx));
   const scrolls = (width) => { panel.width = width; return findAll(draw(), (n) => n.kind === "scrollbar" && String(n.arg).startsWith("table-")).length; };
   assert.deepEqual([scrolls(440), scrolls(700)], [1, 0]);

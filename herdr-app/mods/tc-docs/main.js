@@ -60,7 +60,7 @@ import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
@@ -93,6 +93,7 @@ const TABS = 44; // The bar over a doc.
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
 const OUTLINE_FROM = 3;
+const WIDENS = new Set(["image", "table", "code"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
@@ -499,30 +500,30 @@ export default class Docs extends View {
     const sections = doc ? doc.blocks.filter((b) => b.kind === "h2").length >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       const outlined = sections && width >= 1000, column = width - 2 * pad - (outlined ? beside : 0);
-      return { left: pad, column, bleed: outlined ? 0 : pad, reach: 0, past: 0, right: 0, sections, outlined, widens };
+      return { left: pad, column, bleed: outlined ? 0 : pad, reach: 0, past: 0, sections, outlined, widens };
     }
     const full = Math.min(COLUMN, width - 2 * pad), column = doc ? Math.min(TEXT, full) : full;
     const outlined = sections && width >= COLUMN + beside + 2 * pad;
     // Beside its outline a doc starts where the list does. With no outline it's in the middle.
     const left = outlined ? Math.min(Math.round((width - full) / 2), width - pad - beside - column) : Math.round((width - column) / 2);
-    // A table of many columns takes the empty margin on the left, and the right one too where there's no
-    // outline. It can run for screens, so it stays off the outline, where a picture passes it.
-    const right = width - pad - left - column;
-    return { left, column, bleed: outlined ? 0 : left, reach: left - pad, past: outlined ? 0 : right, right, sections, outlined, widens };
+    // A wide picture, table or block of code takes the margins on both sides, over the outline's place too, which steps aside.
+    const past = width - pad - left - column;
+    return { left, column, bleed: past + pad, reach: left - pad, past, sections, outlined, widens };
   }
 
   // Whether every piece has been drawn once, which is when it's known where each one is.
   measured(doc) { return [null, ...doc.blocks].every((_block, i) => this.heights.has(`${doc.key}|${i}`)); }
 
-  // Whether a picture wide enough to reach the outline is beside it now. The outline steps aside until it's past.
+  // Whether a piece wide enough to reach the outline is beside it now. The outline steps aside until it's past.
   passing(doc) {
     const across = this.across(doc), scroll = this.scrolls.get(doc.key);
     if (!across.outlined || !scroll) return false;
     const y = scroll.offset().y, tops = this.tops(doc), tall = Math.min(this.outlineTall, scroll.viewport_size().height);
     return doc.blocks.some((b, i) => {
-      if (b.kind !== "image" || tops[i + 2] <= y || tops[i + 1] >= y + tall) return false;
-      const { wide, out } = imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height });
-      return wide - out - across.column > OUTLINE_GAP / 2;
+      // One with no height isn't drawn, like code between the choices of an answered question.
+      if (!WIDENS.has(b.kind) || tops[i + 2] <= y || tops[i + 1] >= y + tall || tops[i + 2] === tops[i + 1]) return false;
+      const { wide, out, full } = b.kind === "image" ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height }) : blockBox(b, across, this.code.char);
+      return (full ? across.bleed : wide - out - across.column) > OUTLINE_GAP / 2;
     });
   }
 

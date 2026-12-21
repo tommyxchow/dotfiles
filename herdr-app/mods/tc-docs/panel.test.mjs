@@ -472,7 +472,7 @@ test("a paragraph that only lost a sentence gets the bar and no tint, and so doe
 test("a changed picture has the bar before it loads, and a wide table's scrolls with its rows", async () => {
   const name = "bars.md", files = { [name]: `# Bars\n\n${"Long enough to keep this an edit. ".repeat(20)}\n` }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
-  files[name] += "\n![](gone.png)\n\nBetween.\n\n| Aa | Bb | Cc | Dd |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"; await docs.load(cx);
+  files[name] += "\n![](gone.png)\n\nBetween.\n\n| Aaaaaaaaaa | Bbbbbbbbbb | Cccccccccc | Dddddddddd |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n"; await docs.load(cx);
   docs.width = 320;
   const bars = (i) => findAll(find(draw(), `piece-${key(name)}|${i}`), isBar).length;
   assert.deepEqual([1, 2, 3, 4].map(bars), [0, 1, 1, 1]);
@@ -843,19 +843,29 @@ test("text keeps a readable width unless the doc asks to be wide, and the button
   assert.ok(docs.across(wide).column < 900);
 });
 
-test("a doc's text, verdict and tables share one right edge, and only a table of many columns goes past it", async () => {
-  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
-  const files = { "a.md": `# A\n\nVerdict: good, done.\n\nText.\n\n${row(3)}\n\n${row(7)}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` };
+const tableOf = (...cells) => [cells, cells.map(() => "---"), cells].map((row) => `| ${row.join(" | ")} |`).join("\n");
+test("a table or code its words fit in stays in the text's column, and a wider one reaches out on both sides of it", async () => {
+  const long = "words ".repeat(20).trim(), code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``;
+  const pieces = [tableOf("a", "b", "c", "d", "e", "f", "g"), tableOf(long, long), code(20), code(100), code(900)];
+  const files = { "a.md": `# A\n\nVerdict: good, done.\n\nText.\n\n${pieces.join("\n\nBetween.\n\n")}\n\n## One\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n` };
   const { docs, draw, cx } = await open(files, here);
   docs.show(key("a.md"), cx);
-  for (const width of [936, 1100, 1500]) {
+  for (const width of [936, 1100, 1500, 2400]) {
     docs.width = width;
-    const { left, column, outlined } = docs.across(docs.doc()), page = draw();
-    const box = (i) => { const el = find(page, `piece-${key("a.md")}|${i}`)[RAW].children.at(-1); return { from: left + (style(el, "ml") ?? 0), to: left + (style(el, "ml") ?? 0) + style(el, "w") }; };
-    const [header, text, table, many] = [0, 1, 2, 3].map(box);
-    assert.deepEqual([header.to, text.to, table.to], Array(3).fill(left + column), `at ${width}`);
-    assert.ok(many.from < left && many.from >= 40 && (outlined ? many.to === left + column : many.to === width - 40), `at ${width}: ${JSON.stringify(many)}`);
+    const { left, column, outlined } = docs.across(docs.doc()), page = draw(), right = left + column;
+    const box = (i) => { const el = find(page, `piece-${key("a.md")}|${i}`)[RAW].children.at(-1), from = left + (style(el, "ml") ?? 0); return { from, to: from + style(el, "w") }; };
+    const [header, text, small, prose, short, line, endless] = [0, 1, 2, 4, 6, 8, 10].map(box);
+    for (const at of [header, text, small, short]) assert.deepEqual(at, { from: left, to: right }, `at ${width}`);
+    assert.equal(outlined, width > 1000);
+    for (const at of [prose, line, endless]) {
+      assert.ok(at.from < left && at.from >= 40 && at.to <= width - 40, `at ${width}: ${JSON.stringify(at)}`);
+      assert.ok(Math.abs(left - at.from - (at.to - right)) <= 1, "as far on both sides");
+    }
+    assert.ok(prose.to - prose.from <= 900, "no wider than its columns read well");
+    assert.ok(endless.from === 40 || endless.to === width - 40, "up to the pane's edge");
   }
+  docs.setWide(docs.doc(), true);
+  assert.ok(findAll(draw(), (n) => style(n, "ml") < -30).length === 0, "a page already wide has no more to give");
 });
 
 test("a picture the column would draw under half its size goes wider by itself, and any other stays in it", async () => {
@@ -1175,20 +1185,47 @@ test("a short pane closes up the top of the page, and a flat one leaves the answ
 });
 
 test("a table too narrow for its columns keeps them readable and scrolls sideways", async () => {
-  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
-  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${row(3)}\n\n${row(6)}\n` }, here);
+  const row = (n, words = "ten letters") => tableOf(...Array(n).fill(words));
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${row(3)}\n\n${row(6)}\n\n${row(6, "1")}\n` }, here);
   docs.show(key("a.md"), cx);
-  const wide = (width) => { docs.width = width; const page = draw(); return [1, 2].map((i) => Boolean(find(page, `table-${key("a.md")}|${i}`))); };
-  assert.deepEqual([wide(775), wide(455), wide(300)], [[false, false], [false, true], [true, true]]);
+  const wide = (width) => { docs.width = width; const page = draw(); return [1, 2, 3].map((i) => Boolean(find(page, `table-${key("a.md")}|${i}`))); };
+  assert.deepEqual([wide(775), wide(455), wide(300)], [[false, false, false], [false, true, false], [true, true, false]], "six numbers fit as they are");
 });
 
-test("a table that scrolls sideways beside the outline stops before it", async () => {
-  const row = (n) => `|${" a |".repeat(n)}\n|${" - |".repeat(n)}\n|${" b |".repeat(n)}`;
-  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${row(12)}\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n` }, here);
-  docs.show(key("a.md"), cx);
-  const ends = (width) => { docs.width = width; const page = draw(), { left, column, outlined } = docs.across(docs.doc()), box = findAll(page, (n) => kids(n).some((k) => k?.elementId === `table-${key("a.md")}|1`)).at(-1); return [outlined, style(box, "w") - left - column]; };
-  assert.deepEqual(ends(1100), [true, 0]);
-  assert.equal(ends(700)[0], false); assert.ok(ends(700)[1] > 0, "with no outline it runs to the pane's edge");
+test("a table that scrolls sideways runs from edge to edge of the pane, and the outline steps aside for it", async () => {
+  const { docs, draw, cx } = await open({ "a.md": `# A\n\n${tableOf(...Array(14).fill("ten letters"))}\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n` }, here);
+  docs.show(key("a.md"), cx); docs.outlineTall = 300;
+  docs.scrolls.get(key("a.md")).viewport = { width: 1000, height: 900 };
+  docs.doc().blocks.forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
+  for (const width of [700, 1100]) {
+    docs.width = width;
+    const page = draw(), { left } = docs.across(docs.doc()), box = findAll(page, (n) => kids(n).some((k) => k?.elementId === `table-${key("a.md")}|1`)).at(-1), from = left + style(box, "ml");
+    assert.deepEqual([from, from + style(box, "w")], [0, width]);
+    assert.equal(docs.passing(docs.doc()), width === 1100, "there is no outline in a narrow pane");
+  }
+  docs.setWide(docs.doc(), true);
+  assert.equal(docs.passing(docs.doc()), false, "in a page already wide it stops before the outline");
+});
+
+test("a table goes off center only for columns too narrow to read, and the outline steps aside for wide code and tables", async () => {
+  const code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``, sections = "\n\n## B\n\nb\n\n## C\n\nc\n\n## D\n\nd\n";
+  const show = async (piece, width = 1100) => {
+    const { docs, draw, cx } = await open({ "a.md": `# A\n\n${piece}${sections}` }, { ...here, width });
+    docs.show(key("a.md"), cx); docs.outlineTall = 300;
+    [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
+    const page = draw(), { left, column } = docs.across(docs.doc()), el = find(page, `piece-${key("a.md")}|1`)[RAW].children.at(-1), from = left + style(el, "ml");
+    return { docs, before: left - from, after: from + style(el, "w") - left - column, end: from + style(el, "w"), slides: Boolean(find(page, `table-${key("a.md")}|1`)), passing: docs.passing(docs.doc()) };
+  };
+  const ten = await show(tableOf(...Array(10).fill("ten letters")));
+  assert.ok(ten.after > ten.before && ten.before > 0 && ten.end <= 1060 && !ten.slides, JSON.stringify([ten.before, ten.after, ten.end]));
+  const table = await show(tableOf("words ".repeat(20), "words ".repeat(20))), long = await show(code(110)), short = await show(code(20));
+  assert.deepEqual([ten.passing, table.passing, long.passing, short.passing], [true, true, true, false]);
+  long.docs.heights.set(`${key("a.md")}|1`, 0);
+  assert.equal(long.docs.passing(long.docs.doc()), false, "code that isn't drawn takes no room");
+  const chinese = "\u4e2d".repeat(30), thin = "l".repeat(31), rule = "|---|---|", row = (cell) => `| ${cell} | ${cell} |`;
+  const [alone, beside] = [await show([row(chinese), rule].join("\n"), 1500), await show([row(chinese), rule, row(thin)].join("\n"), 1500)];
+  assert.deepEqual([beside.before, beside.after], [alone.before, alone.after], "a wide letter counts as two");
+  assert.ok(alone.before > 100);
 });
 
 test("a doc's tab keeps its least width at his usual sizes and gets more in a narrow pane", async () => {
@@ -2622,7 +2659,7 @@ test("a block the line above hands to a running session opens it, and others don
 });
 
 test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {
-  const { docs, draw, cx } = await open({ "a.md": CODE });
+  const { docs, draw, cx } = await open({ "a.md": CODE }, { width: 640 });
   docs.show(key("a.md"), cx);
   const wrap = (page = { docs, draw }) => find(page.draw(), `wrap-${blockId(page.docs, 1)}`), wide = (page = { docs, draw }) => find(page.draw(), `code-${blockId(page.docs, 1)}`);
   assert.equal(find(draw(), `wrap-${blockId(docs, 0)}`), null);
@@ -2630,7 +2667,7 @@ test("only a block with a line too long for it can stop wrapping, and it stays t
   click(wrap(), cx);
   assert.equal(wrap().tip, "Wrap long lines");
   assert.ok(wide(), "it scrolls sideways instead");
-  const again = await page();
+  const again = await page(640);
   again.docs.show(key("a.md"), again.cx);
   assert.ok(wide(again));
   click(wrap(again), again.cx);
