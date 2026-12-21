@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
 import { KEEP_DAYS, answersIn, dayIn, dayOf, entriesIn, firstDay } from "../herdr-app/shared/activity.js";
@@ -711,6 +711,50 @@ test("a session's own question comes before one with its number in a doc whose s
   const old = questionAt(join(where.home, "old.md").replaceAll("\\", "/"), "20", null);
   writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": [old] }));
   assert.equal(cli(["answer", "20b", "--doc", old.path], where).stdout, "Marked 20 answered.\n");
+});
+
+test("HQ hears every agent's answers, so it says which doc when two questions share a number", () => {
+  const me = { address: "t4", labels: { "tc.agent": "hq" } }, docs = (to) => [questionAt("/d/a.md", "20", to), questionAt("/d/b.md", "20", null)];
+  const where = asked(docs("t1"), { me });
+  assert.match(cli(["answer", "20a"], where).stderr, /two open questions are number 20, so say which with --doc/);
+  cli(["add", "decided", "20a: One"], where);
+  assert.deepEqual(answersOf(where), []);
+  assert.equal(cli(["answer", "20a", "--doc", resolve("/d/b.md")], asked([questionAt(resolve("/d/b.md").replaceAll("\\", "/"), "20", null), questionAt("/d/a.md", "20", "t1")], { me })).stdout, "Marked 20 answered.\n");
+  // Its own still comes before a doc's nobody is known to have asked.
+  const own = asked(docs("t4"), { me });
+  assert.equal(cli(["answer", "20a"], own).status, 0);
+  assert.deepEqual(answersOf(own).map((one) => one.doc), ["/d/a.md"]);
+  // The one it just heard is off the list, and the number still means that one.
+  const heard = asked(docs("t1"), { me }), file = join(heard.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8")), show = (doc) => writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": [doc] }));
+  show(shared["tc.docs.questions"][0]);
+  type(heard, "20a");
+  show(shared["tc.docs.questions"][1]);
+  assert.match(cli(["answer", "20a"], heard).stderr, /question 20 was just answered in another doc/);
+});
+
+test("a second thought typed to HQ isn't taken for another agent's question with the same number", () => {
+  const me = { address: "t4", labels: { "tc.agent": "hq" } }, b = resolve("/d/b.md").replaceAll("\\", "/");
+  const where = asked([questionAt("/d/a.md", "20", "t1"), questionAt(b, "20", "t2")], { me }), file = join(where.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
+  const show = (i) => writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": [shared["tc.docs.questions"][i]] })), docs = () => answersOf(where).map((one) => `${one.doc} ${one.pick}`);
+  show(0);
+  type(where, "20a");
+  show(1);
+  type(where, "20b");
+  assert.deepEqual(docs(), ["/d/a.md a"]);
+  assert.match(cli(["answer", "20b"], where).stderr, /question 20 was just answered in another doc/);
+  assert.equal(cli(["answer", "20b", "--doc", b], where).status, 0);
+  type(where, "20a");
+  assert.deepEqual(docs(), ["/d/a.md a", `${b} b`, `${b} a`], "once that one is answered, the number means it");
+});
+
+test("an answer typed to HQ is written down when the same number was answered elsewhere long before", () => {
+  const me = { address: "t4", labels: { "tc.agent": "hq" } }, heard = (doc, hours) => ({ at: Date.now() - hours * 3_600_000, answer: { id: "20", key: "k", title: "Which?", pick: "a", doc, to: "t1", typed: "t4" } });
+  for (const to of [null, "t2"]) for (const earlier of [[heard("/d/a.md", 20)], [heard("/d/a.md", 0.7), heard("/d/b.md", 0.5)]]) {
+    const where = asked([questionAt("/d/b.md", "20", to)], { me });
+    for (const { at, answer } of earlier) append({ id: `e${at}`, kind: "decided", title: "20a: One", answers: [answer] }, at, join(where.home, ".local/state/activity"));
+    type(where, "20b");
+    assert.equal(answersOf(where).filter((one) => one.doc === "/d/b.md" && one.pick === "b").length, 1);
+  }
 });
 
 test("a number a live session asks too takes the doc, and one answered elsewhere earlier doesn't get in the way", () => {

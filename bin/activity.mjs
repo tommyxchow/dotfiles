@@ -301,16 +301,18 @@ function said(input, now = Date.now()) {
   // docs share is one question again among the session's own.
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
-  if (me) writeAnswers(answersTyped(message, open.filter(heardBy(me))), me, now, Number.isFinite(typedAt) ? typedAt : now);
+  if (!me) return;
+  const before = lately(), found = answersTyped(message, open.filter(heardBy(me)));
+  writeAnswers(found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)), me, now, Number.isFinite(typedAt) ? typedAt : now);
 }
 
 const isNobodys = (ask) => !ask.to && !ask.board, sameId = (ask, id) => String(ask.id).toLowerCase() === id.toLowerCase();
-// The open questions numbered `id` that `me` can answer. One it hears the answers to comes first. With none, it can be a
-// doc's whose session has closed or was never known, while no other open question has the number. Two docs often share
-// one, so `doc` says which where that isn't clear.
+// The open questions numbered `id` that `me` can answer. Its own comes before a doc's whose session has closed or was
+// never known, which it can be with no other open question of that number. HQ hears every agent's, so none of those comes
+// first for it. Two docs often share a number, so `doc` says which where that isn't clear.
 function numbered(open, id, me, doc = null) {
-  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = all.filter(heardBy(me)), known = heard.filter((ask) => !isNobodys(ask));
-  if (known.length || heard.length) return known.length ? known : heard;
+  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = all.filter(heardBy(me)), own = heard.filter((ask) => ask.board || ask.to === me.address);
+  if (heard.length) return own.length && heard.every((ask) => own.includes(ask) || isNobodys(ask)) ? own : heard;
   return all.every(isNobodys) || doc ? all.filter(isNobodys) : [];
 }
 // Whether another doc's question with this number was answered lately, so the number may still mean that one. `told`
@@ -318,6 +320,14 @@ function numbered(open, id, me, doc = null) {
 const isTaken = (before, ask, told = () => true) => before.some((one) => one.id === String(ask.id) && one.doc !== (ask.path ?? "") && told(one));
 const toldTo = (me) => (one) => one.to === me.address || one.typed === me.address;
 const lately = () => answersIn(dayTexts(logDir()).slice(-2));
+// Whether a number is a second thought on another doc's question, for one that isn't this session's own. Agents share low
+// numbers all day, and one typed to HQ is held back without a word, so only the last answer counts, within the hour.
+const CORRECTED_MS = 60 * 60_000;
+function mayMeanAnother(before, ask, me, now) {
+  if (ask.board || ask.to === me.address) return false;
+  const last = before.findLast((one) => one.id === String(ask.id) && toldTo(me)(one));
+  return Boolean(last) && last.doc !== (ask.path ?? "") && now - last.at < CORRECTED_MS;
+}
 
 // The open questions a decision's title says it answers, as decision.js writes one: "20c, 21a and 22: The list". So
 // a session that logs what was decided in chat needn't mark them as well. A title is a weak word for an answer, so it
@@ -350,7 +360,7 @@ function answer(args, now = Date.now()) {
   const all = questionsNow(), open = all.filter((ask) => heardBy(me)(ask) || isNobodys(ask)), doc = values.doc ? path.resolve(values.doc).replaceAll("\\", "/") : null, before = doc ? [] : lately();
   const found = positionals.map((tag) => {
     const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [], asks = id ? numbered(all, id, me, doc) : [], [ask] = asks;
-    const others = id && all.some((one) => sameId(one, id) && !asks.includes(one)), taken = ask && isNobodys(ask) && !heardBy(me)(ask) && isTaken(before, ask, toldTo(me));
+    const others = id && all.some((one) => sameId(one, id) && !asks.includes(one)), taken = ask && (isNobodys(ask) ? isTaken(before, ask, toldTo(me)) : mayMeanAnother(before, ask, me, now));
     if (taken) throw new Misuse(`question ${id} was just answered in another doc, so for the one still open say which with --doc <path>`);
     if (!asks.length && others && !doc) throw new Misuse(`more than one doc has a question ${id}, or another session asked it, so say which with --doc <path>`);
     if (asks.length !== 1) throw new Misuse(asks.length ? `two open questions are number ${id}, so say which with --doc <path>` : `${tag} isn't an open question here${open.length ? `, those are ${open.map((one) => one.id).filter(Boolean).join(", ")}` : ", and none is open"}`);
