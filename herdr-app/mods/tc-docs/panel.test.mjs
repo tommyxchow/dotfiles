@@ -356,14 +356,25 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(barred(draw()).length, 1, "opened again");
 });
 
+test("the card on what changed names each section once, and goes to its first change", async () => {
+  const was = ["# Long", "Top.", "## Setup", "a", "b", "c", "d", "e", "## End", "f", "## Setup", "g", "h"].join("\n\n");
+  const page = await reread("long.md", was, was.replace(/^([acefg])$/gm, "$1!")), { docs, cx } = page;
+  const rows = () => { const card = docs.sinceRead(theme(), docs.doc(), true); return findAll(card, (n) => /^since-\d+$/.test(n[RAW].elementId ?? "")); };
+  assert.deepEqual(rows().map((n) => text(n)), ["Setup", "End", "Setup"], "two sections may share a name");
+  click(rows()[1], cx); docs.motion.asides.clear(); assert.match(page.bar(), /^4 of 5End/);
+});
+
+// The card on what changed, with the pointer on the words that open it.
+function sinceCard(page, name, cx) { find(page(), `row-since-${key(name)}`).handlers.on_hover(true, cx); return findAll(find(page(), `row-since-${key(name)}`), (n) => n.kind === "hover_card")[0].card; }
+
 test("the words that say what's new are the switch for showing it, and say what a click does", async () => {
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const look = () => { const control = find(draw(), "highlights"); return [text(control), control.tip, findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
-  assert.deepEqual(look(), ["1 change since you read it", "Hide what changed", 1]);
+  const look = () => { const control = find(draw(), "highlights"); return [text(control), text(sinceCard(draw, name, cx)).match(/Press to (.+)$/)[1], findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  assert.deepEqual(look(), ["1 change since you read it", "hide what changed", 1]);
   click(find(draw(), "highlights"), cx);
-  assert.deepEqual(look(), ["1 change since you read it", "Show what changed", 0], "the square empties, and the words stay to bring it back");
+  assert.deepEqual(look(), ["1 change since you read it", "show what changed", 0], "the square empties, and the words stay to bring it back");
 });
 
 // A doc read, then saved with changes, as { page, ... }: every piece 200 tall in a view of 400.
@@ -483,7 +494,7 @@ test("closing the bar hides what changed, and the toolbar and the words at the t
   assert.equal(marked(), 3);
   for (const back of ["changes", "highlights"]) {
     press("changes-close");
-    assert.deepEqual([now(), marked(), find(draw(), "changes").tip, find(draw(), "highlights").tip], [null, 0, "Show what changed", "Show what changed"]);
+    assert.deepEqual([now(), marked(), find(draw(), "changes").tip], [null, 0, "Show what changed"]);
     press(back); assert.deepEqual([Boolean(now()), marked()], [true, 3], back);
   }
   press("changes-close"); files["long.md"] = LONGER.replace("\n\nTop.\n", "\n\nTop!\n"); await docs.load(cx); measure();
@@ -508,6 +519,15 @@ test("a save that rewrites the doc leaves the bar there, and one read before tha
   assert.match(text(find(docs.render(context()), "since-read")), /^Mostly new/); assert.ok(now(), "nothing was pressed");
   const other = await reread("other.md", LONG, LONG.replace(/^[a-z]$/gm, "$& all of it new")); other.docs.motion.asides.clear();
   assert.equal(other.bar(), null);
+});
+
+test("resting on the count says when the doc was read and lists the sections that changed, each a way there", async () => {
+  const { docs, draw, cx, bar, press, lands } = await reread("long.md", LONG, LONGER), card = () => sinceCard(draw, "long.md", cx);
+  assert.match(text(card()), /^Changed since \d+:\d\d[ap]m, when you read itOneTwoThreePress to hide what changed$/);
+  press("changes-close"); assert.match(text(card()), /Press to show what changed$/);
+  click(find(card(), "since-1"), cx);
+  docs.motion.asides.clear(); assert.deepEqual([bar(), lands()], ["2 of 3Two", 976], "from hidden, it shows them and goes there");
+  assert.equal(docs.cards.on, null, "and the card is down");
 });
 
 test("with nothing changed there's no button in the toolbar for it", async () => {

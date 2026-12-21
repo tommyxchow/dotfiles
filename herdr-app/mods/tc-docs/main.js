@@ -94,7 +94,7 @@ import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
-import { STRIP, ChangesBar, counted, landing } from "./changes.js";
+import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
@@ -140,6 +140,7 @@ const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listO
 const CARD_SIDE = 18; // The top card's, left and right.
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
+const SINCE = 300, LISTED = 4; // The card on what changed: its width and the most sections it names, which leaves it room over the words that open it.
 const APART = 16, PILL = 33, OWNER = 120, NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
 // How wide a fact there draws in the page's font. The serifs run up to 8% wider than textPx says.
 const factPx = (words) => Math.ceil(textPx(words, 13) * (serif() ? 1.08 : 1));
@@ -1708,9 +1709,26 @@ export default class Docs extends View {
   // while it is. An even line height keeps it level with the letters, with no half pixel to round.
   changes(t, doc, says) {
     const shows = this.highlighted(doc);
-    return lit(t, "highlights", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover).text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).map(tipOn(t, "highlights", showTip(shows))).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); })
+    const words = lit(t, "highlights", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).line_height(20 / 13).cursor_pointer().bg(t.hover).text_color(t.muted)
+      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.cards.hide(cx); this.setHighlighted(doc, !shows); cx.notify(); })
       .child(div().size(10).rounded(3).flex_none().border_1().border_color(t.accent).when(shows, (e) => e.bg(t.accent))).child(says);
+    return div().my(-4).child(this.cards.card(`since-${doc.key}`, t, words, () => this.sinceRead(t, doc, shows), { width: Math.min(SINCE, this.across(doc).column) }));
+  }
+  // What resting on those words opens: when it was read, and the sections that changed since, each a way to go there.
+  // When it was saved and whose doc it is are on the page right above. Who made each change isn't known: most saves in the
+  // history of ~/docs (bin/docs-history.mjs) only name a session that finished a turn around then.
+  sinceRead(t, doc, shows) {
+    const { rewritten, pieces } = marks(doc), read = lastRead(doc);
+    const stops = rewritten ? [] : this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i));
+    const go = (i) => (_e, cx) => { this.cards.hide(cx); this.setHighlighted(doc, true); this.changed.on = pieces; this.changed.step(stops, i, (stop) => this.goToChange(doc, stop, cx)); cx.notify(); };
+    // A section with a few changes is there once, and goes to its first. Two may share a name, so where each is counts.
+    const sections = [...new Map(stops.map((stop, i) => [`${headingOver(doc.blocks, stop.end)}|${stop.name}`, { stop, i }]).reverse()).values()].reverse();
+    return v_flex().gap(8)
+      .child(div().font_medium().child(`${rewritten ? "Most of it is new" : "Changed"} since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`))
+      .when(sections.length > 0, (e) => e.child(v_flex().mx(-8).children(sections.slice(0, LISTED).map(({ stop, i }) => lit(t, `since-${i}`, h_flex()).px(8).py(3).cursor_pointer().on_click(go(i))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(stop.name ?? "The start"))))
+        .when(sections.length > LISTED, (e) => e.child(div().px(8).py(3).text_color(t.dim).child(`and ${sections.length - LISTED} more`)))))
+      .child(div().text_color(t.dim).child(`Press to ${showTip(shows).toLowerCase()}`));
   }
 
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on, ...sized }, tip, { below }); }

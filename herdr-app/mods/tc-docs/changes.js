@@ -14,6 +14,7 @@ import { whenIn } from "./docs.js";
 import { count, thousands } from "./shared/format.js";
 
 const headed = (block) => block?.kind === "h2" || block?.kind === "h3";
+export const headingOver = (blocks, at) => blocks.findLastIndex((block, i) => i <= at && headed(block)); // Its heading's place, or -1.
 
 // Each run of changed pieces, as { at, end, lead, name }: its first and last block, the block to land on,
 // which is the heading right above when there is one, and the section it's in. A new heading starts
