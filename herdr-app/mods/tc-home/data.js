@@ -1,0 +1,87 @@
+// What Home shows that isn't the sidebar's to tell: today's activity log, this week's commits, and the plan's limits.
+// It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
+
+import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr";
+import { ActivityLog } from "./shared/activity-view.js";
+import { dayIndex, mondayOf, readWindows, windowsNow } from "./usage.js";
+
+const WEEK_MS = 3 * 60_000, SPEND_MS = 30 * 60_000;
+// Reading a week of sessions takes about ten seconds, and longer on a slower computer.
+const WEEK_LIMIT = 60_000, SPEND_LIMIT = 180_000;
+// The dollars a week has on a plan with no windows, set with `herdr-app do "tc-home.budget=250"` and kept on this computer.
+const BUDGET = "tc.home.budget";
+export const setBudget = (amount) => setShared(BUDGET, amount || null);
+
+// Every Home shares this storage, one in another space too: what one asked for the others have, and none asks again.
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const keep = (key, value) => { localStorage.setItem(key, JSON.stringify(value)); return value; };
+// Whether it's time to ask again. Asking claims it for as long as the script may run, and only what came of it starts
+// the full wait, since a page closed meanwhile never hears the answer. One further off than any wait is a changed clock.
+const due = (name, limit, now) => { const next = read(`${name}-next`) ?? 0; if (next > now && next - now <= SPEND_MS) return false; keep(`${name}-next`, now + limit); return true; };
+const local = (k) => !k.address.includes("/"); // Another computer can be on another account.
+
+export class HomeData {
+  constructor() { this.log = new ActivityLog(1); this.warned = new Set(); this.kept = {}; this.reload(); }
+
+  // Whether another Home has kept something newer.
+  reload() {
+    const text = ["week", "spend", "windows"].map((name) => localStorage.getItem(name)).join("\n"), changed = text !== this.text;
+    if (changed) { this.text = text; this.kept = { week: read("week"), spend: read("spend"), windows: read("windows") ?? [] }; }
+    return changed;
+  }
+
+  // This week's of what was kept: last week's would fill Monday's bars.
+  current(name) { const it = this.kept[name]; return it?.monday === mondayOf(Date.now()) ? it : null; }
+  get week() { return this.current("week"); }
+  get spent() { return this.current("spend")?.dollars ?? null; }
+  get budget() { return shared(BUDGET) ?? null; }
+
+  // The limits as the running sessions report them, or while none does as the last ones did, until those reset. Never
+  // both: a plan can lose a window. A terminal keeps its labels once its session quit, so the older one, in words that
+  // give no time, counts only where a session runs and where none has the newer one.
+  windows(now) {
+    const all = terminals().filter((k) => k.state === "live" && local(k)), dated = all.filter((k) => k.labels?.limits), live = (dated.length ? dated : all.filter((k) => k.program?.agent)).map((k) => readWindows(k.labels)), found = windowsNow(live.some((one) => one.length) ? live : [this.kept.windows.filter((one) => one.resets)], now);
+    const same = JSON.stringify(found) === JSON.stringify(this.kept.windows);
+    if (!same) this.kept.windows = keep("windows", found);
+    return found;
+  }
+
+  tick(cx, now = Date.now()) {
+    if (this.reload()) cx.notify();
+    if (due("week", WEEK_LIMIT, now)) { cx.spawn((cx) => this.count(cx)); }
+    if (this.budget && !this.windows(now).length && due("spend", SPEND_LIMIT, now)) { cx.spawn((cx) => this.spend(cx)); }
+  }
+
+  async count(cx) {
+    const monday = mondayOf(Date.now()), folders = new Set([...terminals().filter((k) => k.cwd && local(k)).map((k) => k.cwd), ...spaces().filter((s) => s.folder && !s.machine).map((s) => s.folder)]);
+    const found = await this.ask("week", [`${appHome()}/mods/tc-home/week.mjs`, String(monday), ...folders], WEEK_LIMIT);
+    keep("week-next", Date.now() + WEEK_MS);
+    if (found) this.keepNew("week", { monday, ...found }, cx);
+  }
+
+  async spend(cx) {
+    const now = Date.now(), found = await this.ask("spend", [`${home()}/.local/bin/token-spend`, String(dayIndex(now) + 1), "--json"], SPEND_LIMIT);
+    keep("spend-next", Date.now() + SPEND_MS);
+    if (found) this.keepNew("spend", { monday: mondayOf(now), dollars: found.dollars }, cx);
+  }
+
+  keepNew(name, value, cx) {
+    if (JSON.stringify(value) === JSON.stringify(this.kept[name])) return;
+    keep(name, value);
+    this.reload();
+    cx.notify();
+  }
+
+  // What a script printed, or null, with each reason it couldn't logged once.
+  async ask(name, args, timeout) {
+    let why;
+    try {
+      const { code, stdout, stderr } = await exec("node", args, { timeout });
+      if (code === 0) return JSON.parse(stdout);
+      why = String(stderr).trim().split("\n")[0];
+    } catch (err) { why = String(err?.message ?? err); }
+    if (!this.warned.has(why)) console.log(`tc-home: ${name}: ${why}`);
+    this.warned.add(why);
+    return null;
+  }
+}

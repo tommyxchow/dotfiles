@@ -76,7 +76,7 @@ export const run = (command, args) => { host.ran.push([command, args]); };
 export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); };
 export const closeOverlay = () => {};
 export const props = () => host.state.props;
-export const theme = () => THEME;
+export const theme = () => host.state.theme ?? THEME;
 export const themes = () => [];
 export const settings = () => host.state.settings;
 export const window = () => host.state.window;

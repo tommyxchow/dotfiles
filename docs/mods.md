@@ -10,6 +10,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   into pieces, `page.js` draws them, `docs-open.js` opens a doc from anywhere, and
   `docs-page.js` has the folders it lists, each read one folder deep, since a folder in
   `~/docs` is one task.
+- **`tc-home` is ours from scratch too.** It is the Home page and its sidebar row. `main.js`
+  lists the tabs and the sections of each column, `style.js` holds its colors and the sizes
+  that shape a section, and `needs.js`, `pipeline.js`, and `side.js` draw the sections. It works out no agent
+  or Inbox facts itself: `tc-side` shares what its lists show under the two keys in
+  `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
+  session's `limits` label. On a plan with no such windows,
+  `herdr-app do "tc-home.budget=250"` sets the week's dollars, `tc-home.budget=0` clears it,
+  and the spending comes from `token-spend --json`.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, a hover that
   carries more than a line from `hover-card.js`,
@@ -23,7 +31,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
   script engine is far slower than Node, so time heavy work in the window, and do work over
   every doc or file once, not on each draw.
-- **The Node tests stand in for Herdr without its layout or time limit.** So before a push,
+- **The Node tests stand in for Herdr without its layout or time limit, and with built-ins its
+  engine lacks, like `Intl`.** So before a push,
   open the change in the window the way I'd meet it: a first open, before anything has been
   measured, and my real docs or a real repo, not only a short sample.
 - **Herdr's border color is see-through.** A line drawn over another comes out stronger than

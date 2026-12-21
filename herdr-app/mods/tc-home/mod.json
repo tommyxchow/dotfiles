@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Home",
+  "palette": [
+    { "title": "Home", "command": "tab.new", "args": { "mod": "tc-home", "name": "Home" }, "words": "overview dashboard today agents pipeline usage commits" }
+  ]
+}

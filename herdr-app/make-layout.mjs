@@ -5,8 +5,8 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
-// row goes under the sidebar's search box, and it answers clicks on its docs in terminals.
+// panels and tc-side for the sidebar's top, Inbox, spaces and agents. tc-home and tc-docs are ours alone: their
+// rows go under the sidebar's search box, and tc-docs answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
@@ -27,6 +27,9 @@ const OURS = {
   changes: () => "tc-changes",
   "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
 };
+
+// The Home page's row, first under the search box. 32: 2 over its row and the 2 between it and the Docs row's own.
+const HOME_ROW = { id: "home", type: "block", size: { px: 32 }, content: { mod: "tc-home", props: { part: "row" } } };
 
 // 36: its row's 28, then 8 over the line under it, near the 11 over the search box and the 7 between the two.
 const DOCS_ROW = { id: "docs", type: "block", size: { px: 36 }, content: { mod: "tc-docs", props: { part: "row" } } };
@@ -66,7 +69,7 @@ export function tcLayout(main, version) {
       ...node,
       ...(content ? { content } : {}),
       ...(node.id === "spaces" ? { min: SPACES_MIN } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), DOCS_ROW, INBOX] : [swap(child)])) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), HOME_ROW, DOCS_ROW, INBOX] : [swap(child)])) } : {}),
     };
   };
   return { ...swap(main), ui_font: UI_FONT, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
