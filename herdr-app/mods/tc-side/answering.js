@@ -9,7 +9,7 @@ import { BOARD_ANSWERS as OWN, answersTo, isChanged, keepAnswers, leaveEarly, me
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
-import { cameBack, hasBegun, hasStopped, isOut, isReworded, reworking, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
+import { askedAgain, cameBack, hasBegun, hasStopped, isOut, isReworded, isUnsent, knownBy, reworking, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 
 // When the newest answer typed in chat that was looked at here was given, so none is taken twice, and the ones
@@ -131,9 +131,9 @@ export class Answering {
     if (apart.length) keepOwn({ links: { ...links, ...Object.fromEntries(apart.map(([q, link]) => [boardKeyOf(q), { apart: link.apart ?? link.key, id: q.number, at: Date.now() }])) } });
   }
 
-  // One HQ writes another way keeps the answer that went, while its number, its choices and what it asks are the same.
+  // One HQ writes another way keeps its answer, sent or not, while its number, its choices and what it asks are the same.
   reword(questions) {
-    const { said } = own(), kept = Object.values(said).filter((answer) => answer.sent && answer.asked?.of);
+    const { said } = own(), kept = Object.values(said).filter((answer) => (answer.sent || isUnsent(answer)) && answer.asked?.of);
     const again = questions.filter((q) => !said[boardKeyOf(q)]).map((q) => [boardKeyOf(q), kept.find((answer) => isReworded(answer.asked, asBoard(q)))]).filter(([, answer]) => answer);
     if (again.length) keepOwn({ said: { ...said, ...Object.fromEntries(again) } });
   }
@@ -191,14 +191,15 @@ export class Answering {
   // A question already sent can be answered again: a new pick waits to be sent like the first,
   // and taking it back, or picking what was sent, leaves the answer that went.
   pick(group, ask, letter) {
-    // `asked` stays on one of the board's, since a doc that asks for its number finds it by that.
+    // `asked` stays with it, since a doc that asks for its number finds it by that, and so does its question once it's worded another way.
     if (this.sending(group)) return;
-    const { pick, note, words: went, sent, was: before, asked, told } = this.answer(ask), which = !ask.doc && asked && { asked, ...(told && { told }) }, was = sent ? { pick, note, words: went, sent, ...which } : before ?? null;
+    const answer = this.answer(ask), { pick, note, words: went, sent, was: before, asked, told } = answer, out = isOut(answer), was = sent ? { pick, note, words: went, sent, asked, told, back: out } : before ?? null;
     if (sent && pick === letter) return;
     this.failed = null;
     const back = was && (pick === letter || was.pick === letter), words = (n) => (n ?? "").trim();
-    // A note written since still has to go.
-    this.keep(ask, back && words(note) === words(was.note) ? { ...was, copied: null, was: null } : { pick: back ? was.pick : pick === letter ? null : letter, note, words: null, sent: null, copied: null, was, back: false, returned: false, ...which });
+    // The note it was sent back with is told already, so a pick starts without it. A note written since still has to go.
+    this.keep(ask, back && words(note) === (was.back ? "" : words(was.note)) ? { ...was, copied: null, was: null }
+      : { pick: back ? was.pick : pick === letter ? null : letter, note: out ? "" : note, words: null, sent: null, copied: null, was, back: false, returned: false, told: out ? askedAgain(answer).told : told ?? null, asked: { ...asked, ...knownBy(asAsked(ask)) } });
     // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
     if (was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
   }

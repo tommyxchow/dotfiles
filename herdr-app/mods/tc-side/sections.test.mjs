@@ -1890,6 +1890,28 @@ test("a doc's question that says something else since its answer went to HQ gets
   assert.equal(says("Where does sign-out go?"), true, "nor is a change to the old answer about it");
 });
 
+test("a pick on a question that was sent back, taken back, leaves it sent back", async () => {
+  const at = Date.now(), { sections, row, cx } = await answerHQ(), groups = () => sections.inbox.answers().groups, ten = () => sections.answering.answer(groups()[0].asks.find((ask) => ask.id === "10"));
+  sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
+  const before = ten();
+  click(row("question-row-10"), cx); click(row("choice-10-a"), cx);
+  assert.deepEqual([ten().pick, ten().note, ten().told.text], ["a", "", "Show more"], "the old note went already");
+  click(row("choice-10-a"), cx);
+  assert.deepEqual([ten().back, ten().sent, ten().note, ten().asked], [true, at, "Show more", before.asked]);
+});
+
+test("a pick not sent yet stays when HQ writes its question another way", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, { sections, row, cx } = await answerHQ({ files }), ten = () => sections.answering.answer(sections.inbox.answers().groups[0].asks.find((ask) => ask.id === "10"));
+  click(row("question-row-10"), cx); click(row("choice-10-b"), cx);
+  assert.equal(ten().pick, "b");
+  files[BOARD] = board.replace("one list", "One list.");
+  await sections.load(cx);
+  assert.equal(ten().pick, "b");
+  files[BOARD] = board.replace("one list", "two lists");
+  await sections.load(cx);
+  assert.equal(ten().pick ?? null, null, "b is another choice now");
+});
+
 test("a note that was sent back isn't offered to send again, and shows as sent", async () => {
   const at = Date.now() - 60_000, said = { k1: { pick: null, note: "", sent: null, returned: true, told: { text: "Show more", at }, asked: { id: "1" } } };
   const { ids, row, cx } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking()], "tc.docs.answers": { [asking().key]: { said } } } });
