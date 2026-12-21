@@ -542,34 +542,38 @@ export default class Changes extends View {
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
-        if (command === "next-session") this.step(1, cx);
-        else if (command === "prev-session") this.step(-1, cx);
-        else if (command === "view-reader") this.toReader(cx);
-        else if (command === "view-list") this.showView("list", cx);
-        else if (this.view() === "reader" && READER_STEPS[command]) READER_STEPS[command](this.reader, cx);
-        else if (command === "next-file") this.stepFile(1, cx);
-        else if (command === "prev-file") this.stepFile(-1, cx);
-        else if (command === "next-change") this.stepChange(1);
-        else if (command === "prev-change") this.stepChange(-1);
-        else if (command === "toggle-viewed") this.toggleViewed(cx);
-        else if (command === "find") this.openFind(undefined, cx);
-        else if (command.startsWith("find=")) this.openFind(command.slice(5), cx);
-        else if (command === "send") this.send(cx);
-        else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
-        else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
-        else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
-        else if (command === "toggle-split") this.toggleSplit();
-        else if (command === "toggle-wrap") { if (firstCopy(wrapCommand, FLIP)) this.toggleWrap(); }
-        else if (command === "toggle-wide") { if (this.canWiden() && firstCopy(widthCommand, FLIP)) this.pickWide(!this.wide()); }
-        else if (command === "open-tab") this.toggleTab();
-        // A copy with no plan to open leaves the turn to one that has it.
-        else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
-        else if (command === "open-files") { if (this.view() === "list") this.openInFiles(); }
-        else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
-        else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
+        // One that fails ends only itself, or the panel would hear no other until it's opened again.
+        try { this.hear(command, cx); } catch (e) { console.log(`tc-changes: ${command} failed: ${e?.message ?? e}`); }
         cx.notify();
       }
     });
+  }
+  hear(command, cx) {
+    if (command === "next-session") this.step(1, cx);
+    else if (command === "prev-session") this.step(-1, cx);
+    else if (command === "view-reader") this.toReader(cx);
+    else if (command === "view-list") this.showView("list", cx);
+    else if (this.view() === "reader" && READER_STEPS[command]) READER_STEPS[command](this.reader, cx);
+    else if (command === "next-file") this.stepFile(1, cx);
+    else if (command === "prev-file") this.stepFile(-1, cx);
+    else if (command === "next-change") this.stepChange(1);
+    else if (command === "prev-change") this.stepChange(-1);
+    else if (command === "toggle-viewed") this.toggleViewed(cx);
+    else if (command === "find") this.openFind(undefined, cx);
+    else if (command.startsWith("find=")) this.openFind(command.slice(5), cx);
+    else if (command === "send") this.send(cx);
+    else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
+    else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
+    else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
+    else if (command === "toggle-split") this.toggleSplit();
+    else if (command === "toggle-wrap") { if (firstCopy(wrapCommand, FLIP)) this.toggleWrap(); }
+    else if (command === "toggle-wide") { if (this.canWiden() && firstCopy(widthCommand, FLIP)) this.pickWide(!this.wide()); }
+    else if (command === "open-tab") this.toggleTab();
+    // A copy with no plan to open leaves the turn to one that has it.
+    else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
+    else if (command === "open-files") { if (this.view() === "list") this.openInFiles(); }
+    else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
+    else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
 
   widthKey() { return props()?.bare === true ? SIDE_WIDTH : TAB_WIDTH; }

@@ -232,7 +232,8 @@ export function tidyWaiting(over) {
     const tab = tabs.find((one) => one.id === wait.tab);
     if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return false;
     if (!held.length || wait.tab === focused()?.tab || sendUnderWay(wait) || !over(wait.key)) return true;
-    run("tab.close", { id: wait.tab });
+    // One Herdr won't close now is tried again, and holds nothing else up meanwhile.
+    try { run("tab.close", { id: wait.tab }); } catch { return true; }
     return false;
   });
   if (JSON.stringify(kept) !== JSON.stringify(all)) setShared(WAITING, kept);

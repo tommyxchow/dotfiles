@@ -778,6 +778,17 @@ test("a guess reads each plan once, then only the ones that changed", async () =
 
 });
 
+test("one command Herdr refuses leaves the panel hearing the ones after it", async () => {
+  host.reset({ props: { bare: true } });
+  const { default: Panel } = await loadMod("tc-changes/main.js");
+  const opened = [], live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, panel = new Panel(), turn = () => new Promise((resolve) => setImmediate(resolve));
+  panel.openInFiles = () => opened.push("files"); panel.view = () => "list"; panel.toggleTab = () => { throw new Error("refused"); };
+  panel.init({ bare: true }, live);
+  host.command("tc-changes.open-tab"); await turn();
+  host.command("tc-changes.open-files"); await turn();
+  assert.deepEqual(opened, ["files"]);
+});
+
 test("the command that opens the plan opens it once, though the side panel and a tab both hear it", async () => {
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");

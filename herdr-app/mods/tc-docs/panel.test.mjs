@@ -2936,6 +2936,14 @@ async function row(files) {
   };
 }
 
+test("one command Herdr refuses leaves the row hearing the ones after it", async () => {
+  const { waiting, wait } = await row(DOCS);
+  host.refuse = () => true;
+  try { host.command(`tc-docs.read=${PLANS}/report.md`); await settle(); } finally { host.refuse = null; }
+  await wait("asks.md");
+  assert.deepEqual(waiting(), ["Pick a font"]);
+});
+
 test("a doc that needs you waits in a tab behind the one on screen, once, and a newer one takes its place", async () => {
   const { tabs, waiting, wait, tick } = await row({ ...DOCS, "later.md": "# A later question\n\nVerdict: needs you: yes or no.\n" });
 

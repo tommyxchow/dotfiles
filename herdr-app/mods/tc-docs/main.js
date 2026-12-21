@@ -243,31 +243,35 @@ export default class Docs extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
-        if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); continue; }
-        const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
-        if (view) { openActivity(entry, view === "report"); continue; }
-        const [, page] = /^page=(.+)$/.exec(command) ?? [], [, week] = /^budget=(.*)$/.exec(command) ?? [];
-        if (PAGES.some(({ id }) => id === page)) { openPage(page); continue; }
-        if (week !== undefined) { const dollars = budgetIn(week); if (dollars !== null) setBudget(dollars); else console.log(`tc-docs: a week's budget is a number of dollars, like budget=250, and not "${week}"`); continue; }
-        // The sidebar sent answers to a doc's questions.
-        if (command.startsWith("answered=")) { const path = command.slice(9); cx.spawn((cx) => this.settleLater(path, cx)); continue; }
-        // An answer that went was changed in the sidebar, or the change was taken back.
-        if (command.startsWith("changed=")) { const path = command.slice(8); cx.spawn((cx) => this.settleLater(path, cx, true)); continue; }
-        // The typing bar pressed Enter on what a doc asked for. One saved since may ask for something else.
-        if (command.startsWith("step-sent=")) { const { path, hash } = JSON.parse(command.slice(10)); await this.load(cx); const doc = this.named(path); if (doc?.hash === hash && needsYou(doc, state())) { setDone(doc, true); cx.notify(); } else console.log(`tc-docs: ${path} has changed since it was typed, so it still asks`); continue; }
-        const mark = /^mark-(read|done)=(.+)$/.exec(command);
-        if (mark) { await this.load(cx); this.markAll(mark[2].split("|"), mark[1] === "done"); cx.notify(); continue; }
-        const words = /^wait=(.+)$/.exec(command)?.[1];
-        if (!words) continue;
-        const { path, from } = splitAsk(words);
-        await this.load(cx); // It was likely saved a moment ago.
-        const doc = this.named(path);
-        if (doc && from) askedBy(doc, from);
-        if (doc) askNow(doc);
-        if (doc && needsYou(doc, state())) waitWith(doc);
-        else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
+        // Nothing else starts this again before Herdr does, so one that fails ends only itself.
+        try { await this.hear(command, cx); } catch (e) { console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`); }
       }
     });
+  }
+  async hear(command, cx) {
+    if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); return; }
+    const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
+    if (view) { openActivity(entry, view === "report"); return; }
+    const [, page] = /^page=(.+)$/.exec(command) ?? [], [, week] = /^budget=(.*)$/.exec(command) ?? [];
+    if (PAGES.some(({ id }) => id === page)) { openPage(page); return; }
+    if (week !== undefined) { const dollars = budgetIn(week); if (dollars !== null) setBudget(dollars); else console.log(`tc-docs: a week's budget is a number of dollars, like budget=250, and not "${week}"`); return; }
+    // The sidebar sent answers to a doc's questions.
+    if (command.startsWith("answered=")) { const path = command.slice(9); cx.spawn((cx) => this.settleLater(path, cx)); return; }
+    // An answer that went was changed in the sidebar, or the change was taken back.
+    if (command.startsWith("changed=")) { const path = command.slice(8); cx.spawn((cx) => this.settleLater(path, cx, true)); return; }
+    // The typing bar pressed Enter on what a doc asked for. One saved since may ask for something else.
+    if (command.startsWith("step-sent=")) { const { path, hash } = JSON.parse(command.slice(10)); await this.load(cx); const doc = this.named(path); if (doc?.hash === hash && needsYou(doc, state())) { setDone(doc, true); cx.notify(); } else console.log(`tc-docs: ${path} has changed since it was typed, so it still asks`); return; }
+    const mark = /^mark-(read|done)=(.+)$/.exec(command);
+    if (mark) { await this.load(cx); this.markAll(mark[2].split("|"), mark[1] === "done"); cx.notify(); return; }
+    const words = /^wait=(.+)$/.exec(command)?.[1];
+    if (!words) return;
+    const { path, from } = splitAsk(words);
+    await this.load(cx); // It was likely saved a moment ago.
+    const doc = this.named(path);
+    if (doc && from) askedBy(doc, from);
+    if (doc) askNow(doc);
+    if (doc && needsYou(doc, state())) waitWith(doc);
+    else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
   }
 
   // Marks a doc done once every question in it is answered, or lets it ask again when an answer that

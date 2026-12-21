@@ -734,6 +734,17 @@ test("no waiting tab closes while its answers are going, for a newer doc or one 
   assert.equal(closed(), 1, "and does once they've gone");
 });
 
+test("a waiting tab Herdr won't close holds nothing else up, and is tried again", async () => {
+  await open(waitingTab);
+  const { tidyWaiting } = await loadMod("../shared/docs-open.js"), left = () => host.state.shared["tc.docs.waiting"].length;
+  host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+  host.refuse = (command) => command === "tab.close";
+  try { assert.doesNotThrow(() => tidyWaiting(() => true)); } finally { host.refuse = null; }
+  assert.equal(left(), 1);
+  tidyWaiting(() => true);
+  assert.equal(left(), 0);
+});
+
 test("the row hears that answers went as soon as they do, so closing Docs right after still marks the doc done", async () => {
   const page = await open();
   await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a"));
