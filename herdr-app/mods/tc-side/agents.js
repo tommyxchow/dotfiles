@@ -72,7 +72,6 @@ import { wordsOf } from "./pipeline.js";
 
 // A status's color as text: the brighter red and the darker amber, which read at this size.
 const statusText = (t, status) => ({ blocked: t.ansi9, wrong: stateColor(t, "wrong"), working: amberText(t), done: greenText(t) })[status] ?? t[status];
-const sections = { blocked: "Needs you", wrong: "Went wrong", done: "Finished", working: "Working", waiting: "Waiting", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Null for this computer.
@@ -634,7 +633,7 @@ export class AgentList {
       const section = state ?? "idle";
       const id = byPriority ? `status-${section}` : `space-${agent.space}`;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
-      else groups.push({ id, label: byPriority ? sections[section] : agent.space_name ?? "No space", members: [item], state: byPriority ? section : null });
+      else groups.push({ id, label: byPriority ? stateName(section) : agent.space_name ?? "No space", members: [item], state: byPriority ? section : null });
     }
     return groups.flatMap(({ id, label, members, state }) => {
       const idle = state === "idle", working = state === "working", only = idle && groups.length === 1;

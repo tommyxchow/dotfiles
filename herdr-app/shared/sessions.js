@@ -80,9 +80,6 @@ export function sessionList(roots) {
   return list;
 }
 
-// The marks the agents list has (work-states.js), and a hollow ring for one at rest, which has none there.
-const statusMark = (status, t) => stateMark(t, status === "done" ? "shipped" : status) ?? div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
-
 // The picker's button: 8px of padding each side, the harness's icon, the name, its status, a pin
 // while it stays on one session, and the chevron, in the order a tab has them. At most 200px, which fits a 16-character agent
 // name, the longest Herdr's naming gives; a longer title cuts, and its tooltip has all of it.
@@ -120,13 +117,13 @@ export class SessionPicker {
     const face = h_flex().min_w(0).max_w(Math.max(0, Math.min(PICKER_MAX, room) - MENU_BUTTON_PX)).gap(6).items_center()
       .children([roomy && appIcon(session?.app, ICON, t)].filter(Boolean))
       .child(div().min_w(0).truncate().text_color(t.foreground).child(name))
-      // A fixed slot, so a session going from working to idle doesn't move what's after it.
-      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(statusMark(session.status, t))))
+      // The mark the agents list has, none for one at rest. A fixed slot, so going from working to idle doesn't move what's after it.
+      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().children([stateMark(t, session.status)].filter(Boolean))))
       .when(Boolean(pinned), (e) => e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)));
     const rows = [
       { id: "session-follow", label: "Follow the active pane", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
       ...sessions.map((s) => ({
-        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: statusMark(s.status, t), checked: pinned === s.address,
+        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: stateMark(t, s.status), checked: pinned === s.address,
         note: basename(s.root) === s.label ? "" : basename(s.root), count: countOf(s) ? figures(countOf(s), TEXT) : null,
         action: (cx) => onPin(s.address, cx),
       })),

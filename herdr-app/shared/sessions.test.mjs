@@ -4,7 +4,7 @@ import { findAll, loadMod, theme } from "../test/fake-host.mjs";
 
 const { SessionPicker, PICKER_FLOOR } = await loadMod("../shared/sessions.js");
 const cx = { timer: { every() {}, after() {} }, notify() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }) };
-const session = (label) => ({ address: "t1", label, root: "C:/repos/shop", status: "idle", app: { icon: "claude.svg", tint: false } });
+const session = (label, status = "idle") => ({ address: "t1", label, root: "C:/repos/shop", status, app: { icon: "claude.svg", tint: false } });
 
 test("the session button drops the harness's icon before it cuts a name, and keeps it where there's room", () => {
   const icon = (label, room, pinned = null) => {
@@ -16,4 +16,9 @@ test("the session button drops the harness's icon before it cuts a name, and kee
   assert.equal(icon("nav-flicker", PICKER_FLOOR), false);
   assert.equal(icon("hq", PICKER_FLOOR), true, "a short name leaves room for it");
   assert.equal(icon("customer-email-verification-run", undefined), true, "a name cut anyway keeps it at full size");
+});
+
+test("the session button has the mark the agents list has, and none for one at rest", () => {
+  const marks = (status) => findAll(new SessionPicker(cx).render(theme(), [session("nav", status)], null, { target: "t1", folder: "C:/repos/shop" }, { onPin() {} }), (n) => /spinner|check\.svg/.test(n.arg ?? "") || n.calls?.some(([name]) => name === "border")).map((n) => n.arg ?? "ring");
+  assert.deepEqual(["working", "done", "idle"].map(marks), [["mods/workspace-chrome/spinner.svg"], ["mods/tc-docs/check.svg"], []]);
 });
