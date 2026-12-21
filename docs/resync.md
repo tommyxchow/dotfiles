@@ -353,6 +353,8 @@ failure or any warning it prints into a `WARN`; `herdr-app status` with no
 errors confirms they load in the window. Switching to `main` shows Herdr's own
 lists and panels again.
 
+When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. The mods' 44 icons are Lucide's (ISC): 36 match the current Lucide files, 7 are slightly different Lucide drawings, and `tc-docs/search.svg` is a thinner redraw whose file names no source, so it is not Lucide's file.
+
 ## Skill sources
 
 Nothing here is vendored. Every skill in `plugins/tc/skills` is written in this
