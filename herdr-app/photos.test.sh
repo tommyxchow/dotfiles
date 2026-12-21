@@ -4,7 +4,8 @@
 # herdr-app that only write down what they were asked and what code was there.
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
-trap 'rm -rf "$tmp" "/tmp/photos-photos-test-$$"' EXIT
+work="/tmp/photos-photos-test-$$"
+trap 'rm -rf "$tmp" "$work" "$work".run-*' EXIT
 failed=0
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 pass() { printf 'ok    %s\n' "$1"; }
@@ -25,8 +26,12 @@ printf 'console.log("{}");\n' > "$repo/herdr-app/make-layout.mjs"
 cat > "$repo/herdr-app/try.sh" <<'S'
 #!/usr/bin/env bash
 cmd="$1" dir="$2"; shift 2
+owner="$(cat "$dir/owner" 2>/dev/null)"
+[ -z "$owner" ] || [ "$owner" = "${RUN:-}" ] || printf '%s of the window of run %s\n' "$cmd" "$owner" >> "$LOG.crossed"
 case "$cmd" in
-  up) mkdir -p "$dir/home/layouts"; printf '{}\n' > "$dir/home/settings.json"; printf '{}\n' > "$dir/home/layouts/tc.json"
+  down) [ ! -f "$LOG.slow-down" ] || [ ! -d "$dir/home" ] || { rm -rf "${dir:?}"/*; echo "still answering after 10s"; exit 1; }
+        [ ! -f "$LOG.no-down" ] || [ -z "$owner$(ls "$dir" 2>/dev/null)" ] || { echo "the core is still running"; exit 1; } ;;
+  up) mkdir -p "$dir/home/layouts"; printf '%s\n' "${RUN:-}" > "$dir/owner"; printf '{}\n' > "$dir/home/settings.json"; printf '{}\n' > "$dir/home/layouts/tc.json"
       printf 'up %s\n' "$TRY_SIZE" >> "$LOG"
       printf '%s\n' "${TRY_SIZE#*x}" > "$dir/tall"
       for mod in "$@"; do cat "$mod/main.js" >> "$LOG"; done ;;
@@ -49,7 +54,23 @@ case "$1" in
   do) printf 'do %s\n' "${*:2}" >> "$LOG"; echo '{"ok":true,"pane":"p9","tab":"tb9"}' ;;
 esac
 S
-chmod +x "$repo/herdr-app/try.sh" "$tmp/bin/herdr-app"
+# A full disk while the photos are saved: one gets there and the rest don't. And a
+# folder that can't be moved, for which $LOG.no-move holds the last part of its new name.
+for tool in cp mv mkdir; do printf '#!/usr/bin/env bash\nreal=%s\n' "$(command -v $tool)" > "$tmp/bin/$tool"; done
+cat >> "$tmp/bin/cp" <<'S'
+case "${!#}" in *herdr-photos*) [ ! -f "$LOG.no-copy" ] || { "$real" "$1" "${!#}"; echo "No space left" >&2; exit 1; } ;; esac
+exec "$real" "$@"
+S
+cat >> "$tmp/bin/mv" <<'S'
+[ ! -f "$LOG.no-move" ] || case "${!#}" in *"$(cat "$LOG.no-move")") rm "$LOG.no-move"; exit 1 ;; esac
+exec "$real" "$@"
+S
+# And a run slowed down between its look for others and its first folder.
+cat >> "$tmp/bin/mkdir" <<'S'
+[ ! -f "$LOG.slow" ] || case "${!#}" in /tmp/photos-*/home) sleep 1.5 ;; esac
+exec "$real" "$@"
+S
+chmod +x "$repo/herdr-app/try.sh" "$tmp/bin"/*
 export PATH="$tmp/bin:$PATH"
 git() { command git -C "$repo" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.autocrlf=false "$@"; }
 git init -q -b main && git add . && git commit -qm "chore: start" && git update-ref refs/remotes/origin/main HEAD
@@ -91,12 +112,52 @@ check "$(photos after files | grep 'no room')" "photos.sh: the 1920x2160 photos 
   "a window cut to fit the screen is said once, for the size it happened to"
 rm "$LOG.short"
 
-mkdir -p "/tmp/photos-photos-test-$$"; printf '%s\n' "$$" > "/tmp/photos-photos-test-$$/pid"
+mkdir -p "$work"; : > "$work/theirs"; : > "$work.run-$$"
 out="$(photos after files)" && fail "a second run at once exits 1"
-[ -f "/tmp/photos-photos-test-$$/pid" ] && [ ! -s "$LOG" ] && case "$out" in *"another run"*"process $$"*) true ;; *) false ;; esac &&
+[ -f "$work/theirs" ] && [ -f "$work.run-$$" ] && [ ! -s "$LOG" ] && case "$out" in *"another run"*"process $$"*) true ;; *) false ;; esac &&
   pass "a second run at once stops, and leaves the first one's folder and window alone" || fail "a second run at once: $out"
-printf '999999\n' > "/tmp/photos-photos-test-$$/pid"
-photos after files >/dev/null && pass "a folder left by a run that was killed is cleared" || fail "a killed run's folder blocks the next one"
+rm "$work.run-$$"; : > "$work.run-999999"
+photos after files >/dev/null && [ ! -e "$work.run-999999" ] && pass "what a run that was killed left is cleared" || fail "a killed run's folder blocks the next one"
+
+# Started together, neither can see the other's window yet.
+: > "$LOG"; touch "$LOG.slow"
+for run in a b; do RUN="$run" bash "$repo/herdr-app/photos.sh" after files > "$tmp/$run.out" 2>&1 & done
+wait
+if [ ! -e "$LOG.crossed" ] && grep -q '^4 photos' "$tmp/a.out" "$tmp/b.out"; then
+  pass "of two runs started together, neither touches the other's window"
+else
+  fail "two runs at once: $(cat "$LOG.crossed" "$tmp/a.out" "$tmp/b.out" 2>&1 | head -n 6 | tr '\n' ' ')"
+fi
+rm -f "$LOG.crossed" "$LOG.slow"
+
+# What down needs to end a window is in the folder.
+touch "$LOG.no-down"
+if out="$(photos after files)"; then fail "a window that doesn't close exits 1"; fi
+case "$out" in *"the core is still running"*) [ -d "$work/home/try" ] ;; *) false ;; esac &&
+  pass "a window that doesn't close is said, and its folder stays" || fail "a window that doesn't close: $out, $(ls "$work" 2>&1)"
+if out="$(photos after files)"; then fail "a run after one that didn't close exits 1"; fi
+[ -d "$work/home/try" ] && ! grep -q '^up' "$LOG" && pass "the next run opens nothing while it still doesn't" || fail "the next run: $out"
+rm "$LOG.no-down"
+photos after files >/dev/null && [ ! -e "$work" ] && [ -z "$(ls "$work".run-* 2>/dev/null)" ] && pass "and clears it once it does" || fail "the folder is left after it closes"
+
+touch "$LOG.slow-down"
+out="$(photos after files)" && pass "a window that was only slow to close stops nothing" || fail "a slow close: $out"
+rm "$LOG.slow-down"
+
+last="$(cat "$mine/after"/* | cksum)"
+photos before changes >/dev/null
+touch "$LOG.no-copy"
+if out="$(photos after changes)"; then fail "a failed copy exits 1: $out"; fi
+check "$(cat "$mine/after"/* | cksum) $(ls "$mine" | tr '\n' ' ')" "$last after base before checkout " "photos that can't be saved leave the last set as it was"
+rm "$LOG.no-copy"
+printf '/after' > "$LOG.no-move"
+if out="$(photos after changes)"; then fail "a set that can't be moved exits 1: $out"; fi
+check "$(cat "$mine/after"/* | cksum) $(ls "$mine" | tr '\n' ' ')" "$last after base before checkout " "and so does a set that can't be put in its place"
+mv "$mine/after" "$mine/.after.old"
+touch "$LOG.no-shot"
+photos after files >/dev/null
+check "$(cat "$mine/after"/* 2>/dev/null | cksum)" "$last" "a set left aside by a run that was killed comes back, even when the next one fails"
+rm "$LOG.no-shot"
 
 touch "$LOG.no-shot"
 if out="$(photos after changes)"; then fail "a photo that fails stops the run"; fi
@@ -106,11 +167,20 @@ rm "$LOG.no-shot"
 mkdir -p "$sets/gone/before"; printf '%s\n' "$tmp/no-such-worktree" > "$sets/gone/checkout"
 photos after files >/dev/null
 [ ! -e "$sets/gone" ] && [ -d "$mine/before" ] && pass "the set of a worktree that is gone is cleared" || fail "sets left: $(ls "$sets")"
-[ ! -e "/tmp/photos-photos-test-$$" ] && pass "the working folder is gone afterwards" || fail "the working folder is left"
+[ ! -e "$work" ] && pass "the working folder is gone afterwards" || fail "the working folder is left"
 
 out="$(photos before sidebr)" && fail "a wrong screen name exits 1"
 case "$out" in *"no screen called sidebr"*) pass "a wrong screen name is named, before any window opens" ;; *) fail "wrong name: $out" ;; esac
 check "$(cat "$LOG")" "" "and nothing was opened for it"
+
+spaced="$tmp/My Projects/photos-test-$$"
+mkdir -p "$tmp/My Projects" && cp -R "$repo" "$spaced"
+: > "$LOG"
+if out="$(bash "$spaced/herdr-app/photos.sh" after files 2>&1)"; then
+  check "$(grep -c 'my edit' "$LOG") $(grep -c '^up' "$LOG")" "1 2" "a space in the checkout's path is part of it, and the second window copies no mods"
+else
+  fail "a checkout with a space in its path: $out"
+fi
 
 node "$here/photos-demo.mjs" "$tmp/demo" && [ "$(command git -C "$tmp/demo/Developer/shop" status --porcelain | wc -l | tr -d ' ')" = 5 ] &&
   pass "the demo repo has five changes in it" || fail "the demo home: $(ls -R "$tmp/demo" | head)"

@@ -67,6 +67,9 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}"
 sets="$state/herdr-photos"
 checkout="$(basename "$repo")"
 out="$sets/$checkout/$set_name"
+# The next set and the last one while they trade places.
+out_new="$sets/$checkout/.$set_name.new"
+out_old="$sets/$checkout/.$set_name.old"
 # A fixed place, since its path shows in a photo, and a short one, since macOS
 # caps a socket's path at 104 characters.
 work="/tmp/photos-$checkout"
@@ -77,6 +80,9 @@ export TRY_SOURCE_HOME="${TRY_SOURCE_HOME:-$HOME/.config/herdr-app}" XDG_STATE_H
 export HERDR_APP_NO_SOUND=1
 
 try() { "$here/try.sh" "$@"; }
+# A close can end the window and still fail for how long that took, so a second one
+# says whether anything is left.
+close() { try down "$work/home/try" 2>&1 || try down "$work/home/try" 2>&1; }
 # Waits for something the window gives no signal for. The test sets PHOTOS_NO_WAIT.
 pause() { [ -n "${PHOTOS_NO_WAIT:-}" ] || sleep "$1"; }
 
@@ -88,23 +94,52 @@ app() {
 
 listed() { HERDR_APP_HOME="$work/home/try/home" herdr-app ls | tr -d '\r' | jq -r "$1"; }
 
-# The private window's folder is inside the made-up home, since Herdr lets a mod
-# read only there, and Docs copies a doc's pictures into it.
-clean() {
-  [ ! -d "$work/home/try" ] || try down "$work/home/try" >/dev/null 2>&1
-  rm -rf "${work:?}"
+# Two runs share the folder, and each would close the other's window. A run writes down
+# that it's here before it looks for others, so of two that start together at least one
+# sees the other, and one that does steps back for a moment. Only its own process ends it.
+run="$work.run-"
+claim() {
+  local file other tries=0
+  while :; do
+    : > "$run$$" || die "couldn't write $run$$"
+    other=""
+    for file in "$run"*; do
+      [ "$file" != "$run$$" ] || continue
+      if kill -0 "${file#"$run"}" 2>/dev/null; then other="${file#"$run"}"; else rm -f "$file"; fi
+    done
+    [ -n "$other" ] || return 0
+    rm -f "$run$$"
+    tries=$((tries + 1))
+    [ "$tries" -lt 4 ] || die "another run is taking this checkout's photos (process $other); wait for it to end"
+    sleep "0.$((RANDOM % 9 + 1))"
+  done
 }
-# Two runs share the folder, and each would close the other's window.
-other="$(cat "$work/pid" 2>/dev/null)"
-if [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
-  die "another run is taking this checkout's photos (process $other); wait for it to end"
-fi
-trap clean EXIT
+# The private window's folder is inside the made-up home, since Herdr lets a mod
+# read only there, and Docs copies a doc's pictures into it. It also has what down
+# needs to end that window, so it stays when that fails.
+clean() {
+  local said
+  if [ -d "$work/home/try" ] && ! said="$(close)"; then
+    printf 'photos.sh: the private window did not close, so %s stays and the next run tries again:\n%s\n' "$work" "$said" >&2
+    return 1
+  fi
+  # Windows keeps a folder some program still sits in, which the next run clears.
+  rm -rf "${work:?}"
+  return 0
+}
+leave() {
+  local code=$?
+  clean || code=1
+  rm -f "$run$$"
+  exit "$code"
+}
+claim
 trap 'exit 130' INT TERM
 # What a run that was killed left behind.
-clean
+clean || { rm -f "$run$$"; exit 1; }
+trap leave EXIT
+[ -e "$out" ] || [ ! -d "$out_old" ] || mv "$out_old" "$out"
 mkdir -p "$work/home"
-printf '%s\n' "$$" > "$work/pid"
 # macOS links /tmp to another folder, and Herdr checks what a mod reads by the real path.
 work="$(cd "$work" && pwd -P)"
 # A Windows path from here on, since the app and node read it too.
@@ -118,8 +153,8 @@ if [ "$set_name" = before ]; then
   mkdir -p "$tree"
   git -C "$repo" archive "$base" herdr-app fonts | tar -x -C "$tree" || die "couldn't read the code at $base"
 fi
-mods=""
-for mod in "$tree"/herdr-app/mods/*/mod.json; do mods="$mods ${mod%/mod.json}"; done
+mods=()
+for mod in "$tree"/herdr-app/mods/*/mod.json; do mods+=("${mod%/mod.json}"); done
 
 node "$here/photos-demo.mjs" "$work/home" || die "couldn't build the demo home"
 # The mods read docs from the home folder, so the window gets the made-up one.
@@ -158,13 +193,13 @@ JS
 
 # Opens the window at a size, with HQ in front.
 open_window() {
-  local first hq tries=0
-  try down "$work/home/try" >/dev/null 2>&1
+  local first hq said tries=0
+  said="$(close)" || die "the last window didn't close: $said"
   # The mods are only copied for the first size; the second opens on the same copy.
-  # shellcheck disable=SC2086
-  TRY_SIZE="$1" TRY_SHOW=away try up "$work/home/try" $mods >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||
+  # Bash 3.2 calls an empty list unset.
+  TRY_SIZE="$1" TRY_SHOW=away try up "$work/home/try" ${mods[@]+"${mods[@]}"} >"$work/up.log" 2>&1 && try wait "$work/home/try" >>"$work/up.log" 2>&1 ||
     die "the window didn't open: $(tail -n 5 "$work/up.log")"
-  mods=""
+  mods=()
   put_looks
   first="$(listed '.spaces[0].tabs[0].id')"
   agent hq working "Two sessions building, one waiting on you" --label tc.agent=hq
@@ -271,9 +306,16 @@ for size in $SIZES; do
 done
 
 # Swapped in only once it's whole, so a run that fails keeps the last set.
-rm -rf "${out:?}"
-mkdir -p "$out"
-cp "$work/photos"/*.png "$out/"
+rm -rf "${out_new:?}" "${out_old:?}"
+mkdir -p "$out_new" && cp "$work/photos"/*.png "$out_new/" && diff -rq "$work/photos" "$out_new" >/dev/null ||
+  { rm -rf "${out_new:?}"; die "couldn't save the photos in $sets/$checkout, so the last set is as it was"; }
+[ ! -e "$out" ] || mv "$out" "$out_old" || { rm -rf "${out_new:?}"; die "couldn't replace the photos in $out, so the last set is as it was"; }
+if ! mv "$out_new" "$out"; then
+  [ ! -e "$out_old" ] || mv "$out_old" "$out"
+  rm -rf "${out_new:?}"
+  die "couldn't replace the photos in $out, so the last set is as it was"
+fi
+rm -rf "${out_old:?}"
 printf '%s\n' "$repo" > "$sets/$checkout/checkout"
 # A rebase brings in other people's changes, which would look like this task's.
 if [ "$set_name" = before ]; then
