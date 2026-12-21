@@ -7,6 +7,7 @@ import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, when } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
+import { commentsText } from "./comment-store.js";
 import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
@@ -246,7 +247,8 @@ const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13
 
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
-  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.writing = null; } // `writing` is the note being typed: { key, question }.
+  // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
+  constructor(latest, comments) { this.latest = latest; this.comments = comments; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.writing = null; } // `writing` is the note being typed: { key, question }.
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -338,12 +340,12 @@ export class Answers {
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
   // The doc stops asking once nothing in it is left to answer.
   async send(doc, cx) {
-    if (this.sending(doc) || !needsYou(doc, state())) return;
-    adopt(doc);
-    this.keepNotes(doc);
-    const list = this.waiting(doc), to = asker(doc);
-    if (!list.length) return;
-    const went = this.said(doc), text = answerText(doc.title, list, went), id = `page-${Date.now()}-${Math.random()}`;
+    if (this.sending(doc)) return;
+    const asks = needsYou(doc, state());
+    if (asks) { adopt(doc); this.keepNotes(doc); }
+    const list = asks ? this.waiting(doc) : [], comments = this.comments.take(doc), to = asker(doc);
+    if (!list.length && !comments.length) return;
+    const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), id = `page-${Date.now()}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
     const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { sending: null, sendId: null, ...change(at) }); };
     this.failed = null; this.outgoing.set(doc.key, { doc, id }); this.busy++;
@@ -356,18 +358,20 @@ export class Answers {
       } else cx.write_to_clipboard(text);
     } catch (e) {
       over(() => ({}));
-      this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your answers are still here.` };
+      this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.` };
       this.busy--;
       return cx.notify();
     }
     // They have gone, so nothing past here can say they didn't.
     try {
       const at = Date.now(), places = sentAs(doc, id).map(({ key }) => key);
+      for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
         return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
       });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
+      if (!list.length) { this.busy--; return cx.notify(); } // Comments answer nothing, so the doc asks what it did.
       // The session may have added a question meanwhile, so only a doc just read is marked done.
       for (const key of places) tellRow(key);
       let now = null;
@@ -468,29 +472,29 @@ export class Answers {
 
   // Stays put after everything is sent, to say so, until the doc is left.
   bar(t, doc, { left, column, short, slim }, button) {
-    const told = this.told?.key === doc.key ? this.told.text : null, asks = needsYou(doc, state()), questions = questionsIn(doc);
-    if (!questions.length || (!asks && !told)) return null;
-    const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), ready = !sending && this.waiting(doc).length > 0;
+    const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
+    if (!asks && !comments && !told) return null;
+    const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
-    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
+    const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : `Copy them to the session that ${asks ? "asked" : "wrote this"}.`;
     const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
-    const rest = (sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
+    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
     const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,
     // and what went wrong or to look out for on a line above.
-    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
+    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks || comments ? figures([asks && `${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
     // Flat until there's something to send.
-    const go = solidButton("answers-send", sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
+    const go = solidButton("answers-send", sending ? "Sending…" : to.address ? `Send to ${to.name}` : !comments ? "Copy answers" : picked ? "Copy both" : "Copy comments", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
       .when(pair, (e) => e.flex_shrink(1).min_w(0)).map(tipOn(t, "answers-send", hint));
     return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
       .child(v_flex().id("answer-bar").w(column).gap(6)
-        .when(asks && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))
+        .when((asks || comments > 0) && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))
         // A narrow pane gives the buttons a row of their own.
         .child(h_flex().min_h(30).when(!line, (e) => e.flex_wrap()).justify_end().gap_x(12).gap_y(8).items_center().child(says)
-          .when(asks, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
-          .when(this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc))))
+          .when(asks || comments > 0, (e) => e.child(h_flex().when(line, (e) => e.min_w(0)).when(!pair, (e) => e.flex_wrap()).when(!line, (e) => e.max_w_full()).justify_end().gap(12)
+          .when(asks && this.leftToRecommend(doc).length > 0 && !sending, (buttons) => buttons.child(button("recommend", pair || questionsIn(doc).length === 1 ? "Use recommended" : "Use all recommended", () => this.recommend(doc))))
           .child(go)))));
   }
 }

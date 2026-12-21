@@ -193,6 +193,16 @@ const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT
 const BAR = 2, BAR_OFF = 14;
 export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative().child(div().absolute().left(x - BAR_OFF).w(BAR).top(fresh.above ? 0 : top).bottom(fresh.below ? 0 : bottom).rounded(fresh.above || fresh.below ? 0 : 1).bg(t.accent));
 
+// The space over and under what a piece draws, which is part of it.
+// Items of one list sit closer together than paragraphs do.
+export function spaceAround(blocks, index) {
+  const { kind, text } = blocks[index], big = kind === "h2";
+  if (big || kind === "h3") return [big ? (index ? 36 : 12) : 20, big ? 5 : 1];
+  const inList = (other) => kind === "text" && other?.kind === "text" && listOf(text) && listOf(text) === listOf(other.text);
+  const space = (other) => (kind !== "text" ? 12 : inList(other) ? 5 : 9);
+  return [space(blocks[index - 1]), space(blocks[index + 1])];
+}
+
 // One piece of a page. `across` is the text's `column`, how far a wide picture or table may
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
@@ -209,9 +219,9 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
-    const big = block.kind === "h2";
-    const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
-      .when(Boolean(fresh), (e) => changeBar(t, fresh, big ? (index ? 36 : 12) : 20, big ? 5 : 1)(e));
+    const big = block.kind === "h2", [top, bottom] = spaceAround(blocks, index);
+    const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
+      .when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
     return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
   }
@@ -230,16 +240,13 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const wide = block.kind !== "text";
-  // Items of one list sit closer together than paragraphs do.
-  const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
-  const space = (other) => (wide ? 12 : inList(other) ? 5 : 9);
   const edge = left - reach;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
   // with nothing to scroll down, or Herdr would turn a wheel over it sideways.
   if (box.full) return div().relative().ml(-left).w(left + width + bleed).child(div().id(`table-${id}`).w_full().overflow_scroll()
     .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(rounded(t, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
-  const top = space(blocks[index - 1]), bottom = space(blocks[index + 1]);
+  const [top, bottom] = spaceAround(blocks, index);
   return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(block.kind === "code", (e) => e.map(codeFont())).child(wide ? rounded(t, text) : text);
 }
 

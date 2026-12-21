@@ -936,23 +936,6 @@ export const gutterWidth = (digits, size) => Math.ceil(digits * charWidth(size))
 // The selected rows as diff text, for the clipboard and for a comment's quote.
 export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.raw ?? r.text}`);
 
-const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-const QUOTE_LINES = 12;
-
-export function reviewMessage(comments, root) {
-  const items = comments.map((c, i) => {
-    const quote = c.quote.slice(0, QUOTE_LINES).map(line => `   > ${line}`);
-    if (c.quote.length > QUOTE_LINES) quote.push(`   > … ${c.quote.length - QUOTE_LINES} more lines`);
-    // Each line of a comment keeps the item's indent, so a second paragraph still reads as part of it.
-    const text = c.text.split(/\r?\n/).map(line => line ? `   ${line}` : "");
-    return [`${i + 1}. ${c.path}:${c.lines}`, ...quote, ...text].join("\n");
-  });
-  return [
-    `My review comments on your changes in ${basename(root)}, sent from Herdr's Changes panel. Check each one against the code, fix what holds up, and tell me which you skipped and why.`,
-    ...items,
-  ].join("\n\n");
-}
-
 // The view options: what the diff compares against, whether whitespace-only
 // changes are hidden, and whether a diff shows the whole file around its changes.
 export const COMPARE = ["branch", "uncommitted", "last"];

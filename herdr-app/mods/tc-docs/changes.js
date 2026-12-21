@@ -63,7 +63,8 @@ export const counted = (n) => `${n} ${n === 1 ? "change" : "changes"}`;
 
 // The longest a section's name gets, the least of one worth showing, and all of the bar but its words.
 const NAME = 220, LEAST_NAME = 60, GAP = 8, PAD = 10, AROUND = 3 * ROW + 2 * 2 + 2 * PAD + 2 * FLOAT_PAD + 2;
-const UP = 12, COVERED = UP + ROW + 2 * FLOAT_PAD + 2; // How far it's off the page's bottom, and what of the page is under it.
+const UP = 12;
+export const COVERED = UP + ROW + 2 * FLOAT_PAD + 2; // How far it's off the page's bottom, and what of the page is under it.
 const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].join("|");
 
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
@@ -93,6 +94,8 @@ export class ChangesBar {
   moved(now) { return keyOf(now) !== keyOf(this.now); }
   // Goes to stop `to`, with the page's own `go(stop)`, which says so by forgetting the one before it.
   step(stops, to, go) { if (stops[to]) { go(stops[to]); this.at = to; } }
+  // Whether it comes up once some of what changed is out of sight.
+  waits(pieces) { return pieces.length > 0 && !this.shut.has(pieces); }
   // Back after its x.
   open(pieces) { this.shut.delete(pieces); }
 

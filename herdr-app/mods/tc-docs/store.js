@@ -4,6 +4,7 @@ import { exec, home, readTextFile, shared, setShared, window, appHome } from "he
 import * as fs from "fs/promises";
 import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
+import { COMMENTS } from "./comment-store.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 import { read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -88,6 +89,8 @@ export function firstRun() {
 // A copy whose original is deleted later, or a path once used by another doc, starts over as
 // new, since asking twice is better than hiding a question.
 const LISTED = "tc.docs.listed";
+const movedTo = new Map(); // Since Herdr opened, for what a page has of a doc that moved.
+export function keyNow(key) { while (movedTo.has(key)) key = movedTo.get(key); return key; }
 function followMoves(docs) {
   // With no record yet, what was read stands in for it.
   const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)), now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
@@ -102,14 +105,16 @@ function followMoves(docs) {
     }
   }
   for (const doc of docs) if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`) moved.set(doc.key, null);
+  for (const doc of docs) movedTo.delete(doc.key); // One that's listed is where it says.
   if (moved.size) {
+    for (const [to, from] of moved) if (from) movedTo.set(from, to);
     const s = state(), carry = (all) => {
       const next = { ...all };
       for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
       return next;
     };
     write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done) });
-    if (readShared(ANSWERS)) write(ANSWERS, carry(readShared(ANSWERS)));
+    for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
   }
   if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);

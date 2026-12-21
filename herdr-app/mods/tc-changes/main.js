@@ -201,7 +201,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, reviewMessage, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { shortNames } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
@@ -218,7 +218,9 @@ import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, 
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
-import { Motion, NO_FILL, lights } from "./shared/motion.js";
+import { Motion, lights } from "./shared/motion.js";
+import { reviewMessage } from "./review-message.js";
+import { commentBox, commentCard, commentId, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -347,10 +349,9 @@ const BOX_MIN_WIDTH = 300;
 const CARD_PAD = 5;
 // A removed comment's line: which one it was, then a 24px Undo button 8px after it.
 const REMOVED_HEIGHT = 24, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
-const removedWords = (c) => `Removed “${c.text.replace(/\s*\n\s*/g, " ")}”`;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
 // where the x was (29px in). Set rather than left to the layout, since a press finds Undo by where it sits.
-const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c), TEXT)) + 4, width - 11 - UNDO_GAP - UNDO_PX - 29));
+const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), TEXT)) + 4, width - 11 - UNDO_GAP - UNDO_PX - 29));
 const cardHeight = (lines) => INLINE_GAP + CARD_FRAME + lines.length * CARD_LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
@@ -1019,7 +1020,7 @@ export default class Changes extends View {
   addComment(cx) {
     const rows = this.selectedRows(), text = this.draft.trim();
     if (!rows.length || !text || !this.root) return;
-    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = commentId();
     const marks = rows.map(mark);
     this.placedMarks.set(id, marks.join(","));
     this.setPending([...this.pending(), { id, path: this.sel.path, side: this.sel.side, lines: lineLabel(rows, this.sel.side), quote: quoteRows(rows), marks, text }]);
@@ -2278,10 +2279,10 @@ export default class Changes extends View {
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard({ c, side, lines }, t, size) {
     const { left, width } = this.inlineBox(side, size);
-    const { box, card, line } = lookOf(t);
+    const { box } = lookOf(t);
     const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(24).flex_none().flex().items_center().justify_center().rounded(box - CARD_PAD).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
     return div().w_full().h(cardHeight(lines)).flex_none().pt(4).pl(left)
-      .child(v_flex().w(width).h(CARD_FRAME + lines.length * CARD_LINE).px(10).pt(4).pb(8).rounded(box).border_1().border_color(line).bg(card).text_size(TEXT).line_height(`${CARD_LINE}px`)
+      .child(commentCard(t).w(width).h(CARD_FRAME + lines.length * CARD_LINE).line_height(`${CARD_LINE}px`)
         .child(h_flex().h(24).flex_none().gap(6).items_center().text_size(TEXT)
           .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(linesText(c.lines)))
           // 4px in from the card's line.
@@ -2296,7 +2297,7 @@ export default class Changes extends View {
     const undo = div().id(`card-undo-${c.id}`).w(UNDO_PX).h(24).flex_none().flex().items_center().justify_center().font_medium();
     return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(4).pl(left + 11)
       .child(h_flex().h(REMOVED_HEIGHT).gap(UNDO_GAP).items_center().text_size(TEXT).line_height(`${CARD_LINE}px`)
-        .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c)))
+        .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)))
         .child((key ? raised(t, `card-undo-${c.id}`, undo, key, true).text_color(t.foreground)
           : undo.rounded(lookOf(t).corner).border_1().border_color(edge(t)).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))).child("Undo")));
   }
@@ -2306,12 +2307,7 @@ export default class Changes extends View {
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
     return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(4).pl(left)
-      .child(this.sunk(div().w(width).h(this.boxHeight), t));
-  }
-  // The comment box is the text box it holds, sunk into the page like every other, with its buttons inside.
-  sunk(el, t) {
-    const { box, field, fieldLine } = lookOf(t);
-    return el.rounded(box).border_1().border_color(this.commenting ? t.accent : field === NO_FILL ? t.border : fieldLine).bg(t.background).when(field !== NO_FILL, (e) => e.child(div().absolute().inset_0().rounded(box - 1).bg(field)));
+      .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false));
   }
 
   // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
@@ -2319,7 +2315,7 @@ export default class Changes extends View {
     return v_flex().id(`removed-${c.id}`).h(2 * ROW - 8).flex_none().px(8).pt(4).text_size(TEXT).text_color(t.muted)
       .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
       // 2px up, so its words sit where the comment's were.
-      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().child(div().min_w(0).truncate().child(removedWords(c)))
+      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().child(div().min_w(0).truncate().child(removedWords(c.text)))
         .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)));
   }
 
@@ -2334,9 +2330,7 @@ export default class Changes extends View {
     const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + 4 - offset;
     const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null;
     const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, this.sel.side));
-    return this.sunk(v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10), t).text_size(TEXT).line_height("18px")
-      // The ring a text box has while you type in it, outside its line.
-      .when(this.commenting, (e) => e.child(div().absolute().top(-4).bottom(-4).left(-4).right(-4).rounded(lookOf(t).box + 3).border(3).border_color(`${t.accent}38`)))
+    return commentBox(v_flex().id("comment-box").absolute().top(top).left(left).w(width).px(6).pt(4).pb(10), t, this.commenting).text_size(TEXT).line_height("18px")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_size_change((box, cx) => {
         const height = Math.round(box.height / (settings().zoom ?? 1));

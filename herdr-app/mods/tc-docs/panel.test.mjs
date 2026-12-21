@@ -1094,7 +1094,7 @@ test("the page stays put and says so while its answers are being sent", async ()
   const said = [], page = await open(DOCS, { ...SESSION, spaces: TWO, shared: { layout: "tc" }, writeTextFile: async () => said.push("saved"), panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], notify: (note) => said.push(note.title) });
   page.docs.show(key("asks.md"), page.cx); page.docs.answers.busy++; host.ran.length = 0;
   await moveTo(page, "tab");
-  assert.deepEqual([host.ran, said], [[], ["Docs is still sending your answers"]]);
+  assert.deepEqual([host.ran, said], [[], ["Docs is still sending"]]);
 });
 
 test("the page stays put until a doc whose answers just went is marked done", async () => {
@@ -1171,6 +1171,8 @@ test("text keeps a readable width unless the doc asks to be wide, and the button
   assert.ok(docs.across(wide).column < 900);
 });
 
+// What a piece of the page draws: its part's, inside what holds its comments, or the header.
+const partIn = (tree, name, i) => (find(tree, `part-${key(name)}|${i - 1}`) ?? find(tree, `piece-${key(name)}|${i}`))[RAW].children.at(-1);
 const tableOf = (...cells) => [cells, cells.map(() => "---"), cells].map((row) => `| ${row.join(" | ")} |`).join("\n");
 test("a table its words fit in stays in the text's column, a wider one reaches out on both sides, and code never does", async () => {
   const long = "words ".repeat(20).trim(), code = (n) => `\`\`\`js\n${"x".repeat(n)}\n\`\`\``;
@@ -1181,7 +1183,7 @@ test("a table its words fit in stays in the text's column, a wider one reaches o
   for (const width of [936, 1100, 1500, 2400]) {
     docs.width = width;
     const { left, column, outlined } = docs.across(docs.doc()), page = draw(), right = left + column;
-    const box = (i) => { const el = find(page, `piece-${key("a.md")}|${i}`)[RAW].children.at(-1), from = left + (style(el, "ml") ?? 0); return { from, to: from + style(el, "w") }; };
+    const box = (i) => { const el = i ? partIn(page, "a.md", i) : find(page, `piece-${key("a.md")}|0`)[RAW].children.at(-1), from = left + (style(el, "ml") ?? 0); return { from, to: from + style(el, "w") }; };
     const [header, text, small, prose, short, line, endless] = [0, 1, 2, 4, 6, 8, 10].map(box);
     for (const at of [header, text, small, short, line, endless]) assert.deepEqual(at, { from: left, to: right }, `at ${width}`);
     assert.equal(outlined, width > 1000);
@@ -1323,7 +1325,7 @@ test("a question's cards end at the text's edge too", async () => {
   docs.show(key("q.md"), cx); docs.width = 936;
   const cards = docs.doc().blocks.map((_, i) => i).filter((i) => docs.answers.at(docs.doc(), i));
   assert.ok(cards.length > 0);
-  for (const i of cards) assert.equal(style(find(draw(), `piece-${key("q.md")}|${i + 1}`)[RAW].children.at(-1), "w"), docs.across(docs.doc()).column);
+  for (const i of cards) assert.equal(style(partIn(draw(), "q.md", i + 1), "w"), docs.across(docs.doc()).column);
 });
 
 test("the font picked for docs sets the whole page, and no piece of it takes another", async () => {
@@ -1625,7 +1627,7 @@ test("a table goes off center only for columns too narrow to read, and the outli
     const { docs, draw, cx } = await open({ "a.md": `# A\n\n${piece}${sections}` }, { ...here, width });
     docs.show(key("a.md"), cx); docs.outlineTall = 300;
     [null, ...docs.doc().blocks].forEach((_b, i) => docs.heights.set(`${key("a.md")}|${i}`, 100));
-    const page = draw(), { left, column } = docs.across(docs.doc()), el = find(page, `piece-${key("a.md")}|1`)[RAW].children.at(-1), from = left + style(el, "ml");
+    const page = draw(), { left, column } = docs.across(docs.doc()), el = partIn(page, "a.md", 1), from = left + style(el, "ml");
     return { docs, before: left - from, after: from + style(el, "w") - left - column, end: from + style(el, "w"), slides: Boolean(find(page, `table-${key("a.md")}|1`)), passing: docs.passing(docs.doc()) };
   };
   const ten = await show(tableOf(...Array(10).fill("ten letters")));
