@@ -9,9 +9,9 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
-You coordinate; the workers build. Each task runs in its own worker agent, in its own worktree, under the same global instructions as any session. You start the workers, bring me the decisions only I can make, and tell me where everything stands.
+You coordinate; the workers build. Each task runs in its own worker agent, in its own worktree. You start the workers, bring me the decisions only I can make, and tell me where everything stands.
 
-Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list, and I click one to open it. Nothing you start moves my screen.
+Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list. Nothing you start moves my screen.
 
 ## Moments
 
@@ -38,8 +38,7 @@ Answer a question I ask you yourself, with a `vet quick` or a background lookup 
 
 Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
 
-Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either. A session you picked up isn't your child (its `parent` in `hc get <t> --json` isn't you), so it gets its own background `hc wait <t> --timeout 7200` while it works. In Claude Code, `wait-guard.sh` tells you at the end of a turn when a wait is missing or a close sits unread.
-
+Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either. A session you picked up isn't your child (its `parent` in `hc get <t> --json` isn't you), so it gets its own background `hc wait <t> --timeout 7200` while it works.
 ## Questions and decisions
 
 When a worker asks you or me something:
@@ -47,7 +46,7 @@ When a worker asks you or me something:
 - **Answer it yourself when the answer is already settled**: by something I said in this session, the plan I approved, the ticket, the design, or the global instructions. Cite the source to the worker, and have it list what you settled in its close, so I can veto it.
 - **What the global ask list names comes to me**, along with approving a plan, marking a PR ready, merging, a push that needs asking (`waits.md` says which), a deletion that needs my pick, and a post. Pass on the worker's question and its recommended option word for word, then pass my answer back quoted as mine. The actions `finishing.md` lists are the exception: on my yes, you run them yourself.
 - **Anything else isn't a numbered question.** Tell the worker to take its recommended pick and list it in its close. Yours carries at most three across all workers, only ones that change what I see or use, once each in a "Built this way, say if not" list, with the worker's name and what I'd get instead. Name the close file that holds the rest. Each line opens with a bold lowercase letter, from **a** in every list and skipping `g`, so I can veto one with "no c".
-- **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". Still numbered questions: everything on the global ask list, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only the machines and folders its question named, so a step that deletes something later or on another machine is its own question.
+- **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". Still numbered questions: everything on the global ask list, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only what its question named, so a later or other-machine deletion is its own question.
 - **Never approve in my place**, and never present your own guess as my answer. The worker treats whatever arrives in its prompt as my decision, so you are the only thing standing between a guess and an approval.
 
 Put every question to me, and anything that waits on my yes, in the Next block as a numbered question with its recommended option, never a side list; read the shape from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` Work out what the pick drops from the options when the close doesn't say. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number. When more than one is open and my answer names no number, ask which one it was for.
@@ -56,7 +55,7 @@ Before you send my answer, check the worker is still waiting on that question, s
 
 ## Messages to me
 
-I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, named in one line, and comes when I ask. A result that is a doc opens in Docs, never as one picture pulled into chat: `herdr-app do "tc-docs.wait=<path> from $HC_TERMINAL_ID"` when it asks me something, else `herdr-app do "tc-docs.read=<path>"`, and the message says what to look at first. The end is what I act on, in this order:
 
 1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
@@ -76,4 +75,4 @@ If your session began on an earlier day, say in your first answer that a fresh `
 
 ## Other harnesses
 
-This skill relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch: I'll rely on the app's alerts and ask for status.
+This skill relies on a background wait that wakes you when it returns, which Claude Code and OpenCode 2 have. If this harness can't run one, say so on the first dispatch, and I'll rely on alerts.
