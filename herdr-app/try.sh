@@ -83,7 +83,7 @@ core_of() {
 
 # Starts a private core holding one space with one terminal.
 start_core() {
-  local dir="$1" folder="${TRY_FOLDER:-$1/space}" session id made
+  local dir="$1" folder="${TRY_FOLDER:-$1/space}" session now made
   [ -n "${TRY_FOLDER:-}" ] || mkdir -p "$folder"
   if ! folder="$(cd "$folder" 2>/dev/null && pwd)"; then
     printf 'try.sh: TRY_FOLDER %s is not a folder\n' "$TRY_FOLDER" >&2
@@ -92,10 +92,10 @@ start_core() {
   session="try-$(date +%s)-$$"
   # A socket set in herdr-core's config wins over the name, and then this would be
   # the person's core, which down must never stop. No core answers to a new name.
-  if [ -n "$(core_id "$session")" ]; then
+  case "$(core_state "$session")" in up\ *)
     printf 'try.sh: a core already answers to a new private name, so it is a shared one (is a socket set in the herdr-core config?); no window was opened\n' >&2
-    return 1
-  fi
+    return 1 ;;
+  esac
   printf '%s\n' "$session" > "$dir/core" || return 1
   rm -f "$dir/core.id"
   # To a file, since the core this starts could hold a pipe open.
@@ -104,61 +104,99 @@ start_core() {
     # to mean the person's core when a socket is set in the config later. It is
     # saved only for a core that holds nothing but this terminal: the look above
     # also comes back empty when the person's core just didn't answer.
-    id="$(core_id "$session" 1)"
-    [ -n "$id" ] && printf '%s\n' "$id" > "$dir/core.id" && return 0
-    made="$(jq -r '.address // empty' "$dir/core.log" 2>/dev/null | tr -d '\r')"
+    now="$(core_state "$session")"
+    case "$now" in
+      up\ *\ 1\ 0) save_id "$dir" "$now" && return 0 ;;
+      unknown) cant_tell "$session"; return 1 ;;
+    esac
+    made="$(made_in "$dir")"
     [ -z "$made" ] || { private_hc "$session" kill "$made"; private_hc "$session" rm "$made"; } >/dev/null 2>&1
     printf 'try.sh: the core answering to %s is not a new one of its own (is a socket set in the herdr-core config?), so only the terminal just started there was ended, and no window was opened\n' "$session" >&2
   else
     printf 'try.sh: the private space did not start, so no window was opened:\n%s\n' "$(cat "$dir/core.log")" >&2
     # The core can be up even when its terminal isn't.
-    id="$(core_id "$session" 0)"
-    if [ -n "$id" ] && printf '%s\n' "$id" > "$dir/core.id"; then
-      end_core "$dir"
-      return 1
-    fi
-    [ -z "$(core_id "$session")" ] || printf 'try.sh: a core still answers to %s and is not a new one, so it was left alone\n' "$session" >&2
+    now="$(core_state "$session")"
+    case "$now" in
+      up\ *\ 0\ 0)
+        save_id "$dir" "$now"
+        end_core "$dir"
+        return 1 ;;
+      up\ *) printf 'try.sh: a core still answers to %s and is not a new one, so it was left alone\n' "$session" >&2 ;;
+      unknown) cant_tell "$session"; return 1 ;;
+    esac
   fi
   rm -f "$dir/core" "$dir/core.log"
   return 1
 }
 
-# The id of the core answering to the private name $1, or nothing when none
-# does. With $2, only of a core with that many live terminals and none finished.
-core_id() {
-  private_hc "$1" server status 2>/dev/null | tr -d '\r' |
-    jq -r --arg live "${2:-}" 'select($live == "" or ("\(.live)" == $live and .finished == 0)) | .core.id // empty' 2>/dev/null
+# What hc says of the private name $1: "up <core id> <live terminals> <finished>",
+# "gone" when it finds no core there, or "unknown" when that can't be told, like a
+# core too busy to answer. All but an "up" get a second look.
+core_state() {
+  local said look
+  for look in 1 2; do
+    said="$(private_hc "$1" server status 2>&1 | tr -d '\r' | jq -Rrs '
+      [., split("\n")[]] | map(fromjson? | objects) | .[0] // {}
+      | if .core.id then "up \(.core.id) \(.live) \(.finished)"
+        # No socket or pipe there, or one nothing listens on. hc 0.1.23 has the same kind
+        # for a core that is starting, stopping, or slow, so any other words tell nothing.
+        elif .error.kind == "unavailable" and (.error.message | tostring | test("os error (2|61|111)\\)"))
+        then "gone" else "unknown" end' 2>/dev/null)"
+    case "$said" in up\ *) break ;; esac
+    [ "$look" = 2 ] || sleep "$poll"
+  done
+  printf '%s\n' "${said:-unknown}"
+}
+
+# Saves the core id in $2, an "up" from core_state, as the one up started.
+save_id() {
+  local id="${2#up }"
+  printf '%s\n' "${id%% *}" > "$1/core.id"
+}
+
+# The terminal up started, or nothing when that failed.
+made_in() { jq -Rrs 'fromjson? | .address? // empty' "$1/core.log" 2>/dev/null | tr -d '\r'; }
+addresses() { printf '%s' "$1" | jq -r '.. | objects | .address? // empty' | tr -d '\r'; }
+
+cant_tell() {
+  printf 'try.sh: could not tell whether the private core %s is still running, so its files were kept; run down again\n' "$1" >&2
 }
 
 # Ends the private core with every terminal in it, and deletes its state folder.
 # It ends nothing unless the core answering to the name is still the one up
-# started, checked again right before the stop.
+# started, checked again right before the stop, and forgets it only once it is gone.
 end_core() {
-  local session terminal state saved now
+  local session terminal terminals state saved now
   session="$(core_of "$1")" || return 0
   saved="$(cat "$1/core.id" 2>/dev/null)"
-  now="$(core_id "$session")"
-  # No answer means it is gone, so it gets a second look before it is forgotten.
-  [ -n "$now" ] || { sleep "$poll"; now="$(core_id "$session")"; }
-  if [ -n "$now" ] && { [ -z "$saved" ] || [ "$now" != "$saved" ]; }; then
-    printf 'try.sh: the core answering to %s is not the one up started (is a socket set in the herdr-core config?), so down ended nothing; stop the private core by hand once you know which it is\n' "$session" >&2
-    return 1
+  now="$(core_state "$session")"
+  # up saves no id when the core doesn't answer it. That core is still its own when it
+  # holds just the terminal up started, or nothing when that failed.
+  if [ -z "$saved" ]; then
+    case "$now" in up\ *\ [01]\ 0)
+      terminals="$(private_hc "$session" ls --json 2>/dev/null)" || { cant_tell "$session"; return 1; }
+      [ "$(addresses "$terminals")" != "$(made_in "$1")" ] || { save_id "$1" "$now"; saved="$(cat "$1/core.id")"; } ;;
+    esac
   fi
-  if [ -n "$now" ]; then
+  case "$now" in "up $saved "*)
     # A stop alone parks terminals for the next start rather than ending them.
-    for terminal in $(private_hc "$session" ls --json 2>/dev/null | jq -r '.. | objects | .address? // empty' | tr -d '\r'); do
+    terminals="$(private_hc "$session" ls --json 2>/dev/null)" || { cant_tell "$session"; return 1; }
+    for terminal in $(addresses "$terminals"); do
       private_hc "$session" kill "$terminal" >/dev/null 2>&1
     done
-    now="$(core_id "$session")"
-    if [ -n "$now" ] && [ "$now" != "$saved" ]; then
-      printf 'try.sh: the core answering to %s changed while down ran, so it was not stopped\n' "$session" >&2
-      return 1
-    fi
-    if [ -n "$now" ] && ! private_hc "$session" server stop >/dev/null 2>&1 && [ -n "$(core_id "$session")" ]; then
-      printf 'try.sh: the private core %s is still running; run down again\n' "$session" >&2
-      return 1
-    fi
-  fi
+    now="$(core_state "$session")"
+    case "$now" in "up $saved "*)
+      if private_hc "$session" server stop >/dev/null 2>&1; then now=gone; else now="$(core_state "$session")"; fi ;;
+    esac ;;
+  esac
+  case "$now" in
+    gone) ;;
+    unknown) cant_tell "$session"; return 1 ;;
+    "up $saved "*) printf 'try.sh: the private core %s is still running; run down again\n' "$session" >&2; return 1 ;;
+    *)
+      printf 'try.sh: the core answering to %s is not the one up started (is a socket set in the herdr-core config?), so down left it alone; stop the private core by hand once you know which it is\n' "$session" >&2
+      return 1 ;;
+  esac
   # In the order hc looks, on Windows too.
   if [ -n "${XDG_STATE_HOME:-}" ]; then state="$XDG_STATE_HOME"
   elif [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"
@@ -266,8 +304,7 @@ cmd_up() {
       printf 'it stays on its private space: run down first to open it with TRY_REAL_SPACES=1\n'
   else
     # One left by a window closed by hand or crashed, which would pile up.
-    stop_app "$dir"
-    end_core "$dir" || return 1
+    stop_app "$dir" && end_core "$dir" || return 1
     rm -f "$home/herdr-app.sock"
     set_size "$home" || return 1
     if [ -z "${TRY_REAL_SPACES:-}" ]; then
@@ -331,6 +368,14 @@ cmd_hc() {
     printf 'try.sh: no private core at %s; run up first\n' "$1" >&2
     return 1
   fi
+  # As down does, since a command like kill would reach the person's terminals.
+  case "$(core_state "$session")" in
+    "up $(cat "$1/core.id" 2>/dev/null) "*) ;;
+    up\ *)
+      printf 'try.sh: the core answering to %s is not the one up started (is a socket set in the herdr-core config?), so nothing was sent to it\n' "$session" >&2
+      return 1 ;;
+    *) printf 'try.sh: the private core %s does not answer, so nothing was sent to it\n' "$session" >&2; return 1 ;;
+  esac
   shift
   private_hc "$session" "$@"
 }
@@ -413,7 +458,10 @@ start_minimized() {
         }
       }
 "@
-    $p = Get-Process -Id ([Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log"))
+    $started = [Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log")
+    # A busy machine can take longer than the wait in Start to see it go.
+    $p = Get-Process -Id $started -ErrorAction SilentlyContinue
+    if (-not $p) { throw "it exited right away" }
     [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")
     if ($env:TRY_SHOW -eq "away") {
       for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 50; $p.Refresh() }
@@ -453,19 +501,29 @@ settled_start() {
   printf '%s\n' "$now"
 }
 
-# Ends the process `up` started, only while its start time still matches.
+# Ends the process `up` started, only while its start time still matches, and
+# keeps its pid file for another try when it doesn't end.
 stop_app() {
-  local pid_file="$1/app.pid" pid started start
+  local pid_file="$1/app.pid" pid started start said
   [ -f "$pid_file" ] || return 0
   read -r pid started < "$pid_file"
-  rm -f "$pid_file"
   if [ "$pid" = win ]; then
-    TRY_PID="${started% *}" TRY_TICKS="${started#* }" powershell.exe -NoProfile -Command '
+    if ! said="$(TRY_PID="${started% *}" TRY_TICKS="${started#* }" powershell.exe -NoProfile -Command '
       $p = Get-Process -Id $env:TRY_PID -ErrorAction SilentlyContinue
-      if ($p -and "$($p.StartTime.Ticks)" -eq $env:TRY_TICKS -and -not $p.WaitForExit(2000)) { $p | Stop-Process -Force; "app stopped" }' </dev/null | tr -d '\r'
+      if ($p -and "$($p.StartTime.Ticks)" -eq $env:TRY_TICKS -and -not $p.WaitForExit(2000)) {
+        $p | Stop-Process -Force
+        if (-not $p.WaitForExit(5000)) { exit 1 }
+        "app stopped"
+      }
+      exit 0' </dev/null)"; then
+      printf 'try.sh: the app (pid %s) is still running after a stop\n' "${started% *}" >&2
+      return 1
+    fi
+    rm -f "$pid_file"
+    [ -z "$said" ] || printf '%s\n' "$said" | tr -d '\r'
     return 0
   fi
-  [ -n "$started" ] && [ "$(started_at "$pid")" = "$started" ] || return 0
+  [ -n "$started" ] && [ "$(started_at "$pid")" = "$started" ] || { rm -f "$pid_file"; return 0; }
   kill "$pid" 2>/dev/null
   start=$SECONDS
   while kill -0 "$pid" 2>/dev/null; do
@@ -475,6 +533,7 @@ stop_app() {
     fi
     sleep 0.1
   done
+  rm -f "$pid_file"
   printf 'app stopped\n'
 }
 

@@ -62,12 +62,23 @@ case "\$1" in
   run) [ ! -f "$tmp/half-up" ] || mkdir -p "\$core"
        [ ! -f "$tmp/hc-broken" ] || { echo "no core here"; exit 1; }
        mkdir -p "\$core"; new=t1; while [ -e "\$core/\$new" ]; do new=\${new}1; done
-       touch "\$core/\$new"; printf '{"address":"%s"}\r\n' "\$new" ;;
-  ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
+       touch "\$core/\$new"; printf '{"address":"%s"}\r\n' "\$new"
+       [ ! -f "$tmp/then-silent" ] || mv "$tmp/then-silent" "$tmp/answers" ;;
+  ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do [ -e "\$t" ] || continue; printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
   kill) rm "\$core/\$2" ;;
-  # Each core's id is its folder's name, as a real core's id is its own.
-  server) if [ "\$2" = stop ]; then rmdir "\$core"; elif [ -f "$tmp/no-answer" ]; then rm "$tmp/no-answer"; exit 5
-          else [ -d "\$core" ] && printf '{"core":{"id":"%s"},"live":%s,"finished":0}\r\n' "\${core##*/}" "\$(ls "\$core" | wc -l | tr -d ' ')"; fi ;;
+  # Each core's id is its folder's name, as a real core's id is its own. A name with
+  # no core gets the words of hc 0.1.23 on Windows. \$tmp/answers says how many looks
+  # still get an answer, or with a minus how many go without one first.
+  server) if [ "\$2" = stop ]; then [ ! -f "$tmp/no-stop" ] || exit 5; rmdir "\$core"; exit; fi
+          left="\$(cat "$tmp/answers" 2>/dev/null)"
+          case "\$left" in
+            0) echo '{"error":{"kind":"unavailable","message":"the core did not answer"}}' >&2; exit 5 ;;
+            -1) rm "$tmp/answers"; exit 5 ;;
+            -*) echo "\$((left + 1))" > "$tmp/answers"; exit 5 ;;
+            ?*) echo "\$((left - 1))" > "$tmp/answers" ;;
+          esac
+          [ -d "\$core" ] || { echo '{"error":{"hint":"open Herdr","kind":"unavailable","message":"the Windows core is not reachable: The system cannot find the file specified. (os error 2)"}}' >&2; exit 5; }
+          printf '{"core":{"id":"%s"},"live":%s,"finished":0}\r\n' "\${core##*/}" "\$(ls "\$core" | wc -l | tr -d ' ')" ;;
 esac
 EOF
 chmod +x "$hc_stub"
@@ -276,7 +287,29 @@ if [ $? -ne 0 ] && [ "$(ls "$tmp/cores")" = person ] && [ ! -e "$dir/core" ]; th
 else
   fail "up with a core and no terminal: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
 fi
-rm -f "$tmp/hc-broken" "$tmp/half-up"
+echo 0 > "$tmp/answers"
+out="$(try up "$dir" 2>&1)"
+if [ $? -ne 0 ] && [ -s "$dir/core" ] && [ -d "$tmp/cores/$(cat "$dir/core")" ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ]; then
+  pass "up keeps the name of a core that may be running when it can't tell"
+else
+  fail "up with a core that doesn't answer: $out, core $(cat "$dir/core" 2>&1)"
+fi
+rm -f "$tmp/hc-broken" "$tmp/half-up" "$tmp/answers"
+if out="$(try down "$dir" 2>&1)" && [ "$(ls "$tmp/cores")" = person ] && [ ! -e "$dir/core" ]; then
+  pass "and down ends that core once it answers"
+else
+  fail "down after an up that couldn't tell: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
+fi
+# Two looks with no answer right after the terminal started, then one with.
+echo -2 > "$tmp/then-silent"
+out="$(try up "$dir" 2>&1)"
+code=$?
+if [ "$code" -ne 0 ] && [ -e "$tmp/cores/$(cat "$dir/core")/t1" ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] &&
+  out="$(try down "$dir" 2>&1)" && [ "$(ls "$tmp/cores")" = person ] && [ ! -e "$dir/core" ]; then
+  pass "a core that is slow to answer after its start is kept, and down ends it"
+else
+  fail "up with a slow core: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
+fi
 
 # A socket set in herdr-core's config sends every name to the person's core.
 : > "$tmp/hc.log"
@@ -293,17 +326,27 @@ fi
 # The same when that core doesn't answer the first look: only the terminal up
 # started there goes.
 : > "$tmp/hc.log"
-touch "$tmp/no-answer"
+echo -2 > "$tmp/answers"
 out="$(try up "$dir" 2>&1)"
 code=$?
 try down "$dir" >/dev/null 2>&1
-if [ "$code" -ne 0 ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && [ ! -e "$tmp/no-answer" ] &&
+if [ "$code" -ne 0 ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && [ ! -e "$tmp/answers" ] && grep -q kill "$tmp/hc.log" &&
   [ "$(ls "$tmp/cores/person")" = t9 ] && ! grep -q 'stop' "$tmp/hc.log"; then
   pass "up doesn't take the person's core for a new one when its first look fails"
 else
   fail "up after a failed first look: $out, hc got $(cat "$tmp/hc.log"), person has $(ls "$tmp/cores/person" 2>&1)"
 fi
-rm -f "$tmp/socket-in-config"
+# And when it doesn't answer after the start either, so up can't tell whose it is.
+: > "$tmp/hc.log"
+echo -2 > "$tmp/answers"
+echo -2 > "$tmp/then-silent"
+try up "$dir" >/dev/null 2>&1
+if [ -s "$dir/core" ] && ! out="$(try down "$dir" 2>&1)" && [ -e "$tmp/cores/person/t9" ] && ! grep -Eq 'kill|stop' "$tmp/hc.log"; then
+  pass "down leaves a core alone when it holds more than up started"
+else
+  fail "down on a core up couldn't tell: $out, hc got $(cat "$tmp/hc.log")"
+fi
+rm -f "$tmp/socket-in-config" "$tmp/cores/person/t1" "$dir/core" "$dir/core.log"
 
 # A socket set in the config after up sends down's calls to the person's core,
 # so down checks the core is the one up started before it ends anything.
@@ -321,7 +364,55 @@ else
 fi
 [ -d "$tmp/cores/person" ] || mkdir -p "$tmp/cores/person"
 [ -e "$tmp/cores/person/t9" ] || touch "$tmp/cores/person/t9"
-try down "$dir" >/dev/null 2>&1
+
+# The same for a command sent through hc, and with no id to tell the core by.
+: > "$tmp/hc.log"
+touch "$tmp/socket-in-config"
+moved="$(try hc "$dir" kill t9 2>&1)" && fail "hc into another core exits 1"
+rm -f "$tmp/socket-in-config"
+mv "$dir/core.id" "$tmp/core.id"
+unknown="$(try hc "$dir" kill t1 2>&1)" && fail "hc with no saved id exits 1"
+mv "$tmp/core.id" "$dir/core.id"
+if ! grep -q 'kill' "$tmp/hc.log" && [ -e "$tmp/cores/person/t9" ] && [ -e "$tmp/cores/$(cat "$dir/core")/t1" ] &&
+  printf '%s' "$moved" | grep -q 'not the one up started' && printf '%s' "$unknown" | grep -q 'not the one up started'; then
+  pass "hc sends nothing to a core that isn't the one up started"
+else
+  fail "hc after a socket was set: $moved, $unknown, hc got $(cat "$tmp/hc.log")"
+fi
+
+# A core that stops answering can still be running, so down keeps what a retry needs.
+session="$(cat "$dir/core")"
+mkdir -p "$tmp/state/herdr-core/$session"
+for left in 0 1; do
+  echo "$left" > "$tmp/answers"
+  if out="$(try down "$dir" 2>&1)" || [ ! -d "$tmp/cores/$session" ] || [ ! -s "$dir/core" ] || [ ! -s "$dir/core.id" ] ||
+    [ ! -d "$tmp/state/herdr-core/$session" ] || printf '%s' "$out" | grep -q 'space ended'; then
+    fail "down after $left looks that got an answer: $out"
+  else
+    pass "down keeps the core's files when it gets an answer to $left looks and no more"
+  fi
+done
+rm -f "$tmp/answers"
+touch "$tmp/no-stop"
+if out="$(try down "$dir" 2>&1)" || [ ! -s "$dir/core.id" ] || ! printf '%s' "$out" | grep -q 'still running'; then
+  fail "down when the stop fails: $out"
+else
+  pass "down keeps them when the stop fails too"
+fi
+rm -f "$tmp/no-stop"
+if out="$(try down "$dir" 2>&1)" && [ ! -e "$tmp/cores/$session" ] && [ ! -e "$dir/core" ] && [ ! -e "$dir/core.id" ] &&
+  [ ! -e "$tmp/state/herdr-core/$session" ]; then
+  pass "down again ends the core and clears them"
+else
+  fail "down again: $out"
+fi
+try up "$dir" >/dev/null 2>&1
+rm -rf "$tmp/cores/$(cat "$dir/core")"
+if out="$(try down "$dir" 2>&1)" && [ ! -e "$dir/core" ]; then
+  pass "down clears the files of a core that is gone"
+else
+  fail "down with its core gone: $out"
+fi
 opened="$(wc -l < "$tmp/opened")"
 
 : > "$tmp/hc.log"
