@@ -252,9 +252,9 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
-export function copyButton(t, id, { on = true, done, click }, tip) {
+export function copyButton(t, id, { on = true, done, click }, tip, side) {
   return lit(t, id, div()).size(BUTTON).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
-    .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip))
+    .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip, side))
     .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
     .child(checkOver(t, id, "mods/tc-docs/copy.svg", done));

@@ -1958,9 +1958,6 @@ test("the list puts what needs you first, then what's worth reading, then the re
   const all = text(find(draw(), "docs-list")), at = (word) => { assert.ok(all.includes(word), `${word} is missing in ${all}`); return all.indexOf(word); };
   const order = ["One.", "Still waiting", "Two.", "Worth reading", "Everything else", "Yesterday", "Older"].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-
-  click(find(draw(), `done-${key("b.md")}`), { ...cx, stop_propagation() {} });
-  assert.ok(!text(find(draw(), "docs-list")).includes("Still waiting"), "an older ask can be marked done from its line");
 });
 
 // A list with one ask, two unread docs and one of today's that is read.
@@ -2420,17 +2417,70 @@ test("a worker's report has its session's name on a card and in a row", async ()
   assert.match(says(), /^docs-sizes.*Report/, "there too");
 });
 
-test("an older ask's Mark done is words in a row with room for them, and a check in a tight one", async () => {
-  const { docs, draw, cx } = await open({ "old.md": "# Old\n\nVerdict: needs you: pick one.\n" }, here), button = () => find(draw(), `done-${key("old.md")}`);
-  for (const doc of docs.docs) doc.at = Date.now() - 5 * 86400000;
-  assert.equal(text(button()).trim(), "Mark done");
-  docs.width = 420;
-  assert.deepEqual([text(button()).trim(), button().tip], ["", "Mark done"]);
-  click(button(), cx);
+// A list of older asks, with the pointer over one of them.
+async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n" }) {
+  const page = await open(files, here), { docs, draw } = page;
+  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (5 + i) * 86400000; });
+  const row = (name) => find(draw(), `doc-${key(name)}`), point = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(true, page.cx);
+  return { ...page, row, point, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
+}
+
+test("an older ask reads like any other row until the pointer is on it, at every width", async () => {
+  const { docs, row, point, button } = await waiting();
+  for (const width of [1400, 420]) {
+    docs.width = width; docs.over = null;
+    assert.ok(!button("old.md") && !text(row("old.md")).includes("Mark done"), `${width}`);
+    point("old.md");
+    assert.deepEqual([text(button("old.md")).trim(), button("old.md").tip], ["", "Mark done"]);
+    assert.ok(!button("older.md"), "only the row it's on");
+  }
+});
+
+test("an older ask marked done stays in its place with Undo until the list is left", async (t) => {
+  const { docs, draw, cx, point, button, list } = await waiting(), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  point("old.md"); click(button("old.md"), cx);
+  assert.match(list(), /^1 doc needs you.*Still waiting1.*Old.*Older/s, "in its place, and no longer counted");
+  assert.equal(button("old.md").tip, "Undo");
+
+  click(button("old.md"), cx);
+  assert.deepEqual(needs(), ["Older"], "the second press of a double click doesn't take it back");
+  t.mock.timers.tick(2000); click(button("old.md"), cx);
+  assert.deepEqual(needs(), ["Old", "Older"]);
+
+  click(button("old.md"), cx);
+  assert.deepEqual(needs(), ["Old", "Older"], "nor does a double click on Undo mark it again");
+  t.mock.timers.tick(2000); click(button("old.md"), cx); docs.show(key("older.md"), cx); draw(); docs.show(null, cx);
+  assert.match(list(), /Still waiting1Older.*Everything else1/s, "back on the list, it's among the rest");
+});
+
+test("a doc asked today and marked done from a search can be taken back there", async () => {
+  const { docs, cx, point, button } = await waiting();
+  docs.docs.forEach((doc) => { doc.at = Date.now(); });
+  docs.query = "older"; point("older.md"); click(button("older.md"), cx);
+  assert.equal(button("older.md")?.tip, "Undo");
+});
+
+test("a row can still be marked done after a picture was enlarged", async () => {
+  const { docs, cx, point, button } = await waiting();
+  docs.openImage({ path: "docs-images/a.png", size: { width: 10, height: 10 } }); docs.closeImage();
+  point("old.md"); click(button("old.md"), cx);
+  assert.equal(button("old.md")?.tip, "Undo");
+});
+
+test("Still waiting keeps its rows but counts none once each is marked done", async () => {
+  const { cx, point, button, list } = await waiting();
+  for (const name of ["old.md", "older.md"]) { point(name); click(button(name), cx); }
+  assert.match(list(), /Still waiting(?!\d).*Old.*Older/s);
+});
+
+test("once nothing needs you the list has the line for the time of day, but not while an agent's work has gone wrong", async () => {
+  const { docs, draw } = await waiting({ "old.md": "# Old\n\nVerdict: needs you: pick one.\n" });
+  docs.markHere(docs.docs[0], true);
   const { LINES } = await loadMod("../shared/cheer.js");
-  assert.ok(Object.values(LINES).flat().some((line) => says(draw(), line)), "nothing needs you, so the line for the time of day");
+  assert.ok(Object.values(LINES).flat().some((line) => says(draw(), line)));
   host.state.shared["tc.marks"] = { t1: "wrong" };
-  assert.ok(says(draw(), "You're all caught up."), "but nothing cute while an agent's work has gone wrong");
+  assert.ok(says(draw(), "You're all caught up."));
 });
 
 test("a list left with the pointer on a row doesn't come back hovered", async () => {

@@ -98,6 +98,7 @@ import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NEXT = 300, NAME = 180; // The most room a session's name takes in a row.
+const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
 const SOLID = 76; // A red card's button, so "Open" and "Answer" end up as wide.
 const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
@@ -203,7 +204,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.pictures = new Pictures(cx, () => this.handle.focus());
@@ -1067,13 +1068,14 @@ export default class Docs extends View {
 
   // ---- the list
 
-  mark(t, doc, status, id = doc.key) {
+  // `asks` is for a row under Still waiting, whose dot turns into a check once it's marked done there.
+  mark(t, doc, status, id = doc.key, asks = needsYou(doc, state())) {
     // The colors mean the same down the list: red needs you, blue is unread, gray is read.
     const dot = (color) => div().size(8).rounded(4).flex_none().bg(color);
     // Larger than the dot, so it's easy to hit, without moving the row.
-    const asks = needsYou(doc, state()), spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
+    const spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) return spot.map(tipOn(t, `mark-${id}`, "Needs you until you answer it or mark it done")).child(dot(t.blocked));
+    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked done" : "Needs you until you answer it or mark it done")).child(checkOver(t, `mark-${id}`, dot(t.blocked), done, `${ICON}/check.svg`)); }
     const read = status === "read";
     return spot.cursor_pointer()
       .map(tipOn(t, `mark-${id}`, markTip(status)))
@@ -1298,10 +1300,27 @@ export default class Docs extends View {
       .children(this.motion.folded(folder, open, () => [v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))], 2));
   }
 
-  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link.
-  dateOrCopy(t, doc, row, date, tip) {
+  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link, after
+  // `tool` when the row has one more.
+  // Their tooltips open under them, over the row's own second line and not what's above it.
+  dateOrCopy(t, doc, row, date, tip, tool = null) {
     const over = this.over === row || this.copies.copied === `row-${row}`;
-    return div().flex_none().relative().child(date.opacity(over ? 0 : 1)).when(over, (e) => e.child(div().absolute().top(-1).right(-4).child(this.copyDoc(t, doc, "row", { tip, id: row }))));
+    return div().flex_none().relative().child(date.opacity(over ? 0 : 1)).when(over, (e) => e.child(h_flex().absolute().top(1).right(-4).children(tool ? [tool] : []).child(this.copyDoc(t, doc, "row", { tip, id: row, below: true }))));
+  }
+
+  // The way out for a doc settled somewhere else, like in chat, since one answered or saved again leaves by itself. The row
+  // stays until the list is left, so the next one doesn't slide under the pointer and Undo is where the check was.
+  doneButton(t, doc, done) {
+    const words = done ? "Undo" : "Mark done";
+    return iconButton(`done-${doc.key}`, `${ICON}/${done ? "undo" : "check"}.svg`, true, t, (cx) => {
+      cx.stop_propagation();
+      if (this.lastMark.key !== doc.key || Date.now() - this.lastMark.at > TWICE) { this.markHere(doc, !done); this.lastMark = { key: doc.key, at: Date.now() }; }
+      cx.notify();
+    }).size(24).text_color(t.dim).accessibility_label(words).map(tipOn(t, `done-${doc.key}`, words, { below: true }));
+  }
+  markHere(doc, done) {
+    if (done) this.marked.add(doc.key); else this.marked.delete(doc.key);
+    setDone(doc, done);
   }
 
   // The small words at the end of a row's title, down onto its baseline.
@@ -1314,7 +1333,7 @@ export default class Docs extends View {
   foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
     return [v_flex().child(lit(t, `more-${key}`, h_flex()).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(figures(many, strong ? 14 : 13)))))
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).children(many ? [div().text_color(count).child(figures(many, strong ? 14 : 13))] : [])))
       .children(this.motion.folded(key, open, rows, 2))];
   }
   // The rest of a long section, folded, quieter than a section's own heading.
@@ -1361,18 +1380,16 @@ export default class Docs extends View {
   // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
-    const kept = state(), asking = needsYou(doc, kept), status = statusOf(doc, kept), id = doc.key, quiet = status === "read" && !asks, { pad, gap, text } = this.rowEdge();
-    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
+    const kept = state(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
+    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
     // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
     const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
-      .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id)))
+      .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id, asks || asking)))
       .child(v_flex().flex_1().min_w(0)
-        .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: asks ? 110 : 66, right: [
-          ...(asks ? [this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
-            : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)] : []),
-          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts))] }))
+        .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
+          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(54).flex().justify_end().child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
         .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: this.tight() && minutesLeft(doc) ? this.lasts(doc) : null })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
@@ -1417,23 +1434,23 @@ export default class Docs extends View {
     // has its full width and the pane the height.
     const some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
-    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key)), still = (d) => !folding.has(d.key), waiting = needs.filter((d) => !asksNow(d.at) && still(d)), reading = updated.filter(still);
+    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key)), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d)), marked = listed.filter((d) => this.marked.has(d.key) && !asksNow(d.at) && !needsYou(d, state())), waiting = [...older, ...marked].sort((a, b) => b.at - a.at), reading = updated.filter((d) => still(d) && !marked.includes(d));
     if (folding.size && !this.hushed) { this.hushed = true; this.cards.reset(); }
-    const holds = new Set([...needs, ...updated]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
+    const holds = new Set([...needs, ...updated, ...marked]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = () => field(t, "find", this.find, this.finding, searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
-    const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
+    const above = (key, name, docs, asks, count, many = docs.length) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
     // The switch sits on the heading of what it changes, so what comes first stays put.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
     const everything = rest.length ? [{ key: "everything", body: under(v_flex().pt(space).pb(6).gap(8).child(titled([holds.size || folding.size ? "Everything else" : "All docs", rest.length], switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); })))
       .when(sections.length > 2, (e) => e.child(this.chips(t, "to", sections.map(({ key, name, many, kind }) => ({ id: key, label: name, many, kind })), (key, cx) => this.goTo(key, cx))))) },
       ...sections.map(({ key, body }, i) => ({ key, body: v_flex().pt(i ? 20 : 8).children(body) }))] : [];
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
-      .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()), hit, chip: !only }))))
+      .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
-    const parts = [...above("waiting", "Still waiting", waiting, true, t.ansi9), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
+    const parts = [...above("waiting", "Still waiting", waiting, true, t.ansi9, older.length), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
     this.sections = ["top", ...parts.map(({ key }) => key)];
@@ -1596,7 +1613,7 @@ export default class Docs extends View {
       .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.accent).when(marked, (e) => e.bg(t.accent))).child(marked ? "Hide highlights" : "Show highlights");
   }
 
-  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip); }
+  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip, { below }); }
 
   // A piece with its comments under it, and the button for one in the margin. The choices of a question have a note
   // of their own under them, so they get no button.
@@ -1933,6 +1950,7 @@ export default class Docs extends View {
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
+    if (this.here() !== null) this.marked.clear();
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
