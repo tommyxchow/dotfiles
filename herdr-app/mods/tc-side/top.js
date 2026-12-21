@@ -1,4 +1,4 @@
-// The sidebar's top row: the search box, which opens Herdr's list of commands, and the button that folds the
+// The sidebar's top row: the search box, which opens our search (tc-search), and the button that folds the
 // sidebar. On macOS the window's own buttons take the row's left side, so the box sits under it, over Spaces.
 
 import { h_flex } from "gpui-base";
@@ -6,13 +6,16 @@ import { run, window } from "herdr";
 import { sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { fieldButton } from "./shared/field.js";
+import { HERDRS, SEARCH } from "./shared/search.js";
 import { shortcutFor } from "./shared/shortcut.js";
 
 // The least width that has room for the shortcut after the words.
 const HINT_FROM = 210;
 
+// Until the installer has pointed the shortcut at our search it opens Herdr's list, and is still the one to show.
+const hint = () => shortcutFor(SEARCH.name, SEARCH.args.name) || shortcutFor(HERDRS.name);
 export function searchBox(t, width) {
-  return fieldButton(t, "sheet-search", "Search or run", () => run("app.palette"), width >= HINT_FROM ? shortcutFor("app.palette") : "").flex_1();
+  return fieldButton(t, "sheet-search", "Search or run", () => run(SEARCH.name, SEARCH.args), width >= HINT_FROM ? hint() : "").flex_1();
 }
 
 export function topRow(t, { narrow, mac, width }) {

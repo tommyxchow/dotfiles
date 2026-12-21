@@ -193,5 +193,33 @@ if printf '%s\n' "$second" | grep -E 'COPY .*/fonts/'; then
   failed=1
 fi
 
+# The search shortcut: only once the mods are in, only that key, and only once.
+cp "$here/set-keys.mjs" "$DOTFILES/herdr-app/" && cp "$here/shared/search.js" "$DOTFILES/herdr-app/shared/"
+keys="$HERDR_APP_DIR/keys.json"
+missing="$(rm -f "$keys"; write_herdr_app_keys "")"
+printf '{ "global": { "ctrl-shift-p": "app.palette", "f2": "tab.rename" } }\n' > "$keys"
+held="$(write_herdr_app_keys " tc-search")"
+grep -q '"app.palette"' "$keys" || held="changed: $held"
+set_once="$(write_herdr_app_keys "")"
+twice="$(write_herdr_app_keys "")"
+case "$missing|$held|$set_once|$twice" in
+  "  WARN  "*"|  SKIP  "*"|  WRITE "*"|  OK    "*) ;;
+  *)
+    printf 'FAIL  the shortcut waits for the mods, is written once, and warns with no keys.json; got:\n%s\n%s\n%s\n%s\n' "$missing" "$held" "$set_once" "$twice"
+    failed=1
+    ;;
+esac
+if [ "$(tr -d ' \r\n' < "$keys")" != '{"global":{"ctrl-shift-p":"mod.open:tc-search","f2":"tab.rename"}}' ]; then
+  echo "FAIL  only the shortcut for Herdr's list changes; got: $(cat "$keys")"
+  failed=1
+fi
+printf 'not json\n' > "$keys"
+broken="$(write_herdr_app_keys "" 2>/dev/null)"
+case "$broken" in "  WARN  "*) ;; *) echo "FAIL  a keys.json that can't be read warns; got: $broken"; failed=1 ;; esac
+if [ "$(cat "$keys")" != "not json" ] || [ -e "$keys.new" ]; then
+  echo "FAIL  and is left as it was"
+  failed=1
+fi
+
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

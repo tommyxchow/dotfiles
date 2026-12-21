@@ -338,7 +338,8 @@ Herdr's Files panel with the same session picker, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
-and `new-menu`, the small menus for a right-click and the + beside the tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
+and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
+command list, and also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. Four buttons under the sidebar's search box open them in one tab, or below or beside the
 session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies
@@ -363,11 +364,19 @@ switch the window, so when `herdr-app status` shows a `"layout"` other than
 `tc`, as on a new machine, switch it once with `herdr-app do layout.switch
 --name tc`; Herdr remembers it.
 
+The installer also points the shortcut for Herdr's command list, `ctrl-shift-p` or
+`cmd-shift-p`, at `tc-search`, with `herdr-app/set-keys.mjs`, unless a key opens it
+already. To go back, change `SEARCH` in `herdr-app/shared/search.js` rather than the key,
+which the next install would switch again. Herdr updates `keys.json` only while nobody has edited it, so after this it
+stays as it is. When `herdr-app --version` is newer than it was at the last resync, compare
+`~/.config/herdr-app/keys.json` with `defaults/keys.json` in `herdrdev/herdr-app`
+(`defaults/keys.macos.json` on a Mac) and add the keys that are new there.
+
 Every mod but `tc-docs` is a frozen copy of Herdr's own, so an app update doesn't reach
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
-`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, or `mods/files/main.js`.
+`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
 The session picker, header menus, title rules, sidebar widths and scroll-edge fade moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
@@ -377,7 +386,7 @@ failure or any warning it prints into a `WARN`; `herdr-app status` with no
 errors confirms they load in the window. Switching to `main` shows Herdr's own
 lists and panels again.
 
-When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. The mods' 44 icons are Lucide's (ISC): 36 match the current Lucide files, 7 are slightly different Lucide drawings, and `tc-docs/search.svg` is a thinner redraw whose file names no source, so it is not Lucide's file.
+When Herdr ships a redesign or a design update, check the Herdr-defaults rule in `docs/mods.md` the same day, since it decides whether our icons and look stay as they are or move to the new design. The mods' icons are Lucide's (ISC): all but 8 match the current Lucide files, 7 are slightly different Lucide drawings, and `tc-docs/search.svg` is a thinner redraw whose file names no source, so it is not Lucide's file.
 
 ## Skill sources
 

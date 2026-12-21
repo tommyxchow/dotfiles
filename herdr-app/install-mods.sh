@@ -199,6 +199,32 @@ copy_herdr_app_mods() {
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
   fi
   write_herdr_app_layout "$app_version" "$held"
+  write_herdr_app_keys "$held"
+}
+# The shortcut for Herdr's command list opens our search. It waits for the mods as the layout does,
+# or it would open a mod that isn't there.
+write_herdr_app_keys() {
+  local held="$1" target="$HERDR_APP_DIR/keys.json"
+  if [ -n "$held" ]; then
+    printf "  SKIP  herdr-app search shortcut (waits for%s, see the WARN above)\n" "$held"
+    return
+  fi
+  if [ ! -f "$target" ]; then
+    printf "  WARN  herdr-app search shortcut not set: %s is missing; open Herdr once and re-run\n" "$target"
+    return
+  fi
+  # The layout's step has said so already when there's no node.
+  command -v node >/dev/null 2>&1 || return 0
+  if ! node "$DOTFILES/herdr-app/set-keys.mjs" "$target" > "$target.new"; then
+    rm -f "$target.new"
+    printf "  WARN  herdr-app search shortcut not set: set-keys.mjs failed on %s\n" "$target"
+  elif [ -s "$target.new" ]; then
+    mv "$target.new" "$target"
+    printf "  WRITE %s (the search shortcut)\n" "$target"
+  else
+    rm -f "$target.new"
+    printf "  OK    %s\n" "$target"
+  fi
 }
 # The tc layout is the app's own main layout with our mods in its places, built
 # fresh each run so Herdr's layout changes arrive with its updates. It names
