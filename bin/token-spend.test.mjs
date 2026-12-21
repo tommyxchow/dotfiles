@@ -183,6 +183,20 @@ test("a bad argument prints the usage and exits 2", () => {
   assert.match(result.stderr, /usage: token-spend \[days\|today\]/);
 });
 
+test("--json prints only the days and the week's dollars, for Home to read", () => {
+  const { dir } = projects(), home = join(dir, "home"), folder = join(home, ".claude", "projects", "p");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "a.jsonl"), response({ id: "msg_now", ts: new Date().toISOString(), usage: { input_tokens: 0, output_tokens: 1_000_000 } }));
+  const run = (...args) => spawnSync(process.execPath, [join(here, "token-spend.mjs"), ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } });
+
+  const found = JSON.parse(run("7", "--json").stdout);
+
+  assert.equal(found.days, 7);
+  assert.ok(found.dollars > 1, String(found.dollars));
+  assert.deepEqual(Object.keys(found), ["days", "dollars"]);
+  assert.equal(run("--json", "7").status, 2);
+});
+
 test("an unnamed resumed session goes by the time of its own first call", () => {
   const { dir, write } = projects();
   const usage = { input_tokens: 0, output_tokens: 100 };

@@ -338,6 +338,13 @@ for w in "$(win_seg 5h "$five_used" "$five_over" "$five_in")" "$(win_seg 7d "$se
   if [ -n "$usage" ]; then usage="${usage} ${dot} ${w}"; else usage="$w"; fi
 done
 
+# The same windows for the Home page's usage chart (tc-home), as "5h:82:<reset> 7d:40:<reset>" with
+# the reset in epoch seconds: the words above leave it out until a window is nearly spent.
+limits=""
+for w in "5h:$five_used:$five_reset" "7d:$seven_used:$seven_reset"; do
+  case "$w" in *::*) ;; *) limits="${limits:+$limits }$w" ;; esac
+done
+
 # In the Herdr desktop app, publish the agent's model, effort, context, and the
 # account's usage as labels on its terminal, so the agents list shows the
 # first three and hq reads all four with `hc get`. The model is the live one,
@@ -356,12 +363,13 @@ if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
   usage_plain="${usage_plain//"$reset"/}"
   usage_plain="${usage_plain//"$orange"/}"
   usage_plain="${usage_plain//"$red"/}"
-  labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctx=" "ctxhigh=")
+  common=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "limits=${limits}")
+  labels=("${common[@]}" "ctx=" "ctxhigh=")
   if [ -n "$pct" ]; then
     if [ "$pct" -ge "$ctx_orange" ]; then
-      labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctxhigh=${pct}% ${ctxtext}" "ctx=")
+      labels=("${common[@]}" "ctxhigh=${pct}% ${ctxtext}" "ctx=")
     else
-      labels=("model=${label_model}" "effort=${effort}" "usage=${usage_plain}" "ctx=${pct}% ${ctxtext}" "ctxhigh=")
+      labels=("${common[@]}" "ctx=${pct}% ${ctxtext}" "ctxhigh=")
     fi
   fi
   hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &

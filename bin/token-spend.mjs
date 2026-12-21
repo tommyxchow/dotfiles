@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// token-spend [days|today]: what Claude Code sessions on this machine spent,
+// token-spend [days|today] [--json]: what Claude Code sessions on this machine spent,
 // read from the per-call usage in ~/.claude/projects/**/*.jsonl (main threads
 // and their subagents), broken down by day, model, and session.
 //
 //   token-spend          today, since local midnight
 //   token-spend today    the same
 //   token-spend 7        the last 7 days, today included
+//   token-spend 7 --json only the total, as {"days":7,"dollars":12.34}, for the Home page's budget
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -291,12 +292,13 @@ export function parseDays(arg) {
 }
 
 function main(argv) {
-  const days = argv.length > 1 ? null : parseDays(argv[0]);
+  const json = argv.at(-1) === "--json", args = json ? argv.slice(0, -1) : argv, days = args.length > 1 ? null : parseDays(args[0]);
   if (days === null) {
-    console.error("usage: token-spend [days|today]");
+    console.error("usage: token-spend [days|today] [--json]");
     return 2;
   }
-  console.log(render(report({ projectsDir: path.join(os.homedir(), ".claude", "projects"), days })));
+  const data = report({ projectsDir: path.join(os.homedir(), ".claude", "projects"), days });
+  console.log(json ? JSON.stringify({ days, dollars: Number((data.total.units / UNITS_PER_DOLLAR).toFixed(2)) }) : render(data));
   return 0;
 }
 
