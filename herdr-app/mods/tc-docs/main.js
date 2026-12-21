@@ -60,6 +60,7 @@ import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
+import { TALL } from "./home-style.js";
 import { setBudget } from "./home-facts.js";
 import { budgetIn } from "./home-usage.js";
 import { fitPages, pageSwitch, pagesRow } from "./pages-row.js";
@@ -67,6 +68,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
 import { pictureKind } from "./shared/doc-images.js";
 import { Answers, choiceAt, choicesOf, askNow, holdsWords, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
+import { named } from "./shared/decision.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { askIn, besideAsk, cardsIn, tipFor } from "./shared/red-card.js";
@@ -300,6 +302,8 @@ export default class Docs extends View {
     if (command.startsWith("changed=")) { const path = command.slice(8); cx.spawn((cx) => this.settleLater(path, cx, true)); return; }
     // The typing bar pressed Enter on what a doc asked for. One saved since may ask for something else.
     if (command.startsWith("step-sent=")) { const { path, hash } = JSON.parse(command.slice(10)); await this.load(cx); const doc = this.named(path); if (doc?.hash === hash && needsYou(doc, state())) { setDone(doc, true); cx.notify(); } else console.log(`tc-docs: ${path} has changed since it was typed, so it still asks`); return; }
+    // Mark done on a card on Home, whose doc can have been saved with another ask since the sidebar listed it.
+    if (command.startsWith("asked-done=")) { const { path, ask } = JSON.parse(command.slice(11)); await this.load(cx); const doc = this.named(path); if (doc && needsYou(doc, state()) && askOf(doc).replaceAll("`", "") === ask) setDone(doc, true); else console.log(`tc-docs: ${path} asks something else now, so it still asks`); cx.notify(); return; }
     const mark = /^mark-(read|done)=(.+)$/.exec(command);
     if (mark) { await this.load(cx); this.markAll(mark[2].split("|"), mark[1] === "done"); cx.notify(); return; }
     const words = /^wait=(.+)$/.exec(command)?.[1];
@@ -1249,9 +1253,9 @@ export default class Docs extends View {
     return nextOf(doc, state(), { sessions: this.sessions, own: this.ownOf(doc), to: asker(doc, this.sessions), left: this.answers.leftToRecommend(doc) });
   }
   // What a doc's main button does, here and on Home: { kind, does, now, press }, for actionButton. With no next step it opens
-  // the doc. `ask` and `asks` are the doc's words and its first question's key, for a card drawn from an older list.
+  // the doc. `ask`, `asks` and `pick` are the doc's words, its first question's key and what that recommends, for a card drawn from an older list.
   actionOf(doc) {
-    const next = this.nextOf(doc), of = { ask: askOf(doc).replaceAll("`", ""), asks: questionsIn(doc)[0]?.key };
+    const next = this.nextOf(doc), of = { ask: askOf(doc).replaceAll("`", ""), asks: questionsIn(doc)[0]?.key, pick: named(questionsIn(doc)[0]?.options.find((option) => option.recommended)) };
     // First, since the answer is picked as it goes out, and then there's no next step.
     if (this.answers.sending(doc)) return { ...of, kind: "send", now: "Sending…", press: () => {} };
     if (!next) return { ...of, kind: questionsIn(doc).length ? "answer" : "open", press: (cx) => this.turn(1, doc.key, cx) };
@@ -1601,7 +1605,7 @@ export default class Docs extends View {
     const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view. Until the last card has folded away the page still counts it, so the all clear comes after it.
-    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, this.short(), this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
+    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -2228,7 +2232,7 @@ export default class Docs extends View {
       // The scrollbar keeps its presses to itself, and a press outside an empty piece is seen all the same.
       .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
       .child(this.tabs(t))
-      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx))))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - TABS, top: this.top(), motion: this.motion, docs: this.docs, show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); } }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))

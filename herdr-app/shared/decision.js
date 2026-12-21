@@ -6,7 +6,7 @@ import { plain } from "./markdown.js";
 
 // As bin/activity.mjs allows.
 const TITLE_MAX = 140;
-const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
+export const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);

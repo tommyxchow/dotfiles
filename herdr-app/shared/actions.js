@@ -1,6 +1,6 @@
 // The main button on something that needs you: what it says, and how wide it is, on every page that has one.
 
-import { solidButton } from "./buttons.js";
+import { solidButton, textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { tipOn } from "./tip.js";
@@ -22,7 +22,7 @@ export const ACTIONS = {
 export const ACTION_WIDTH = Math.max(...Object.values(ACTIONS).map((label) => textPx(label, TEXT))) + 26;
 
 // `kind` is one of ACTIONS. `does` is its tooltip, what a press does: "Sends nav “a. The list”". `now` stands in
-// for the label for a moment, like "Copied".
-export function actionButton(t, id, kind, onClick, { does = null, now = null } = {}) {
-  return solidButton(id, now ?? ACTIONS[kind], t, onClick).w(ACTION_WIDTH).map(tipOn(t, id, does));
+// for the label for a moment, like "Copied". `quiet` is one under a card that has the solid one already.
+export function actionButton(t, id, kind, onClick, { does = null, now = null, quiet = false } = {}) {
+  return (quiet ? textButton : solidButton)(id, now ?? ACTIONS[kind], t, onClick).w(ACTION_WIDTH).justify_center().map(tipOn(t, id, does));
 }

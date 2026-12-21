@@ -18,21 +18,28 @@ const TWO_AT = 900, ABREAST_AT = 600;
 const SHORT = 560;
 // From this height on, like a window as tall as my screen, a third row of agents still leaves the
 // charts in sight.
-const TALL = 1400;
+export const TALL = 1400;
 // Between two sections.
 export const SECTION = 32, SECTION_SHORT = 24;
+// How many rows Home's lists have before the rest are a press away, on a short page, a usual one and a tall one. A tall
+// window has the room to read down, and on a usual one the last list still starts in sight.
+//   asks: the questions listed inside the docs that need you, all of them together.
+const ROWS = {
+  asks: [0, 5, 10],
+};
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 400;
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
-// Where everything goes at one size: { left, main, side, two, abreast, short, tall, headline, gap }. `side` is one chart's width.
+// Where everything goes at one size: { left, main, side, two, abreast, short, tall, rows, headline, gap }. `side` is one chart's width.
 export function layoutOf(width, height) {
   const two = width >= TWO_AT, short = height > 0 && height < SHORT, edge = width >= 1200 ? 76 : width >= 700 ? 40 : width >= 560 ? 36 : width >= 360 ? 24 : 20; // From 360 to 1200, Docs' own.
   const all = Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST), left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40, abreast = !two && all >= ABREAST_AT;
   const side = two ? Math.min(SIDE_MOST, Math.max(SIDE_LEAST, Math.round(all * 0.29))) : abreast ? Math.floor((all - gap) / 2) : all;
   const main = two ? all - side - gap : all;
-  return { left, main, side, two, abreast, gap, short, tall: height >= TALL, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
+  const tall = height >= TALL, rows = Object.fromEntries(Object.entries(ROWS).map(([name, counts]) => [name, counts[short ? 0 : tall ? 2 : 1]]));
+  return { left, main, side, two, abreast, gap, short, tall, rows, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
 }
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.

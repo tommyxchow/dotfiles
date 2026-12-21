@@ -11,14 +11,17 @@ import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
 import { NAME_GAP } from "./shared/activity-view.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { TEXT, dress, lookOf, mix } from "./shared/look.js";
+import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, besideAsk, cardsIn } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
-import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD } from "./home-style.js";
+import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
+import { questionsIn } from "./questions.js";
+import { flat, named } from "./shared/decision.js";
+import { answersTo } from "./shared/doc-answers.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.
 export const LEAVING = "home-needs";
@@ -47,46 +50,102 @@ export function agentsLine(work, all = false) {
 
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
-// saved since the sidebar listed it, so a button never answers what its card doesn't ask.
-function actOf({ kind, path, question, address, title, onBoard, asks }, actionOn) {
+// saved since the sidebar listed it, so a button never answers what its card doesn't ask, or sends another pick than it says.
+function actOf({ kind, path, question, address, title, onBoard, asks, pick }, actionOn) {
   const go = kind === "agent" ? () => goTo(address) : path ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`) : () => address && goTo(address);
   const own = path && !onBoard ? actionOn?.(path) : null;
-  const same = own && (kind === "doc" ? own.ask === title : own.kind === "send" && own.asks === asks);
+  const same = own && (kind === "doc" ? own.ask === title : own.kind === "send" && own.asks === asks && (!pick || own.pick === pick));
   return { go, action: same ? own : { kind: kind === "agent" ? "session" : path ? "answer" : "hq", press: go } };
 }
 
 // Several of a doc's questions in one title, "41. When? 42. Which?".
+const worded = (text) => flat(text).toLowerCase().replace(/[?.!]+$/, "");
 const SEVERAL = /^\d+\. .+ (?:Questions? )?\d+\. ?/;
 
-// `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight.
-function card(t, item, room, tight, done, one, actionOn) {
-  const { go: act, action } = actOf(item, actionOn), go = done ? () => {} : act, name = `needs-${item.id}`;
-  // What the button does names the session, and in a narrow pane it has the time's room.
-  const under = room < BESIDE_AT;
-  const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" && !action.does ? item.from : null, item.at && !(under && action.does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
-  const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark as done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
+// The questions a doc still asks, as { id, title, letter, pick, why }, where `pick` is the choice it recommends. Its own words say
+// only that there are some, so this is what lets you see from here whether you'd change anything.
+export function asksIn(doc) {
+  const { said } = answersTo(doc);
+  // A heading over some lettered lines can read as a question too. One with no number and nothing recommended asks too little to be here.
+  return questionsIn(doc).filter((q) => !said[q.key]?.sent && (q.id || q.options.some((option) => option.recommended))).map((q) => { const best = q.options.find((option) => option.recommended); const [, letters, words] = /^([a-z]{1,2})\. (.+)$/.exec(q.id ? "" : q.title) ?? []; return { id: String(q.id ?? q.key), number: q.id ?? letters, title: words ?? q.title, letter: best?.letter ?? null, pick: best ? named(best) : "", why: best?.label?.text ? flat(best.body?.text ?? best.why).replace(/^recommended[:,.]?\s*/i, "") : "" }; });
+}
+// How many of each doc's questions show, with `most` for all the docs together: as many each, and what one leaves goes to the next.
+export function shareOf(counts, most) {
+  const shares = counts.map(() => 0);
+  for (let left = most; left > 0 && shares.some((n, i) => n < counts[i]);) shares.forEach((n, i) => { if (left && n < counts[i]) { shares[i]++; left--; } });
+  // A line that says there's one more takes the room of the one.
+  return shares.map((n, i) => (n && counts[i] === n + 1 ? n + 1 : n));
+}
+// Those questions as a small table, each with what's recommended level with the others', so both read straight down.
+const ASK_ROW = 26, ASK_GAP = 16;
+function asksTable(t, name, item, { list, most }, room, done) {
+  const shown = list.slice(0, most), counted = shown.some((q) => q.number), numbers = counted ? Math.max(14, ...shown.map((q) => textPx(q.number ?? "", TEXT))) + 10 : 0, left = room - numbers, own = Math.min(Math.round(left * 0.6), Math.max(...shown.map((q) => textPx(q.title, TEXT) + 4)));
+  const picks = shown.some((q) => q.pick) && left - own - ASK_GAP >= 120, go = (question) => (cx) => { cx.stop_propagation(); if (!done) run(`tc-docs.read=${item.path}${question ? `#${question}` : ""}`); };
+  const row = () => h_flex().items_center();
+  return v_flex().id(`${name}-asks`).pt(8)
+    .when(picks, (e) => e.child(row().h(18).text_size(SMALL).text_color(t.muted).child(div().w(numbers + own + ASK_GAP).flex_none()).child("Recommended")))
+    .children(shown.map((q) => { const id = `${name}-ask-${q.id}`; return lit(t, id, row(), { color: `${t.foreground}0c`, press: `${t.foreground}14` }).h(ASK_ROW).mx(-6).px(6).cursor_pointer().on_click((_e, cx) => go(q.id)(cx))
+      .map(tipOn(t, id, textPx(q.title, TEXT) > (picks ? own : left) || (picks && textPx(q.pick, TEXT) > left - own - ASK_GAP - 14) ? [q.title, q.pick && `Recommended: ${q.pick}`].filter(Boolean).join(" ") : null))
+      .when(counted, (e) => e.child(div().w(numbers).flex_none().text_color(t.dim).child(q.number ?? ""))).child(div().map((e) => (picks ? e.w(own).flex_none() : e.flex_1().min_w(0))).truncate().text_color(t.foreground).child(q.title))
+      .when(picks && Boolean(q.pick), (e) => e.child(div().flex_1().min_w(0).ml(ASK_GAP).truncate().text_color(t.muted).child(q.pick))); }))
+    .when(list.length > shown.length, (e) => e.child(row().h(ASK_ROW).text_color(t.dim).child(div().w(numbers).flex_none()).child(`${list.length - shown.length} more in the doc`)));
+}
+
+// How wide "Mark as done" is.
+const MARK = textPx("Mark as done", TEXT) + 26;
+
+// How wide what a card is from is: its doc or its session, and when.
+const fromPx = (item) => [item.doc ?? item.from, item.kind === "question" && item.doc ? item.from : null, item.at && day(item.at)].filter(Boolean).reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
+
+// `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight. `still` is what a
+// doc still asks and how many of those to list, { list, most }, and `ends` how wide what a card is from can be. Only the
+// `first` card has the solid button, so there's one place to start and not a column of equal ones.
+function card(t, item, room, tight, done, one, actionOn, still, first, ends) {
+  const { go: act, action } = actOf(item, actionOn), go = done ? () => {} : act, name = `needs-${item.id}`, listed = still?.most > 0;
+  // Words that only spell out the questions give way to the doc's name where those are listed under it.
+  const spelled = listed && item.doc && SEVERAL.test(item.title), asks = spelled ? item.doc : item.number ? `${item.number}. ${item.title}` : item.title;
+  // What a question recommends leads the line under it, so a card is two lines whether it has one or not. A narrow card gives it a line, and a short one there leaves it to the button's own words.
+  const best = item.pick ? item : still, under = room < BESIDE_AT, pick = best?.pick && !(under && tight) && `Recommended: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`, led = pick && !under;
+  // What the button does says the pick too, so it's only here without one, and then it names the session, and in a narrow pane has the time's room.
+  const does = pick ? null : action.does;
+  const facts = [spelled ? null : item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null), item.kind === "question" && !does ? item.from : null, item.at && !(under && does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
+  const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark as done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.asked-done=${JSON.stringify({ path: item.path, ask: item.title })}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
-  const marking = textPx("Mark as done", TEXT) + 26, besides = ACTION_WIDTH + 14 + marking; // The buttons' room, Mark as done's own even where a card has none, so words end at one edge.
-  const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title;
+  const besides = ACTION_WIDTH + 14 + MARK; // The buttons' room, Mark as done's own even where a card has none, so words end at one edge.
+  const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12);
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));
-  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, action);
+  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => actionButton(t, `${name}-go`, action.kind, (cx) => { if (!done) action.press(cx); cx.notify(); }, { ...action, quiet: !first });
+  // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
+  const from = () => h_flex().min_w(0).gap(10).items_center().when(Boolean(led), (e) => e.id(`${name}-from`).w(ends).flex_none().justify_end().opacity(mark && over && !done ? 0 : 1).transition("opacity", PICK))
+    .children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().when(!led, (e) => e.text_color(t.muted)); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }));
+  const clear = (el) => el.when(!under, (e) => e.pr(MARK + 6)); // Of Mark as done, which sits over the end of these lines.
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
     .map(tipOn(t, `${name}-card`, tip)).on_click((_e, cx) => { go(cx); cx.notify(); })
     .child(glow(t, box - 1))
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.blocked), done, CHECK).mx(-3)))
-    .child(v_flex().flex_1().min_w(0).when(!under && !mark, (e) => e.pr(marking))
-      .children(lines)
-      .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).children(facts.map((fact, i) => { const words = i && fact !== item.from ? div().flex_none() : (!action.does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().text_color(t.muted); return fact === item.from && icon.length ? h_flex().min_w(0).gap(NAME_GAP).items_center().children(icon).child(words.child(fact)) : words.child(fact); }))
-        .when(Boolean(action.does), (row) => row.child(div().min_w(0).truncate().text_color(t.muted).child(action.does)))))
+    .child(v_flex().flex_1().min_w(0)
+      .child(clear(v_flex()).children(lines))
+      .when(Boolean(pick) && under, (e) => e.child(div().h(20).truncate().text_color(t.muted).child(pick)))
+      .when(Boolean(led || does || facts.length), (e) => e.child((led ? h_flex() : clear(h_flex())).h(20).gap(10).items_center().text_color(t.dim).when(Boolean(led), (e) => e.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(pick))).child(from())
+        .when(Boolean(does), (row) => row.child(div().min_w(0).truncate().text_color(t.muted).child(does)))))
+      .when(listed, (e) => e.child(asksTable(t, name, item, still, words, done)))
       .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark) && words >= besides, (row) => row.child(mark)))))
-    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !facts.length).when(Boolean(mark), (row) => row.child(mark)).child(button()))), (cx) => { go(cx); cx.notify(); });
+    .when(!under, (e) => e.child(besideAsk(buttons(h_flex()), !led && !does && !facts.length).relative().when(Boolean(mark), (row) => row.child(div().absolute().top(0).right(ACTION_WIDTH + 6).child(mark))).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
 
 export function needs(t, view, cx) {
   const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : agentsLine(work);
-  const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, short, view.allNeeds);
+  const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, at, view.allNeeds);
   const cards = motion.leaving(LEAVING, shown, cx), here = new Set(items.map((item) => item.key));
+  // One on HQ's board has a card of its own.
+  const carded = new Set(items.filter((item) => item.kind === "question").map((item) => `${item.path}#${item.question}`));
+  const asked = shown.map((item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; });
+  // A doc's only question can be what its card says already, and that one has just what's recommended.
+  const told = asked.map((list, i) => list.length === 1 && worded(shown[i].title).includes(worded(list[0].title))), shares = shareOf(asked.map((list, i) => (told[i] ? 0 : list.length)), at.rows.asks);
+  const asksOf = new Map(shown.map((item, i) => [item.id, told[i] ? { pick: short ? "" : asked[i][0].pick, why: asked[i][0].why, most: 0 } : { list: asked[i], most: shares[i] }]));
+  // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
+  const ends = Math.min(Math.round(room * 0.3), Math.max(MARK, ...shown.filter((item) => item.pick || asksOf.get(item.id).pick).map(fromPx)));
   const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
   // The check hangs in the page's edge where that has the room, so the words keep the column's line.
   const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = view.at.left >= tick + 8;
@@ -102,6 +161,6 @@ export function needs(t, view, cx) {
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room(LEAVING, short ? 6 : 10))
-    .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key), !at.tall && !at.two && cards.length > 1, view.actionOn)], 8)))
-    .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10))));
+    .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key), !at.tall && !at.two && cards.length > 1, view.actionOn, asksOf.get(item.id), item.key === shown[0]?.key, ends)], 8)))
+    .when(Boolean(more), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", more, t, () => view.showAll(!view.allNeeds), null, true).ml(-10).mb(-4))));
 }

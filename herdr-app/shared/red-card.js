@@ -21,8 +21,8 @@ export const besideAsk = (row, alone = false) => { const down = (LINE + (alone ?
 
 // How many cards show before the rest fold behind a button, so what's under them stays in sight. It never folds
 // just one, since the button takes about its room.
-const MOST = 4, SHORT_MOST = 2;
-export function cardsIn(items, short, all) {
-  const most = short ? SHORT_MOST : MOST, over = items.length > most + 1;
+const MOST = 4, SHORT_MOST = 2, TALL_MOST = 8;
+export function cardsIn(items, { short, tall }, all) {
+  const most = short ? SHORT_MOST : tall ? TALL_MOST : MOST, over = items.length > most + 1;
   return { shown: over && !all ? items.slice(0, most) : items, more: over ? (all ? "Show fewer" : `Show ${items.length - most} more`) : null };
 }

@@ -4205,6 +4205,35 @@ test("a card on Home sends nothing for a doc saved with another question since i
   assert.deepEqual(sent, []);
 });
 
+test("a card on Home that recommends one answer never sends another its doc recommends since", async () => {
+  const body = (a, b) => `# Menu\n\nVerdict: needs you: answer question 20.\n\n## 20. Which menu?\n\n- **a. The list.** ${a}It's quicker.\n- **b. The grid.** ${b}Nicer.\n`, files = { "a.md": body("Recommended: ", "") };
+  const { docs, draw, cx } = await open(files, { terminals: [NAV_SESSION], shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } } });
+  const { questionsIn } = await loadMod("tc-docs/questions.js"), [doc] = docs.docs;
+  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 1, older: 0, quiet: null, items: [{ id: "q", kind: "question", number: "20", title: "Which menu?", question: "20", asks: questionsIn(doc)[0].key, pick: "The list", why: "It's quicker.", at: Date.now(), path: doc.path }] };
+  docs.show("home", cx);
+  const label = () => text(find(draw(), "needs-q-go"));
+  assert.match(text(find(draw(), "needs-q-card")), /Recommended: The list\. It's quicker/);
+  assert.equal(label(), "Send answer");
+  // Where a short, narrow pane leaves the recommendation out, the button's own words say what goes.
+  Object.assign(docs, { width: 500, height: 500 });
+  assert.match(text(find(draw(), "needs-q-card")), /Sends nav “a\. The list”/);
+  files["a.md"] = body("", "Recommended: "); await docs.load(cx);
+  assert.equal(label(), "Answer");
+});
+
+test("Mark done on a card on Home leaves a doc that asks something else by then", async () => {
+  const body = (ask) => `# Menu\n\nVerdict: needs you: ${ask}\n`, files = { "a.md": body("pick a `color`.") }, { docs, draw, cx } = await open(files, here);
+  const { askOf } = await loadMod("tc-docs/questions.js"), [doc] = docs.docs, done = () => Boolean(host.state.shared["tc.docs"].done?.[doc.key]);
+  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 1, older: 0, quiet: null, items: [{ id: "d", kind: "doc", title: askOf(doc).replaceAll("`", ""), at: Date.now(), path: doc.path }] };
+  docs.show("home", cx);
+  find(draw(), "needs-d-lift").handlers.on_hover(true, cx);
+  const press = async () => { host.ran.length = 0; click(find(draw(), "needs-d-done"), cx); await docs.hear(host.ran.at(-1)[0].replace("tc-docs.", ""), cx); };
+  files["a.md"] = body("approve deleting the backups."); await press();
+  assert.equal(done(), false);
+  files["a.md"] = body("pick a `color`."); await press();
+  assert.equal(done(), true);
+});
+
 test("a card says Sending… until its answer is out", async () => {
   let out;
   const { docs, draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" }, { terminals: [NAV_SESSION], hc: () => new Promise((done) => { out = done; }), shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } } });
