@@ -16,8 +16,8 @@
 // home's fonts/ folder. A layout's own look wins over settings.json, so the mods, Settings and
 // Herdr's own menus draw in Allo; the terminals keep settings.json's font.
 
-import { readFileSync, readdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { SERIFS } from "./shared/serifs.js";
 
@@ -95,7 +95,7 @@ export function tcLayout(main, version) {
   return { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [mainPath, version] = process.argv.slice(2);
   if (!mainPath || !version) {
     console.error("usage: node make-layout.mjs <path to main.json> <app version>");

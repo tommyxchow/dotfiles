@@ -7,9 +7,9 @@
 // from theme()'s comment in <app home>/herdr.d.ts, which the app rewrites on every
 // start. Prints one installer line per gap; install.sh shows them as they are.
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 // background and selection are the terminal's and live at the top of a theme
 // file, like ansi. foreground is both: the top one is terminal text, colors'
@@ -73,4 +73,4 @@ function main([appHome, version, ...themeFiles]) {
   if (!gaps) console.log(`  OK    herdr-app themes set each panel color Herdr ${version} lists`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main(process.argv.slice(2));

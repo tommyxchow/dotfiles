@@ -9,11 +9,11 @@
 // that must repeat exactly would never come.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { inflateSync } from "node:zlib";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const QUIET_MS = 300;
 // The share of the frame that may change and still count as quiet, so a 2x
@@ -116,4 +116,4 @@ function main([out, seconds = "10"]) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main(process.argv.slice(2));

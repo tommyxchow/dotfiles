@@ -8,8 +8,8 @@
 // Herdr updates keys.json only while nobody has edited it, so from then on a new default key is added by hand
 // (docs/resync.md).
 
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { HERDRS, OURS, SEARCH, bindingOf } from "./shared/search.js";
 
@@ -19,7 +19,7 @@ export function withSearch(keys, search = SEARCH) {
   return { ...keys, global: Object.fromEntries(bound.map(([key, action]) => [key, action === other ? want : action])) };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const changed = withSearch(JSON.parse(readFileSync(process.argv[2], "utf8")));
   if (changed) console.log(JSON.stringify(changed, null, 2));
 }
