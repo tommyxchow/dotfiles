@@ -364,7 +364,7 @@ export class Inbox {
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(RADIUS).cursor_pointer().map(lights(t, `question-row-${name}`))
         .when(open || !can, (el) => el.tooltip(open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`))
         .on_click((_e, cx) => click(cx))
-        .child(answer.sent ? mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? asIcon(number(t, ask.id, done ? t.dim : t.ansi9), ask.id) : mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
+        .child(answer.sent ? mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? asIcon(number(t, ask.id, done ? t.dim : t.ansi9), ask.id) : mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(done ? t.dim : t.ansi9)))
         // Once answered its question is quiet, so what's left to answer stands out.
         .child(v_flex().flex_1().min_w(0).when(Boolean(answer.sent) || (done && !open), (el) => el.text_color(t.muted))
           .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
@@ -466,7 +466,7 @@ export class Inbox {
     const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
     return h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).when(apart, (el) => el.mt(APART)).flex_none().items_start().rounded(RADIUS).cursor_pointer()
       .map(lights(t, `needs-${doc.path}`)).tooltip(`${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`).on_click(() => openDoc(doc.path))
-      .child(mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))
+      .child(mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.ansi9))) // Red as it is in Docs, since blue is for what's new.
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(shortDay(doc.at, now)).flex_none().text_color(t.dim)))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
