@@ -150,6 +150,13 @@ test("how many are answered sits right before the buttons, with anything to look
   assert.equal(lines().length, 2); assert.match(lines()[0], /^Couldn't send/); assert.match(lines()[1], /^1 of 2 answered/);
 });
 
+test("in a short pane the count keeps its width, and the Send button's name gives way", async () => {
+  const page = await open(), { docs } = page, says = () => findAll(page.at("answer-bar"), (n) => /^\d of \d answered$/.test(text(n)) && style(n, "text_size") === 13)[0];
+  assert.equal(style(says(), "flex_none"), undefined);
+  docs.height = 300; docs.width = 700;
+  assert.notEqual(style(says(), "flex_none"), undefined); assert.equal(style(page.at("answers-send"), "flex_shrink"), 1);
+});
+
 test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
   await page.click(page.choice(0, "b")); await page.click("answers-send");

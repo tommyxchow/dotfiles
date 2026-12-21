@@ -1536,6 +1536,16 @@ test("a session's name has its harness's icon on a row and the doc's header, and
   assert.equal(app(draw(), "header"), "Claude Code");
 });
 
+test("a title the row cuts is whole on its card, however much sits beside it", async () => {
+  const { wide } = await loadMod("../shared/lines.js"), { textPx } = await loadMod("../shared/lines.js");
+  const { docs, draw, cx } = await open({ "nav/plan.md": "# Menus\n\nText.\n" }, here), id = `doc-${key("nav/plan.md")}`, doc = docs.docs[0], from = new Date(); from.setDate(from.getDate() - 1); from.setHours(22, 40, 0, 0); doc.at = +from;
+  find(draw(), `row-${id}`).handlers.on_hover(true, cx);
+  const card = () => text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card), room = docs.across().column - 14 - textPx("1 min read, Yesterday 10:40pm", 13) - 10 - textPx("Plan", 12) - 14;
+  doc.title = "M"; while (wide(`${doc.title}m`, 16) <= room) doc.title += "m";
+  assert.ok(!card().startsWith("Mm"), "one that fits isn't said twice");
+  doc.title += "m"; assert.ok(card().startsWith(doc.title));
+});
+
 test("only the row last pointed at has a filled card, which has the next three points of its doc", async () => {
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");

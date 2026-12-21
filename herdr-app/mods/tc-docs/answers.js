@@ -292,7 +292,7 @@ export class Answers {
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,
     // and what went wrong or to look out for on a line above.
-    const says = h_flex().min_w(0).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told);
+    const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : told);
     const go = h_flex().id("answers-send").h(30).px(14).flex_none().max_w(220).items_center().rounded(7).text_size(13).font_medium()
       .bg(ready ? t.solid : t.raised).text_color(ready ? t.solid_foreground : t.dim).when(ready, (e) => e.cursor_pointer().active((s) => s.opacity(0.85)))
       .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint))

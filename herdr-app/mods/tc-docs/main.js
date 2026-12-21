@@ -959,6 +959,11 @@ export default class Docs extends View {
   }
   // What a row's line has for its words, past its session.
   lineRoom(who, less = 0) { return this.across().column - less - (this.tight() ? 0 : this.whosePx(who)); }
+  // What a wide row has for its title, past the time and what else sits beside it.
+  titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
+    const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && textPx(String(many), 13)].filter(Boolean);
+    return this.across().column - less - 14 - Math.max(textPx(facts, 13), 54) - beside.reduce((sum, px) => sum + px + 10, 0);
+  }
   // How much of a row's line its session takes, with the space before it.
   whosePx({ name = null, app = null }) { return name || app ? BETWEEN + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
 
@@ -997,9 +1002,9 @@ export default class Docs extends View {
 
   // Resting on a row shows whatever its line couldn't: the start of the doc's summary or its opening,
   // then where it stands, then when it changed in full. `room` is what the line had for its words.
-  carded(t, id, doc, row, says, { at = doc.at, room }) {
+  carded(t, id, doc, row, says, { at = doc.at, room, titleRoom }) {
     const card = () => {
-      const { points, about } = aboutOf(doc), tight = this.tight(), { column } = this.across(), title = this.titled(doc, true), cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > column - 220;
+      const { points, about } = aboutOf(doc), tight = this.tight(), { column } = this.across(), title = this.titled(doc, true), cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > titleRoom;
       const line = this.short() || wide(says, 14) > room ? "" : says.toLowerCase(), said = (words) => line.includes(brief(words).toLowerCase());
       const words = (points.length > 1 ? points : [about]).filter((point) => point && !said(point)).slice(0, POINTS), listed = points.length > 1;
       // A finished ask's own words are over, as its row has it.
@@ -1016,16 +1021,17 @@ export default class Docs extends View {
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
   folder(t, { folder, docs, at }, day) {
     const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), says = aboutOf(face).line;
-    const who = this.whose(face), row = h_flex().id(`folder-${folder}`).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
+    const who = this.whose(face), facts = [!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", ");
+    const row = h_flex().id(`folder-${folder}`).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(folder); cx.notify(); })
       .child(this.arrow(t, open, 22))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
           many: this.facts(t).id(`many-${folder}`).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)),
-          right: [this.facts(t).child([!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", "))] }))
+          right: [this.facts(t).child(facts)] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
-    return v_flex().gap(2).child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who) }))
+    return v_flex().gap(2).child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
       .when(open, (e) => e.child(v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))));
   }
 
@@ -1080,7 +1086,7 @@ export default class Docs extends View {
             : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)] : []),
           (carded ? this.facts(t) : this.timed(this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts)] }))
         .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: this.tight() && minutesLeft(doc) ? this.lasts(doc) : null })));
-    return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less) }) : row;
+    return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
 
   // Where things stand, as one bar the search box's width, in the colors of the rows' dots: what
