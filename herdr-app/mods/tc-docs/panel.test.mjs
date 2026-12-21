@@ -1642,6 +1642,57 @@ test("an image opens whole, a click goes to its real size, and a double click sh
   assert.equal(docs.zoomed, null, "a click beside it closes it");
 });
 
+// A doc with one 800 by 400 picture in it, pressed where it sits in a window whose pane starts at 100, 50.
+async function pictured() {
+  const page = await open({ "a.md": "# A\n\nText.\n\n![A chart](chart.png)\n" }, here), { docs, draw, cx } = page, id = `${key("a.md")}|2`, waits = [];
+  docs.height = 900; docs.show(key("a.md"), cx); draw();
+  docs.images.set(`${key("a.md")}|chart.png`, { hash: docs.doc().hash, path: "docs-images/chart.png", size: { width: 800, height: 400 } });
+  const fly = { ...cx, stop_propagation() {}, timer: { ...cx.timer, after: (ms, fn) => waits.push([ms, fn]) } }, next = () => { const [ms, fn] = waits.shift(); fn(fly); return ms; };
+  const press = () => { const frame = find(draw(), `frame-${id}`); frame.handlers.on_mouse_down({ bounds: { x: 401, y: 251, width: 402, height: 202 } }, fly); docs.pane = { x: 100, y: 50 }; click(find(draw(), `image-${id}`), fly); };
+  const at = () => { const el = find(docs.render(fly), "zoomed-picture"); return el && ["left", "top", "w", "h"].map((side) => style(el, side)); };
+  return { ...page, fly, next, waits, press, at, hidden: () => style(find(docs.render(fly), `frame-${id}`), "opacity") === 0 };
+}
+const HOME = [302, 202, 400, 200], FULL = [300, 250, 800, 400];
+
+test("a pressed picture grows out of its place in the doc, which is empty meanwhile, and flies back there", async () => {
+  const { docs, fly, next, waits, press, at, hidden } = await pictured();
+  press();
+  assert.deepEqual([at(), hidden()], [HOME, true]);
+  waits.length = 1; next();
+  assert.deepEqual([at(), hidden()], [FULL, true], "on its way");
+  const took = next();
+  assert.ok(took > 100 && took < 400);
+  assert.equal(find(docs.render(fly), `frame-${key("a.md")}|2`), null, "a page under an open one isn't drawn");
+  docs.key({ key: "escape" }, fly);
+  assert.deepEqual([docs.zoomed, at(), hidden()], [null, HOME, true]);
+  next();
+  assert.deepEqual([at(), hidden()], [null, false], "landed");
+});
+
+test("a picture closed on its way out turns back, and one closed as another opens is gone", async () => {
+  const { docs, fly, next, waits, press, at } = await pictured();
+  press(); at(); waits.length = 1; next();
+  docs.closeImage(fly);
+  assert.deepEqual(at(), HOME);
+  press();
+  assert.deepEqual([docs.leaving, docs.zoomed.phase], [null, "placed"]);
+  while (waits.length) next();
+  assert.ok(docs.zoomed, "the first one's landing doesn't close the second");
+});
+
+test("a picture whose place has moved, or that a command opened, doesn't fly", async () => {
+  const { docs, fly, next, waits, press, at, hidden } = await pictured();
+  press(); at(); waits.length = 1; next(); next();
+  docs.width = 1200;
+  docs.closeImage(fly);
+  assert.deepEqual([at()[2], hidden()], [800, false], "it fades where it is");
+  next();
+  docs.enlarge(docs.doc());
+  assert.equal(docs.zoomed.phase, "open");
+  docs.show(null, fly);
+  assert.equal(docs.leaving, null, "nor when the page goes elsewhere");
+});
+
 test("dragging a zoomed image moves it and is never a click, and letting go outside the page ends it", async () => {
   const { docs, send, at, click: press } = await enlarged();
   await press(500, 400);

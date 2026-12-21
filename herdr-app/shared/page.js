@@ -122,11 +122,12 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 // fit in. The picture goes as far right as `right`, where that isn't `past`. A table too wide for all
 // that scrolls sideways, from `left` before the text, the pane's edge, to `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
+//   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's link button
 // - `code`, what codeBox takes, puts buttons on a block of code; without it the block is only drawn
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
@@ -144,9 +145,10 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     const { path, size, loading } = picture(block);
     if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(loading ? "Loading image…" : `Couldn't show the image ${block.alt ? `“${block.alt}”` : block.src}.`);
     const { wide, out } = imageBox(size, across);
-    return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt }); cx.notify(); }))
+    return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
-      .child(h_flex().child(div().flex_none().rounded(8).border_1().border_color(t.border).child(drawn(path, size, wide - 2).rounded(7))));
+      .child(h_flex().child(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
+        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))));
   }
   if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink));

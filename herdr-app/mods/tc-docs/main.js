@@ -51,7 +51,7 @@ import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
-import { ImageView } from "./image-view.js";
+import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
 import { questionsIn, splitAsk } from "./questions.js";
 import { searchBox } from "./search-box.js";
@@ -126,7 +126,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
-      this.char = CHAR; this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
+      this.char = CHAR; this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -396,7 +396,7 @@ export default class Docs extends View {
   // Where Back or Forward would land, passing over a doc that's gone.
   ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || key === ACTIVITY || this.doc(key))); }
   go(way, cx) {
-    if (way === "back" && this.zoomed) { this.closeImage(); return; }
+    if (way === "back" && this.zoomed) { this.closeImage(cx); return; }
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past], at = this.ahead(way);
     if (at < 0) return;
     const [key] = from.splice(at);
@@ -670,7 +670,7 @@ export default class Docs extends View {
 
   key(e, cx) {
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
-    else if (e.key === "escape" && this.zoomed) this.closeImage();
+    else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (this.zoomed?.key(e, cx)) { /* it moved */ }
     else return;
@@ -1069,7 +1069,7 @@ export default class Docs extends View {
 
   logPage(t, cx) {
     return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
-      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image) => this.openImage(image) }, cx);
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() }, cx);
   }
 
   // ---- a doc
@@ -1181,7 +1181,7 @@ export default class Docs extends View {
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
     return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
-      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image) => this.openImage(image) });
+      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
   }
 
   sectionLinks(t, doc, onPick) {
@@ -1241,24 +1241,54 @@ export default class Docs extends View {
       .on_size_change((size, cx) => { const char = size.width / (settings().zoom ?? 1) / RULER.length; if (Math.abs(char - this.char) > 0.01) { this.char = char; cx.notify(); } }).child(RULER);
   }
 
-  openImage(found) {
+  // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
+  openImage(found, cx = null) {
+    const flies = Boolean(cx && found.size);
     this.closeImage();
-    this.zoomed = new ImageView(found, () => this.handle.focus());
+    this.zoomed = new ImageView({ ...found, from: flies ? this.placeOf(this.pressed) : null, phase: flies ? "placed" : "open" }, () => this.handle.focus());
+    this.zoomed.opened = `${this.width}x${this.height} ${this.doc()?.hash}`;
+    this.pressed = null;
     this.handle.focus();
   }
-  closeImage() {
-    if (this.zoomed) this.zoomed.closed = true;
-    if (this.zoomed && this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
-    this.zoomed = null;
+  // With `cx` it flies back. Without, the page is going elsewhere too, so it's gone at once.
+  closeImage(cx = null) {
+    const view = this.zoomed;
+    this.leaving = null;
+    if (!view) return;
+    view.closed = true; this.zoomed = null;
+    if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
+    if (!cx || !view.size) return;
+    if (view.opened !== `${this.width}x${this.height} ${this.doc()?.hash}`) view.from = null; // Its place has moved.
+    view.phase = "back"; this.leaving = view;
+    cx.timer.after(BACK, (cx) => { if (this.leaving === view) { this.leaving = null; cx.notify(); } });
   }
+  // Starts it growing once it has been drawn in its place, since Herdr animates a change and not a start.
+  takeOff(view, cx) {
+    if (view?.phase !== "placed") return;
+    cx.timer.after(0, (cx) => {
+      if (view.phase !== "placed") return;
+      view.phase = "growing"; cx.notify();
+      cx.timer.after(GROW, (cx) => { if (view.phase === "growing") { view.phase = "open"; cx.notify(); } });
+    });
+  }
+  // Where a pressed picture is in the pane, inside its 1px edge. A press says where it is in the window.
+  placeOf(at) {
+    if (!at || !this.pane) return null;
+    const zoom = settings().zoom ?? 1;
+    return { x: (at.x - this.pane.x) / zoom + 1, y: (at.y - this.pane.y) / zoom + 1, width: at.width / zoom - 2, height: at.height / zoom - 2 };
+  }
+  // The picture in the doc that a flying one stands in for, so it isn't there twice.
+  away() { const view = this.leaving ?? this.zoomed; return view?.from ? view.id : null; }
 
   render(cx) {
     const t = theme();
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t);
     this.sessions = sessionFinder(); this.harnesses.look();
-    const doc = this.doc(), bar = doc && this.width > 0 && !this.zoomed && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
-    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => { this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
+    const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
+    this.takeOff(this.zoomed, cx);
+    const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
+    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => { this.pane = e.bounds ?? null; this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, tight = this.tight();
         this.holdPlace(); this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;
@@ -1271,10 +1301,10 @@ export default class Docs extends View {
       // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       .when(this.here() === ACTIVITY || this.activity.any() || this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
-      .when(this.width > 0, (e) => e.child(doc ? (this.zoomed ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t))))
+      .when(this.width > 0, (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t))))
       .child(this.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
-      .when(Boolean(this.zoomed), (e) => e.child(this.zoomed.draw(t, { width: this.width, height: this.height }, ICON, () => this.closeImage())));
+      .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx))));
   }
 }
