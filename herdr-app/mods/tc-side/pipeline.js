@@ -21,7 +21,7 @@ const OWN = "mods/tc-side";
 export const STATES = [
   { id: "failed", says: "CI failed", step: "ci", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
   { id: "stopped", says: "CI cancelled", step: "ci", icon: `${OWN}/circle-x.svg`, color: "ansi9", loud: true, folded: true },
-  { id: "changes", says: "changes asked", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "ansi9", loud: true, folded: true },
+  { id: "changes", says: "changes requested", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "ansi9", loud: true, folded: true },
   { id: "approved", says: "approved", step: "review", icon: `${CHROME}/circle-check.svg`, color: "ansi2", folded: true },
   { id: "running", says: "CI running", step: "ci", icon: `${OWN}/circle-dashed.svg`, color: "ansi3", folded: true },
   { id: "open", says: "in review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },
@@ -116,7 +116,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
   return shown;
 }
 
-// A row's state in words, like "#37 changes asked", "CI failed" or "2 to push".
+// A row's state in words, like "#37 changes requested", "CI failed" or "2 to push".
 export function wordsOf(row) {
   if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ");
   if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;

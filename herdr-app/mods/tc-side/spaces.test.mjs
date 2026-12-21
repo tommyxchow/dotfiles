@@ -48,8 +48,8 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
 
   assert.equal(text(find(row, "where-s1")), "search-endpoint");
   assert.equal(style(find(row, "where-s1"), "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
-  assert.equal(find(row, "ahead-s1").tip, "2 commits ahead of upstream: push to share");
-  assert.equal(find(row, "behind-s1").tip, "1 commit behind upstream: pull to catch up");
+  assert.equal(find(row, "ahead-s1").tip, "2 commits to push");
+  assert.equal(find(row, "behind-s1").tip, "1 commit to pull");
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");
   assert.equal(find(row, "badge-s1").tip, "Pull request #12: approved, CI passed");
   assert.equal(text(find(row, "lines-s1")), "+12−2");

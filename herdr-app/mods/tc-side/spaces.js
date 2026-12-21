@@ -540,7 +540,7 @@ export class SpaceList {
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
       const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().map(tipOn(t, `machine-${m ?? "local"}`, login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")))
+        .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().map(tipOn(t, `machine-${m ?? "local"}`, login ? `${m} needs a login: run ${login}. Click to open its settings.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")))
         .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -549,7 +549,7 @@ export class SpaceList {
           cx.notify();
         })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
-          .flex_none().text_color(t.blocked).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click for the fix."))
+          .flex_none().text_color(t.blocked).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
         .when(!collapsed, el => el.child(icon))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
@@ -643,9 +643,9 @@ export class SpaceList {
       .items_center()
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
-        .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} ahead of upstream: push to share`)).child(figures(`\u2191${thousands(g.ahead)}`, TEXT))))
+        .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} to push`)).child(figures(`\u2191${thousands(g.ahead)}`, TEXT))))
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
-        .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} behind upstream: pull to catch up`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
+        .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} to pull`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).map(tipOn(t, `badge-${id}`, badgeTip(b.pr))).child(b.pr)))
       .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, `Not committed yet: ${changedLines(b)}`))
         .when(Boolean(b.added), (el) => el.child(div().text_color(greenText(t)).child(figures(b.added, TEXT))))

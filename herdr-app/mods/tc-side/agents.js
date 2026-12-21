@@ -7,7 +7,7 @@
 //   pin comes in beside it, in a slot kept for it, so the name doesn't move. Resting on a row opens its card (shared/agent-card.js), which has the rest: the task, its
 //   steps, who has it, its last words, how long and how full (Herdr prints the age, and has a tooltip).
 // - The line under the name says what the agent reports it's doing, or last did, red when it waits on you and
-//   orange when its work went wrong; "Reworking 20" while it reworks a question; with no report, where it runs (a
+//   orange when its work went wrong; "Reworking question 20" while it reworks a question; with no report, where it runs (a
 //   named tab, the space when no space header is above, or a paneless worker's branch and uncommitted lines,
 //   since it has no space row of its own); and failing those, the model and effort, like "Fable · medium".
 //   The six steps its work goes through sit at its end (shared/steps-view.js, work.js).
@@ -364,7 +364,7 @@ export class AgentList {
     const row = status === "wrong" || (status === "waiting" && !waitingOnly(k)) ? this.work?.of(k).row : null;
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
     const says = (status === "waiting" && waitingOn(k)) || activity(k), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
-    return ids ? [["Reworking", ids.length ? ids.join(", ") : "your question"].join(" "), says].filter(Boolean).join(" · ") : says;
+    return ids ? [`Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`, says].filter(Boolean).join(" · ") : says;
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that

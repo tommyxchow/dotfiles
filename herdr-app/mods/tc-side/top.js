@@ -26,7 +26,7 @@ export function topRow(t, { narrow, width }) {
   // Folded, they take the whole row, so the button that unfolds it is at the foot of the agents (main.js). Left before the
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
-  const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Fold sidebar";
+  const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
   const toggle = pressed(iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
   const left = lights || EDGE, room = width - left - EDGE - GAP - ROW;

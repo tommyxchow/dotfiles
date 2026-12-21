@@ -2030,7 +2030,7 @@ test("a question sent back to HQ is off the count, on its worker's row, and back
   sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
   assert.equal(sections.inbox.answers().open, open - 1);
   const { AgentList } = await loadMod("tc-side/agents.js"), list = new AgentList({ timer: { every() {} } }, false), status = () => text(find({ children: list.rows(theme()) }, "status-t2"));
-  assert.equal(status(), "Reworking 10 · Drawing three more");
+  assert.equal(status(), "Reworking question 10 · Drawing three more");
   try {
     // HQ waits as long as any worker does, so it's the worker's own rest that counts.
     const look = (minutes) => { Date.now = () => at + minutes * 60_000; sections.answering.follow(groups()); };

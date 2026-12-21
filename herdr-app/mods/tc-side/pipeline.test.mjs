@@ -23,12 +23,12 @@ test("the worst comes first, whatever order it was found in", () => {
     folders: { "/code/lines": folder("/code/lines", { added: "+88", removed: "−12" }), "/code/ahead": folder("/code/ahead", { ahead: 2 }) },
     pushes: [push("a", "running", 1), push("b", "passed", 5, { branch: "other" }), push("c", "failed", 9, { branch: "third" })],
     prs: [pr(1, "draft"), pr(2, "open"), pr(3, "approved"), pr(4, "changes")],
-  }), ["Add c: CI failed", "Title 4: #4 changes asked", "Title 3: #3 approved", "Add a: CI running", "Title 2: #2 in review", "Title 1: #1 draft", "ahead: 2 to push", "lines: +88 −12", "Add b: CI passed"]);
+  }), ["Add c: CI failed", "Title 4: #4 changes requested", "Title 3: #3 approved", "Add a: CI running", "Title 2: #2 in review", "Title 1: #1 draft", "ahead: 2 to push", "lines: +88 −12", "Add b: CI passed"]);
 });
 
 test("a pull request's failed CI outranks its review, and a running one only shows with no review in yet", () => {
   const state = (review, ci) => wordsOf(told({ prs: [pr(1, review, { ci })] })[0]);
-  assert.deepEqual([state("approved", "failed"), state("approved", "stopped"), state("changes", "running"), state("approved", "running"), state("open", "running"), state("open", null)], ["#1 CI failed", "#1 CI cancelled", "#1 changes asked", "#1 approved", "#1 CI running", "#1 in review"]);
+  assert.deepEqual([state("approved", "failed"), state("approved", "stopped"), state("changes", "running"), state("approved", "running"), state("open", "running"), state("open", null)], ["#1 CI failed", "#1 CI cancelled", "#1 changes requested", "#1 approved", "#1 CI running", "#1 in review"]);
 });
 
 test("a push belongs to the session that made its commit", () => {
