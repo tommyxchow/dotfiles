@@ -2122,10 +2122,32 @@ async function pictured() {
   docs.height = 900; docs.show(key("a.md"), cx); draw();
   docs.images.set(`${key("a.md")}|chart.png`, { hash: docs.doc().hash, path: "docs-images/chart.png", size: { width: 800, height: 400 } });
   const fly = { ...cx, stop_propagation() {}, timer: { ...cx.timer, after: (ms, fn) => waits.push([ms, fn]) } }, next = () => { const [ms, fn] = waits.shift(); fn(fly); return ms; };
-  const press = () => { const frame = find(draw(), `frame-${id}`); frame.handlers.on_mouse_down({ bounds: { x: 401, y: 251, width: 402, height: 202 } }, fly); docs.pane = { x: 100, y: 50 }; click(find(draw(), `image-${id}`), fly); };
+  const press = () => { const frame = find(draw(), `frame-${id}`); frame.handlers["on_mouse_down left"]({ bounds: { x: 401, y: 251, width: 402, height: 202 } }, fly); docs.pane = { x: 100, y: 50 }; click(find(draw(), `image-${id}`), fly); };
   const at = () => { const el = find(docs.render(fly), "zoomed-picture"); return el && ["left", "top", "w", "h"].map((side) => style(el, side)); };
   return { ...page, fly, next, waits, press, at, hidden: () => style(find(docs.render(fly), `frame-${id}`), "opacity") === 0 };
 }
+
+test("a picture's copy button is gone after it was enlarged, and the enlarged one's stays as the bar fades", async () => {
+  const { docs, draw, press, next, waits, fly } = await pictured(), id = `${key("a.md")}|2`, shows = () => style(find(draw(), `copy-at-${id}`), "opacity"), items = () => kids(find(docs.render(fly), "zoomed-bar")).length;
+  find(draw(), `frame-${id}`).handlers.on_hover(true, fly); assert.equal(shows(), 1);
+  press(); docs.render(fly); waits.length = 1; next(); next();
+  const all = items(); docs.closeImage(fly);
+  assert.equal(items(), all);
+  docs.leaving = null; assert.equal(shows(), 0);
+});
+
+test("the enlarged picture that was copied has the check, not the next one, which can be copied after it", async () => {
+  const page = await gallery(), { docs, draw, keys, cx } = page, path = () => docs.zoomed.path, checked = () => style(find(draw(), `copy-zoomed-${path()}-check`), "w") > 0;
+  const kept = new Map(docs.images); await settle(); await settle(); docs.images = kept; // The page's own reads found no files.
+  const ran = []; let end; host.state.window = { platform: "macos", visible: true }; host.state.exec = async (_program, args) => { ran.push(args.at(-1)); await new Promise((done) => { end = done; }); return { code: 0, stdout: "", stderr: "" }; };
+  const slow = { ...cx, sleep: () => new Promise(() => {}), spawn: (run) => { run(slow); } }, copy = () => docs.pictures.copy(docs.enlargedOf(docs.zoomed), slow), first = path();
+  copy(); keys("right"); while (path() === first) keys("right");
+  const second = path(); copy(); end(); await settle(); assert.ok(!checked(), "nothing of its own is copied yet");
+  end(); await settle();
+  assert.deepEqual([ran.map((one) => one.split("/").at(-1)), checked()], [[first, second].map((one) => one.split("/").at(-1)), true]);
+  while (path() !== first) keys("left"); assert.ok(!checked());
+});
+
 const HOME = [302, 202, 400, 200], FULL = [300, 205, 800, 400]; // In the middle of what its caption and the bar leave.
 
 test("a pressed picture grows out of its place in the doc, which is empty meanwhile, and flies back there", async () => {

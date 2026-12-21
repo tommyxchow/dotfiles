@@ -141,7 +141,8 @@ export class ImageView {
   }
 
   // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
-  draw(t, room, icons, close) {
+  // `copy` is the button that copies it, or null, and `ask` hears a right click.
+  draw(t, room, icons, close, { copy = null, ask = null } = {}) {
     const { among } = this;
     const caption = this.caption(room), taken = EDGE + BAR + GAP + caption.tall;
     this.room = room.height - taken < LEAST ? room : { width: room.width, height: room.height - taken };
@@ -158,6 +159,7 @@ export class ImageView {
     // On its way back the page under it takes the clicks again.
     const whole = div().id("zoomed").absolute().top(0).left(0).size_full().overflow_hidden(), stage = phase === "back" ? whole : whole
       .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.press(e); cx.notify(); })
+      .when(Boolean(ask), (e) => e.on_mouse_down("right", ask))
       .on_window_mouse_move((e, cx) => this.move(e, cx))
       .on_mouse_up("left", (e, cx) => { cx.stop_propagation(); this.release(e, cx, close); })
       .on_scroll_wheel((e, cx) => { cx.stop_propagation(); this.wheel(e, cx); })
@@ -182,6 +184,7 @@ export class ImageView {
           .child(word("zoomed-real", div().min_w(figuresPx(`${MOST * 100}%`, 13)).flex().justify_center().child(figures(size ? `${Math.round(view.scale * 100)}%` : "–", 13)), "Real size", (cx) => this.real(cx)))
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)))
           .child(div().w(1).h(16).mx(2).bg(t.border))
-          .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx), Boolean(inside))))));
+          .child(word("zoomed-fit", "Fit", "Show all of it", (cx) => this.go(this.fit(), cx), Boolean(inside)))
+          .when(Boolean(copy), (e) => e.child(div().w(1).h(16).mx(2).bg(t.border)).child(copy)))));
   }
 }

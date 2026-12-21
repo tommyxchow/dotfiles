@@ -195,13 +195,14 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
 // `bleed` after it. The last argument is what the mod adds:
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`
-//   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying
+//   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
+//   and `framed(el, { id, path, src, wide, high })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block is only drawn
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, framed = (el) => el, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
@@ -214,11 +215,11 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
     if (!path) return div().w(width).py(8).when(Boolean(fresh), (e) => changeBar(t, fresh, 8, 8)(e)).text_size(16).text_color(t.dim).child(noPicture(block.alt, block.src, loading));
-    const { wide, out } = imageBox(size, across), caption = captionOf(blocks, index, size);
+    const { wide, out } = imageBox(size, across), caption = captionOf(blocks, index, size), shown = size ? Math.min(size.width, wide - 2) : wide;
     return div().id(`image-${id}`).ml(-out).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).when(Boolean(openPicture), (e) => e.cursor_pointer().on_click((_e, cx) => { openPicture({ path, size, alt: block.alt, id }, cx); cx.notify(); }))
       // The edge keeps a dark screenshot from melting into a dark page.
-      .child(h_flex().child(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
-        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
+      .child(h_flex().child(framed(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
+        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7)), { id, path, src: block.src, wide: shown, high: size && shown * size.height / size.width })))
       .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }
   const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);

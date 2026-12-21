@@ -28,7 +28,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; next-change and prev-change for what changed since you read it; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -59,6 +59,7 @@ import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
+import { Pictures } from "./pictures.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
@@ -178,6 +179,7 @@ export default class Docs extends View {
       this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
+      this.pictures = new Pictures(cx, () => this.handle.focus());
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
       input.on("change", (_e, cx) => { this.search.typing = true; this.look(input.value(), cx); cx.notify(); });
@@ -197,7 +199,7 @@ export default class Docs extends View {
     if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.pictures.menu.closeIfLeft(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -315,6 +317,7 @@ export default class Docs extends View {
     else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
+    else if (/^picture=(?:over|menu|copy|path)$/.test(command) && this.doc()) this.onPicture(this.doc(), command.slice(8), cx);
     else if (command === "view=day" || command === "view=kind") this.group(command.slice(5));
     else if (command.startsWith("unfold=")) this.fold(command.slice(7), cx);
     else if (command.startsWith("go=")) this.goTo(command.slice(3), cx);
@@ -431,7 +434,7 @@ export default class Docs extends View {
     if (this.doc()) this.answers.keepNotes(this.doc());
     if (key !== this.active) { this.answers.told = null; this.outlineTall = 0; }
     this.sync();
-    this.over = null; this.cards.reset(); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
+    this.over = null; this.cards.reset(); this.pictures.leave(cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
@@ -1353,7 +1356,7 @@ export default class Docs extends View {
 
   logPage(t, cx) {
     return this.activity.render(t, this.scrolls.get(ACTIVITY), { ...this.across(), tight: this.tight() || this.short(), top: this.top(), height: this.height },
-      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() }, cx);
+      { picture: (block, doc, cx) => this.imageOf(block, doc, cx), openPicture: (image, cx, set) => this.openImage(image, cx, set), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away(), framed: (t, el, picture, doc) => this.framed(t, el, picture, doc) }, cx);
   }
 
   // ---- a doc
@@ -1494,7 +1497,7 @@ export default class Docs extends View {
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
     return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, onSelect: this.selects(doc, index + 1), fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
-      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
+      picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id, framed: (el, picture) => this.framed(t, el, picture, doc) });
   }
 
   // What's selected in one piece of the doc. A sweep over several is one selection in each.
@@ -1558,7 +1561,7 @@ export default class Docs extends View {
   // front to back, until something stops it.
   layer(id, onClick) {
     return div().id(id).absolute().top(0).left(0).size_full().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_scroll_wheel((_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(); cx.notify(); });
+      .on_scroll_wheel((_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); });
   }
 
   // The same sections from a button, in a pane too narrow to keep them beside the text.
@@ -1656,7 +1659,7 @@ export default class Docs extends View {
   // `set` is { doc, blocks, index }: the page the picture is from and its place there.
   openImage(found, cx = null, set = null) {
     const flies = Boolean(cx && found.size);
-    this.closeImage();
+    this.closeImage(); this.pictures.over = null; // Herdr doesn't say the pointer left it.
     this.zoomed = new ImageView({ ...found, from: flies ? this.placeOf(this.pressed) : null, phase: flies ? "placed" : "open" }, () => this.handle.focus());
     this.zoomed.opened = `${this.width}x${this.height} ${this.doc()?.hash}`;
     if (set) this.zoomed.set = { ...set, first: { index: set.index, id: this.zoomed.id, from: this.zoomed.from } };
@@ -1667,6 +1670,24 @@ export default class Docs extends View {
   among({ blocks, index }) {
     const all = picturesIn(blocks);
     return { all, at: all.findIndex((one) => one.index === index) };
+  }
+  // A picture's box in a doc or a report, with its copy button and right-click menu.
+  framed(t, el, { id, path, src, wide, high }, doc) { return this.pictures.frame(t, el, { id, path, file: resolvePath(src, doc.path) }, { wide, high }); }
+  // The same for the enlarged one, whose button is in its bar.
+  enlargedOf({ set, path, src = set?.blocks[set.index]?.src }) { return path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
+  enlarged(t, view) {
+    const picture = this.enlargedOf(view);
+    return !picture ? {} : { copy: this.pictures.button(t, picture, 7, "bottom_left"), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) };
+  }
+  // What a pointer would do to the enlarged picture, or the doc's first.
+  onPicture(doc, act, cx) {
+    const index = doc.blocks.findIndex((b) => b.kind === "image"), src = doc.blocks[index]?.src, path = this.images.get(`${doc.key}|${src}`)?.path;
+    const one = this.zoomed ? this.enlargedOf(this.zoomed) : path && { id: `${doc.key}|${index + 1}`, path, file: resolvePath(src, doc.path) };
+    if (!one) return;
+    if (act === "over") this.pictures.over = this.pictures.over ? null : one.id;
+    else if (act === "copy") this.pictures.copy(one, cx);
+    else if (act === "path") this.pictures.copyPath(one, cx);
+    else { this.pane ??= { x: 0, y: 0 }; this.pictures.ask(one, { position: { x: this.pane.x + this.width / 2, y: this.pane.y + this.height * 0.8 } }, cx); }
   }
   // The next picture is just there, with no motion, since the arrow keys are pressed over and over.
   stepImage(by, cx) {
@@ -1706,7 +1727,7 @@ export default class Docs extends View {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
-    view.closed = true; this.zoomed = null;
+    view.closed = true; this.zoomed = null; this.pictures.tips.reset();
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
     if (cx && view.set) this.showPicture(view.set);
     if (!cx || !view.size) return;
@@ -1762,6 +1783,8 @@ export default class Docs extends View {
         if (this.tight() !== tight) this.showTab(); // Its place in the row changed.
         cx.notify();
       })
+      // On a picture it opened a menu, which is put where the press was, and Herdr has nothing to add.
+      .on_mouse_down("right", (e, cx) => { if (this.pictures.menu.open) { this.pane = e.bounds ?? this.pane; cx.stop_propagation(); } })
       // A mouse's side buttons.
       .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); this.go("back", cx); cx.notify(); })
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
@@ -1774,6 +1797,8 @@ export default class Docs extends View {
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.outlineShows(doc), (e) => e.child(this.contentsMenu(t, doc)))
-      .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx))));
+      .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx), this.enlarged(t, shown))))
+      .when(this.pictures.menu.open && Boolean(this.pane), (e) => e.child(this.layer("picture-menu-back", (cx) => this.pictures.menu.setOpen(false, cx)).on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pictures.menu.setOpen(false, cx); })
+        .child(this.pictures.menuAt(t, this.pane, { width: this.width, height: this.height }, settings().zoom ?? 1))));
   }
 }
