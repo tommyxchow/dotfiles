@@ -55,7 +55,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishQuestions, settle } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
-import { questionsIn, splitAsk, isAnswered, startOf } from "./questions.js";
+import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
@@ -1413,11 +1413,18 @@ export default class Docs extends View {
     const hue = needsYou(doc, state()) ? t.blocked : doc.verdict?.kind === "good" ? t.ansi2 : null;
     const child = (i, el, behind = null) => div().id(`piece-${doc.key}|${i}`).pl(left).w_full().flex_none()
       .on_size_change((size, cx) => { this.heights.set(`${doc.key}|${i}`, size.height / zoom); if (this.holding()) { this.held.moved = true; cx.notify(); } }).when(Boolean(behind), (e) => e.relative().child(behind)).child(el);
+    // A line and a wide gap between two questions. The line goes with what's above it, so a jump to a
+    // question lands on the question.
+    const breaks = breaksIn(doc), heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
+    // A question's heading comes close under its own picture, which would otherwise be as near to the line.
+    const under = new Set(questionsIn(doc).map((q) => q.at).filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)));
+    const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
+      : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
         .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.followScroll(cx); })
         .child(child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top())))
-        .children(doc.blocks.map((b, i) => child(i + 1, this.piece(t, doc, b, i, across, cx))))
+        .children(doc.blocks.map((b, i) => child(i + 1, apart(i, this.piece(t, doc, b, i, across, cx)))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall))))
       .when(outlined && !this.drawnPassing, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))

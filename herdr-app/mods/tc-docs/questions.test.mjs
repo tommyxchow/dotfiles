@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const { questionsIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
+const { questionsIn, breaksIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);
@@ -174,4 +174,13 @@ test("choices that couldn't be read are known about", () => {
 test("a reason after a dash or a comma still counts", () => {
   const [q] = asks("## 1. X?\n\n- **a. X** - Recommended: quick.\n- **b. Y** — slower.\n- **c. Z.** My pick, recommended: it lasts.\n");
   assert.deepEqual(q.options.map((o) => [o.label.text, o.recommended, o.body.text]), [["X", true, "Quick."], ["Y", false, "slower."], ["Z.", true, "My pick, it lasts."]]);
+});
+
+test("each question after the first is set off where it begins: at its picture, its words, or a heading over it", () => {
+  const ask = (n) => `**${n}. Which one is it?**\n\n- **${n}a. One.** Yes.\n- **${n}b. Two.** No.\n\n`, pic = "![What it is](x.png)\n\n";
+  const at = (text) => { const d = doc(text); return [...breaksIn(d)].map((i) => d.blocks[i].kind + (d.blocks[i].kind !== "image" ? `: ${d.blocks[i].text.slice(0, 8)}` : "")); };
+  assert.deepEqual(at(ask(1)), [], "one question has nothing to be set off from");
+  assert.deepEqual(at(`${pic}${ask(1)}${pic}${ask(2)}`), ["image"]);
+  assert.deepEqual(at(`${pic}${ask(1)}${ask(2)}`), ["text: **2. Whi"], "two that share a picture");
+  assert.deepEqual(at(`${ask(1)}## Later\n\n${pic}${ask(2)}`), ["h2: Later"]);
 });

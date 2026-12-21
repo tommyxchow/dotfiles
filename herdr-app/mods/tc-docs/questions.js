@@ -117,6 +117,18 @@ export function startOf(doc, question) {
   while (shows(at - 1)) at--;
   return at < first.at ? at : question.at;
 }
+// Where a question after the first begins, as block indexes, for the line that sets it off from the one
+// before: at what it's about, or at its own words where that's shared, and above a heading right over it.
+const begins = new WeakMap();
+export function breaksIn(doc) {
+  if (begins.has(doc)) return begins.get(doc);
+  const at = questionsIn(doc).slice(1).map((question, i) => {
+    const after = questionsIn(doc)[i].options.at(-1).at, start = startOf(doc, question), own = start > after ? start : question.at;
+    return own - 1 > after && /^h\d$/.test(doc.blocks[own - 1].kind) ? own - 1 : own;
+  });
+  begins.set(doc, new Set(at));
+  return begins.get(doc);
+}
 // Whether the doc has choices that couldn't be read as a question, so it may still be asking.
 export const missedSome = (doc) => read(doc).missed;
 
