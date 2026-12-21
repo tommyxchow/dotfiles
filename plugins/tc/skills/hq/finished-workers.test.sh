@@ -603,10 +603,14 @@ fi
 printf '%s\n' "$out" | grep -q "(t83)" && { echo "FAIL  a session hq picked up isn't listed"; failed=1; }
 printf '%s\n' "$out" | grep -q '^orphan ' && { echo "FAIL  a process whose worktree has a live terminal isn't listed as an orphan"; failed=1; }
 
-# A board with no Needs you section settles nothing.
+# A board with no Needs you section settles nothing. Only that worker is listed,
+# since a listing of them all takes minutes on Windows.
 mv "$state/board.md" "$state/board.away"
+cp "$stub/ls.json" "$stub/ls.all"
+jq '.terminals |= map(select(.name == "answered"))' "$stub/ls.all" >"$stub/ls.json"
 bash "$script" | grep -qE "^keep +answered \(" || { echo "FAIL  with no board, a question Needs you once named stays open"; failed=1; }
 mv "$state/board.away" "$state/board.md"
+mv "$stub/ls.all" "$stub/ls.json"
 
 # The oc-done worker's plan sits in a ticket's folder, the reporter worker's
 # label writes the home folder as ~, the moot worker's leaves ~/docs, and a file stands where the turn-ok
