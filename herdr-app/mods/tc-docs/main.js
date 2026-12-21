@@ -53,7 +53,7 @@ import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
-import { questionsIn, splitAsk } from "./questions.js";
+import { questionsIn, splitAsk, isAnswered } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
@@ -66,6 +66,7 @@ import { figuresPx } from "./shared/figures.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
 import { glow } from "./glow.js";
+import { outlineOf, readingAt } from "./outline.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, CARD_RADIUS, ICON as ICON_PX } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
@@ -523,13 +524,12 @@ export default class Docs extends View {
     return held?.anchor ? [held.anchor] : [];
   }
 
-  // The section being read: the last heading above the reading line, or the one just clicked,
-  // since a section near the end can't reach the top.
+  // The headings being read: the last ones above the reading line, or the one just clicked, since a
+  // section near the end can't reach the top.
   section(doc) {
-    if (this.jumpedTo != null) return doc.blocks.slice(0, this.jumpedTo + 1).findLastIndex((b) => b.kind === "h2");
+    if (this.jumpedTo != null) return readingAt(doc.blocks, this.jumpedTo);
     const y = this.scrolls.get(doc.key).offset().y + READING_LINE, tops = this.tops(doc);
-    const at = doc.blocks.findLastIndex((b, i) => b.kind === "h2" && tops[i + 1] <= y);
-    return at < 0 ? doc.blocks.findIndex((b) => b.kind === "h2") : at;
+    return readingAt(doc.blocks, doc.blocks.findLastIndex((_b, i) => tops[i + 1] <= y));
   }
 
   // Opening a doc isn't reading it, so a glance keeps its dot. Half a minute with it clears it, or
@@ -568,14 +568,14 @@ export default class Docs extends View {
     this.restedAt = y;
     if (!rests) return;
     this.drawn = false;
-    const section = doc.blocks[this.section(doc)]?.text ?? null, was = shared(HERE);
+    const section = doc.blocks[this.section(doc).section]?.text ?? null, was = shared(HERE);
     if (was?.path === doc.path && was.section === section && was.title === doc.title) return;
     setShared(HERE, { path: doc.path, title: doc.title, section, at: new Date().toISOString() });
   }
 
   followScroll(cx) {
     const doc = this.doc();
-    if (doc && (this.drawnSection !== this.section(doc) || this.drawnPassing !== this.passing(doc))) cx.notify();
+    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc))) cx.notify();
   }
 
   // ---- finding in a doc
@@ -1202,10 +1202,20 @@ export default class Docs extends View {
       picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
   }
 
+  moved({ section, sub }) { return section !== this.drawnSection?.section || sub !== this.drawnSection?.sub; }
+
   sectionLinks(t, doc, onPick) {
-    return doc.blocks.map((b, i) => [b, i]).filter(([b]) => b.kind === "h2").map(([b, i]) => div().id(`to-${i}`).px(10).py(5).rounded(6).cursor_pointer()
-      .text_size(13).line_height(1.35).font_medium().text_color(i === this.drawnSection ? t.foreground : t.muted).when(i === this.drawnSection, (e) => e.bg(t.selected))
-      .hover((s) => s.bg(i === this.drawnSection ? t.selected : t.hover).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(i, cx); cx.notify(); }).child(b.text));
+    const said = this.answers.said(doc), { section, sub: reading } = this.drawnSection;
+    const rows = outlineOf(doc.blocks, section, { changed: (i) => Boolean(this.tinted[i]), questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })) });
+    // Small and at the end, so the headings still read as one list.
+    const marks = { changed: () => ["Changed since you read it", div().size(6).rounded(3).bg(t.working)], answered: () => ["You answered it", svg(`${ICON}/check.svg`).size(12).text_color(t.dim)] };
+    return rows.map(({ at, sub, mark }) => {
+      const here = !sub && at === section, now = here || at === reading, [tip, drawn] = marks[mark]?.() ?? [];
+      return h_flex().id(`to-${at}`).pl(sub ? 22 : 10).pr(10).py(sub ? 3 : 5).gap(8).items_start().rounded(6).cursor_pointer().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
+        .text_color(now ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected)).hover((s) => s.bg(here ? t.selected : t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); })
+        .child(div().flex_1().min_w(0).child(doc.blocks[at].text)).when(Boolean(mark), (e) => e.child(div().id(`mark-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().tooltip(tip).child(drawn)));
+    });
   }
 
   outline(t, doc, left) {
