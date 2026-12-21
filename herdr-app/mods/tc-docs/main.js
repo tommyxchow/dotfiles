@@ -55,6 +55,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
+import { oneRead } from "./shared/one-read.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
@@ -169,10 +170,10 @@ export default class Docs extends View {
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
-      input.on("change", (_e, cx) => { this.look(input.value(), cx); cx.notify(); });
+      input.on("change", (_e, cx) => { this.search.typing = true; this.look(input.value(), cx); cx.notify(); });
       input.on("submit", (e, cx) => { this.step(e?.shift ? -1 : 1, cx); cx.notify(); });
       input.on("focus", (_e, cx) => { this.search.focused = true; cx.notify(); });
-      input.on("blur", (_e, cx) => { this.search.focused = false; cx.notify(); });
+      input.on("blur", (_e, cx) => { this.search.focused = this.search.typing = false; cx.notify(); });
     }
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
@@ -202,7 +203,7 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); } });
+    cx.timer.every(1000, () => { if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -722,7 +723,7 @@ export default class Docs extends View {
 
   followScroll(cx) {
     const doc = this.doc();
-    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc))) cx.notify();
+    if (doc && (this.moved(this.section(doc)) || this.drawnPassing !== this.passing(doc) || this.blanksOther(doc))) cx.notify();
   }
 
   // ---- finding in a doc
@@ -731,7 +732,7 @@ export default class Docs extends View {
 
   closeFind() {
     if (!this.search.open) return;
-    Object.assign(this.search, { open: false, words: "", hits: [], at: 0, doc: null });
+    Object.assign(this.search, { open: false, typing: false, words: "", hits: [], at: 0, doc: null });
     this.search.input.set_value(""); this.search.input.blur(); this.handle.focus();
   }
 
@@ -1490,6 +1491,36 @@ export default class Docs extends View {
         .children(this.sectionLinks(t, doc, (i, cx) => { this.contents = false; this.jump(doc, i, cx); })));
   }
 
+  // The pieces left blank while someone types in the doc, in a note or in Find: all but the ones within a
+  // screen of the view, or of the match it's about to scroll to. Herdr lays the whole page out again for each
+  // key, which takes more than a frame in a long doc.
+  blanks(doc) {
+    this.near = null;
+    if (!this.typesIn() || !this.known(doc)) { this.laid = this.lies(doc); return () => false; }
+    const { writing } = this.answers, { open, anchor } = this.search, scroll = this.scrolls.get(doc.key), y = scroll.offset().y, tall = scroll.viewport_size().height, tops = this.tops(doc);
+    this.near = { y, tall };
+    // The box being typed in stays wherever it is, since one that isn't drawn loses the keyboard.
+    const typed = writing && questionsIn(doc).find((q) => q.key === writing.question)?.options.at(-1).at + 1;
+    const by = (i, top) => tops[i + 1] >= top - tall && tops[i] <= top + 2 * tall;
+    // Pictures stay too: Herdr drops one that isn't drawn, and it's empty for a moment as it comes back.
+    return (i) => i !== typed && doc.blocks[i - 1].kind !== "image" && !by(i, y) && !(open && anchor && by(i, anchor.top));
+  }
+  typesIn() { return Boolean(this.search.typing || this.answers.writing); }
+  // A pointer that moves or a wheel that turns can bring any of the doc into view, so nothing is blank from
+  // then until the next key.
+  drawWhole(cx) {
+    if (!this.typesIn()) return;
+    this.answers.writing = null; this.search.typing = false;
+    if (this.near) cx.notify();
+  }
+  // What a doc was drawn whole as. A save, a new size or font, or a question folding changes how tall its
+  // pieces are, so it's drawn whole again before any are left blank.
+  lies(doc) { return [doc.key, doc.hash, this.width, this.height, this.isWide(doc), serif(), ...this.answers.shown(doc).map((q) => q.key + this.answers.folded(doc, q))].join("|"); }
+  known(doc) { return this.laid === this.lies(doc) && this.measured(doc) && !this.holding() && !this.loading(doc); }
+  // Whether other pieces should be blank by now: the view has gone far enough to come near what was, or the
+  // doc has settled since a key drew it whole.
+  blanksOther(doc) { return this.near ? Math.abs(this.scrolls.get(doc.key).offset().y - this.near.y) > this.near.tall / 2 : this.typesIn() && this.known(doc); }
+
   page(t, doc, cx) {
     const across = this.across(doc), { left, column, outlined } = across, zoom = settings().zoom ?? 1;
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
@@ -1511,12 +1542,13 @@ export default class Docs extends View {
     const under = new Set(questionsIn(doc).map((q) => q.at).filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)));
     const apart = (i, el) => (!breaks.has(i) && !breaks.has(i + 1) && !under.has(i) ? el
       : v_flex().when(breaks.has(i), (e) => e.pt(heads(i) ? 12 : 36)).child(under.has(i) ? div().mt(-20).child(el) : el).when(breaks.has(i + 1), (e) => e.child(div().w(column).pt(40).border_b(1).border_color(t.border))));
+    const blank = this.blanks(doc), space = (i) => div().id(`piece-${doc.key}|${i}`).w_full().flex_none().h(this.heights.get(`${doc.key}|${i}`));
     return div().flex_1().min_h(0).w_full().relative().opacity(this.entering ? 0 : 1).transition("opacity", { duration: 160, easing: "ease-out" })
       .when(Boolean(put), (e) => e.child(put(this.outline(t, doc, this.outlineLeft ?? left + column + OUTLINE_GAP, shows && this.laidOut === doc.key))))
       .child(v_flex().id(`scroll-${doc.key}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get(doc.key))
-        .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.glide.stop(); this.followScroll(cx); })
+        .font_family(pageFont()).on_scroll_wheel((_e, cx) => { this.jumpedTo = null; this.held = null; this.drawWhole(cx); this.glide.stop(); this.followScroll(cx); })
         .child(child(0, div().w(column).pt(this.top()).child(this.header(t, doc, column)), hue && wash(hue, WASH - TOP + this.top())))
-        .children(doc.blocks.map((b, i) => child(i + 1, apart(i, this.piece(t, doc, b, i, across, cx)))))
+        .children(doc.blocks.map((b, i) => blank(i + 1) ? space(i + 1) : child(i + 1, apart(i, this.piece(t, doc, b, i, across, cx)))))
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(scrollAnchor)))
       .children(this.quoteButton(t, doc))
@@ -1603,7 +1635,8 @@ export default class Docs extends View {
   // The picture in the doc that a flying one stands in for, so it isn't there twice.
   away() { const view = this.leaving ?? this.zoomed; return view?.from ? view.id : null; }
 
-  render(cx) {
+  render(cx) { return oneRead(() => this.draw(cx)); }
+  draw(cx) {
     this.drew = true;
     const t = this.motion.on(theme(), cx);
     if (this.sender) return this.sender.render(t);
@@ -1628,7 +1661,9 @@ export default class Docs extends View {
       .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); this.go("back", cx); cx.notify(); })
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
       // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
-      .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
+      .on_mouse_move((_e, cx) => { if (this.glance) this.glance.idle = 0; this.drawWhole(cx); })
+      // The scrollbar keeps its presses to itself, and a press outside an empty piece is seen all the same.
+      .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
       .when(this.here() === ACTIVITY || this.activity.any() || this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))

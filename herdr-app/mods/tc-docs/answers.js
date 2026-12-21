@@ -227,7 +227,7 @@ const PAIR = textPx("Use recommended", 13) + 22 + 12 + textPx("Copy answers", 13
 
 export class Answers {
   // `latest` reads the doc again and gives it back, or null once it's gone or when it can't be read.
-  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); }
+  constructor(latest) { this.latest = latest; this.outgoing = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.writing = null; } // `writing` is the note being typed: { key, question }.
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -263,14 +263,25 @@ export class Answers {
     for (const q of questionsIn(doc)) {
       const key = this.noteKey(doc, q), kept = said[q.key]?.note ?? "", known = this.notes.get(key);
       if (known) { if (!known.typed && !known.focused && known.input.value() !== kept) known.input.set_value(kept); continue; }
-      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, focused: false, typed: 0 };
+      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, focused: false, typed: 0, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
       input.on("change", (_e, cx) => {
-        if (input.value() === (answersTo(doc).said[q.key]?.note ?? "")) return;
-        note.typed = Date.now(); this.failed = null; cx.notify();
+        const value = input.value(), filled = Boolean(value.trim());
+        if (!note.typed) { // What's kept can have changed since the last key.
+          const kept = answersTo(doc).said[q.key]?.note ?? "";
+          note.filled = Boolean(kept.trim());
+          if (value === kept) return;
+        }
+        note.typed = Date.now();
+        // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
+        // only when it changes something else: the first one, or whether there's a note at all.
+        if (this.writing?.key === key && filled === note.filled && !this.failed) return;
+        note.filled = filled; this.failed = null;
+        if (this.writing?.key !== key) this.writing = { key, question: q.key };
+        cx.notify();
       });
       input.on("focus", (_e, cx) => { note.focused = true; cx.notify(); });
-      input.on("blur", (_e, cx) => { note.focused = false; this.keepNotes(doc); cx.notify(); });
+      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.keepNotes(doc); cx.notify(); });
       this.notes.set(key, note);
     }
   }

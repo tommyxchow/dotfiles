@@ -224,6 +224,154 @@ test("find marks a word inside a choice, also in a question already answered", a
   assert.deepEqual(marked.map((n) => [n.arg.text, n.calls.find(([name]) => name === "highlight_range")[1].slice(0, 2)]), [["Nicest.", [0, 6]]]);
 });
 
+test("typing a note draws the page again only when what's around the box changes", async () => {
+  const page = await open();
+  let drawn = 0;
+  page.cx.notify = () => { drawn++; };
+  const draws = (words) => { drawn = 0; page.type(0, words); return drawn; };
+
+  assert.equal(draws("h"), 1);
+  assert.match(bar(page), /^1 of 2 answered/);
+  assert.equal(draws("ha"), 0);
+  assert.equal(draws("half"), 0);
+  assert.equal(draws(""), 1);
+  assert.match(bar(page), /^0 of 2 answered/);
+  assert.equal(draws("a"), 1);
+  page.docs.answers.failed = { key: KEY, text: "Couldn't send to hq" };
+  assert.equal(draws("ab"), 1);
+  assert.doesNotMatch(bar(page), /Couldn't send/);
+  page.docs.answers.keepNotes(page.docs.doc());
+  assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].note, "ab");
+
+  // Its session clears the answer while the box is still being typed in.
+  host.state.shared["tc.docs.answers"] = { [KEY]: { from: { address: "t14", name: "hq" }, said: {} } };
+  assert.match(bar(page), /^0 of 2 answered/);
+  assert.equal(draws("abc"), 1);
+  assert.match(bar(page), /^1 of 2 answered/);
+});
+
+// Two questions a long way apart, with a picture between them. Every piece is 100 tall and the view 400.
+const LONG = PICKS.replace("## 21.", `${"Some words.\n\n".repeat(30)}![A picture](shot.png)\n\n${"More words.\n\n".repeat(30)}## 21.`);
+async function long() {
+  const page = await open({ body: LONG }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), pieces = () => [null, ...docs.doc().blocks];
+  docs.loading = () => false; // The picture's file isn't there to read.
+  const measure = () => pieces().forEach((_b, i) => find(draw(), `piece-${KEY}|${i}`).handlers.on_size_change?.({ width: 900, height: 100 }, cx));
+  measure(); draw(); scroll.content = pieces().length * 100;
+  // The pieces with nothing in them.
+  const blank = () => { const tree = draw(); return pieces().map((_b, i) => i).filter((i) => !kids(find(tree, `piece-${KEY}|${i}`)).length); };
+  return { ...page, scroll, measure, blank, picture: pieces().findIndex((b) => b?.kind === "image"), last: pieces().length - 1 };
+}
+
+test("while a note is typed, text more than a screen away is left blank at the height it had", async () => {
+  const page = await long(), { docs, cx, scroll, blank, picture, last } = page;
+  assert.deepEqual(blank(), []);
+
+  page.type(0, "h");
+  const away = blank();
+  assert.equal(away[0], 9, "the view and a screen under it are drawn");
+  assert.ok(away.includes(last - 1) && !away.includes(picture));
+  assert.equal(style(find(page.draw(), `piece-${KEY}|${away[0]}`), "h"), 100);
+
+  // The box typed in is drawn wherever it is, or it would lose the keyboard.
+  let drawn = 0;
+  cx.notify = () => { drawn++; };
+  scroll.y = 150; docs.followScroll(cx);
+  assert.equal(drawn, 0);
+  scroll.y = 3000; docs.followScroll(cx);
+  assert.ok(drawn > 0, "scrolling on draws what was blank before it comes into view");
+  const box = docs.doc().blocks.findIndex((b) => /The reader/.test(b.text)) + 1, now = blank();
+  assert.ok(now.includes(box - 1) && !now.includes(box) && !now.includes(30));
+
+  docs.answers.notes.get(`${KEY}|${page.q[0]}`).input.listeners.blur({}, cx);
+  assert.deepEqual(blank(), []);
+});
+
+test("a doc saved while a note is typed is drawn whole once, to learn how tall it is now", async () => {
+  const page = await long(), { docs, cx, files, blank } = page;
+  page.type(0, "h");
+  assert.ok(blank().length);
+  files["picks.md"] = LONG.replace("Some words.", "Other words, and more of them.");
+  await docs.load(cx);
+  // Keys after the first draw nothing, so the page's timer is what draws it again.
+  let drawn = 0;
+  cx.notify = () => { drawn++; };
+  assert.deepEqual(blank(), []);
+  docs.followScroll(cx);
+  assert.equal(drawn, 1);
+  assert.ok(blank().length);
+  docs.followScroll(cx);
+  assert.equal(drawn, 1);
+});
+
+test("a pointer that moves or a wheel that turns shows the whole doc at once, until the next key", async () => {
+  const page = await long(), { cx, draw, blank } = page;
+  let drawn = 0;
+  cx.notify = () => { drawn++; };
+  for (const move of [() => find(draw(), "docs").handlers.on_mouse_move({}, cx), () => find(draw(), `scroll-${KEY}`).handlers.on_scroll_wheel({}, cx), () => find(draw(), "press").handlers.on_mouse_down_out({}, cx)]) {
+    page.type(0, "h");
+    assert.ok(blank().length);
+    drawn = 0; move();
+    assert.ok(drawn > 0);
+    assert.deepEqual(blank(), []);
+    drawn = 0; move();
+    assert.equal(drawn, 0, "with nothing blank it has nothing to draw");
+    page.type(0, "ha");
+    assert.ok(blank().length);
+  }
+});
+
+test("a doc whose pieces change height while a note is typed is drawn whole again", async () => {
+  const page = await long(), { docs, blank } = page, doc = docs.doc();
+  page.type(0, "h");
+  assert.ok(blank().length);
+  for (const change of [
+    () => { host.state.shared["tc.docs.answers"] = { [KEY]: { said: { [page.q[1]]: { pick: "a", sent: Date.now() } } } }; }, // Its card folds to a line.
+    () => docs.setWide(doc, !docs.isWide(doc)),
+    () => { host.state.layoutOptions = { docs_font: "libron" }; },
+  ]) {
+    change();
+    assert.deepEqual(blank(), [], String(change));
+    docs.held = null;
+    assert.ok(blank().length);
+  }
+});
+
+test("a draw or the row's timer copies what's saved as often for many docs as for one", async () => {
+  const copies = async (many, part) => {
+    const page = await open(), count = { n: 0 };
+    for (let i = 0; i < many; i++) page.files[`more-${i}.md`] = PICKS.replace("# Picks", `# More ${i}`);
+    host.state.props = { part };
+    const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs(), ticks = [], cx = { ...page.cx, timer: { every: (_ms, fn) => ticks.push(fn), after() {} } };
+    cx.spawn = (fn) => { fn(cx); };
+    docs.init(null, cx);
+    await settle();
+    docs.width = 1400;
+    if (!part) docs.show(null, cx); // The list, with every doc in it.
+    const run = () => (part === "row" ? ticks.forEach((tick) => tick(cx)) : docs.render(cx));
+    run(); // The first says what changed.
+    const kept = host.state.shared;
+    host.state.shared = new Proxy(kept, { get: (all, key) => { if (key === "tc.docs.answers" || key === "tc.docs") count.n++; return all[key]; } });
+    run();
+    return count.n;
+  };
+  for (const part of ["row", undefined]) assert.equal(await copies(12, part), await copies(1, part), part);
+});
+
+test("find leaves the same text blank, but not around the match it scrolls to", async () => {
+  const page = await long(), { docs, cx, blank, last } = page;
+  docs.openFind();
+  docs.search.input.set_value("answer here"); docs.search.input.listeners.change({}, cx);
+  const away = blank(), match = docs.doc().blocks.findIndex((b) => /Answer here/.test(b.text)) + 1;
+  assert.ok(away.length && !away.includes(match) && !away.includes(last) && !away.includes(1));
+  docs.search.input.listeners.blur({}, cx);
+  assert.deepEqual(blank(), []);
+
+  // A note typed with Find still open: the box is drawn, though the match is far from it.
+  docs.search.input.set_value("Picks"); docs.look("Picks", cx); docs.search.anchor = { top: 0 };
+  page.type(1, "h");
+  assert.ok(blank().includes(last - 1) && !blank().includes(last));
+});
+
 test("a note being typed isn't lost when another doc is opened, and comes back with this one", async () => {
   const page = await open();
   page.type(0, "half a thou");

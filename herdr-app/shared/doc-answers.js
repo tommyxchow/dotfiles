@@ -1,7 +1,7 @@
 // What was picked for each doc's questions, kept once, so the Docs page and the sidebar's
 // Inbox show the same answer and never send it twice.
 
-import { shared, setShared } from "herdr";
+import { read, write } from "./one-read.js";
 
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
@@ -15,8 +15,8 @@ import { shared, setShared } from "herdr";
 export const ANSWERS = "tc.docs.answers";
 // And to the questions only HQ's board has, which the sidebar keeps.
 export const BOARD_ANSWERS = "tc.side.answers";
-export const answersTo = (doc) => ({ from: null, said: {}, ...shared(ANSWERS)?.[doc.key] });
-export function keepAnswers(doc, change) { setShared(ANSWERS, { ...shared(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
+export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[doc.key] });
+export function keepAnswers(doc, change) { write(ANSWERS, { ...read(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
 export function say(doc, question, change) {
   const { said } = answersTo(doc);
   keepAnswers(doc, { said: { ...said, [question.key]: { ...said[question.key], ...change } } });
@@ -57,10 +57,10 @@ export const isChanged = (answer) => Boolean(answer?.was && !answer.sent);
 export const SEND_LIMIT = 60000;
 export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
 // Whether the Docs page is sending anything now, which closing the page would cut short.
-export const pageSending = () => Object.values(shared(ANSWERS) ?? {}).some((kept) => kept.sendId?.startsWith("page-") && Date.now() - (kept.sending ?? 0) < SEND_LIMIT);
+export const pageSending = () => Object.values(read(ANSWERS) ?? {}).some((kept) => kept.sendId?.startsWith("page-") && Date.now() - (kept.sending ?? 0) < SEND_LIMIT);
 // Every place a doc's send is kept: its own, and where it was moved during the send, since the
 // answers and the send still under way go with it.
-export const sentAs = (doc, id) => [...new Set([doc.key, ...Object.entries(shared(ANSWERS) ?? {}).filter(([, kept]) => kept.sendId === id).map(([key]) => key)])].map((key) => ({ key }));
+export const sentAs = (doc, id) => [...new Set([doc.key, ...Object.entries(read(ANSWERS) ?? {}).filter(([, kept]) => kept.sendId === id).map(([key]) => key)])].map((key) => ({ key }));
 
 // The answers in `went` that still say what the message said: a note can be typed during a send.
 export const unchanged = (went, now) => (q) => now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();

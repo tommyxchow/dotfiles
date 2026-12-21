@@ -5,6 +5,7 @@ import * as fs from "fs/promises";
 import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
+import { read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 
@@ -69,12 +70,12 @@ export async function loadDocs() {
 const STATE = "tc.docs";
 const DAY = 86400000;
 export function state() {
-  const s = { since: 0, seen: {}, done: {}, ...shared(STATE) };
+  const s = { since: 0, seen: {}, done: {}, ...readShared(STATE) };
   // Kept since 12/19. A doc read before then counts as opened.
   return s.opened ? s : { ...s, opened: Object.fromEntries(Object.keys(s.seen).map((key) => [key, true])) };
 }
 export function firstRun() {
-  if (!shared(STATE)) setShared(STATE, { since: Date.now() - 3 * DAY, seen: {}, opened: {}, done: {} });
+  if (!shared(STATE)) write(STATE, { since: Date.now() - 3 * DAY, seen: {}, opened: {}, done: {} });
 }
 // Every doc ever listed, as { key: hash }, kept so a doc that moves while Herdr is closed is
 // still followed. A doc moved to another folder keeps its marks: its path is new, and a path
@@ -104,8 +105,8 @@ function followMoves(docs) {
       for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
       return next;
     };
-    setShared(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done) });
-    if (shared(ANSWERS)) setShared(ANSWERS, carry(shared(ANSWERS)));
+    write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done) });
+    if (readShared(ANSWERS)) write(ANSWERS, carry(readShared(ANSWERS)));
     for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
   }
   if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
@@ -115,7 +116,7 @@ export function setDone(doc, done) {
   const s = state(), marks = { ...s.done };
   if (done) marks[doc.key] = doc.verdict.text;
   else { delete marks[doc.key]; reopen(doc); }
-  setShared(STATE, { ...s, done: marks });
+  write(STATE, { ...s, done: marks });
   publishNeeds();
 }
 
@@ -123,7 +124,7 @@ export function setDone(doc, done) {
 export function askAgain(doc) {
   const s = state(), { [doc.key]: marked, ...done } = s.done;
   if (marked == null) return;
-  setShared(STATE, { ...s, done });
+  write(STATE, { ...s, done });
   publishNeeds();
 }
 
@@ -175,21 +176,21 @@ export function markOpened(doc) {
   if (isReport(doc) && seen[doc.key] !== null) seen[doc.key] = doc.hash;
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
-  setShared(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
+  write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body) });
 }
 export function markRead(doc) {
   const s = state();
   if (s.seen[doc.key] === doc.hash) return false;
   if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), before: readLines[doc.key]?.lines });
-  setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
+  write(STATE, { ...s, seen: { ...s.seen, [doc.key]: doc.hash } });
   return true;
 }
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
   const s = state(), read = readLines[doc.key], before = read?.before ?? read?.seenBefore;
   if (before != null) keepLines(doc.key, { lines: before });
-  setShared(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
+  write(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
 }
 // Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
 export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines, seenBefore: read.before }); };

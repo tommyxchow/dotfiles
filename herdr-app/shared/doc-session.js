@@ -1,8 +1,9 @@
 // Which session a doc belongs to, or a name in it means, as the sidebar's agents list names them, so
 // a doc and its session can be told to be the same thing at a glance.
 
-import { terminals, home, panes, run, shared } from "herdr";
+import { terminals, home, panes, run } from "herdr";
 import { ANSWERS } from "./doc-answers.js";
+import { read } from "./one-read.js";
 import { slash } from "./docs-open.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
@@ -19,7 +20,7 @@ const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 //   guessed at: a plan there has the same path as one here.
 // - `named(name)` is the newest running one with that name, or null.
 export function sessionFinder() {
-  const live = terminals().filter(isAgent).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)), here = live.filter((k) => !k.address.includes("/")), asked = shared(ANSWERS) ?? {};
+  const live = terminals().filter(isAgent).sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)), here = live.filter((k) => !k.address.includes("/")), asked = read(ANSWERS) ?? {};
   const plans = here.map((k) => [labelPath(k.labels?.[PLAN_LABEL], home()), k]).filter(([path]) => path).map(([path, k]) => [slash(path), k]);
   const byName = (name) => live.find((k) => same(named(k), name));
   return {

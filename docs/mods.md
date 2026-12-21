@@ -38,7 +38,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Herdr stops a draw that runs too long.** The page then shows "This view could not be
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's
   script engine is far slower than Node, so time heavy work in the window, and do work over
-  every doc or file once, not on each draw.
+  every doc or file once, not on each draw. Herdr also copies a shared value whole each time
+  `shared()` is called, so work that asks for one again for each doc or piece goes inside `oneRead` from
+  `shared/one-read.js`.
 - **The Node tests stand in for Herdr without its layout or time limit, and with built-ins its
   engine lacks, like `Intl`.** So before a push,
   open the change in the window the way I'd meet it: a first open, before anything has been
