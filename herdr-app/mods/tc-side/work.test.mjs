@@ -49,6 +49,7 @@ test("work in a checkout two agents share is neither's, and has a row that names
   const { row } = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], folders: { nav: { made: [["shared", Date.now() / 1000]] } }, pushes: [push("shared", "failed")] });
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
   assert.match(text(row(`work-push-${REPO}-main-shared`)), /^(nav, menu|menu, nav)CI failed/);
+  assert.match(text(row("section-loose")), /^Other work/);
 });
 
 test("a helper in its parent's checkout is on the parent's work", async () => {

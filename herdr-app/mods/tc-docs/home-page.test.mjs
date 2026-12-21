@@ -142,7 +142,7 @@ test("a step has the same sign as in HQ's status, and the one it's at that of it
 
 test("work a helper has, or agents that share a folder, never says no agent is on it", async () => {
   const helped = { ...PR, taken: true }, page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [helped])) });
-  assert.equal(text(page.at("section-loose")), "Fix uploads#3 in review");
+  assert.equal(text(page.at("section-loose")), "Other work1Fix uploads#3 in review");
   const half = await mod({ page: "agents", ...shared(CLEAR, work([agent("nav", "working")], [helped])), width: 480 });
   localStorage.setItem("agents.view", "steps");
   assert.doesNotMatch(text(half.at("work-pr")), /No agent/);
@@ -151,7 +151,7 @@ test("work a helper has, or agents that share a folder, never says no agent is o
 test("work no agent has is a line under the cards, on Home and on Agents, and opens where it is", async () => {
   for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
     const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-    assert.equal(text(page.at("section-loose")), "Fix uploads#3 in review, no agent on it", name);
+    assert.equal(text(page.at("section-loose")), "Other work1Fix uploads#3 in review, no agent on it", name);
     page.click("loose-pr");
     assert.deepEqual(page.opened, ["https://x/pull/3"]);
   }

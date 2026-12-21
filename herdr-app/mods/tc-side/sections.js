@@ -85,8 +85,8 @@ export class Sections {
   // once they are, since that's what says whose work is whose.
   loose(t, width) {
     const { loose } = this.work;
-    // Under a heading, or it would read as part of the state above it.
-    return loose.length ? [heading(t, "loose", "No agent on it", { count: loose.length }).mt(GROUP_TOP).h(GROUP_H), ...loose.map((row) => this.loosely(t, row, width - SIDES_PX - INDENT_PX))] : [];
+    // Under a heading, or it would read as part of the state above it. Agents who share a folder are named on its row.
+    return loose.length ? [heading(t, "loose", loose.some(({ whose }) => whose?.length) ? "Other work" : "No agent on it", { count: loose.length }).mt(GROUP_TOP).h(GROUP_H), ...loose.map((row) => this.loosely(t, row, width - SIDES_PX - INDENT_PX))] : [];
   }
 
   // As an agent's row is: a mark, a name, what it says, and the six steps. A click opens the run or the pull

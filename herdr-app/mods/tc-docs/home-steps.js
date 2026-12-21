@@ -12,7 +12,7 @@ import { STEPS } from "./shared/steps.js";
 import { stepBar, stepMark } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateColor, stateMark, workColor } from "./shared/work-states.js";
-import { goTo, icon, leaves, pressable, section } from "./home-parts.js";
+import { goTo, heading, icon, leaves, pressable, section } from "./home-parts.js";
 import { LEAD, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 const NO_AGENT = "No agent on it";
@@ -64,7 +64,7 @@ export function steps(t, { work, at }) {
 // "Retry failed uploads  #37 in review, no agent on it": what it is, how it stands, and that nobody has it, unless someone does.
 export function loose(t, { work }) {
   if (!work?.loose?.length) return null;
-  return section("loose", v_flex().children(work.loose.map((row) => {
+  return section("loose", heading(t, "loose", "Other work", work.loose.length), v_flex().children(work.loose.map((row) => {
     const [who, color] = nowOf(t, row);
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(ROW).gap(8).items_center()
       .child(icon(row.icon, t.dim)).child(div().id(`loose-name-${row.id}`).min_w(0).truncate().when(!row.name.includes(", "), (e) => e.text_ellipsis_middle()).map(tipOn(t, `loose-name-${row.id}`, row.name)).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))

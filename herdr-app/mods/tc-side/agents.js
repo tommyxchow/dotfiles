@@ -525,7 +525,7 @@ export class AgentList {
         task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
         folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: work.row?.state === "running",
         model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { work: [], context: null, did: [] }) };
-    }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0));
+    }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have

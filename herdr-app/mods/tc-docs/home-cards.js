@@ -134,7 +134,7 @@ function grid(t, view, shown) {
 }
 
 // The cards, and the work no card has close under them.
-const withLoose = (t, view, el) => v_flex().gap(AGENT_GAP).children([el, loose(t, view)].filter(Boolean));
+const withLoose = (t, view, el) => v_flex().gap(20).children([el, loose(t, view)].filter(Boolean));
 
 // Home's: a few of them, and a way to the rest.
 export function agents(t, view) {
