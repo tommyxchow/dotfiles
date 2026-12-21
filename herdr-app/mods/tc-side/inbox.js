@@ -291,7 +291,7 @@ export class Inbox {
     if (card.open && !names.length && !this.sentNow(answers)) this.shut();
     if (!card.open) this.reveal = null;
     const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).when(card.open, (el) => el.bg(`${needsHue(t, true)}33`))
-      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : CLEAR, svg(CHECK).size(16).text_color(t.ansi2)).when(!card.open, (el) => el.on_click(() => unfold())) : null;
+      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(t.ansi2)).when(!card.open, (el) => el.on_click(() => unfold())) : null;
     return v_flex().items_center().child(this.rule(t, RAIL_ROOM).w_full()).child(h_flex().h(RAIL_ROOM).items_center().children(!cell ? [] : names.length || card.open
       ? [Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, cx)))]
       : [cell]));

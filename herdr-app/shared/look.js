@@ -5,6 +5,8 @@
 // Names, labels, buttons, counts and details. They differ by color and weight, never by size:
 // the panels used to mix 10.5, 11, 12, 12.5 and 13, which read as noise rather than as order.
 export const TEXT = 13;
+// Herdr's own font (make-layout.mjs), named where a control sits in text that has another, like a page or code.
+export const UI_FONT = "Allo TT";
 // A list row, a button, a chip and a text box, so they line up wherever they share a line.
 // Well over the 24px a target needs, and dense enough for a long file list.
 export const ROW = 28;
@@ -46,10 +48,10 @@ export const SIDE_WIDTH = "tc.sideWidth";
 // pieces read the look off it, and a panel types in no color or corner of its own. One that isn't dressed
 // is drawn as `today`, so the panels change over one at a time.
 //
-// Three parts have no values here, since each was picked to stay close to today and still has its own code:
+// Two parts have no values here, since each was picked to stay close to today and still has its own code:
 // a section's heading (260a: today's, with its totals at the right over the numbers they add up, no line and
-// no big number), "Nothing needs you" (262a: today's, with a bolder check and no arc) and a doc's kind
-// (261a: today's chips). The session that restyles one names what it changes in every look.
+// no big number) and a doc's kind (261a: today's chips). The session that restyles one names what it changes
+// in every look.
 
 // One thing on the folded sidebar, wherever it's drawn: 4px in from each side on Windows, and centered where macOS makes it wider.
 export const RAIL_W = 40;
@@ -86,6 +88,8 @@ const approved = (t) => {
     dot: 10, lead: { icon: 16, name: 15, x: 12, y: 11 },
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
     tab: { tall: ROW, icon: 1 },
+    // The check beside "Nothing needs you" (262a), heavy enough to hold up next to words that size.
+    clear: { icon: "mods/tc-side/check-bold.svg", of: 0.9 }, // As tall as the capitals.
   };
 };
 
@@ -97,7 +101,7 @@ const today = (t) => ({
   key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowW: 10, nowH: 4, gap: 3, done: t.dim, ahead: `${t.dim}59`, skipped: `${t.dim}66` },
   dot: 8, lead: { icon: ICON, name: TEXT, x: 8, y: 10 },
-  tab: { tall: 35, icon: 0.6 },
+  tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.

@@ -66,6 +66,7 @@ import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, ca
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
+import { cheer } from "./shared/cheer.js";
 import { field } from "./shared/field.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
@@ -1304,9 +1305,9 @@ export default class Docs extends View {
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
     const says = this.error ?? (!this.docs ? "" : !this.docs.length ? "Plans and reports your agents write show up here."
-      : all.needs.length || all.updated.length ? "" : "You're all caught up."); // The bar or Worth reading's heading has the count.
+      : all.needs.length ? "" : cheer() || (all.updated.length ? "" : "You're all caught up.")); // The bar or Worth reading's heading has the count.
     // Red while something needs you, green once nothing does, as a doc's own page is.
-    const asked = all.needs.length, hue = this.error || !this.docs?.length ? null : needsHue(t, asked > 0), big = column < 560 || short ? 24 : 30;
+    const asked = all.needs.length, hue = this.error || !this.docs?.length ? null : needsHue(t, asked > 0), big = column < 560 || short ? 24 : 30, { clear } = lookOf(dress(t)), tick = Math.round(big * clear.of);
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
     // The longest title and line there are about 210 wide. The bar hangs under it only where it
     // has its full width and the pane the height.
@@ -1318,7 +1319,7 @@ export default class Docs extends View {
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
-    const search = () => field(t, "find", this.find, this.finding, searching ? { note: String(found.length), tone: found.length ? undefined : t.ansi9, clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
+    const search = () => field(t, "find", this.find, this.finding, searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
     const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
     // The switch sits on the heading of what it changes, so what comes first stays put.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
@@ -1341,13 +1342,13 @@ export default class Docs extends View {
               .when(hue && asked > 0, (e) => e.child(div().flex_none().text_color(t.ansi9).child(String(asked))).child(div().child(title.slice(String(asked).length))))
               .when(!(hue && asked > 0), (e) => e.child(title))
               // In the column the list's marks hang in.
-              .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - big / 3).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, `${ICON}/check.svg`, big / 1.5)))))
+              .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
             .when(Boolean(says), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says))))
           .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, going }) => this.motion.folded(`needs-${item.key}`, !going, () => [this.needsCard(t, item, going && listed.some((d) => d.key === item.key && !needsYou(d, state())))], 8)))))
-        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).text_size(16).text_color(t.muted).child("No docs match."))),
+        .when(searching && !matched.length, (e) => e.child(div().pl(edge).pt(36).child(div().text_size(16).text_color(t.muted).child(`No docs match "${this.query.trim()}"`)).child(h_flex().pt(12).child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx)))))),
       hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())

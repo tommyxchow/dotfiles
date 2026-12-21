@@ -23,7 +23,8 @@ export const stateColor = (t, id) => byId.get(id)?.color(t);
 const RANK = { blocked: 4, wrong: 3.5, done: 3, working: 2, waiting: 1.5, idle: 1, shipped: 0.5 };
 export const urgency = (status) => RANK[status] ?? 0;
 // { address: state } for each agent whose row says more than Herdr knows of it, like a failed CI run after its turn
-// ended. The sidebar keeps it in Herdr's shared state, so an agent's tab has the mark its row has.
+// ended. The sidebar keeps it in Herdr's shared state, so an agent's tab has the mark its row has. One with no tab is in
+// it only as "wrong".
 export const MARKS = "tc.marks";
 // The color of the step work is at: red while it needs you, amber while someone's on it, orange when it stopped with
 // something wrong.

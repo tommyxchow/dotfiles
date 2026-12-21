@@ -798,18 +798,15 @@ test("filtering files shows the match count inside the box, as Go to file does",
   assert.equal(text(find(panel.render(cx), "file-filter")), "3 matches");
 });
 
-test("a filter that matches nothing says so in red inside the box, not under it", async () => {
+test("a filter that matches nothing says what was filtered under the box, once, and clears it", async () => {
   const panel = await panelOnRepo(manyFiles);
   panel.filter = "zzzz";
 
-  const root = panel.render(cx);
-  const note = findAll(find(root, "file-filter"), (node) => text(node) === "No files match" && style(node, "text_color"))[0];
+  assert.equal(find(panel.render(cx), "file-filter-note"), null);
+  assert.ok(stateLine(panel.render(cx), 'No files match "zzzz"'));
 
-  assert.equal(text(note), "No files match");
-  assert.equal(style(note, "text_color"), theme().ansi1);
-  const inNote = (node) => findAll(note, (n) => n === node).length > 0;
-  const elsewhere = findAll(root, (node) => text(node) === "No files match" && !inNote(node) && !find(node, "file-filter"));
-  assert.equal(elsewhere.length, 0, "no second line under the box");
+  find(panel.render(cx), "filter-none").handlers.on_click({}, cx);
+  assert.equal(panel.filter, ""); assert.equal(find(panel.render(cx), "filter-none"), null);
 });
 
 test("in the side panel a long file name drops its folder from the list row, instead of a stray cut glyph", async () => {
@@ -1057,7 +1054,7 @@ test("with no files, the empty line sits where a file row would and no line runs
   const panel = await panelOnRepo([]);
 
   const root = panel.render(cx);
-  const line = stateLine(root, "No changes on this branch (whitespace hidden)");
+  const line = stateLine(root, "No changes on this branch");
   const box = findAll(root, (node) => style(node, "min_h") === 28 + 12 + 1)[0];
 
   assert.ok(line, "the empty line is drawn in a 28px row's slot");
@@ -1071,7 +1068,7 @@ test("in a wide tab with no files, the empty line sits over the diff instead of 
   panel.width = 1600;
 
   const root = panel.render(cx);
-  const line = stateLine(root, "No changes on this branch (whitespace hidden)");
+  const line = stateLine(root, "No changes on this branch");
 
   assert.ok(line, "the empty line is drawn");
   assert.equal(findAll(listColumn(root), (node) => node === line).length, 0, "not in the file column");
@@ -1086,13 +1083,31 @@ test("a file's status letter is amber for modified, apart from deleted's red and
   assert.equal(style(letter("A"), "text_color"), theme().ansi2);
 });
 
-test("a git error reads in the error color, as Files' and the plan's do, not the empty line's gray", async () => {
-  const panel = await panelOnRepo([]);
-  panel.error = "fatal: unable to read index file";
+test("a git error says what failed in the error color, and tries again; a folder with no repo isn't an error", async () => {
+  const panel = await panelOnRepo([]), asked = [];
+  panel.error = "Error: fatal: unable to read index file"; panel.refresh = (_cx, force) => asked.push(force);
 
-  const line = stateLine(panel.render(cx), "fatal: unable to read index file");
-
+  const line = stateLine(panel.render(cx), "Couldn't load the changes. fatal: unable to read index file");
   assert.equal(style(line, "text_color"), theme().ansi1);
+  find(panel.render(cx), "state-way").handlers.on_click({}, cx);
+  assert.deepEqual(asked, [true]);
+
+  panel.error = "This folder isn't in a git repository, so it has no changes to show";
+  assert.equal(style(stateLine(panel.render(cx), panel.error), "text_color"), theme().muted);
+  assert.equal(find(panel.render(cx), "state-way"), null, "trying again finds the same");
+});
+
+test("with nothing changed, one button leads to where something is", async () => {
+  const panel = await panelOnRepo([]), press = () => find(panel.render(cx), "state-way").handlers.on_click({}, cx);
+  panel.refresh = () => {};
+  panel.options = { ...panel.options, compare: "uncommitted", hideWhitespace: true };
+  panel.onlySpace = true; assert.ok(stateLine(panel.render(cx), "Only whitespace changed, which is hidden"));
+  press(); assert.deepEqual([panel.options.hideWhitespace, panel.options.compare], [false, "uncommitted"]);
+  panel.onlySpace = false;
+  press(); assert.equal(panel.options.compare, "last");
+  press(); assert.equal(panel.options.compare, "branch");
+  panel.hasHead = false;
+  assert.equal(find(panel.render(cx), "state-way"), null, "a repo with no commit has nowhere else to look");
 });
 
 test("while a folder loads, the list keeps its bottom line, so the line doesn't blink on a switch", async () => {

@@ -44,8 +44,8 @@
 //   status but lists the open folders again only once a minute.
 // - tc-changes' "Open in Files" hands over its session and file through shared state,
 //   and the preview's back button then reads "Back to changes" and hands them back.
-// - Go to file's "No files match" sits inside the box in red, as search's "No results"
-//   does; the search and match notes and the hit counts draw tabular digits (shared/figures.js).
+// - What Go to file and search found is counted inside the box, and nothing found is said under it, with a
+//   button that clears it; those counts and the hit counts draw tabular digits (shared/figures.js).
 // - Code draws in the terminal's font and weight (shared/code-font.js).
 // - Look: the first panel in the approved look, which is all in shared/look.js; the rows, text box,
 //   switch, buttons and menus are the shared pieces that read it (shared/row.js, field.js, buttons.js,
@@ -86,8 +86,8 @@ import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx, overflows } from "./shared/lines.js";
-import { notice } from "./shared/notice.js";
-import { iconButton, switcher, switchPx } from "./shared/buttons.js";
+import { failed, notice } from "./shared/notice.js";
+import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { amberText, statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
@@ -1104,40 +1104,41 @@ export default class Files extends View {
       this.boxShown = this.isRepo;
       if (this.root) this.repos.set(this.context.key, this.isRepo);
     }
-    // "No files match" sits inside the box in red, where the count goes, as search's "No results" does.
     const waiting = !this.list || this.list.context !== this.context;
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
-    const note = quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : none ? "No files match" : "";
-    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, none ? t.ansi1 : undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
+    const note = quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "";
+    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
-        .when(!none, (e) => e.child(matches.length
+        .child(none ? notice(`No files match "${quick}"`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
           ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
-          : notice(waiting ? "Loading files…" : "Couldn't list this checkout's files", waiting ? t.dim : t.ansi1)));
+          : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this checkout's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
         ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || this.fileError || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
-        : notice(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"), this.error ? t.ansi1 : t.dim))
+        : this.error ? notice(failed("Couldn't read this folder", this.error), t.ansi1, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
+        : this.loading ? notice("Loading files…", t.dim) : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted))
       .when(this.limited, (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child("Showing up to 500 entries per folder and 5,000 in all")));
   }
 
   searchView(t) {
     const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
-    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "No results";
+    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "";
     // Where the box has no room for the count beside the words, it goes over the results: in the column
     // always, and in a narrow panel when it would leave less than QUERY_MIN to type in.
     const none = r && !r.searching && !r.error && !r.count, under = Boolean(note) && (this.columned() || (this.width > 0 && this.width - BOX_TAKES - figuresPx(note, TEXT) < QUERY_MIN));
     return v_flex().flex_1().min_h(0)
-      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, none ? t.ansi1 : undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
-      .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(none ? t.ansi1 : t.dim).child(figures(note, TEXT))))
+      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
+      .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
-        : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder") : "", t.dim))
+        : none ? notice(`Nothing in these files matches "${r.query.trim()}"`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))
+        : notice(!r ? (this.isRepo ? "Searches tracked and untracked files, ignoring case." : this.root ? "Search works in a git checkout" : "No folder to search") : "", t.dim))
       .when(Boolean(r?.limited), (e) => e.child(div().flex_none().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`)));
   }
 

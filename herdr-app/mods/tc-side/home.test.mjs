@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, find, focus_handle } from "../../test/fake-host.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
+const { cheer } = await loadMod("../shared/cheer.js");
 const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
 const hq = { address: "hq", name: "hq", state: "live", status: "working", program: claude, cwd: "/code/hq", labels: { "tc.agent": "hq" }, created_ms: 1 };
 const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
@@ -66,6 +67,11 @@ test("nothing is shared again while it's the same, or before Herdr knows every a
   for (let i = 0; i < 45; i++) tick();
   assert.ok(host.state.shared[WORK].at > first.at + 55_000, "said again each minute, so Home can tell it from one that stopped");
   assert.deepEqual({ ...host.state.shared[WORK], at: 0 }, { ...first, at: 0 });
+});
+
+test("the friendly line keeps quiet once a worker of HQ's went wrong, with no tab of its own and no Home on screen", async () => {
+  const says = async (state) => { const { tick } = await part("agents", { workers: [worker("nav")], pushes: [push("nav", state)] }); host.state.focused = { tab: "t1" }; tick(); return cheer(); };
+  assert.ok(await says("passed")); assert.equal(await says("failed"), "");
 });
 
 test("nothing is shared while no Home is on screen, in this tab or another", async () => {

@@ -524,12 +524,15 @@ export class AgentList {
     return { list, helpers: helperTrees(list, all, (k, state) => this.shownAs(k, state)) };
   }
 
-  // What the Home page shows of them (shared/home-data.js), worst first. What HQ started counts in either view,
-  // and any other helper is on its parent's work.
+  // What HQ started, as entries of `helpers`. It counts as an agent of its own in either view, and any other helper is on
+  // its parent's work.
+  hqs({ list, helpers }) { return list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)); }
+
+  // What the Home page shows of them (shared/home-data.js), worst first.
   forHome() {
-    const { list, helpers } = this.current(terminals()), titles = labelsFor(list, a => this.ownName(a));
+    const now = this.current(terminals()), { list } = now, titles = labelsFor(list, a => this.ownName(a));
     const own = list.filter(a => !this.isHq(a)).map(a => ({ address: a.address, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
-    const hqs = list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
+    const hqs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
     return [...own, ...hqs].map(({ address, status, name }) => {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
@@ -539,10 +542,13 @@ export class AgentList {
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0));
   }
 
-  // For the tab bar (home.js): the marks it can't work out from what Herdr knows.
+  // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
+  // none, is there only once it went wrong, which the all clear's friendly line keeps quiet for (shared/cheer.js).
   tabMarks() {
-    const { list } = this.current(terminals());
-    return Object.fromEntries(list.filter(a => a.pane).map(a => [a.address, this.marked(this.byAddr.get(a.address), a.status)]).filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state)));
+    const now = this.current(terminals()), marked = (address, status) => [address, this.marked(this.byAddr.get(address), status)];
+    const tabbed = now.list.filter(a => a.pane).map(a => marked(a.address, a.status)).filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state));
+    const others = [...now.list.filter(a => !a.pane), ...this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status }))].map(a => marked(a.address, a.status)).filter(([, state]) => state === "wrong");
+    return Object.fromEntries([...others, ...tabbed]);
   }
 
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.

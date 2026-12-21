@@ -22,7 +22,7 @@
 //   tree, plus untracked files, so a worker's committed slices show too; the header,
 //   Branch's tooltip or its row in View names that base and the commit count when it isn't HEAD.
 // - Big changes: the file list is a virtual list of up to 5,000 files with a
-//   "Filter files" box past 8, its match count or "No files match" inside at the right
+//   "Filter files" box past 8, its match count inside at the right
 //   as in tc-files' boxes; lockfiles, minified, map and snapshot files, deleted
 //   files, and diffs over 4,000 changed lines start hidden, as one line with a
 //   "Show diff" beside it; a shown diff
@@ -210,7 +210,7 @@ import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { codeFont } from "./shared/code-font.js";
 import { textEm, textPx } from "./shared/lines.js";
-import { notice } from "./shared/notice.js";
+import { failed, notice } from "./shared/notice.js";
 import { iconButton, textButton, solidButton, raised, keyOf, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor, greenText, amberText } from "./shared/status.js";
@@ -428,7 +428,10 @@ const FILE_MENU_WIDTH = 180;
 // to a row of the same menu, as the width switch does before any of these. Reader and List turn into icons first, and go there last of all. The
 // readouts go as soon as the session's name would cut.
 const GIVE_WAY = ["base", "totals", "count", "width", "compare", "planCount", "viewWords", "plan", "view"], READOUTS = ["base", "totals", "count", "planCount"];
-const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "No changes since the commit before HEAD" };
+const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "The last commit changed no files" };
+// Where else to look when there's nothing in the picked one.
+const EMPTY_WAY = { branch: ["last", "See the last commit"], uncommitted: ["last", "See the last commit"], last: ["branch", "See the whole branch"] };
+const NO_REPO = "This folder isn't in a git repository, so it has no changes to show";
 
 // Where plans live on this computer, and a file's folder.
 const planDir = () => `${home().replace(/[\\/]+$/, "")}/.claude/plans`;
@@ -1669,7 +1672,7 @@ export default class Changes extends View {
     const options = this.options;
     // A folder's checkout is looked up once per visit, so a repo made inside the folder shows on
     // the next visit. A failed reload on the kept root looks it up again at once, so a repo that
-    // went away reads "Not a git repository", not git's own error.
+    // went away reads as no repo, not git's own error.
     const keptTop = context.top;
     let lookAgain = false;
     cx.spawn(async (cx) => {
@@ -1677,7 +1680,7 @@ export default class Changes extends View {
         if (debugDelay()) await cx.sleep(debugDelay());
         const top = keptTop ?? await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
         if (!this.current(context)) return;
-        if (top.code !== 0) { this.root = null; this.base = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
+        if (top.code !== 0) { this.root = null; this.base = null; this.files = []; this.setLines([]); this.open = null; this.error = NO_REPO; return; }
         context.top = top;
         const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
@@ -1734,6 +1737,8 @@ export default class Changes extends View {
         // and with whitespace hidden, only once the list without -w has answered.
         if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
         this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        // Whether whitespace is all that changed, which an empty list has to say.
+        this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
@@ -2036,8 +2041,15 @@ export default class Changes extends View {
 
   emptyText() {
     const compare = this.options.compare;
-    const text = this.hasHead ? EMPTY_TEXT[compare] : "No changes yet";
-    return this.options.hideWhitespace ? `${text} (whitespace hidden)` : text;
+    return !this.hasHead ? "No changes yet. Files show here as they change" : this.onlySpace ? "Only whitespace changed, which is hidden" : EMPTY_TEXT[compare];
+  }
+  // What the list says with no rows: loading, an error, no folder, or nothing changed, with the one way on from it.
+  stateLine(t) {
+    if (this.error) return this.error === NO_REPO ? notice(NO_REPO, t.muted) : notice(failed("Couldn't load the changes", this.error), t.ansi1, textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)));
+    if (this.loading) return notice("Loading changes…", t.dim);
+    if (!this.root) return notice("No folder to show changes for", t.muted);
+    const [to, label] = this.onlySpace ? [null, "Show whitespace changes"] : this.hasHead ? EMPTY_WAY[this.options.compare] : [];
+    return notice(this.emptyText(), t.muted, label && textButton("state-way", label, t, (cx) => (to ? this.setOption("compare", to, cx) : this.setOption("hideWhitespace", false, cx))));
   }
 
   gutter(size) { return gutterWidth(this.gutterChars, size); }
@@ -2702,8 +2714,8 @@ export default class Changes extends View {
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.
-    // A filter that leaves none of them out says so in its box instead.
-    const stateLine = !this.files.length && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText() : "No folder"), this.error ? t.ansi1 : t.dim);
+    // A filter that leaves none of them out says so under its box instead.
+    const filtered = this.filter.trim(), stateLine = !this.files.length && this.stateLine(t);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
@@ -2736,15 +2748,15 @@ export default class Changes extends View {
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
-    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice(this.error || "Loading changes…", this.error ? t.ansi1 : t.dim)), ...sendBar]);
+    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))), ...sendBar]);
     const listSide = [
-      // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
+      // Like Files' Go to file and search boxes: the count inside at the right,
       // its icon and count 14px in, on the rows' inset.
       // In the column it sits in a band level with the file header, so the line under both runs
       // straight across, 4px above and below the box, which puts its text on the file name's baseline.
       layout.filter && div().flex_none().px(6).pt(4).h(columned ? BAR : BAR - 1).when(columned, (e) => e.border_b(1).border_color(t.border))
         .child(field(t, "file-filter", this.filterInput, this.filtering, {
-          note: this.filter.trim() ? (shown.length ? plural(shown.length, "match", "matches") : "No files match") : "", tone: shown.length ? undefined : t.ansi1,
+          note: filtered && shown.length ? plural(shown.length, "match", "matches") : "",
           clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
         })),
       // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row
@@ -2764,7 +2776,8 @@ export default class Changes extends View {
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
           .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
-        .when(!columned && stateLine, (e) => e.child(stateLine)),
+        .when(!columned && stateLine, (e) => e.child(stateLine))
+        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match "${filtered}"`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
       this.limited && div().px(14).py(6).text_size(TEXT).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);

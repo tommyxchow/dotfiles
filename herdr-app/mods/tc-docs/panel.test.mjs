@@ -2083,7 +2083,10 @@ test("an older ask's Mark done is words in a row with room for them, and a check
   docs.width = 420;
   assert.deepEqual([text(button()).trim(), button().tip], ["", "Mark done"]);
   click(button(), cx);
-  assert.ok(says(draw(), "You're all caught up."), "nothing is left to do or read");
+  const { LINES } = await loadMod("../shared/cheer.js");
+  assert.ok(Object.values(LINES).flat().some((line) => says(draw(), line)), "nothing needs you, so the line for the time of day");
+  host.state.shared["tc.marks"] = { t1: "wrong" };
+  assert.ok(says(draw(), "You're all caught up."), "but nothing cute while an agent's work has gone wrong");
 });
 
 test("a list left with the pointer on a row doesn't come back hovered", async () => {
@@ -2968,7 +2971,9 @@ test("searching lists what it found, best first, and one found by its text opens
   for (const tick of cx.ticks) tick(cx);
   assert.ok(docs.search.anchor.top > 2000, "it goes to the words once the doc is drawn");
   docs.show(null, cx); docs.query = "nowhere to be found";
-  assert.ok(text(find(draw(), "docs-list")).includes("No docs match."));
+  assert.ok(text(find(draw(), "docs-list")).includes('No docs match "nowhere to be found"'));
+  click(find(draw(), "none-found"), cx);
+  assert.equal(docs.query, "");
 });
 
 test("a doc read and left alone for two days closes its tab, and one that needs you stays", async () => {

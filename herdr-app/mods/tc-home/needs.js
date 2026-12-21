@@ -5,9 +5,10 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run } from "herdr";
 import { textButton } from "./shared/buttons.js";
+import { cheer } from "./shared/cheer.js";
 import { clock, dayOf } from "./shared/activity.js";
 import { openList } from "./shared/docs-open.js";
-import { CARD_RADIUS, TEXT } from "./shared/look.js";
+import { CARD_RADIUS, TEXT, dress, lookOf } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { CHECK, HIDDEN, count, goTo, solid } from "./parts.js";
@@ -69,17 +70,18 @@ export function needs(t, view, cx) {
   const shown = items.length > most + 1 ? items.slice(0, most) : items, cards = motion.leaving("needs", shown, cx), here = new Set(items.map((item) => item.key));
   const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
   // The check hangs in the page's edge where that has the room, so the words keep the column's line.
-  const tick = Math.round(headline * 0.35) * 2, hangs = view.at.left >= tick + 12;
+  const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = view.at.left >= tick + 8;
   const line = stands && div().flex_none().text_size(LEAD).text_color(t.muted).child(stands);
   return v_flex().id("section-needs").w_full().flex_none()
     .child(v_flex().gap(4)
       .child(h_flex().min_h(Math.round(headline * 1.2)).gap(18).items_baseline()
         .child(h_flex().min_w(0).gap(headline / 4).items_baseline().text_size(headline).line_height(1.2).font_semibold().text_color(t.foreground)
-          .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, CHECK, tick).when(hangs, (e) => e.absolute().left(-tick - 8).top((headline * 1.2 - tick) / 2))))
+          .relative().when(Boolean(said.clear), (e) => e.child(checkOver(t, "all-clear", null, true, clear.icon, tick).when(hangs, (e) => e.absolute().left(-tick - 4).top((headline * 1.2 - tick) / 2))))
           .when(Boolean(said.lead), (e) => e.child(div().flex_none().text_color(t.ansi9).child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
+      .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
     .child(motion.room("needs", short ? 6 : 10))
     .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key))], 8)))
     .when(items.length > shown.length || (view.allNeeds && items.length > MOST), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", view.allNeeds ? "Show fewer" : `Show ${items.length - shown.length} more`, t, () => view.showAll(!view.allNeeds), null, true).ml(-10))));

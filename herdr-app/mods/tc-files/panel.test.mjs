@@ -255,15 +255,26 @@ test("one turn of the wheel fades the list's cut edge, though its handler runs b
   assert.equal(redraws, 1);
 });
 
-test("Go to file with no match says so in red inside the box, where search says \"No results\"", async () => {
+test("Go to file with no match says what was searched under the box, once, and clears it", async () => {
   const panel = await panelOnRepo();
   panel.list = { context: panel.context, paths: ["src/mod1.js", "README.md"] };
   panel.quick = "zzzz";
 
-  const box = find(panel.render(cx), "quick-open");
-  const note = kids(box).find((part) => text(part) === "No files match");
+  assert.equal(find(panel.render(cx), "quick-open-note"), null);
+  assert.ok(text(panel.render(cx)).includes('No files match "zzzz"'));
+  find(panel.render(cx), "quick-none").handlers.on_click({}, cx);
+  assert.equal(panel.quick, "");
+});
 
-  assert.equal(style(note, "text_color"), theme().ansi1);
+test("a list or a folder that couldn't be read can be tried again", async () => {
+  const panel = await panelOnRepo(), asked = [];
+  panel.quick = "mod"; panel.list = { context: panel.context, at: Date.now(), paths: [], failed: true }; panel.loadList = () => {};
+  find(panel.render(cx), "quick-again").handlers.on_click({}, cx);
+  assert.equal(panel.list, null, "or the wait between two tries would hold it");
+  panel.quick = ""; panel.entries = new Map(); panel.error = "Error: access is denied"; panel.refresh = () => asked.push("folder");
+  assert.ok(text(panel.render(cx)).includes("Couldn't read this folder. access is denied"));
+  find(panel.render(cx), "files-again").handlers.on_click({}, cx);
+  assert.deepEqual(asked, ["folder"]);
 });
 
 test("the x in a text box empties it and brings back what was there before", async () => {
@@ -278,7 +289,10 @@ test("the x in a text box empties it and brings back what was there before", asy
 
   panel.view = "search"; panel.query = "zzzz"; panel.searchInput.set_value("zzzz");
   panel.results = { query: "zzzz", context: panel.context, count: 0, groups: [], rows: [] };
-  assert.ok(text(find(panel.render(cx), "search-text")).includes("No results"));
+  assert.equal(find(panel.render(cx), "search-text-note"), null);
+  panel.query = "function";
+  assert.ok(text(panel.render(cx)).includes('matches "zzzz"'), "what was searched, not what has been typed since");
+  assert.ok(find(panel.render(cx), "search-none"), "under the box, a button that clears it");
   find(panel.render(cx), "search-text-clear").handlers.on_click({}, cx);
   assert.deepEqual([panel.query, panel.results, panel.searchInput.value()], ["", null, ""]);
 });
@@ -780,12 +794,12 @@ test("beside the tree with nothing to open by itself, the space says what it's f
 
 test("in the column a search's count sits over its results, since the box has no room for it", async () => {
   const { panel, draw } = await docPanel({});
-  panel.view = "search"; panel.results = { context: panel.context, query: "x", searching: false, groups: [], count: 0 };
+  panel.view = "search"; panel.results = { context: panel.context, query: "x", searching: false, groups: [{}], count: 1 };
   panel.width = 830;
-  assert.equal(text(find(draw(), "search-summary")), "No results");
+  assert.equal(text(find(draw(), "search-summary")), "1 result in 1 file");
   panel.width = 440;
   assert.equal(find(draw(), "search-summary"), null);
-  assert.ok(text(find(draw(), "search-text")).includes("No results"));
+  assert.ok(text(find(draw(), "search-text")).includes("1 result in 1 file"));
 });
 
 test("a Markdown file opens as a page, and Code shows its source until you pick Page again", async () => {

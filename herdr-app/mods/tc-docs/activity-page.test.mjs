@@ -215,7 +215,8 @@ test("search looks in every day kept, at the title, the story, the name, the kin
     await clear(); assert.deepEqual([page.docs.activity.query, page.docs.activity.hits, page.at("activity-find-note")], ["", null, null]);
   }
   assert.deepEqual(await type("nothing like it"), []);
-  assert.match(text(page.at("activity-list")), /Nothing matches "nothing like it"\./);
+  assert.match(text(page.at("activity-list")), /Nothing matches "nothing like it"/);
+  page.click("activity-none"); assert.equal(page.docs.activity.query, "");
   assert.deepEqual(await type("brand new"), []);
   write(page.home, [{ id: "n", title: "Brand new" }]);
   await page.docs.activity.log.load(page.cx);

@@ -612,7 +612,7 @@ test("folded, the sidebar keeps the count of what waits on you, and names the fi
 test("folded with nothing to answer, a green check stands where the count was, unless an agent waits on you", async () => {
   const { draw } = await sidebar(44, { terminals: [], agents: [], shared: {}, files: {} }, "inbox");
   assert.equal(find(draw(), "answer-count"), null);
-  assert.equal(find(draw(), "answer-clear").tip, "Nothing needs you");
+  assert.equal(find(draw(), "answer-clear").tip, "Inbox: nothing needs you");
   const stopped = { address: "t9", name: "nav-menu", status: "blocked", program: claude, seq: 1 };
   const page = await sidebar(44, { terminals: [{ ...stopped, state: "live" }], agents: [stopped], shared: {}, files: {} }, "inbox");
   assert.equal(find(page.draw(), "answer-clear"), null);
@@ -1927,4 +1927,9 @@ test("a note HQ hasn't passed on yet isn't taken for a worker that stopped", asy
     look(11);
     assert.equal(look(12), open, "nobody took it up, so it's yours again");
   } finally { Date.now = real; }
+});
+
+test("the Agents list says it's empty only once Herdr knows every terminal", async () => {
+  const says = async (layout) => text((await sidebar(268, { terminals: [], agents: [], shared: {}, files: {}, machines: [{ name: null, layout }] }, "agents")).draw()).includes("No agents to show yet");
+  assert.deepEqual([await says("ready"), await says("loading")], [true, false]);
 });

@@ -298,9 +298,9 @@ export default class SheetSide extends View {
             .child(this.heading(t, this.agentsTitle(t, folded), folded ? null : this.sort(t, empty)).mt(LIST_END))
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
-            .when(empty && !folded, block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
+            .when(empty && !folded && !loading(), block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .tooltip("Older versions and agents inside tmux may not report it.")
-              .child("No agents are reporting their status yet.")))
+              .child("No agents to show yet. Each one you start shows here.")))
             // What no agent has stays when they're folded away, since their count doesn't say it.
             .children(folded ? loose : [...rows, ...loose])
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
