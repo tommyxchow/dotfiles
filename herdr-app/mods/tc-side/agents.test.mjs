@@ -418,6 +418,18 @@ test("the Agents heading counts helpers too, folded or not, so it never reads fe
   assert.equal(text(title), "Agents2");
 });
 
+test("HQ isn't one of the agents counted, since it hands the work out", async () => {
+  reset({ props: { part: "agents" }, agents: [agent("t1", "idle", { pinned: true }), agent("t2", "working")], spaces: space(["tab-t1", "tab-t2"]),
+    terminals: [{ address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } }, { address: "t2", state: "live", program: claude }] });
+  const { default: SheetSide } = await loadMod("tc-side/main.js");
+  assert.equal(text(new SheetSide().agentsTitle(theme())), "Agents1");
+  for (const sort of ["priority", "grouped"]) {
+    reset({ props: { part: "agents" }, agents: [agent("t1", "idle", { pinned: true })], spaces: space(["tab-t1"]), shared: { "agents.sort": sort },
+      terminals: [{ address: "t1", state: "live", program: claude, labels: { "tc.agent": "hq" } }, ...["t2", "t3"].map((address) => ({ address, state: "live", parent: "t1", status: "working", program: claude }))] });
+    assert.equal(text(new SheetSide().agentsTitle(theme())), "Agents2", `what it started counts, by ${sort}`);
+  }
+});
+
 test("grouped by space, the heading counts the same agents as by priority, and every Needs you mark in its needs-you count", async () => {
   const state = (sort) => ({
     props: { part: "agents" },

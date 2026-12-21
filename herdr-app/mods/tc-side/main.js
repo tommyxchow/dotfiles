@@ -32,7 +32,7 @@ import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } fr
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HOLDING, LIST_FADE, loading } from "./parts.js";
+import { CARD_AS, HOLDING, LIST_FADE, isHq, loading } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
@@ -108,7 +108,9 @@ export default class SheetSide extends View {
   agentsTitle(t, closed = false) {
     const all = terminals();
     const list = listedAgents(all);
-    const total = agentCount(list, all);
+    // HQ hands the work out and has a row of its own, so it isn't one of them, as on Home.
+    // What it started is counted, which by space is found through its row.
+    const hqs = new Set(all.filter(isHq).map((k) => k.address)), total = agentCount(list, all) - list.filter((agent) => hqs.has(agent.address)).length;
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
     return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
