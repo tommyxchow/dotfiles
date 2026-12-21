@@ -72,7 +72,7 @@ const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_P
 const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON, LINK_SIDES = 16 + LETTER_PX + GAP;
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
-const APART = 6, SENT_APART = 18;
+const APART = 6, SENT_APART = 8;
 
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
@@ -421,7 +421,7 @@ export class Inbox {
       // The open sidebar says so on its button.
       ...(all && lately.length ? [row("decided-title", h_flex().id("decided-title").h(ROW).px(8).flex_none().items_center().font_medium().text_color(lookOf(t).faint).child(DECIDED))] : []),
       ...lately.map((one, i) => { const above = lately[i - 1], along = Boolean(above) && one.entry === above.entry && one.doc === above.doc, apart = Boolean(above) && !along ? SENT_APART : 0; return row(`decided ${one.row}`, this.decision(t, one, now, room - (this.lead - ICON - 2), along).mt(apart), { margin: apart }); }),
-      ...(lately.length ? [row("decided-all", this.quietRow(t, "decided-all", "See all", null, () => run("tc-docs.activity=decided")))] : []),
+      ...(lately.length ? [row("decided-all", this.quietRow(t, "decided-all", "See all", null, () => run("tc-docs.activity=decided")).mt(SENT_APART), { margin: SENT_APART })] : []),
     ];
   }
   looking() { return this.look !== null; }
