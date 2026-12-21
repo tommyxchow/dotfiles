@@ -13,7 +13,7 @@ import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
-import { ANSWERS, BOARD_ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS, answersTo, correctsAt, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc, sameQuestion, saysMore } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -226,23 +226,27 @@ function noteOut(doc, questions) {
 }
 function reword(doc) {
   const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((q) => q.key));
-  const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)), left = all.filter(([, answer]) => answer.sent && answer.asked.of), unsent = all.filter(([, answer]) => isUnsent(answer));
+  const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)), left = all.filter(([, answer]) => answer.sent && answer.asked.of), unsent = all.filter(([, answer]) => isUnsent(answer) || correctsAt(answer));
+  // First, since a correction still to send comes before the answer it corrects, and a question that has one is settled by it.
   if (unsent.length) keepUnsent(doc, questions, unsent);
   if (!left.length) return;
-  for (const q of questions.filter((q) => !said[q.key])) {
+  const { said: now } = answersTo(doc);
+  for (const q of questions.filter((q) => !now[q.key])) {
     const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)))?.[1];
     // The old one stays too, since the sidebar may still know the question by it.
     if (answer) say(doc, q, answer);
   }
-  const { settled } = answersTo(doc), moved = questions.filter((q) => !said[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
+  const { settled } = answersTo(doc), moved = questions.filter((q) => !now[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
   if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
 }
 // What you picked or wrote and haven't sent goes along with its question. A pick stays behind where a choice says
 // something else now, but the note is your own words, so it goes too, as long as the question still asks the same.
 function keepUnsent(doc, questions, unsent) {
   for (const [key, answer] of unsent) {
-    const { said } = answersTo(doc), { pick, note, told } = answer, { [key]: _old, ...rest } = said, same = questions.find((q) => !said[q.key]?.sent && !isAnswered(said[q.key]) && isReworded(answer.asked, asSidebar(q)));
-    if (same) { keepAnswers(doc, { said: { ...rest, [same.key]: { ...said[same.key], ...answer } } }); continue; }
+    const { said } = answersTo(doc), { pick, note, told } = answer, { [key]: _old, ...rest } = said;
+    // Where the question has an answer that went, this is a correction of it only if it began from that one or a later one.
+    const corrects = (q) => said[q.key]?.sent && correctsAt(answer) >= said[q.key].sent, same = questions.find((q) => (said[q.key]?.sent ? corrects(q) : !isAnswered(said[q.key])) && isReworded(answer.asked, asSidebar(q)));
+    if (same) { keepAnswers(doc, { said: { ...rest, [same.key]: corrects(same) ? answer : { ...said[same.key], ...answer } } }); continue; }
     const q = note?.trim() && questions.find((q) => !said[q.key]?.sent && !said[q.key]?.note?.trim() && isAlike(answer.asked, q));
     if (q) keepAnswers(doc, { said: { ...rest, ...(pick && { [key]: { ...answer, note: "" } }), [q.key]: { ...said[q.key], note, ...(told && { told }), asked: knownBy(asSidebar(q)) } } });
   }
@@ -420,9 +424,9 @@ export class Answers {
   }
   // An answer already sent, open again to change and send once more.
   change(doc, q) {
-    const { pick, note } = answersTo(doc).said[q.key];
+    const { pick, note, sent } = answersTo(doc).said[q.key];
     this.unfolded.delete(this.noteKey(doc, q));
-    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q) } } });
+    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: sent } } });
   }
 
   // ---- drawing

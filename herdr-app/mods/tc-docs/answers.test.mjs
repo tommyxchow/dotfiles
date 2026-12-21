@@ -884,6 +884,34 @@ test("a pick not sent yet stays when its question is worded another way, and onl
   assert.match(page.sent[0][2], /^20\b.*But smaller\./);
 });
 
+test("a correction not sent yet stays ahead of the answer it corrects, however its question is worded next", async () => {
+  const BODY = PICKS.replace("Which direction?", "Keep the tabs?");
+  for (const back of ["Keep tabs?", "Keep the tabs?"]) for (const letter of ["b", null]) {
+    const page = await open({ body: BODY }), name = `${back} ${letter}`;
+    await page.click(page.choice(0, "a")); await page.click("answers-send");
+    await saved(page, "Keep the tabs?", "Should we keep the tabs?");
+    let [first] = await keysNow(page);
+    assert.equal(kept()[first].pick, "a", "the answer comes along");
+    await page.click(`change-${first}`);
+    await page.click(`choice-${first}-${letter ?? "a"}`);
+    await saved(page, "Should we keep the tabs?", back);
+    [first] = await keysNow(page);
+    assert.deepEqual([kept()[first].pick ?? null, Boolean(kept()[first].sent)], [letter, false], name);
+    assert.match(bar(page), letter ? /^1 of 2 answered/ : /^0 of 2 answered/, name);
+    if (letter) { await page.click("answers-send"); assert.match(page.sent.at(-1)[2], /^20b\n/, name); }
+  }
+});
+
+test("an answer sent for a question stays, though a draft from before it is still kept under its old words", async () => {
+  const page = await open({ body: PICKS.replace("Which direction?", "Keep the tabs?") });
+  await page.click(page.choice(0, "b"));
+  page.files["picks.md"] = page.files["picks.md"].replace("Keep the tabs?", "Should we keep the tabs?"); await page.docs.load(page.cx);
+  const [first] = await keysNow(page), { said } = host.state.shared["tc.docs.answers"][KEY];
+  host.state.shared["tc.docs.answers"] = { [KEY]: { ...host.state.shared["tc.docs.answers"][KEY], said: { ...said, [first]: { pick: "a", note: "", sent: Date.now(), asked: { ...said[page.q[0]].asked, title: "Should we keep the tabs?" } } } } };
+  page.docs.answers.tick(page.docs.doc());
+  assert.deepEqual([kept()[first].pick, Boolean(kept()[first].sent)], ["a", true]);
+});
+
 test("a note never becomes the answer to another question that takes its number", async () => {
   const page = await open();
   page.type(0, "Yes, delete the old one"); page.docs.answers.keepNotes(page.docs.doc());

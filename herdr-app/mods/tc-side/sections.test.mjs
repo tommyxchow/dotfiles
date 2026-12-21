@@ -1953,6 +1953,17 @@ test("a doc's question that says something else since its answer went to HQ gets
   assert.equal(says("Where does sign-out go?"), true, "nor is a change to the old answer about it");
 });
 
+test("a correction started on the Docs page shows here, though the doc has worded its question another way since", async () => {
+  const { row, cx, tick } = await answerHQ({ shared: worded("three sections", "one list") }), [doc] = host.state.shared["tc.docs.questions"];
+  for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(row(id), cx);
+  await settle(); tick();
+  const was = docsAnswer();
+  host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
+  const now = (more) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { pick: "b", note: "", asked: was.asked, ...more } } } }; tick(); return text(row("question-row-10")); };
+  assert.match(now({ corrects: was.sent - 1 }), /Sent 10a/, "one from before that answer is no correction of it");
+  assert.match(now({ corrects: was.sent }), /Your pick 10b/);
+});
+
 test("a pick on a question that was sent back, taken back, leaves it sent back", async () => {
   const at = Date.now(), { sections, row, cx } = await answerHQ(), groups = () => sections.inbox.answers().groups, ten = () => sections.answering.answer(groups()[0].asks.find((ask) => ask.id === "10"));
   sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());

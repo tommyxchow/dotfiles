@@ -5,7 +5,7 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
-import { BOARD_ANSWERS as OWN, answersTo, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { BOARD_ANSWERS as OWN, answersTo, correctsAt, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -64,8 +64,10 @@ export class Answering {
       // One answered here before Docs had read its doc, which asks something else under that number, keeps its answer here.
       const early = found && said[boardKey], isOther = Boolean(early && (isAnswered(early) || isChanged(early)) && !sameQuestion(q.text, found.title));
       const there = found && !isOld && !isOther ? { ...found, doc: doc.key } : null;
-      // Once its answer went, it stays the question that was answered, whatever the doc asks since.
-      const use = there && !(went?.sent || isChanged(went)) ? there : link, from = there?.key === use?.key ? there : use;
+      // Once its answer went, it stays the question that was answered, whatever the doc asks since, unless that asks the
+      // same in other words and has a correction of it still to send.
+      const isCorrected = there && went?.sent && correctsAt(answersTo(doc).said[found.key]) >= went.sent && isReworded(went.asked, found);
+      const use = there && (isCorrected || !(went?.sent || isChanged(went))) ? there : link, from = there?.key === use?.key ? there : use;
       return { id: q.number, who: q.who, title: q.text, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
@@ -209,7 +211,7 @@ export class Answering {
     const back = was && (pick === letter || was.pick === letter), words = (n) => (n ?? "").trim();
     // The note it was sent back with is told already, so a pick starts without it. A note written since still has to go.
     this.keep(ask, back && words(note) === (was.back ? "" : words(was.note)) ? { ...was, copied: null, was: null }
-      : { pick: back ? was.pick : pick === letter ? null : letter, note: out ? "" : note, words: null, sent: null, copied: null, was, back: false, returned: false, told: out ? askedAgain(answer).told : told ?? null, asked: { ...asked, ...knownBy(asAsked(ask)) } });
+      : { pick: back ? was.pick : pick === letter ? null : letter, note: out ? "" : note, words: null, sent: null, copied: null, was, back: false, returned: false, told: out ? askedAgain(answer).told : told ?? null, ...(answer.corrects && { corrects: answer.corrects }), asked: { ...asked, ...knownBy(asAsked(ask)) } });
     // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
     if (was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
   }
