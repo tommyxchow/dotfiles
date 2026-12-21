@@ -2232,7 +2232,7 @@ test("an answer in your own words is the one that's checked, in quotes, and a no
 test("Activity's card draws a decision as its choices, and one whose words aren't that as they were written", async () => {
   const at = async (entry) => { const { rest } = await activity([{ id: "a", kind: "decided", ...entry }]); return text(rest("activity-a")); };
   const both = { ...answered("7", "a", "keep it", "b, drop it", null) };
-  assert.match(await at(both), /7Question 7aKeep itbDrop it/);
+  assert.match(await at(both), /^7Question 7Decided [\d:]+[ap]maKeep itbDrop itCopy/);
   assert.match(await at({ ...both, more: "It was the calmer one." }), /It was the calmer one\./);
 });
 

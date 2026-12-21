@@ -706,15 +706,16 @@ test("every group folds to its name and count and says who's in it on hover, hel
     ],
     spaces: space(["tab-t1", "tab-t4"]),
   });
-  const { AgentList } = await loadMod("tc-side/agents.js"), { cx } = context(), list = new AgentList(cx, true), ids = (from) => from.rows(theme()).map((r) => r.elementId), at = (from, id) => from.rows(theme()).find((r) => r.elementId === id);
+  const { AgentList } = await loadMod("tc-side/agents.js"), { cx } = context(), list = new AgentList(cx, true), ids = (from) => from.rows(theme()).map((r) => r.elementId.replace(/^row-/, "")), at = (from, id) => find({ children: from.rows(theme()) }, id);
+  const card = (from, id) => { at(from, `row-${id}`).handlers.on_hover(true, cx); return text(find(at(from, `${id}-card`).card, `${id}-inside`)); };
   assert.deepEqual(ids(list), ["agent-section-status-working", "agent-t1", "helper-t1-t2", "agent-section-status-idle"], "Working starts open and Idle folded");
-  assert.equal(at(list, "agent-section-status-working").tip, undefined, "open, its rows say it");
+  assert.equal(at(list, "agent-section-status-working-card"), null, "open, its rows say it");
 
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   const again = new AgentList(cx, false);
   assert.deepEqual(ids(again), ["agent-section-status-working", "agent-section-status-idle"]);
-  assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), el.tip, findAll(el, (n) => n.kind === "svg").length]; }),
-    [["Working2", "nav, leftover-bugs", 1], ["Idle1", "docs", 1]], "one arrow, and no mark");
+  assert.deepEqual(["working", "idle"].map((state) => { const el = at(again, `agent-section-status-${state}`); return [text(el), findAll(el, (n) => n.kind === "svg").length, card(again, `agent-section-status-${state}`)]; }),
+    [["Working2", 1, "Working2navleftover-bugs"], ["Idle1", 1, "Idle1docs"]], "one arrow, and no mark");
 
   at(list, "agent-section-status-working").handlers.on_click(null, cx);
   assert.ok(ids(new AgentList(cx, false)).includes("agent-t1"));
@@ -723,10 +724,19 @@ test("every group folds to its name and count and says who's in it on hover, hel
 test("a folded group names only who it counts, and a folded space has the worst mark of anyone in it", async () => {
   const kid = (address, status) => ({ address, state: "live", parent: "t1", status, name: address, program: claude });
   const state = { agents: [agent("t1", "working")], terminals: [{ address: "t1", state: "live", name: "api" }, kid("stuck", "blocked"), kid("calm", "idle")], spaces: space(["tab-t1"]) };
-  const { AgentList } = await loadMod("tc-side/agents.js"), folded = (more) => { reset({ ...state, ...more }); const { cx } = context(), list = new AgentList(cx, false); list.rows(theme())[0].handlers.on_click(null, cx); return list.rows(theme())[0]; };
-  assert.deepEqual([text(folded()), folded().tip], ["Needs you1", "stuck"]);
-  const byName = folded({ shared: { "agents.sort": "grouped" } });
-  assert.deepEqual([text(byName), byName.tip], ["api3", "api, stuck, calm"]);
+  const { AgentList } = await loadMod("tc-side/agents.js"), folded = (more) => { reset({ ...state, ...more }); const { cx } = context(), list = new AgentList(cx, false); list.rows(theme())[0].handlers.on_click(null, cx);
+    const [group] = list.rows(theme()), id = group.elementId.slice("row-".length);
+    group.handlers.on_hover(true, cx);
+    return { head: find(group, id), card: text(find(find(list.rows(theme())[0], `${id}-card`).card, `${id}-inside`)) };
+  };
+  const byState = folded();
+  { const { cx } = context(), list = new AgentList(cx, false), at = () => list.rows(theme())[0]; at().handlers.on_click(null, cx); const id = at().elementId.slice("row-".length); at().handlers.on_hover(true, cx);
+    assert.equal(list.cards.on, id);
+    find(at(), id).handlers.on_click(null, cx);
+    assert.notEqual(list.cards.on, id, "opened, it has no card, so none is left on"); }
+  assert.deepEqual([text(byState.head), byState.card], ["Needs you1", "Needs you1stuck"]);
+  const { head: byName, card } = folded({ shared: { "agents.sort": "grouped" } });
+  assert.deepEqual([text(byName), card], ["api3", "api3apistuckcalm"]);
   assert.ok(findAll(byName, (n) => [style(n, "bg"), style(n, "text_color")].includes(theme().ansi9)).length, "red, and not the spinner of the one it's under");
   assert.ok(!spins(byName));
 });
