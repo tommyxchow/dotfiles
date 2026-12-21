@@ -14,8 +14,10 @@ import { sendFailure } from "./shared/send.js";
 
 // When the newest answer typed in chat that was looked at here was given, so none is taken twice, and the ones
 // from before then that still wait for HQ or its board, by name.
-const HEARD = "tc.side.heard", WAITING = "tc.side.unheard";
-const nameOf = ({ at, key }) => `${at} ${key}`;
+// What was taken from the log is kept by name, since a line can be written after a later one. HEARD, the time of the last,
+// was all that was kept before, so up to `since`, what it was then, everything was taken.
+const HEARD = "tc.side.heard", WAITING = "tc.side.unheard", TAKEN = "tc.side.taken", TAKEN_DAYS = 3;
+const nameOf = ({ at, key }) => `${at} ${key}`, lineOf = (one) => `${nameOf(one)} ${one.doc ?? ""}`;
 // How long one waits for its question while HQ is there: a board just saved takes a moment to be read, and
 // after that HQ has taken the question off it.
 const BOARD_READ_MS = 60_000;
@@ -163,7 +165,11 @@ export class Answering {
   // `answers` are the log's, the oldest first, `groups` what is asked now, and `there` whether HQ and its board are,
   // which an answer to one of its questions waits for.
   hear(answers, groups, there = true) {
-    const last = shared(HEARD) ?? 0, before = shared(WAITING) ?? [], fresh = answers.filter((one) => one.typed && (one.at > last || before.includes(nameOf(one))));
+    const last = shared(HEARD) ?? 0, before = shared(WAITING) ?? [], typedOnes = answers.filter((one) => one.typed), kept = shared(TAKEN), { since, names: taken } = kept ?? { since: last, names: [] };
+    const fresh = typedOnes.filter((one) => (one.at > since && !taken.includes(lineOf(one))) || before.includes(nameOf(one)));
+    // One the log no longer has stays for a while, since a read can miss a day's file.
+    const names = [...new Set([...taken.filter((name) => Date.now() - parseInt(name, 10) < TAKEN_DAYS * 86_400_000), ...typedOnes.map(lineOf)])];
+    if (names.join() !== kept?.names.join()) setShared(TAKEN, { since, names });
     // The log has today and yesterday, so one that waited longer than that is let go.
     if (!fresh.length) { if (before.length && answers.length) setShared(WAITING, []); return; }
     const board = groups.find((group) => group.id === "hq")?.asks ?? [], docs = shared(DOC_QUESTIONS) ?? [], told = new Set(), waiting = [];
@@ -180,7 +186,8 @@ export class Answering {
       this.keep(ask, merged(this.answer(ask), heard));
       if (ask.doc && ask.path) told.add(ask.path);
     }
-    if (fresh.at(-1).at > last) setShared(HEARD, fresh.at(-1).at);
+    const latest = Math.max(...fresh.map((one) => one.at));
+    if (latest > last) setShared(HEARD, latest);
     if (waiting.join() !== before.join()) setShared(WAITING, waiting);
     for (const path of told) tellDocs(`answered=${path}`);
   }

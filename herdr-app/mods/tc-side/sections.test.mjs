@@ -1795,6 +1795,24 @@ test("an answer typed as HQ writes its question is taken once the board is read,
   }
 });
 
+test("an answer the log took late is heard, once, and never over one given after it", async () => {
+  const { sections, tick } = await answerHQ({ terminals: [], shared: { "tc.docs.questions": [asking()] } }), said = () => host.state.shared["tc.docs.answers"]?.[asking().key]?.said ?? {};
+  const now = Date.now(), one = (at, key, more) => typedAt(now + at, { id: key.slice(1), key, pick: "a", says: "", title: "Q", doc: PICKS, to: "t5", typed: "t5", ...more });
+  const hear = (...list) => { sections.inbox.heard = list; sections.inbox.hear(); };
+  hear(one(2000, "k2"));
+  hear(one(2000, "k2"), one(1000, "k1"), one(1500, "k2", { pick: "b" }));
+  assert.deepEqual([said().k1?.pick, said().k2.pick, said().k2.sent], ["a", "a", now + 2000]);
+  host.state.shared["tc.docs.answers"] = {}; // Asked afresh.
+  hear(one(2000, "k2")); hear(one(2000, "k2"), one(1000, "k1"), one(1500, "k2", { pick: "b" })); tick();
+  assert.deepEqual(said(), {}, "none is heard again, though the log was read in part once");
+});
+
+test("what was heard before the names were kept isn't heard again", async () => {
+  const { sections } = await answerHQ({ terminals: [], shared: { "tc.docs.questions": [asking()], "tc.side.heard": 2000 } });
+  sections.inbox.heard = [typedAt(1000, { id: "1", key: "k1", pick: "a", title: "Q", doc: PICKS, to: "t5", typed: "t5" })]; sections.inbox.hear();
+  assert.deepEqual(host.state.shared["tc.docs.answers"] ?? {}, {});
+});
+
 test("an answer that waited for HQ leaves a newer one alone, though that was changed since", async () => {
   const { sections, row, tick } = await answerHQ({ terminals: [] });
   sections.inbox.heard = [typedAt(5000), typedAt(6000, { id: "1", key: "k1", pick: "a", says: "", title: "Where does sign-in go?", doc: PICKS, to: "t5", typed: "t5" })];
