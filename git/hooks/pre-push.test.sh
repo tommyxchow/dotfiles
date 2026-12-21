@@ -5,7 +5,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 hook="$here/pre-push"
 checker="$here/../../bin/leak-check.mjs"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 export LEAK_CHECK_DENYLIST="$tmp/no-denylist.txt"

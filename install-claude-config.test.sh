@@ -3,7 +3,7 @@
 # Runs set_claude_global_config against a made-up ~/.claude.json in a
 # throwaway HOME, never the real one.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

@@ -4,7 +4,7 @@
 # A fake hc answers `hc get` from a file, so each case sets whether the
 # terminal has an hc name (a worker hq started) or only a tc.agent label.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -147,7 +147,7 @@ else
 fi
 reset; started hq; ended "$rate_limit"
 expect "hq's own stop saves no notice" hq none
-H=$(mktemp -d)
+H=$(mktemp -d) || exit 1
 started nav-flicker
 printf '%s' "$rate_limit" | HOME="$H" bash "$here/save-close.sh" 2>"$tmp/err"
 if [ $? = 0 ] && [ ! -e "$H/.local" ]; then

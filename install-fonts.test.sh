@@ -4,7 +4,7 @@
 # stub fc-cache on PATH, and checks the lines it prints and the files it
 # leaves. On Windows the registry case writes to a scratch key and deletes it.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 test_key='HKCU\Software\dotfiles-install-fonts-test'
 cleanup() {
   rm -rf "$tmp"

@@ -3,7 +3,7 @@
 # Plants links in a throwaway HOME, runs sweep_managed with a fake repo, and
 # checks which links it prunes and which it leaves alone.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 # Real NTFS symlinks on Windows, as install.sh makes them, so a link to a

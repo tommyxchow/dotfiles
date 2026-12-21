@@ -52,7 +52,7 @@ if [ -z "$lookup" ]; then
   echo "FAIL  no hasTrustDialogAccepted lookup in dispatch.md's start step"
   failed=1
 else
-  home=$(mktemp -d)
+  home=$(mktemp -d) || exit 1
   printf '%s' '{"projects":{"C:\\Users\\Tommy\\Developer\\frosty":{"hasTrustDialogAccepted":true},"c:/Users/Tommy/Developer/maple":{"hasTrustDialogAccepted":true},"C:/Users/Tommy":{"hasTrustDialogAccepted":false}}}' > "$home/.claude.json"
   trusted() {
     HOME="$home" bash -c "${lookup//<main checkout>/$1}"

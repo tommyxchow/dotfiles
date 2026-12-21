@@ -5,7 +5,7 @@
 # finished-workers.sh are stand-ins that print fixtures, and fake hc and
 # claude commands answer from files.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

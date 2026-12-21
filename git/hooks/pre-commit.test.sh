@@ -3,7 +3,7 @@
 # Each case builds a throwaway repo with a small budget, stages a change, and
 # checks the hook's exit code: 1 stops the commit, 0 lets it through.
 hook="$(cd "$(dirname "$0")" && pwd)/pre-commit"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

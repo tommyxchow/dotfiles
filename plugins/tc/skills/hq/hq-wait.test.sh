@@ -5,7 +5,7 @@
 # something to happen has a deadline of its own, well past what an idle
 # machine needs, so the suite holds up while other suites run.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

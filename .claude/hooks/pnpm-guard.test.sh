@@ -3,7 +3,7 @@
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook and
 # checks its exit code: 2 blocks the command, 0 lets it run.
 guard="$(cd "$(dirname "$0")" && pwd)/pnpm-guard.sh"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

@@ -7,7 +7,7 @@
 # ended early would run the broken commands below.
 guard="$(cd "$(dirname "$0")" && pwd)/shell-parse-guard.sh"
 bash_path="$(command -v bash)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

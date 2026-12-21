@@ -45,15 +45,17 @@ total="${HQ_WAIT_TOTAL:-7200}"
 # background shell ended reads done for a moment before its next turn.
 grace="${HQ_IDLE_GRACE:-90}"
 confirm="${HQ_IDLE_CONFIRM:-5}"
-out=$(mktemp)
-stop=$(mktemp -u)
-nap=$(mktemp)
-before=$(mktemp)
-moved=$(mktemp)
-step=$(mktemp) # the pid of the loop's running hc wait or pause
-halt=$(mktemp -u)
-idle=$(mktemp -u) # made when no child is working, blocked, or starting
-gone=$(mktemp) # addresses HQ ended on purpose lately, one a line
+# An empty name would put files like .now in the folder this runs from.
+no_temp() { echo "hq-wait: no temp file could be made" >&2; exit 1; }
+out=$(mktemp) || no_temp
+stop=$(mktemp -u) || no_temp
+nap=$(mktemp) || no_temp
+before=$(mktemp) || no_temp
+moved=$(mktemp) || no_temp
+step=$(mktemp) || no_temp # the pid of the loop's running hc wait or pause
+halt=$(mktemp -u) || no_temp
+idle=$(mktemp -u) || no_temp # made when no child is working, blocked, or starting
+gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
 cleanup() { rm -f "$gone" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"

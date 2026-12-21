@@ -3,7 +3,7 @@
 # Each case feeds the guard the JSON Claude Code sends a PreToolUse hook, with
 # a stub gh first on PATH, and checks whether it asks and what it says.
 guard="$(cd "$(dirname "$0")" && pwd)/merge-guard.sh"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 # An exported GH_HOST would reach the stub gh and fail the cases that check

@@ -4,7 +4,7 @@
 # a terminal a stub hc describes, against real repos, and checks whether it
 # blocks.
 guard="$(cd "$(dirname "$0")" && pwd)/push-guard.sh"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 

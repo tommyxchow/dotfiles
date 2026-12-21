@@ -3,7 +3,7 @@
 # What counts as a finished task is bin/activity.test.mjs's to test; this is
 # only that the hook hands over what may count, quietly, and nothing else.
 hook="$(cd "$(dirname "$0")" && pwd)/activity-close.sh"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/.local/bin"

@@ -3,7 +3,7 @@
 # Each case runs copy_herdr_app_mods against a fake repo and a scratch app
 # folder, with a stub herdr-app on PATH, and checks the lines it prints.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
