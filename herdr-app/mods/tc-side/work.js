@@ -63,6 +63,9 @@ export class Work {
     const today = dayOf(now);
     const lately = this.log.entries.filter((entry) => dayOf(entry.at) === today);
     this.did = Map.groupBy(lately.filter((entry) => entry.by), (entry) => entry.by);
+    // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
+    this.went = Map.groupBy(this.log.entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)), (entry) => entry.by);
+    this.today = today;
     this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
   }
 
@@ -73,8 +76,9 @@ export class Work {
   of(k) {
     if (!k || isHq(k)) return { did: this.did.get(k && nameOf(k)) ?? [] };
     const row = this.owned.get(k.address) ?? null, plan = this.plans.get(k.address) ?? null, did = this.did.get(nameOf(k)) ?? [];
-    // Another session can have had the name before this one started.
-    const last = did.find((entry) => entry.at >= (k.created_ms ?? 0)), label = k.labels?.[STEP_LABEL];
+    // Another session can have had the name before this one started. One at work on another day than it shipped is on
+    // the next thing, whether or not it has said so.
+    const last = this.went.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today)), label = k.labels?.[STEP_LABEL];
     // Back at the start since then, it's on the next thing.
     const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
     return { row, plan, did, wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };

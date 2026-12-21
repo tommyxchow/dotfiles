@@ -190,6 +190,15 @@ test("a step an agent moved past is done, and one it starts on after shipping is
   assert.equal(again.slots("nav")[0] === t.ansi2, false);
 });
 
+test("what an agent shipped still shows after midnight and after it did something else, until it's at work again", async () => {
+  const t = theme(), DAY = 86_400_000, at = Date.now(), closed = (id, when, more) => ({ id, closed: true, at: when, session: "s", title: id, by: "nav", repo: "app", ...more });
+  const live = [closed("a", at - DAY - 5000, { sha: "abc", branch: "main", ahead: 0 }), { id: "push-abc", push: "passed", at: at - DAY, since: at - DAY - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }], read = { id: "doc", kind: "read", at: at - 1000, title: "What was tried", by: "nav", repo: "app" };
+  const lines = (all) => entriesIn([all.map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), of = async (log, more = {}) => (await sidebar({ workers: [worker("nav", { created_ms: at - 2 * DAY, ...more })], log: lines(log), localStorageMore: { "idle.open": "true" } })).slots("nav");
+  assert.deepEqual([(await of(live)).at(-1), (await of([...live, read])).at(-1)], [t.ansi2, t.ansi2]);
+  assert.equal((await of(live, { status: "working" })).at(-1), null, "on the next thing");
+  assert.equal((await of(live, { created_ms: at - 1000 })).at(-1), null, "another had its name");
+});
+
 test("a pointer passing over rows reads no terminal, and one going between a row and its card reads once", async () => {
   const { row, rest, asked, cx } = await sidebar({ workers: [worker("nav"), worker("menu"), worker("tabs")] }), looks = () => asked.filter(([verb]) => verb === "read").length;
   for (const id of ["tabs", "menu", "tabs"]) { row(`row-agent-${id}`).handlers.on_hover(true, cx); row(`agent-${id}`); row(`row-agent-${id}`).handlers.on_hover(false, cx); }
