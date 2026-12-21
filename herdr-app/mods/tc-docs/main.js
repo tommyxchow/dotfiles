@@ -1015,11 +1015,12 @@ export default class Docs extends View {
 
   // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
   // at one line, so there it takes two. `taken` is what the time and a button take of the first.
+  // The chip's smaller word ends on the title's line, as the number does. Centered, it ends 2 pixels over it.
   headed(t, title, { color, chip = null, many = null, right, taken, less = 0, found = false }) {
-    const tight = this.tight(), room = this.across().column - less, words = (line, wide) => this.lit(t, line, 16, wide, found).text_size(16).font_medium().text_color(color);
+    const lowered = (el) => div().flex_none().relative().top(2).child(el), tight = this.tight(), room = this.across().column - less, words = (line, wide) => this.lit(t, line, 16, wide, found).text_size(16).font_medium().text_color(color);
     const { first, rest } = tight ? twoLines(title, 16, room, taken) : { first: title, rest: "" };
     return [h_flex().h(22).gap(14).items_center()
-      .child(h_flex().flex_1().min_w(0).gap(10).items_center().child(words(first, room - taken - (chip ? 100 : 0))).children(many ? [many] : []).children(chip && !tight ? [chip] : [])).children(right),
+      .child(h_flex().flex_1().min_w(0).gap(10).items_center().child(words(first, room - taken - (chip ? 100 : 0))).children(many ? [many] : []).children(chip && !tight ? [lowered(chip)] : [])).children(right),
       ...(rest ? [h_flex().h(22).child(words(rest, room))] : [])];
   }
 
