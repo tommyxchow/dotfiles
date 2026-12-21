@@ -44,8 +44,9 @@ export function frontBlock(front, skip = []) {
   return shown.length ? [{ kind: "front", rows: shown, text: "" }] : [];
 }
 
-// The marks a line ends a fence with, wherever that is set in or quoted.
-const fenceEnd = (line) => /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+// The marks a line ends a fence with, wherever that is set in. Quoted deeper than the fence is, it's part of the code.
+const depth = (lead) => lead.split(">").length - 1;
+const fenceEnd = (line, quotes = 0) => { const [, lead, mark] = /^([\s>]*)(`{3,}|~{3,})\s*$/.exec(line) ?? []; return mark && depth(lead) <= quotes ? mark : undefined; };
 const ends = (mark, fence) => Boolean(mark) && mark[0] === fence[0] && mark.length >= fence.length;
 // A fence that starts on a bullet's own line, and how far in that bullet is. One that's never closed ends with
 // its list, at a line no further in than the bullet, after a blank one.
@@ -55,15 +56,15 @@ const pastItem = (line, edge, blank) => blank && Boolean(line.trim()) && setIn(l
 // Says of each line in turn whether it's code: in a fence, wherever that is set in, quoted or on a
 // bullet, or set in by 4 after a blank line.
 function codeReader() {
-  let fence = null, quoted = false, edge = -1, blank = true, indented = false;
+  let fence = null, quoted = false, quotes = 0, edge = -1, blank = true, indented = false;
   return (line) => {
     if (fence && !(quoted && !/^\s*>/.test(line)) && !pastItem(line, edge, blank)) {
       blank = !line.trim();
-      if (ends(fenceEnd(line), fence)) fence = null;
+      if (ends(fenceEnd(line, quotes), fence)) fence = null;
       return true;
     }
     const open = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(?:\[[ xX]\]\s+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
-    fence = open?.[1] ?? null; edge = ITEM_FENCE.test(line) ? setIn(line) : -1; quoted = Boolean(open) && /^\s*>/.test(line);
+    fence = open?.[1] ?? null; edge = ITEM_FENCE.test(line) ? setIn(line) : -1; quoted = Boolean(open) && /^\s*>/.test(line); quotes = open ? depth(open[0]) : 0;
     indented = !fence && /^(?: {4}|\t)/.test(line) && (blank || indented);
     blank = !line.trim();
     return Boolean(fence) || indented;

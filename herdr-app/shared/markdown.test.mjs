@@ -163,6 +163,17 @@ test("a code example opened on a bullet ends at its own fence, and stays one pie
   assert.deepEqual(blocks("- ```a``` is code\n\n## After")[1], ["h2", "After"], "a span on one line opens nothing");
 });
 
+test("a fence quoted deeper than the one around it is part of the example", () => {
+  const item = "- ```md\n  > ```\n  text <!-- kept -->\n  ```";
+  assert.deepEqual(pageOf(`${item}\n\n## After`).blocks.map((b) => [b.kind, b.text]), [["text", item], ["h2", "After"]]);
+  assert.deepEqual(pageOf("```md\n> ```\nx <!-- kept -->\n```\n\n## After").blocks.map((b) => [b.kind, b.text]), [["code", "```md\n> ```\nx <!-- kept -->\n```"], ["h2", "After"]]);
+  for (const lead of ["> ", "- > "]) {
+    const rest = lead === "> " ? "> " : "  > ", text = `${lead}\`\`\`md\n${rest}> \`\`\`\n${rest}x <!-- kept -->\n${rest}\`\`\`\n${rest}y <!-- gone -->`;
+    assert.match(pageOf(text).body, /x <!-- kept -->/, lead);
+    assert.doesNotMatch(pageOf(text).body, /gone/, lead);
+  }
+});
+
 test("a tag left open at a line's end doesn't take the code under it", () => {
   const text = "Where i <a\n```js\nconst f = (x) => x;\nf(1);\n```\nAfter";
   assert.equal(pageOf(text).body, text);
