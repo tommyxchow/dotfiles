@@ -759,6 +759,18 @@ test("HQ leads with no pin, and what it started has rows of its own by state, wi
   assert.notEqual(ids()[0], "agent-hq");
 });
 
+test("a plain session on its own is never folded out of sight while it's idle", async () => {
+  const at = (...agents) => reset({ agents, terminals: agents.map((a) => ({ address: a.address, state: "live" })), spaces: space(agents.map((a) => a.tab)) });
+  const { AgentList } = await loadMod("tc-side/agents.js"), { cx } = context(), ids = (list) => list.rows(theme()).map((r) => r.elementId.replace(/^row-/, ""));
+  at(agent("t1", "idle"));
+  const list = new AgentList(cx, true);
+  assert.deepEqual(ids(list), ["agent-section-status-idle", "agent-t1"], "under its heading, so it holds still as its turns come and go");
+  list.rows(theme())[0].handlers.on_click(null, cx);
+  assert.deepEqual([ids(list), localStorage.getItem("idle.open")], [["agent-section-status-idle"], undefined], "and it still closes");
+  at(agent("t1", "idle"), agent("t2", "working"));
+  assert.deepEqual(ids(new AgentList(cx, true)), ["agent-section-status-working", "agent-t2", "agent-section-status-idle"]);
+});
+
 test("the state headings are quiet, and only a count that's yours to act on has a color", async () => {
   reset({ agents: [agent("t1", "working"), agent("t2", "blocked")], terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }], spaces: space(["tab-t1", "tab-t2"]) });
   const { AgentList } = await loadMod("tc-side/agents.js"), t = theme();

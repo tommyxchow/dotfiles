@@ -233,6 +233,8 @@ export class AgentList {
     this.persist = persist;
     this.workingOpen = localStorage.getItem("working.open") !== "false";
     this.idleOpen = localStorage.getItem("idle.open") === "true";
+    // With nothing but idle ones Idle starts open, since closed it would be all there is, like for one plain session between turns.
+    this.onlyIdleOpen = true;
     this.folded = new Set();
     this.pendingPins = new Map();
     this.writingPins = new Set();
@@ -611,7 +613,7 @@ export class AgentList {
       else groups.push({ id, label: byPriority ? sections[section] : agent.space_name ?? "No space", members: [item], state: byPriority ? section : null });
     }
     return groups.flatMap(({ id, label, members, state }) => {
-      const idle = state === "idle", working = state === "working";
+      const idle = state === "idle", working = state === "working", only = idle && groups.length === 1;
       const rowsOf = ({ agent: a }) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
@@ -620,10 +622,11 @@ export class AgentList {
       };
       if (id === "leads") return members.flatMap(rowsOf);
       // The card is the whole list, so nothing in it is folded.
-      const all = Boolean(this.within), open = all || (idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
+      const all = Boolean(this.within), open = all || (only ? this.onlyIdleOpen : idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
       const toggle = (_e, cx) => {
         this.cards.reset(); // Open, it has no card, and Herdr never says the pointer left the one it had.
-        if (idle) {
+        if (only) this.onlyIdleOpen = !open;
+        else if (idle) {
           this.idleOpen = !open;
           if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
         } else if (working) {
