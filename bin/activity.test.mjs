@@ -517,6 +517,22 @@ test("a doc to read stays in the log when its session says more without one, unt
   assert.deepEqual(told(doc, live, closed("a", 9, 20, { sha: "one", title: "It's live" })), ["shipped: It's live"], "one that shipped isn't waiting to be read");
 });
 
+// The sidebar hears of GitHub's own runs alone, and push-watch of a deploy beside them too.
+test("a deploy that failed stands until a look that saw it says it passed", () => {
+  const runs = "https://github.com/me/app/actions/runs/7", deploy = "https://dash.test/build/1", close = closed("a", 9, 5);
+  const ci = (hour, minute, more) => push("1", "passed", hour, minute, { since: iso(9, 4), links: [runs], ...more }), failed = push("1", "failed", 9, 20, { since: iso(9, 4), links: [runs, deploy] });
+  const wrong = ["wrong: CI failed on a push to main in app"], last = (...lines) => only(...lines).find((entry) => entry.kind === "wrong").more.split("\n").at(-1);
+  for (const lines of [[close, ci(9, 10), failed], [close, failed, ci(9, 30)], [close, push("1", "passed", 9, 10, { since: iso(9, 4), links: [runs, deploy] }), failed]]) {
+    assert.deepEqual(told(...lines), wrong);
+    assert.equal(last(...lines), "It hasn't passed since.");
+  }
+  const rebuilt = ci(9, 40, { links: [runs, "https://dash.test/build/2"] });
+  assert.deepEqual(told(close, ci(9, 10), failed, rebuilt).sort(), ["shipped: Work a", ...wrong], "built again");
+  assert.equal(last(close, ci(9, 10), failed, rebuilt), "Passed again at 9:40am.");
+  assert.equal(last(close, ci(9, 10), failed, push("2", "passed", 9, 50)), "Passed again at 9:50am.", "a later push");
+  assert.deepEqual(told(close, ci(9, 10), push("1", "failed", 9, 20, { since: iso(9, 4), links: [runs] })), ["shipped: Work a"], "CI alone, run again after it passed");
+});
+
 test("watching a failed commit again doesn't undo the pass that followed it", () => {
   const again = push("1", "failed", 9, 30, { since: iso(9, 29) }), says = (...lines) => only(...lines).map((entry) => entry.more.split("\n").at(-1));
   assert.deepEqual(says(push("1", "failed", 9, 10), again, push("1", "passed", 9, 40, { since: iso(9, 5) })), ["Passed again at 9:40am."]);

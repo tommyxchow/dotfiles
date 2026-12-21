@@ -122,8 +122,8 @@ export const answersIn = (files) => answersOf(linesIn(files));
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
-export function entriesOf(lines) {
-  const entries = new Map(), live = shipped(lines);
+export function entriesOf(given) {
+  const lines = weighed(given), entries = new Map(), live = shipped(lines);
   for (const said of lines) {
     if (said.push) continue;
     const was = entries.get(said.id), went = live.get(said);
@@ -150,6 +150,15 @@ const commitAt = ({ links = [], sha }) => { const repo = sha && links.map((link)
 const pushOf = (line) => `${line.repo}\n${line.branch}\n${line.id}`;
 // Two watches of one push can end together, and the later one's line be first, so a push began at the earliest of them.
 const startOf = (line) => line.since || line.at;
+
+// The lines with "unknown" for each pass that doesn't settle a push. A failure push-watch saw outside GitHub's
+// own runs, like a deploy's, stands until a later look that saw past those runs too: the sidebar's sees them alone.
+const ofRuns = (link) => /\/actions\/runs\//.test(link), seesRunsOnly = ({ links = [] }) => links.length > 0 && links.every(ofRuns);
+function weighed(lines) {
+  const last = new Map();
+  lines.forEach((line, i) => { if (line.push === "failed" && line.links?.length && !seesRunsOnly(line)) last.set(pushOf(line), i); });
+  return lines.map((line, i) => (line.push === "passed" && last.has(pushOf(line)) && (i < last.get(pushOf(line)) || seesRunsOnly(line)) ? { ...line, push: "unknown" } : line));
+}
 
 // The closing messages that are live, each with when that was and its commit's page. A push that
 // passed speaks for the first message of its session after it began, when that left nothing unpushed
@@ -183,6 +192,7 @@ function failures(lines) {
   const open = new Map(), passes = new Map(), began = new Map(), all = [];
   for (const push of lines.filter((line) => line.push)) began.set(pushOf(push), Math.min(began.get(pushOf(push)) ?? Infinity, startOf(push)));
   for (const push of lines.filter((line) => line.push)) {
+    if (push.push === "unknown") continue;
     const where = `${push.repo} ${push.branch}`, run = open.get(where), since = began.get(pushOf(push)); // Watching it again isn't another push.
     if (push.push === "passed") {
       passes.set(where, Math.max(passes.get(where) ?? 0, since));

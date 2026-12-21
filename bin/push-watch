@@ -183,8 +183,11 @@ if [ "$branch" = "$current" ] && ! git rev-parse -q --verify '@{upstream}' >/dev
 fi
 
 # With no workflow, the checks other apps post are all there is to wait for.
+# A look that never worked tells the activity log nothing, or it would read as
+# fixing an earlier failure.
+past=
 no_ci() {
-  urls=; note passed
+  urls=; [ "$past" = true ] || note passed
   finish 0 "NO CI: $short is on origin/$branch, and it has no GitHub Actions workflow, so nothing tested it. $1"
 }
 [ -n "$has_ci" ] || { [ -n "$repo" ] && command -v gh >/dev/null; } || no_ci "Checks from other services couldn't be read."
@@ -246,10 +249,10 @@ list_others() {
       | (.object | checks | select(.state == "PENDING" or (.at | fromdateiso8601) >= $since)
           | if .state == "PENDING" or $since > 0 or .on == env.PW_BRANCH
             then ["now", .name, (.state | ascii_downcase), .url] else ["unsure", .name] end),
+        (if has("past") and .past == null then ["far"] else empty end),
         (.past.history.nodes // [] | length as $read
           | (if env.PW_FROM == env.PW_SHA then .[1:] else . end)
           | map(select(any(.checkSuites.nodes[]; .branch.name == env.PW_BRANCH)))
-        (if has("past") and .past == null then ["far"] else empty end),
           | (if $read == 50 and . == [] and env.PW_PRIOR == "" then ["far"] else empty end),
             ([.[:3][] | checks | .name] | unique[] | ["before", .]))
       | @tsv'
@@ -377,7 +380,8 @@ fi
 good=
 while IFS=$'\t' read -r _ name state url; do
   [ -n "$name" ] || continue
-  urls="$urls${url:+ $url}"
+  # The activity log tells a check outside CI by its link, so one with none gets the commit's.
+  urls="$urls ${url:-https://$repo/commit/$sha}"
   echo "$name: $state"
   case "$state" in
     success) good="$good, $name" ;;

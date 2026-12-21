@@ -311,8 +311,10 @@ expect 3 "NO RESULT: *couldn't read its CI*" "with CI unreadable, a deploy still
 deploy() { echo "{\"contexts\": [{\"context\": \"deploy/site\", \"state\": \"$1\", \"targetUrl\": null, \"createdAt\": \"2099-01-01T00:00:00Z\"}]}"; }
 ci_passes; others 1 "$(statuses=$(deploy PENDING) on)"; others 2 "$(statuses=$(deploy SUCCESS) on)"
 expect 0 'GREEN: *deploy/site passed*' "a commit status is waited for too"
+noted "pushed passed *--link https://github.com/o/r/runs/1 --link https://github.com/o/r/commit/$sha"
 ci_passes; others 1 "$(statuses=$(deploy ERROR) on)"
 expect 1 'RED: *deploy/site error*' "a commit status that errored is red"
+noted "pushed failed *--link https://github.com/o/r/runs/1 --link https://github.com/o/r/commit/$sha"
 ci_passes; others 1 "$(on)" "$(statuses=$(deploy SUCCESS) on)"
 expect 3 "NO RESULT: *deploy/site*never*" "a status an earlier push had is waited for" main 2
 
@@ -329,6 +331,7 @@ ci_passes no-ci; others 1 "$(on "$(posted SUCCESS)")"
 expect 0 'GREEN: *Cloudflare / site passed*' "a deploy that passed is green with no workflow"
 ci_passes no-ci; others 1 fail
 expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still say NO CI"
+noted ''  # An earlier failure in the log would read as fixed.
 ci_passes no-ci; others 1 "$(on "$(posted NEUTRAL)")"
 expect 0 "NO CI: *(Cloudflare / site neutral)*" "a neutral check with no workflow tested nothing"
 
@@ -360,11 +363,11 @@ pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"
 expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "and when that push is only watched" main 2
 echo '[]' >"$FAKE/activity.json"
 expect 3 "NO RESULT: CI passed *no earlier push of main*" "and with no record of it the verdict says so" main 2
-pushed_at 2026-01-01T00:00:00Z "$none"
-expect 0 'GREEN: *' "a branch's first push has none to look for" main 2
 pushed_at 2026-01-01T00:00:00Z "${none//0/1}"; echo gone >"$FAKE/ahead"
 expect 3 "NO RESULT: CI passed *no earlier push of main*" "or when GitHub no longer has where the branch was" main 2
 echo 51 >"$FAKE/ahead"
+pushed_at 2026-01-01T00:00:00Z "$none"
+expect 0 'GREEN: *' "a branch's first push has none to look for" main 2
 
 # Pushes that don't land, or can't be confirmed.
 fresh
