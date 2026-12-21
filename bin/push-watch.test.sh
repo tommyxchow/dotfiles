@@ -32,6 +32,8 @@ cat >"$tmp/bin/gh" <<'STUB'
 # holds `fail` is an error, and one that holds `hang` never answers. Runs are narrowed by commit and branch, as GitHub does.
 # `api graphql` answers others/1.json the same way: a list of commits, newest
 # first, each shaped as GitHub's history gives it. With none, nothing else posted.
+# Asked for the history of an earlier commit, it starts $FAKE/ahead of them down (1), or has none for `gone`.
+# `api repos/o/r/activity` answers activity.json, the branch's own record of its pushes.
 # `api repos/o/r/check-runs/<id>/annotations` answers a job's notes, from notes-<id>.json:
 # none without the file. A file called <name>-once.json is an error the first time it's asked for,
 # which the real one prints on stdout as well.
@@ -41,15 +43,18 @@ args=" $* "
 verb=$2 id=$3 at= repo= commit= branch= filter= looks=looks count=n
 while [ $# -gt 0 ]; do
   case "$1" in
-    repos/*) at=${1#repos/} at=${at%%/check-runs/*} ;;
+    repos/*) at=${1#repos/} at=${at%%/check-runs/*} at=${at%%/activity*} ;;
     -R) repo=$2 ;; --commit) commit=$2 ;; --branch) branch=$2 ;; --jq) filter=$2 ;;
     --hostname) repo=$2${at:+/$at} ;; owner=*) repo=$repo/${1#*=} ;; name=*) repo=$repo/${1#*=} ;;
+    sha=*) sha=${1#*=} ;; from=*) from=${1#*=} ;;
   esac
   shift
 done
 [ "$repo" = github.com/o/r ] || { echo "gh: wrong repo $repo" >&2; exit 1; }
 if [ "$verb" = view ]; then once "jobs-$id"; jq -r "$filter" "$FAKE/jobs-$id.json" | tr -d '\r'; exit; fi
-case "$verb" in */annotations)
+case "$verb" in */activity*)
+  jq -r "$filter" "$FAKE/activity.json" | tr -d '\r'; exit ;;
+*/annotations)
   id=${verb%/annotations} id=${id##*/}
   once "notes-$id"
   if [ -e "$FAKE/notes-$id.json" ]; then cat "$FAKE/notes-$id.json"; else echo '[]'; fi | jq -r "$filter" | tr -d '\r'; exit ;;
@@ -62,7 +67,9 @@ while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
 if [ "$verb" = graphql ]; then
   # The earlier commits come only when asked for, as they cost more to read.
   past=false; case "$args" in *" past=true "*) past=true ;; esac
-  jq --argjson past "$past" '{data: {repository: {object: (.[0] + if $past then {history: {nodes: .}} else {} end)}}}' "$FAKE/others/$n.json" | jq -r "$filter" | tr -d '\r'; exit
+  skip=0 gone=false; [ "$from" = "$sha" ] || skip=$(cat "$FAKE/ahead")
+  [ "$skip" != gone ] || skip=0 gone=true
+  jq --argjson past "$past" --argjson skip "$skip" --argjson gone "$gone" '{data: {repository: ({object: .[0]} + if $past and $gone then {past: null} elif $past then {past: {history: {nodes: .[$skip:][:50]}}} else {} end)}}' "$FAKE/others/$n.json" | jq -r "$filter" | tr -d '\r'; exit
 fi
 jq --arg c "$commit" --arg b "$branch" \
   'map({headSha: $c, headBranch: "main", event: "push", createdAt: "2026-01-01T00:00:00Z", workflowName: "check", url: "https://github.com/o/r/runs/\(.databaseId)"} + .
@@ -84,7 +91,7 @@ git config --global core.autocrlf input
 fresh() {
   cd "$tmp" || exit 1
   rm -rf remote.git clone looks others jobs-*.json notes-*.json offline drop-* gh.log noted note-exit home/.claude
-  mkdir looks others; echo 0 >n; echo 0 >others-n; : >gh.log
+  mkdir looks others; echo 0 >n; echo 1 >ahead; echo '[]' >activity.json; echo 0 >others-n; : >gh.log
   others 1 "$(on)"
   git init -q --bare remote.git
   git init -q clone; cd clone || exit 1
@@ -330,6 +337,34 @@ expect 3 "NO RESULT: *couldn't read whether Cloudflare / site finished*" "a depl
 noted ''
 ci_passes no-ci; others 1 "$(on)" "$(on "$(posted SUCCESS)")"; others 2 fail
 expect 3 "NO RESULT: *couldn't read whether Cloudflare / site finished*" "nor is one an earlier push had"
+
+# With no workflow there is no run to date the push by, and its own record of pushes says when it was.
+pushed_at() { printf '[{"before": "%s", "after": "%s", "timestamp": "%s"}, {"before": "0", "after": "1", "timestamp": "2019-01-01T00:00:00Z"}]' "$2" "$sha" "$1" >"$FAKE/activity.json"; }
+none=$(printf '0%.0s' {1..40})
+ci_passes no-ci; git push -q origin main 2>/dev/null; others 1 "$(at=topic on "$old")"
+expect 3 "NO RESULT: *Cloudflare / site*another branch*" "another branch's old deploy isn't this one's when the push can't be dated"
+noted ''
+pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"; others 2 "$(at=topic on "$(ended=2026-01-01T00:01:00Z posted SUCCESS)")"
+echo 0 >"$FAKE/others-n"
+expect 0 "NO CI: *" "nor when it was before the push"
+expect 0 'GREEN: *Cloudflare / site passed*' "one that ended after the push is"
+others 1 "$(on "$old")"; rm "$FAKE/others/2.json"; echo '[]' >"$FAKE/activity.json"
+expect 0 'GREEN: *Cloudflare / site passed*' "an old one is when the commit was only ever on this branch"
+
+# A push of so many commits that the one before it is out of reach from the tip.
+many() { for _ in $(seq "$1"); do printf '%s,' "$nothing"; done; }
+earlier="$(many 50)$(on "$(posted SUCCESS)")"
+ci_passes; echo 51 >"$FAKE/ahead"; others 1 "$(on)" "$earlier"
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "a deploy is waited for after a push of more than 50 commits" main 2
+pushed_at 2026-01-01T00:00:00Z "$(git rev-parse HEAD~)"
+expect 3 "NO RESULT: CI passed *Cloudflare / site*never*" "and when that push is only watched" main 2
+echo '[]' >"$FAKE/activity.json"
+expect 3 "NO RESULT: CI passed *no earlier push of main*" "and with no record of it the verdict says so" main 2
+pushed_at 2026-01-01T00:00:00Z "$none"
+expect 0 'GREEN: *' "a branch's first push has none to look for" main 2
+pushed_at 2026-01-01T00:00:00Z "${none//0/1}"; echo gone >"$FAKE/ahead"
+expect 3 "NO RESULT: CI passed *no earlier push of main*" "or when GitHub no longer has where the branch was" main 2
+echo 51 >"$FAKE/ahead"
 
 # Pushes that don't land, or can't be confirmed.
 fresh

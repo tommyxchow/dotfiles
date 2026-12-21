@@ -66,12 +66,11 @@ note() {
 }
 
 # landed: 0 when origin's branch has the commit, at its tip or under a later
-# push, 1 when it doesn't, 2 when origin couldn't be asked. Sets `exists`.
+# push, 1 when it doesn't, 2 when origin couldn't be asked. Sets `exists` and `tip`.
 landed() {
-  local tip
   tip=$(git ls-remote --exit-code "$from" "refs/heads/$branch")
   case $? in
-    0) exists=1 ;;
+    0) exists=1 tip=${tip%%[[:space:]]*} ;;
     2) exists=; return 1 ;;
     *) return 2 ;;
   esac
@@ -79,7 +78,7 @@ landed() {
   # folder can write FETCH_HEAD in between. Writing the commit graph takes a lock
   # that a second fetch in the same repo fails on.
   git -c fetch.writeCommitGraph=false fetch -q "$from" "refs/heads/$branch" || return 2
-  git merge-base --is-ancestor "$sha" "${tip%%[[:space:]]*}"
+  git merge-base --is-ancestor "$sha" "$tip"
   case $? in 0) ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
@@ -154,6 +153,9 @@ hint=
 [ -n "$exists" ] || [ "$branch" = "$current" ] ||
   finish 2 "NOT PUSHED: origin has no branch $branch, and it isn't the one checked out here.$hint"
 
+# `prior` is where the branch was before this push: empty when that isn't known, and
+# `none` for a new branch.
+prior=
 if [ "$there" = 0 ]; then
   echo "origin/$branch already has $short, so there was nothing to push."
 else
@@ -164,7 +166,7 @@ else
     jq -n --arg cwd "$PWD" '{tool_name: "Bash", cwd: $cwd, tool_input: {command: "git push origin HEAD"}}' |
       bash "$guard" || finish 2 "NOT PUSHED: the push guard stopped it, see above. After pushing by sha, run this again to watch."
   fi
-  since=$(date +%s)
+  since=$(date +%s) prior=${tip:-none}
   git push origin "$sha:refs/heads/$branch"
   pushed=$?
   landed
@@ -189,6 +191,13 @@ no_ci() {
 [ -n "$repo" ] ||
   finish 3 "NO RESULT: $short is on origin/$branch, but origin isn't a GitHub URL, so its CI can't be read."
 
+# For a commit only watched, both come from GitHub's own record of the branch's pushes.
+if [ "$there" = 0 ]; then
+  read -r since prior <<<"$(PW_SHA=$sha twice gh api "repos/${repo#*/}/activity?ref=refs/heads/$branch&per_page=100" --hostname "${repo%%/*}" \
+    --jq '[.[] | select(.after == env.PW_SHA)][0] // empty | "\((.timestamp | fromdateiso8601) - 5) \(if .before | test("^0+$") then "none" else .before end)"')"
+  since=${since:-0}
+fi
+
 # Every run this commit's push started on this branch, one per line. GitHub
 # also files scheduled, issue, and Dependabot runs under a branch's latest
 # commit. CodeQL's default setup counts as one of those, so it isn't read.
@@ -203,38 +212,46 @@ list_runs() {
 
 # list_others <past>: the checks other apps posted, as `now <name> <state> <url>`
 # and, when <past> is true, those on this branch's last three pushes, as `before
-# <name>`. Those are how a missing check is known, since GitHub opens a queued
+# <name>`, or `far` when it couldn't get to them. Those are how a missing check is known, since GitHub opens a queued
 # suite for every installed app on every push, whether or not it will ever post.
 # They cost about ten times as much to read as this commit's, so ask once.
 # A result older than this push came from another branch's push of the same
 # commit, so it isn't read. One such build that ends after this push still is,
-# since GitHub files both under the first branch.
+# since GitHub files both under the first branch. When nothing says when this push
+# was, one that isn't filed under this branch is `unsure <name>`.
 list_others() {
-  local left=$((deadline - SECONDS)) path=${repo#*/}
+  local left=$((deadline - SECONDS)) path=${repo#*/} from=$sha
+  case "$prior" in '' | none) ;; *) from=$prior ;; esac
   # shellcheck disable=SC2016
-  PW_BRANCH=$branch PW_SINCE=$since limited $((left > 30 ? 30 : left < 12 ? 12 : left)) \
-    gh api graphql --hostname "${repo%%/*}" -f owner="${path%%/*}" -f name="${path#*/}" -f sha="$sha" -F past="$1" -f query='
-      query($owner: String!, $name: String!, $sha: GitObjectID!, $past: Boolean!) {
+  PW_BRANCH=$branch PW_SINCE=$since PW_SHA=$sha PW_FROM=$from PW_PRIOR=$prior limited $((left > 30 ? 30 : left < 12 ? 12 : left)) \
+    gh api graphql --hostname "${repo%%/*}" -f owner="${path%%/*}" -f name="${path#*/}" -f sha="$sha" -f from="$from" -F past="$1" -f query='
+      query($owner: String!, $name: String!, $sha: GitObjectID!, $from: GitObjectID!, $past: Boolean!) {
         repository(owner: $owner, name: $name) { object(oid: $sha) { ... on Commit {
           status { contexts { context state targetUrl createdAt } }
-          checkSuites(first: 100) { nodes { app { slug name }
-            checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name status conclusion detailsUrl completedAt } } } }
-          history(first: 50) @include(if: $past) { nodes {
+          checkSuites(first: 100) { nodes { branch { name } app { slug name }
+            checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name status conclusion detailsUrl completedAt } } } } } }
+          past: object(oid: $from) @include(if: $past) { ... on Commit { history(first: 50) { nodes {
             status { contexts { context } }
             checkSuites(first: 20) { nodes { branch { name } app { slug name }
               checkRuns(first: 100, filterBy: {checkType: LATEST}) { nodes { name } } } } } }
         } } } }' --jq '
       def checks:
         (.checkSuites.nodes[] | select(.app.slug != "github-actions") | . as $suite | .checkRuns.nodes[]
-          | {name: "\($suite.app.name) / \(.name)", url: .detailsUrl, at: .completedAt,
+          | {name: "\($suite.app.name) / \(.name)", url: .detailsUrl, at: .completedAt, on: $suite.branch.name,
              state: (if .status == "COMPLETED" then .conclusion else "PENDING" end)}),
         (.status.contexts[]? | {name: .context, url: .targetUrl, at: .createdAt,
              state: (if .state == "EXPECTED" then "PENDING" else .state end)});
-      .data.repository.object
-      | (checks | select(.state == "PENDING" or (.at | fromdateiso8601) >= (env.PW_SINCE | tonumber))
-          | ["now", .name, (.state | ascii_downcase), .url]),
-        ([.history.nodes[1:][]? | select(any(.checkSuites.nodes[]; .branch.name == env.PW_BRANCH))][:3]
-          | [.[] | checks | .name] | unique[] | ["before", .])
+      (env.PW_SINCE | tonumber) as $since
+      | .data.repository
+      | (.object | checks | select(.state == "PENDING" or (.at | fromdateiso8601) >= $since)
+          | if .state == "PENDING" or $since > 0 or .on == env.PW_BRANCH
+            then ["now", .name, (.state | ascii_downcase), .url] else ["unsure", .name] end),
+        (.past.history.nodes // [] | length as $read
+          | (if env.PW_FROM == env.PW_SHA then .[1:] else . end)
+          | map(select(any(.checkSuites.nodes[]; .branch.name == env.PW_BRANCH)))
+        (if has("past") and .past == null then ["far"] else empty end),
+          | (if $read == 50 and . == [] and env.PW_PRIOR == "" then ["far"] else empty end),
+            ([.[:3][] | checks | .name] | unique[] | ["before", .]))
       | @tsv'
 }
 
@@ -325,14 +342,15 @@ aside() { [ -z "$notes" ] || echo " (${notes#, })"; }
 # from CI one look is enough, since only a failed check changes that verdict.
 ci="CI passed on $short ($branch)"
 [ -n "$has_ci" ] && [ -z "$stuck" ] || ci="$short is on origin/$branch"
-errors=0 others= before= pending= missing= past=true tries=6
+errors=0 others= before= pending= missing= unsure= far= past=true tries=6
 [ -n "$has_ci" ] || tries=2  # a repo with no workflow may have nothing to read
 while :; do
   if now=$(list_others "$past"); then
     # Now that there is something to read, a look that fails is worth more tries.
     errors=0 tries=6 others=$(grep '^now' <<<"$now")
+    unsure=$(awk -F '\t' '$1 == "unsure" { print $2 }' <<<"$now")
     pending=$(awk -F '\t' '$1 == "now" && $3 == "pending" { print $2 }' <<<"$now")
-    [ "$past" = false ] || before=$(grep '^before' <<<"$now")
+    [ "$past" = false ] || { before=$(grep '^before' <<<"$now"); far=$(grep '^far' <<<"$now"); }
     past=false
     missing=$(awk -F '\t' '$1 == "now" { seen[$2] = 1 } $1 == "before" && !seen[$2] { print $2 }' <<<"$others"$'\n'"$before")
     # Anything but these has failed, and then the rest can't change the verdict.
@@ -375,6 +393,8 @@ done <<<"$others"
 [ -z "$has_ci" ] || [ -n "$green" ] || finish 3 "NO RESULT: every CI run on $short ($branch) was skipped$(aside)$urls"
 [ -z "$pending" ] || finish 3 "NO RESULT: $ci, but $(list "$pending") hadn't finished after ${SECONDS}s$(aside)$urls"
 [ -z "$missing" ] || finish 3 "NO RESULT: $ci, but $(list "$missing") never posted a result in ${SECONDS}s, though earlier pushes had one, so I stopped waiting$(aside)$urls"
+[ -z "$unsure" ] || finish 3 "NO RESULT: $ci, but $(list "$unsure") may be from a push of the same commit to another branch, since GitHub's record of this push couldn't be found$(aside)$urls"
+[ -z "$far" ] || finish 3 "NO RESULT: $ci, but no earlier push of $branch could be found in its last 50 commits, so a check they had could still be missing$(aside)$urls"
 [ -n "$has_ci$good" ] || no_ci "No other service's check had passed on it by then either$(aside)."
 note passed
 finish 0 "GREEN: $ci${good:+, and ${good#, } passed}$(aside)$urls"
