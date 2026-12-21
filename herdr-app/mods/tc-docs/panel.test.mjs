@@ -1412,25 +1412,28 @@ test("the last part switches between days and kinds, and keeps the pick", async 
   assert.match(list(draw()), /Today/);
 });
 
-test("older days and the rest of a kind are folded until they're opened, and stay open", async () => {
-  const many = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open(many, { ...here, shared: readAll }), shown = (tree) => findAll(tree, (n) => /^doc-~/.test(n.elementId ?? "")).length;
-  docs.runCommand("view=kind", cx);
-  assert.equal(shown(draw()), 3); assert.equal(text(find(draw(), "more-kind:plan")), "3 more");
-  click(find(draw(), "more-kind:plan"), cx);
-  assert.equal(shown(draw()), 6); assert.equal(shown((await page()).draw()), 6);
-
-  docs.runCommand("view=day", cx);
-  const noon = new Date().setHours(12, 0, 0, 0);
-  docs.docs.forEach((doc, i) => { doc.at = noon - (i < 2 ? 0 : 100) * 86400000; });
-  assert.equal(shown(draw()), 2); assert.equal(text(find(draw(), "more-day:Older")), "Older4");
+test("both views show recent docs and fold older ones with their count, until they're opened", async () => {
+  const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open({ ...files, "t5/more.md": "# More\n\nText.\n" }, { ...here, shared: readAll }), rows = () => findAll(draw(), (n) => /^(doc-~|folder-)/.test(n.elementId ?? "")).length;
+  const noon = new Date().setHours(12, 0, 0, 0), days = [0, 1, 4, 100, 100, 100, 100];
+  docs.docs.forEach((doc, i) => { doc.at = noon - days[i] * 86400000; });
+  assert.equal(rows(), 2);
+  assert.deepEqual(["Last 7 days", "Older"].map((name) => text(find(draw(), `more-day:${name}`))), ["Last 7 days1", "Older4"], "docs, as the headings count them, though two are one task");
   click(find(draw(), "more-day:Older"), cx);
-  assert.equal(shown(draw()), 6);
+  assert.equal(rows(), 5);
+
+  docs.runCommand("view=kind", cx);
+  assert.equal(rows(), 2); assert.equal(text(find(draw(), "more-kind:plan")), "Older5");
+  click(find(draw(), "more-kind:plan"), cx);
+  assert.equal(rows(), 7); assert.deepEqual(JSON.parse(localStorage.getItem("unfolded")), ["day:Older", "kind:plan"], "for the next page too");
+  assert.match(text(find(draw(), "docs-list")), /Older5Last 7 days.*Older/s);
 });
 
-test("four of a kind all show, since a row that hides one takes its place", async () => {
-  const four = Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`t${i}/plan.md`, `# Task ${i}\n\nText.\n`])), { docs, draw, cx } = await open(four, { ...here, shared: readAll });
-  docs.runCommand("view=kind", cx);
-  assert.equal(findAll(draw(), (n) => /^doc-~/.test(n.elementId ?? "")).length, 4); assert.equal(find(draw(), "more-kind:plan"), null);
+test("a doc that needs you or is unread leads the page however old it is, and never hides in a fold", async () => {
+  const { docs, draw } = await open({ "a/plan.md": "# A\n\nVerdict: needs you: pick.\n", "b/plan.md": "# B\n\nText.\n", "c/plan.md": "# C\n\nVerdict: good.\n", "d/plan.md": "# D\n\nVerdict: good.\n" }, { ...here, shared: { "tc.docs": { since: 0, seen: {}, done: {} } } });
+  docs.docs.forEach((doc, i) => { doc.at = Date.now() - (i === 3 ? 0 : 200) * 86400000; });
+  const list = text(find(draw(), "docs-list"));
+  assert.match(list, /Still waiting.*Worth reading.*Everything else2.*Older1$/s);
+  assert.ok(find(draw(), `doc-${key("a/plan.md")}`) && find(draw(), `doc-${key("b/plan.md")}`));
 });
 
 test("a row's chip says its doc's kind, dimmer on one that's read and gone in a tight pane", async () => {

@@ -104,8 +104,7 @@ const tint = (t, current) => t.ansi3 + (current ? "70" : "38");
 // at 4.5:1 in light. A quiet one is half gray, and still reads at that.
 const hueOf = (t, names) => { const [one, two] = [names].flat().map((name) => t[name]); return two ? mix(one, two, 0.5) : one; };
 const inkOf = (t, { ink }, quiet = false) => (quiet ? mix(t.dim, hueOf(t, ink), 0.5) : mix(hueOf(t, ink), t.foreground, 0.1));
-const NEWEST = 3; // How many of each kind show before the rest, so the first few kinds share a quarter of a 4K screen.
-const DAYS_OPEN = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
+const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
 const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take two lines or so, and what a glance takes in.
 
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
@@ -954,29 +953,32 @@ export default class Docs extends View {
   // The arrow of a row that opens in place, in the column the marks hang in.
   arrow(t, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().child(svg(`${ICON}/chevron-${open ? "down" : "right"}.svg`).size(ICON_PX).flex_none().text_color(t.dim)); }
 
-  // Older days, or the rest of a kind, folded into one row until it's pressed.
+  // Older docs, folded into one row with how many there are until it's pressed.
   more(t, key, words, many, rows) {
     const open = this.unfolded.has(key), { pad, gap } = this.rowEdge();
     return [h_flex().id(`more-${key}`).py(6).gap(gap).px(pad).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(key); cx.notify(); })
-      .child(this.arrow(t, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).font_medium().text_color(t.muted).child(words).when(many !== null, (e) => e.child(div().text_color(t.dim).child(String(many))))),
+      .child(this.arrow(t, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).font_medium().text_color(t.muted).child(words).child(div().text_color(t.dim).child(String(many)))),
       ...(open ? rows() : [])];
   }
 
-  // Everything that isn't already above, a day at a time with each task as one row, or by what kind of doc it is.
+  // Everything that isn't already above, a day at a time with each task as one row, or by what kind of
+  // doc it is. Either way recent docs show and older ones are folded with their count. None of those
+  // needs anyone or is unread, since such a doc leads the page however old it is.
   byDays(t, docs) {
-    const { text: edge } = this.rowEdge(), day = (name) => div().pl(edge).pb(4).text_size(13).font_medium().text_color(t.dim).child(name);
     return byDay(byTask(docs)).map(([name, rows], i) => {
       const draw = () => rows.map((row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name })));
-      return v_flex().pt(i ? 20 : 4).gap(2).children(!i || DAYS_OPEN.includes(name) ? [day(name), ...draw()] : this.more(t, `day:${name}`, name, rows.length, draw));
+      return v_flex().pt(i ? 20 : 4).gap(2).children(!i || RECENT.includes(name) ? [this.dayHead(t, name), ...draw()] : this.more(t, `day:${name}`, name, rows.reduce((sum, row) => sum + row.docs.length, 0), draw));
     });
   }
+  dayHead(t, name) { return div().pl(this.rowEdge().text).pb(4).text_size(13).font_medium().text_color(t.dim).child(name); }
   byKinds(t, docs) {
     const { text: edge } = this.rowEdge(), sorted = [...docs].sort((a, b) => b.at - a.at);
     return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of], i) => {
-      const line = (d) => this.line(t, d, { chip: false }), newest = of.length === NEWEST + 1 ? of : of.slice(0, NEWEST), rest = of.slice(newest.length); // One more takes the row that would hide it.
+      const line = (d) => this.line(t, d, { chip: false }), days = byDay(of), older = days.filter(([name]) => !RECENT.includes(name)), many = older.reduce((sum, [, some]) => sum + some.length, 0);
       return v_flex().pt(i ? 24 : 4).gap(2)
         .child(h_flex().pl(edge).pb(4).gap(8).text_size(13).font_semibold().child(div().text_color(inkOf(t, kind)).child(kind.many)).child(div().text_color(t.dim).child(String(of.length))))
-        .children(newest.map(line)).children(rest.length ? this.more(t, `kind:${kind.id}`, `${rest.length} more`, null, () => rest.map(line)) : []);
+        .children(days.filter(([name]) => RECENT.includes(name)).flatMap(([, some]) => some.map(line)))
+        .children(many ? this.more(t, `kind:${kind.id}`, "Older", many, () => older.flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name)), ...some.map(line)])) : []);
     });
   }
 
