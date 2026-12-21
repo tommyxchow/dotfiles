@@ -236,7 +236,7 @@ async function directory(path, on) {
 
 const UNREADABLE = "Couldn't show this file. It may be binary or too large.";
 // Why a file's text can't be shown, or null when it can. A read gives null for a file that isn't there.
-const whyNot = (text) => (text === null ? "This file is no longer available" : text.includes("\0") ? "Binary file, no text preview" : null);
+const whyNot = (text) => (text === null ? "This file is no longer available" : text.includes("\0") ? "Binary file, no text to show" : null);
 
 // Whether a page leaves out the words a search found on a line of its file, like ones in a comment or in where a link goes.
 function leavesOut({ line, mark }, { title, titleLine, blocks, body, above }) {

@@ -907,7 +907,7 @@ test("a page whose file goes away, or turns into something else, says so, and is
   const path = "C:/repos/api/README.md", files = { [path]: README }, { panel, run, draw } = await docPanel(files);
   await run((cx) => panel.show({ path: "README.md" }, cx));
   const { scroll } = panel.file, follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
-  for (const [body, says] of [[undefined, "This file is no longer available"], ["a\0b", "Binary file, no text preview"]]) {
+  for (const [body, says] of [[undefined, "This file is no longer available"], ["a\0b", "Binary file, no text to show"]]) {
     files[path] = body; await follow();
     assert.ok(text(draw()).includes(says), says);
     assert.deepEqual(pieces(draw()), [], "without the old words");
@@ -937,7 +937,7 @@ test("a doc with more pieces than a draw has time for opens as code, and follows
   assert.equal(panel.code, code, "still too long, so the code keeps its place");
 
   const long = files[path], follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
-  for (const [gone, says] of [["a\0b", "Binary file, no text preview"], [null, "This file is no longer available"]]) {
+  for (const [gone, says] of [["a\0b", "Binary file, no text to show"], [null, "This file is no longer available"]]) {
     panel.code.set_selected_range({ start: long.indexOf("- item 700"), end: long.indexOf("- item 700") });
     files[path] = gone; await follow();
     assert.deepEqual([panel.code, panel.fileError], [null, says]);

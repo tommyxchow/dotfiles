@@ -359,10 +359,10 @@ test("the header's menu opens the file in Files and finds in its diff, as the bu
 
   const root = openMenu(panel, panel.fileMenu);
   assert.equal(text(find(root, "menu-open-files")), "Open in Files");
-  assert.equal(text(find(root, "menu-find")), "Find in this diffCtrl+F");
+  assert.equal(text(find(root, "menu-find")), "Find in changesCtrl+F");
   const windows = host.state.window;
   host.state.window = { ...windows, platform: "macos" };
-  assert.equal(text(find(openMenu(panel, panel.fileMenu), "menu-find")), "Find in this diff⌘F", "a Mac's own key on a Mac");
+  assert.equal(text(find(openMenu(panel, panel.fileMenu), "menu-find")), "Find in changes⌘F", "a Mac's own key on a Mac");
   host.state.window = windows;
   find(root, "menu-find").handlers.on_click(null, cx);
 
@@ -1933,9 +1933,9 @@ test("a deleted file is one line saying how much went, with its diff a click awa
   const gone = panel.hiddenNotice(theme());
   panel.open = "kept.txt";
 
-  assert.equal(text(gone), "Deleted, 1,239 linesShow diff");
+  assert.equal(text(gone), "Deleted, 1,239 linesShow changes");
   assert.ok(find(gone, "show-diff"));
-  assert.equal(text(panel.hiddenNotice(theme())), "Removed from git, 1 lineShow diff");
+  assert.equal(text(panel.hiddenNotice(theme())), "Removed from git, 1 lineShow changes");
 });
 
 test("Back from a file the Changes tab opened in Files returns to the tab and leaves the side panel as it was", async () => {

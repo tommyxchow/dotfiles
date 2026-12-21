@@ -1173,7 +1173,7 @@ test("an untracked file's line count matches the lines it draws, whatever its li
     Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "notes.md", context: { key: panel.key() } });
     panel.files = [{ path: "notes.md", status: "A", add: 0, del: 0, fresh: true }];
     await panel.load("notes.md", panel.context);
-    if (content.includes("\0")) { assert.equal(panel.rows[0].text, "Binary file · no text diff"); continue; }
+    if (content.includes("\0")) { assert.equal(panel.rows[0].text, "Binary file, no text to show"); continue; }
     const added = panel.rows.filter(row => row.kind === "+");
     assert.equal(panel.files[0].add, added.length, `seed ${SEED + i}: ${JSON.stringify(content)}`);
     assert.deepEqual(added.map(row => row.number), range(1, added.length));

@@ -25,7 +25,7 @@
 //   "Filter files" box past 8, its match count inside at the right
 //   as in tc-files' boxes; lockfiles, minified, map and snapshot files, deleted
 //   files, and diffs over 4,000 changed lines start hidden, as one line with a
-//   "Show diff" beside it; a shown diff
+//   "Show changes" beside it; a shown diff
 //   draws up to 20,000 lines and says when it stops.
 // - Reading: a file header with the file's name, then its folder, dim, which goes first when the row
 //   is tight, as a file list row's does; previous/next file buttons with the open file's place as a
@@ -418,7 +418,7 @@ async function compareBase(git, compare, head, memo) {
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
 // The two ways to see a change: to read what it is, or go through its lines. A session keeps the one
 // last used for it, in Herdr's shared state. Only List is stored, since Reader is what Changes opens in.
-const VIEWS = [{ id: "reader", label: "Reader", tip: "What changed, to read", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", tip: "Every file and line, with comments", icon: "mods/tc-changes/list.svg" }];
+const VIEWS = [{ id: "reader", label: "Reader", tip: "The changes as a page to read", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", tip: "Every file and line, with comments", icon: "mods/tc-changes/list.svg" }];
 const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
 const HEADER_GAP = 8;
@@ -427,7 +427,7 @@ const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3)}`;
 // Fits "Whitespace changes" beside its switch, and with the compare choices in it, "Branch" beside
 // "origin/main · 12 commits".
 const VIEW_WIDTH = 220, MERGED_WIDTH = 264;
-// Fits "Find in this diff" beside "Ctrl+F", and no more: it opens leftward from a button 194px in at the
+// Fits "Find in changes" beside "Ctrl+F", and no more: it opens leftward from a button 194px in at the
 // panel's narrowest, and a wider one ran off the edge.
 const FILE_MENU_WIDTH = 180;
 // What leaves the header as the panel narrows, first to last. The base and the totals only repeat
@@ -537,7 +537,7 @@ export default class Changes extends View {
     this.comment.on("focus", (_e, cx) => { this.commenting = true; cx.notify(); });
     this.comment.on("blur", (_e, cx) => { this.commenting = false; cx.notify(); });
     this.query = ""; this.matches = []; this.matchesByRow = new Map(); this.findAt = -1;
-    this.findInput = InputState.new({ placeholder: "Find in this diff" });
+    this.findInput = InputState.new({ placeholder: "Find in changes" });
     this.findInput.on("change", (_e, cx) => { this.setQuery(this.findInput.value()); cx.notify(); });
     this.findInput.on("submit", (e, cx) => { this.stepFind(e?.shift ? -1 : 1); cx.notify(); });
     this.findInput.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
@@ -1844,7 +1844,7 @@ export default class Changes extends View {
     if (!file) return;
     if (this.open === path) this.note = null; // What went wrong last time.
     const shown = this.revealed.has(path);
-    // Known-heavy diffs wait for "Show diff" before any git work.
+    // Known-heavy diffs wait for "Show changes" before any git work.
     const reason = shown ? null : hiddenReason(file);
     if (reason) {
       if (this.current(context) && this.open === path) { this.hidden = reason; this.truncated = false; this.setLines([]); }
@@ -1854,7 +1854,7 @@ export default class Changes extends View {
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Couldn't show this file. It may be binary or too large."];
-      else if (text.includes("\0")) lines = ["Binary file · no text diff"];
+      else if (text.includes("\0")) lines = ["Binary file, no text to show"];
       else {
         file.add = countLines(text);
         context.untracked?.set(path, file.add);
@@ -1875,7 +1875,7 @@ export default class Changes extends View {
       answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
       if (this.showsAnswer(answer)) return;
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-      lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text diff available"] : all.slice(first);
+      lines = first < 0 ? [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text changed"] : all.slice(first);
       // The lines between hunks are unchanged, so the working tree file, which every compare
       // option diffs against, has them. A deleted file has no new side, a conflict's diff
       // isn't two-sided, a cut-off diff's end isn't the file's, and the whole file has no gaps.
@@ -2571,12 +2571,12 @@ export default class Changes extends View {
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
-        .child(iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), `Find in this diff (${findKey()})`)))
+        .child(iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), `Find in changes (${findKey()})`)))
       .child(iconButton("change-prev", "mods/tc-changes/chevrons-up.svg", hasChanges, t, () => this.stepChange(-1), "Previous change"))
       .child(iconButton("change-next", "mods/tc-changes/chevrons-down.svg", hasChanges, t, () => this.stepChange(1), "Next change"))
       .when(!parts.tools, (e) => e.child(this.fileMenu.render(t, svg("mods/tc-changes/ellipsis.svg").size(ICON), [
         gone ? { id: "menu-open-files", label: openTip } : { id: "menu-open-files", label: openTip, action: () => this.openInFiles() },
-        { id: "menu-find", label: "Find in this diff", note: findKey(), action: () => this.openFind() },
+        { id: "menu-find", label: "Find in changes", note: findKey(), action: () => this.openFind() },
       ], { width: FILE_MENU_WIDTH, align: "right", tip: "More", icon: true })))
       .child(this.viewedToggle(file, t, parts.word));
   }
@@ -2597,10 +2597,10 @@ export default class Changes extends View {
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
     const text = this.hidden === "deleted" ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
-      : HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
+      : HIDDEN_TEXT[this.hidden] ?? `Large change hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
     return h_flex().flex_1().min_h(0).pr(6).items_start()
       .child(notice(text, t.muted).min_w(0).flex_shrink(1))
-      .child(div().flex_none().py(6).child(textButton("show-diff", "Show diff", t, (cx) => this.reveal(cx))));
+      .child(div().flex_none().py(6).child(textButton("show-diff", "Show changes", t, (cx) => this.reveal(cx))));
   }
 
   planTip() {
@@ -2851,7 +2851,7 @@ export default class Changes extends View {
         .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))))
         .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
-      this.truncated && div().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of this diff`),
+      this.truncated && div().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
       this.note && div().px(14).py(6).text_size(TEXT).text_color(t.ansi1).child(this.note),
     ].filter(Boolean);
     if (!columned) return panel.children(listSide).children(diffSide).children(sendBar);
