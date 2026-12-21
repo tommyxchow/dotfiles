@@ -3345,3 +3345,18 @@ test("the x in Filter files empties it and shows every file again", async () => 
   assert.equal(panel.filter, "");
   assert.equal(panel.shownFiles().length, manyFiles.length);
 });
+
+test("a long comment shows its first lines and a button for the rest, which is where the press finds it", async () => {
+  const panel = await withComments([1, Array.from({ length: 20 }, (_, i) => `point ${i + 1}`).join("\n")]), { id } = panel.pending()[0];
+  panel.inlineBox = () => ({ left: 10, width: 600 }); panel.render(cx);
+  const card = () => panel.inline.cards.get(1)[0], button = () => find(panel.withInline(panel.diffRow(panel.rows[1], 1, theme(), 14, new Set()), 1, theme(), 14), `card-whole-${id}`);
+  const press = () => { const at = panel.cardButtonAt(1, 14 + 22 * card().lines.length + 5, { local_position: { x: 60 } }); panel.pressedButton = at; panel.releasedInside = () => true; panel.pointAt = () => ({ index: 1, below: 14 + 22 * card().lines.length + 5 }); panel.releaseRow(cx, { local_position: { x: 60 } }); return at?.action; };
+  assert.deepEqual([card().lines.length, text(button())], [12, "Show more"]);
+  assert.equal(press(), "whole");
+  assert.deepEqual([card().lines.length, text(button())], [20, "Show less"]);
+  const went = []; panel.diffScroll = { ...panel.diffScroll, offset: () => ({ x: 0, y: 200 }), viewport_size: () => ({ width: 700, height: 400 }), scroll_to_item: (...at) => went.push(at) };
+  assert.equal(press(), "whole"); assert.equal(card().lines.length, 12);
+  assert.deepEqual(went, [[1, "top"]], "folded from far down, it's back at the line it's on");
+  const short = await withComments([1, Array.from({ length: 14 }, () => "point").join("\n")]);
+  short.render(cx); assert.deepEqual([short.inline.cards.get(1)[0].lines.length, short.inline.cards.get(1)[0].long], [14, false], "a line or two more just shows");
+});

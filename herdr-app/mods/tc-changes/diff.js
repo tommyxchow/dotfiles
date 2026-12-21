@@ -798,17 +798,19 @@ export function breakPieces(pieces, breaks) {
   return lines;
 }
 
+// As many of the first letters as `most` holds.
+function firstOf(s, most, wide) {
+  let used = 0, end = 0;
+  for (const c of s) { if ((used += wide(c)) > most) break; end += c.length; }
+  return s.slice(0, end);
+}
+
 // A comment's text in lines at most `width` wide, broken at spaces (a longer word is cut), at
 // most `max` lines, the last ending in "…" when more was left out. `wide` says how wide some text
 // is, in `width`'s own unit: characters, unless told otherwise.
 export function wrapText(text, width, max, wide = (s) => s.length) {
   const room = Math.max(8, width), gap = wide(" "), lines = [];
-  // As many of the first letters as `most` holds.
-  const start = (s, most) => {
-    let used = 0, end = 0;
-    for (const c of s) { if ((used += wide(c)) > most) break; end += c.length; }
-    return s.slice(0, end);
-  };
+  const start = (s, most) => firstOf(s, most, wide);
   for (const paragraph of String(text).split(/\r?\n/)) {
     // A line's own indent, as in a nested list item or a pasted snippet, stays on its first row.
     let line = "", used = 0, indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ");
@@ -828,9 +830,14 @@ export function wrapText(text, width, max, wide = (s) => s.length) {
     lines.push(line);
   }
   while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
+  return cutLines(lines, width, max, wide);
+}
+
+// The first `max` of lines already wrapped to `width`, with "…" on the last when more follow.
+export function cutLines(lines, width, max, wide = (s) => s.length) {
   if (lines.length <= max) return lines;
-  const kept = lines.slice(0, max);
-  kept[max - 1] = `${start(kept[max - 1], room - wide("…")).trimEnd()}…`;
+  const kept = lines.slice(0, max), last = firstOf(kept[max - 1], Math.max(8, width) - wide("…"), wide);
+  kept[max - 1] = `${last.trimEnd()}…`;
   return kept;
 }
 

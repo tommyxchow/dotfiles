@@ -201,7 +201,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { shortNames } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
@@ -358,7 +358,9 @@ const REMOVED_HEIGHT = 2 * PAD + LINE, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx(
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
 // where the x was. Set rather than left to the layout, since a press finds Undo by where it sits.
 const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), WORDS)) + 4, width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END));
-const cardHeight = ({ lines, stacked }) => INLINE_GAP + 2 * PAD + (lines.length + (stacked ? 1 : 0)) * LINE;
+// The line under a comment too long to show whole, as on a doc.
+const wholeWords = (whole) => (whole ? "Show less" : "Show more");
+const cardHeight = ({ lines, long, stacked }) => INLINE_GAP + 2 * PAD + (lines.length + (long ? 1 : 0) + (stacked ? 1 : 0)) * LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
 const linesText = (label) => {
@@ -497,7 +499,7 @@ export default class Changes extends View {
     this.editing = null; this.stash = null; this.boxHeight = null;
     // The words of a comment being written when the panel left a checkout, by its comments' key.
     this.typed = new Map();
-    this.filter = ""; this.revealed = new Set(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
     this.fileFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.plan = null; this.reader = new Reader(this); this.wantLine = null;
@@ -872,6 +874,15 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  // Shows the whole of a long comment, or folds it. Folding one whose line is off the top goes back to that line, or
+  // the lines it takes away would leave you far down the file.
+  foldComment(id, index, cx) {
+    if (!this.whole.delete(id)) this.whole.add(id);
+    else if (this.inline.spans.top(index) < this.diffScroll.offset().y) this.diffScroll.scroll_to_item(index, "top");
+    this.layoutInline();
+    cx.notify();
+  }
+
   releaseRow(cx, event) {
     if (this.pressedButton) {
       const pressed = this.pressedButton, { index, below } = event && this.releasedInside(event) ? this.pointAt(event) : { index: -1, below: null };
@@ -879,6 +890,7 @@ export default class Changes extends View {
       this.pressedButton = null;
       if (at?.id !== pressed.id || at.action !== pressed.action) return;
       if (at.action === "edit") this.editComment(at.id, cx);
+      else if (at.action === "whole") this.foldComment(at.id, index, cx);
       else if (at.action === "undo") this.undoRemove(at.id, cx);
       else this.removeComment(at.id, "card", cx);
       return;
@@ -2158,6 +2170,15 @@ export default class Changes extends View {
       .child(shift === null ? this.rowText(row, index, t, breaks) : h_flex().flex_1().min_w(0).overflow_hidden().child(this.rowText(row, index, t, breaks).ml(-shift)));
   }
 
+  // A comment's words in lines `width` em wide, kept until either changes, since every draw asks and a pasted log is long.
+  wrappedComment({ id, text }, width) {
+    const had = this.commentLines.get(id);
+    if (had?.text === text && had.width === width) return had.lines;
+    const lines = wrapText(text, width, Infinity, textEm);
+    this.commentLines.set(id, { text, width, lines });
+    return lines;
+  }
+
   // Where the open file's pending comments go: each under the last of its lines that still reads
   // as quoted (one with no such line left shows only in the list at the panel's foot), stacked in
   // the order they were added, and the comment box under the selection's last row, after them,
@@ -2197,7 +2218,9 @@ export default class Changes extends View {
         continue;
       }
       // Measured letter by letter, in em, since a line that ran past its card would lose its last words.
-      const { stacked, room } = cardRoom(linesText(c.lines), this.inlineBox(side, size).width), entry = { c, side, stacked, lines: wrapText(c.text, room / WORDS, CARD_LINES, textEm) };
+      const { stacked, room } = cardRoom(linesText(c.lines), this.inlineBox(side, size).width), every = this.wrappedComment(c, room / WORDS);
+      // A line or two more just shows, since the button takes a line itself.
+      const long = every.length > CARD_LINES + 2, whole = long && this.whole.has(c.id), entry = { c, side, stacked, long, whole, lines: long && !whole ? cutLines(every, room / WORDS, CARD_LINES, textEm) : every };
       cards.set(index, [...(cards.get(index) ?? []), entry]);
       add(index, cardHeight(entry));
     }
@@ -2298,7 +2321,11 @@ export default class Changes extends View {
       const height = this.entryHeight(entry);
       if (y < height) {
         // The buttons are centered on the card's first line, or on the one under its words, as withInline draws them.
-        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? entry.lines.length * LINE : 0);
+        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? (entry.lines.length + (entry.long ? 1 : 0)) * LINE : 0);
+        if (entry.long) {
+          const under = INLINE_TOP + PAD + entry.lines.length * LINE, from = this.inlineBox(entry.side, settings().font_size).left + WORDS_AT;
+          if (y >= under && y < under + LINE && x >= from && x < from + px(wholeWords(entry.whole))) return { id: entry.c.id, action: "whole" };
+        }
         if (entry.box || entry.space || y < top || y >= top + CARD_BUTTON) return null;
         const { left, width } = this.inlineBox(entry.side, settings().font_size), end = left + width - CARD_END;
         if (entry.removed) {
@@ -2327,11 +2354,12 @@ export default class Changes extends View {
   // it's on, Edit and remove. Every card is unsent, so none says so. Drawn inside the
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard(entry, t, size) {
-    const { c, side, lines, stacked } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
+    const { c, side, lines, long, whole, stacked } = entry, { left, width } = this.inlineBox(side, size), { corner, over, box } = lookOf(t);
     const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(box - 5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
     const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate()).child(linesText(c.lines)))
       .child(h_flex().flex_none().child(button("edit", PENCIL, "Edit this comment")).child(button("remove", CLOSE, "Remove this comment")));
-    const words = v_flex().flex_1().min_w(0).children(lines.map((line) => div().h(LINE).flex_none().truncate().text_color(t.foreground).child(line)));
+    const words = v_flex().flex_1().min_w(0).child(div().h(lines.length * LINE).flex_none().overflow_hidden().whitespace_nowrap().text_color(t.foreground).child(lines.join("\n")))
+      .when(long, (e) => e.child(h_flex().h(LINE).flex_none().child(div().id(`card-whole-${c.id}`).flex_none().text_size(TEXT).font_medium().text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).child(wholeWords(whole)))));
     return div().w_full().h(cardHeight(entry)).flex_none().pt(INLINE_TOP).pl(left)
       .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(corner).bg(over)
         .child(stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends)));
