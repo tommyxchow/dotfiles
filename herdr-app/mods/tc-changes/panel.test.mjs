@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod as load, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
-import { rowPitch, lineView } from "./diff.js";
 import { TEXT, ROW, BAR, BESIDE_AT, dress, lookOf } from "../../shared/look.js";
 import { textPx } from "../../shared/lines.js";
+
+const { rowPitch, lineView } = await load("tc-changes/diff.js");
 
 const TABULAR = "Allo TT Tabular";
 
@@ -297,13 +298,13 @@ async function panelShowing(path, width) {
 
 const pathOf = (panel) => kids(find(panel.fileHeader(panel.files, theme()), "file-path")).map(text);
 
-test("the open file's place reads n/N between the previous and next file buttons", async () => {
+test("the open file's place reads 3 of 27 between the previous and next file buttons", async () => {
   const panel = await panelShowing("src/notes.md", 500);
 
   const steps = find(panel.fileHeader(panel.files, theme()), "file-steps");
 
   const [previous, place, next] = kids(steps);
-  assert.equal(text(place), "3/27");
+  assert.equal(text(place), "3 of 27");
   assert.equal(previous.elementId, "file-prev");
   assert.equal(next.elementId, "file-next");
 });
@@ -317,7 +318,7 @@ test("with one file there is no place to show, only the two buttons", async () =
 });
 
 test("a short folder shows whole after the name once it fits, and one of wide glyphs is measured as wide, so it drops", async () => {
-  const shown = async (path) => pathOf(await panelShowing(path, 416));
+  const shown = async (path) => pathOf(await panelShowing(path, 432));
 
   assert.deepEqual(await shown("src/app-19.js"), ["app-19.js", "src"]);
   assert.deepEqual(await shown("文档/app-19.js"), ["app-19.js"]);
@@ -330,9 +331,9 @@ test("the place keeps the width of its longest value, thousands separators and a
 
   const [, place] = kids(find(panel.fileHeader(panel.files, theme()), "file-steps"));
 
-  assert.equal(text(place), "3/1,200");
-  // "1,200/1,200" at 13px: eight tabular digits at 8.19px, two commas at 0.3em and a slash at 0.4em.
-  assert.equal(style(place, "min_w"), 79);
+  assert.equal(text(place), "3 of 1,200");
+  // "1,200 of 1,200" at 13px: eight tabular digits at 8.19px, and two commas and " of " by their own widths.
+  assert.equal(style(place, "min_w"), 95);
 });
 
 test("as the panel narrows the header's tools fold into a menu, then the file steps go, then the word Viewed, and the name keeps its room", async () => {
@@ -896,20 +897,20 @@ test("a file row's counts sit in two columns as wide as the list's longest, so t
 
   const counts = files.map(f => kids(panel.fileRow(f, theme(), slots)).slice(2));
 
-  // At 13px a tabular digit is 8.19px and a sign 0.65em and "." and "k" under that: "+1.2k" 36px and "−30" 25px.
-  assert.deepEqual(counts.map((row) => row.map((cell) => style(cell, "min_w"))), [[36, 25], [36, 25], [25]]);
-  assert.deepEqual(counts.map((row) => row.map(text)), [["+1", "−1"], ["+1.2k", ""], ["−30"]], "a file with nothing added leaves that room to its name");
-  assert.deepEqual(files.map((f) => panel.pathRoom(slots, f) - panel.pathRoom(slots, files[0])), [0, 0, 36 + 8]);
+  // At 13px a tabular digit is 8.19px and a sign 0.65em and "." and "K" by their own: "+1.2K" 38px and "−30" 25px.
+  assert.deepEqual(counts.map((row) => row.map((cell) => style(cell, "min_w"))), [[38, 25], [38, 25], [25]]);
+  assert.deepEqual(counts.map((row) => row.map(text)), [["+1", "−1"], ["+1.2K", ""], ["−30"]], "a file with nothing added leaves that room to its name");
+  assert.deepEqual(files.map((f) => panel.pathRoom(slots, f) - panel.pathRoom(slots, files[0])), [0, 0, 38 + 8]);
   assert.equal(style(counts[0][0], "justify_end"), true, "right-aligned, so the last digits line up");
   // Tabular digits: a 1 takes an 8's room, so "+1" and "+8" end in the same place.
-  assert.equal(findAll(counts[1][0], (n) => style(n, "font_family") === TABULAR).length, 1, "+1.2k in the font's own tabular digits");
+  assert.equal(findAll(counts[1][0], (n) => style(n, "font_family") === TABULAR).length, 1, "+1.2K in the font's own tabular digits");
 });
 
 test("a huge file's counts are shortened in its row, so they don't take the names' room, and its tooltip has them whole", async () => {
   const files = [[999, 1000], [1250, 9949], [9950, 15000]].map(([add, del], i) => ({ path: `${i}.js`, status: "M", add, del }));
   const panel = await panelOnRepo(files), rows = files.map((file) => panel.fileRow(file, theme(), panel.countSlots(files)));
 
-  assert.deepEqual(rows.map((row) => kids(row).slice(-2).map(text)), [["+999", "−1k"], ["+1.3k", "−9.9k"], ["+10k", "−15k"]]);
+  assert.deepEqual(rows.map((row) => kids(row).slice(-2).map(text)), [["+999", "−1K"], ["+1.3K", "−9.9K"], ["+10K", "−15K"]]);
   assert.equal(rows[2].tip, "2.js\n+9,950 −15,000");
 });
 

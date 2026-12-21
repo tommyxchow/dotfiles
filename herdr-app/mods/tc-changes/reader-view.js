@@ -7,13 +7,14 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
-import { CAPS, COMMIT_FORMAT, DIFF_FORMAT, fullTime, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD, whenAt } from "./reader.js";
-import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, thousands, tokenize, wrapBreaks } from "./diff.js";
+import { CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
+import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
 import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { count, day, moment, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
@@ -47,7 +48,6 @@ const NARROW = 460; // Narrower than this, a row keeps only its name, its counts
 const gapOver = ({ close }) => (close ? CLOSE_GAP : FILE_GAP);
 // A way to more, quieter than what it's under, with its words level with the column's.
 const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).font_family(UI_FONT).ml(-10);
-const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`);
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 let pagesMade = 0;
 
@@ -514,12 +514,12 @@ export class Reader {
       });
     }
     if (kind === "old") return box().when(Boolean(item.fresh), (e) => changeBar(t, item.fresh, 9, 0)(e)).pt(9).text_size(["code", "table", "front"].includes(item.like) ? 14 : 16).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
-    if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${plural(item.count, "line", "lines")}`, item, t));
+    if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`, item, t));
     if (kind === "rest") return box().pt(8).child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
     const button = (id, label, onClick, top) => box().pt(top).child(h_flex().child(quiet(id, label, t, onClick)));
-    if (kind === "commits") return button("more-commits", `Show ${plural(item.count, "earlier commit", "earlier commits")}`, (cx) => this.toggle("commits", cx), 6);
-    if (kind === "past") return button("past", `Open ${plural(item.count, "more file", "more files")} in List`, (cx) => this.panel.toList(null, null, cx), 32);
-    return button(`more-${item.key}`, `Open ${item.lines ? plural(item.lines, "more changed line", "more changed lines") : plural(item.changes, "more change", "more changes")} in List`, (cx) => this.panel.toList(item.path, item.line, cx), 10);
+    if (kind === "commits") return button("more-commits", `Show ${count(item.count, "earlier commit", "earlier commits")}`, (cx) => this.toggle("commits", cx), 6);
+    if (kind === "past") return button("past", `Open ${count(item.count, "more file", "more files")} in List`, (cx) => this.panel.toList(null, null, cx), 32);
+    return button(`more-${item.key}`, `Open ${item.lines ? count(item.lines, "more changed line", "more changed lines") : count(item.changes, "more change", "more changes")} in List`, (cx) => this.panel.toList(item.path, item.line, cx), 10);
   }
 
   title(t, column) {
@@ -528,7 +528,7 @@ export class Reader {
     return div().w(column).pt(32).pb(12)
       .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().child(title))
       .child(h_flex().pt(8).text_size(TEXT).line_height(1.5).text_color(t.dim)
-        .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : fullTime(at)))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${whenAt(at, { inSentence: true })}` : ""}${note}`)));
+        .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : moment(at)))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)));
   }
 
   commit({ commit, foldKey, open, key }, t, column) {
@@ -538,7 +538,7 @@ export class Reader {
       .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.child(svg(open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).text_color(t.dim))))
       .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
       .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
-      .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, fullTime(commit.at))).child(whenAt(commit.at))));
+      .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, moment(commit.at))).child(day(commit.at))));
   }
 
   counts(file, t, slots = null) {
@@ -559,7 +559,7 @@ export class Reader {
     // On a narrow panel a note shows only where it leaves the name whole, past the letter's and the row's own space.
     const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
     // On a narrow panel the viewed count leaves before it would push the totals out.
-    const label = `${this.panel.limited ? "First " : ""}${plural(files.length, "file", "files")}`, seen = `${thousands(viewed)} viewed`;
+    const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`, seen = `${thousands(viewed)} viewed`;
     const roomy = textPx(label, 18) * 1.06 + textPx(seen, TEXT) + slots.add + slots.del + 8 + 3 * 10 <= column; // 18 is semibold, a little wider.
     return div().w(column).pt(28)
       .child(h_flex().h(ROW).mb(4).gap(10).items_center()
@@ -580,7 +580,7 @@ export class Reader {
           .child(this.counts(file, t, slots));
       }))
       .when(listed.length < files.length, (e) => e.child(h_flex().pt(6).child(all ? quiet("all-files", `Open all ${thousands(files.length)} files in List`, t, (cx) => this.panel.toList(null, null, cx))
-        : quiet("all-files", `Show ${plural(files.length - listed.length, "more file", "more files")}`, t, (cx) => this.toggle("files", cx)))));
+        : quiet("all-files", `Show ${count(files.length - listed.length, "more file", "more files")}`, t, (cx) => this.toggle("files", cx)))));
   }
 
   // M, A or D in a slot of its own width, so the names after it line up.
@@ -620,7 +620,7 @@ export class Reader {
         .map(lights(t, `gone-${item.key}`, { color: `${t.ansi1}18`, press: `${t.ansi1}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
         .child(svg(item.open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
-        .child(div().flex_none().text_color(t.dim).child(plural(item.count, "line", "lines"))))
+        .child(div().flex_none().text_color(t.dim).child(count(item.count, "line", "lines"))))
       .when(Boolean(item.open), (e) => e.child(words));
   }
 
@@ -646,7 +646,7 @@ export class Reader {
           const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [], tint = rowTint(row.kind, t);
           return h_flex().min_h(height).flex_none().px(11).items_start().when(Boolean(tint), (e) => e.bg(tint)).child(rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(-inset * wide));
         })))
-      .when(item.cut > 0, (e) => e.child(h_flex().pt(6).child(quiet(`cut-${item.key}`, `Open ${plural(item.cut, "more changed line", "more changed lines")} in List`, t, open))));
+      .when(item.cut > 0, (e) => e.child(h_flex().pt(6).child(quiet(`cut-${item.key}`, `Open ${count(item.cut, "more changed line", "more changed lines")} in List`, t, open))));
   }
 
   // Once past the summary, where you are and the way on.

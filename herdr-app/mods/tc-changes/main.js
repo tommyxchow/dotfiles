@@ -29,7 +29,7 @@
 //   draws up to 20,000 lines and says when it stops.
 // - Reading: a file header with the file's name, then its folder, dim, which goes first when the row
 //   is tight, as a file list row's does; previous/next file buttons with the open file's place as a
-//   short "n/N" between them while the list sits over the diff; a + or − beside each changed line's
+//   short "3 of 27" between them while the list sits over the diff; a + or − beside each changed line's
 //   numbers; syntax colors
 //   in Files' palette; changed words marked in paired removed/added lines. The
 //   diff rows, tokenizer and the other pure helpers moved to diff.js (tested in
@@ -145,9 +145,9 @@
 // - Holding still: while a newly picked session loads, its sections keep the last
 //   one's sizes; a reload of the open file keeps the line at the top of the view
 //   in place when lines above it changed; session status marks sit in a fixed slot;
-//   the file header's "n/N" and the find count keep the width of their longest
+//   the file header's "3 of 27" and the find count keep the width of their longest
 //   value, and the header's file count a width set by its length, so nothing beside
-//   them shifts as digits tick; every count, total and n/N draws tabular
+//   them shifts as digits tick; every count, total and "3 of 27" draws tabular
 //   digits (shared/figures.js), so a ticking number's digits don't shift either.
 // - Code draws in the terminal's font and weight (shared/code-font.js).
 // - Look: the approved one, as Files has it, which is all in shared/look.js; the rows, text boxes, switches,
@@ -201,13 +201,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, thousands, lineView, followMarks, readsAs } from "./diff.js";
+import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { shortNames } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
 import { textEm, textPx } from "./shared/lines.js";
 import { failed, notice } from "./shared/notice.js";
@@ -309,15 +310,11 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
 // Syntax coloring needs every row before it (block comments), so very long diffs stay plain.
 const TOKEN_ROWS = 3000;
 // Over the diff, the list shrinks to five rows while a file is open, so the diff gets the height. A
 // longer list shows half of the next row, since one that ends between two looks like all there is.
 const LIST_ROWS = 10, OPEN_LIST_ROWS = 5, FILTER_AFTER = 8;
-// A row's line count, kept to four characters: the longest sets every row's column, so one lockfile's
-// "+15,000" would cut all the names. The row's tooltip has the whole number.
-const short = (n) => (n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1).replace(".0", "")}k` : `${Math.round(n / 1000)}k`);
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
@@ -942,7 +939,7 @@ export default class Changes extends View {
     const rows = this.selectedRows();
     if (!rows.length) return;
     cx.write_to_clipboard(quoteRows(rows).join("\n"));
-    this.copied = `Copied ${plural(rows.length, "line", "lines")}`;
+    this.copied = `Copied ${count(rows.length, "line", "lines")}`;
     cx.notify();
   }
 
@@ -1099,7 +1096,7 @@ export default class Changes extends View {
         const sent = new Set(list.map(c => c.id));
         this.setPending(this.pending(root, on).filter(c => !sent.has(c.id)), root, on);
         this.removed = this.removed.filter(r => r.key !== this.commentsKey(root, on));
-        this.sent = `Sent ${plural(list.length, "comment", "comments")} to ${target.label}`;
+        this.sent = `Sent ${count(list.length, "comment", "comments")} to ${target.label}`;
       } catch (e) {
         this.sendError = `Couldn't send to ${target.label}: ${e?.message ?? e}. Your comments are still here.`;
       } finally {
@@ -2411,8 +2408,8 @@ export default class Changes extends View {
   countSlots(shown) {
     let add = 0, del = 0;
     for (const f of shown) {
-      if (f.add > 0) add = Math.max(add, figuresPx(`+${short(f.add)}`, TEXT));
-      if (f.del > 0) del = Math.max(del, figuresPx(`−${short(f.del)}`, TEXT));
+      if (f.add > 0) add = Math.max(add, figuresPx(`+${compact(f.add)}`, TEXT));
+      if (f.del > 0) del = Math.max(del, figuresPx(`−${compact(f.del)}`, TEXT));
     }
     return { add, del };
   }
@@ -2428,14 +2425,14 @@ export default class Changes extends View {
   // One already viewed steps back, with a check in place of its letter.
   fileRow(f, t, slots) {
     const open = this.open === f.path, viewed = Boolean(f.viewed), dim = open ? lookOf(t).faint : t.dim;
-    const count = (text, width, color) => h_flex().flex_none().min_w(width).justify_end().text_color(color).when(viewed, (e) => e.opacity(0.7)).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
+    const cell = (text, width, color) => h_flex().flex_none().min_w(width).justify_end().text_color(color).when(viewed, (e) => e.opacity(0.7)).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
     return listRow(t, open).id(`file-${f.path}`).gap(8)
       .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
       .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? amberText(t) : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, this.pathRoom(slots, f), t, false, dim)))
-      .when(f.add > 0, (e) => e.child(count(`+${short(f.add)}`, slots.add, greenText(t))))
-      .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(count(f.del > 0 && `−${short(f.del)}`, slots.del, t.ansi1)));
+      .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, greenText(t))))
+      .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.ansi1)));
   }
 
   // A session's comment count in the picker's menu. In the folder on screen it goes only on the session a
@@ -2505,8 +2502,8 @@ export default class Changes extends View {
     const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
     if (!file) return null;
     const gone = file.status === "D" && !file.onDisk, hasChanges = !this.hidden && this.changes?.length > 0;
-    // "n/N" keeps the width of its longest value, so the arrow and path beside it don't shift as it ticks.
-    const counter = `${thousands(shown.length)}/${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
+    // "3 of 27" keeps the width of its longest value, so the arrow and path beside it don't shift as it ticks.
+    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
     const px = { tools: ROW + 2, steps: this.columned() ? 0 : 2 * ROW + 2 + (counted ? figuresPx(counter, TEXT) + 2 : 0) + 2, word: VIEWED_WIDTH - ROW };
     const parts = { tools: true, steps: px.steps > 0, word: true };
     // The row's padding, the name's, the two change arrows, the first of the tools, Viewed's box and the gaps between them.
@@ -2517,7 +2514,7 @@ export default class Changes extends View {
     return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT)
       .when(parts.steps, (e) => e.child(h_flex().id("file-steps").flex_none().gap(2).items_center()
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
-        .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)}/${thousands(shown.length)}`, TEXT))))
+        .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
         .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
       .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : file.path))
         .children(this.pathParts(file, room(), t, true)))
@@ -2548,7 +2545,7 @@ export default class Changes extends View {
 
   hiddenNotice(t) {
     const file = this.files.find(f => f.path === this.open);
-    const text = this.hidden === "deleted" ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${thousands(file?.del ?? 0)} ${file?.del === 1 ? "line" : "lines"}`
+    const text = this.hidden === "deleted" ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
       : HIDDEN_TEXT[this.hidden] ?? `Large diff hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
     return h_flex().flex_1().min_h(0).pr(6).items_start()
       .child(notice(text, t.muted).min_w(0).flex_shrink(1))
@@ -2644,9 +2641,9 @@ export default class Changes extends View {
     const bare = props()?.bare === true;
     // The file count's digits are tabular and its width follows its length, so the base beside
     // it holds still while digits tick ("12 files" to "13 files").
-    const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : plural(this.files.length, "file", "files");
+    const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : count(this.files.length, "file", "files");
     const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
-    const baseLabel = branchDiff ? `vs ${this.base.ref} · ${plural(this.base.ahead, "commit", "commits")}` : "";
+    const baseLabel = branchDiff ? `vs ${this.base.ref} · ${count(this.base.ahead, "commit", "commits")}` : "";
     const here = this.location(), following = { target: here.target, folder: this.root ?? here.cwd };
     const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
@@ -2727,7 +2724,7 @@ export default class Changes extends View {
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.
             .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
-            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? plural(comments.length, "comment", "comments") : "No comments"))
+            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
             .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
               .map(tipOn(t, "comments-send", target && `Send to ${target.label}`)))))
@@ -2751,7 +2748,7 @@ export default class Changes extends View {
       // straight across, 4px above and below the box, which puts its text on the file name's baseline.
       layout.filter && div().flex_none().px(6).pt(4).h(columned ? BAR : BAR - 1).when(columned, (e) => e.border_b(1).border_color(t.border))
         .child(field(t, "file-filter", this.filterInput, this.filtering, {
-          note: filtered && shown.length ? plural(shown.length, "match", "matches") : "",
+          note: filtered && shown.length ? count(shown.length, "match", "matches") : "",
           clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
         })),
       // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row

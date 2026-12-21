@@ -1,8 +1,10 @@
 // node --test herdr-app/mods/tc-changes/plan.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { namesCheckout, planProgress, planCount } from "./plan.js";
+import { loadMod } from "../../test/fake-host.mjs";
 import { labelPath } from "../../shared/plan-file.js";
+
+const { namesCheckout, planProgress, planCount } = await loadMod("tc-changes/plan.js");
 
 const home = "C:\\Users\\Tommy";
 

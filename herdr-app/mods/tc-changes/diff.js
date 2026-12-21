@@ -1,5 +1,7 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
+import { count, thousands } from "./shared/format.js";
+
 export const LIMITS = {
   // A diff with more changed lines than this starts hidden behind "Show diff".
   autoLines: 4000,
@@ -78,8 +80,6 @@ export function splitLines(text) {
   return lines;
 }
 
-export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
 // Longer diff lines are cut: a megabyte-long line would draw a row millions of pixels wide.
 export const LINE_CHARS = 4000;
 export function capLine(line) {
@@ -144,9 +144,7 @@ export function withGaps(rows, fileLines, open = new Set()) {
 // function git names. A header with neither, like a new file's, says which lines it covers.
 export function hunkLabel(row) {
   const { gap } = row;
-  const lines = gap?.count === 1 ? "line" : "lines";
-  const count = gap ? thousands(gap.count) : "";
-  const action = !gap ? null : gap.open ? `Hide ${count} ${lines}` : row.end ? `Show ${count} more ${lines}` : `Show ${count} ${lines}`;
+  const action = !gap ? null : gap.open ? `Hide ${count(gap.count, "line")}` : `Show ${row.end ? count(gap.count, "more line") : count(gap.count, "line")}`;
   const context = row.end ? "" : row.text.replace(/^@@[^@]*@@/, "").trim();
   if (action || context) return { action, context, open: Boolean(gap?.open) };
   const range = hunkRange(row.text);

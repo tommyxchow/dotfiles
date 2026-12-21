@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { CAPS, COMMIT_FORMAT, DIFF_FORMAT, align, wordChanges, lostWording, oldText, comparePages, pageItems, codeItems, nameAbove, splitDiff, shownHere, fileNote, shortNames, parseCommits, subjectWords, pullText, lastSaid, opening, summaryOf, readSection, readSteps, whenAt, fullTime } = await loadMod("tc-changes/reader.js");
+const { CAPS, COMMIT_FORMAT, DIFF_FORMAT, align, wordChanges, lostWording, oldText, comparePages, pageItems, codeItems, nameAbove, splitDiff, shownHere, fileNote, shortNames, parseCommits, subjectWords, pullText, lastSaid, opening, summaryOf, readSection, readSteps } = await loadMod("tc-changes/reader.js");
 const { diffRows, splitLines, wrapBreaks, wrapIndent } = await loadMod("tc-changes/diff.js");
 
 const cut = (text, ranges) => ranges.map(([from, to]) => text.slice(from, to));
@@ -303,14 +303,6 @@ test("a minified line shows its start, and a table's old rows keep a line each",
 
   const table = (files, lines) => doc("# G", `| Name | Limit |\n| --- | --- |\n| Files | ${files} |\n| Lines | ${lines} |\n| Parts | 48 |`);
   assert.equal(pageItems(comparePages(table(50, 800), table(75, 900))).find((item) => item.kind === "old").text, "Files  50\nLines  800");
-});
-
-test("a moment reads as the time today, then by its day, with the whole of it to hover", () => {
-  const now = new Date(2026, 11, 19, 0, 30).getTime(), at = (...when) => whenAt(new Date(...when).getTime(), { now });
-
-  assert.deepEqual([at(2026, 11, 19, 0, 5), at(2026, 11, 18, 23, 50), at(2026, 11, 13, 9), at(2026, 11, 12, 9), at(2025, 11, 12, 9)], ["12:05am", "Yesterday", "Sun", "Dec 12", "Dec 12, 2025"]);
-  assert.equal(whenAt(now - 3600000, { now, inSentence: true }), "yesterday");
-  assert.equal(fullTime(new Date(2026, 11, 19, 15, 40).getTime()), "Saturday, December 19, 2026 at 3:40pm");
 });
 
 test("changes past a page's cap are counted even where they sit together, with no folds between them", () => {

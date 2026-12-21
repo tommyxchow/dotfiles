@@ -2,7 +2,8 @@
 // changed parts. No Herdr imports, so Node can test it (reader.test.mjs). reader-view.js draws it.
 
 import { pageOf, pieceLines, plain, hash, splitBlocks, listOf, outsideCode } from "./shared/markdown.js";
-import { diffRows, hunkRange, hiddenReason, splitLines, thousands } from "./diff.js";
+import { diffRows, hunkRange, hiddenReason, splitLines } from "./diff.js";
+import { count, thousands } from "./shared/format.js";
 
 // ---- how much Reader shows. It's for knowing what changed, and List has every line.
 
@@ -632,33 +633,14 @@ function topicOf(branch) {
 // A pull request says it for the whole branch, then the commits, then what the session said once it
 // was done, which only counts when it's newer than the last commit. With none, only the files show.
 export function summaryOf({ compare, branch, commits = [], pull = null, said = null, session = null, loose = 0 }) {
-  const also = loose ? ` · ${loose === 1 ? "1 file also has" : `${thousands(loose)} files also have`} uncommitted changes` : "";
+  const also = loose ? ` · ${count(loose, "file also has", "files also have")} uncommitted changes` : "";
   if (pull) return { title: pull.title, body: pullText(pull.body), commits: [], from: "pull", number: pull.number, url: pull.url, note: also };
   if (commits.length === 1) return { title: commits[0].title, body: commits[0].body, commits: [], from: "commit", at: commits[0].at, note: also };
-  if (commits.length) return { title: topicOf(branch) ?? `${thousands(commits.length)} commits`, body: "", commits, from: "commits", note: also };
+  if (commits.length) return { title: topicOf(branch) ?? count(commits.length, "commit"), body: "", commits, from: "commits", note: also };
   // Under Branch the page is about the branch, even while none of it is committed yet.
   const title = compare === "last" ? "The last commit" : compare === "branch" ? topicOf(branch) ?? "Changes on this branch" : "Uncommitted changes";
   if (said && session) return { title, body: opening(said.text), commits: [], from: "session", session, at: said.at, note: "" };
   return { title, body: "", commits: [], from: null, note: "" };
-}
-
-// Herdr's script engine ignores toLocaleDateString's options, so the names are written out.
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-// When something happened, in the fewest words that place it: the time today, "Yesterday", the
-// weekday up to six days back, then the date, with its year once that isn't this one.
-export function whenAt(at, { now = Date.now(), inSentence = false } = {}) {
-  const then = new Date(at), today = new Date(now), midnight = (day) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  const days = Math.round((midnight(today) - midnight(then)) / 86400000), day = DAYS[then.getDay()], month = MONTHS[then.getMonth()];
-  if (days === 0) return clock(then);
-  if (days === 1) return inSentence ? "yesterday" : "Yesterday";
-  if (days > 1 && days < 7) return inSentence ? day : day.slice(0, 3);
-  return `${inSentence ? month : month.slice(0, 3)} ${then.getDate()}${then.getFullYear() === today.getFullYear() ? "" : `, ${then.getFullYear()}`}`;
-}
-const clock = (time) => `${time.getHours() % 12 || 12}:${String(time.getMinutes()).padStart(2, "0")}${time.getHours() < 12 ? "am" : "pm"}`;
-export function fullTime(at) {
-  const then = new Date(at);
-  return `${DAYS[then.getDay()]}, ${MONTHS[then.getMonth()]} ${then.getDate()}, ${then.getFullYear()} at ${clock(then)}`;
 }
 
 // ---- one file, from git's lines of its diff (null for an untracked one) and its text now

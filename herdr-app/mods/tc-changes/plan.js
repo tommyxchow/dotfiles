@@ -1,5 +1,7 @@
 // The Plan button's pure logic: no Herdr imports, so Node can test it (plan.test.mjs).
 
+import { thousands } from "./shared/format.js";
+
 // How many of the newest plan files a guess reads before giving up.
 export const GUESS_FILES = 50;
 
@@ -92,5 +94,5 @@ export function planProgress(markdown) {
 // for one with nothing marked done, since most of those were finished without marking anything.
 export function planCount(progress) {
   const left = progress ? progress.total - progress.dropped : 0;
-  return progress?.done > 0 && left > 0 ? { text: `${progress.done} of ${left}`, finished: progress.done === left } : null;
+  return progress?.done > 0 && left > 0 ? { text: `${thousands(progress.done)} of ${thousands(left)}`, finished: progress.done === left } : null;
 }

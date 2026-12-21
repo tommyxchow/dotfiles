@@ -10,14 +10,16 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
-import {
-  LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, thousands, capLine,
+import { thousands } from "../../shared/format.js";
+import { sendFailure } from "../../shared/send.js";
+
+const {
+  LIMITS, COMPARE, LINE_CHARS, DEFAULT_BRANCH_REFS, displayColumns, untab, diffRows, hunkRange, splitLines, capLine,
   withGaps, mark, changedRange, changeOf, syntaxFor, tokenize, segments, findMatches, hiddenReason, filterFiles, defaultBranch,
   parseNameStatus, parseNumstat, rowSpans, wrapBreaks, wrapWidth, wrapIndent, breakPieces, lineLabel, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth,
   lineNumberDigits, numberColumns, gutterWidth, quoteRows, readOptions, diffFlags, changeStarts,
   stepChange, nextUnviewed, viewedSig, applyViewed, drawnOffset, closeRange, lineView, followMarks, readsAs,
-} from "./diff.js";
-import { sendFailure } from "../../shared/send.js";
+} = await loadMod("tc-changes/diff.js");
 
 const { reviewMessage } = await loadMod("tc-changes/review-message.js");
 
