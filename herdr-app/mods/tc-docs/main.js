@@ -99,6 +99,7 @@ import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
+const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
@@ -222,6 +223,7 @@ export default class Docs extends View {
     if (checking()) return;
     firstRun();
     cx.spawn((cx) => this.load(cx));
+    if (!this.row && !this.docs) cx.timer.after(SLOW, (cx) => { this.slow = true; cx.notify(); });
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) { this.keepWaiting(cx); return; }
     // After a reload it stays on whatever the person moved to.
@@ -1470,6 +1472,14 @@ export default class Docs extends View {
         .when(unread > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.accent).child(String(unread))).child("unread")))
         .when(more > 0, (e) => e.child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(String(more))).child("more today"))));
   }
+  // The list's shape while the first read runs, seconds long with a few hundred docs: a title, and rows as high as the real ones.
+  skeleton(t, { big, edge, short }) {
+    const bar = (width, height) => div().w(width).max_w_full().h(height).rounded(4).bg(t.selected), WORDS = [[180, 420], [120, 360], [210, 460], [150, 300], [170, 400], [130, 340]];
+    return v_flex().id("docs-loading").pl(edge)
+      .child(h_flex().h(Math.round(big * 1.15)).items_center().child(bar(big * 7, Math.round(big * 0.7))))
+      .child(v_flex().pt(short ? 22 : 32).gap(2).children(WORDS.map(([title, line], i) => v_flex().h(short ? 36 : 56).justify_center().gap(10).opacity(1 - i * 0.14).child(bar(title, 12)).when(!short, (e) => e.child(bar(line, 10))))));
+  }
+
   list(t, cx) {
     const now = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim());
     const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
@@ -1486,7 +1496,7 @@ export default class Docs extends View {
     // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
     // The longest title and line there are about 210 wide. The bar hangs under it only where it
     // has its full width and the pane the height.
-    const some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
+    const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
     const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d)), marked = listed.filter((d) => this.marked.has(d.key) && !asksNow(d.at) && !needsYou(d, state())), emptied = this.cleared && !older.length && !marked.length, waiting = [...older, ...marked].sort((a, b) => b.at - a.at), reading = updated.filter((d) => still(d) && !marked.includes(d));
     if (folding.size && !this.hushed) { this.hushed = true; this.cards.reset(); }
@@ -1515,7 +1525,8 @@ export default class Docs extends View {
     return v_flex().id("docs-list").when(Boolean(this.hushed), (e) => e.on_mouse_move((_e, cx) => { if (!folding.size) { this.hushed = false; cx.notify(); } })).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
       // Text starts at the column's edge, like a doc's, after the mark.
       .child(part(0, v_flex().pt(this.top())
-        .child(h_flex().pl(edge).pr(pad).gap(24).items_start().justify_between()
+        .when(waits, (e) => e.child(this.skeleton(t, { big, edge, short })))
+        .when(!waits, (e) => e.child(h_flex().pl(edge).pr(pad).gap(24).items_start().justify_between()
           .child(v_flex().flex_1().min_w(0).gap(8)
             .child(h_flex().relative().min_h(title ? 0 : 35).text_size(big).line_height(1.15).font_semibold().text_color(t.foreground)
               .when(hue && asked > 0, (e) => e.child(div().flex_none().text_color(t.ansi9).child(String(asked))).child(div().child(title.slice(String(asked).length))))
@@ -1523,7 +1534,7 @@ export default class Docs extends View {
               // In the column the list's marks hang in.
               .when(Boolean(hue), (e) => e.child(div().absolute().left(pad + 4 - edge - tick / 2).top(0).bottom(0).flex().items_center().child(checkOver(t, "all-clear", null, !asked, clear.icon, tick)))))
             .when(Boolean(says), (e) => e.child(div().min_h(22).text_size(16).line_height(1.45).text_color(t.muted).child(says))))
-          .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room))))))
+          .when(some && beside, (e) => e.child(v_flex().flex_none().pt(4).child(search().w(room)).when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, room)))))))
         .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
         .when(Boolean(this.error), (e) => e.child(h_flex().pl(edge).pt(16).child(this.button(t, "retry", "Try again", (cx) => cx.spawn((cx) => this.load(cx))))))
         .when(!searching, (e) => e.child(this.motion.room("needs", 12))).when(cards.length > 0, (e) => e.child(v_flex().when(this.tight(), (e) => e.mr(pad - 14)).children(cards.flatMap(({ item, going }) => this.motion.folded(`needs-${item.key}`, !going, () => [this.needsCard(t, item, going && listed.some((d) => d.key === item.key && !needsYou(d, state())))], 8)))))

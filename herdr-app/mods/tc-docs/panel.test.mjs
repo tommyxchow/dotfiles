@@ -2268,6 +2268,14 @@ test("a card that needs you gives a long ask two lines, and has one button as wi
   assert.match(text(card("b.md")), /Types “Read the whole plan and then run the check again\.” in nav, unsent/, "what it types is beside it");
 });
 
+test("a slow first read of the docs shows the list's shape, and a later one keeps what's there", async () => {
+  const { docs, draw } = await open({ "a.md": "# A\n\nVerdict: good.\n" }, here), shape = () => Boolean(find(draw(), "docs-loading")), read = docs.docs;
+  docs.docs = null; docs.slow = false; assert.equal(shape(), false, "nothing flashes by on a quick one");
+  docs.slow = true; assert.equal(shape(), true);
+  docs.error = "No such folder"; assert.equal(shape(), false, "it says what went wrong instead");
+  docs.error = null; docs.docs = read; assert.equal(shape(), false);
+});
+
 test("past four cards the rest wait behind a button, and opened they stay so when you come back", async () => {
   const { docs, draw, cx } = await open(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`q${i}.md`, `# Q${i}\n\nVerdict: needs you: look at ${i}.\n`])), here), cards = () => findAll(draw(), (n) => /^card-.*-lift$/.test(n.elementId ?? "")).length, more = () => find(draw(), "needs-more");
   for (const doc of docs.docs) doc.at = Date.now();
