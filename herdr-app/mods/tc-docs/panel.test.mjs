@@ -936,7 +936,8 @@ const places = (page) => { page.docs.places.open = true; const tree = page.draw(
 const moveTo = async (page, place) => { const row = find(places(page), `place-${place}`); click(row, page.cx); await settle(); await settle(); };
 
 test("the menu at the page's top right moves it, and where it went is where pages open from then on", async () => {
-  const saved = [], page = await open(DOCS, { ...SESSION, panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], spaces: TWO, shared: { layout: "tc", "tc.docs.placed": { tab1: { place: "beside", session: "p1" } } }, readTextFile: async () => "{}", writeTextFile: async (_path, body) => { saved.push(JSON.parse(body).layouts.tc); host.ran.push(["saved"]); } });
+  // Only the settings are empty: a doc read as "{}" stays that way for later tests once it is 5 seconds old.
+  const saved = [], page = await open(DOCS, { ...SESSION, panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }], spaces: TWO, shared: { layout: "tc", "tc.docs.placed": { tab1: { place: "beside", session: "p1" } } }, readTextFile: async (path) => DOCS[path.slice(PLANS.length + 1)] ?? "{}", writeTextFile: async (_path, body) => { saved.push(JSON.parse(body).layouts.tc); host.ran.push(["saved"]); } });
   for (const at of ["home", "agents", null]) {
     page.docs.show(at, page.cx);
     assert.deepEqual(["tab", "below", "beside"].map((place) => text(find(places(page), `place-${place}`))), ["In its own tab", "Below the terminal", "Beside the terminal"]);
