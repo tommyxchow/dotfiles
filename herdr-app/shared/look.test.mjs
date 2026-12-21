@@ -40,6 +40,14 @@ test("words stay readable on everything the look fills, a small gray detail incl
   }
 });
 
+test("a finished step stands out from the page and from a card, and a time on a card is readable", () => {
+  for (const [name, theme] of themes) {
+    const t = dress(theme, LOOKS.approved(theme)), { steps, card, faint } = t.look;
+    for (const fill of [t.background, on(t.background, card)]) assert.ok(contrast(on(fill, steps.done), fill) >= 3, `${name}: ${contrast(on(fill, steps.done), fill).toFixed(2)} on ${fill}`);
+    assert.ok(contrast(faint, on(t.background, card)) >= 4.5, `${name}: a time, ${contrast(faint, on(t.background, card)).toFixed(2)}`);
+  }
+});
+
 test("each look sets the same values, so changing the one in use leaves nothing undrawn", () => {
   const [[, theme]] = themes, names = (look) => Object.keys(look(theme)).sort();
   for (const look of Object.values(LOOKS)) {

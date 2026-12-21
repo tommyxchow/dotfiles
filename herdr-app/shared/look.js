@@ -87,7 +87,7 @@ const approved = (t) => {
     // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
     apart: 1, drop: 4,
     // The six steps, each `w` wide in a row's bar and `h` tall, the one it's at too: its color is what says where the work is.
-    steps: { w: 9, h: 4, done: `${t.muted}${dark ? "99" : "8c"}`, ahead: step(0.26), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
+    steps: { w: 9, h: 4, done: `${t.muted}${dark ? "99" : "a6"}`, ahead: step(0.26), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
     // The dot that says something needs you.
     dot: 10,
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
