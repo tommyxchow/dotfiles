@@ -2168,7 +2168,10 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
   root = panel.render(cx);
   assert.ok(text(find(root, "comments-toggle")).startsWith("No comments"), "the rows around it stay, so its Undo doesn't move");
   assert.ok(text(root).includes("Pick a session above"));
-  click(root, `comment-undo-${second.id}`);
+  click(root, "comments-toggle");
+  assert.equal(find(panel.render(cx), "comments-list"), null, "folded");
+  click(panel.render(cx), "comments-toggle");
+  click(panel.render(cx), `comment-undo-${second.id}`);
   assert.deepEqual(texts(panel), ["second"]);
 
   panel.undoRemove(first.id, cx);
@@ -2470,7 +2473,67 @@ test("while an edit holds a half-written comment aside, the box says it is kept;
   assert.equal(find(panel.render(cx), "draft-kept"), null, "an empty box set aside needs no cue");
 });
 
-test("a comment set aside for an edit comes back without its selection once the rows were renumbered", async () => {
+test("the comment box stays on its lines, with its words, through a switch to side by side and back", async () => {
+  const panel = await commentPanel(HUNK), marks = () => panel.selectedRows().map((row) => row.kind + row.text);
+  panel.sel = { path: "src/a.js", a: 2, b: 3 };
+  panel.setDraft("why three?");
+  panel.render(cx);
+
+  panel.splitOverride = true;
+  let root = panel.render(cx);
+  assert.equal(text(find(root, "comment-box")).includes("Line 2"), true);
+  assert.deepEqual([panel.sel.side, marks()], ["after", ["+const b = 3;"]], "a side at a time, the new one where the last line is new");
+  assert.equal(panel.inline.box, panel.cellAt[3], "under the same line");
+  assert.equal(panel.comment.value(), "why three?");
+
+  panel.splitOverride = null;
+  root = panel.render(cx);
+  assert.ok(find(root, "comment-box"));
+  assert.deepEqual([panel.sel.side, marks(), panel.inline.box], [undefined, ["-const b = 2;", "+const b = 3;"], 3], "back on every line it was opened on");
+  assert.equal(panel.draft, "why three?");
+});
+
+test("the comment box keeps its lines when the diff is read again between two switches", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.sel = { path: "src/a.js", a: 2, b: 3 };
+  panel.splitOverride = true; panel.render(cx);
+  panel.diffLines = panel.diffLines.map((row) => ({ ...row })); panel.buildRows(false);
+  panel.splitOverride = null; panel.render(cx);
+  assert.deepEqual([panel.sel?.a, panel.sel?.b], [2, 3]);
+});
+
+test("a box opened on the old side stays on that side after a look at one column", async () => {
+  const panel = await commentPanel(HUNK);
+  panel.splitOverride = true; panel.render(cx);
+  panel.sel = { path: "src/a.js", a: panel.cellAt[1], b: panel.cellAt[1], side: "before" };
+  panel.render(cx);
+  panel.splitOverride = null;
+  assert.ok(find(panel.render(cx), "comment-box"));
+  panel.splitOverride = true; panel.render(cx);
+  assert.deepEqual([panel.sel.side, panel.selectedRows().map((row) => row.text)], ["before", ["const a = 1;"]]);
+});
+
+test("a box opened on one side holds only that side's lines in one column too", async () => {
+  const panel = await commentPanel(HUNK), lines = () => panel.selectedRows().map((row) => row.kind + row.text);
+  panel.splitOverride = true; panel.render(cx);
+  panel.sel = { path: "src/a.js", a: panel.cellAt[1], b: panel.cellAt[3], side: "after" };
+  panel.render(cx);
+  const picked = lines();
+  panel.splitOverride = null; panel.render(cx);
+  assert.deepEqual(lines(), picked);
+  assert.deepEqual([1, 2, 3].map((i) => panel.inSelection(i, undefined)), [true, false, true], "the line taken out between them isn't tinted");
+});
+
+test("lines added to a selection with Shift stay in it through a switch to side by side and back", async () => {
+  const panel = await commentPanel(HUNK), press = (index, shift) => { panel.pointAt = () => ({ index, below: null }); panel.pressRow({ modifiers: { shift }, local_position: { x: 5, y: 5 } }, cx); panel.releaseRow(cx, { local_position: { x: 5, y: 5 } }); };
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  for (const split of [true, null]) { panel.splitOverride = split; panel.render(cx); }
+  press(5, true);
+  for (const split of [true, null]) { panel.splitOverride = split; panel.render(cx); }
+  assert.deepEqual([panel.sel.a, panel.sel.b], [3, 5]);
+});
+
+test("a comment set aside for an edit comes back on its lines after a switch to side by side", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 1, b: 1 };
   panel.draft = "first";
@@ -2480,13 +2543,12 @@ test("a comment set aside for an edit comes back without its selection once the 
   panel.render(cx);
   pressEdit(panel, 1);
 
-  // A switch to side by side renumbers the rows, as a changed reload or an opened gap does.
   panel.splitOverride = true;
   panel.render(cx);
   panel.cancelBox(cx);
 
-  assert.equal(panel.sel, null, "the old row numbers could point at other lines now");
-  assert.equal(panel.draft, "half a thought", "the text is kept");
+  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["const c = b * 2;"]);
+  assert.equal(panel.draft, "half a thought");
 });
 
 test("Send while an edit is open sends the edited text, and an emptied edit holds Send back", async () => {

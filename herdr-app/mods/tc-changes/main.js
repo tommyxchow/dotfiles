@@ -57,7 +57,7 @@
 //   under the last of its lines (under its own side's half side by side), with Edit and remove
 //   buttons, and commented lines get an accent bar. Edit opens the comment's text in the box in
 //   place of its card, with Cancel and Save; a comment being written meanwhile is set aside and
-//   comes back after. List rows can't hold handlers or a text field, so the cards are
+//   comes back after. An open box stays on its lines through a switch to side by side and back. List rows can't hold handlers or a text field, so the cards are
 //   extra height on their line's row with the buttons found by where they sit, and the box
 //   floats over its place there, moved with each scroll and measured as it grows. Removing a
 //   comment, on its card or in the list at the foot, leaves its words with Undo in its
@@ -724,9 +724,31 @@ export default class Changes extends View {
 
   selectedRows() {
     if (!this.sel || this.sel.path !== this.open) return [];
-    if (this.sel.side) return splitSelection(this.rows, this.cells, this.sel.a, this.sel.b, this.sel.side);
-    const lo = Math.min(this.sel.a, this.sel.b), hi = Math.max(this.sel.a, this.sel.b);
-    return this.rows.slice(lo, hi + 1).filter(r => r.number !== undefined);
+    return this.rowsIn(this.sel);
+  }
+  rowsIn(sel) {
+    if (sel.side) return splitSelection(this.rows, this.cells, sel.a, sel.b, sel.side);
+    const lo = Math.min(sel.a, sel.b), hi = Math.max(sel.a, sel.b);
+    return this.rows.slice(lo, hi + 1).filter((row) => this.holds(sel, row));
+  }
+  // Whether a line between a selection's ends is in it: one made on one side leaves out the other's, in one column too.
+  holds(sel, row) { return row?.number !== undefined && (!sel.whole?.side || sel.whole.marks.has(mark(row))); }
+
+  // Switches between one column and side by side, with the selection, and one set aside for an edit, still on
+  // their lines. Side by side has room for one side of them, the new one unless the last line is one taken out. All of
+  // them are kept as `whole`, so a switch there and back loses none.
+  setSplit(split) {
+    const held = [this.sel, this.stash?.sel].map((sel) => (sel?.path === this.open ? sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side } : null));
+    this.split = split;
+    const [sel, stashed] = held.map((whole) => {
+      const at = whole ? [...this.rows.keys()].filter((i) => whole.marks.has(mark(this.rows[i]))) : [];
+      if (!at.length) return null;
+      const side = whole.side ?? (this.rows[at.at(-1)].kind === "-" ? "before" : "after"), other = side === "before" ? "+" : "-";
+      const kept = at.filter((i) => !split || this.rows[i].kind !== other), [a, b] = [kept[0], kept.at(-1)];
+      return split ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole } : { path: this.open, a, b, side: undefined, whole };
+    });
+    this.sel = sel;
+    if (this.stash) this.stash.sel = stashed;
   }
 
   // Diff rows can't hold their own handlers, so the list's frame turns pointer positions into rows.
@@ -797,7 +819,7 @@ export default class Changes extends View {
     this.heldBox = this.editing ? null : this.inline.box ?? this.inline.held ?? null;
     // Only Cancel and Escape throw an edit away; a press elsewhere keeps its text, unless it's empty.
     if (this.editing) { this.keepEdit(); this.endEdit(); }
-    if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel.b = index;
+    if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel = { ...this.sel, b: index, whole: undefined };
     else this.sel = { path: this.open, a: index, b: index, side };
     this.dragging = true; this.sent = null; this.sendError = null; this.copied = null;
     cx.notify();
@@ -977,7 +999,7 @@ export default class Changes extends View {
   }
 
   // A set-aside selection is row indices, so it goes wherever the live one does when the rows
-  // are renumbered: a reload that changed the diff, an opened gap, a switch to side by side.
+  // are renumbered: a reload that changed the diff, or an opened gap.
   dropStashedSelection() {
     if (this.stash) this.stash.sel = null;
   }
@@ -2029,7 +2051,7 @@ export default class Changes extends View {
   // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
   inSelection(listIndex, side) {
     const sel = this.sel;
-    return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b));
+    return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b) && (side || !sel.whole || this.holds(sel, this.rows[listIndex])));
   }
 
   // Where a line's code starts: after the 3px comment bar, a 7px gap, each number column with the
@@ -2563,7 +2585,7 @@ export default class Changes extends View {
     const split = this.splitOverride ?? this.autoSplit();
     if (split !== this.split) {
       const [top] = this.visibleRows(undefined, this.drawnSpans());
-      this.split = split; this.sel = null; this.dragging = false; this.dropStashedSelection();
+      this.setSplit(split); this.dragging = false;
       if (this.rows.length) this.scrollToRow(top, "top");
     }
     if (!split || this.diffXPath !== this.open) { this.diffX = 0; this.diffXPath = this.open; }
@@ -2685,9 +2707,8 @@ export default class Changes extends View {
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
-    // Removing the last comment keeps the header row while its Undo shows, so that stays where it was.
-    const listed = this.commentsOpen ? this.withRemoved(comments, "list") : [];
-    const listing = comments.length > 0 || listed.length > 0;
+    // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
+    const kept = this.withRemoved(comments, "list"), listed = this.commentsOpen ? kept : [], listing = kept.length > 0;
     const sendBar = [
       (listing || Boolean(this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
         .when(listing, (e) => e
