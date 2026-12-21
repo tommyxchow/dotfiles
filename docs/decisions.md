@@ -35,6 +35,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   which is where Herdr puts them and every `hq` worker starts. A session
   started in this checkout loads one copy either way.
 
+- **`disableSkillShellExecution` in `.claude/settings.json` stops a skill
+  from running a command just by loading (2026-12-21, my pick).** shadcn's
+  skill starts with one that runs `npx shadcn@latest`, so each load ran
+  whatever npm published that day, the reason Chrome's skill was dropped.
+  The setting covers every user, project, and plugin skill and custom
+  command, and only Claude Code's bundled skills and managed ones are exempt
+  ([settings reference](https://code.claude.com/docs/en/settings-reference#disableskillshellexecution)).
+  On that date shadcn's was the only installed skill with such a line. So a
+  first-party skill never uses that syntax: it tells the session to run the
+  command instead. The skill's text still suggests `npx shadcn@latest` for
+  later steps, and a line in `.claude/references/ui.md` points sessions at
+  the project's own copy.
+
 - **Settings key order.** Keep `.claude/settings.json` in the order Claude
   Code itself writes, and put a new key where it would.
 

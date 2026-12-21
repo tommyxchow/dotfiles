@@ -12,6 +12,7 @@
   },
   "model": "opus",
   "disableClaudeAiConnectors": true,
+  "disableSkillShellExecution": true,
   "skillOverrides": {
     "code-review": "user-invocable-only",
     "simplify": "user-invocable-only",
