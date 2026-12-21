@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, text, style } from "../../test/fake-host.mjs";
+import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/picks.md";
@@ -65,6 +66,22 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
   ask("99", Date.now() + 2);
   await settle();
   assert.equal(scrolled.length, before, "one that has gone leaves the doc where it was");
+});
+
+test("a doc opened at a question starts at the picture above it, or above the first of the questions that share it", async () => {
+  const ask = (n, words) => `## ${n}. ${words}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
+  const body = `# Picks\n\nVerdict: needs you: five questions.\n\n![Old](old.png)\n\nWords under it.\n\n${ask(1, "Alone")}![New](new.png)\n\n${ask(2, "First")}${ask(3, "Second")}That was the picture.\n\n${ask(4, "After")}| a | b |\n|---|---|\n| 1 | 2 |\n\n${ask(5, "By table")}`;
+  const { docs, cx } = await open({ body }), { blocks } = docs.doc(), scrolled = docs.scrolls.get(KEY).scrolledTo;
+  [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
+  const piece = (words) => blocks.findIndex((block) => (block.text ?? "").includes(words)) + 1;
+  let at = Date.now();
+  const lands = async (question) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at: at++ }; docs.takeHandoff(cx); docs.arrive(cx); await settle(); return scrolled.at(-1); };
+  assert.equal(await lands("1"), piece("Alone"), "words between it and the picture");
+  assert.equal(await lands("2"), piece("new.png"));
+  assert.equal(await lands("3"), piece("new.png"), "the second of two that share it");
+  assert.equal(docs.jumpedTo, piece("Second") - 1, "and the outline marks the one it was opened at");
+  assert.equal(await lands("4"), piece("After"), "nothing above it");
+  assert.equal(await lands("5"), piece("| a | b |"));
 });
 
 test("answers sent from the doc go in the activity log as one decision", async () => {

@@ -107,6 +107,16 @@ function read(doc) {
   return result;
 }
 export const questionsIn = (doc) => read(doc).found;
+// Where to start reading a question: at the pictures and tables right above it, which are what it's
+// about, or above the first of a run of questions that share them. With none there, at its own words.
+export function startOf(doc, question) {
+  const all = questionsIn(doc), shows = (i) => ["image", "table"].includes(doc.blocks[i]?.kind);
+  let first = question;
+  for (let i = all.indexOf(question) - 1; i >= 0 && all[i].options.at(-1).at + 1 === first.at; i--) first = all[i];
+  let at = first.at;
+  while (shows(at - 1)) at--;
+  return at < first.at ? at : question.at;
+}
 // Whether the doc has choices that couldn't be read as a question, so it may still be asking.
 export const missedSome = (doc) => read(doc).missed;
 

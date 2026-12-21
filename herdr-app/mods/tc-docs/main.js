@@ -54,7 +54,7 @@ import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
-import { questionsIn, splitAsk, isAnswered } from "./questions.js";
+import { questionsIn, splitAsk, isAnswered, startOf } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
@@ -346,8 +346,8 @@ export default class Docs extends View {
     if (!doc || Date.now() > until) { this.arriving = null; return; }
     if (!this.scrolls.get(doc.key).viewport_size().height || !this.measured(doc)) return;
     this.arriving = null;
-    const at = questionsIn(doc).find((q) => q.id === question || q.key === question)?.at;
-    if (at !== undefined) this.jump(doc, at, cx);
+    const asked = questionsIn(doc).find((q) => q.id === question || q.key === question);
+    if (asked) this.jump(doc, asked.at, cx, startOf(doc, asked));
   }
 
   named(path) {
@@ -512,9 +512,10 @@ export default class Docs extends View {
     return topsOf([null, ...doc.blocks].map((_block, i) => this.heights.get(`${doc.key}|${i}`)));
   }
 
-  jump(doc, index, cx) {
+  // `from` is where it scrolls to, for a section best read from a little above it.
+  jump(doc, index, cx, from = index) {
     this.jumpedTo = index; this.held = null;
-    cx.spawn((cx) => scrollToTop(this.scrolls.get(doc.key), this.tops(doc), index + 1, cx));
+    cx.spawn((cx) => scrollToTop(this.scrolls.get(doc.key), this.tops(doc), from + 1, cx));
   }
 
   // A new width gives wide pictures, dense tables and wrapped text new heights, which would move the
