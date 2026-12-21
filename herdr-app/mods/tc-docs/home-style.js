@@ -27,6 +27,7 @@ export const SECTION = 32, SECTION_SHORT = 24;
 const ROWS = {
   asks: [0, 5, 10],
   shipped: [3, 12, 18],
+  docs: [2, 3, 8],
   decided: [2, 3, 8],
 };
 // The table of steps on Agents: a step's column, the one that says how it stands now, and from how much room each fits.
@@ -56,6 +57,8 @@ export function columnsOf(room) {
 export const TABLE_ROW = 50, REACH = 8;
 // From how much room a list says whose each row is.
 export const WHOSE_AT = 560;
+// And from how much a doc's row has its kind beside its title.
+export const KIND_AT = 480;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
 // The agents' cards: how wide one is at least, which gives three across on all of my screen, and the least one of two

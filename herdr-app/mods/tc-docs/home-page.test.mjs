@@ -262,6 +262,18 @@ test("a failed push is there until one passes, and Today says so once all have",
   assert.equal(old.at("section-wrong"), null, "anything else is over with its day");
 });
 
+test("the docs to read are the unread ones and then the newest, without the ones a card has or a report says again", async () => {
+  const day = 24 * HOUR, page = await mod(shared(asks([doc(1)]), work(), { "tc.docs": { since: Date.now() - day / 2, seen: {}, done: {}, opened: {} } }));
+  page.docs.docs = [asking(1, 2), written("plan", "# A plan\n\n## TL;DR\n\n- **It works.** The rest is detail.\n", Date.now() - day), written("new", "# Something new\n\nWords.\n", Date.now() - 1000), written("report-nav", "# Report: nav\n\nDone.\n", Date.now() - day)];
+  const rows = findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? "")).map((n) => n.elementId);
+  assert.deepEqual([...new Set(rows)].filter((id) => !/-(lit|tip)$/.test(id)), ["read-~/docs/new.md", "read-~/docs/plan.md"]);
+  assert.match(text(page.at("section-docs")), /^Docs1 unreadSee all/);
+  page.click("read-~/docs/plan.md");
+  assert.equal(page.docs.active, "~/docs/plan.md");
+  page.docs.show("home", page.cx); page.click("docs-more");
+  assert.equal(page.docs.active, null, "and the heading goes to all of them");
+});
+
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
   const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) }, page = await mod(facts);

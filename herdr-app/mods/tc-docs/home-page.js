@@ -10,6 +10,7 @@ import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { shared, window } from "herdr";
 import { cards, agents } from "./home-cards.js";
 import { decided, shipped, wrong } from "./home-day.js";
+import { docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
@@ -44,12 +45,13 @@ const SECTIONS = {
   side: [
     today,
     wrong,
+    docs,
     decided,
     usage,
     commits,
   ],
   halves: [
-    [today, wrong, usage],
+    [today, wrong, docs, usage],
     [decided, commits],
   ],
 };
@@ -114,14 +116,14 @@ export class HomePage {
       .child(v_flex().gap(SECTION).children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)));
   }
 
-  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, show(id), actionOn(path) }, where `top` is
-  // how far under the bar a page starts and `docs` every doc, or null until they've been read.
-  draw(t, id, { width, height, top, motion, docs, show, actionOn }, cx) {
+  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path) }, where `top` is
+  // how far under the bar a page starts and `docs` every doc, or null until they've been read, and `chip(t, doc)` says what kind one is.
+  draw(t, id, { width, height, top, motion, docs, chip, show, actionOn }, cx) {
     if (window()?.visible) this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; // For this draw only.
-    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, docs, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
