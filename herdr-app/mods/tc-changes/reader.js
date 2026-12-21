@@ -329,14 +329,19 @@ export function pageItems({ pieces, rewritten, total, isNew }, { opened = new Se
   const tinted = !isNew && !rewritten;
   // What shows without opening a fold.
   const near = new Set();
-  pieces.forEach((entry, i) => {
-    if (isSame(entry)) return;
-    near.add(i);
-    for (const k of [i - 1, i + 1]) if (pieces[k]?.block && said(pieces[k].block).length <= CAPS.beside) near.add(k);
-    const over = pieces.findLastIndex((other, k) => k < i && heading(other.block));
-    if (over >= 0 && !heading(entry.block)) near.add(over);
-  });
-  if (isNew || rewritten) { near.clear(); for (let i = 0; i < Math.min(pieces.length, CAPS.newPieces); i++) near.add(i); }
+  if (isNew || rewritten) for (let i = 0; i < Math.min(pieces.length, CAPS.newPieces); i++) near.add(i);
+  else {
+    let over = -1; // The last heading before this piece.
+    pieces.forEach((entry, i) => {
+      const heads = heading(entry.block);
+      if (!isSame(entry)) {
+        near.add(i);
+        for (const k of [i - 1, i + 1]) if (pieces[k]?.block && said(pieces[k].block).length <= CAPS.beside) near.add(k);
+        if (over >= 0 && !heads) near.add(over);
+      }
+      if (heads) over = i;
+    });
+  }
   // A fold over one short piece hides less than it costs to read.
   for (let i = 1; i < pieces.length - 1; i++) if (!near.has(i) && near.has(i - 1) && near.has(i + 1)) near.add(i);
   const lineAt = (i) => { for (let k = i; k < pieces.length; k++) if (pieces[k].line) return pieces[k].line; return total + 1; };

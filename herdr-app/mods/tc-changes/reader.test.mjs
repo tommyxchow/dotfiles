@@ -402,6 +402,20 @@ test("a comment in a pull request's code isn't one of its headings", () => {
   assert.equal(pullText(body), "Adds X.\n\n```sh\n# testing locally\nmake\n```\n\n## Why\n\nBecause.");
 });
 
+test("a code example on a bullet of a pull request doesn't hide the section to leave out after it", () => {
+  assert.equal(pullText("- ```sh\n  make\n  ```\n\n## Test plan\n\nClick it."), "- ```sh\n  make\n  ```");
+});
+
+test("a long new or edited list is laid out in a time that grows with its length", () => {
+  const items = Array.from({ length: 3999 }, (_, i) => `- item ${i}`), after = ["# List", "", "## Items", "", ...items].join("\n");
+  for (const page of [comparePages(null, after), comparePages(after.replaceAll("item", "thing"), after), { ...comparePages(null, after), isNew: false, rewritten: false }]) {
+    let looked = 0;
+    page.pieces = page.pieces.map((entry) => ({ ...entry, get block() { looked++; return entry.block; } }));
+    pageItems(page);
+    assert.ok(looked < 40 * page.pieces.length, `${looked} looks at ${page.pieces.length} pieces`);
+  }
+});
+
 test("a part is named for what was removed or added, not for what it sits above", () => {
   const foo = "function foo() {\n  a();\n  b();\n}\n", baz = "function baz() {\n  c();\n}\n", bar = "function bar() {\n  d();\n}\n", note = (was, now) => readSection({ path: "a.js", status: "M", add: 1, del: 1 }, hunksOf(was, now), now).note;
   assert.equal(note(foo + baz + bar, foo + bar), "baz");

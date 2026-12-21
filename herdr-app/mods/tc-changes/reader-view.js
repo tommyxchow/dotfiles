@@ -2,8 +2,7 @@
 // in words somebody already wrote, and a line for each file; then each file's changed parts, Markdown
 // as a page and code as its lines. reader.js works out what's on it, tested without Herdr.
 //
-// The page is one scroll area whose direct children are its items, so any of them can be scrolled
-// to. Each item has a `key`, which is its id and what its measured height is kept under.
+// The page is one scroll area, scrolled to a place in it by an empty child put there. Each item has a `key`, which is its id and what its measured height is kept under.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -287,7 +286,7 @@ export class Reader {
       const tops = this.tops(), top = tops[at] + this.heightOf(page.items[at]) * held.share - held.down;
       held.anchor = { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + AFTER - tall)), tall };
       held.moved = false;
-      page.scroll.scroll_to_item(page.items.length + 1);
+      page.scroll.scroll_to_item(0);
     } else if (Date.now() > held.until) { this.held = null; return null; }
     return held.anchor;
   }
@@ -442,32 +441,35 @@ export class Reader {
   render(t, cx) {
     const { page } = this, zoom = settings().zoom ?? 1, across = this.across(), anchor = this.anchor(), near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
     this.drawnBar = this.barState();
-    let spent = 0, waiting = false;
-    const child = (item, i) => {
-      if (!near[i] && page.measured.has(item.key)) return div().h(this.heightOf(item)).flex_none();
-      if (!near[i] && spent > BATCH) { waiting = true; return div().h(this.heightOf(item)).flex_none(); }
+    // Neighbors that aren't drawn share one empty child, since even that many empty ones take too long.
+    const children = [], leave = () => { if (space) children.push(div().h(space).flex_none()); space = 0; };
+    let spent = 0, waiting = false, space = 0;
+    page.items.forEach((item, i) => {
+      const known = page.measured.has(item.key);
+      if (!near[i] && (known || spent > BATCH)) { waiting ||= !known; space += this.heightOf(item); return; }
+      leave();
       const began = performance.now(), drawn = this.draw(item, t, across, cx);
       if (!near[i]) spent += performance.now() - began;
       page.measured.add(item.key);
-      return div().id(`item-${page.id}|${item.key}`).pl(across.left).w_full().flex_none()
+      children.push(div().id(`item-${page.id}|${item.key}`).pl(across.left).w_full().flex_none()
         .on_size_change((size, cx) => {
-          const height = size.height / zoom, above = this.tops()[i] < page.scroll.offset().y && !this.held;
+          const height = size.height / zoom;
           if (height === page.heights.get(item.key)) return;
           // One above the view that wasn't the height it was taken for would push the words down.
-          if (above) this.holdPlace();
+          if (!this.held && this.tops()[i] < page.scroll.offset().y) this.holdPlace();
           page.heights.set(item.key, height);
           if (this.held) { this.held.moved = true; cx.notify(); }
-        }).child(drawn);
-    };
-    const children = page.items.map(child);
+        }).child(drawn));
+    });
+    leave();
     if (waiting) cx.spawn(async (cx) => { await cx.sleep(16); cx.notify(); });
     return div().id("reader").flex_1().min_h(0).w_full().relative()
       .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
       .child(v_flex().id(`reader-${page.id}`).size_full().font_family(pageFont()).overflow_y_scrollbar().mode("hover").track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
+        .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)))
         .children(children)
-        .child(div().h(AFTER).flex_none())
-        .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall))))
+        .child(div().h(AFTER).flex_none()))
       .when(this.drawnBar !== "" && page.changes.length > 0, (e) => e.child(this.bar(t)));
   }
 
