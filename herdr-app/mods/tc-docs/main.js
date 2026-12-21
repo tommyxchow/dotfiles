@@ -66,7 +66,7 @@ import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { oneRead } from "./shared/one-read.js";
-import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
+import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
@@ -1047,7 +1047,7 @@ export default class Docs extends View {
       .child(glow(t, box - 1))
       .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it done")))))
       .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(doc.verdict.text) || "Open it to see what it asks."))
+        .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(askOf(doc)) || "Open it to see what it asks."))
         .child(h_flex().h(20).gap(10).items_center()
           .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
           .child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))

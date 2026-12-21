@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const { questionsIn, breaksIn, startOf, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
+const { askOf, questionsIn, breaksIn, startOf, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);
@@ -192,4 +192,19 @@ test("each question after the first is set off where it begins: at its picture, 
   assert.deepEqual(at(`## Picks\n\n${two(1)}Now the next.\n\n${two(2)}`), ["text: - **2a. "], "one heading over both");
   assert.deepEqual(at(shared), ["image"]);
   assert.equal(d.blocks[startOf(d, questionsIn(d)[1])].kind, "image", "and a jump lands there too");
+});
+
+test("a verdict that's only numbers gives way to the questions it means", () => {
+  const says = (verdict, body = PICKS) => askOf(parseDoc("x.md", `# Picks\n\nVerdict: needs you: ${verdict}\n\n${body}`, 2026));
+  assert.equal(says("20 and 21"), "20. Which direction for Files? 21. Answer from the doc?");
+  assert.equal(says("21."), "21. Answer from the doc?");
+  assert.equal(says("questions 20 to 21"), "20. Which direction for Files? 21. Answer from the doc?");
+  assert.equal(says("19 to 20"), "Question 19. 20. Which direction for Files?", "a range's ends are named, so neither drops");
+  assert.equal(says("21 to 24"), "21. Answer from the doc? Question 24.");
+  assert.equal(says("pick 20"), "Pick 20", "words of its own stay");
+  assert.equal(says("41 and 42"), "Questions 41 and 42", "none of them can be read");
+  assert.equal(says("41"), "Question 41");
+  assert.equal(says("question 41"), "Question 41");
+  assert.equal(says("20 and 42"), "20. Which direction for Files? Question 42.", "one the doc doesn't have still waits");
+  assert.equal(says("20 and 21", PICKS.replace("Which direction for Files?", "Files layout")), "20. Files layout. 21. Answer from the doc?");
 });

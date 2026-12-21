@@ -3,6 +3,7 @@
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
+import { askOf } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
 import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
@@ -139,7 +140,7 @@ export function askAgain(doc) {
 // The sidebar lists the docs that need you, so a load or a doc marked done tells it.
 function publishNeeds() {
   const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
-    .map(({ path, title, at, verdict }) => ({ path, title, ask: verdict.text, at }));
+    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at }));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 

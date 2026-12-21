@@ -136,6 +136,24 @@ export function breaksIn(doc) {
 // Whether the doc has choices that couldn't be read as a question, so it may still be asking.
 export const missedSome = (doc) => read(doc).missed;
 
+// What a doc asks, for a list that shows it away from the doc: its verdict's words, or where those are only numbers, as in
+// "needs you: 41 and 42", the questions themselves.
+const BARE = /^(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/i;
+export function askOf(doc) {
+  const words = doc.verdict.text, said = plain(words);
+  if (!BARE.test(said)) return words;
+  const asked = questionsIn(doc), spelled = ({ id, title }) => `${id}. ${title}${/[.?!…:]$/.test(title) ? "" : "."}`;
+  // One the doc doesn't have, like one only on HQ's board, keeps its number. Between a range's two ends only the doc's own count.
+  const all = [...said.matchAll(/(\d+)(?:(?: to |-|–)(\d+))?/g)].map(([, from, to]) => {
+    const some = asked.filter(({ id }) => (to ? Number(id) >= Number(from) && Number(id) <= Number(to) : id === from)), named = some.length > 0;
+    if (to && !named) return { named, words: `Questions ${from} to ${to}.` };
+    const lost = (id) => (!id || some.some((q) => q.id === id) ? [] : [`Question ${id}.`]);
+    return { named, words: [...lost(from), ...some.map(spelled), ...lost(to)].join(" ") };
+  });
+  const bare = said.replace(/^questions? |\.$/gi, "");
+  return all.some(({ named }) => named) ? all.map(({ words }) => words).join(" ") : `${/^\d+$/.test(bare) ? "Question" : "Questions"} ${bare}`;
+}
+
 // "wait=<path> from t14k": the doc, and the terminal whose session asks.
 export function splitAsk(words) {
   const m = /^(.*\.md)\s+from(?:\s+([\w./-]+))?\s*$/i.exec(words);
