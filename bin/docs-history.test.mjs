@@ -5,7 +5,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const script = fileURLToPath(new URL("./docs-history.mjs", import.meta.url));
 
@@ -22,18 +22,21 @@ function home(t, files = { "nav/plan.md": "one\n" }) {
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, text);
     },
-    run: (command, { input = "", env = {} } = {}) => spawnSync(process.execPath, [script, command], { input, encoding: "utf8", env: { ...h.env, ...env } }),
+    run: (command, { input = "", env = {}, cwd } = {}) => spawnSync(process.execPath, [script, command], { input, encoding: "utf8", cwd, env: { ...h.env, ...env } }),
     git: (...args) => execFileSync("git", ["-C", path.join(dir, "docs"), ...args], { encoding: "utf8", env: h.env }),
     log: (...args) => h.git("log", "--format=%s", ...args).trim().split("\n"),
-    // A transcript of one turn that ran these tools, under this session name.
+    // A transcript of one turn that ran these tools, under this session name. A third item in a
+    // tool is what its result carries besides the id, like an error.
     transcript(name, tools, after = []) {
       const file = path.join(dir, `${name}.jsonl`);
       const lines = [
         { type: "user", message: { content: "an older turn" } },
         { type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: h.doc("older/plan.md") } }] } },
         { type: "user", message: { content: "go" } },
-        ...tools.map(([tool, input]) => ({ type: "assistant", message: { content: [{ type: "tool_use", name: tool, input }] } })),
-        { type: "user", message: { content: [{ type: "tool_result", content: "done" }] } },
+        ...tools.flatMap(([tool, input, result], i) => [
+          { type: "assistant", message: { content: [{ type: "tool_use", id: `toolu_${i}`, name: tool, input }] } },
+          { type: "user", message: { content: [{ type: "tool_result", tool_use_id: `toolu_${i}`, content: "done", ...result }] } },
+        ]),
         ...after,
         { type: "agent-name", agentName: name },
       ];
@@ -99,6 +102,18 @@ test("a doc this turn didn't write isn't put under its session's name", (t) => {
     ["Write", { file_path: h.doc("ui/plan.md") }],
   ]);
   assert.deepEqual(h.log().slice(0, 2), ["nav/plan.md and 1 more changed, saved when ui-work finished a turn", "ui/plan.md added by ui-work"]);
+});
+
+test("a doc whose edit failed isn't put under its session's name", (t) => {
+  const h = started(t);
+  h.write("nav/plan.md", "another session's\n");
+  h.write("ui/plan.md", "x");
+  h.turn("ui-work", [
+    ["Edit", { file_path: h.doc("nav/plan.md") }, { is_error: true, content: "String to replace not found" }],
+    ["Edit", { file_path: h.doc("ui/plan.md") }, { is_error: true, content: "File has not been read yet" }],
+    ["Write", { file_path: h.doc("ui/plan.md") }],
+  ]);
+  assert.deepEqual(h.log().slice(0, 2), ["nav/plan.md changed, saved when ui-work finished a turn", "ui/plan.md added by ui-work"]);
 });
 
 test("a turn that was interrupted or compacted keeps its name on what it wrote", (t) => {
@@ -197,10 +212,13 @@ test("twelve sessions at once lose no doc, mix up no names, and leave no lock", 
   assert.equal(h.git("ls-files").trim().split("\n").length, 13);
   assert.equal(h.git("status", "--porcelain"), "");
   // No save took in what another was staging, so none puts its session's name on another's doc.
+  let named = 0;
   for (const saved of h.git("log", "--format=%x00%s%n%b").split("\0")) {
     const by = saved.match(/ by s(\d+)\n/)?.[1];
+    if (by) named++;
     if (by) assert.deepEqual(saved.match(/^\w+ task-\d+\/plan\.md$/gm), [`added task-${by}/plan.md`]);
   }
+  assert.ok(named > 0, "the first save to run has its own doc to name");
   assert.deepEqual(fs.readdirSync(h.history).filter((name) => name.endsWith(".lock")), []);
   h.git("fsck", "--strict");
 });
@@ -244,6 +262,154 @@ test("locks a killed save left behind are cleared once they are old", (t) => {
   assert.deepEqual(fs.readdirSync(h.history).filter((name) => name.endsWith(".lock")), []);
 });
 
+// Loaded ahead of the script: pauses it after it sees an old lock and inside its first git command
+// under the lock, and writes down when each happens, so two saves meet at the worst moment.
+const SLOW = `
+import fs from "node:fs";
+import child from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const { WHO, EVENTS, SEEN_MS, RESET_MS } = process.env;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(ms));
+const note = (what) => fs.appendFileSync(EVENTS, WHO + " " + what + "\\n");
+const { statSync } = fs, { execFileSync } = child;
+let seen = false;
+fs.statSync = (file, ...rest) => {
+  const stat = statSync(file, ...rest);
+  if (!seen && String(file).endsWith("docs-history.lock") && Date.now() - stat.mtimeMs > 300_000) { seen = true; note("saw"); pause(SEEN_MS); }
+  return stat;
+};
+child.execFileSync = (command, args, options) => {
+  if (args[0] !== "reset") return execFileSync(command, args, options);
+  note("in"); pause(RESET_MS); note("out");
+  return execFileSync(command, args, options);
+};
+syncBuiltinESMExports();
+`;
+
+test("several saves at once recover from a killed save's locks", async (t) => {
+  for (let round = 0; round < 3; round++) {
+    const h = started(t);
+    for (const name of ["docs-history.lock", "index.lock"]) {
+      fs.writeFileSync(path.join(h.history, name), "");
+      old(path.join(h.history, name));
+    }
+    h.write("nav/plan.md", "two\n");
+    const codes = await Promise.all(Array.from({ length: 4 }, () => new Promise((resolve) => spawn(process.execPath, [script, "save"], { env: h.env, stdio: "inherit" }).on("exit", resolve))));
+    assert.deepEqual(codes, [0, 0, 0, 0]);
+    assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+    assert.deepEqual(fs.readdirSync(h.history).filter((name) => name.includes(".lock")), []);
+  }
+});
+
+test("a save waiting as a killed save's lock turns old still clears git's newer one", (t) => {
+  const h = started(t);
+  for (const [name, seconds] of [["docs-history.lock", 299], ["index.lock", 296]]) {
+    const then = new Date(Date.now() - seconds * 1000);
+    fs.writeFileSync(path.join(h.history, name), "");
+    fs.utimesSync(path.join(h.history, name), then, then);
+  }
+  h.write("nav/plan.md", "two\n");
+  const result = h.run("save");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+});
+
+test("clearing a killed save's lock leaves the lock of a git command begun later", (t) => {
+  const h = started(t);
+  const index = path.join(h.history, "index.lock"), lock = path.join(h.history, "docs-history.lock");
+  for (const [file, minutes] of [[lock, 10], [index, 6]]) {
+    const then = new Date(Date.now() - minutes * 60_000);
+    fs.writeFileSync(file, "");
+    fs.utimesSync(file, then, then);
+  }
+  h.write("nav/plan.md", "two\n");
+  h.turn("nav");
+  assert.ok(fs.existsSync(index));
+  assert.ok(!fs.existsSync(lock));
+  fs.rmSync(index);
+  h.turn("nav");
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+});
+
+test("a git command that ran out of time leaves the save's lock, so both are cleared later", (t) => {
+  const h = started(t);
+  const slow = path.join(h.dir, "timeout.mjs"), index = path.join(h.history, "index.lock"), lock = path.join(h.history, "docs-history.lock");
+  fs.writeFileSync(slow, `
+import fs from "node:fs";
+import child from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const { execFileSync } = child;
+child.execFileSync = (command, args, options) => {
+  if (args[0] !== "reset") return execFileSync(command, args, options);
+  fs.writeFileSync(${JSON.stringify(index)}, "");
+  throw Object.assign(new Error("spawnSync git ETIMEDOUT"), { code: "ETIMEDOUT" });
+};
+syncBuiltinESMExports();
+`);
+  h.write("nav/plan.md", "two\n");
+  spawnSync(process.execPath, ["--import", pathToFileURL(slow).href, script, "save"], { env: h.env });
+  assert.ok(fs.existsSync(lock));
+  old(lock);
+  old(index);
+  assert.equal(h.run("save").status, 0);
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+});
+
+test("two saves that find the same old lock still run one after the other", async (t) => {
+  const h = started(t);
+  const lock = path.join(h.history, "docs-history.lock"), events = path.join(h.dir, "events"), slow = path.join(h.dir, "slow.mjs");
+  fs.writeFileSync(slow, SLOW);
+  fs.writeFileSync(events, "");
+  fs.writeFileSync(lock, "");
+  old(lock);
+  h.write("nav/plan.md", "two\n");
+  const seen = () => fs.readFileSync(events, "utf8").trim().split("\n");
+  const save = (who, seenMs, resetMs) => new Promise((resolve) => {
+    const env = { ...h.env, WHO: who, EVENTS: events, SEEN_MS: seenMs, RESET_MS: resetMs };
+    spawn(process.execPath, ["--import", pathToFileURL(slow).href, script, "save"], { env, stdio: "inherit" }).on("exit", resolve);
+  });
+  const late = save("late", 2000, 0);
+  while (!seen().includes("late saw")) await new Promise((resolve) => setTimeout(resolve, 20));
+  const quick = save("quick", 0, 4000);
+  assert.deepEqual(await Promise.all([late, quick]), [0, 0]);
+  const order = seen().filter((line) => / (in|out)$/.test(line));
+  assert.deepEqual(order, ["quick in", "quick out", "late in", "late out"]);
+  assert.deepEqual(fs.readdirSync(h.history).filter((name) => name.includes(".lock")), []);
+});
+
+test("an old git lock no killed save explains is left to the git command that holds it", (t) => {
+  const h = started(t);
+  const lock = path.join(h.history, "index.lock");
+  fs.writeFileSync(lock, "");
+  old(lock);
+  h.write("nav/plan.md", "two\n");
+  h.turn("nav");
+  assert.ok(fs.existsSync(lock));
+  // After a day nothing can be holding it, and one left for good would stop the history unseen.
+  const then = new Date(Date.now() - 25 * 60 * 60_000);
+  fs.utimesSync(lock, then, then);
+  h.turn("nav");
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+});
+
+test("a save run from a folder inside ~/docs takes every doc", (t) => {
+  const h = started(t);
+  h.write("nav/plan.md", "two\n");
+  h.write("ui/plan.md", "x");
+  const result = h.run("save", { cwd: path.join(h.dir, "docs", "nav") });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(h.git("show", "HEAD:nav/plan.md"), "two\n");
+  assert.equal(h.git("status", "--porcelain"), "");
+});
+
+// The installer links it into ~/.local/bin, where a shell on macOS runs only an executable file.
+test("git keeps the command executable, and it runs by its own name", () => {
+  const folder = path.dirname(script);
+  assert.match(execFileSync("git", ["-C", folder, "ls-files", "-s", "docs-history.mjs"], { encoding: "utf8" }), /^100755 /);
+  if (process.platform === "win32") return; // Windows has no such bit to run it by.
+  assert.equal(spawnSync(script, [], { encoding: "utf8" }).status, 64);
+});
+
 test("with no git, the hook stays quiet and init says so", (t) => {
   const h = started(t);
   h.write("nav/plan.md", "two\n");
@@ -274,6 +440,20 @@ test("a ~/docs that is already someone's git repo is left alone", (t) => {
   h.turn("nav");
   assert.ok(!fs.existsSync(h.history));
   assert.match(h.git("status", "--porcelain"), /\?\? nav\//);
+});
+
+test("a git repo put in place of ~/docs isn't recorded into the old history", (t) => {
+  const h = started(t);
+  fs.rmSync(path.join(h.dir, "docs"), { recursive: true, force: true });
+  h.write("readme.md", "someone's repo\n");
+  execFileSync("git", ["init", "-q", path.join(h.dir, "docs")], { env: h.env });
+  assert.match(h.run("init").stdout, /WARN {2}~\/docs is already a git repo of its own/);
+  h.turn("nav");
+  const result = h.run("save");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /~\/docs is a git repo of its own/);
+  const saves = execFileSync("git", ["--git-dir", h.history, "log", "--format=%s"], { encoding: "utf8", env: h.env });
+  assert.equal(saves.trim(), "The docs as they were when this history began");
 });
 
 test("a history that was deleted starts over", (t) => {

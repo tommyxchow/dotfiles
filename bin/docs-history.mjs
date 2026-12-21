@@ -11,6 +11,7 @@
 // The history sits in ~/.local/state/docs-history and ~/docs holds only a .git file naming it. The
 // Docs page watches ~/docs and all below it, so a .git folder there would reload it on every save.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +19,7 @@ import { titleIn, transcriptTail } from "./transcript.mjs";
 
 const DOCS = path.join(os.homedir(), "docs");
 const HISTORY = path.join(os.homedir(), ".local", "state", "docs-history");
+const POINTER = path.join(DOCS, ".git");
 
 // Past this a file is left out, since every version of it would be kept whole.
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -28,16 +30,25 @@ const EXCLUDE = ["node_modules/", "*.mp4", "*.webm", "*.mov"];
 const WAIT_MS = 10_000;
 // A lock older than this was left by a save that was killed, since no save takes near as long.
 const STALE_MS = 5 * 60_000;
+// A lock of git's own with no killed save's lock beside it may be a git command of the user's, waiting
+// in an editor. Past this it was left behind, and keeping it would stop the history unseen.
+const GIT_STALE_MS = 24 * 60 * 60_000;
 
 // The user's git settings stay out of it: signing could ask for a passphrase, hooks could refuse,
 // and fsmonitor would leave a process running. So do GIT_DIR and the like from a calling git.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith("GIT_")));
 Object.assign(ENV, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
 
-function run(args, { input = "", env = {} } = {}) {
-  return execFileSync("git", args, { input, encoding: "utf8", env: { ...ENV, ...env }, windowsHide: true, timeout: 60_000, maxBuffer: 64 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"] });
+let gitKilled = false; // Whether a git command ran out of time, which on Windows leaves its lock behind.
+
+function run(args, { input = "", env = {}, cwd } = {}) {
+  try { return execFileSync("git", args, { input, cwd, encoding: "utf8", env: { ...ENV, ...env }, windowsHide: true, timeout: 60_000, maxBuffer: 64 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"] }); } catch (err) {
+    if (err.code === "ETIMEDOUT") gitKilled = true;
+    throw err;
+  }
 }
-const git = (args, input) => run(args, { input, env: { GIT_DIR: HISTORY, GIT_WORK_TREE: DOCS, GIT_LITERAL_PATHSPECS: "1" } });
+// Always from ~/docs, since git reads the paths a save hands it from the folder it runs in.
+const git = (args, input) => run(args, { input, cwd: DOCS, env: { GIT_DIR: HISTORY, GIT_WORK_TREE: DOCS, GIT_LITERAL_PATHSPECS: "1" } });
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const age = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs; } catch { return 0; } };
@@ -54,25 +65,60 @@ function changedPaths() {
   });
 }
 
-// Runs `work` as the only save on this computer. False when another one held on for too long.
-function alone(work) {
-  const lock = path.join(HISTORY, "docs-history.lock");
-  for (const deadline = Date.now() + WAIT_MS; ; sleep(50)) {
-    try { fs.closeSync(fs.openSync(lock, "wx")); break; } catch (err) {
-      // Windows answers EPERM for a file another process is just deleting.
-      if (err.code !== "EEXIST" && err.code !== "EPERM") throw err;
-      if (age(lock) > STALE_MS) fs.rmSync(lock, { force: true });
-      if (Date.now() > deadline) return false;
-    }
+// Makes a lock file holding `token`. False when there is one already.
+function take(file, token) {
+  try { fs.writeFileSync(file, token, { flag: "wx" }); return true; } catch (err) {
+    // Windows answers EPERM for a file another process is just deleting.
+    if (err.code !== "EEXIST" && err.code !== "EPERM") throw err;
+    return false;
+  }
+}
+
+// How long after its own lock a save can still make one of git's.
+const SAVE_MS = 2 * 60_000;
+
+const madeAt = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return NaN; } };
+const GIT_LOCKS = ["index.lock", "HEAD.lock", "refs/heads/main.lock"].map((name) => path.join(HISTORY, name));
+const clearOlder = (files, ms) => files.filter((file) => age(file) > ms).forEach((file) => fs.rmSync(file, { force: true }));
+
+// Clears the lock a killed save left, after the locks its git command left. Two saves can find the
+// same old one, and the slower would then remove the lock the faster has just made, so each looks
+// again while it alone may clear.
+function clearOld(lock, token) {
+  const clearing = `${lock}.clearing`;
+  if (!take(clearing, token)) {
+    if (age(clearing) > STALE_MS) fs.rmSync(clearing, { force: true });
+    return;
   }
   try {
-    for (const left of ["index.lock", "HEAD.lock", "refs/heads/main.lock"]) {
-      const file = path.join(HISTORY, left);
-      if (age(file) > STALE_MS) fs.rmSync(file, { force: true });
-    }
+    if (age(lock) <= STALE_MS) return;
+    // The killed save made its git locks just after its own, which stays as the sign of it until they
+    // go. Any other is a git command of the user's.
+    const its = GIT_LOCKS.filter((file) => { const after = madeAt(file) - madeAt(lock); return after > -1000 && after < SAVE_MS; });
+    clearOlder(its, STALE_MS);
+    if (its.some((file) => fs.existsSync(file))) return;
+    fs.rmSync(lock, { force: true });
+  } finally { fs.rmSync(clearing, { force: true }); }
+}
+
+// Runs `work` as the only save on this computer. False when another one held on for too long.
+function alone(work) {
+  const lock = path.join(HISTORY, "docs-history.lock"), token = randomUUID();
+  for (const deadline = Date.now() + WAIT_MS; !take(lock, token); sleep(50)) {
+    if (age(lock) > STALE_MS) clearOld(lock, token);
+    if (Date.now() > deadline) return false;
+  }
+  try {
+    clearOlder(GIT_LOCKS, GIT_STALE_MS);
     work();
     return true;
-  } finally { fs.rmSync(lock, { force: true }); }
+  } finally {
+    // One that took this long may have been cleared as old, and the lock is then another save's.
+    let holder;
+    try { holder = fs.readFileSync(lock, "utf8"); } catch {}
+    // Kept after a killed git command, so a later save clears that command's lock along with it.
+    if (holder === token && !gitKilled) fs.rmSync(lock, { force: true });
+  }
 }
 
 const locked = (err) => /\.lock'?: File exists/.test(err.stderr ?? "");
@@ -136,10 +182,10 @@ function sessionOf(hook) {
 // One spelling for a path, since Windows takes either slash and any case.
 const key = (file) => { const full = path.resolve(file); return process.platform === "win32" ? full.toLowerCase() : full; };
 
-// The files the last turn wrote with an edit tool. A command that names a doc may only read it, so
-// what a script drew isn't in here.
+// The files the last turn wrote with an edit tool, by the edits whose result says they worked. A
+// command that names a doc may only read it, so what a script drew isn't in here.
 function turnWrites(lines) {
-  const wrote = new Set();
+  const wrote = new Set(), worked = new Set();
   let opened = false;
   for (const line of lines.toReversed()) {
     if (!/"tool_use"|"type":"user"|"stop_reason":"(end_turn|stop_sequence)"/.test(line)) continue;
@@ -150,10 +196,13 @@ function turnWrites(lines) {
     // A system note can open a turn too, so a finished reply before any user entry ends the scan.
     if (opened && ["end_turn", "stop_sequence"].includes(entry.message?.stop_reason)) break;
     opened ||= entry.type === "user";
-    if (entry.type !== "assistant" || !Array.isArray(content)) continue;
+    if (!Array.isArray(content)) continue;
+    // Read backwards, so a result comes before the edit it answers.
+    for (const part of content) if (part.type === "tool_result" && !part.is_error) worked.add(part.tool_use_id);
+    if (entry.type !== "assistant") continue;
     for (const part of content) {
       const file = part.input?.file_path ?? part.input?.notebook_path;
-      if (part.type === "tool_use" && ["Write", "Edit", "NotebookEdit"].includes(part.name) && typeof file === "string") wrote.add(key(file));
+      if (part.type === "tool_use" && worked.has(part.id) && ["Write", "Edit", "NotebookEdit"].includes(part.name) && typeof file === "string") wrote.add(key(file));
     }
   }
   return wrote;
@@ -193,20 +242,25 @@ function real(file) {
   try { return fs.realpathSync.native(full); } catch { return parent === full ? full : path.join(real(parent), path.basename(full)); }
 }
 
+// Whether ~/docs is a git repo other than this history's, whose files a save must not take. One with
+// no .git at all is still the docs, and the next init connects it again.
+function isAnotherRepo() {
+  if (!fs.existsSync(POINTER)) return false;
+  const target = fs.statSync(POINTER).isFile() ? fs.readFileSync(POINTER, "utf8").match(/^gitdir: (.+?)\s*$/)?.[1] : null;
+  return !target || real(path.resolve(DOCS, target)) !== real(HISTORY);
+}
+
 function init() {
-  const pointer = path.join(DOCS, ".git");
-  if (fs.existsSync(pointer)) {
-    const target = fs.statSync(pointer).isFile() ? fs.readFileSync(pointer, "utf8").match(/^gitdir: (.+?)\s*$/)?.[1] : null;
-    if (!target || real(path.resolve(DOCS, target)) !== real(HISTORY)) {
-      console.log("  WARN  ~/docs is already a git repo of its own, so it was left alone and keeps no automatic history");
-      return;
-    }
-    if (!isSetUp()) fs.rmSync(pointer); // It names a history that is gone, which git refuses to start over.
+  if (isAnotherRepo()) {
+    console.log("  WARN  ~/docs is already a git repo of its own, so it was left alone and keeps no automatic history");
+    return;
   }
+  // One that names a history that is gone, which git refuses to start over.
+  if (fs.existsSync(POINTER) && !isSetUp()) fs.rmSync(POINTER);
   fs.mkdirSync(DOCS, { recursive: true });
   fs.mkdirSync(path.dirname(HISTORY), { recursive: true });
   const fresh = !isSetUp();
-  if (fresh || !fs.existsSync(pointer)) run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
+  if (fresh || !fs.existsSync(POINTER)) run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
   // Kept in the history's own settings, so a git command typed in ~/docs sees the files the same way.
   const settings = { "core.autocrlf": "false", "core.fsmonitor": "false", "core.longpaths": "true", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
   for (const [key, value] of Object.entries(settings)) git(["config", key, value]);
@@ -220,7 +274,7 @@ function init() {
 function main(command) {
   if (command === "hook") {
     // A failed save must never reach the turn it follows, and the next one takes what it missed.
-    try { if (isSetUp() && fs.existsSync(DOCS)) save(JSON.parse(fs.readFileSync(0, "utf8"))); } catch {}
+    try { if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) save(JSON.parse(fs.readFileSync(0, "utf8"))); } catch {}
     return 0;
   }
   if (command !== "init" && command !== "save") {
@@ -230,6 +284,8 @@ function main(command) {
   try {
     if (command === "init") init();
     else if (!isSetUp()) throw new Error("no history yet, so run docs-history init");
+    else if (!fs.existsSync(DOCS)) throw new Error("there is no ~/docs to save");
+    else if (isAnotherRepo()) throw new Error("~/docs is a git repo of its own, so its files stay out of this history");
     else save();
     return 0;
   } catch (err) {
