@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 const GIT_MS = 20_000;
-const git = (folder, args) => new Promise((done) => execFile("git", ["-C", folder, ...args], { encoding: "utf8", timeout: GIT_MS, maxBuffer: 32e6, windowsHide: true }, (error, out) => done(error ? "" : out.trim())));
+const git = (folder, args) => new Promise((done) => execFile("git", ["-C", folder, ...args], { encoding: "utf8", timeout: GIT_MS, maxBuffer: 32e6, windowsHide: true, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } }, (error, out) => done(error ? "" : out.trim())));
 
 // The Git folder around a path as the disk spells it, since Windows takes any case, and shared by all of a repo's worktrees, read off the disk since asking Git for each takes seconds on Windows.
 export function repoAt(folder) {
@@ -41,19 +41,23 @@ function namesOf(repos) {
 const two = (n) => String(n).padStart(2, "0");
 const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
 
-// Each log's commits by day, under its repo's name. One pushed after a rebase, or in two clones, is there twice with one
-// author date, so it counts once, for the first repo that has it.
-function daysIn(logs, names, since) {
-  const lines = new Set(), days = {};
-  logs.forEach((log, i) => {
+// Each log's commits by day, under its repo's name. One in two clones counts once, for the first repo that has it, and so
+// does one rebased or amended, which gets a new ID and keeps its author date and its words. Two repos can hold commits
+// alike in both that aren't the same one, so those are matched only within a repo and its clones, which `related` tells.
+async function daysIn(logs, names, since, related) {
+  const ids = new Set(), alike = new Map(), days = {};
+  for (const [i, log] of logs.entries()) {
     for (const line of log.split("\n").filter(Boolean)) {
-      const at = Number(line.slice(0, line.indexOf(" "))) * 1000;
-      if (at < since || lines.has(line)) continue;
-      lines.add(line);
-      const day = (days[dayOf(at)] ??= {});
+      const [, id, made, at] = /^([\da-f]+) ((\d+) .*)$/s.exec(line) ?? [];
+      if (!id || at * 1000 < since || ids.has(id)) continue;
+      ids.add(id);
+      const others = alike.get(made) ?? [];
+      if (others.includes(i) || (await Promise.all(others.map((other) => related(other, i)))).some(Boolean)) continue;
+      alike.set(made, [...others, i]);
+      const day = (days[dayOf(at * 1000)] ??= {});
       day[names[i]] = (day[names[i]] ?? 0) + 1;
     }
-  });
+  }
   return days;
 }
 
@@ -61,7 +65,16 @@ async function commitsOf({ folder }, since) {
   const email = await git(folder, ["config", "user.email"]);
   if (!email) return "";
   // Git's own --since goes by when a commit was last rewritten, which is never before it was made.
-  return git(folder, ["log", "--branches", "--remotes", "--no-merges", "--fixed-strings", `--author=<${email}>`, `--since=${Math.floor(since / 1000)}`, "--format=%at %s"]);
+  return git(folder, ["log", "--branches", "--remotes", "--no-merges", "--no-show-signature", "--fixed-strings", `--author=<${email}>`, `--since=${Math.floor(since / 1000)}`, "--format=%H %at %s"]);
+}
+
+// Whether one of two repos holds the commit the other began with, which for a shallow clone is where it was cut. Finding that
+// takes reading a repo's whole history, so it's asked only of repos with commits alike, and once each.
+function relatives(repos) {
+  const asked = new Map(), once = (key, ask) => { if (!asked.has(key)) asked.set(key, ask()); return asked.get(key); };
+  const firsts = (i) => once(i, async () => (await git(repos[i].folder, ["rev-list", "--max-parents=0", "--branches", "--remotes"])).split("\n").filter(Boolean));
+  const holds = async (i, other) => { for (const id of await firsts(other)) if (await git(repos[i].folder, ["cat-file", "-t", id])) return true; return false; };
+  return (a, b) => once(`${a} ${b}`, async () => (await holds(a, b)) || holds(b, a));
 }
 
 function known() {
@@ -75,7 +88,8 @@ export async function commits(since, folders) {
     try { found = repoAt(folder); } catch { /* One it can't read is left out. */ }
     if (found && !repos.has(found.repo)) repos.set(found.repo, found);
   }
-  return { repos: repos.size, days: daysIn(await Promise.all([...repos.values()].map((repo) => commitsOf(repo, since))), namesOf([...repos.keys()]), since) };
+  const all = [...repos.values()], logs = await Promise.all(all.map((repo) => commitsOf(repo, since)));
+  return { repos: all.length, days: await daysIn(logs, namesOf([...repos.keys()]), since, relatives(all)) };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url))) {
