@@ -3,7 +3,7 @@
 # Each case runs try.sh against a fake ~/.config/herdr-app and a stub herdr-app
 # whose window is "open" while a marker file exists. settle.test.mjs covers shot.
 here="$(cd "$(dirname "$0")" && pwd)"
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
@@ -59,11 +59,15 @@ printf '%s|%s|%s\n' "\${HC_SESSION:-}" "\${HC_SOCKET:-}\${HC_TERMINAL_SOCKET:-}\
 core="$tmp/cores/\${HC_SESSION:-person}"
 [ ! -f "$tmp/socket-in-config" ] || core="$tmp/cores/person"
 case "\$1" in
-  run) [ ! -f "$tmp/hc-broken" ] || { echo "no core here"; exit 1; }
-       mkdir -p "\$core"; touch "\$core/t1" "\$core/t2" ;;
+  run) [ ! -f "$tmp/half-up" ] || mkdir -p "\$core"
+       [ ! -f "$tmp/hc-broken" ] || { echo "no core here"; exit 1; }
+       mkdir -p "\$core"; new=t1; while [ -e "\$core/\$new" ]; do new=\${new}1; done
+       touch "\$core/\$new"; printf '{"address":"%s"}\r\n' "\$new" ;;
   ls) printf '{"terminals":['; sep=; for t in "\$core"/*; do printf '%s{"address":"%s"}' "\$sep" "\${t##*/}"; sep=,; done; printf ']}\r\n' ;;
   kill) rm "\$core/\$2" ;;
-  server) if [ "\$2" = stop ]; then rmdir "\$core"; else [ -d "\$core" ] && printf '{"live":%s}\r\n' "\$(ls "\$core" | wc -l | tr -d ' ')"; fi ;;
+  # Each core's id is its folder's name, as a real core's id is its own.
+  server) if [ "\$2" = stop ]; then rmdir "\$core"; elif [ -f "$tmp/no-answer" ]; then rm "$tmp/no-answer"; exit 5
+          else [ -d "\$core" ] && printf '{"core":{"id":"%s"},"live":%s,"finished":0}\r\n' "\${core##*/}" "\$(ls "\$core" | wc -l | tr -d ' ')"; fi ;;
 esac
 EOF
 chmod +x "$hc_stub"
@@ -176,6 +180,7 @@ else
 fi
 
 mkdir -p "$tmp/state/herdr-core/$session"
+HC_SOCKET='' HC_SESSION="$session" "$hc_stub" run >/dev/null
 out="$(try down "$dir" 2>&1)"
 if [ ! -e "$tmp/open" ] && printf '%s' "$out" | grep -q 'window closed'; then
   pass "down closes the window"
@@ -230,7 +235,14 @@ if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'no core here' && [ "$(wc -l < "
 else
   fail "up without a private space: $out"
 fi
-rm -f "$tmp/hc-broken"
+touch "$tmp/half-up"
+out="$(try up "$dir" 2>&1)"
+if [ $? -ne 0 ] && [ "$(ls "$tmp/cores")" = person ] && [ ! -e "$dir/core" ]; then
+  pass "up stops a private core that came up without its terminal"
+else
+  fail "up with a core and no terminal: $out, cores $(ls "$tmp/cores" | tr '\n' ' ')"
+fi
+rm -f "$tmp/hc-broken" "$tmp/half-up"
 
 # A socket set in herdr-core's config sends every name to the person's core.
 : > "$tmp/hc.log"
@@ -244,7 +256,39 @@ if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q 'shared one' && [ "$(wc -l 
 else
   fail "up with a socket in the config: $out, hc got $(cat "$tmp/hc.log")"
 fi
+# The same when that core doesn't answer the first look: only the terminal up
+# started there goes.
+: > "$tmp/hc.log"
+touch "$tmp/no-answer"
+out="$(try up "$dir" 2>&1)"
+code=$?
+try down "$dir" >/dev/null 2>&1
+if [ "$code" -ne 0 ] && [ "$(wc -l < "$tmp/opened")" = "$opened" ] && [ ! -e "$tmp/no-answer" ] &&
+  [ "$(ls "$tmp/cores/person")" = t9 ] && ! grep -q 'stop' "$tmp/hc.log"; then
+  pass "up doesn't take the person's core for a new one when its first look fails"
+else
+  fail "up after a failed first look: $out, hc got $(cat "$tmp/hc.log"), person has $(ls "$tmp/cores/person" 2>&1)"
+fi
 rm -f "$tmp/socket-in-config"
+
+# A socket set in the config after up sends down's calls to the person's core,
+# so down checks the core is the one up started before it ends anything.
+try up "$dir" >/dev/null 2>&1
+touch "$tmp/socket-in-config"
+: > "$tmp/hc.log"
+out="$(try down "$dir" 2>&1)"
+code=$?
+rm -f "$tmp/socket-in-config"
+if [ "$code" -ne 0 ] && [ -e "$tmp/cores/person/t9" ] && [ -d "$tmp/cores/person" ] &&
+  ! grep -Eq 'kill|stop' "$tmp/hc.log" && printf '%s' "$out" | grep -q 'not the one up started'; then
+  pass "down leaves a core alone that isn't the one up started, and says so"
+else
+  fail "down with a socket set after up: $out, hc got $(cat "$tmp/hc.log"), person has $(ls "$tmp/cores/person" 2>&1)"
+fi
+[ -d "$tmp/cores/person" ] || mkdir -p "$tmp/cores/person"
+[ -e "$tmp/cores/person/t9" ] || touch "$tmp/cores/person/t9"
+try down "$dir" >/dev/null 2>&1
+opened="$(wc -l < "$tmp/opened")"
 
 : > "$tmp/hc.log"
 mkdir "$dir/core"

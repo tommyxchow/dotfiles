@@ -74,7 +74,7 @@ core_of() {
 
 # Starts a private core holding one space with one terminal.
 start_core() {
-  local dir="$1" folder="${TRY_FOLDER:-$1/space}" session live
+  local dir="$1" folder="${TRY_FOLDER:-$1/space}" session id made
   [ -n "${TRY_FOLDER:-}" ] || mkdir -p "$folder"
   if ! folder="$(cd "$folder" 2>/dev/null && pwd)"; then
     printf 'try.sh: TRY_FOLDER %s is not a folder\n' "$TRY_FOLDER" >&2
@@ -82,35 +82,77 @@ start_core() {
   fi
   session="try-$(date +%s)-$$"
   # A socket set in herdr-core's config wins over the name, and then this would be
-  # the person's core, which down must never stop. A new name has no terminals.
-  live="$(private_hc "$session" server status 2>/dev/null | jq -r '.live // 0' | tr -d '\r')"
-  if [ "${live:-0}" != 0 ]; then
-    printf 'try.sh: a new private core already has %s terminals, so it is a shared one (is a socket set in the herdr-core config?); no window was opened\n' "$live" >&2
+  # the person's core, which down must never stop. No core answers to a new name.
+  if [ -n "$(core_id "$session")" ]; then
+    printf 'try.sh: a core already answers to a new private name, so it is a shared one (is a socket set in the herdr-core config?); no window was opened\n' >&2
     return 1
   fi
   printf '%s\n' "$session" > "$dir/core" || return 1
+  rm -f "$dir/core.id"
   # To a file, since the core this starts could hold a pipe open.
-  private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try </dev/null >"$dir/core.log" 2>&1 && return 0
-  printf 'try.sh: the private space did not start, so no window was opened:\n%s\n' "$(cat "$dir/core.log")" >&2
-  end_core "$dir"
+  if private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try </dev/null >"$dir/core.log" 2>&1; then
+    # The id down checks before it ends anything, since the name alone can come
+    # to mean the person's core when a socket is set in the config later. It is
+    # saved only for a core that holds nothing but this terminal: the look above
+    # also comes back empty when the person's core just didn't answer.
+    id="$(core_id "$session" 1)"
+    [ -n "$id" ] && printf '%s\n' "$id" > "$dir/core.id" && return 0
+    made="$(jq -r '.address // empty' "$dir/core.log" 2>/dev/null | tr -d '\r')"
+    [ -z "$made" ] || { private_hc "$session" kill "$made"; private_hc "$session" rm "$made"; } >/dev/null 2>&1
+    printf 'try.sh: the core answering to %s is not a new one of its own (is a socket set in the herdr-core config?), so only the terminal just started there was ended, and no window was opened\n' "$session" >&2
+  else
+    printf 'try.sh: the private space did not start, so no window was opened:\n%s\n' "$(cat "$dir/core.log")" >&2
+    # The core can be up even when its terminal isn't.
+    id="$(core_id "$session" 0)"
+    if [ -n "$id" ] && printf '%s\n' "$id" > "$dir/core.id"; then
+      end_core "$dir"
+      return 1
+    fi
+    [ -z "$(core_id "$session")" ] || printf 'try.sh: a core still answers to %s and is not a new one, so it was left alone\n' "$session" >&2
+  fi
+  rm -f "$dir/core" "$dir/core.log"
   return 1
 }
 
+# The id of the core answering to the private name $1, or nothing when none
+# does. With $2, only of a core with that many live terminals and none finished.
+core_id() {
+  private_hc "$1" server status 2>/dev/null | tr -d '\r' |
+    jq -r --arg live "${2:-}" 'select($live == "" or ("\(.live)" == $live and .finished == 0)) | .core.id // empty' 2>/dev/null
+}
+
 # Ends the private core with every terminal in it, and deletes its state folder.
+# It ends nothing unless the core answering to the name is still the one up
+# started, checked again right before the stop.
 end_core() {
-  local session terminal state
+  local session terminal state saved now
   session="$(core_of "$1")" || return 0
-  # A stop alone parks terminals for the next start rather than ending them.
-  for terminal in $(private_hc "$session" ls --json 2>/dev/null | jq -r '.. | objects | .address? // empty' | tr -d '\r'); do
-    private_hc "$session" kill "$terminal" >/dev/null 2>&1
-  done
-  if ! private_hc "$session" server stop >/dev/null 2>&1 && private_hc "$session" server status >/dev/null 2>&1; then
-    printf 'try.sh: the private core %s is still running; run down again\n' "$session" >&2
+  saved="$(cat "$1/core.id" 2>/dev/null)"
+  now="$(core_id "$session")"
+  # No answer means it is gone, so it gets a second look before it is forgotten.
+  [ -n "$now" ] || { sleep "$poll"; now="$(core_id "$session")"; }
+  if [ -n "$now" ] && { [ -z "$saved" ] || [ "$now" != "$saved" ]; }; then
+    printf 'try.sh: the core answering to %s is not the one up started (is a socket set in the herdr-core config?), so down ended nothing; stop the private core by hand once you know which it is\n' "$session" >&2
     return 1
+  fi
+  if [ -n "$now" ]; then
+    # A stop alone parks terminals for the next start rather than ending them.
+    for terminal in $(private_hc "$session" ls --json 2>/dev/null | jq -r '.. | objects | .address? // empty' | tr -d '\r'); do
+      private_hc "$session" kill "$terminal" >/dev/null 2>&1
+    done
+    now="$(core_id "$session")"
+    if [ -n "$now" ] && [ "$now" != "$saved" ]; then
+      printf 'try.sh: the core answering to %s changed while down ran, so it was not stopped\n' "$session" >&2
+      return 1
+    fi
+    if [ -n "$now" ] && ! private_hc "$session" server stop >/dev/null 2>&1 && [ -n "$(core_id "$session")" ]; then
+      printf 'try.sh: the private core %s is still running; run down again\n' "$session" >&2
+      return 1
+    fi
   fi
   if [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"; else state="${XDG_STATE_HOME:-$HOME/.local/state}"; fi
   rm -rf "${state:?}/herdr-core/$session"
-  rm -f "$1/core" "$1/core.log"
+  rm -f "$1/core" "$1/core.id" "$1/core.log"
   printf 'private space ended\n'
 }
 
