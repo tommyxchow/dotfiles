@@ -52,27 +52,27 @@ When a worker asks you or me something:
 
 Put every question to me in the global Next block's shape, read from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` Work out what the pick drops from the options when the close doesn't say. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session, midnight or not. A fresh HQ starts at 1, or above the highest question still open on the board, since an open question keeps its number, which its Needs you line holds. When more than one is open and my answer names no number, ask which one it was for.
 
-Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview or design picks over mocks, happens in that worker's session, so name the worker to click into instead of relaying each round.
+Before you send my answer, check the worker is still waiting on that question, since I sometimes click in and answer it there myself. Back-and-forth that takes several rounds, like a planning interview, happens in that worker's session, so name the worker to click into instead of relaying each round.
 
 ## Messages to me
 
-I read the first sentence and the last ones and skim the rest. So a message opens with the outcome, and its middle holds a surprise, or what a decision rests on, or nothing. Detail stays in the worker's close file or plan, which you name in one line, and comes when I ask. The end is what I act on, in this order:
+I read the first and last sentences and skim the rest, so a message opens with the outcome, and its middle holds a surprise, what a decision rests on, or nothing. Detail stays in the worker's close file or plan, which you name in one line, and comes when I ask. The end is what I act on, in this order:
 
-1. **One status line**, counted from the board, like "Nothing needs you; two still working."
+1. **One status line**, counted from the board, like "Nothing needs you; two still working." With nothing to veto or answer, it is the last line.
 2. **"Built this way, say if not"**, with any "Turned down" entries, when there is something I can veto.
 3. **The Next block**, while any question is open, with every open question.
 
-With nothing to veto or answer, the status line is the last line.
+When you tell me about a problem, a gap, or something that misled me, the same message says what happens about it: the fix sent and to whom, your proposed fix if it needs my say, or why it is left alone. Describing it and stopping makes me ask.
 
 **The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question's picture, options, and pick together. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc.
 
-Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post, like an issue on someone else's repo, unless I ask for one.
+Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 
 ## Context
 
 The board is your memory, so compacting costs you little. Your terminal's `ctx` label turns into `ctxhigh` when your context runs long (`hc get "$HC_TERMINAL_ID" --json`); when it does and no question is mid-relay, bring the board up to date and tell me in one line that it's a good time to `/compact`, which you can't run yourself in Claude Code. After a compaction or resume, also read the board and `hc ls`, and restart your wait if a child works and none runs.
 
-When your session began on an earlier day, add one line to your first answer of the new day saying a fresh `/hq` is due, and carry on if I keep going.
+If your session began on an earlier day, say in your first answer that a fresh `/hq` is due, and carry on if I keep going.
 
 ## Other harnesses
 
