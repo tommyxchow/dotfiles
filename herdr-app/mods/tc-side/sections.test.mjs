@@ -1173,8 +1173,8 @@ test("two questions with one number don't share a row, and a finished send leave
   assert.ok(row("choice-/other.md-k1-a"));
 });
 
-// The doc's own words for the board's question 10.
-const worded = (a, b) => { const [q] = asking().questions, doc = asking({ questions: [{ ...q, id: "10", options: q.options.map((o, i) => ({ ...o, label: [a, b][i], why: "" })) }] }); return { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc], "tc.docs.answers": {} }; };
+// The board's question 10 as the doc asks it, with choices of its own.
+const worded = (a, b, title = "Menu look?") => { const [q] = asking().questions, doc = asking({ questions: [{ ...q, id: "10", title, options: q.options.map((o, i) => ({ ...o, label: [a, b][i], why: "" })) }] }); return { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc], "tc.docs.answers": {} }; };
 const docsAnswer = (key = "k1") => host.state.shared["tc.docs.answers"][asking().key].said[key];
 
 test("a doc that asks the board's question under another number, or none, isn't listed as well", async () => {
@@ -1379,6 +1379,27 @@ test("an answer sent before Docs had read the doc never becomes the doc's choice
   for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
   await settle();
   assert.match(sent[1][2], /^10b \(Publish now\)\n\nAnswered/, "changed since, it says only the new choice");
+});
+
+test("an answer sent before Docs had read the doc stays on HQ's row when the doc asks something else under that number", async () => {
+  const line = (words) => ({ [BOARD]: board.replace("menu look (a, pick: three sections / b: one list)", `${words} (a, pick: yes / b: no)`), [PICKS]: "# Picks" });
+  for (const [words, title, moves] of [["enable public sharing", "Disable public sharing?", false], ["enable public sharing", "Enable public sharing?", true]]) {
+    for (const sends of [true, false]) {
+      const { row, cx, tick, ids, sections } = await answerHQ({ files: line(words), shared: { "tc.docs.needs": [needs[0]] } });
+      for (const id of ["question-row-10", "choice-10-a", ...(sends ? ["send-hq"] : [])]) click(row(id), cx);
+      await settle();
+      const { parseDoc } = await loadMod("tc-docs/docs.js"), { publishQuestions, settle: finish } = await loadMod("tc-docs/answers.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
+      const doc = { ...parseDoc("picks.md", `# Picks\n\nVerdict: needs you: answer question 10.\n\n## 10. ${title}\n\n- **a. Yes.** Ok.\n- **b. No.** Ok.\n`, 2026), path: PICKS, key: asking().key, at: Date.now() };
+      publishQuestions([doc]); finish(doc); tick();
+      const [q] = questionsIn(doc), there = host.state.shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] ?? {}, name = `${title} ${sends}`;
+      assert.deepEqual([there.pick ?? null, Boolean(there.sent)], moves ? ["a", sends] : [null, false], name);
+      assert.equal(Boolean(host.state.shared["tc.docs"]?.done?.[doc.key]), moves && sends, "the doc asks on unless its own question was answered");
+      const answer = sections.answering.answer(sections.inbox.answers().groups[0].asks[1]);
+      assert.deepEqual([answer.pick, Boolean(answer.sent)], ["a", sends], "and what you said stays where you said it");
+      if (sends) assert.equal(ids().includes(`needs-${PICKS}`), !moves, "with the doc's question in a row of its own");
+      assert.equal(sections.answering.failed, null);
+    }
+  }
 });
 
 test("an answer sent for a choice with no words keeps its letter as the words", async () => {
@@ -1835,7 +1856,7 @@ test("a question HQ turns into its opposite is asked again, on its board alone o
 
 test("a question HQ turned around stays asked, whatever HQ or the doc does to it next, until it's answered", async () => {
   const line = (words, choices = "a, pick: yes / b: no") => board.replace("menu look (a, pick: three sections / b: one list)", `${words} (${choices})`);
-  const start = async (shared = worded("yes", "no")) => {
+  const start = async (shared = worded("yes", "no", asking().questions[0].title)) => {
     const files = { [BOARD]: line("enable public file sharing"), [PICKS]: "# Picks" }, page = await answerHQ({ files, shared });
     for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(page.row(id), page.cx);
     await settle(); page.tick();
@@ -1880,7 +1901,7 @@ test("a question HQ turned around stays asked, whatever HQ or the doc does to it
 });
 
 test("a doc's question that says something else since its answer went to HQ gets a row of its own", async () => {
-  const { row, cx, tick, ids } = await answerHQ({ shared: { ...worded("three sections", "one list"), "tc.docs.needs": [needs[0]] } }), [doc] = host.state.shared["tc.docs.questions"];
+  const { row, cx, tick, ids } = await answerHQ({ shared: { ...worded("three sections", "one list", "Where does sign-in go?"), "tc.docs.needs": [needs[0]] } }), [doc] = host.state.shared["tc.docs.questions"];
   for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
   await settle();
   const says = (title) => { host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title }] }]; tick(); return ids().includes(`needs-${PICKS}`); };

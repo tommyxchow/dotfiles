@@ -51,15 +51,17 @@ export class Answering {
   // The groups of questions, each sent as one message: { id, to, title, asks }, and the paths of
   // the docs drawn this way. `questions` are the board's, and `hq` is { address, name }.
   groups(questions, hq) {
-    const docs = shared(DOC_QUESTIONS) ?? [], { links } = own(), now = Date.now(), named = new Set(questions.map((q) => q.doc).filter(Boolean));
+    const docs = shared(DOC_QUESTIONS) ?? [], { said, links } = own(), now = Date.now(), named = new Set(questions.map((q) => q.doc).filter(Boolean));
     const board = questions.map((q) => {
       const doc = q.doc && docs.find((d) => d.path === q.doc), found = doc && doc.questions.find((d) => d.id === q.number);
       const boardKey = boardKeyOf(q), known = links[boardKey], link = known?.doc ? known : null, went = link && answersTo({ key: link.doc }).said[link.key];
       const isOld = known?.apart && (found?.key === known.apart || (found && isReworded(answersTo(doc).said[known.apart]?.asked, found)));
-      const there = found && !isOld ? { ...found, doc: doc.key } : null;
+      // One answered here before Docs had read its doc, which asks something else under that number, keeps its answer here.
+      const early = found && said[boardKey], isOther = Boolean(early && (isAnswered(early) || isChanged(early)) && !sameQuestion(q.text, found.title));
+      const there = found && !isOld && !isOther ? { ...found, doc: doc.key } : null;
       // Once its answer went, it stays the question that was answered, whatever the doc asks since.
       const use = there && !(went?.sent || isChanged(went)) ? there : link, from = there?.key === use?.key ? there : use;
-      return { id: q.number, who: q.who, title: q.text, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: Boolean(known?.apart) && !use };
+      return { id: q.number, who: q.who, title: q.text, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
       // One with nothing left to answer asks for something else, which its own row says.
@@ -76,7 +78,7 @@ export class Answering {
   // asks something else under a number whose answer went.
   asksMore(path, groups) {
     const doc = (shared(DOC_QUESTIONS) ?? []).find((d) => d.path === path), asks = groups.flatMap((group) => group.asks).filter((ask) => ask.path === path), numbered = (ask, q) => ask.boardKey && ask.id === q.id;
-    const isOver = (ask) => { const answer = this.answer(ask); return ask.doc && (answer.sent || isChanged(answer)); };
+    const isOver = (ask) => { const answer = this.answer(ask); return (ask.doc || ask.apart) && (answer.sent || isChanged(answer)); };
     const shown = (q) => asks.some((ask) => ask.key === q.key || (numbered(ask, q) && (!isOver(ask) || isReworded({ of: sameAs(ask), title: titleOf(ask) }, q))));
     return Boolean(doc?.needs) && (!doc.whole || (doc.questions.some((q) => asks.some((ask) => ask.key === q.key || numbered(ask, q))) && doc.questions.some((q) => !shown(q) && !answersTo(doc).said[q.key]?.sent)));
   }

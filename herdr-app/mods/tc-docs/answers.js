@@ -53,10 +53,12 @@ export function asker(doc, sessions = null) {
 // The sidebar's row marks a doc done after reading it again, in case this page is closed first or can't.
 function tellRow(key, what = "answered") { try { run(`tc-docs.${what}=${key}`); } catch (e) { console.log(`tc-docs: no row to hear that answers went: ${e?.message ?? e}`); } }
 
-// Takes the answers HQ got before this doc was read, so they can't be sent again from here.
+// Takes the answers HQ got before this doc was read, so they can't be sent again from here. A number can have another
+// question by now, or one HQ words in its own way, which can't be told apart, so only one that asks the same takes it.
 export function adopt(doc) {
-  if (!answersTo(doc).early) return;
-  const questions = questionsIn(doc), taken = takeEarly(doc, questions.map((q) => q.id));
+  const { early } = answersTo(doc);
+  if (!early) return;
+  const questions = questionsIn(doc).filter((q) => sameQuestion(early[q.id]?.answer.asked?.title, plain(q.title))), taken = takeEarly(doc, questions.map((q) => q.id));
   for (const [id, { answer, options }] of taken) {
     const q = questions.find((q) => q.id === id);
     say(doc, q, merged(answersTo(doc).said[q.key], inDoc(answer, options, choices(q))));

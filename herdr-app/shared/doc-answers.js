@@ -28,7 +28,7 @@ export function say(doc, question, change) {
 const EARLY_MS = 10 * 60000;
 export function leaveEarly(doc, id, answer, options) { keepAnswers(doc, { early: { ...answersTo(doc).early, [id]: { answer, options } } }); }
 // The ones for the questions numbered `ids`, which are taken for good. The rest wait: this can be a copy
-// of the doc from before a question was added.
+// of the doc from before a question was added or written another way.
 export function takeEarly(doc, ids) {
   const { early } = answersTo(doc);
   if (!early) return [];
