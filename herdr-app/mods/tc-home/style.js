@@ -14,7 +14,7 @@ export const WASH = 170;
 // The widest the page's words run: the two columns and the gap between them.
 const MAIN_MOST = 884, SIDE_MOST = 360, SIDE_LEAST = 280;
 // From this much page on there are two columns. Under it the charts come after the rest, two abreast while
-// each still has room for a week of bars.
+// each still has room for the commit grid.
 const TWO_AT = 900, ABREAST_AT = 600;
 // A page shorter than this closes up its top, so what needs you stays in sight on a bottom half.
 const SHORT = 560;
@@ -48,8 +48,21 @@ export const TABLE_ROW = 50, REACH = 8;
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6, STACK = 8, STACKS = 34, STACKS_MOST = 58;
-// The week's tallest bar and the gap between two, and how thick a limit's bar is.
-export const BARS = 36, BAR_GAP = 10, LIMIT = 4;
+// How thick a limit's bar is.
+export const LIMIT = 4;
+
+// The commit grid in `room`: { wide, pitch, size, round, tall, left(week), months }. Its squares are as large as fit, in
+// whole pixels so their edges stay sharp, up to 17, past which it outweighs the lists beside it. It ends level with
+// the column's right edge, and what's left over goes beside the names of the days. A little more room before the last
+// week sets it apart, and `months` is how much of the line under the grid is the months', before "Now".
+const GRID_MOST = 360, SQUARE_GAP = 3, NOW_GAP = 4, DAY_NAMES = 33, NOW = 30;
+export function gridOf(room, weeks) {
+  const wide = Math.min(room, GRID_MOST), pitch = Math.floor((wide - DAY_NAMES - NOW_GAP + SQUARE_GAP) / weeks), size = pitch - SQUARE_GAP;
+  const from = wide - weeks * pitch + SQUARE_GAP, left = (week) => from + week * pitch - (week < weeks - 1 ? NOW_GAP : 0);
+  return { wide, pitch, size, round: size > 14 ? 4 : 3, tall: 7 * pitch - SQUARE_GAP, left, months: wide - NOW };
+}
+// The least room a month's name takes under the grid.
+export const MONTH = 30;
 
 // A card that needs you: a step of red off the page in a fine edge of the same, close to the ones in Docs. Then
 // under the pointer, and pressed.
@@ -63,10 +76,13 @@ export const solidPress = (t) => `${t.background}3d`;
 // The faint marks: a skipped step's dash, and a place Home can't go now.
 export const skipped = (t) => `${t.dim}99`;
 export const barred = (t) => `${t.dim}80`;
-// The empty part of a bar, a day's bar before today's, and one still to come.
+// The empty part of a bar.
 export const track = (t) => t.input;
-export const ahead = (t) => t.selected; // About half of it. Both are see-through already, so neither can take an alpha.
-export const today = (t) => t.ansi2;
+// A day's square by how strong it is, from none to the most, and the edge of one still to come. Solid steps of the page
+// toward green, each about as far from the last, in light and in dark. The edge is one that shows on an OLED at night too.
+const STEPS = [0.4, 0.62, 0.82, 1];
+export const dayFill = (t, strength) => (strength ? mix(t.background, t.ansi2, STEPS[strength - 1]) : t.selected);
+export const ahead = (t) => mix(t.background, t.dim, 0.4);
 // A limit's bar, amber from where hq asks before it starts more. Red is only for what needs you.
 export const NEARLY = 75;
 export const limitFill = (t, used) => (used >= NEARLY ? t.ansi3 : t.dim);

@@ -1,13 +1,14 @@
-// What Home shows that isn't the sidebar's to tell: today's activity log, this week's commits, and the plan's limits.
+// What Home shows that isn't the sidebar's to tell: today's activity log, the last weeks' commits, and the plan's limits.
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
 import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr";
 import { ActivityLog } from "./shared/activity-view.js";
+import { firstMonday } from "./grid.js";
 import { dayIndex, mondayOf, readWindows, windowsNow } from "./usage.js";
 
-const WEEK_MS = 3 * 60_000, SPEND_MS = 30 * 60_000;
+const COMMITS_MS = 3 * 60_000, SPEND_MS = 30 * 60_000;
 // Reading a week of sessions takes about ten seconds, and longer on a slower computer.
-const WEEK_LIMIT = 60_000, SPEND_LIMIT = 180_000;
+const COMMITS_LIMIT = 60_000, SPEND_LIMIT = 180_000;
 // The dollars a week has on a plan with no windows, set with `herdr-app do "tc-home.budget=250"` and kept on this computer.
 const BUDGET = "tc.home.budget";
 export const setBudget = (amount) => setShared(BUDGET, amount || null);
@@ -25,15 +26,16 @@ export class HomeData {
 
   // Whether another Home has kept something newer.
   reload() {
-    const text = ["week", "spend", "windows"].map((name) => localStorage.getItem(name)).join("\n"), changed = text !== this.text;
-    if (changed) { this.text = text; this.kept = { week: read("week"), spend: read("spend"), windows: read("windows") ?? [] }; }
+    const text = ["commits", "spend", "windows"].map((name) => localStorage.getItem(name)).join("\n"), changed = text !== this.text;
+    if (changed) { this.text = text; this.kept = { commits: read("commits"), spend: read("spend"), windows: read("windows") ?? [] }; }
     return changed;
   }
 
-  // This week's of what was kept: last week's would fill Monday's bars.
-  current(name) { const it = this.kept[name]; return it?.monday === mondayOf(Date.now()) ? it : null; }
-  get week() { return this.current("week"); }
-  get spent() { return this.current("spend")?.dollars ?? null; }
+  // Whether what was kept is this week's: last week's knows nothing of the days since.
+  isCurrent(name) { return this.kept[name]?.monday === mondayOf(Date.now()); }
+  // Last week's still fill the weeks before, so the grid is there on a Monday too, but they can't say what this week adds up to.
+  get commits() { const it = this.kept.commits; return it ? { ...it, current: this.isCurrent("commits") } : null; }
+  get spent() { return this.isCurrent("spend") ? this.kept.spend.dollars : null; }
   get budget() { return shared(BUDGET) ?? null; }
 
   // The limits as the running sessions report them, or while none does as the last ones did, until those reset. Never
@@ -48,15 +50,15 @@ export class HomeData {
 
   tick(cx, now = Date.now()) {
     if (this.reload()) cx.notify();
-    if (due("week", WEEK_LIMIT, now)) { cx.spawn((cx) => this.count(cx)); }
+    if (due("commits", COMMITS_LIMIT, now)) { cx.spawn((cx) => this.count(cx)); }
     if (this.budget && !this.windows(now).length && due("spend", SPEND_LIMIT, now)) { cx.spawn((cx) => this.spend(cx)); }
   }
 
   async count(cx) {
-    const monday = mondayOf(Date.now()), folders = new Set([...terminals().filter((k) => k.cwd && local(k)).map((k) => k.cwd), ...spaces().filter((s) => s.folder && !s.machine).map((s) => s.folder)]);
-    const found = await this.ask("week", [`${appHome()}/mods/tc-home/week.mjs`, String(monday), ...folders], WEEK_LIMIT);
-    keep("week-next", Date.now() + WEEK_MS);
-    if (found) this.keepNew("week", { monday, ...found }, cx);
+    const now = Date.now(), folders = new Set([...terminals().filter((k) => k.cwd && local(k)).map((k) => k.cwd), ...spaces().filter((s) => s.folder && !s.machine).map((s) => s.folder)]);
+    const found = await this.ask("commits", [`${appHome()}/mods/tc-home/commits.mjs`, String(firstMonday(now)), ...folders], COMMITS_LIMIT);
+    keep("commits-next", Date.now() + COMMITS_MS);
+    if (found) this.keepNew("commits", { monday: mondayOf(now), ...found }, cx);
   }
 
   async spend(cx) {

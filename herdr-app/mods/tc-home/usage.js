@@ -41,18 +41,11 @@ export function mondayOf(now) {
 // Which day of it, from 0 for Monday.
 export const dayIndex = (at) => (new Date(at).getDay() + 6) % 7;
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-// A bar for each day, out of the commits' times.
-export function daysOf(times, now) {
-  const from = mondayOf(now), today = dayIndex(now), counts = DAYS.map(() => 0);
-  for (const at of times) if (at >= from && at <= now) counts[dayIndex(at)]++;
-  return DAYS.map((name, i) => ({ name, count: counts[i], is: i === today ? "today" : i > today ? "ahead" : "past" }));
-}
-
 // A budget as someone types it, "250" or "$1,250.50", in dollars. 0 takes it away, and null is no number at all.
 export function budgetIn(words) {
   const plain = String(words).trim().replace(/^\$/, "").replaceAll(",", "");
   return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : null;
 }
-// "$1,460". By hand, since Herdr's engine has no Intl.
-export const dollars = (n) => `$${String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",")}`;
+// "1,460", and "$1,460". By hand, since Herdr's engine has no Intl.
+export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+export const dollars = (n) => `$${thousands(Math.round(n))}`;

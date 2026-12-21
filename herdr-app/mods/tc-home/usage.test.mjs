@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetIn, daysOf, dollars, mondayOf, readWindows, until, windowsNow } from "./usage.js";
+import { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } from "./usage.js";
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
@@ -32,13 +32,9 @@ test("time to go reads as two units at most", () => {
   assert.deepEqual(said, ["1m", "1h", "2h 46m", "3d 3h", "3d"]);
 });
 
-test("the week starts on Monday, and a commit from before it or a clock ahead of now isn't in it", () => {
-  const monday = mondayOf(NOW);
-  assert.equal(new Date(monday).getDay(), 1);
-  const days = daysOf([monday - 1, monday, monday + 5, NOW - HOUR, NOW + HOUR], NOW);
-  assert.deepEqual(days.map(({ count }) => count), [2, 0, 0, 0, 0, 0, 1]);
-  assert.equal(days[6].is, "today");
-  assert.deepEqual(daysOf([], monday + HOUR).map(({ is }) => is), ["today", ...Array(6).fill("ahead")]);
+test("the week starts on Monday, on a Sunday and on the Monday itself", () => {
+  const monday = new Date(2026, 11, 14).getTime();
+  assert.deepEqual([mondayOf(NOW), mondayOf(monday), mondayOf(monday - 1)], [monday, monday, new Date(2026, 11, 7).getTime()]);
 });
 
 test("a budget is a plain number of dollars", () => {

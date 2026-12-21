@@ -1,13 +1,16 @@
-// week.mjs against real repos made here.
+// commits.mjs against real repos made here.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { repoAt, week } from "./week.mjs";
+import { commits, repoAt } from "./commits.mjs";
+import { loadMod } from "../../test/fake-host.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "week-"));
+const { dayOf } = await loadMod("../shared/activity.js"); // The page looks a day up by this name.
+
+const root = mkdtempSync(join(tmpdir(), "commits-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (folder, args, more = {}) => execFileSync("git", ["-C", folder, ...args], { env: { ...env, ...more }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -35,11 +38,11 @@ test("it counts your commits on every branch once, whatever folder of the repo i
   mkdirSync(join(one, "deep"));
   assert.equal(repoAt(tree).repo, repoAt(join(one, "deep")).repo);
 
-  const found = await week(NOW - 7 * DAY, [one, tree, join(one, "deep"), two, root, join(root, "gone")]);
+  const found = await commits(NOW - 7 * DAY, [one, tree, join(one, "deep"), two, root, join(root, "gone")]);
 
   assert.equal(found.repos, 2);
-  assert.deepEqual(await week(NOW - 7 * DAY, [one, one.toUpperCase(), two]), found, "a path in another case is the same repo where the disk takes any");
-  assert.deepEqual(found.times.map((ms) => Math.round((NOW - ms) / DAY)), [3, 2, 1]);
+  assert.deepEqual(await commits(NOW - 7 * DAY, [one, one.toUpperCase(), two]), found, "a path in another case is the same repo where the disk takes any");
+  assert.deepEqual(found.days, { [dayOf(NOW - DAY)]: { one: 1 }, [dayOf(NOW - 2 * DAY)]: { one: 1 }, [dayOf(NOW - 3 * DAY)]: { two: 1 } });
 });
 
 test("a commit in two clones of one repo counts once", async () => {
@@ -47,12 +50,22 @@ test("a commit in two clones of one repo counts once", async () => {
   commit(from, "feat: one", NOW - DAY);
   git(root, ["clone", "-q", from, clone]);
   git(clone, ["config", "user.email", "me@example.test"]);
-  const found = await week(NOW - 7 * DAY, [from, clone]);
-  assert.deepEqual([found.repos, found.times.length], [2, 1]);
+  assert.deepEqual(await commits(NOW - 7 * DAY, [from, clone]), { repos: 2, days: { [dayOf(NOW - DAY)]: { from: 1 } } });
 });
 
 test("a repo with no commits yet, or no email, has none and stops nothing", async () => {
   const empty = repo("empty"), other = repo("other");
   commit(other, "feat: one", NOW - DAY);
-  assert.deepEqual((await week(NOW - 7 * DAY, [empty, other])).times.length, 1);
+  assert.deepEqual((await commits(NOW - 7 * DAY, [empty, other])).days, { [dayOf(NOW - DAY)]: { other: 1 } });
+});
+
+test("two repos of one name are told apart by the folders around them", async () => {
+  mkdirSync(join(root, "work")); mkdirSync(join(root, "own"));
+  const all = ["work/site", "own/site", "own/app"].map(repo);
+  for (const [i, folder] of all.entries()) commit(folder, `feat: ${i}`, NOW - DAY);
+  assert.deepEqual((await commits(NOW - 7 * DAY, all)).days, { [dayOf(NOW - DAY)]: { "work/site": 1, "own/site": 1, app: 1 } });
+  mkdirSync(join(root, "work/web")); mkdirSync(join(root, "own/web"));
+  const deep = ["work/web/app", "own/web/app"].map(repo);
+  for (const folder of deep) commit(folder, `fix: ${folder}`, NOW - DAY);
+  assert.deepEqual((await commits(NOW - 7 * DAY, deep)).days, { [dayOf(NOW - DAY)]: { "work/web/app": 1, "own/web/app": 1 } }, "as far up as it takes");
 });

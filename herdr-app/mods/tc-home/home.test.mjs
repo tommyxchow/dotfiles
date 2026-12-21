@@ -2,12 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, find, findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { mondayOf } from "./usage.js";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
+const { dayOf } = await loadMod("../shared/activity.js");
+const { firstMonday } = await loadMod("tc-home/grid.js");
 const claude = { icon: "claude.svg", tint: false };
 const agent = (name, state, more = {}) => ({ address: name, name, app: claude, state, since: null, says: null, task: null, steps: stepsOf({ now: "build", done: ["plan"] }), wrong: state === "wrong", ...more });
 const work = (agents = [], loose = []) => ({ agents, loose });
@@ -243,14 +245,103 @@ test("the older label counts only where a session still runs, and where none has
   assert.equal(await bars(k({ usage: "5h 82%" }), k({ limits: "7d:12:1" })), null);
 });
 
+const DAY = 86_400_000;
+// Home with these commits already kept, as it opens, on a `width` wide page.
+async function withCommits(days, { now = Date.now(), ...more } = {}) {
+  const page = await mod({ ...shared(CLEAR, work()), panes: HOME, ...more });
+  localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(now), repos: 2, days }));
+  page.it.data.reload();
+  return page;
+}
+
+test("the grid has a square a day up to today, and the week's total beside its name", async () => {
+  const now = new Date(2026, 11, 23, 15).getTime();
+  const page = await withCommits({ "2026-12-21": { dotfiles: 1200 }, "2026-12-23": { dotfiles: 3, site: 1 }, "2026-12-20": { site: 7 } }, { now });
+  later(now - Date.now(), () => {
+    const section = page.at("section-commits"), squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
+    assert.match(text(section), /^Commits1,204 this week/);
+    assert.equal(squares.length, 16 * 7);
+    assert.notEqual(style(find(section, "square-2026-12-21"), "bg"), style(find(section, "square-2026-12-20"), "bg"));
+    assert.equal(style(find(section, "square-2026-12-24"), "bg"), undefined, "a day still to come isn't filled");
+  });
+});
+
+test("today's name is always among the days named beside the grid, and is the bright one", async () => {
+  for (const [date, names, today] of [[21, "MonWedFriSun", "Mon"], [22, "TueThuSat", "Tue"], [27, "MonWedFriSun", "Sun"]]) {
+    const now = new Date(2026, 11, date, 15).getTime(), page = await withCommits({ "2026-12-14": { site: 1 } }, { now });
+    later(now - Date.now(), () => {
+      const section = page.at("section-commits"), bright = findAll(section, (n) => style(n, "text_color") === theme().foreground).map(text);
+      assert.match(text(section), new RegExp(`week${names}Sep`));
+      assert.deepEqual(bright.filter((name) => name !== "Commits"), [today, "Now"]);
+    });
+  }
+});
+
+test("a month is named under the grid only where the next name leaves it room", async () => {
+  // December just fits in the narrowest column, and on the 10th neither August, a week before September, nor December does.
+  for (const [now, width, names] of [[new Date(2026, 11, 21, 15), 950, "SunSepOctNovDecNow"], [new Date(2026, 11, 10, 15), 950, "SatSepOctNovNow"], [new Date(2027, 0, 1, 15), 1490, "SunSepOctNovDecNow"]]) {
+    const page = await withCommits({ "2026-12-01": { site: 1 } }, { now: now.getTime(), width });
+    later(now - Date.now(), () => assert.ok(text(page.at("section-commits")).endsWith(names), text(page.at("section-commits"))));
+  }
+});
+
+test("on a half the grid stands alone beside Today and Usage", async () => {
+  const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }, { width: 740 });
+  page.it.data.windows = () => [{ id: "5h", name: "5 hours", used: 20 }];
+  const order = findAll(page.draw(), (n) => /^section-(today|usage|commits)$/.test(n.elementId ?? "")).map((n) => n.elementId);
+  assert.deepEqual(order.slice(-2), ["section-usage", "section-commits"]);
+});
+
+test("resting on a day says what was made in it, by repo", async () => {
+  const day = dayOf(Date.now()), page = await withCommits({ [day]: { dotfiles: 3, site: 1 } });
+  page.cx.timer.after = (_ms, fn) => fn(page.cx);
+  const cards = () => findAll(page.draw(), (n) => n.card).map((n) => text(n.card)).filter(Boolean);
+  assert.deepEqual(cards(), []);
+  const over = (id) => page.at(id).handlers.on_hover(true, page.cx);
+  over("row-commits"); over(`day-${day}`);
+  assert.equal(cards().length, 1);
+  assert.match(cards()[0], /4 commits in 2 reposdotfiles3site1$/);
+  over(`day-${dayOf(Date.now() - 8 * DAY)}`);
+  assert.match(cards()[0], /No commits$/, "and it follows the pointer");
+});
+
+test("every spot on the grid belongs to a day, the gaps too, so no card is about a day the pointer isn't on", async () => {
+  const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }), days = findAll(page.at("section-commits"), (n) => /^day-/.test(n.elementId ?? ""));
+  const { gridOf, layoutOf } = await loadMod("tc-home/style.js"), at = gridOf(layoutOf(1490, 1000).side, 16), columns = findAll(page.at("section-commits"), (n) => kids(n).some((one) => /^day-/.test(one?.elementId ?? "")));
+  assert.equal(columns.reduce((sum, one) => sum + style(one, "w"), 0), at.wide - at.left(0));
+  assert.equal(days.slice(0, 7).reduce((sum, one) => sum + style(one, "h"), 0), at.tall + 4);
+});
+
+test("on a Monday last week's commits are still there, without a total for a week they know nothing of", async () => {
+  const day = dayOf(Date.now() - 9 * DAY), page = await withCommits({ [day]: { site: 2 } }, { now: Date.now() - 7 * DAY }), section = page.at("section-commits");
+  assert.match(text(section), /^Commits(Mon|Tue)/);
+  assert.ok(find(section, `square-${day}`));
+});
+
+test("with no commits this week it says so, and with none in sixteen weeks there's no grid", async () => {
+  const quiet = await withCommits({ [dayOf(Date.now() - 20 * DAY)]: { site: 2 } });
+  assert.match(text(quiet.at("section-commits")), /^Commitsnone this week/);
+  assert.equal((await withCommits({})).at("section-commits"), null);
+  assert.equal((await withCommits({ [dayOf(Date.now() - 300 * DAY)]: { site: 2 } })).at("section-commits"), null);
+});
+
+test("the grid stays inside its column at every width, with room for the names of its days", async () => {
+  const { gridOf, layoutOf } = await loadMod("tc-home/style.js");
+  for (let width = 320; width <= 3840; width += 4) {
+    const { side } = layoutOf(width, 900), { left, size, wide } = gridOf(side, 16);
+    assert.ok(left(0) >= 30 && left(15) + size === wide && wide <= side && size >= 12, `${width}: ${left(0)}, ${size}, ${wide} of ${side}`);
+  }
+});
+
 test("two Homes ask once between them, and each has the answer", async () => {
-  const home = [{ pane: "p2", tab: "t1", mod: "tc-home" }], page = await mod({ ...shared(CLEAR, work()), panes: home, execs: { "week.mjs": { repos: 1, times: [Date.now()] } } });
+  const home = [{ pane: "p2", tab: "t1", mod: "tc-home" }], page = await mod({ ...shared(CLEAR, work()), panes: home, execs: { "commits.mjs": { repos: 1, days: { [dayOf(Date.now())]: { one: 1 } } } } });
   const { HomeData } = await loadMod("tc-home/data.js"), other = new HomeData();
   page.tick(); await page.settle();
   assert.ok(page.at("section-commits"));
   let drew = 0;
   other.tick({ notify: () => drew++, spawn: (fn) => fn() });
-  assert.deepEqual([page.asked.length, drew, other.week.times.length], [1, 1, 1]);
+  assert.deepEqual([page.asked.length, drew, other.commits.repos], [1, 1, 1]);
+  assert.equal(Number(page.asked[0][1]), firstMonday(Date.now()), "it asks for all sixteen weeks");
 });
 
 test("a Home closed before its answer came doesn't keep the next one from asking", async () => {
@@ -267,7 +358,7 @@ test("nothing is asked for while the page isn't on screen", async () => {
   assert.deepEqual(away.asked, []);
   host.state.focused = { tab: "t2", pane: "p2" };
   away.tick(); await away.settle();
-  assert.deepEqual(away.asked.map(([name]) => name), ["week.mjs"]);
+  assert.deepEqual(away.asked.map(([name]) => name), ["commits.mjs"]);
 });
 
 test("today's dots sit in the hours they happened, one on another where they share a spot", async () => {
@@ -305,10 +396,10 @@ test("every color on the page is one Herdr can read, on each day of the week, in
   for (const look of ["flexoki-dark", "flexoki-light"].map(realTheme)) {
     const page = await mod({ ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))), panes: HOME, theme: look, terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }] });
     for (let day = 0; day < 7; day++) later(day * 86_400_000, () => {
-      localStorage.setItem("week", JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, times: [Date.now()] }));
+      localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, days: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [dayOf(Date.now() - (n - 1) * DAY), { one: n }])) }));
       page.it.data.reload();
       const drawn = page.draw();
-      for (const id of ["bar-Sun", "needs-doc 1-card", "limit-5h", "work-done"]) assert.ok(find(drawn, id), id);
+      for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "work-done"]) assert.ok(find(drawn, id), id);
       check(drawn);
     });
     page.it.width = 420; check(page.draw());

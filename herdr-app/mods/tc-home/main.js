@@ -19,12 +19,14 @@ import { openActivity, openList } from "./shared/docs-open.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { ICON, RADIUS, ROW, TEXT } from "./shared/look.js";
+import { HoverCards } from "./shared/hover-card.js";
 import { DRIFT, Motion, NO_FILL, lit } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
 
 // The Home tab's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
-// the wide column and `side` the one beside it, which comes after it on a narrower page.
-const SECTIONS = { main: [needs, pipeline], side: [today, commits, usage] };
+// the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
+// both fit, which are about as tall as each other.
+const SECTIONS = { main: [needs, pipeline], side: [today, commits, usage], halves: [[today, usage], [commits]] };
 // The strip. A tab with `go` opens a page of its own, and says so with an arrow.
 const TABS = [
   { id: "home", name: "Home" },
@@ -44,7 +46,7 @@ export default class Home extends View {
     this.motion = new Motion();
     this.width = 0; this.height = 0;
     if (!this.row) {
-      this.data = new HomeData();
+      this.data = new HomeData(); this.cards = new HoverCards();
       this.view = viewOf(localStorage.getItem(VIEW));
       this.taken = 0; this.allNeeds = false;
       this.scrolls = new Map(TABS.filter((tab) => !tab.go).map((tab) => [tab.id, ScrollHandle.new()]));
@@ -137,11 +139,10 @@ export default class Home extends View {
   body(t, view, cx) {
     const { at } = view, tab = TABS.find(({ id }) => id === this.view), draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
     if (tab.draw) { const whole = at.two ? at.main + at.gap + at.side : at.main; return v_flex().w(whole).child(tab.draw(t, { ...view, at: { ...at, main: whole } }, cx)); }
-    const main = draw(SECTIONS.main), side = draw(SECTIONS.side), column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? 24 : SECTION).children(parts);
-    if (at.two) return h_flex().items_start().gap(at.gap).child(column(main, at.main)).child(column(side, at.side).pt(4));
-    // Today is about as tall as the other two together.
-    const rows = at.abreast ? [column(side.slice(0, 1), at.side), column(side.slice(1), at.side)] : [column(side, at.side)];
-    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(rows)] : [])], at.main);
+    const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? 24 : SECTION).children(parts);
+    const main = draw(SECTIONS.main), side = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length).map((parts) => column(parts, at.side));
+    if (at.two) return h_flex().items_start().gap(at.gap).child(column(main, at.main)).children(side.map((one) => one.pt(4)));
+    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
   }
 
   render(cx) {
@@ -152,7 +153,7 @@ export default class Home extends View {
     this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(this.width, this.height), now = Date.now(), { data, motion } = this, tight = this.height > 0 && this.height < 200;
-    const view = { at, motion, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: data.log, week: data.week, windows: data.windows(now), budget: data.budget, spent: data.spent, show: (id) => this.show(id), allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget("needs"); } };
+    const view = { at, motion, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: data.log, commits: data.commits, cards: this.cards, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show: (id) => this.show(id), allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget("needs"); } };
     const said = headlineOf(view.needs), tinted = this.view === "home" && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (this.view !== "home" || !view.needs || view.needs.stale) motion.forget("needs");
