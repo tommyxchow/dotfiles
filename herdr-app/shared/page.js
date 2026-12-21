@@ -72,22 +72,28 @@ export function captionOf(blocks, index, size) {
   return words(said).every((word) => known.has(word)) ? null : said;
 }
 
-// A title or heading, drawn as text Herdr can mark only while it has a match.
-export function markedWords(id, text, found) {
-  if (!found.length) return text;
-  return found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), TextView.markdown(`${id}-found`, literal(text)));
-}
+// Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.
+// Herdr draws them in the page's text color, whatever is set around them, so another one is given here.
+export const copyable = (id, text, color = null) => TextView.markdown(id, literal(text)).selectable(true).when(Boolean(color), (e) => e.text_color(color));
+// A title or heading, with find's matches marked.
+export const markedWords = (id, text, found) => found.reduce((el, [from, to, color]) => el.highlight_range(literal(text.slice(0, from)).length, literal(text.slice(0, to)).length, color), copyable(`${id}-words`, text));
 
 export const CHANGED = "1f"; // How strong the tint on new words is, in hex: 12%, so they read as easily as the rest.
 
-// A heading over more than one line keeps its link button right after its last word, as if the button
-// were the next one: each word is a piece of its own, ending in a space that holds its width, and the
-// last one and the button wrap together.
-const headingWords = (text, button) => {
-  const words = text.split(" "), last = words.pop();
-  return h_flex().flex_wrap().items_center().max_w_full().children(words.map((word) => div().max_w_full().child(`${word}\u00a0`)))
-    .child(h_flex().max_w_full().gap(4).items_center().child(div().min_w(0).child(last)).child(button));
-};
+// A title or heading with its copy button right after its last word. Over more than one line only Herdr
+// knows where that word ends, so the words are laid out again, unseen, one by one, and the last one
+// carries the button. The room beside them keeps it inside `width`, and the unseen ones have a space more,
+// since the one that ends a line hangs past it.
+const BUTTON = 24, AFTER_WORDS = 4;
+export function withButton(id, text, found, { width, size }, button) {
+  const drawn = markedWords(id, text, found), room = width - BUTTON - AFTER_WORDS;
+  // Semibold, and the serif, run wider than textPx says.
+  if (textPx(text, size) * 1.1 <= room) return h_flex().items_center().gap(AFTER_WORDS).child(div().min_w(0).child(drawn)).child(button);
+  const all = text.split(" "), last = all.pop();
+  return div().relative().w(room).child(drawn).child(h_flex().absolute().top(0).left(0).w(room + textPx(" ", size)).flex_wrap().items_center()
+    .children(all.map((word) => div().max_w_full().opacity(0).child(`${word}\u00a0`)))
+    .child(div().relative().max_w(room).child(div().opacity(0).child(last)).child(div().absolute().top(0).bottom(0).right(-BUTTON - AFTER_WORDS).flex().items_center().child(button))));
+}
 
 // A block of code with its buttons in a strip along its top, where Herdr has the language's name.
 // - `copy` is { done, click }.
@@ -96,10 +102,10 @@ const headingWords = (text, button) => {
 // - `act`, { label, short, tip, click }, is what else its code is for, like typing it into a session.
 //   `short` is its label in a strip too narrow for the whole one.
 const CODE_PAD = 13, STRIP = ROW + 8;
-function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink) {
+function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, onSelect) {
   // A block still being written can be its first line only.
   const { language, named, longest: letters } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named;
-  const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink));
+  const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const longest = Math.ceil(letters * char) + 2 * CODE_PAD, long = longest > width, sideways = long && !wrap.on;
   // Herdr's own edge around the code is cut off, and some of the space above it, which the strip has.
   const body = div().overflow_hidden().child(div().m(-1).mt(-11).child(text));
@@ -137,21 +143,18 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying
 // - `fresh` puts a bar beside a piece that changed, and says whether the one `above` and the one `below` did, so
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
-// - `copy`, { on, done, over, click } draws a heading's link button
+// - `copy`, { on, done, over, click } draws a heading's copy button
+// - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
 // - `code`, what codeBox takes, puts buttons on a block of code; without it the block is only drawn
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, past = 0, left = reach, bleed = left } = across;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2";
     const el = div().w(width).pt(big ? (index ? 36 : 12) : 20).pb(big ? 5 : 1).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground)
       .when(Boolean(fresh), (e) => changeBar(t, fresh, big ? (index ? 36 : 12) : 20, big ? 5 : 1)(e));
-    const words = div().min_w(0).child(markedWords(id, block.text, found));
-    if (!copy) return el.child(h_flex().child(words));
-    const button = linkButton(t, `link-${id}`, copy), head = h_flex().id(`heading-${id}`).items_center().gap(4).on_hover(copy.over);
-    // Only one that may wrap is drawn word by word. Semibold, and the serif, run wider than textPx says.
-    if (!found.length && textPx(block.text, big ? 22 : 18) * 1.1 + 28 > width) return el.child(head.child(headingWords(block.text, button)));
-    return el.child(head.child(words).child(button));
+    if (!copy) return el.child(markedWords(id, block.text, found));
+    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18 }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
   }
   if (block.kind === "image") {
     const { path, size, loading } = picture(block);
@@ -161,10 +164,10 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
       // The edge keeps a dark screenshot from melting into a dark page.
       .child(h_flex().child(div().id(`frame-${id}`).flex_none().rounded(8).border_1().border_color(t.border).when(away, (e) => e.opacity(0))
         .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
-      .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).text_color(t.dim).child(caption)));
+      .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim))));
   }
-  if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink));
-  const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink));
+  if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
+  const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const wide = block.kind !== "text", many = manyColumns(block);
   // Items of one list sit closer together than paragraphs do.
   const inList = (other) => block.kind === "text" && other?.kind === "text" && listOf(block.text) && listOf(block.text) === listOf(other.text);
@@ -179,13 +182,14 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   return div().ml(many ? -reach : 0).w(room).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(wide ? rounded(t, text) : text);
 }
 
-// It keeps its place while hidden, so a heading never moves as the pointer comes.
-function linkButton(t, id, { on, done, click }) {
-  return div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().opacity(on || done ? 1 : 0)
-    .text_color(done ? t.ansi2 : t.dim).tooltip(done ? "Copied" : "Copy a link to this section")
+// Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
+// hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
+export function copyButton(t, id, { on = true, done, click }, tip) {
+  return div().id(id).size(BUTTON).flex_none().flex().items_center().justify_center().rounded(RADIUS).cursor_pointer().opacity(on || done ? 1 : 0)
+    .text_color(done ? t.ansi2 : t.dim).tooltip(done ? "Copied" : tip)
     .hover((s) => s.bg(t.hover).text_color(done ? t.ansi2 : t.foreground)).active((s) => s.bg(t.selected))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
-    .child(svg(done ? "mods/tc-docs/check.svg" : "mods/tc-docs/link.svg").size(ICON));
+    .child(svg(done ? "mods/tc-docs/check.svg" : "mods/tc-docs/copy.svg").size(ICON));
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.

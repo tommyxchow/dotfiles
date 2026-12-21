@@ -15,7 +15,8 @@
 // - The session a doc is from ends its row's line and leads its page as a link to it.
 // - A block of code has a button that copies it, one that wraps it when a line is too long, and one
 //   that types it into a session when the line above hands it to one.
-// - A heading's link button copies the doc's title, the section and the path, to paste to a session.
+// - The copy button by a doc's title, on its row, by a heading, or over words just selected copies where that
+//   is, its title and path, to paste to a session.
 // - The doc on screen and its section are kept in shared state (HERE in shared/docs-open.js), where a
 //   session looks up what "this doc" means.
 // - Find marks every match in the open doc and scrolls to one, with the Changes panel's keys:
@@ -58,8 +59,8 @@ import { questionsIn, splitAsk, isAnswered, startOf } from "./questions.js";
 import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
-import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
+import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
+import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -86,6 +87,7 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits.
 const TIGHT = 560, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
+const TABS = 44; // The bar over a doc.
 // Text sizes: 13 for details, 14 for tables, code and what a row says, 16 for reading, 18 for a verdict and small
 // headings, 20 for the list's asks (16 past three), 22 for sections, and 30 for a page's title, 24 in a narrow pane.
 // A doc this short is seen whole, so an outline would only repeat it.
@@ -141,7 +143,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.cards = new HoverCards();
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
@@ -392,7 +394,7 @@ export default class Docs extends View {
     if (key !== this.active) this.answers.told = null;
     this.sync();
     this.over = null; this.cards.reset(); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
-    this.active = to; this.jumpedTo = null; this.held = null; this.arriving = null; this.contents = false; this.closeImage();
+    this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.arriving = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
@@ -1021,18 +1023,24 @@ export default class Docs extends View {
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
   folder(t, { folder, docs, at }, day) {
     const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), says = aboutOf(face).line;
-    const who = this.whose(face), facts = [!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", ");
-    const row = h_flex().id(`folder-${folder}`).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
+    const who = this.whose(face), facts = [!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", "), over = `folder-${folder}`;
+    const row = h_flex().id(`folder-${folder}`).on_hover(this.hovering(over)).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.fold(folder); cx.notify(); })
       .child(this.arrow(t, open, 22))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
           many: this.facts(t).id(`many-${folder}`).tooltip(count(docs.length, "doc", "docs")).child(String(docs.length)),
-          right: [this.facts(t).child(facts)] }))
+          right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
     return v_flex().gap(2).child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
       .when(open, (e) => e.child(v_flex().pl(text - pad).pb(10).gap(2).children(docs.map((d) => this.line(t, d, { inside: true, day })))));
+  }
+
+  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link.
+  dateOrCopy(t, doc, row, date, tip) {
+    const over = this.over === row || this.copies.copied === `row-${doc.key}`;
+    return div().flex_none().relative().child(date.opacity(over ? 0 : 1)).when(over, (e) => e.child(div().absolute().top(-1).right(-4).child(this.copyDoc(t, doc, "row", { tip }))));
   }
 
   // The small words at the end of a row's title, down onto its baseline.
@@ -1077,14 +1085,14 @@ export default class Docs extends View {
     const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
     // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
     const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
-    const row = h_flex().id(`doc-${id}`).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
+    const row = h_flex().id(`doc-${id}`).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().rounded(8).cursor_pointer()
       .hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id)))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: asks ? 110 : 66, right: [
           ...(asks ? [this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
             : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)] : []),
-          (carded ? this.facts(t) : this.timed(this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts)] }))
+          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts))] }))
         .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: this.tight() && minutesLeft(doc) ? this.lasts(doc) : null })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
@@ -1172,7 +1180,7 @@ export default class Docs extends View {
     // "Aa" in the font being read.
     const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), place = otherPlace();
     const { sections, outlined, widens } = this.across(doc);
-    return h_flex().h(44).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
+    return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
       .child(tight ? tool("all-docs", "file-text", "All docs", this.here() === null, (cx) => this.show(null, cx)) : tab("all-docs", "All docs", !this.active, (cx) => this.show(null, cx)).flex_none())
@@ -1196,12 +1204,12 @@ export default class Docs extends View {
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts, rewritten } = marks(doc);
+    const { parts, rewritten } = marks(doc), size = short ? 24 : titleSize(width);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
-    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().text_color(ink).child(done ? "Done" : v.label);
+    const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
-      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)));
+      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, 0)));
     const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
     const block = () => {
@@ -1217,11 +1225,12 @@ export default class Docs extends View {
     };
     return v_flex().gap(short ? 12 : 18).pb(14)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
-        .child(div().text_size(short ? 24 : titleSize(width)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title")))))
+        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size }, this.copyDoc(t, doc, "title")))))
       .when(Boolean(v), (e) => e.child(block()))
       .child(h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
         // When it changed and what is new in it are one thing to know, so they sit together.
-        .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(parts > 0 ? this.changes(t, doc, parts, rewritten) : this.timed(div(), "updated", doc.at).child(updatedAt(doc))).child(`${doc.minutes} min read`))
+        .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim)))
+          .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim)))
         .child(this.readMark(t, doc)));
   }
   sessionOf(doc) { return this.sessions.of(doc, taskName(doc)); }
@@ -1245,17 +1254,16 @@ export default class Docs extends View {
       .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? "Read" : "Unread"));
   }
 
-  // What changed and the switch for its highlights, as one quiet control. The square is their color,
-  // filled while they show. An even line height keeps it level with the letters, with no half pixel to round.
-  changes(t, doc, parts, rewritten) {
-    const lit = this.highlighted(doc), over = this.over === "highlights";
-    return h_flex().id("highlights").flex_wrap().max_w_full().items_center().gap_x(16).px(8).py(4).mx(-8).my(-4).line_height(20 / 13).rounded(RADIUS).cursor_pointer()
-      .on_hover(this.hovering("highlights")).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected))
-      .on_click((_e, cx) => { this.setHighlighted(doc, !lit); cx.notify(); })
-      .child(h_flex().min_w(0).gap(7).items_start().child(div().size(10).mt(5).flex_none().rounded(3).border_1().border_color(t.working).when(lit, (e) => e.bg(t.working)))
-        .child(this.timed(div().min_w(0), "updated", doc.at).child(`${updatedAt(doc)}, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you`)))
-      .child(div().text_color(over ? t.foreground : t.muted).child(lit ? "Hide highlights" : "Show highlights"));
+  // The switch for the highlights on what changed. The square is their color, filled while they show.
+  // An even line height keeps it level with the letters, with no half pixel to round.
+  changes(t, doc) {
+    const lit = this.highlighted(doc);
+    return h_flex().id("highlights").flex_none().gap(7).items_center().px(8).py(4).mx(-8).my(-4).line_height(20 / 13).rounded(RADIUS).cursor_pointer().text_color(t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).active((s) => s.bg(t.selected)).on_click((_e, cx) => { this.setHighlighted(doc, !lit); cx.notify(); })
+      .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.working).when(lit, (e) => e.bg(t.working))).child(lit ? "Hide highlights" : "Show highlights");
   }
+
+  copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc" } = {}) { return copyButton(t, `copy-${at}-${doc.key}`, { ...this.copies.at(`${at}-${doc.key}`, pageLink(doc.title, doc.path)), on }, tip); }
 
   piece(t, doc, block, index, across, cx) { // A bar says it changed; only new words among old ones get a tint.
     const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];
@@ -1270,8 +1278,29 @@ export default class Docs extends View {
       return div().w(width).pt(top).pb(bottom).text_size(16).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e))
         .child(this.answers.card(t, doc, asked, id, [...changed, ...found.map((hit) => [...hit, true])], onLink));
     }
-    return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
+    return drawPiece(t, id, doc.blocks, index, { ...across, height: this.height }, { onLink, onSelect: this.selects(doc, index + 1), fresh, marks: changed, found, copy: this.links.at(id, { doc, block }), code: block.kind === "code" ? this.codeAt(doc, index) : null,
       picture: (b) => this.imageOf(b, doc, cx), openPicture: (image, cx) => this.openImage(image, cx), pressPicture: (bounds) => { this.pressed = bounds; }, away: this.away() === id });
+  }
+
+  // What's selected in one piece of the doc. A sweep over several is one selection in each.
+  selects(doc, piece) {
+    return (found, cx) => {
+      const was = this.picked?.hash === doc.hash ? this.picked : null, parts = new Map(was?.parts);
+      if (found) parts.set(piece, found.text); else parts.delete(piece);
+      this.picked = parts.size ? { hash: doc.hash, parts, at: found?.position ?? was?.at, y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y } : null;
+      cx.notify();
+    };
+  }
+  // By the end of a selection, a button that copies it with where it's from. It scrolls with the words.
+  quoteButton(t, doc) {
+    const { hash, parts, at, y } = this.picked ?? {};
+    if (hash !== doc.hash || !at || !this.pane) return [];
+    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path));
+    const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom - TABS + 14 - (this.scrolls.get(doc.key).offset().y - y);
+    if (top < 0 || top > this.height - TABS - ROW) return [];
+    return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8))).rounded(RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(this.button(t, "copy-quote", copy.done ? "Copied" : "Copy with path", copy.click, copy.done ? "check" : "copy", true))];
   }
 
   moved({ section, sub }) { return section !== this.drawnSection?.section || sub !== this.drawnSection?.sub; }
@@ -1331,6 +1360,7 @@ export default class Docs extends View {
         .child(div().h(AFTER).flex_none())
         .children(this.anchors(doc).map(({ top, tall }) => div().id("scroll-anchor").absolute().left(0).w(1).top(top).h(tall))))
       .when(outlined && !this.drawnPassing, (e) => e.child(this.outline(t, doc, left + column + OUTLINE_GAP)))
+      .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 

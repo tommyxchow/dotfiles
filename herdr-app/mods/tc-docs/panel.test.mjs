@@ -48,7 +48,7 @@ async function page(width = 1400) {
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
-const oneNew = (tree) => /, 1 part new to you/.test(text(find(tree, "highlights") ?? {}));
+const oneNew = (tree) => /, 1 part new to you/.test(text(find(tree, "updated") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
 
@@ -349,14 +349,14 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(barred(draw()).length, 1, "opened again");
 });
 
-test("the line about changes is the switch itself, without a border, and says what a click does", async () => {
+test("the switch for highlights sits beside what's new, without a border, and says what a click does", async () => {
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const line = () => { const control = find(draw(), "highlights"); return [text(control).replace(/^Updated \d+:\d\d[ap]m, /, ""), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
-  assert.deepEqual(line(), ["1 part new to youHide highlights", undefined, 1]);
+  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "updated")).replace(/^Updated \d+:\d\d[ap]m, /, ""), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().working).length]; };
+  assert.deepEqual(line(), ["1 part new to you", "Hide highlights", undefined, 1]);
   click(find(draw(), "highlights"), cx);
-  assert.deepEqual(line(), ["1 part new to youShow highlights", undefined, 0], "the square empties");
+  assert.deepEqual(line(), ["1 part new to you", "Show highlights", undefined, 0], "the square empties");
 });
 
 test("a command marks docs read or done by path, without showing them", async () => {
@@ -374,7 +374,7 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
   await docs.load(cx); docs.show(key(name), cx);
 
-  assert.match(text(find(draw(), "highlights")), /, mostly new to you/);
+  assert.match(text(find(draw(), "updated")), /, mostly new to you/);
   assert.equal(barred(draw()).length, 0);
   click(find(draw(), "highlights"), cx);
   assert.equal(barred(draw()).length, 2, "the heading and the line");
@@ -1715,10 +1715,10 @@ test("an older ask's Mark done is words in a row with room for them, and a check
   assert.ok(says(draw(), "You're all caught up."), "nothing is left to do or read");
 });
 
-test("a page left with the pointer on its highlights button doesn't come back hovered", async () => {
+test("a list left with the pointer on a row doesn't come back hovered", async () => {
   const { docs, cx } = await open(DOCS, here);
-  docs.show(key("asks.md"), cx); docs.hovering("highlights")(true, cx);
-  docs.show(null, cx);
+  docs.hovering(`doc-${key("report.md")}`)(true, cx);
+  docs.show(key("asks.md"), cx);
   assert.equal(docs.over, null);
 });
 
@@ -2380,16 +2380,42 @@ test("a heading's button copies the doc's title, the section and the path, then 
   assert.equal(button().tip, "Copy a link to this section");
 });
 
-test("a heading too long for one line keeps its link button with its last word, and a short one stays one piece", async () => {
+test("a heading too long for one line keeps its copy button by its last word, over text that can be selected", async () => {
   const long = "What the sign-in page does now that the nav waits for the session to load first";
   const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: good, done.\n\n## ${long}\n\ntext\n\n## Short one\n\ntext\n` });
   docs.show(key("a.md"), cx);
   const heading = (words) => { const at = docs.doc().blocks.findIndex((b) => b.text === words); return kids(find(draw(), `heading-${key("a.md")}|${at + 1}`)); };
-  const [line] = heading(long), pieces = kids(line);
-  assert.equal(text(line).replaceAll("\u00a0", " "), long);
+  const [line] = heading(long), [drawn, unseen] = kids(line), pieces = kids(unseen);
+  assert.equal(text(drawn), long);
+  assert.ok(style(drawn, "selectable"));
+  assert.equal(text(unseen).replaceAll("\u00a0", " "), long, "the same words, to find where the last one ends");
   assert.equal(text(pieces.at(-1)), "first");
   assert.ok(find(pieces.at(-1), `link-${key("a.md")}|${docs.doc().blocks.findIndex((b) => b.text === long) + 1}`), "the button wraps with the last word");
-  assert.equal(heading("Short one").length, 2, "the words and the button");
+  assert.deepEqual(kids(heading("Short one")[0]).map((n) => text(n)), ["Short one", ""], "the words and the button");
+});
+
+test("a doc's title, its row on the list and words selected in it each copy where they are", async () => {
+  const { docs, draw, cx } = await open();
+  let copied = null;
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }, link = `Pick a font: ${PLANS}/asks.md`, row = key("report.md");
+  assert.equal(find(draw(), `copy-row-${row}`), null, "a row keeps its date until the pointer is on it");
+  find(draw(), `doc-${row}`).handlers.on_hover(true, cx);
+  click(find(draw(), `copy-row-${row}`), copy);
+  assert.equal(copied, `${docs.doc(row).title}: ${PLANS}/report.md`);
+
+  docs.show(key("asks.md"), cx);
+  click(find(draw(), `copy-title-${key("asks.md")}`), copy);
+  assert.equal(copied, link);
+  assert.equal(find(draw(), `copy-title-${key("asks.md")}`).tip, "Copied");
+
+  // A sweep over two pieces, the lower one heard first.
+  docs.pane = { x: 0, y: 0 }; docs.height = 900;
+  docs.selects(docs.doc(), 3)({ text: "second\nlines", position: { x: 200, y: 300 } }, cx);
+  docs.selects(docs.doc(), 1)({ text: "first" }, cx);
+  click(find(draw(), "copy-quote"), copy);
+  assert.equal(copied, `${link}\n\n> first\n>\n> second\n> lines`);
+  docs.selects(docs.doc(), 3)(null, cx); docs.selects(docs.doc(), 1)(null, cx);
+  assert.equal(find(draw(), "copy-quote"), null);
 });
 
 test("a red dot says why it isn't a button, and goes blue or gray with one that is", async () => {

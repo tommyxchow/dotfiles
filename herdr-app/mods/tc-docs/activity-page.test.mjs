@@ -44,7 +44,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
   return { ...await page(), again: page, home };
 }
 // The report's words, which are drawn as Markdown.
-const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text).map((n) => n.arg.text);
+const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 // What the page lists, from the top: days and titles.
 const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) => text(line).trim());
 
@@ -70,7 +70,7 @@ test("an entry opens in place with its story and its whole report, and closes ag
   const box = () => text(page.at("entry-c-box"));
   assert.equal(box(), "12:02pmWork cin appFirst.Second.Open the reportCopy for chat");
   await page.click("entry-c-report");
-  assert.equal(box(), "12:02pmWork cin appHide the reportCopy for chatChecked", "which takes the story's place");
+  assert.equal(box(), "12:02pmWork cin appHide the reportCopy for chatAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   assert.equal(style(page.at("entry-c-box"), "bg"), theme().hover);
   await page.click("entry-b");

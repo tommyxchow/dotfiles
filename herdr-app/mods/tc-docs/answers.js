@@ -247,9 +247,9 @@ export class Answers {
         .hover((s) => s.bg(t.selected).text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring
-  // around it drew soft.
+  // around it drew soft. Picking it only brightens it, since a change of weight nudges the letter.
   letter(t, letter, on) {
-    return div().w(14).flex_none().line_height(1.5).when(on, (e) => e.font_semibold()).text_color(on ? t.foreground : t.dim).child(letter);
+    return div().w(14).flex_none().line_height(1.5).font_medium().text_color(on ? t.foreground : t.dim).child(letter);
   }
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.

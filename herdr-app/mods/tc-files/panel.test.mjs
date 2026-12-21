@@ -546,7 +546,8 @@ async function docPanel(files) {
   return { panel, run, opened, draw: () => panel.render(cx) };
 }
 // The Markdown a page draws, piece by piece, after its title.
-const pieces = (root) => findAll(root, (n) => n.kind === "text_view").map((n) => n.arg.text);
+// A page's text, without its headings.
+const pieces = (root) => findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
 // Tells the page how tall each of its pieces drew, as Herdr does: only when an id's size isn't what it last was.
 let sizes = new Map();
@@ -913,7 +914,7 @@ test("coming back to a page brings its pictures, so it isn't short while they lo
 test("a hit on a page's title tints the title, and the tint goes once the file changes", async () => {
   const files = { "C:/repos/api/README.md": "---\nname: x\n---\n# Api\n\nOne.\n" };
   const { panel, run, draw } = await docPanel(files);
-  const tinted = () => pieces({ kind: "div", children: findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")), calls: [] });
+  const tinted = () => findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")).map((n) => n.arg.text);
   await run((cx) => { cx.sleep = async () => measure(draw(), 100); panel.show({ path: "README.md", line: 4, mark: true }, cx); });
   assert.deepEqual(tinted(), ["Api"]);
   assert.deepEqual(panel.file.scroll.scrolledTo, [], "the top is where it opens");

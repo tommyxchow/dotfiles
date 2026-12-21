@@ -295,8 +295,11 @@ export function pieceLines({ blocks, body, above }) {
   });
 }
 
-// What a section's link copies: enough for a person to know it and for a session to open it.
+// What Copy takes from a doc, a section of it, or words selected in it: enough for a person to know it
+// and for a session to open it.
+export const pageLink = (title, path) => `${title}: ${path}`;
 export const sectionLink = (title, section, path) => `${title}, section "${section}": ${path}`;
+export const quoteLink = (title, words, path) => `${pageLink(title, path)}\n\n${words.trim().split("\n").map((line) => `> ${line}`.trim()).join("\n")}`;
 
 const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
