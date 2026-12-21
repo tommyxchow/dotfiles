@@ -947,8 +947,9 @@ export default class Docs extends View {
     const { code } = codeOf(doc.blocks[index]);
     const before = doc.blocks[index - 1], hands = before?.kind === "text" ? handsTo(before.text) : null;
     const to = hands && (hands.session === null ? this.ownOf(doc) : this.sessions.named(hands.session));
+    const own = doc.step?.at === index ? doc.step : null, file = !hands?.sure && !to && /[\\/]|^[.~]|\.\w+$/.test(hands?.session ?? "");
     return {
-      ...this.code.at(doc.key, doc.blocks[index]),
+      ...this.code.at(doc.key, doc.blocks[index]), step: Boolean(hands || own), command: own?.kind === "run" || file,
       act: to?.address && code.trim() ? { label: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
     };
   }

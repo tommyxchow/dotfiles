@@ -2816,6 +2816,54 @@ test("a block the line above hands to a running session opens it, and others don
   assert.equal(find(draw(), `type-${blockId(docs, 1)}`), null, "its session has closed");
 });
 
+const saysIn = (node, words) => findAll(node, (n) => (n[RAW] ?? n).kind === "text_view" && !/^\s*`{3}/.test((n[RAW] ?? n).arg.text) && text(n) === words)[0];
+
+test("a one-line step is a row with its words and one button, and longer code keeps its block", async () => {
+  const say = "Go on the redesign, as the before and after shows it.", step = (code, fence = "```") => `# Nav\n\nVerdict: needs you: go.\n\nPaste this into the \`nav\` session:\n\n${fence}\n${code}\n\`\`\`\n`;
+  const { docs, draw, cx } = await open({ "a.md": step(say), "b.md": step(`${say}\nThen stop.`), "c.md": step("and then more words ".repeat(20)), "d.md": "# Nav\n\nVerdict: good, done.\n\nThe setting:\n\n```\nfont = 14\n```\n" }, { terminals: [NAV_SESSION] });
+  const at = (name) => find(draw(), `${name}-${blockId(docs, 0)}`);
+  let copied = null;
+  docs.show(key("a.md"), cx);
+  assert.equal(text(at("type")), "Type into nav"); assert.ok(saysIn(draw(), say));
+  assert.equal(at("copy").tip, "Copy"); assert.equal(text(at("copy")), "");
+  click(at("copy"), { ...cx, write_to_clipboard: (what) => { copied = what; }, spawn: () => {} });
+  assert.equal(copied, say);
+  host.state.terminals = [];
+  assert.equal(at("type"), null); assert.equal(text(at("copy")), "Copy", "with its session closed, Copy is the button");
+  host.state.terminals = [NAV_SESSION];
+  for (const file of ["b.md", "c.md", "d.md"]) { docs.show(key(file), cx); assert.ok(findAll(draw(), (n) => (n[RAW] ?? n).kind === "text_view" && (n[RAW] ?? n).arg.text.startsWith("```")).length, file); }
+});
+
+test("a step that's a command or a line for a file keeps the font of code, and words for a session don't", async () => {
+  const mono = async (line, code) => {
+    const { docs, draw, cx } = await open({ "a.md": `# Nav\n\nVerdict: needs you: go.\n\n${line}\n\n\`\`\`\n${code}\n\`\`\`\n` }, { terminals: [NAV_SESSION] });
+    docs.show(key("a.md"), cx); const page = draw();
+    assert.ok(saysIn(page, code) && !findAll(page, (n) => (n[RAW] ?? n).kind === "text_view" && (n[RAW] ?? n).arg.text.startsWith("```")).length, `${line} is a row`);
+    return findAll(page, (n) => style(n, "font_family") === "Nordwand Mono" && saysIn(n, code)).length > 0;
+  };
+  assert.deepEqual([await mono("Run this:", "pnpm dev --port 3000"), await mono("Copy this into `~/.zshrc`:", "export A=1"), await mono("Paste this into the `nav` session:", "Go on."), await mono("Paste this into the `feat/nav` session:", "Go on.")], [true, true, false, false]);
+});
+
+test("a step's buttons sit beside its words, and beneath them only where they don't fit", async () => {
+  const step = (words) => `# Nav\n\nVerdict: needs you: go.\n\nPaste this into the \`nav\` session:\n\n\`\`\`\n${words}\n\`\`\`\n`;
+  for (const [width, words, beside] of [[330, "yes", true], [330, "Go on the redesign, as shown.", false], [900, "Go on the redesign, as shown.", true], [520, "words ".repeat(21).trim(), false], [900, "words ".repeat(21).trim(), true]]) {
+    const { docs, draw, cx } = await open({ "a.md": step(words) }, { width, terminals: [NAV_SESSION] });
+    docs.show(key("a.md"), cx);
+    const button = `type-${blockId(docs, 0)}`, holds = findAll(draw(), (n) => find(n, button) && saysIn(n, words)).at(-1);
+    assert.equal((holds[RAW] ?? holds).kind, beside ? "h_flex" : "v_flex", `${words} at ${width}`);
+  }
+});
+
+test("a step for a session with a long name cuts the name short, not the row", async () => {
+  const name = "a very long name that a session gave itself from its first words", terminals = [{ ...NAV_SESSION, name }];
+  const { docs, draw, cx } = await open({ "a.md": `# Nav\n\nVerdict: needs you: go.\n\nPaste this into the \`${name}\` session:\n\n\`\`\`\nGo on.\n\`\`\`\n` }, { width: 330, terminals });
+  docs.show(key("a.md"), cx);
+  const button = find(draw(), `type-${blockId(docs, 0)}`), row = findAll(draw(), (n) => find(n, `type-${blockId(docs, 0)}`)).at(-2);
+  assert.equal(text(button), `Type into ${name}`);
+  assert.deepEqual([style(button, "flex_shrink"), style(button, "min_w"), style(row, "min_w")], [1, 0, 0]);
+  assert.ok(findAll(button, (n) => (n[RAW] ?? n).calls.some(([call]) => call === "truncate")).length);
+});
+
 test("a block with no language starts at its own first line, with its buttons beside it and what it's for beneath", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: good, done.\n\nThe line:\n\n```\nfont = 14\n```\n\nAnd:\n\n```toml\nfont = 14\n```\n\nPaste this into the `nav` session:\n\n```\nRead it.\nThen stop.\n```\n" }, { terminals: [NAV_SESSION] });
   docs.show(key("a.md"), cx);
@@ -2827,7 +2875,7 @@ test("a block with no language starts at its own first line, with its buttons be
 });
 
 test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {
-  const { docs, draw, cx } = await open({ "a.md": CODE }, { width: 640 });
+  const { docs, draw, cx } = await open({ "a.md": CODE.replace("page at all.", "page at all.\nThen stop.") }, { width: 640 });
   docs.show(key("a.md"), cx);
   const wrap = (page = { docs, draw }) => find(page.draw(), `wrap-${blockId(page.docs, 1)}`), wide = (page = { docs, draw }) => find(page.draw(), `code-${blockId(page.docs, 1)}`);
   assert.equal(find(draw(), `wrap-${blockId(docs, 0)}`), null);

@@ -9,7 +9,7 @@ import { listOf, columnsOf, literal, cells, codeOf, plain } from "./markdown.js"
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { lit, checkOver } from "./motion.js";
-import { TEXT, ROW, FLOAT_PAD } from "./look.js";
+import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD } from "./look.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
@@ -154,6 +154,26 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, 
     .child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), true).when(copy.done, (e) => e.tooltip("Copied")));
   return rounded(t, v_flex().p(1).child(strip).child(code));
 }
+// A line of code that is one step for the reader, like words to say to a session: the words as they'd
+// read them, a quiet copy, and the one button that does it. With no session to type it into, that is
+// Copy. Null when it isn't one line, or is long enough to read better as a block.
+const STEP_LINES = 3, STEP_LEAST = 200; // Under this the words would wrap every few, so the buttons go beneath any that don't fit.
+function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, onSelect) {
+  const { language, code } = codeOf(block), words = code.trim(), from = block.text.indexOf(code) + code.indexOf(words);
+  if (!words || words.includes("\n")) return null;
+  const command = isCommand || Boolean(language) || /^[/!$]/.test(words), size = command ? 14 : 16, wide = (command ? 1.25 : 1) * textPx(words, size);
+  const buttons = (act ? textPx(act.label, TEXT) + 22 + 4 + BUTTON : COPY + 2) + FLOAT_PAD, beside = width - 2 - CODE_PAD - 12 - buttons, under = beside < Math.min(STEP_LEAST, wide) || wide > STEP_LINES * beside, room = under ? width - 2 - 2 * CODE_PAD : beside;
+  if (wide > STEP_LINES * room) return null;
+  const found = marks.map(([a, b, color]) => [Math.max(0, a - from), Math.min(words.length, b - from), color]).filter(([a, b]) => a < b);
+  const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.font_family(settings().font_family ?? "JetBrains Mono")).child(markedWords(id, words, found, onSelect));
+  // A long name is cut short beneath, where it can be wider than the row.
+  const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center().font_family(UI_FONT)
+    .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).tooltip(act.tip)))
+    .when(!act, (e) => e.child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), false, true).when(copy.done, (b) => b.tooltip("Copied"))));
+  const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD)).pr(FLOAT_PAD).pl(CODE_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.hover);
+  return under ? box.pb(FLOAT_PAD).child(text.flex_none().w(room)).child(h_flex().justify_end().child(acts)) : box.child(text).child(acts);
+}
+const COPY = textPx("Copy", TEXT) + ICON + 6 + 20; // With its icon and its sides.
 
 // The header block of a file, as its names and what each says.
 const front = (t, rows, width, freshNames) => v_flex().relative().text_size(TEXT).line_height(1.5)
@@ -178,7 +198,7 @@ export const changeBar = (t, fresh, top, bottom, x = 0) => (el) => el.relative()
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
-// - `code`, what codeBox takes, puts buttons on a block of code; without it the block is only drawn
+// - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block is only drawn
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
@@ -199,6 +219,8 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
         .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds))).child(drawn(path, size, wide - 2).rounded(7))))
       .when(Boolean(caption), (e) => e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(copyable(`${id}-caption`, caption, t.dim, onSelect))));
   }
+  const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);
+  if (step) return div().w(width).pt(6).pb(14).when(Boolean(fresh), (e) => changeBar(t, fresh, 6, 14)(e)).text_color(t.foreground).child(step); // Nearer the line it belongs to.
   if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const wide = block.kind !== "text";
