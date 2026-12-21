@@ -75,6 +75,7 @@ export class Reader {
       summary = await this.readSummary(page === null, cx);
       if (!still()) return;
     } while (this.quotesAnother(summary));
+    this.askedOf = null; // Answered, by whichever session was the one shown by then.
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
     if (!page) page = this.page = { id: pagesMade++, scroll: ScrollHandle.new(), heights: new Map(), measured: new Set(), opened: new Set(), sections: new Map(), images: new Map(), items: [] };
     for (const picture of page.images.values()) picture.old = true;

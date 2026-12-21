@@ -251,6 +251,32 @@ test("focus moving to another session in the folder tells what that one said, th
   assert.equal(pieces()[0], "The second is in.", "the first one's late answer is dropped");
 });
 
+test("a session switched to as the first one's words are read, then left, isn't quoted for the first", async () => {
+  const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
+  mkdirSync(`${home}/.claude/sessions`, { recursive: true }); mkdirSync(folder, { recursive: true });
+  for (const [pid, id, words] of [[1, "one", "The first is in."], [2, "two", "The second is in."]]) {
+    writeFileSync(`${home}/.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: id, cwd: root }));
+    writeFileSync(`${folder}/${id}.jsonl`, JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { stop_reason: "end_turn", content: [{ type: "text", text: words }] } }) + "\n");
+  }
+  let slow = null;
+  const { panel, cx, draw, settle, pieces } = await open({
+    localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+    terminals: ["t1", "t2"].map((address) => ({ address, state: "live", agent: "claude-code", cwd: root, name: address, status: "idle" })),
+    exec: async (cmd, args, options) => { if (cmd !== "git") return { code: 1, stdout: "", stderr: "" }; if (args.includes("log")) await slow; return real(cmd, args, options); },
+    hc: async ([, address]) => ({ code: 0, stdout: JSON.stringify({ foreground: { pid: Number(address.slice(1)) } }), stderr: "" }),
+  });
+  assert.equal(pieces()[0], "The first is in.");
+  let letGo;
+  slow = new Promise((resolve) => { letGo = resolve; });
+  panel.refresh(cx, true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  host.state.focused = { terminal: "t2", cwd: root };
+  letGo(); slow = null; await settle();
+  assert.equal(pieces()[0], "The second is in.");
+  host.state.focused = { terminal: "t1", cwd: root }; draw(); await settle(); draw();
+  assert.equal(pieces()[0], "The first is in.");
+});
+
 test("with every change taken back, Reader says so though a filter is left over from List, and List does too", async () => {
   const names = Array.from({ length: 10 }, (_, i) => `n${i}.txt`), notes = readFileSync(join(root, "notes.md"), "utf8");
   for (const name of names) write(name, "x\n");
