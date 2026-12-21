@@ -65,10 +65,10 @@ const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((
 // press stands up from the page, on a darker lower edge, and what you type in is sunk into it.
 const approved = (t) => {
   const dark = isDark(t), tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36), step = (part) => mix(t.background, tint, part);
-  const on = `${tint}${dark ? "22" : "24"}`, field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
+  const on = `${tint}${dark ? "1b" : "1d"}`, field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
   return {
     // Under the pointer, then selected or open: far enough apart to tell at a glance. `picked` is a switch's chosen side.
-    over: `${tint}14`, on, picked: on,
+    over: `${tint}10`, on, picked: on,
     // A gray detail on any of these, where the theme's dim is too faint to read.
     faint: mix(t.dim, t.muted, 0.5),
     // The edge of what floats, and a fine line on the page, which is also a step still ahead.
