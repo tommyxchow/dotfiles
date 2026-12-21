@@ -965,7 +965,8 @@ test("a doc's path clicked in a terminal opens in the page, and any other Markdo
 });
 
 const NAV = { "nav/plan.md": "# Nav plan\n\nText.\n", "nav/picks.md": "# Nav picks\n\nVerdict: needs you: pick a menu.\n", "solo/plan.md": "# Solo plan\n\nText.\n" };
-const readAll = { "tc.docs": { since: NOW + 1000, seen: {}, done: {} } };
+// Nothing is unread, also a doc dated at noon in a test that runs in the morning.
+const readAll = { "tc.docs": { since: NOW + 86400000, seen: {}, done: {} } };
 
 test("a task's folder opens on its docs and stays open after a reload, and what needs you is still on top", async () => {
   const files = { ...NAV, "nav/more.md": "# Nav sizes\n\nText.\n" }, { draw, cx } = await open(files, { ...here, shared: readAll }), list = () => text(find(draw(), "docs-list")), folder = `folder-${PLANS}/nav`;
