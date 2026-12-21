@@ -2325,7 +2325,7 @@ test("a slow first read of the docs shows the list's shape, and a later one keep
 
 test("past four cards the rest wait behind a button, and opened they stay so when you come back", async () => {
   const { docs, draw, cx } = await open(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`q${i}.md`, `# Q${i}\n\nVerdict: needs you: look at ${i}.\n`])), here), cards = () => findAll(draw(), (n) => /^card-.*-lift$/.test(n.elementId ?? "")).length, more = () => find(draw(), "needs-more");
-  for (const doc of docs.docs) doc.at = Date.now();
+  const at = Date.now(); for (const doc of docs.docs) doc.at = at; // One time for all, or a clock tick here reorders them.
   assert.deepEqual([cards(), text(more())], [4, "Show 36 more"]);
   click(more(), cx);
   assert.deepEqual([cards(), text(more())], [40, "Show fewer"]);
