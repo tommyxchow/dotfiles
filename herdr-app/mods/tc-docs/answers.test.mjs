@@ -734,6 +734,46 @@ test("no waiting tab closes while its answers are going, for a newer doc or one 
   assert.equal(closed(), 1, "and does once they've gone");
 });
 
+test("no waiting tab closes while another doc read in it is being sent", async () => {
+  await open(waitingTab);
+  const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js"), sending = (sendId, ago) => ({ "~/docs/other.md": { said: {}, sending: Date.now() - ago, sendId } });
+  host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+  host.state.shared["tc.docs.answers"] = sending("page-1", 0);
+  tidyWaiting(() => true);
+  waitWith({ key: "~/newer.md", path: "/newer.md", title: "Newer" });
+  assert.equal(closed(), 0, "for a doc that's done or a newer one");
+  host.state.shared["tc.docs.answers"] = sending("page-1", 120_000);
+  tidyWaiting(() => false);
+  assert.equal(closed(), 1, "and does once that's gone, since the newer one has its place");
+});
+
+test("a waiting tab a newer doc was to replace stays once it's been read, or asked for again", async () => {
+  const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js");
+  for (const again of [() => { host.state.focused = { tab: "w1", pane: "p9" }; tidyWaiting(() => false); host.state.focused = { tab: "tab1", pane: "p1" }; }, () => waitWith({ key: KEY, path: "/picks.md", title: "Picks" })]) {
+    await open(waitingTab);
+    host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+    host.state.shared["tc.docs.answers"] = { "~/docs/other.md": { said: {}, sending: Date.now(), sendId: "page-1" } };
+    waitWith({ key: "~/newer.md", path: "/newer.md", title: "Newer" });
+    again();
+    host.state.shared["tc.docs.answers"] = {};
+    tidyWaiting(() => false);
+    assert.equal(closed(), 0);
+  }
+});
+
+test("a waiting tab whose own answers couldn't be sent stays to say so, though a newer doc came meanwhile", async () => {
+  await open(waitingTab);
+  const { waitWith, tidyWaiting } = await loadMod("../shared/docs-open.js");
+  host.state.shared["tc.docs.waiting"] = [{ key: KEY, name: "Picks", tab: "w1" }];
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: {}, sending: Date.now(), sendId: "page-1" } };
+  waitWith({ key: "~/newer.md", path: "/newer.md", title: "Newer" });
+  host.state.shared["tc.docs.answers"] = { [KEY]: { said: {} } };
+  tidyWaiting(() => false);
+  assert.equal(closed(), 0);
+  tidyWaiting(() => true);
+  assert.equal(closed(), 1, "and closes once the doc is done");
+});
+
 test("a waiting tab Herdr won't close holds nothing else up, and is tried again", async () => {
   await open(waitingTab);
   const { tidyWaiting } = await loadMod("../shared/docs-open.js"), left = () => host.state.shared["tc.docs.waiting"].length;

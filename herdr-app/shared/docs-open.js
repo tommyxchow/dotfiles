@@ -219,22 +219,29 @@ function found(wait) {
   return made ? { key: wait.key, name: wait.name, tab: made.id } : wait;
 }
 
-// Closes the waiting tabs `over` says are finished with, never the one on screen, or one whose
-// answers are going, since it would stop before it notes that they went. Closing a tab ends its
-// terminals, so one the person renamed or put something in is theirs from then on.
-export function tidyWaiting(over) {
+// Closes the waiting tabs `over` says are finished with, never the one on screen, or any while its doc's answers
+// or something from a page are going, since that page would stop before it notes that they went: another doc can
+// have been opened in the tab, and nothing says which page is sending. Closing a tab ends its
+// terminals, so one the person renamed or put something in is theirs from then on. `newer` is for a doc that takes the
+// place of those: one kept for another doc's send is `replaced`, and goes after it unless it's read meanwhile.
+export function tidyWaiting(over, newer = false) {
   const tabs = allTabs(), all = shared(WAITING) ?? [];
   // Herdr has no tabs, or not all of them, while it starts.
   if (!all.length || !tabs.length || loadingTabs()) return;
-  const kept = all.map(found).filter((wait) => {
-    if (!wait.tab) return Date.now() - wait.at < MAKING_MS;
+  const sending = pageSending(), kept = all.map(found).flatMap((wait) => {
+    if (!wait.tab) return Date.now() - wait.at < MAKING_MS ? [wait] : [];
     const held = within(wait.tab);
     const tab = tabs.find((one) => one.id === wait.tab);
-    if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return false;
-    if (!held.length || wait.tab === focused()?.tab || sendUnderWay(wait) || !over(wait.key)) return true;
+    if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return [];
+    const { replaced, ...own } = wait;
+    if (wait.tab === focused()?.tab) return [own];
+    if (!held.length || !(replaced || over(wait.key))) return [wait];
+    // Its own send can still fail, and only its page says so.
+    if (sendUnderWay(wait)) return [wait];
+    if (sending) return [newer ? { ...wait, replaced: true } : wait];
     // One Herdr won't close now is tried again, and holds nothing else up meanwhile.
-    try { run("tab.close", { id: wait.tab }); } catch { return true; }
-    return false;
+    try { run("tab.close", { id: wait.tab }); } catch { return [wait]; }
+    return [];
   });
   if (JSON.stringify(kept) !== JSON.stringify(all)) setShared(WAITING, kept);
 }
@@ -247,9 +254,10 @@ export function waitsOffScreen(path) {
 
 export function waitWith(doc) {
   const name = tabName(doc.title);
-  tidyWaiting((key) => key !== doc.key);
+  tidyWaiting((key) => key !== doc.key, true);
   const all = shared(WAITING) ?? [], at = Date.now();
-  if (all.some((wait) => wait.key === doc.key)) return;
+  const waits = all.find((wait) => wait.key === doc.key);
+  if (waits) { if (waits.replaced) setShared(WAITING, all.map((wait) => (wait === waits ? { ...wait, replaced: false } : wait))); return; }
   const before = allTabs().map((tab) => tab.id);
   // The time gives each waiting tab a storage of its own, since Herdr keeps one per props.
   run("tab.new", { mod: MOD, name, props: { waiting: doc.path, at }, focus: false });
