@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } = await loadMod("tc-docs/home-usage.js");
+const { budgetIn, dollars, mondayOf, paceOf, readWindows, until, windowsNow } = await loadMod("tc-docs/home-usage.js");
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;
@@ -47,4 +47,14 @@ test("dollars read in whole ones with commas, without Intl, which Herdr's engine
   const { Intl } = globalThis;
   delete globalThis.Intl;
   try { assert.deepEqual([0, 7.6, 999, 1459.54, 1234567].map(dollars), ["$0", "$8", "$999", "$1,460", "$1,234,567"]); } finally { globalThis.Intl = Intl; }
+});
+
+test("a window's pace says what it comes to by its reset, or when it runs out before that", () => {
+  const five = (used, left) => paceOf({ id: "5h", used, resets: NOW + left * HOUR }, NOW);
+  assert.deepEqual(five(20, 2.5), { gone: 50, ends: 40, out: null });
+  assert.deepEqual(five(80, 2.5), { gone: 50, ends: 160, out: NOW + 0.625 * HOUR });
+  assert.equal(five(50, 2.5).out, null, "exactly even lasts to the reset");
+  assert.equal(five(100, 2), null, "one that's used up has nowhere left to go");
+  assert.equal(five(30, 4.8), null, "too soon to tell");
+  assert.equal(paceOf({ id: "7d", used: 30, resets: null }, NOW), null);
 });

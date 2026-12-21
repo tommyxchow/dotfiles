@@ -3,7 +3,7 @@
 
 import { duration, thousands } from "./shared/format.js";
 
-const WINDOWS = [{ id: "5h", name: "5 hours" }, { id: "7d", name: "7 days" }];
+const HOUR = 3_600_000, WINDOWS = [{ id: "5h", name: "5 hours", long: 5 * HOUR }, { id: "7d", name: "7 days", long: 7 * 24 * HOUR }];
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
 
@@ -23,6 +23,18 @@ export function windowsNow(sessions, now) {
     const newest = Math.max(...dated.map((one) => one.resets)), same = known ? dated.filter((one) => newest - one.resets <= SAME_MS) : all;
     return same.length ? [{ id, name, used: Math.max(...same.map((one) => one.used)), resets: known ? newest : null }] : [];
   });
+}
+
+// How a window is going against an even pace, or null where it can't be told: { gone, ends, out }. `gone` is the share of its time
+// that has passed, in percent, `ends` what it comes to by its reset if it goes on like this, and `out` when it runs out where
+// that's before. One that just began says nothing yet: an hour's work of a week would make any guess of it wild, and one
+// used up has nowhere left to go.
+const TELLS = 0.1;
+export function paceOf({ id, used, resets }, now) {
+  const long = WINDOWS.find((one) => one.id === id)?.long, gone = long && resets ? 1 - (resets - now) / long : 0;
+  if (!(gone >= TELLS && gone <= 1) || used >= 100) return null;
+  const ends = Math.round(used / gone), start = resets - long;
+  return { gone: Math.round(gone * 100), ends, out: ends > 100 ? start + ((now - start) * 100) / used : null };
 }
 
 // "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.

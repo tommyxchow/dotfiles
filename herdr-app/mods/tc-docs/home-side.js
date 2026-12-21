@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { KINDS, dayOf } from "./shared/activity.js";
-import { clock, thousands } from "./shared/format.js";
+import { clock, daysAgo, longDay, thousands } from "./shared/format.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
@@ -14,7 +14,7 @@ import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
 import { heading, rows, section } from "./home-parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText } from "./home-style.js";
-import { dayIndex, dollars, until } from "./home-usage.js";
+import { dayIndex, dollars, paceOf, until } from "./home-usage.js";
 
 // What went wrong and has all passed again since says so, or the count would worry you over nothing.
 const WORDS = { shipped: () => "shipped", decided: () => "decided", wrong: (all) => (all.every((entry) => entry.fixed) ? "failed, fixed" : "went wrong"), read: (all) => (all.length === 1 ? "doc" : "docs") };
@@ -96,16 +96,28 @@ export function commits(t, view) {
 
 // ---- the limits
 
-function limit(t, room, { id, name, used, says }) {
-  return v_flex().id(`limit-${id}`).gap(6)
+// Under the bar, what the window comes to at this pace. The mark on it is where an even pace would be by now, so a bar
+// short of it has room to spare.
+function paceLine(t, { gone, ends, out }, resets) {
+  const says = out ? `At this pace it runs out ${whenSoon(out)}` : `On pace to end at ${ends}%`;
+  return div().text_size(SMALL).text_color(out ? limitText(t, 100) : t.dim).child(says);
+}
+// "3:40pm" today and "Wed 9:00pm" on another day.
+const whenSoon = (at) => { const now = Date.now(); return daysAgo(at, now) >= 0 ? clock(at) : `${longDay(at).slice(0, 3)} ${clock(at)}`; };
+
+function limit(t, room, { id, name, used, says, resets = null }) {
+  const pace = paceOf({ id, used, resets }, Date.now());
+  return v_flex().id(`limit-${id}`).gap(6).map(tipOn(t, `limit-${id}`, pace ? "The mark is where an even pace would be by now" : null))
     .child(h_flex().gap(8).items_center().child(div().flex_none().text_color(t.muted).child(name)).child(div().flex_1())
       .child(div().flex_none().font_semibold().text_color(limitText(t, used)).child(figures(`${used}%`, TEXT))).when(Boolean(says), (e) => e.child(div().flex_none().text_color(t.dim).child(says))))
-    .child(div().h(LIMIT).w(room).rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(`limit-${id}-bar`).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(used > 0 ? Math.max(LIMIT, Math.round((room * Math.min(used, 100)) / 100)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT))));
+    .child(div().relative().h(LIMIT).w(room).rounded(LIMIT / 2).bg(lookOf(t).rule).child(div().id(`limit-${id}-bar`).h(LIMIT).rounded(LIMIT / 2).bg(limitFill(t, used)).w(used > 0 ? Math.max(LIMIT, Math.round((room * Math.min(used, 100)) / 100)) : 0).when(!isStill(), (e) => e.transition("width", DRIFT)))
+      .when(Boolean(pace), (e) => e.child(div().id(`limit-${id}-even`).absolute().top(-3).left(Math.min(room - 2, Math.round((room * pace.gone) / 100))).w(2).h(LIMIT + 6).rounded(1).bg(t.muted))))
+    .when(Boolean(pace), (e) => e.child(paceLine(t, pace, resets)));
 }
 
 export function usage(t, view) {
   const { windows, budget, spent } = view, { side: room } = view.at, now = Date.now();
-  const limits = windows.length ? windows.map(({ id, name, used, resets }) => ({ id, name, used, says: resets ? `resets in ${until(resets, now)}` : "" }))
+  const limits = windows.length ? windows.map(({ id, name, used, resets }) => ({ id, name, used, resets, says: resets ? `resets in ${until(resets, now)}` : "" }))
     : budget && spent !== null ? [{ id: "week", name: "This week", used: Math.round((spent / budget) * 100), says: `${dollars(spent)} of ${dollars(budget)}` }] : [];
   return limits.length ? section("usage", heading(t, "usage", "Usage"), rows(0).gap(12).text_size(TEXT).children(limits.map((row) => limit(t, room, row)))) : null;
 }
