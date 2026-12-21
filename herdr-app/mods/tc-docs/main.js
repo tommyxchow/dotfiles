@@ -113,7 +113,8 @@ const COLUMN = 720, TEXT = TEXT_WIDTH, OUTLINE = 220, OUTLINE_GAP = 44;
 // TIGHT: margins, dates and the tab bar give their room to the words. SLIM: Forward goes too, and
 // under BARE the tabs, since each would show under eight letters of a title. SHORT is under the
 // half of a 1080 window (480), so that one keeps its air: the page's top closes up and the answers
-// bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits.
+// bar is one line. Under FLAT that bar would leave less than two lines to read, so it waits,
+// and the changes bar waits a strip earlier, since both can be there.
 const TIGHT = 560, SLIM = 420, BARE = 360, SHORT = 400, FLAT = 150;
 const TOP = 52, SHORT_TOP = 20; // Above a page's title.
 const TABS = 44; // The bar over a doc.
@@ -142,6 +143,7 @@ const AFTER = 96; // The space after a doc's last piece.
 const APART = 16, PILL = 33, OWNER = 120, NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
 // How wide a fact there draws in the page's font. The serifs run up to 8% wider than textPx says.
 const factPx = (words) => Math.ceil(textPx(words, 13) * (serif() ? 1.08 : 1));
+const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
@@ -316,7 +318,10 @@ export default class Docs extends View {
     try {
       const docs = await loadDocs();
       if (!this.row) this.holdOver(docs);
+      // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
+      const open = this.row ? null : this.doc(), up = open && this.changed.now && this.changed.on === marks(open).pieces;
       this.docs = docs;
+      if (up && this.doc()) this.keepShown(this.doc());
       this.docs.forEach(aboutOf); // Here and not as the list is drawn, which Herdr stops when it takes too long.
       this.error = null; read = true;
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
@@ -508,7 +513,7 @@ export default class Docs extends View {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
       if (state().seen[key] === doc.hash) forgetMarks(doc);
-      localStorage.removeItem(`highlights:${key}`); this.changed.open(marks(doc).pieces);
+      localStorage.removeItem(`highlights:${key}`);
       this.entering = true;
       cx.spawn(async (cx) => { await cx.sleep(20); this.entering = false; cx.notify(); });
     }
@@ -582,20 +587,25 @@ export default class Docs extends View {
   }
   setWide(doc, wide) { this.holdPlace(); this.search.anchor = null; localStorage.setItem(`wide:${doc.key}`, wide ? "1" : "0"); }
 
-  // What changed is tinted unless most of the doc did. The button beside the count goes either
-  // way, and holds until the doc is closed.
+  // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
+  // changed. The words at the doc's top, the toolbar and the bar's x all go either way, and it holds until the doc is closed.
+  // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
-    return set == null ? !marks(doc).rewritten : set === "1";
+    return set === "1" || (set !== "0" && (!marks(doc).rewritten || set === `since ${lastRead(doc)}`));
   }
-  setHighlighted(doc, on) { localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0"); if (on) this.changed.open(marks(doc).pieces); }
+  keepShown(doc) { const id = `highlights:${doc.key}`, set = localStorage.getItem(id), shown = `since ${lastRead(doc)}`; if (set !== "0" && set !== "1" && set !== shown) localStorage.setItem(id, shown); }
+  setHighlighted(doc, on) { localStorage.setItem(`highlights:${doc.key}`, on ? "1" : "0"); }
 
+  // How many changes there are to go to, showing or not.
+  changesIn(doc) { const { parts, pieces } = marks(doc); return parts ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i)).length : 0; }
   // The changes to step through and what the bar for it says now, or null when there's none to show.
   tintedIn(doc) { return this.highlighted(doc) ? marks(doc).pieces : NOTHING; }
   // How tall the view is over the bar for them, whether or not it's there now.
   overBar(doc) { return this.scrolls.get(doc.key).viewport_size().height + this.changed.takes - STRIP; }
   changesAt(doc) {
-    const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.height >= FLAT && this.measured(doc);
+    if (this.height > 0 && this.height < FLAT + STRIP) return null;
+    const scroll = this.scrolls.get(doc.key), tall = scroll.viewport_size().height, there = this.laidOut === doc.key && tall > 0 && this.measured(doc);
     return this.changed.look(doc, this.tintedIn(doc), there ? { tops: this.tops(doc), card: (i) => this.inCard(doc, i), y: scroll.offset().y, tall: this.overBar(doc) } : null, this.glide.moving(scroll) || Boolean(this.holding()));
   }
   goToChange(doc, stop, cx) {
@@ -837,7 +847,7 @@ export default class Docs extends View {
   }
   // The space after a doc's last piece. It has the changes bar's height too while that isn't there, so the page ends at the
   // same place either way, and its last lines hold still as the bar comes and goes.
-  after(doc) { return AFTER + this.changed.spare(this.tintedIn(doc)); }
+  after(doc) { return AFTER + this.changed.spare(marks(doc).pieces); }
   // As tall as the view, it lands exactly. One past the end would stretch the page.
   heldAt(doc, held) {
     const tall = this.scrolls.get(doc.key).viewport_size().height, tops = this.tops(doc);
@@ -1582,6 +1592,8 @@ export default class Docs extends View {
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
             .child(svg(`${ICON}/x.svg`).size(12))))))
       .when(Boolean(doc) && !tight, (e) => e.child(line()))
+      // First, so nothing beside it moves as it comes and goes.
+      .when(Boolean(doc) && this.changesIn(doc) > 0, (e) => { const shows = this.highlighted(doc); return e.child(tool("changes", "diff", showTip(shows), shows, () => this.setHighlighted(doc, !shows))); })
       .when(Boolean(doc), (e) => e.child(tool("find-open", "search", `Find in this doc (${findKey()})`, this.search.open, () => (this.search.open ? this.closeFind() : this.openFind()))))
       // Always there, so nothing beside it moves as the list beside the text comes and goes. It has nothing to open while that one shows.
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
@@ -1599,7 +1611,7 @@ export default class Docs extends View {
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
-    const { parts, rewritten, pieces } = marks(doc), stops = parts ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) => this.inCard(doc, i)).length : 0, size = short ? 24 : titleSize(width);
+    const { parts, rewritten } = marks(doc), stops = this.changesIn(doc), size = short ? 24 : titleSize(width);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     const label = () => div().flex_none().text_size(13).line_height(1.45).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
@@ -1673,8 +1685,7 @@ export default class Docs extends View {
         .child(this.timed(t, div().flex_none(), "updated", doc.at).child(copyable(`updated-${doc.key}`, said, t.dim, this.selects(doc, HEAD.updated))))
         .when(long, (e) => e.child(copyable(`length-${doc.key}`, length, t.dim, this.selects(doc, HEAD.length)))))
       .child(this.readMark(t, doc))
-      .when(Boolean(says), (e) => e.child(div().id("since-read").child(copyable(`changed-${doc.key}`, brief, t.dim, this.selects(doc, HEAD.updated)))))
-      .children(stops ? [div().ml(APART / 2).child(this.changes(t, doc))] : []);
+      .when(Boolean(says), (e) => e.child(div().id("since-read").child(stops ? this.changes(t, doc, brief) : copyable(`changed-${doc.key}`, brief, t.dim, this.selects(doc, HEAD.updated)))));
   }
   // Whose doc this is: a link while that session runs, in the ink of what can be pressed, and only its name once it has closed.
   sessionLink(t, doc, room) {
@@ -1693,13 +1704,13 @@ export default class Docs extends View {
       .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? "Read" : "Unread"));
   }
 
-  // The switch for the highlights on what changed. The square is their color, filled while they show.
-  // An even line height keeps it level with the letters, with no half pixel to round.
-  changes(t, doc) {
-    const marked = this.highlighted(doc);
-    return lit(t, "highlights", h_flex()).flex_none().gap(7).items_center().px(8).py(4).mx(-8).my(-4).line_height(20 / 13).cursor_pointer().text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.setHighlighted(doc, !marked); cx.notify(); })
-      .child(div().size(10).flex_none().rounded(3).border_1().border_color(t.accent).when(marked, (e) => e.bg(t.accent))).child(marked ? "Hide highlights" : "Show highlights");
+  // What changed since it was read, as the switch for showing it. The square is the color of what's tinted, filled
+  // while it is. An even line height keeps it level with the letters, with no half pixel to round.
+  changes(t, doc, says) {
+    const shows = this.highlighted(doc);
+    return lit(t, "highlights", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover).text_color(t.muted)
+      .hover((s) => s.text_color(t.foreground)).map(tipOn(t, "highlights", showTip(shows))).on_click((_e, cx) => { this.setHighlighted(doc, !shows); cx.notify(); })
+      .child(div().size(10).rounded(3).flex_none().border_1().border_color(t.accent).when(shows, (e) => e.bg(t.accent))).child(says);
   }
 
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on, ...sized }, tip, { below }); }
@@ -1877,6 +1888,7 @@ export default class Docs extends View {
     this.drawnSection = this.section(doc); this.drawnPassing = this.passing(doc); this.drawn = true;
     const now = this.changesAt(doc), putBar = this.motion.aside("changes", Boolean(now), doc.key), says = now ?? this.changed.last;
     this.changed.now = now; if (now) this.changed.last = now;
+    if (now) this.keepShown(doc);
     const bar = putBar && says; this.changed.takes = bar ? STRIP : 0;
     // Until each piece has been drawn once nobody knows what the outline is beside, so it waits a frame, unseen.
     if (this.measured(doc) && this.scrolls.get(doc.key).viewport_size().height > 0) this.laidOut = doc.key;
@@ -1905,7 +1917,7 @@ export default class Docs extends View {
         .children(this.inTime(doc, cx, across, (i) => (blank(i) ? space(i) : child(i, apart(i - 1, this.commented(t, doc, i - 1, across, this.piece(t, doc, doc.blocks[i - 1], i - 1, across, cx)))))))
         .child(div().h(this.after(doc)).flex_none())
         .children(this.anchors(doc).map(scrollAnchor)))
-      .when(Boolean(bar), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, go: (stop, cx) => this.goToChange(doc, stop, cx) })))
+      .when(Boolean(bar), (e) => e.child(this.changed.render(t, says, { left, column, read: lastRead(doc), put: putBar, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) })))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }

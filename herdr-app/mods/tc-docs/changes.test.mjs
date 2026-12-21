@@ -26,10 +26,10 @@ test("one drawn with no height can't be gone to", () => {
 const four = [100, 500, 900, 1300].map((top) => ({ top, from: top, bottom: top + 40 }));
 const says = (at, y, tall = 300) => { const now = barAt(four, at, y, tall); return now && [now.at, now.back, now.next]; };
 
-test("nothing shows while every change is on the screen", () => {
-  assert.equal(says(-1, 0, 1400), null);
+test("with every change on the screen, down starts at the first", () => {
+  assert.deepEqual(says(-1, 0, 1400), [-1, -1, 0]);
   assert.deepEqual(says(-1, 0, 1310), [-1, -1, 3], "the last is cut off");
-  assert.deepEqual(says(3, 0, 1400), [3, 2, -1], "but one being stepped through stays");
+  assert.deepEqual(says(3, 0, 1400), [3, 2, -1], "and goes on from one stepped to");
 });
 
 test("the arrows go to the nearest change off the screen, until one is stepped to", () => {

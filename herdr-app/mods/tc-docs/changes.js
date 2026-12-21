@@ -1,6 +1,7 @@
-// What changed in a doc since it was last read, as stops to step through, and the small bar that does
-// it. The bar only says where the changes are, so it shows while one is off the screen. It's a strip of its own
-// under the page, like the one that sends your answers, so it never covers a line or a box you're writing in.
+// What changed in a doc since it was last read, as stops to step through, and the small bar that does it. It's there
+// for as long as what changed is showing, wherever the page is scrolled: its x hides that, and the doc's toolbar and the
+// words at its top bring it back. It's a strip of its own under the page, like the one that sends your answers, so it
+// never covers a line or a box you're writing in.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -45,13 +46,14 @@ export const placed = (stops, tops, card = () => null) => stops.map((stop) => {
 const SEEN = 26;
 const shows = ({ top, bottom }, y, tall) => Math.min(bottom, y + tall) - Math.max(top, y) >= Math.min(SEEN, bottom - top);
 
-// What the bar has to say with the page at `y`: null while every change is on the screen. `at` is the stop
-// it was stepped to, or -1. Then `next` and `back` are the stops the arrows go to, or -1. With none stepped
-// to, the ones on the screen have been seen, so they go to the first that runs on below it and the last above.
+// Where the arrows go with the page at `y`, as { at, next, back }. `at` is the stop it was stepped to, or -1, and
+// `next` and `back` are stops too, or -1. With none stepped to, the ones on the screen have been seen, so they go to the
+// first that runs on below it and the last above. With all of them on the screen, down starts at the first.
 export function barAt(stops, at, y, tall) {
   if (at >= 0) return { at, next: at + 1 < stops.length ? at + 1 : -1, back: at - 1 };
   const away = stops.map((stop) => !shows(stop, y, tall));
-  return away.some(Boolean) ? { at, next: stops.findIndex((stop, i) => stop.top >= y && (away[i] || stop.bottom > y + tall)), back: stops.findLastIndex((stop, i) => away[i] && stop.top < y) } : null;
+  if (!away.some(Boolean)) return { at, next: 0, back: -1 };
+  return { at, next: stops.findIndex((stop, i) => stop.top >= y && (away[i] || stop.bottom > y + tall)), back: stops.findLastIndex((stop, i) => away[i] && stop.top < y) };
 }
 
 // How far down the view a stop lands: a quarter of the way, so there's something above it to read it by, or
@@ -72,7 +74,7 @@ const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].joi
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
 // saved or counts as read again, or an empty one with the highlights off.
 export class ChangesBar {
-  constructor() { this.kept = new WeakMap(); this.shut = new WeakSet(); this.at = -1; this.on = null; this.now = null; this.takes = 0; }
+  constructor() { this.kept = new WeakMap(); this.at = -1; this.on = null; this.now = null; this.takes = 0; }
 
   // Every stop, or once the page is measured (`tops`) the ones that can be gone to.
   stops(doc, pieces, tops = null, card = undefined) {
@@ -81,30 +83,29 @@ export class ChangesBar {
     return tops ? placed(stops, tops, card) : stops;
   }
 
-  // What it says now, or null for no bar. `view` is { tops, card, y, tall }, or null before the page is measured, `tall` being the room above the bar, and
+  // What it says now, or null with nothing to step through. `view` is { tops, card, y, tall }, or null before the page is measured, `tall` being the room above the bar, and
   // `going` whether the page is on its way somewhere. A stop scrolled away from isn't where they are
   // any more, and one still is while the heading it landed on shows, since a short pane may have room for no more.
   look(doc, pieces, view, going) {
     if (this.on !== pieces) { this.on = pieces; this.at = -1; }
-    if (!view || !pieces.length || this.shut.has(pieces)) return null;
-    const stops = this.stops(doc, pieces, view.tops, view.card), { tall } = view;
+    const stops = this.stops(doc, pieces, view?.tops, view?.card);
+    if (!stops.length) return null;
+    if (!view) return { at: -1, next: -1, back: -1, stops };
+    const { tall } = view;
     if (this.at >= stops.length || (this.at >= 0 && !going && !shows({ ...stops[this.at], top: stops[this.at].from }, view.y, tall))) this.at = -1;
-    const now = barAt(stops, this.at, view.y, tall);
-    return now && { ...now, stops };
+    return { ...barAt(stops, this.at, view.y, tall), stops };
   }
   // Whether it should be drawn again, since `look` says something else than the last draw did.
   moved(now) { return keyOf(now) !== keyOf(this.now); }
   // Goes to stop `to`, with the page's own `go(stop)`, which says so by forgetting the one before it.
   step(stops, to, go) { if (stops[to]) { go(stops[to]); this.at = to; } }
-  // How much of the page's height it has yet to take: its own while it could come up and isn't there. `takes` is what it
+  // How much of the page's height it has yet to take: its own while there's something to step through and it isn't there. `takes` is what it
   // had in the last draw.
-  spare(pieces) { return pieces.length > 0 && !this.shut.has(pieces) ? STRIP - this.takes : 0; }
-  // Back after its x.
-  open(pieces) { this.shut.delete(pieces); }
+  spare(pieces) { return pieces.length > 0 ? STRIP - this.takes : 0; }
 
   // `left` and `column` are the text it's under, `read` when the doc was read, `put` how it comes and
-  // goes, and `now` what it says, which stays as it fades out.
-  render(theme, now, { left, column, read, put, go }) {
+  // goes, `hide` its x, and `now` what it says, which stays as it fades out.
+  render(theme, now, { left, column, read, put, hide, go }) {
     const t = dress(theme), { stops, at, next, back } = now, stop = stops[at], n = stops.length;
     const all = `${counted(n)} since ${since(read)}`, place = figuresPx(`${thousands(n)} of ${thousands(n)}`, TEXT), wide = column - BUTTONS, room = wide - place - GAP;
     const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip);
@@ -119,6 +120,6 @@ export class ChangesBar {
         .child(h_flex().gap(2).mr(-EDGE).flex_none()
           .child(button("changes-back", "arrow-up", back >= 0, "Previous change", step(back)))
           .child(button("changes-next", "arrow-down", next >= 0, "Next change", step(next)))
-          .child(button("changes-close", "x", true, "Hide this bar", () => { this.shut.add(this.on); }))));
+          .child(button("changes-close", "x", true, "Hide what changed", hide))));
   }
 }

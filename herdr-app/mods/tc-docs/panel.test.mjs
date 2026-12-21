@@ -356,14 +356,14 @@ test("the highlights on what changed go off and on from the button beside the co
   assert.equal(barred(draw()).length, 1, "opened again");
 });
 
-test("the switch for highlights sits beside what's new, without a border, and says what a click does", async () => {
+test("the words that say what's new are the switch for showing it, and say what a click does", async () => {
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "since-read")), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
-  assert.deepEqual(line(), ["1 change since you read it", "Hide highlights", undefined, 1]);
+  const look = () => { const control = find(draw(), "highlights"); return [text(control), control.tip, findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  assert.deepEqual(look(), ["1 change since you read it", "Hide what changed", 1]);
   click(find(draw(), "highlights"), cx);
-  assert.deepEqual(line(), ["1 change since you read it", "Show highlights", undefined, 0], "the square empties");
+  assert.deepEqual(look(), ["1 change since you read it", "Show what changed", 0], "the square empties, and the words stay to bring it back");
 });
 
 // A doc read, then saved with changes, as { page, ... }: every piece 200 tall in a view of 400.
@@ -416,26 +416,25 @@ test("scrolled away from by hand, the bar goes back to its count, and steps on f
   assert.match(bar(), /^3 changes since/, "a press in the contents list goes elsewhere too");
 });
 
-test("there's no bar with every change in view, with none, before the page is measured, or in a sliver of a pane", async () => {
-  const { docs, cx, files, scroll, measure, bar } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n"));
-  assert.match(bar(), /^1 change since/);
-  scroll.y = 900; docs.motion.asides.clear();
-  assert.equal(bar(), null);
-  scroll.y = 0; docs.height = 140; docs.motion.asides.clear();
-  assert.equal(bar(), null);
-  docs.height = 900; docs.heights.delete(`${key("long.md")}|3`); docs.motion.asides.clear();
-  assert.equal(bar(), null);
-  files["long.md"] = LONG; await docs.load(cx); measure(); docs.motion.asides.clear();
-  assert.equal(bar(), null, "changed back");
+test("the bar is there from the start and stays as the doc is scrolled, even with every change in view", async () => {
+  const { docs, cx, files, scroll, measure, bar, press, lands } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n")), said = bar();
+  assert.match(said, /^1 change since/);
+  scroll.y = 900; assert.equal(bar(), said, "in view");
+  scroll.y = 2000; assert.equal(bar(), said, "past it");
+  scroll.y = 900; press("changes-next"); assert.deepEqual([bar(), lands()], ["1 of 1One", 700], "and it can still be gone to");
+  docs.heights.delete(`${key("long.md")}|3`); assert.ok(bar(), "before the page is measured");
+  docs.height = 180; docs.motion.asides.clear(); assert.equal(bar(), null, "a sliver of a pane has no room");
+  docs.height = 900; files["long.md"] = LONG; await docs.load(cx); measure();
+  docs.motion.asides.clear(); assert.equal(bar(), null, "changed back");
 });
 
 test("the bar has a strip under the page, and the page ends at the same place with it and without", async () => {
-  const { docs, draw, scroll, bar } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n")), end = () => style(kids(find(draw(), `scroll-${key("long.md")}`)).findLast((el) => style(el, "h")), "h");
+  const { docs, draw, scroll, bar, press } = await reread("long.md", LONG, LONG.replace("\n\nb\n", "\n\nb!\n")), end = () => style(kids(find(draw(), `scroll-${key("long.md")}`)).findLast((el) => style(el, "h")), "h");
   assert.ok(bar());
   const strip = style(find(draw(), "changes-at"), "h"), under = end();
   assert.equal(find(find(draw(), `scroll-${key("long.md")}`), "changes-at"), null, "not in what scrolls");
   assert.equal(style(find(draw(), "changes-at"), "absolute"), undefined, "nor over it");
-  scroll.y = 900; scroll.viewport += strip; docs.motion.asides.clear();
+  press("changes-close"); scroll.viewport += strip; docs.motion.asides.clear();
   assert.deepEqual([bar(), end()], [null, under + strip]);
   assert.equal(docs.overBar(docs.doc()), 400);
 });
@@ -479,17 +478,41 @@ test("the bar keeps its place, and stays closed, as another tab opens the doc an
   press("changes-close"); assert.equal(await again(), null);
 });
 
-test("closing the bar keeps it closed for what changed so far, until the highlights are shown again or more changes", async () => {
-  const { docs, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER);
-  const gone = () => { docs.motion.asides.clear(); return bar() === null; };
-  press("changes-close");
-  assert.ok(gone());
-  press("highlights"); assert.ok(gone(), "nor with nothing highlighted"); press("highlights");
-  assert.ok(!gone());
-  press("changes-close"); files["long.md"] = LONGER.replace("\n\nd\n", "\n\nd!\n"); await docs.load(cx); measure();
-  assert.ok(!gone());
-  press("changes-close"); docs.close(key("long.md"), cx); docs.show(key("long.md"), cx); docs.render(cx);
-  assert.ok(!gone());
+test("closing the bar hides what changed, and the toolbar and the words at the top each bring it back", async () => {
+  const { docs, draw, cx, files, measure, bar, press } = await reread("long.md", LONG, LONGER), marked = () => barred(draw()).length, now = () => { docs.motion.asides.clear(); return bar(); };
+  assert.equal(marked(), 3);
+  for (const back of ["changes", "highlights"]) {
+    press("changes-close");
+    assert.deepEqual([now(), marked(), find(draw(), "changes").tip, find(draw(), "highlights").tip], [null, 0, "Show what changed", "Show what changed"]);
+    press(back); assert.deepEqual([Boolean(now()), marked()], [true, 3], back);
+  }
+  press("changes-close"); files["long.md"] = LONGER.replace("\n\nTop.\n", "\n\nTop!\n"); await docs.load(cx); measure();
+  assert.equal(now(), null, "a save doesn't bring back what was closed");
+  assert.match(text(find(draw(), "since-read")), /^4 changes/, "but the count follows");
+  docs.show(null, cx); docs.show(key("long.md"), cx); assert.equal(now(), null, "nor does going to the list and back");
+  docs.close(key("long.md"), cx); docs.show(key("long.md"), cx); docs.render(cx);
+  assert.ok(now(), "the doc opened again starts over");
+});
+
+test("a bar that's up stays up when the doc is rewritten after it was read", async () => {
+  const { docs, cx, files, measure, bar, draw } = await reread("long.md", LONG, LONGER), now = () => { docs.motion.asides.clear(); return bar(); };
+  assert.ok(now()); click(find(draw(), "read-mark"), cx); assert.ok(now(), "still up once it's read");
+  files["long.md"] = LONG.replace(/^[a-z]$/gm, "$& all of it new"); await docs.load(cx); measure();
+  assert.match(text(find(draw(), "since-read")), /^Mostly new/); assert.ok(now(), "nothing was pressed");
+});
+
+test("a save that rewrites the doc leaves the bar there, and one read before that opens without it", async () => {
+  const { docs, cx, files, measure, bar } = await reread("long.md", LONG, LONGER), now = () => { docs.motion.asides.clear(); return bar(); };
+  assert.ok(now());
+  files["long.md"] = LONG.replace(/^[a-z]$/gm, "$& all of it new"); await docs.load(cx); measure();
+  assert.match(text(find(docs.render(context()), "since-read")), /^Mostly new/); assert.ok(now(), "nothing was pressed");
+  const other = await reread("other.md", LONG, LONG.replace(/^[a-z]$/gm, "$& all of it new")); other.docs.motion.asides.clear();
+  assert.equal(other.bar(), null);
+});
+
+test("with nothing changed there's no button in the toolbar for it", async () => {
+  const { docs, draw, cx } = await open({ "same.md": LONG }, here);
+  docs.show(key("same.md"), cx); assert.equal(find(draw(), "changes"), null);
 });
 
 test("a save while stepping counts the changes again", async (t) => {
