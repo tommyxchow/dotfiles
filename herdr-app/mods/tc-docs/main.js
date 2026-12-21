@@ -53,7 +53,7 @@ import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
-import { Answers, askedBy, asker, publishQuestions, settle } from "./answers.js";
+import { Answers, askNow, askedBy, asker, follow, publishQuestions, settle } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { questionsIn, splitAsk, isAnswered, startOf } from "./questions.js";
 import { searchBox } from "./search-box.js";
@@ -183,7 +183,7 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); publishQuestions(this.docs); } });
+    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); publishQuestions(this.docs); } });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -204,6 +204,7 @@ export default class Docs extends View {
         await this.load(cx); // It was likely saved a moment ago.
         const doc = this.named(path);
         if (doc && from) askedBy(doc, from);
+        if (doc) askNow(doc);
         if (doc && needsYou(doc, state())) waitWith(doc);
         else console.log(`tc-docs: ${path} ${doc ? "doesn't need anyone" : "isn't one of the docs"}, so no tab waits with it`);
       }
@@ -240,6 +241,7 @@ export default class Docs extends View {
       this.docs = await loadDocs();
       this.docs.forEach(aboutOf); // Here and not as the list is drawn, which Herdr stops when it takes too long.
       this.error = null; read = true;
+      if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
       if (!this.row) this.tidyOpen(cx);
       if (!this.row) cx.spawn(async (cx) => { const sessions = sessionFinder(); await this.harnesses.learn(this.docs, (doc) => sessions.of(doc, taskName(doc))); cx.notify(); });
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);

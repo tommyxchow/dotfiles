@@ -104,7 +104,7 @@ log="$HOME/.local/state/activity"
 answers_told="$HOME/.local/state/hq/answers-told"
 since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 if read -r last_at last_time last_since 2>/dev/null <"$answers_told" &&
-  [ "$last_at" = "$HC_TERMINAL_ID" ] && [ $(($(date +%s) - last_time)) -lt 7200 ] 2>/dev/null; then
+  [ "$last_at" = "$HC_TERMINAL_ID" ] && [ $(($(date +%s) - last_time)) -lt 86400 ] 2>/dev/null; then
   since="$last_since"
 fi
 # answered: whether I answered a child since then, leaving the words in

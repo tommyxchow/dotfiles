@@ -6,7 +6,10 @@
 // finished turn's reply for hq, as save-close.sh does for a Claude worker. In or
 // out of the desktop app, each turn's end also saves the docs in ~/docs that
 // changed, as the docs-history hook does for Claude Code, and a finished task's
-// reply goes to the activity log, as activity-close.sh sends it.
+// reply goes to the activity log, as activity-close.sh sends it. In the desktop
+// app a message typed here that answers an open question is written there too,
+// as activity-said.sh does. One typed while a turn runs starts no turn of its
+// own, so it is read when the next turn starts.
 import { execFile } from "node:child_process";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -114,6 +117,26 @@ async function logClose(sessionID, text) {
   child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: process.cwd(), name: session?.title, last_assistant_message: text }));
 }
 
+// The messages typed since the last look, the oldest first, each told once.
+const heard = new Map();
+async function logSaid(sessionID) {
+  const last = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
+    "--param", "order=desc", "--param", "type=user", "--param", "limit=5")) ?? [];
+  const before = heard.get(sessionID), at = last.findIndex((m) => m.id === before);
+  if (!last.length || at === 0) return;
+  heard.set(sessionID, last[0].id);
+  // The first look at a session takes only the message that started this turn.
+  for (const { text, time } of last.slice(0, before && at > 0 ? at : 1).reverse()) {
+    // One with no digit answers nothing by number.
+    if (!/\d/.test(text ?? "")) continue;
+    await new Promise((resolve) => {
+      const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "said"], { windowsHide: true, timeout: 20_000 }, resolve);
+      child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+      child.stdin?.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: sessionID, prompt: text, typed_at: time?.created }));
+    });
+  }
+}
+
 async function saveClose(terminal, text) {
   // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
   if (process.env.HC_SESSION?.startsWith("try-")) return;
@@ -154,7 +177,9 @@ function setup(api) {
   };
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   const stopSaving = api.data.listen(({ details: event }) => {
-    if (!settled.has(event.type) || event.data?.sessionID !== routeSession()) return;
+    if (event.data?.sessionID !== routeSession()) return;
+    if (terminal && event.type === "session.execution.started") logSaid(event.data.sessionID).catch(() => {});
+    if (!settled.has(event.type)) return;
     const { sessionID } = event.data;
     saveDocs(sessionID).catch(() => {});
     // Only a turn that finished leaves a close; an interrupted or failed one

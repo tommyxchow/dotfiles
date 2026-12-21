@@ -14,6 +14,9 @@ import { splitPx, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { LogReader } from "./shared/activity-view.js";
+import { answersOf } from "./shared/activity.js";
+import { answersTo } from "./shared/doc-answers.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
@@ -60,8 +63,11 @@ export class Inbox {
     this.fadesDrawn = "";
     this.answering = new Answering();
     if (!persist) return;
-    cx.timer.every(TICK_MS, () => { this.answering.renew(); this.answering.link(this.answers().groups); });
+    cx.timer.every(TICK_MS, () => { this.answering.renew(); const { groups } = this.answers(); this.answering.link(groups); this.answering.follow(groups); });
     cx.spawn((cx) => this.watch(cx));
+    // Today's answers and, after midnight, yesterday's last ones.
+    this.typed = new LogReader(1);
+    cx.spawn((cx) => this.typed.watch(cx, async () => { this.heard = answersOf(await this.typed.lines()); this.hear(); }));
   }
 
   async load(cx) {
@@ -86,7 +92,14 @@ export class Inbox {
     this.questions = questions;
     this.board = read;
     if (board != null) this.answering.forget(questions);
+    this.hear();
     cx.notify();
+  }
+
+  // Answers typed in chat. One to a question on HQ's board can only be taken once that has been read.
+  // What is taken goes in the shared state, which draws this again.
+  hear() {
+    if (this.heard && this.board !== undefined) this.answering.hear(this.heard, this.answers().groups);
   }
 
   async onDocsPage(path) {
@@ -337,11 +350,11 @@ export class Inbox {
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const tag = `${ask.id ?? ""}${chosen}`, named = option?.label ? `${tag}: ${option.label}` : tag, note = answer.note?.trim();
     const why = !option?.why ? "" : option.label ? `${/[.!?]$/.test(option.label) ? "" : "."} ${option.why}` : `: ${option.why}`;
-    const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent;
+    const words = answer.pick ? named : answer.words || note, done = Boolean(words) && !answer.sent && !answer.returned;
     // Its choices say the rest while they show.
     // Shorter on a sidebar where the lead would leave the choice no room on its line.
     const [picked, advised] = twoLines(`Recommended ${tag}: abcdef`, TEXT, room).rest ? ["Pick", "Rec"] : ["Your pick", "Recommended"];
-    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.pick ? `${picked} ${named}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
+    const says = answer.sent ? `Sent ${words}` : open ? "" : answer.returned ? "Stopped with the same choices" : answer.pick ? `${picked} ${named}` : note ? `Your note: ${note}` : chosen ? `${advised} ${named}${why}` : "";
     const under = twoLines(owner.name && says ? `${owner.name} · ${says}` : says, TEXT, room);
     const click = (cx) => {
       if (can) { answering.opened = open ? null : id; this.cards.reset(); if (!open) this.reveal = id; cx.notify(); return; }
@@ -444,7 +457,10 @@ export class Inbox {
   }
 
   doc(t, doc, now, apart, room) {
-    const ask = doc.ask.replaceAll("`", ""), asker = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path)?.to, owner = this.owner(doc.path, asker?.name, asker?.address);
+    // One sent back and asked again says so, since the doc's own line is from before the answers.
+    const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path), asker = asked?.to, owner = this.owner(doc.path, asker?.name, asker?.address);
+    const back = asked ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id) : [];
+    const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
     return h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).when(apart, (el) => el.mt(APART)).flex_none().items_start().rounded(RADIUS).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(`${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`).on_click(() => openDoc(doc.path))
       .child(mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.accent)))

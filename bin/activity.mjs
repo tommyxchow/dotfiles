@@ -261,19 +261,22 @@ const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".co
 // board. One on both is the doc's. Each is { id, key, title, options, path, to, who, board }.
 export function openQuestions(shared, board, home = os.homedir()) {
   const docs = (shared?.["tc.docs.questions"] ?? []).filter((doc) => doc.needs)
-    .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "" })));
+    .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "", kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] })));
+  const own = Object.values(shared?.["tc.side.answers"]?.said ?? {});
   const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
-  return [...docs, ...listed.filter((q) => !docs.some((doc) => doc.path === q.doc && doc.id === q.number)).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true }))];
+  return [...docs, ...listed.filter((q) => !docs.some((doc) => doc.path === q.doc && doc.id === q.number)).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: own.find((one) => one.asked?.id === q.number) }))];
 }
 const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
 // Whose questions a session hears the answers to: HQ all of them, and any other its own.
 const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && ask.to === me.address);
 
-// Writes down `found`, each { ask, pick, note }, unless it was said before.
-function writeAnswers(found, me, now) {
+// Writes down `found`, each { ask, pick, note }, unless that is what stands. One that came back can be answered in the
+// same words again, and one answered another way since `typedAt` stays. The sidebar takes an answer a moment later.
+const TAKEN_MS = 60_000;
+function writeAnswers(found, me, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    return last && last.pick === (pick ?? "") && last.note === (note ?? "").trim();
+    return last && (last.at > typedAt || ((ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
   const fresh = found.filter((one) => !same(one)), asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];
@@ -283,15 +286,16 @@ function writeAnswers(found, me, now) {
   return asks;
 }
 
+// OpenCode's plugin can only read a message once its turn starts, so it says when it was typed.
 function said(input, now = Date.now()) {
-  const message = JSON.parse(input).prompt;
+  const { prompt: message, typed_at: typedAt } = JSON.parse(input);
   if (typeof message !== "string" || !process.env.HC_TERMINAL_ID || !isTyped(message)) return;
   const open = questionsNow();
   // Asking who this is takes a program of its own, so only for a message that may answer one. A number two
   // docs share is one question again among the session's own.
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
-  if (me) writeAnswers(answersTyped(message, open.filter(heardBy(me))), me, now);
+  if (me) writeAnswers(answersTyped(message, open.filter(heardBy(me))), me, now, Number.isFinite(typedAt) ? typedAt : now);
 }
 
 function answer(args, now = Date.now()) {

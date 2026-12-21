@@ -17,20 +17,19 @@ export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
 // With no log yet there's no folder to watch, and its first entry should show within a few seconds.
 const RETRY_MS = 5000;
 
-export class ActivityLog {
-  // `days` is how many of the newest days that have anything are read.
-  constructor(days) { this.days = days; this.entries = []; this.more = false; this.ready = false; this.known = new Map(); }
+// The log's lines, read again as it grows.
+export class LogReader {
+  // `days` is how many of the newest days that have anything are read, and one more, since a push in
+  // the night can be about the day before's work.
+  constructor(days) { this.days = days; this.known = new Map(); }
 
-  async load(cx) {
+  async lines() {
     const files = (await fs.readdir(dir()).catch(() => [])).map((file) => (typeof file === "string" ? file : file.name)).filter((name) => name.endsWith(".jsonl") && dayIn(name)).sort();
-    // One day more than it shows, since a push in the night can be about the day before's work.
-    const names = files.slice(-this.days - 1), [before] = files.length > this.days ? names : [], lines = [];
+    const names = files.slice(-this.days - 1), lines = [];
+    this.before = files.length > this.days ? names[0] : null;
     for (const name of names) lines.push(...await this.linesOf(name));
     for (const name of this.known.keys()) if (!names.includes(name)) this.known.delete(name);
-    const from = before && new Date(`${dayIn(before)}T00:00`).setHours(24), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(before);
-    if (this.ready && this.more === more && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
-    Object.assign(this, { entries, more, ready: true });
-    cx.notify();
+    return lines;
   }
 
   // A day's file only ever grows, so each look reads what was added.
@@ -44,22 +43,34 @@ export class ActivityLog {
   }
 
   // Watching starts again before each load, so an entry written during one isn't missed.
-  async watch(cx) {
+  async watch(cx, load) {
     for (;;) {
       try {
         let next = watchFolder(dir());
         next.catch(() => {});
-        await this.load(cx);
+        await load(cx);
         for (;;) {
           await next;
           next = watchFolder(dir());
           next.catch(() => {});
           await cx.sleep(150); // Two sessions often write at once.
-          await this.load(cx);
+          await load(cx);
         }
       } catch { await cx.sleep(RETRY_MS); }
     }
   }
+}
+
+export class ActivityLog extends LogReader {
+  constructor(days) { super(days); this.entries = []; this.more = false; this.ready = false; }
+
+  async load(cx) {
+    const lines = await this.lines(), from = this.before && new Date(`${dayIn(this.before)}T00:00`).setHours(24), entries = entriesOf(lines).filter((entry) => !from || entry.at >= from), more = Boolean(this.before);
+    if (this.ready && this.more === more && JSON.stringify(entries) === JSON.stringify(this.entries)) return;
+    Object.assign(this, { entries, more, ready: true });
+    cx.notify();
+  }
+  watch(cx) { return super.watch(cx, (cx) => this.load(cx)); }
 }
 
 // ---- an entry

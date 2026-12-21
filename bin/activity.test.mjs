@@ -618,7 +618,7 @@ function asked(docs, { board, me = { address: "t7", name: "nav" } } = {}) {
   return { home, cwd: home, env: { ...env, HERDR_APP_HOME: "", HC_SESSION: "" } };
 }
 const answersOf = ({ home }) => { const dir = join(home, ".local/state/activity"); return existsSync(dir) ? answersIn(readdirSync(dir).filter((name) => name.endsWith(".jsonl")).map((name) => readFileSync(join(dir, name), "utf8"))) : []; };
-const type = (where, prompt) => { const r = cli(["said"], { ...where, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt }) }); assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]); };
+const type = (where, prompt, more) => { const r = cli(["said"], { ...where, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, ...more }) }); assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]); };
 const brief = (all) => all.map((one) => [one.id, one.pick, one.note, one.back, one.to, one.typed]);
 
 test("a pick typed to the session that asked is written down once, with its question", () => {
@@ -638,6 +638,30 @@ test("HQ hears an answer to any agent's question and to its board's, and a plain
   assert.deepEqual(answersOf(where), []);
   type(where, "20a 30b");
   assert.deepEqual(brief(answersOf(where)), [["20", "a", "", false, "t7", "t4"], ["30", "b", "", false, "", "t4"]]);
+});
+
+test("a question that came back as it was can be answered in the same words again", () => {
+  const where = asked([questionAt("/d/a.md", "20")]), file = join(where.home, ".config/herdr-app/shared.json");
+  type(where, "20: show more");
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...state, "tc.docs.answers": { "/d/a.md": { said: { k20: { note: "show more", returned: true } } } } }));
+  type(where, "20: show more");
+  assert.equal(answersOf(where).length, 2);
+  // Asked afresh, with nothing kept, a while after.
+  const day = join(where.home, ".local/state/activity", readdirSync(join(where.home, ".local/state/activity")).find((name) => name.endsWith(".jsonl")));
+  writeFileSync(day, readFileSync(day, "utf8").replace(/"at":"([^"]+)"/g, (_, at) => `"at":"${new Date(Date.parse(at) - 120_000).toISOString()}"`));
+  writeFileSync(file, JSON.stringify(state));
+  type(where, "20: show more");
+  assert.equal(answersOf(where).length, 3);
+});
+
+test("a message read late doesn't undo what was answered after it was typed", () => {
+  const where = asked([questionAt("/d/a.md", "20")]);
+  type(where, "20b");
+  type(where, "20a", { typed_at: Date.now() - 60_000 });
+  assert.deepEqual(answersOf(where).map((one) => one.pick), ["b"]);
+  type(where, "20a", { typed_at: Date.now() });
+  assert.deepEqual(answersOf(where).map((one) => one.pick), ["b", "a"]);
 });
 
 test("a session can mark what was answered in words, and is told when there's no such question", () => {

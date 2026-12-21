@@ -1472,3 +1472,90 @@ test("a doc Docs couldn't fully read keeps its row when HQ asks none of the ques
   const { ids } = await open({ shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] } });
   assert.ok(ids().includes(`needs-${PICKS}`));
 });
+
+// ---- answers typed in chat, and questions sent back
+
+const typedAt = (at, more) => ({ id: "10", key: "board-10", pick: "b", note: "", back: false, doc: "", to: "", typed: "t1", at, ...more });
+
+test("an answer typed in chat to HQ's board shows as sent and stops counting, and is taken once", async () => {
+  const { sections, row, cx } = await answerHQ(), hear = (list) => sections.answering.hear(list, sections.inbox.answers().groups), open = sections.inbox.answers().open;
+  hear([typedAt(5000)]);
+  assert.match(text(row("question-row-10")), /Sent 10b: one list/);
+  assert.equal(sections.inbox.answers().open, open - 1);
+  // Changed here since, so reading the log again must not undo that.
+  click(row("question-row-10"), cx);
+  click(row("choice-10-a"), cx);
+  click(row("question-row-10"), cx);
+  hear([typedAt(5000)]);
+  assert.match(text(row("question-row-10")), /10a: three sections/);
+});
+
+test("an answer typed in the session that asked is kept where Docs keeps it, and Docs is told", async () => {
+  const doc = asking(), { sections, ids } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] } });
+  sections.answering.hear([typedAt(Date.now(), { id: "1", key: "k1", pick: "a", doc: PICKS, to: "t5", typed: "t5" })], []);
+  const { pick, sent, asked } = host.state.shared["tc.docs.answers"][doc.key].said.k1;
+  assert.deepEqual([pick, Boolean(sent), asked.to], ["a", true, "t5"]);
+  assert.deepEqual(host.ran, [[`tc-docs.answered=${PICKS}`, undefined]]);
+  assert.ok(!ids().includes(`needs-${PICKS}`));
+});
+
+test("answers sent from Docs or here aren't taken a second time from the log", async () => {
+  const { sections } = await answerHQ({ terminals: [], shared: { "tc.docs.questions": [asking()] } });
+  sections.answering.hear([typedAt(Date.now(), { key: "k1", doc: PICKS, typed: "" })], []);
+  assert.equal(host.state.shared["tc.docs.answers"], undefined);
+});
+
+test("a question sent back to HQ is off the count, on its worker's row, and back once that worker stops with the same choices", async () => {
+  const at = Date.now(), real = Date.now, menu = { address: "t2", state: "live", name: "nav-menu", parent: "t1", program: claude, status: "working", report: { msg: "Drawing three more" } };
+  const { sections, row } = await answerHQ({ terminals: [{ ...hq, status: "working" }, menu], agents: [{ address: "t1", pane: "p1", status: "working", program: claude }] }), groups = () => sections.inbox.answers().groups, open = sections.inbox.answers().open;
+  sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
+  assert.equal(sections.inbox.answers().open, open - 1);
+  const { AgentList } = await loadMod("tc-side/agents.js"), list = new AgentList({ timer: { every() {} } }, false), status = () => text(find({ children: list.rows(theme(), false) }, "status-t2"));
+  assert.equal(status(), "Reworking 10 · Drawing three more");
+  try {
+    // HQ waits as long as any worker does, so it's the worker's own rest that counts.
+    const look = (minutes) => { Date.now = () => at + minutes * 60_000; sections.answering.follow(groups()); };
+    look(1);
+    host.state.terminals = [{ ...hq, status: "working" }, { ...menu, status: "idle" }];
+    look(2);
+    assert.equal(sections.inbox.answers().open, open - 1);
+    look(3);
+  } finally { Date.now = real; }
+  assert.equal(sections.inbox.answers().open, open);
+  assert.match(text(row("question-row-10")), /nav-menu · Stopped with the same choices/);
+  assert.equal(status(), "Drawing three more");
+});
+
+test("a question HQ words another way keeps what was sent, and one with other choices is asked again", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, { sections, row, cx } = await answerHQ({ files });
+  for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+  await settle();
+  files[BOARD] = board.replace("menu look", "how the menu looks");
+  await sections.load(cx);
+  assert.match(text(row("question-row-10")), /How the menu looks.*Sent 10b/);
+  files[BOARD] = files[BOARD].replace("one list", "two lists");
+  await sections.load(cx);
+  assert.doesNotMatch(text(row("question-row-10")), /Sent/);
+});
+
+test("a doc's row says which question came back with the same choices", async () => {
+  const { row } = await open({ shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [asking({ whole: false })], "tc.docs.answers": { [asking().key]: { said: { k1: { pick: null, note: "Show more", sent: null, returned: true } } } } } });
+  assert.match(text(row(`needs-${PICKS}`)), /Stopped with the same choices for 1$/);
+});
+
+test("a doc whose questions are all answered but asks for something else has its own row", async () => {
+  const { ids } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [asking()], "tc.docs.answers": { [asking().key]: { said: { k1: { pick: "a", sent: Date.now() - 3600_000 } } } } } });
+  assert.deepEqual(ids(), [...EMPTY, `needs-${PICKS}`]);
+});
+
+test("a note HQ hasn't passed on yet isn't taken for a worker that stopped", async () => {
+  const at = Date.now(), real = Date.now, menu = { address: "t2", state: "live", name: "nav-menu", parent: "t1", program: claude, status: "idle" };
+  const { sections } = await answerHQ({ terminals: [{ ...hq, status: "working" }, menu] }), groups = () => sections.inbox.answers().groups, open = sections.inbox.answers().open;
+  sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
+  try {
+    const look = (minutes) => { Date.now = () => at + minutes * 60_000; sections.answering.follow(groups()); return sections.inbox.answers().open; };
+    assert.deepEqual([look(1), look(5)], [open - 1, open - 1]);
+    look(11);
+    assert.equal(look(12), open, "nobody took it up, so it's yours again");
+  } finally { Date.now = real; }
+});

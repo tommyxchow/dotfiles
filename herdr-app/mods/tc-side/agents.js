@@ -53,6 +53,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { beingRedone } from "./answering.js";
 import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { greenText } from "./shared/status.js";
@@ -377,6 +378,12 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
+  // What it says it's doing, after the question you sent back to it, while it's on that.
+  says(k, status) {
+    const says = status === "waiting" ? waitingOn(k) : activity(k), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
+    return ids ? [["Reworking", ids.length ? ids.join(", ") : "your question"].join(" "), says].filter(Boolean).join(" · ") : says;
+  }
+
   // The line or two under the name: what the agent says it's doing, or last said; failing that
   // where it runs, and failing both, its model and effort.
   // Null with nothing to say, so the row is its name line alone. `room`: how wide they are.
@@ -390,7 +397,7 @@ export class AgentList {
     const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().child(g.branch),
       counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).tooltip(`Not committed yet: ${changed} lines`).children(counts)].filter(Boolean);
     const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
-    const says = status === "waiting" ? waitingOn(k) : activity(k);
+    const says = this.says(k, status);
     const model = !says && !place.length ? modelLine(k) : null;
     if (!says && !model && !place.length) return null;
     const said = says && twoLines(says, TEXT, room);
@@ -495,7 +502,7 @@ export class AgentList {
   // One agent on the folded sidebar: its icon and mark, in a fixed cell centered in the rail,
   // which is wider where window buttons sit above it. The tooltip says what its row would.
   railCell(t, id, pic, status, on, title, k, open, height = 26) {
-    const says = status === "waiting" ? waitingOn(k) : activity(k);
+    const says = this.says(k, status);
     return h_flex().flex_none().justify_center().child(h_flex().id(id).w(36).h(height).px(1).gap(3)
       .rounded(6).flex_none().items_center().cursor_pointer().when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
       .tooltip(says ? `${title}: ${says}` : title).on_click(open)
@@ -505,6 +512,7 @@ export class AgentList {
 
   rows(t, rail) {
     const all = terminals();
+    this.redone = beingRedone();
     if (this.persist) this.restorePins(all);
     this.byAddr = new Map(all.map(k => [k.address, k]));
     const list = listedAgents(all).map(agent => {

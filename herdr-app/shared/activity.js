@@ -112,8 +112,9 @@ function read(line) {
 // Every line of some day files that can be read, in the order it was written.
 export const linesIn = (files) => files.flatMap((file) => file.split("\n")).map(read).filter(Boolean);
 
-// Every answer in the text of some day files, the oldest first, each with when it was given.
-export const answersIn = (files) => linesIn(files).flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
+// Every answer in some lines, or in the text of some day files, the oldest first, each with when it was given.
+export const answersOf = (lines) => lines.flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
+export const answersIn = (files) => answersOf(linesIn(files));
 
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.

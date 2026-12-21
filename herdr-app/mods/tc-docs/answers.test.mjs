@@ -597,3 +597,196 @@ test("a tab waiting off screen with one doc leaves a request for another to the 
   host.state.focused = { tab: "w1", pane: "p9" };
   assert.equal(ask("other.md", Date.now() + 1), "~/.claude/plans/other.md", "on screen it goes there");
 });
+
+// ---- a session that goes on editing its doc after the answers went
+
+const { follow, askNow } = await loadMod("tc-docs/answers.js");
+const MIN = 60_000, working = { ...HQ, status: "working" }, resting = { ...HQ, status: "idle" };
+const kept = () => host.state.shared["tc.docs.answers"][KEY].said;
+// Answers both questions, the first with what `first` gives, and has the doc settle.
+async function answered(first) {
+  const page = await open({ terminals: [working] });
+  await first(page);
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  assert.ok(done(), "nothing in it is left to answer");
+  const edit = async (from, to) => { page.files["picks.md"] = page.files["picks.md"].replace(from, to); await page.docs.load(page.cx); };
+  return { ...page, edit, look: (minutes = 0) => follow([page.docs.doc()], Date.now() + minutes * MIN), asks: () => done() !== page.docs.doc().verdict.text };
+}
+const back = (page) => { page.type(0, "Show me two more."); };
+const picked = (page) => page.click(page.choice(0, "b"));
+
+test("a doc whose session is still working on the answers doesn't ask again, and does once that session stops", async () => {
+  const page = await answered(picked);
+  await page.edit("needs you: two questions", "needs you: try it on your Mac");
+  assert.ok(page.asks());
+  page.look();
+  assert.ok(!page.asks(), "its session is still on it");
+  host.state.terminals = [resting];
+  page.look(2);
+  assert.ok(!page.asks(), "one look at rest can fall between two turns");
+  page.look(3);
+  assert.ok(page.asks());
+  page.look(4);
+  assert.ok(page.asks(), "and it stays");
+});
+
+test("a session that says its doc is ready is heard at once, though it works on", async () => {
+  const page = await answered(picked);
+  await page.edit("needs you: two questions", "needs you: sign in to the store");
+  page.look();
+  askNow(page.docs.doc());
+  assert.ok(page.asks());
+  page.look();
+  assert.ok(page.asks(), "and it isn't quieted again");
+});
+
+test("a question worded another way keeps its answer, and one with another choice asks again", async () => {
+  const page = await answered(picked);
+  await page.edit("Which direction?", "Which direction should it go?");
+  page.look();
+  const [first] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.notEqual(first.key, page.q[0]);
+  assert.equal(kept()[first.key].pick, "b");
+  await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  page.look();
+  const [changed] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.equal(kept()[changed.key], undefined);
+});
+
+test("a question sent back stays quiet while its session works, and asks again when it stops with the same choices", async () => {
+  const page = await answered(back);
+  assert.equal(kept()[page.q[0]].back, true);
+  assert.ok(!kept()[page.q[1]].back, "one with a pick is answered");
+  page.look(5);
+  assert.ok(!page.asks());
+  host.state.terminals = [resting];
+  page.look(5);
+  page.look(6);
+  assert.ok(page.asks());
+  assert.equal(kept()[page.q[0]].returned, true);
+  assert.ok(kept()[page.q[1]].sent, "the other stays answered");
+  assert.match(text(page.at("answer-bar")), /hq stopped with the same choices for 20\./);
+  await page.click(page.choice(0, "a"));
+  assert.doesNotMatch(text(page.at("answer-bar")), /stopped/);
+});
+
+test("a question sent back is asked afresh when its session says the new choices are ready", async () => {
+  const page = await answered(back);
+  askNow(page.docs.doc());
+  assert.ok(page.asks());
+  assert.deepEqual(kept()[page.q[0]], {}, "with no note from the last round");
+});
+
+test("a question sent back counts as worked on until its session asks it another way or the doc is settled", async () => {
+  const { reworking } = await loadMod("../shared/sent-back.js");
+  for (const [from, to] of [["- **b. The reader.** Nicest.", "- **b. The page.** Nicest."], ["needs you: two questions", "good, all settled"]]) {
+    const page = await answered(back);
+    assert.deepEqual([...reworking()], [["t14", ["20"]]]);
+    await page.edit(from, to);
+    page.look();
+    assert.deepEqual([...reworking()], []);
+  }
+});
+
+test("an answer from before these were kept is left as it was", async () => {
+  const page = await answered(picked), old = Object.fromEntries(Object.entries(kept()).map(([key, { pick, note, sent }]) => [key, { pick, note, sent }]));
+  host.state.shared["tc.docs.answers"][KEY].said = old;
+  host.state.terminals = [resting];
+  page.look();
+  page.look(5);
+  assert.deepEqual(kept(), old);
+  assert.ok(!page.asks());
+});
+
+test("another question with an answered one's number and choices is asked", async () => {
+  const page = await answered(picked);
+  await page.edit("Which direction?", "Delete the old docs for good?");
+  page.look();
+  assert.ok(page.asks());
+  const [q] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.equal(kept()[q.key], undefined);
+});
+
+test("new choices ask at once under the same verdict, but not once you mark the doc done", async () => {
+  const page = await answered(back);
+  await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  page.look();
+  assert.ok(page.asks());
+  page.look();
+  const { setDone } = await loadMod("tc-docs/store.js");
+  setDone(page.docs.doc(), true);
+  page.look();
+  page.look(10);
+  assert.ok(!page.asks(), "done by hand stays done");
+});
+
+test("a doc with a new verdict and new choices that you mark done by hand stays done", async () => {
+  const page = await answered(back);
+  await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  await page.edit("needs you: two questions", "needs you: one more look");
+  page.look();
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), true);
+  page.look();
+  assert.ok(!page.asks());
+});
+
+test("a question added while its doc's new verdict waits is asked at once", async () => {
+  const page = await answered(picked);
+  await page.edit("needs you: two questions", "needs you: one more");
+  page.look();
+  assert.ok(!page.asks());
+  page.files["picks.md"] += "\n## 22. Which icon?\n\n- **a. A leaf.** Recommended: calm.\n- **b. A star.** Loud.\n";
+  await page.docs.load(page.cx);
+  page.look();
+  assert.ok(page.asks());
+});
+
+test("a question sent back survives a pause: it asks again with the same choices once its session stops", async () => {
+  for (const pause of ["paused: reworking 20", "good, one moment"]) {
+    const page = await answered(back);
+    await page.edit("needs you: two questions", pause);
+    page.look();
+    await page.edit(pause, "needs you: two questions");
+    page.look();
+    assert.ok(!page.asks(), pause);
+    host.state.terminals = [resting];
+    page.look(5);
+    page.look(6);
+    assert.ok(page.asks(), pause);
+  }
+});
+
+test("a session with only its own background command left has stopped, after a few minutes", async () => {
+  const page = await answered(back);
+  host.state.terminals = [{ ...HQ, status: "working", report: { app: "claude-code", state: "done", msg: "" }, records: { b1: { app: "claude-code", state: "working" } } }];
+  page.look(2);
+  page.look(4);
+  assert.ok(!page.asks(), "it may be a test run");
+  page.look(8);
+  assert.ok(page.asks());
+});
+
+test("a question sent to a session that has closed comes back, and keeps no other doc from asking", async () => {
+  const page = await answered(back);
+  host.state.terminals = [{ ...HQ, address: "t99", name: "someone-else" }];
+  page.look(5);
+  page.look(6);
+  assert.ok(page.asks());
+});
+
+test("a doc you marked done with a question still open stays done when its session stops", async () => {
+  const page = await open({ terminals: [working] }), { say } = await loadMod("../shared/doc-answers.js");
+  say(page.docs.doc(), { key: page.q[0] }, { pick: null, note: "Show more", sent: Date.now(), back: true, asked: { id: "20", to: "t14" } });
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), true);
+  host.state.terminals = [resting];
+  for (const minutes of [5, 6, 7]) follow([page.docs.doc()], Date.now() + minutes * MIN);
+  assert.ok(done());
+});
+
+test("a title that only contains the old one is another question", async () => {
+  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"), of = (title) => ({ id: "21", title, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] });
+  const same = (one, other) => isReworded({ of: sameAs(of(one)), title: one }, of(other));
+  for (const [one, other] of [["Keep the tabs?", "Don't keep the tabs?"], ["The menu?", "Delete the menu?"], ["Archive the docs?", "Archive the docs, then delete the docs for good?"]]) assert.equal(same(one, other), false, other);
+  assert.equal(same("Keep the tabs?", "Should we keep the tabs?"), true);
+});

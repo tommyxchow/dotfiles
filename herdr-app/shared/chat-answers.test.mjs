@@ -14,6 +14,7 @@ test("picks at the start of a line count, with what is said after them as the no
   assert.deepEqual(read("**20c** but make it blue\n21a"), ["20c | but make it blue", "21a"]);
   assert.deepEqual(read("looks good!\n\n- 170b: only on the wide one"), ["170b | only on the wide one"]);
   assert.deepEqual(read("20a\n20b actually"), ["20b | actually"]);
+  assert.deepEqual(read("20c please\n21b (for now)"), ["20c | please", "21b | (for now)"]);
   assert.deepEqual(read("20c 21a and can you also fix the footer?"), ["20c", "21a | and can you also fix the footer?"]);
 });
 
@@ -27,7 +28,7 @@ test("a number with words and no letter sends the question back, and so does a p
 });
 
 test("nothing else is taken for an answer", () => {
-  for (const message of ["why 20c", "is it 20c or 21a?", "20", "20 files changed", "20z", "22a", "at 5pm", "v20c.1", "1. do this\n2. do that", "20cm wide", "", "/clear", "see 170 below", "g", "20's fine"]) assert.deepEqual(read(message), [], message);
+  for (const message of ["why 20c", "is it 20c or 21a?", "20", "20 files changed", "20z", "22a", "at 5pm", "v20c.1", "1. do this\n2. do that", "20cm wide", "", "/clear", "see 170 below", "g", "20b looks off on mobile, fix that first", "20b is ugly, 20c is better", "my 20a idea was bad", "20a or 20b, not sure", "the 20c icons are missing", "20:40pm works for me", "5:30 is fine", "just 20a things", "20's fine"]) assert.deepEqual(read(message), [], message);
   assert.deepEqual(read("20c", [ask("20"), ask("20")]), [], "two questions share the number");
 });
 
@@ -36,5 +37,6 @@ test("what Docs and the sidebar send, and what other sessions say, isn't typed",
   for (const where of ["in Docs", "in the sidebar"]) for (const title of ["A \"plan\"", null]) assert.equal(isTyped(answerText(title, asks, said, where)), false);
   assert.equal(isTyped('<cross-session-message from="x">20c</cross-session-message>'), false);
   assert.deepEqual(read("<task-notification>\n20c"), []);
+  assert.deepEqual(read('<hc from="t9">\nstatus\n20b\n</hc>'), []);
   assert.equal(isTyped("20c. Answered in Docs before."), true);
 });

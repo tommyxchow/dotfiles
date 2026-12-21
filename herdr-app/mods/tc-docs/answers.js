@@ -11,10 +11,11 @@ import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
-import { answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc } from "./shared/answer-text.js";
 import { DOC_QUESTIONS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
+import { cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -62,7 +63,9 @@ export function settle(doc) {
   adopt(doc);
   if (missedSome(doc)) return;
   const questions = questionsIn(doc), { said } = answersTo(doc);
-  if (questions.length && questions.every((q) => said[q.key]?.sent)) setDone(doc, true);
+  if (!questions.length || !questions.every((q) => said[q.key]?.sent)) return;
+  keepAnswers(doc, { settled: { text: doc.verdict?.text, keys: questions.map((q) => q.key) } });
+  setDone(doc, true);
 }
 
 // What the sidebar can answer. One just answered stays a while, so the sidebar can say it went,
@@ -87,6 +90,68 @@ export function publishQuestions(docs) {
       questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: choices({ options }) })) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
+}
+
+const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
+
+// Keeps each doc's answers in step with its session, which edits the doc as it works on them:
+// - A question worded another way keeps its answer (isReworded).
+// - A new verdict over questions that are all answered waits until that session stops, so its edits on
+//   the way don't ask you again.
+// - A question sent back asks again once that session stops with the same choices.
+// - One the doc didn't have when it went quiet asks at once. `settled` is what it had: { text, keys }.
+export function follow(docs, now = Date.now()) {
+  const all = shared(ANSWERS) ?? {};
+  // One doc that can't be followed never keeps the rest from asking.
+  for (const doc of docs) if (all[doc.key]?.said && !sendUnderWay(doc)) try { followOne(doc, now); } catch (e) { console.log(`tc-docs: couldn't follow ${doc.key}: ${e?.message ?? e}`); }
+}
+function followOne(doc, now) {
+  reword(doc);
+  const questions = questionsIn(doc), asks = doc.verdict?.kind === "needs", text = doc.verdict?.text;
+  noteOut(doc, questions);
+  if (!asks || !questions.length) return;
+  const { said, held, ready, settled } = answersTo(doc), keys = questions.map((q) => q.key), open = questions.filter((q) => !said[q.key]?.sent), missed = missedSome(doc);
+  const asking = needsYou(doc, state()), again = (change = {}) => { keepAnswers(doc, { held: null, settled: null, ...change }); askAgain(doc); };
+  // Marked done by hand, a doc has nothing settled, and stays done.
+  const back = questions.filter((q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasStopped(said[q.key], now));
+  if (back.length) {
+    for (const q of back) say(doc, q, cameBack);
+    again();
+  } else if (asking) {
+    if (open.length || missed) { if (settled) keepAnswers(doc, { settled: null }); return; }
+    if (ready !== text && settled?.text !== text && isOnIt(lastOf(questions, said).asked)) { keepAnswers(doc, { held: text, settled: { text, keys } }); setDone(doc, true); }
+  } else if (settled && (missed || open.some((q) => !settled.keys.includes(q.key)))) again();
+  // It has edited the doc since the answers went, so it has heard them.
+  else if (held === text && !open.length) { const last = lastOf(questions, said); if (hasStopped({ ...last, asked: { ...last.asked, begun: true } }, now)) again({ ready: text }); }
+}
+const lastOf = (questions, said) => questions.map((q) => said[q.key]).reduce((a, b) => (b.sent > a.sent ? b : a));
+// Marks the questions sent back that the doc asks another way now, or doesn't ask while it's settled, as
+// `off`, and those passed on whose session has begun. They stay sent back, since the session can undo either.
+function noteOut(doc, questions) {
+  const { said } = answersTo(doc), here = new Set(questions.map((q) => q.key)), numbers = new Set(questions.map((q) => q.id)), settled = doc.verdict?.kind === "good";
+  const next = Object.entries(said).filter(([, answer]) => isOut(answer)).map(([key, answer]) => ({ key, answer, off: settled || (!here.has(key) && numbers.has(answer.asked?.id)), begun: hasBegun(answer) }))
+    .filter(({ answer, off, begun }) => off !== Boolean(answer.off) || begun !== Boolean(answer.asked?.begun));
+  if (next.length) keepAnswers(doc, { said: { ...said, ...Object.fromEntries(next.map(({ key, answer, off, begun }) => [key, { ...answer, off, asked: { ...answer.asked, begun } }])) } });
+}
+function reword(doc) {
+  const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((q) => q.key));
+  const left = Object.entries(said).filter(([key, answer]) => answer.sent && answer.asked?.of && !here.has(key));
+  if (!left.length) return;
+  for (const q of questions.filter((q) => !said[q.key])) {
+    const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)))?.[1];
+    // The old one stays too, since the sidebar may still know the question by it.
+    if (answer) say(doc, q, answer);
+  }
+  const { settled } = answersTo(doc), moved = questions.filter((q) => !said[q.key] && answersTo(doc).said[q.key]).map((q) => q.key);
+  if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
+}
+// The session says its doc is ready, so what was sent back is asked afresh, and what waited for it to stop is asked now.
+export function askNow(doc) {
+  const { said, held } = answersTo(doc), text = doc.verdict?.text, questions = questionsIn(doc), back = questions.filter((q) => isOut(said[q.key]));
+  if (!text) return;
+  const again = held === text || questions.some((q) => !said[q.key]?.sent || isOut(said[q.key]));
+  keepAnswers(doc, { ready: text, held: null, ...(again && { settled: null }), said: { ...said, ...Object.fromEntries(back.map((q) => [q.key, {}])) } });
+  if (again) askAgain(doc);
 }
 
 // What "Use recommended" and "Copy answers" take side by side: their words, their padding and borders, and the gap.
@@ -149,9 +214,9 @@ export class Answers {
       if (!note?.typed || Date.now() - note.typed < rested) continue;
       note.typed = 0;
       const value = note.input.value(), kept = answersTo(doc).said[q.key];
-      if (!kept?.sent) say(doc, q, { note: value });
+      if (!kept?.sent) say(doc, q, { note: value, returned: false });
       // The sidebar sent the answer while this was being typed, so the note still has to go.
-      else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null }); askAgain(doc); }
+      else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null, back: false }); askAgain(doc); }
     }
   }
   tick(doc) { adopt(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
@@ -159,7 +224,7 @@ export class Answers {
   pick(doc, q, letter) {
     if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
     this.failed = null;
-    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter });
+    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter, returned: false });
   }
 
   // The recommended choice for each question with no answer yet.
@@ -201,7 +266,7 @@ export class Answers {
       const at = Date.now(), places = sentAs(doc, id).map(({ key }) => key);
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, { ...went[q.key], sent: at, copied: !to.address, was: null }])) } };
+        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
       });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       // The session may have added a question meanwhile, so only a doc just read is marked done.
@@ -287,7 +352,9 @@ export class Answers {
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), ready = !sending && this.waiting(doc).length > 0;
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;
     const gone = to.address ? (to.guessed ? "Check it's the right session." : null) : to.name ? `${to.name} has closed, so copy them instead.` : "Copy them to the session that asked.";
-    const rest = sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
+    const back = to.address ? questions.filter((q) => said[q.key]?.returned) : [];
+    const stopped = back.length ? `${to.name} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
+    const rest = (sent === questions.length && missedSome(doc) ? "Answer the rest in chat." : null) ?? stopped, aside = failed ?? rest ?? gone, hint = (short || slim) && !failed && !rest ? gone : null;
     const line = short && !slim && !failed && !rest; // Kept to one line, where the button's name gives way.
     const pair = line || (slim && column >= PAIR); // The two buttons side by side, the name giving way there too.
     // All of it is about sending them, so it sits with the button: how many are answered right beside it,

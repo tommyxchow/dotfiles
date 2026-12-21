@@ -8,9 +8,11 @@
 // with". Anything looser is for the session to mark, with `activity answer`.
 
 // What can come before the first pick on a line.
-const LEAD = /^(?:(?:ok|okay|k|yes|yeah|yep|ya|yea|sure|go|do|lets|let's|let|with|i|i'll|ill|pick|picks|choose|for|then|and|so|answers?|my|the|just|take|going)[\s,:.!-]+)*/i;
+const LEAD = /^(?:(?:ok|okay|k|yes|yeah|yep|ya|yea|sure|go|do|lets|let's|let|with|i|i'll|ill|pick|picks|choose|for|then|and|so|answers?|take|going)[\s,:.!-]+)*/i;
 const PICK = /^\**([A-Z]{0,2}\d{1,4})([a-z])\**(?![\w'])/i;
-const NOTE = /^\**([A-Z]{0,2}\d{1,4})\**(?:\s*(?::|[-–—]\s)\s*|(?=\?))/i;
+const NOTE = /^\**([A-Z]{0,2}\d{1,4})\**(?:\s*(?::(?!\d)|[-–—]\s)\s*|(?=\?))/i;
+// What a pick is followed by. "20b looks off" and "20a or 20b" name a choice without picking it.
+const PICKED = /^\s*(?:$|[,;:.!()–—-]|(?:actually|also|and|but|for now|instead|please|pls|plus|thanks|then|though|tho|with|works)\b)/i;
 // Between two picks.
 const BETWEEN = /^(?:[\s,;.&+/]|and\b|then\b)+/i;
 // Words after a pick that ask about it, so the question is still open.
@@ -18,7 +20,7 @@ const ASKS = /^\s*(?:\?|[,;:.–—-]?\s*(?:but|tho|though|what|why|how|does|wou
 // Where Docs and the sidebar end the message they send, which is recorded as it goes.
 const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*$/;
 // Another session's words, or the harness's own, which come in as a message does.
-const NOT_TYPED = /<(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b/;
+const NOT_TYPED = /<(?:hc\s+from=|(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b)/;
 
 export const isTyped = (message) => !SENT.test(message.replace(/\r/g, "")) && !NOT_TYPED.test(message);
 
@@ -31,11 +33,12 @@ export function answersTyped(message, open) {
   for (const line of message.replace(/\r/g, "").split("\n")) {
     const words = line.trim().replace(/^[-*>]\s+/, "");
     let rest = words.slice(LEAD.exec(words)[0].length), last = null;
+    const picks = [];
     for (;;) {
       const picked = PICK.exec(rest), ask = picked && asked(picked[1]), pick = picked?.[2].toLowerCase();
       if (!ask || !ask.options.some((option) => option.letter === pick)) break;
       last = { ask, pick, note: "", from: rest };
-      found.delete(ask); found.set(ask, last);
+      picks.push(last);
       rest = rest.slice(picked[0].length);
       const gap = BETWEEN.exec(rest)?.[0].length ?? 0;
       if (!PICK.test(rest.slice(gap))) break;
@@ -43,7 +46,9 @@ export function answersTyped(message, open) {
     }
     if (last) {
       if (ASKS.test(rest)) Object.assign(last, { pick: null, note: last.from });
+      else if (!PICKED.test(rest)) continue;
       else last.note = rest.replace(/^[\s,;:.–—-]+/, "").trim();
+      for (const one of picks) { found.delete(one.ask); found.set(one.ask, one); }
       continue;
     }
     const noted = NOTE.exec(words), ask = noted && asked(noted[1]), note = noted && words.slice(noted[0].length).trim();

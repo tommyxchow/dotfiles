@@ -36,7 +36,7 @@ Answer a question I ask you yourself, with a `vet quick` or a background lookup 
 
 ## Wait on signals
 
-Run one background wait for all your children while any of them is working, blocked mid-turn, or starting, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for a child whose news the wait itself missed, with `reason: idle` once no child is left working, and after two hours. After any return but `idle`, start the next one while a child still works.
+Run one background wait for all your children while any is working, blocked mid-turn, starting, or asking in Docs, and none otherwise: `bash <this skill's folder>/hq-wait.sh`, with the Bash tool's background flag, never a bare `&`. Start it in the same turn you start or message a worker, unless one already runs. It returns when a child has news or I type to you, with `reason: moved` for news the wait itself missed, `reason: answered` when I answer a child, `reason: idle` once none is left to hear, and after two hours. After any but `idle`, start the next one.
 
 Don't stop a wait without need, since a stopped `hc wait` lives on in herdr-core for up to five minutes and takes the next worker's news. Don't poll with `hc read` either. A session you picked up isn't your child (its `parent` in `hc get <t> --json` isn't you), so it gets its own background `hc wait <t> --timeout 7200` while it works. In Claude Code, `wait-guard.sh` tells you at the end of a turn when a wait is missing or a close sits unread.
 

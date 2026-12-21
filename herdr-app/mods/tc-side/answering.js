@@ -9,7 +9,11 @@ import { answersTo, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWa
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
+import { cameBack, hasBegun, hasStopped, isOut, isReworded, reworking, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
+
+// When the newest answer typed in chat that was taken here was given, so none is taken twice.
+const HEARD = "tc.side.heard";
 
 // More than this is a form, and a page has the room for one: four closed questions are about as
 // tall as three agents.
@@ -28,6 +32,9 @@ const without = (all, key) => { const { [key]: _gone, ...rest } = all; return re
 
 // The choices' words are in it, so a pick never moves to a choice that now says something else.
 const boardKeyOf = (q) => [q.number, q.text, ...q.options.map((o) => o.letter + o.label)].join("|");
+const asBoard = (q) => ({ id: q.number, title: q.text, options: q.options });
+// What each session is on another round of, by its address or its name.
+export const beingRedone = () => reworking(own().said);
 const recommended = (ask) => ask.options.find((o) => o.recommended);
 
 export class Answering {
@@ -45,7 +52,8 @@ export class Answering {
       return { id: q.number, who: q.who, title: q.text, options: (found && found.key === use.key ? found.options : use === link && link?.options) || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey };
     });
     const others = docs.filter((doc) => !named.has(doc.path) && doc.whole && doc.to.address && !doc.to.guessed && doc.questions.length <= MOST
-      && ((doc.needs && asksNow(doc.at)) || doc.questions.map((q) => answersTo(doc).said[q.key]).some((a) => now - a?.sent < SENT_SHOWN_MS || isChanged(a))));
+      // One with nothing left to answer asks for something else, which its own row says.
+      && ((doc.needs && asksNow(doc.at) && doc.questions.some((q) => !answersTo(doc).said[q.key]?.sent)) || doc.questions.map((q) => answersTo(doc).said[q.key]).some((a) => now - a?.sent < SENT_SHOWN_MS || isChanged(a))));
     return [
       ...(board.length ? [{ id: "hq", to: hq, title: null, asks: board }] : []),
       ...others.map((doc) => ({ id: doc.path, to: doc.to, title: doc.title, asks: doc.questions.map((q) => ({ ...q, who: doc.to.name, doc, path: doc.path })) })),
@@ -91,8 +99,44 @@ export class Answering {
   }
   // What is kept for the board, without the questions it no longer asks.
   forget(questions) {
+    this.reword(questions);
     const asked = new Set(questions.map(boardKeyOf)), { said, links } = own(), left = (all) => Object.fromEntries(Object.entries(all).filter(([key]) => asked.has(key)));
     if ([said, links].some((all) => Object.keys(all).some((key) => !asked.has(key)))) keepOwn({ said: left(said), links: left(links) });
+  }
+
+  // One HQ words another way keeps the answer that went, while its number and its choices are the same.
+  reword(questions) {
+    const { said } = own(), kept = Object.values(said).filter((answer) => answer.sent && answer.asked?.of);
+    const again = questions.filter((q) => !said[boardKeyOf(q)]).map((q) => [boardKeyOf(q), kept.find((answer) => isReworded(answer.asked, asBoard(q)))]).filter(([, answer]) => answer);
+    if (again.length) keepOwn({ said: { ...said, ...Object.fromEntries(again) } });
+  }
+  // One sent back asks again once its session stops with the same choices. A doc's own is up to Docs.
+  follow(groups) {
+    for (const group of groups) for (const ask of group.asks.filter((one) => !one.doc)) {
+      const answer = this.answer(ask);
+      if (!isOut(answer)) continue;
+      const begun = hasBegun(answer);
+      if (begun !== Boolean(answer.asked?.begun)) this.keep(ask, { ...answer, asked: { ...answer.asked, begun } });
+      if (hasStopped({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, { ...answer, ...cameBack });
+    }
+  }
+
+  // Takes the answers typed in chat, which bin/activity.mjs wrote in the log, as if they had gone from here.
+  // `answers` are the log's, the oldest first, and `groups` what is asked now.
+  hear(answers, groups) {
+    const last = shared(HEARD) ?? 0, fresh = answers.filter((one) => one.typed && one.at > last);
+    if (!fresh.length) return;
+    setShared(HEARD, fresh.at(-1).at);
+    const board = groups.find((group) => group.id === "hq")?.asks ?? [], docs = shared(DOC_QUESTIONS) ?? [], told = new Set();
+    for (const { id, key, title, pick, note, doc, to, typed, at } of fresh) {
+      const path = doc && slash(doc), said = { pick: pick || null, note };
+      // HQ's board asked it, or else the doc did, whether or not HQ's board asks it too.
+      const ask = key === `board-${id}` ? board.find((one) => one.id === id) : path && { doc: { key: keyOf(path) }, key, path, id: id || null, title, options: docs.find((one) => one.path === path)?.questions.find((q) => q.key === key)?.options ?? [] };
+      if (!ask || (this.answer(ask).sent ?? 0) >= at) continue;
+      this.keep(ask, sentNow(ask, said, { at, to: to || typed, who: ask.boardKey ? ask.who : null, via: ask.boardKey ? true : Boolean(to) && to !== typed }));
+      if (ask.doc && ask.path) told.add(ask.path);
+    }
+    for (const path of told) tellDocs(`answered=${path}`);
   }
 
   sending(group) {
@@ -117,7 +161,7 @@ export class Answering {
     this.failed = null;
     const back = was && (pick === letter || was.pick === letter), words = (n) => (n ?? "").trim();
     // A note written since still has to go.
-    this.keep(ask, back && words(note) === words(was.note) ? { ...was, copied: null, was: null } : { pick: back ? was.pick : pick === letter ? null : letter, note, words: null, sent: null, copied: null, was });
+    this.keep(ask, back && words(note) === words(was.note) ? { ...was, copied: null, was: null } : { pick: back ? was.pick : pick === letter ? null : letter, note, words: null, sent: null, copied: null, was, back: false, returned: false });
     // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
     if (was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
   }
@@ -141,11 +185,11 @@ export class Answering {
       const at = Date.now();
       for (const ask of list) for (const doc of ask.doc ? sentAs(ask.doc, going.id) : [null]) {
         const there = doc ? { ...ask, doc } : ask;
-        if (unchanged(went, { [ask.key]: this.answer(there) })(ask)) this.keep(there, { pick: went[ask.key].pick, note: went[ask.key].note, sent: at, copied: null, was: null });
+        if (unchanged(went, { [ask.key]: this.answer(there) })(ask)) this.keep(there, sentNow(ask, { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }));
       }
       // Docs takes these as it reads their doc, or it could send them again, and the doc would ask on.
       for (const ask of list) if (ask.path && !ask.doc) for (const place of sentAs({ key: keyOf(slash(ask.path)) }, going.id)) {
-        leaveEarly(place, ask.id, { pick: went[ask.key].pick, note: went[ask.key].note, sent: at }, ask.board);
+        leaveEarly(place, ask.id, sentNow(ask, { pick: went[ask.key].pick, note: went[ask.key].note }, { at, ...toldOf(ask, group) }), ask.board);
         tellDocs(`changed=${place.key}`);
       }
       if (this.opened?.startsWith(`${group.id}|`)) this.opened = null;
@@ -162,6 +206,8 @@ export class Answering {
   }
 }
 
+// Who an answer went to, and whose question it is where HQ asked it for another session.
+const toldOf = (ask, group) => ({ to: group.to.address, who: ask.boardKey ? ask.who : null, via: Boolean(ask.boardKey) });
 // What was picked or sent is kept already, so with no Docs row to hear this, nothing here has failed.
 function tellDocs(words) { try { run(`tc-docs.${words}`); } catch (e) { console.log(`tc-side: Docs didn't hear ${words}: ${e?.message ?? e}`); } }
 // The docs a group's questions are in, by the doc Docs read or else the path the board names.

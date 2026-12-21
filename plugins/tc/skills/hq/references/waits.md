@@ -6,7 +6,9 @@ Message me only for a finished result, a question I have to answer, or a failure
 - A worker that is neither done nor blocked, like one that flipped back to working.
 - A second return for something you already relayed.
 
-`reason: idle` means no child is working, blocked, or starting, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
+`reason: idle` means no child is working, blocked, or starting, and none has a question open in Docs, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
+
+`reason: answered` gives my own words to a child's question, answered in Docs, in the sidebar, or in that child's terminal. The child has them already, so don't pass them on or ask me again: take the question off the board's Needs you, act on what it changes for another worker, and start the next wait. Say something only when an answer changes what I expect. `sent back with a note, no pick` means I want another round of it, so its board line waits on the worker, not on me.
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 
