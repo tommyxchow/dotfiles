@@ -38,6 +38,15 @@ test("the pick is found wherever the options put it, with its words, and a file 
   assert.deepEqual(choices("the rule (pick a: yes, small worker after; cause not confirmed)"), ["a* yes, small worker after"]);
   assert.deepEqual(choices("where (a, pick: in Files / Changes / b: in `Docs` (top))"), ["a* in Files / Changes", "b in Docs (top)"]);
   assert.deepEqual(choices("a font, on hold"), []);
+  // Written by hand with other marks, so a pick isn't logged as a letter alone.
+  for (const says of ["(a. one list / b. two lists; pick a)", "(a = one list / b = two lists, pick a)", "(a - one list / b - two lists; pick a)", "(a - one list / b - two lists - pick a)"]) assert.deepEqual(choices(`menu ${says}`), ["a* one list", "b two lists"], says);
+  assert.deepEqual(choices("menu (a: one list / b. two lists, pick a)"), ["a* one list", "b two lists"]);
+  assert.deepEqual(choices("menu (a. don't ask / b. what's new; pick a)"), ["a* don't ask", "b what's new"]);
+  // A line in the usual shape keeps its words, whatever letters they hold.
+  for (const says of ["do it, e.g. now", "ship it, b later", "keys j, k and l", "Files / c drive"]) assert.deepEqual(choices(`menu (a, pick: ${says} / b: wait)`), [`a* ${says}`, "b wait"]);
+  // Nothing is made up where a letter may be a word, a choice has no words, or the pick isn't among them.
+  for (const [says, letters] of [["(a quick look, a longer one, pick a)", ["a*"]], ["(a or b, b is cheaper, pick a)", ["a*"]], ["(a and b both work, b costs more, pick a)", ["a*"]], ["(a. one list, b. two lists, c, pick a)", ["a*", "c"]], ["(a. one list / b. two lists / c, pick)", ["c*"]], ["(a. one list, b. two lists, pick c)", ["c*"]],
+    ["(a. one list / b. two lists / c three, pick b)", ["b*"]], ["(a. one list, b. two lists or c. three; pick b)", ["b*"]], ["(a. one list, b. two lists or c three; pick b)", ["b*"]]]) assert.deepEqual(choices(`menu ${says}`), letters, says);
   const ask = (says) => { const [q] = questionsOn(`## Needs you\n- 13. fonts: ${says}\n`, HOME); return [q.text, q.pick]; };
   assert.deepEqual(ask("reading font, on the doc ~/.claude/plans/fonts.md (open in a waiting tab; pick a: Libron alone). Two more are drawn."), ["Reading font, on the doc fonts.md", "13a, Libron alone"]);
   assert.deepEqual(ask("save the rule (a: yes / b: no; pick a)"), ["Save the rule", "13a, yes"]);

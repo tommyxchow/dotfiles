@@ -83,7 +83,8 @@ function answer(said) {
 
 const FIELDS = {
   kind: (v) => (kinds.has(v) ? v : ""),
-  title: oneLine,
+  // Until 12/21 an answer whose choice had no words was titled "10a: . Menu look".
+  title: (v) => oneLine(v).replace(/^([A-Z]{0,2}\d+[a-z]): \. /, "$1: "),
   more: text,
   by: oneLine,
   repo: oneLine,

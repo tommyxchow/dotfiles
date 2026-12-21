@@ -10,8 +10,8 @@ const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-// A doc's choice has its words as { text } and a sidebar's as a string.
-export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why)).replace(/\.$/, "");
+// A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
+export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why) || flat(option?.shows)).replace(/\.$/, "");
 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.
@@ -29,9 +29,9 @@ export function decision(asks, answers) {
     return { ask, back: isSentBack(ask, answers[ask.key]), pick: option ? pick : "", says: named(option), note: flat(note), over: over.map((o) => [o.letter, named(o)].filter(Boolean).join(", ")) };
   });
   const back = all.filter((one) => one.back), rest = all.filter((one) => !one.back);
-  const tags = rest.map(({ ask, pick }) => `${ask.id ?? ""}${ask.id ? pick : ""}`).filter(Boolean), picked = rest.map(({ says, note }) => says || note).filter(Boolean);
-  // One answer has room for its question too.
-  const words = rest.length === 1 && all.length === 1 ? `${ended(capital(picked[0] ?? ""))} ${flat(asks[0].title)}` : capital(picked.join("; "));
+  const tags = rest.map(({ ask, pick }) => `${ask.id ?? ""}${ask.id ? pick : ""}`).filter(Boolean), picked = rest.map(({ ask, says, note }) => says || note || flat(ask.title)).filter(Boolean);
+  // One answer has room for its question too, and one whose choice has no words has only that.
+  const words = rest.length === 1 && all.length === 1 && (rest[0].says || rest[0].note) ? `${ended(capital(picked[0]))} ${flat(asks[0].title)}` : capital(picked.join("; "));
   const went = back.length ? `${rest.length ? "sent" : "Sent"} back ${listOf(back.map(({ ask }) => ask.id).filter(Boolean)) ?? (back.length > 1 ? `${back.length} questions` : "a question")}` : "";
   const decided = [listOf(tags), words].filter(Boolean).join(": ");
   const title = !back.length ? cut(decided, TITLE_MAX) : rest.length ? `${cut(decided, TITLE_MAX - went.length - 2)}, ${went}`

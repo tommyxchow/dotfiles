@@ -255,7 +255,7 @@ export class Answering {
       }
       if (this.opened?.startsWith(`${group.id}|`)) this.opened = null;
       const paths = new Set(list.map((ask) => ask.path).filter(Boolean));
-      cx.spawn(() => logDecision(list, went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, to: group.to.address, path: paths.size === 1 ? [...paths][0] : null }));
+      cx.spawn(() => logDecision(list.map(asLogged), went, { by: list.every((ask) => ask.who === list[0].who) ? list[0].who : group.to.name, to: group.to.address, path: paths.size === 1 ? [...paths][0] : null }));
       // Docs decides whether the doc still asks for anything.
       for (const path of new Set(group.asks.filter((ask) => ask.doc).flatMap((ask) => sentAs(ask.doc, idIn(going.id, ask.doc)).map(({ key }) => (key === ask.doc.key ? ask.path : key))))) tellDocs(`answered=${path}`);
     } catch (e) {
@@ -271,6 +271,9 @@ export class Answering {
 const sentIn = (link) => answersTo({ key: link.doc }).said[link.key]?.sent || 0;
 // A question as its answer is kept with it: where a doc asks it too, in the doc's words, since Docs looks for it by them.
 const titleOf = (ask) => ask.inDoc ?? ask.title, asAsked = (ask) => ({ ...ask, title: titleOf(ask) });
+// The log's words for one: its choices' own question. A line on the board that names only letters has the doc's choices, so
+// under the board's title it could say something nobody picked.
+const asLogged = (ask) => (ask.board && !ask.board.some((one) => one.label) ? asAsked(ask) : ask);
 // Whether one of the board's questions is still what an answer in the log was given to: its number, whose it is, what it
 // asks, and the choice its letter stood for.
 const isStill = (ask, { id, title, pick, says: meant, who, doc }) => ask.id === id && isTheirs({ who: who || undefined, path: doc }, ask) && sameQuestion(title, ask.title) && (!pick || alike(meant ?? "") === alike(says(ask.board, pick)));

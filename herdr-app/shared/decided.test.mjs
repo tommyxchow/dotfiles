@@ -15,6 +15,13 @@ test("one answer says what was picked, then the question, with what lost under i
   assert.deepEqual(decision([menu], { m: { pick: "a" } }), { title: "41a: Stay open. Should the menu stay open after a pick?", more: "41. Should the menu stay open after a pick? Picked a, stay open. Over b, close at once." });
 });
 
+test("a choice with no words of its own leaves the question as the title, in a new entry and an old one", () => {
+  const bare = { ...menu, options: [{ letter: "a", label: "" }, { letter: "b", label: "" }] }, titles = (title) => entriesOf(linesIn([JSON.stringify({ id: "e", at: "2026-12-21T09:00:00Z", kind: "decided", title })])).map((one) => one.title);
+  assert.equal(decision([bare], { m: { pick: "a" } }).title, "41a: Should the menu stay open after a pick?");
+  assert.equal(decision([bare, tax], { m: { pick: "a" }, t: { pick: "b" } }).title, "41a and 42b: Should the menu stay open after a pick?; The county's");
+  assert.deepEqual([...titles("41a: . Should the menu stay open?"), ...titles("41a: Stay open. Should it?")], ["41a: Should the menu stay open?", "41a: Stay open. Should it?"]);
+});
+
 test("several are one entry, each on a line of its own", () => {
   const { title, more } = decision([menu, tax], { m: { pick: "b" }, t: { pick: "b", note: "Both on paper" } });
   assert.equal(title, "41b and 42b: Close at once; The county's");

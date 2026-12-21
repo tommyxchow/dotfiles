@@ -227,6 +227,16 @@ test("sent answers go in the activity log as one decision, and answers that didn
   assert.equal(logged.length, 1);
 });
 
+test("an answer to a board line with only letters is logged as its doc's question, whose choices it was picked from", async () => {
+  const titles = [], exec = async (_command, args) => { if (args[2] === "decided") titles.push(args.at(-1)); return { code: 0, stdout: "{}", stderr: "" }; };
+  for (const line of ["(pick a)", "(a / b, pick b)", "(a, pick: three sections / b: one list)"]) {
+    const { row, cx } = await answerHQ({ exec, files: { [BOARD]: board.replace("(a, pick: three sections / b: one list)", line), [PICKS]: "# Picks" }, shared: worded("Blue", "Red", "Which color?") });
+    for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
+    await settle();
+  }
+  assert.deepEqual(titles, ["10b: Red. Which color?", "10b: Red. Which color?", "10b: Red. Menu look"]);
+});
+
 test("a sent answer can be changed and sent again, and stays sent after a restart", async () => {
   const { row, cx, sent } = await answerHQ();
   for (const id of ["question-row-9", "choice-9-a"]) click(row(id), cx);

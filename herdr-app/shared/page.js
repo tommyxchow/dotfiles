@@ -101,15 +101,18 @@ export function blockBox(block, across) {
   return { ...centered(Math.max(column, Math.min(room, wants)), across), full };
 }
 
+const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
+const wordsOf = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+// Whether an image's alt text says nothing of what's in it, like "Screenshot".
+export const isFiller = (alt) => wordsOf(alt).every((word) => FILLER.has(word));
 // What a picture shows, from its alt text, for a line under it. None for one that only says its heading
 // or its file's name again, or for a small one like a badge.
-const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
 export function captionOf(blocks, index, size) {
   const { alt, src } = blocks[index], said = plain(alt ?? "");
   if (!said || size?.width <= SMALL_IMAGE) return null; // An SVG's size isn't known.
-  const words = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
-  const known = new Set([...FILLER, ...words(heading?.text ?? ""), ...words(src.split(/[\\/]/).at(-1))]);
-  return words(said).every((word) => known.has(word)) ? null : said;
+  const heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
+  const known = new Set([...FILLER, ...wordsOf(heading?.text ?? ""), ...wordsOf(src.split(/[\\/]/).at(-1))]);
+  return wordsOf(said).every((word) => known.has(word)) ? null : said;
 }
 
 // Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.

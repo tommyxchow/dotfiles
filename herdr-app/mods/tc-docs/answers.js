@@ -165,7 +165,7 @@ const reason = (words) => {
   return why === words ? { why } : { why, more: words.length > MORE_MAX ? `${words.slice(0, MORE_MAX).trimEnd()}…` : words };
 };
 const flat = (part) => plain(part.text).replace(/\s+/g, " ").trim();
-const choices = (q) => q.options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body)), recommended: o.recommended }));
+const choices = (q) => q.options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body) || plain(o.shows ?? "").trim()), recommended: o.recommended }));
 export function publishQuestions(docs) {
   const now = Date.now();
   const asking = docs.map((doc) => {

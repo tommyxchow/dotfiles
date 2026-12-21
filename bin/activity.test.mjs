@@ -889,6 +889,18 @@ test("the same letter for a question that took over the number is an answer of i
   assert.equal(says().length, 3, "it asks something else");
 });
 
+test("a line on HQ's board with only letters is answered in its doc's words when it asks the same, and as itself when it asks something else or has a letter the doc lacks", () => {
+  const typed = (line, said) => {
+    const where = asked([], { board: `## Needs you\n\n- 20. nav: ${line}. In ~/docs/a.md\n`, me: { address: "t4", labels: { "tc.agent": "hq" } } }), doc = `${where.home.replaceAll("\\", "/")}/docs/a.md`;
+    writeFileSync(join(where.home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": [questionAt(doc, "20")] }));
+    type(where, said);
+    return answersOf(where).map((one) => [one.title, one.pick, one.says]);
+  };
+  assert.deepEqual(typed("question 20 (pick b)", "20b"), [["Question 20?", "b", "Two"]]);
+  assert.deepEqual(typed("approve the merge (pick a)", "20a").map(([title, pick, says]) => [title, pick, says || ""]), [["Approve the merge", "a", ""]]);
+  assert.deepEqual(typed("question 20 (a / b / c, pick c)", "20c").map(([, pick]) => pick), ["c"]);
+});
+
 test("HQ's line that asks something else than its doc is answered as the line, and a line given to another worker again", () => {
   const board = (who, title) => `## Needs you\n\n- 20. ${who}: ${title} (a, pick: One / b: Two). In ~/docs/a.md\n`, where = asked([], { board: board("one", "enable sharing"), me: { address: "t4", labels: { "tc.agent": "hq" } } });
   const doc = `${where.home.replaceAll("\\", "/")}/docs/a.md`, open = { "tc.docs.questions": [{ ...questionAt(doc, "20"), questions: [{ ...questionAt(doc, "20").questions[0], title: "Disable sharing?" }] }] }, file = join(where.home, ".config/herdr-app/shared.json");

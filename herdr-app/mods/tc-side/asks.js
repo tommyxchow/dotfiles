@@ -39,6 +39,24 @@ function choicesOf(words, pick) {
   return [...found.values()].sort((a, b) => a.letter.localeCompare(b.letter));
 }
 
+// The board is written by hand, so where the pick has no words read that way, other marks after a letter count too: "a. one
+// list / b. two lists", or "=", ")" or "-". A mark has to follow every letter, since "a or b" and "a quick look" are only words,
+// the letters have to run from a with none left out, and the pick has to be one of them. Null for anything else, since no words
+// are better than ones nobody picked.
+function markedChoicesOf(words, pick) {
+  const parts = words.split(/(?: \/ |, |;\s*)(?=(?:pick )?[a-z](?:[.:=),;]|\s*[=–—-]\s|\s*$))|\s[-–—]\s+(?=pick [a-z]\s*$)/).map((part) => part.trim()).filter((part) => !/^(?:pick [a-z]|[a-z], pick)$/.test(part));
+  const found = parts.map((part) => /^([a-z])(?:[.:=)]|\s*[=–—-](?=\s))\s+(.+)$/.exec(part));
+  if (found.length < 2 || !found.every((m, i) => m?.[1] === String.fromCharCode(97 + i)) || !found.some((m) => m[1] === pick)) return null;
+  const choices = found.map(([, letter, says]) => ({ letter, label: plain(says.split(";")[0]), why: "", recommended: letter === pick }));
+  // A letter still among a choice's words can be the next one's, with no mark or after "or", or the pick's.
+  return choices.some((one) => /(?<![\p{L}\p{N}'’])(?:[b-z]|pick [a-z])(?![\p{L}\p{N}])/u.test(one.label)) ? null : choices;
+}
+function optionsOf(words, pick) {
+  const choices = choicesOf(words, pick), marked = markedChoicesOf(words, pick);
+  // One mark after another, "a: one list / b. two lists", reads as fewer choices that way.
+  return marked && (!choices.find((one) => one.letter === pick)?.label || marked.length > choices.length) ? marked : choices;
+}
+
 // One line each in the board's "## Needs you" section, like
 // "- 10. nav-menu: menu look (a, pick: one list / b: two lists). See ~/.claude/plans/menu.md".
 // A line with no number isn't waiting on an answer.
@@ -57,6 +75,6 @@ export function questionsOn(board, home) {
     const options = optionsIn(says), pick = options && pickOf(options.words), doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1];
     // A file it names reads by its name alone, as a path would take both lines.
     const text = plain(options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
-    return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), options: pick ? choicesOf(options.words, pick[0]) : [], doc: doc ? home + doc : null };
+    return { number, who, text: capital(text), pick: pick && plain(`${number}${pick}`), options: pick ? optionsOf(options.words, pick[0]) : [], doc: doc ? home + doc : null };
   }).filter(Boolean);
 }

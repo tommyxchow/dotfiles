@@ -5,6 +5,7 @@
 
 import { hash, plain } from "./shared/markdown.js";
 import { BARE_ASK, numbered } from "./docs.js";
+import { isFiller } from "./shared/page.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
 
@@ -73,6 +74,11 @@ function choicesAt(blocks, i) {
     if (!next || next.letter !== String.fromCharCode(97 + options.length) || (options.length && next.number !== options[0].number)) break;
     options.push({ ...next, at }); coded = false;
   }
+  // Where choices are letters over their pictures, what each picture shows is all its choice says. That's only so when every
+  // one with no words has a single picture right under it: one for them all, or one over each, isn't theirs. "Screenshot",
+  // or the same words on two, says nothing.
+  const isPicture = (at) => blocks[at]?.kind === "image", bare = options.filter((o) => !o.label.text.trim() && !o.body.text.trim()), shows = bare.map(({ at }) => plain(blocks[at + 1]?.alt ?? ""));
+  if (!isPicture(i - 1) && bare.every(({ at }) => isPicture(at + 1) && !isPicture(at + 2))) bare.forEach((o, n) => { if (!isFiller(shows[n]) && shows.indexOf(shows[n]) === shows.lastIndexOf(shows[n])) o.shows = shows[n]; });
   return options;
 }
 

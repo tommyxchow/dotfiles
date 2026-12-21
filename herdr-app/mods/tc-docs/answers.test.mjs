@@ -516,6 +516,22 @@ test("a pick or a send in the sidebar shows on the page, and one made on the pag
   assert.ok(group().asks.every((ask) => side.answer(ask).sent), "and the sidebar says so for a moment");
 });
 
+test("a choice that is only a picture is known by what the picture shows, in the sidebar and in the log", async () => {
+  const page = await open({ body: "# Picks\n\nVerdict: needs you: one.\n\n## 20. Which menu?\n\n- **a.**\n\n![One list](a.png)\n\n- **b.**\n\n![Two lists](b.png)\n\n- **c. Neither.**\n\n![A sketch](c.png)\n" }), { publishQuestions } = await loadMod("tc-docs/answers.js"), { recorded } = await import("../../shared/decision.js");
+  publishQuestions([page.docs.doc()]);
+  assert.deepEqual(host.state.shared["tc.docs.questions"][0].questions[0].options.map((o) => o.label || o.why), ["One list", "Two lists", "Neither"]);
+  const [question] = (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc());
+  assert.equal(recorded([question], { [question.key]: { pick: "a" } }, {})[0].says, "One list");
+});
+
+test("a picture that isn't clearly one choice's own gives none of them its words", async () => {
+  const { questionsIn } = await loadMod("tc-docs/questions.js"), { parseDoc } = await loadMod("tc-docs/docs.js");
+  const shows = (body) => questionsIn(parseDoc("x.md", `# Picks\n\nVerdict: needs you: one.\n\n## 20. Which menu?\n\n${body}\n`, 2026)).map((q) => q.options.map((o) => o.shows));
+  for (const body of ["- **a.**\n\n- **b.**\n\n![Both menus side by side](x.png)", "![One list](x.png)\n\n- **a.**\n\n![Two lists](y.png)\n\n- **b.**", "- **a.**\n\n![Screenshot](x.png)\n\n- **b.**\n\n![Screenshot](y.png)"]) assert.deepEqual(shows(body), [[undefined, undefined]], body);
+  for (const body of ["- **a.**\n\n![Both menus](x.png)\n\n- **b.**\n\n![Both menus](y.png)"]) assert.deepEqual(shows(body), [[undefined, undefined]], body);
+  assert.deepEqual(shows("- **a.**\n\n![Side rail](side-rail.png)\n\n- **b.**\n\n![Which menu](y.png)\n\n- **c.**\n\n![Screenshot](z.png)"), [["Side rail", "Which menu", undefined]], "named as its file or the question is");
+});
+
 test("the sidebar gets a reason's first sentence, and all of it only when there is more, up to a limit", async () => {
   const page = await open({ body: `# Picks\n\nVerdict: needs you: one.\n\n## 20. Who builds it?\n\n- **a. One worker.** Recommended: it is quick. But it blocks the release.\n- **b. Two.** Faster.\n- **c. Three.** Short. ${"long ".repeat(400)}\n` }), { publishQuestions } = await loadMod("tc-docs/answers.js");
   publishQuestions([page.docs.doc()]);

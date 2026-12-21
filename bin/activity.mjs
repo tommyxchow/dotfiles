@@ -290,7 +290,7 @@ export function openQuestions(shared, board, home = os.homedir()) {
     .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "", kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] })));
   const own = Object.values(shared?.["tc.side.answers"]?.said ?? {});
   const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
-  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => !sameQuestion(q.text, plain(doc.title)) || q.options.some((one) => one.label && !sameChoice(one.letter, q.options, doc.options));
+  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => !sameQuestion(q.text, plain(doc.title)) || q.options.some((one) => (one.label ? !sameChoice(one.letter, q.options, doc.options) : !doc.options.some((its) => its.letter === one.letter)));
   return [...docs, ...listed.filter((q) => !inDocs(q) || other(q, inDocs(q))).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number) }))];
 }
 const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
