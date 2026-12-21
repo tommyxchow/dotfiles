@@ -6,8 +6,9 @@
 // token, and every name in a denylist kept outside this repo.
 //
 //   leak-check [file ...]          scan files, or stdin when none is given
-//   leak-check commits <rev ...>   scan the messages and added lines of the
-//                                  commits `git rev-list <rev ...>` lists
+//   leak-check commits <rev ...>   scan the authors, messages, file paths and
+//                                  added lines of the commits
+//                                  `git rev-list <rev ...>` lists
 //   leak-check copy <file>         scan a note and, only when it's clean,
 //                                  print it and put it on the clipboard
 //
@@ -85,9 +86,11 @@ const NOT_TICKETS = new Set([
 // The docs and tests write example tickets as ABC-<number>.
 const EXAMPLE_TICKET_PREFIX = "ABC";
 
-// Addresses that only ever name a public bot or an example: commit trailers
-// for coding agents, GitHub's no-reply form, and the reserved example names.
-const PUBLIC_EMAILS = new Set(["noreply@anthropic.com", "cursoragent@cursor.com"]);
+// Addresses that name no employer: this repo's owner, whose own address is in
+// git/.gitconfig, coding agents in commit trailers, GitHub's no-reply forms, and
+// the reserved example names. The owner's is written out here rather than read
+// from that file, where a work fork may hold a work address.
+const PUBLIC_EMAILS = new Set(["tommyxchow@gmail.com", "noreply@anthropic.com", "cursoragent@cursor.com", "noreply@github.com"]);
 const PUBLIC_EMAIL_DOMAINS = ["users.noreply.github.com", "example.com", "example.org", "example.net", "example", "test", "invalid"];
 // A placeholder value in a test or doc, not a secret.
 const PLACEHOLDER = /fake|example|placeholder|dummy|not-a-real|redacted|x{6,}/i;
@@ -101,7 +104,8 @@ const SECRETS = [
   ["Google key", /\bAIza[0-9A-Za-z_-]{35}\b/g],
   ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
-  ["assigned secret", /\b(?:api[_-]?key|secret|token|password|passwd)\b["']?\s*[:=]\s*["']?[A-Za-z0-9_\-\/+=]{20,}/gi],
+  // Any name with one of these words in it, like OPENAI_API_KEY or clientSecret, and its value.
+  ["assigned secret", /(?<![\w-])([\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|credential)s?(?:[_-][\w-]*)?)["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\/+=]{20,})/gi],
 ];
 
 // A file named like the denylist. Committing one would publish it.
@@ -110,6 +114,11 @@ const DENYLIST_FILE = /(?:^|\/)(?:leak-)?denylist(?:\.txt)?$/i;
 // This script's tests and its hook's tests plant made-up identifiers on
 // purpose, so a commit scan skips their added lines. Nothing else is skipped.
 const SELF_TEST_PATHS = new Set(["bin/leak-check.test.mjs", "git/hooks/pre-push.test.sh"]);
+
+// Plain words with a short number in them, like a storage key's "panel-state-v2".
+const PLAIN_NAME = /^[a-z]+(?:[-_](?:[a-z]+|v?\d{1,3}))+$/;
+// Names whose value is a secret even when it is plain words, like a passphrase.
+const SECRET_NAME = /(?:api|access|secret|private|account)[_-]?key|secret|token|passw|credential/i;
 
 const HOST = String.raw`(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]`;
 const URL_RE = new RegExp(String.raw`\b[a-z][a-z0-9+.-]*://(?:[^\s/@]+@)?(${HOST})(?::\d+)?(/[\w.~%-]*[\w~%-])?`, "gi");
@@ -220,6 +229,8 @@ export function scanLine(line, matchers = []) {
     // git@host: is an SSH remote, which the SSH pattern above judges.
     if (local.toLowerCase() === "git" && line[m.index + whole.length] === ":") continue;
     if (PUBLIC_EMAILS.has(whole.toLowerCase()) || hostMatches(domain, PUBLIC_EMAIL_DOMAINS)) continue;
+    // icon@2x.png is a picture's size, not an address.
+    if (/^\dx\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(domain)) continue;
     add("email", whole);
   }
   for (const m of line.matchAll(BARE_HOST_RE)) {
@@ -234,9 +245,12 @@ export function scanLine(line, matchers = []) {
   for (const m of line.matchAll(CHANNEL_RE)) add("chat channel", m[0]);
   for (const [kind, re] of SECRETS) {
     for (const m of line.matchAll(re)) {
-      if (PLACEHOLDER.test(m[0])) continue;
+      const value = m[2] ?? m[0];
+      if (PLACEHOLDER.test(value)) continue;
       // A real secret mixes letters and digits; a config key set to a word doesn't.
-      if (kind === "assigned secret" && !/\d/.test(m[0].split(/[:=]/).slice(1).join(""))) continue;
+      if (kind === "assigned secret" && !/\d/.test(value)) continue;
+      // Any other _KEY often names a storage slot rather than a secret.
+      if (kind === "assigned secret" && !SECRET_NAME.test(m[1]) && PLAIN_NAME.test(value)) continue;
       add(kind, m[0]);
     }
   }
@@ -261,14 +275,39 @@ function git(args, cwd) {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 }
 
-// Scans each listed commit's message and the lines its diff adds.
+// Hits on who wrote or committed: a name like any other text, and any address not
+// known to be public, whatever its shape, since Git makes one up when none is set.
+function scanPerson(name, email, source, matchers) {
+  const text = `${name} <${email}>`;
+  const hits = scanLine(text, matchers).filter((hit) => hit.kind !== "email");
+  const known = email.toLowerCase();
+  if (!PUBLIC_EMAILS.has(known) && !hostMatches(known.split("@").pop(), PUBLIC_EMAIL_DOMAINS)) {
+    hits.push({ kind: "email", match: email });
+  }
+  return hits.map((hit) => ({ source, line: 0, ...hit, text }));
+}
+
+// Scans who made each listed commit, its message, the path of each file it adds
+// or changes, and the lines its diff adds.
 export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
   const shas = git(["rev-list", ...revArgs], cwd).split("\n").filter(Boolean);
   const hits = [];
   for (const sha of shas) {
     const short = sha.slice(0, 7);
+    const [author, authorEmail, committer, committerEmail] = git(["log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce", sha], cwd).trimEnd().split("\0");
+    hits.push(...scanPerson(author, authorEmail, `${short} author`, matchers));
+    hits.push(...scanPerson(committer, committerEmail, `${short} committer`, matchers));
     const message = git(["log", "-1", "--format=%B", sha], cwd);
     hits.push(...scanText(message, `${short} message`, matchers));
+
+    // Listed apart from the diff below, which has no line naming an empty or a binary file.
+    const paths = git(["show", "--format=", "--name-only", "-z", "--no-renames", "--diff-filter=d", sha], cwd).split("\0").filter(Boolean);
+    for (const file of paths) {
+      if (DENYLIST_FILE.test(file)) {
+        hits.push({ source: `${short} ${file}`, line: 0, kind: "denylist file", match: file, text: "a file named like the leak-check denylist" });
+      }
+      for (const hit of scanLine(file, matchers)) hits.push({ source: `${short} path`, line: 0, ...hit, text: file });
+    }
 
     const diff = git(["show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", sha], cwd);
     let file = null;
@@ -276,9 +315,6 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
     for (const lineText of diff.split("\n")) {
       if (lineText.startsWith("+++ ")) {
         file = lineText === "+++ /dev/null" ? null : lineText.replace(/^\+\+\+ b\//, "");
-        if (file && DENYLIST_FILE.test(file)) {
-          hits.push({ source: `${short} ${file}`, line: 0, kind: "denylist file", match: file, text: "a file named like the leak-check denylist" });
-        }
         continue;
       }
       const hunk = lineText.match(/^@@ -\S+ \+(\d+)/);

@@ -203,6 +203,100 @@ test("shapes from the review are caught: IP and single-word URL hosts, path tena
   assert.deepEqual(scanText(clean, "t"), []);
 });
 
+// Joined at runtime like the tokens above. It has no shape of its own, so only
+// the name it's assigned to gives it away.
+const FAKE_VALUE = ["q7Xk2mVb9", "Rt4Lw8Zc3Np6"].join("");
+
+test("a secret's value is caught under the names it usually has, whatever leads or follows the key word", () => {
+  const caught = [
+    `OPENAI_API_KEY=${FAKE_VALUE}`,
+    `export AWS_SECRET_ACCESS_KEY="${FAKE_VALUE}"`,
+    `client_secret: ${FAKE_VALUE}`,
+    `  "clientSecret": "${FAKE_VALUE}",`,
+    `STRIPE_KEY=${FAKE_VALUE}`,
+    `//registry.example/:_authToken=${FAKE_VALUE}`,
+    `DB_PASSWORD='${FAKE_VALUE}'`,
+    `api_key=${FAKE_VALUE}`,
+    // The name says example, and the value is still a real one.
+    `EXAMPLE_API_KEY=${FAKE_VALUE}`,
+    // Words and a number are a plain name under a _KEY, and a passphrase here.
+    "DB_PASSWORD=quiet-otter-paints-fences-7",
+  ];
+  for (const line of caught) assert.deepEqual(scanText(line, "t").map((hit) => hit.kind), ["assigned secret"], line);
+  const clean = [
+    "OPENAI_API_KEY=FAKE-TEST-KEY-1-not-a-real-secret",
+    "AWS_SECRET_ACCESS_KEY=$DEPLOY_SECRET_FROM_THE_VAULT_2",
+    "client_secret: read it from the vault in step 2",
+    "const cache_key = buildTheCacheKeyForThisPage;",
+    `monkey=${FAKE_VALUE}`,
+    'const STORAGE_KEY = "docs-panel-open-state-v2";',
+  ];
+  assert.deepEqual(scanText(clean.join("\n"), "t"), []);
+});
+
+function scanLast(dir, denylist = join(tmpdir(), "no-such-denylist.txt")) {
+  return spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: denylist } });
+}
+
+test("commits mode checks who wrote and who committed, and passes the addresses this repo already shows", () => {
+  const { dir, git } = repo();
+  const commit = (author, committer) => {
+    execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "docs: tidy"], {
+      cwd: dir,
+      env: { ...process.env, GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: committer },
+    });
+    return git("rev-parse", "--short=7", "HEAD").trim();
+  };
+  const own = "test@example.com";
+
+  let sha = commit("sam@quillfeather.co", own);
+  let result = scanLast(dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, new RegExp(`${sha} author  email: sam@quillfeather\\.co`));
+  assert.doesNotMatch(result.stdout, /committer/);
+
+  // Git makes up an address with no dot when none is set.
+  sha = commit(own, "sam@quillfeather-laptop");
+  result = scanLast(dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, new RegExp(`${sha} committer  email: sam@quillfeather-laptop`));
+  assert.doesNotMatch(result.stdout, /author/);
+
+  for (const [author, committer] of [["tommyxchow@gmail.com", "noreply@github.com"], ["noreply@anthropic.com", "Tommyxchow@gmail.com"], ["1+sam@users.noreply.github.com", own]]) {
+    commit(author, committer);
+    assert.equal(scanLast(dir).status, 0, `${author}, ${committer}`);
+  }
+});
+
+test("commits mode checks an author's name and address against the denylist", () => {
+  const { dir, git } = repo();
+  // A company-managed GitHub account carries the company in its name.
+  git("commit", "-q", "--allow-empty", "-m", "docs: tidy", "--author", "Sam <1+sam_quillfeather@users.noreply.github.com>");
+  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: quillfeather/);
+  git("commit", "-q", "--allow-empty", "-m", "docs: tidy", "--author", "Marisol Okafor <test@example.com>");
+  assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: Marisol Okafor/);
+});
+
+test("commits mode checks the path of a file a commit adds or changes, even an empty one, and not one it deletes", () => {
+  const { dir, git } = repo();
+  const denylist = scratch("denylist.txt", DENYLIST);
+  mkdirSync(join(dir, "docs"));
+  writeFileSync(join(dir, "docs", "quillfeather-setup.md"), "");
+  git("add", ".");
+  git("commit", "-q", "-m", "docs: add setup");
+  const sha = git("rev-parse", "--short=7", "HEAD").trim();
+  const result = scanLast(dir, denylist);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, new RegExp(`${sha} path  denylisted name: quillfeather`));
+  assert.match(result.stdout, /docs\/quillfeather-setup\.md/);
+
+  git("rm", "-q", "docs/quillfeather-setup.md");
+  writeFileSync(join(dir, "icon@2x.png"), "");
+  git("add", ".");
+  git("commit", "-q", "-m", "docs: drop setup, add an icon");
+  assert.equal(scanLast(dir, denylist).status, 0);
+});
+
 function clipboardSpy() {
   const dir = mkdtempSync(join(tmpdir(), "leak-check-clip-"));
   const out = join(dir, "clipboard.txt");

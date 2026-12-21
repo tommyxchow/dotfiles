@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Stops a push to the public dotfiles repo when its commits, messages or added
-# lines, hold something that could identify an employer: bin/leak-check.mjs
-# decides, and prints each hit. A push to any other remote, like a work fork's
-# own, passes untouched. It fails closed: without node, nothing is pushed.
+# Stops a push to the public dotfiles repo when its commits hold something that
+# could identify an employer, in who made them, the message, a file's path or an
+# added line: bin/leak-check.mjs decides, and prints each hit. A push to any
+# other remote, like a work fork's own, passes untouched. It fails closed:
+# without node, nothing is pushed.
 # The installer links this file into the repo's hooks folder; its test is
 # pre-push.test.sh.
 remote="$1"

@@ -15,7 +15,8 @@ once, so a script checks every crossing as well: `bin/leak-check.mjs`
 copied at work, on the pasted note here before anything else, and, through
 `git/hooks/pre-push`, on every push to this repo. It matches shapes: a Git
 host other than the public ones, a URL whose host isn't on its public list, a
-ticket id, an email, a chat channel, and a secret. It also matches every name
+ticket id, an email, a chat channel, and a secret. On a push it reads who made
+each commit and the files' paths too. It also matches every name
 in the work denylist at `~/.config/leak-check/denylist.txt`, one name per
 line. That file lives only on the work laptop, outside both repos, so it can
 never be committed with either.

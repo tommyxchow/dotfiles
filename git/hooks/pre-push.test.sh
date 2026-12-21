@@ -55,6 +55,10 @@ echo ok >> README.md; git commit -q -am "docs: more"
 expect stopped "a leak in an earlier commit of the push is still stopped"
 
 fresh github.com/tommyxchow/dotfiles.git
+echo ok >> README.md; git -c user.email=sam@quillfeather-corp.com commit -q -am "docs: more"
+expect stopped "a clean commit made under a work email is stopped"
+
+fresh github.com/tommyxchow/dotfiles.git
 git switch -q -c topic; echo ok >> README.md; git commit -q -am "fix: follow QFP-4821"
 if git push -q origin topic 2>/dev/null; then echo "FAIL  a new branch with a leak: push landed, expected stopped"; failed=1; fi
 
