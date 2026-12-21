@@ -21,6 +21,7 @@ import { spaces, panes, checking, run, props, theme, window, shared, setShared, 
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { liveTerminals, markOf, picture, tabFace, worst } from "./tab.js";
+import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
@@ -49,7 +50,7 @@ const FADE = 36;
 const SLIDE = { duration: 160, easing: "ease-out" }, AT_ONCE = { duration: 1 };
 // The room at a tab's sides: its two feet, or for a closed one what keeps it off its neighbors when it's lit.
 const edge = ({ open, compact }) => (open ? (compact ? 0 : FOOT) : 2);
-const moreTabs = count => `${count} more ${count === 1 ? "tab" : "tabs"}`;
+const moreTabs = n => count(n, "more tab");
 
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {

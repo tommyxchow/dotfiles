@@ -85,6 +85,7 @@ import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolde
 import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { count, thousands } from "./shared/format.js";
 import { textPx, overflows } from "./shared/lines.js";
 import { failed, notice } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
@@ -145,8 +146,6 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
 // The mark before a file's name, by what kind of file it is (KINDS in files.js). On the picked or open
 // row its gray is the look's stronger one, as in the row's other details.
 const fileIcon = (name, t, on = false) => {
@@ -1107,7 +1106,7 @@ export default class Files extends View {
     }
     const waiting = !this.list || this.list.context !== this.context;
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
-    const note = quick && matches.length ? (this.ranked.more ? `${LIMITS.matches}+ matches` : plural(matches.length, "match", "matches")) : "";
+    const note = quick && matches.length ? (this.ranked.more ? `${thousands(LIMITS.matches)}+ matches` : count(matches.length, "match", "matches")) : "";
     const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
@@ -1128,7 +1127,7 @@ export default class Files extends View {
 
   searchView(t) {
     const r = this.results?.context === this.context ? this.results : null, size = settings().font_size;
-    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : plural(r.count, "result", "results")} in ${plural(r.groups.length, "file", "files")}` : "";
+    const note = !r ? "" : r.searching ? "Searching…" : r.error ? "" : r.count ? `${r.limited || r.more ? `${thousands(r.count)}+ results` : count(r.count, "result", "results")} in ${count(r.groups.length, "file", "files")}` : "";
     // Where the box has no room for the count beside the words, it goes over the results: in the column
     // always, and in a narrow panel when it would leave less than QUERY_MIN to type in.
     const none = r && !r.searching && !r.error && !r.count, under = Boolean(note) && (this.columned() || (this.width > 0 && this.width - BOX_TAKES - figuresPx(note, TEXT) < QUERY_MIN));
