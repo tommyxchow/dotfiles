@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
 import { clock } from "../herdr-app/shared/format.js";
-import { sameChoice } from "../herdr-app/shared/answer-text.js";
+import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
 import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
@@ -299,14 +299,16 @@ const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && 
 // The ones it hears, once each: what is said to HQ is of its board's choices, not the doc's.
 const heardOf = (asks, me) => asks.filter(heardBy(me)).filter((ask, _, heard) => ask.board || !heard.some((one) => one.board && one.path === ask.path && one.id === ask.id));
 
-// Writes down `found`, each { ask, pick, note }, unless that is what stands. One that came back can be answered in the
+// Writes down `found`, each { ask, pick, note }, unless that is what stands. The same letter for a question that took over
+// the number, or for a choice in other words, is another answer. One that came back can be answered in the
 // same words again, and one answered another way since `typedAt` stays, by when that was typed, since both can be read
 // late. The sidebar takes an answer a moment later.
 const TAKEN_MS = 60_000;
 function unsaid(found, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    return last && ((last.typedAt ?? last.at) > typedAt || ((ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
+    const [now] = recorded([ask], { [ask.key]: { pick, note } }, {}), again = last && sameQuestion(last.title, now.title) && alike(last.says) === alike(now.says ?? "");
+    return last && ((last.typedAt ?? last.at) > typedAt || (again && (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
   return found.filter((one) => !same(one));
 }

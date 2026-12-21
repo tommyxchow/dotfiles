@@ -871,6 +871,17 @@ test("a question that came back as it was can be answered in the same words agai
   assert.equal(answersOf(where).length, 3);
 });
 
+test("the same letter for a question that took over the number is an answer of its own", () => {
+  const ask = (title, a) => `## Needs you\n\n- 20. nav: ${title} (a, pick: ${a} / b: no)\n`, where = asked([], { board: ask("the release", "wait"), me: { address: "t4", labels: { "tc.agent": "hq" } } });
+  const now = (title, a) => writeFileSync(join(where.home, ".local/state/hq/board.md"), ask(title, a)), says = () => answersOf(where).map((one) => `${one.title}: ${one.says}`);
+  type(where, "20a"); type(where, "20a");
+  assert.equal(says().length, 1, "the same one twice is one");
+  now("the release", "deploy"); type(where, "20a");
+  assert.equal(says().length, 2, "its choices changed");
+  now("the [menu](x.md)", "**deploy**"); type(where, "20a"); type(where, "20a");
+  assert.equal(says().length, 3, "it asks something else");
+});
+
 test("a message read late doesn't undo what was answered after it was typed", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   type(where, "20b");
