@@ -176,6 +176,31 @@ test("choices that couldn't be read are known about", () => {
   assert.equal(missed("## What you decided\n\n- **20c.** The reader.\n- **21a.** Answer from the doc.\n\nThen:\n\n- **a.** One more.\n"), false);
 });
 
+// What a close lists for a veto: each letter is its own item, already done, with what he'd get instead.
+test("a list of what was already built is no question, and doesn't make a doc ask for more", () => {
+  const instead = "- **a.** The list is one column. Instead it stays two.\n- **b.** `x`: groups open. Otherwise they'd keep their folds.\n- **c.** The button is gone.\n";
+  const missed = (text) => missedSome(doc(text)), real = "## 1. One?\n\n- **a. Yes.** Recommended: quick.\n- **b. No.** Slow.\n\n";
+  assert.deepEqual(asked(`### Worth your eye\n\n${instead}`), []);
+  assert.deepEqual(asked("## Built this way, say if not\n\n- **a. One column.** Easier.\n- **b. No button.** Quieter.\n"), [], "its heading says so");
+  assert.deepEqual(asked("## What works now\n\nIt's live.\n\n**Built this way, say if not:**\n\n- **a. One column.** Easier.\n- **b. No button.** Quieter.\n"), [], "or the bold line right above it");
+  assert.equal(missed(`${real}### Worth your eye\n\n${instead}`), false);
+  assert.equal(missed(`${real}### Worth your eye\n\n- **q.** One card. Instead two.\n- **r.** No line. Instead it comes back.\n`), false, "one that carries on from another list's letters");
+  assert.equal(missed(`${real}## Later\n\n- **q.** One card.\n- **r.** Two cards.\n`), true, "a list that says neither may still ask");
+});
+
+test("choices that say instead are still a question when the doc asks one", () => {
+  const body = "- **a. Keep it.** As now.\n- **b. Drop it.** Instead you get a menu.\n";
+  assert.equal(asked(`## Keep the button?\n\n${body}`).length, 1, "a question mark");
+  assert.equal(asked(`## 4. The button\n\n${body}`).length, 1, "a number");
+  assert.equal(asked(`## The button\n\n${body.replace("As now", "Recommended: as now")}`).length, 1, "a recommended choice");
+  assert.equal(asked(`## Keep it or not? Pick one\n\n${body}`).length, 1, "a question mark before the end");
+  assert.equal(asked(`## The button\n\nWhich do you want?\n\n- **a. Keep it.** Otherwise it goes.\n${body.split("\n")[1]}\n`).length, 1, "one in the line right above");
+  assert.equal(asked(`## The button\n\n${body}`).length, 1, "only half of them say it");
+  assert.equal(asked("## Pick a layout\n\n- **a. Cards.** One each, instead of a row.\n- **b. Table.** Denser, instead of a card each.\n").length, 1, "instead of is a comparison");
+  assert.equal(asked("## The tasks view\n\n- **a. Keep it.** Nothing changes.\n- **b. Cards** instead, one per task.\n- **c. Rows** instead, one line each.\n").length, 1, "and so is one right after a choice's name");
+  assert.equal(asked("## The layout\n\nI went with cards for now, say if not.\n\n- **a. Cards.** One each.\n- **b. Table.** Denser.\n").length, 1, "words in passing above it");
+});
+
 test("a reason after a dash or a comma still counts", () => {
   const [q] = asks("## 1. X?\n\n- **a. X** - Recommended: quick.\n- **b. Y** — slower.\n- **c. Z.** My pick, recommended: it lasts.\n");
   assert.deepEqual(q.options.map((o) => [o.label.text, o.recommended, o.body.text]), [["X", true, "Quick."], ["Y", false, "slower."], ["Z.", true, "My pick, it lasts."]]);
