@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
@@ -265,4 +265,12 @@ test("a group with more than it shows ends in a row that shows them all, by a cl
   assert.equal(search.picked(), "Show all 12");
   search.enter(); assert.deepEqual([count(), host.state.closed], [12, undefined]);
   assert.equal(localStorage.getItem("recent"), undefined, "it isn't something you picked");
+});
+
+test("each command we name has an icon that's there", async () => {
+  const named = readFileSync(new URL("commands.js", import.meta.url), "utf8").matchAll(/^  (?:\.\.\.SIDES\.map\(\(side\) => )?\["([\w.]+)"/gm);
+  await open({ commands: [...new Set([...named].map(([, name]) => name))].map((name) => ({ name, args: [] })) });
+  const { commandList } = await loadMod("tc-search/commands.js"), icons = commandList().map(({ icon }) => icon).filter((icon) => !icon.startsWith("mods/workspace-chrome/")); // Those are Herdr's.
+  assert.ok(icons.length > 30);
+  for (const icon of icons) assert.ok(existsSync(new URL(icon.replace("mods/", "../"), import.meta.url)), icon);
 });
