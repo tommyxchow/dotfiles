@@ -63,6 +63,7 @@ import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { isShipped, stepBar, stepBarPx } from "./shared/steps-view.js";
+import { tipOn } from "./shared/tip.js";
 import { stateColor, stateMark, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
@@ -443,7 +444,7 @@ export class AgentList {
     const under = lead ? this.underHq(t, room) : null;
     const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
       .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-      .tooltip(a.pinned ? "Unpin" : "Pin to the top")
+      .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.togglePin(a, cx);
@@ -470,7 +471,7 @@ export class AgentList {
           .h(18).px(3).rounded(4)
           .when(!forced, btn => btn.cursor_pointer()
             .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-            .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
+            .on_click(toggle).map(tipOn(t, `helper-fold-${a.address}`, folded ? "Show helpers" : "Hide helpers")))
           .child(swap(`helper-arrow-${a.address}`, !folded, `mods/workspace-chrome/chevron-right.svg`, `mods/workspace-chrome/chevron-down.svg`))
           .when(folded, btn => btn.child(figures(members.length, TEXT)))))
         // The fold sits beside the name, so the free width comes after it.
@@ -634,7 +635,7 @@ export class AgentList {
       // Folded, the ones it counts are named on hover, helpers too.
       const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
       const everyone = open ? null : members.flatMap(({ agent: a }) => [counted(a.status) && (titles.get(a.address).detail || a.program?.name || a.tab_name), ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && helperName(k))]).filter(Boolean);
-      const header = h_flex().id(`agent-section-${id}`).mt(GROUP_TOP).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).when(Boolean(everyone), el => el.tooltip(everyone.join(", ")))
+      const header = h_flex().id(`agent-section-${id}`).mt(GROUP_TOP).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).when(Boolean(everyone), el => el.map(tipOn(t, `agent-section-${id}`, everyone.join(", "))))
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
         .when(byPriority || !open, el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))

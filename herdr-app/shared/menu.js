@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, FLOAT_PAD, ICON, edge, lookOf } from "./look.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
+import { tipOn } from "./tip.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
@@ -76,7 +77,7 @@ export class Menu {
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(icon, (e) => e.w(ROW).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open ? t.foreground : t.muted).when(this.open, (e) => e.bg(t.selected))
       .hover((s) => s.text_color(t.foreground))
-      .when(Boolean(tip) && !this.open, (e) => e.tooltip(tip))
+      .when(Boolean(tip) && !this.open, (e) => e.map(tipOn(t, `${this.id}-button`, tip)))
       .child(face)
       .when(!icon, (e) => e.child(svg("mods/workspace-chrome/chevron-down.svg").size(ICON).flex_none().text_color(t.dim)));
     return Popover.new(this.id).anchor(align === "right" ? "top_right" : "top_left").open(this.open).track_focus(this.handle)
@@ -101,7 +102,7 @@ export class Menu {
             .when(Boolean(row.action), (e) => e.cursor_pointer()
               .on_click((_e, cx) => this.choose(row, cx)))
             .when(!row.action, (e) => e.text_color(faint))
-            .when(Boolean(row.tip), (e) => e.tooltip(row.tip))
+            .when(Boolean(row.tip), (e) => e.map(tipOn(t, row.id, row.tip)))
             .when(led, (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().when(Boolean(row.lead), (slot) => slot.child(row.lead))))
             .child(h_flex().flex_1().min_w(0).gap(8)
               .child(div().min_w(0).truncate().child(row.label))

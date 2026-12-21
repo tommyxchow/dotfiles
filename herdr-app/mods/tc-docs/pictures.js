@@ -5,7 +5,6 @@
 import { appHome, exec, notify, window } from "herdr";
 import { div } from "gpui-kit";
 import { iconButton } from "./shared/buttons.js";
-import { Tips } from "./shared/hover-card.js";
 import { FLOAT_PAD, ROW, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver } from "./shared/motion.js";
@@ -50,10 +49,10 @@ class PictureMenu extends Menu {
 // One for each page. A picture is { id, path, file }: `path` is Herdr's own copy, which is what's on
 // screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard.
 export class Pictures {
-  constructor(cx, back) { this.menu = new PictureMenu(cx, back); this.tips = new Tips(); this.over = null; this.busy = null; this.next = null; this.done = null; this.asked = null; }
+  constructor(cx, back) { this.menu = new PictureMenu(cx, back); this.over = null; this.busy = null; this.next = null; this.done = null; this.asked = null; }
 
   // The page is going elsewhere. Herdr doesn't say the pointer left what goes away under it.
-  leave(cx) { this.over = null; this.tips.reset(); if (this.menu.open) this.menu.setOpen(false, cx); }
+  leave(cx) { this.over = null; if (this.menu.open) this.menu.setOpen(false, cx); }
 
   flash(id, cx) {
     const press = this.press = {};
@@ -82,15 +81,15 @@ export class Pictures {
   }
 
   // Null for one that can't be copied. It's there but dim while the system works, about a second.
-  button(t, picture, radius, anchor) {
+  button(t, picture, radius) {
     const id = `copy-${picture.id}`, done = this.done === picture.id;
     if (!hasPixels(picture.path)) return null;
-    return this.tips.tip(id, t, iconButton(id, checkOver(t, id, "mods/tc-docs/copy.svg", done), this.busy !== picture.id && this.next?.id !== picture.id, t, (cx) => { this.tips.hide(cx); cx.stop_propagation(); this.copy(picture, cx); }, null, radius), done ? "Copied" : "Copy image", anchor);
+    return iconButton(id, checkOver(t, id, "mods/tc-docs/copy.svg", done), this.busy !== picture.id && this.next?.id !== picture.id, t, (cx) => { cx.stop_propagation(); this.copy(picture, cx); }, done ? "Copied" : "Copy image", radius);
   }
 
   // `el` is the box a picture is drawn in, `wide` by `high`, with the button at its corner while the pointer is on it.
   frame(theme, el, picture, { wide, high }) {
-    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, button = Math.min(wide, high ?? wide) >= LEAST && this.button(t, picture, corner - 1, "top_right");
+    const t = dress(theme), { corner, line } = lookOf(t), { id } = picture, button = Math.min(wide, high ?? wide) >= LEAST && this.button(t, picture, corner - 1);
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
     return el.relative().on_hover((over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; cx.notify(); })
       .on_mouse_down("right", (e, cx) => this.ask(picture, e, cx))
@@ -100,7 +99,7 @@ export class Pictures {
   }
 
   // A right click on a picture. The page puts the menu there with `menuAt`.
-  ask(picture, e, cx) { this.asked = { picture, at: e.position }; this.tips.hide(cx); this.menu.setOpen(true, cx); }
+  ask(picture, e, cx) { this.asked = { picture, at: e.position }; this.menu.setOpen(true, cx); }
   // `pane` is where the page is in the window, and `room` its size. Near the page's right or bottom edge it opens the other way.
   menuAt(theme, pane, room, zoom) {
     const t = dress(theme), { picture, at } = this.asked, x = (at.x - pane.x) / zoom, y = (at.y - pane.y) / zoom;

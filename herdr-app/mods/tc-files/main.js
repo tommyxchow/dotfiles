@@ -99,6 +99,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { Motion, lights } from "./shared/motion.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
+import { tipOn } from "./shared/tip.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -1068,7 +1069,7 @@ export default class Files extends View {
       .when(goesBack, (e) => e.child(iconButton("file-back", "mods/workspace-chrome/chevron-left.svg", true, t, (cx) => { this.goBack(cx); cx.notify(); }, file.prev ? `Back to ${basename(file.prev.path)}` : file.back ? "Back to changes" : this.view === "search" ? "Back to results" : "Back to files")))
       // The folder gives way first; then, at the panel's narrowest, the name cuts rather than
       // drawing over the VS Code button.
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().tooltip(file.line > 1 ? `${file.path}:${file.line}` : file.path)
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(goesBack ? 6 : 8).overflow_hidden().map(tipOn(t, "file-path", file.line > 1 ? `${file.path}:${file.line}` : file.path))
         // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
         .child(div().min_w(0).when(Boolean(folder) && this.width > 0, (e) => e.flex_none()).truncate().text_ellipsis_middle().font_medium().child(name))
         .when(Boolean(line), (e) => e.child(div().flex_none().text_color(t.dim).child(line)))
@@ -1077,7 +1078,7 @@ export default class Files extends View {
         .child(switcher("as", [{ id: "page", label: "Page", tip: file.long ? "Too long to show as a page" : undefined }, { id: "code", label: "Code" }], this.page ? "page" : "code", t, (as, cx) => { this.showAs(as, cx); cx.notify(); }))))
       .child(h_flex().id("open-editor").flex_none().h(ROW).px(iconOnly ? (ROW - ICON) / 2 : 8).gap(6).items_center().rounded(lookOf(t).corner).text_size(TEXT)
           .text_color(remote ? t.dim + "80" : t.muted).when(!remote, (e) => e.cursor_pointer().map(lights(t, "open-editor")).hover((s) => s.text_color(t.foreground)))
-        .tooltip(remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`)
+        .map(tipOn(t, "open-editor", remote ? "Opening in VS Code works for this computer's files" : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`))
         .on_click((_e, cx) => this.openInEditor(cx))
         .child(svg("mods/tc-files/external-link.svg").size(ICON)).when(!iconOnly, (e) => e.child("VS Code")));
   }

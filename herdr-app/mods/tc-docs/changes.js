@@ -5,10 +5,10 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
-import { Tips } from "./shared/hover-card.js";
 import { figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_PAD, ROW, TEXT, dress, lookOf } from "./shared/look.js";
+import { tipOn } from "./shared/tip.js";
 import { when } from "./docs.js";
 
 const headed = (block) => block?.kind === "h2" || block?.kind === "h3";
@@ -69,7 +69,7 @@ const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].joi
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
 // saved or counts as read again, or an empty one with the highlights off.
 export class ChangesBar {
-  constructor() { this.tips = new Tips(); this.kept = new WeakMap(); this.shut = new WeakSet(); this.at = -1; this.on = null; this.now = null; }
+  constructor() { this.kept = new WeakMap(); this.shut = new WeakSet(); this.at = -1; this.on = null; this.now = null; }
 
   // Every stop, or once the page is measured (`tops`) the ones that can be gone to.
   stops(doc, pieces, tops = null, card = undefined) {
@@ -103,10 +103,10 @@ export class ChangesBar {
     // As wide as the widest thing it can say, so the arrows hold still under the pointer.
     const all = `${counted(n)} since ${since(read)}`, place = figuresPx(`${n} of ${n}`, TEXT), most = Math.max(...stops.map((one) => (one.name ? GAP + Math.min(NAME, textPx(one.name, TEXT)) : 0)));
     const wide = Math.min(column - AROUND, Math.max(textPx(all, TEXT), place + most)), room = wide - place - GAP;
-    const button = (id, icon, on, tip, press) => this.tips.tip(id, t, iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { this.tips.hide(cx); press(cx); cx.notify(); }, null, box - FLOAT_PAD - 1), tip, "bottom_left");
+    const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, box - FLOAT_PAD - 1);
     const step = (to) => (cx) => this.step(stops, to, (one) => go(one, cx));
     const words = stop ? h_flex().gap(GAP).child(div().w(place).flex_none().child(`${at + 1} of ${n}`))
-      .when(Boolean(stop.name) && room >= LEAST_NAME, (e) => e.child(this.tips.tip("changes-name", t, div().max_w(room).truncate().text_color(t.muted).child(stop.name), textPx(stop.name, TEXT) > room ? stop.name : null, "bottom_left")))
+      .when(Boolean(stop.name) && room >= LEAST_NAME, (e) => e.child(div().id("changes-name").max_w(room).truncate().text_color(t.muted).child(stop.name).map(tipOn(t, "changes-name", textPx(stop.name, TEXT) > room ? stop.name : null))))
       : div().child(textPx(all, TEXT) > wide ? counted(n) : all);
     return div().id("changes-at").absolute().bottom(UP).left(left).w(column).flex().justify_center()
       // A press on it isn't one on the page under it, and a dimmed arrow takes its click all the same.

@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
+
+const SPACE = { id: "s1", active: true, folder: "/code/api", tabs: [{ id: "t1" }] };
+const PANE = { pane: "p1", tab: "t1", terminal: "k1", cwd: "/code/api", focused: true };
+const agent = (key, installed = true) => ({ key, name: key, icon: `${key}.svg`, tint: true, installed, run: [key] });
+
+// A menu as the popup draws it, with what it asks for answered.
+async function open(props, state = {}) {
+  host.reset({ props: { overlay: "o1", ...props }, spaces: [SPACE], panes: [PANE], terminals: [{ address: "k1" }], ...state });
+  const { default: Menu } = await loadMod("tc-menu/main.js"), menu = new Menu(), work = [];
+  const cx = { focus_handle, notify() {}, stop_propagation() {}, spawn: (fn) => work.push(fn(cx)), timer: { after() {} } };
+  menu.init(null, cx);
+  await Promise.all(work);
+  const draw = () => menu.render(cx), rows = () => findAll(draw(), (n) => /^menu-/.test(n.elementId ?? "") && !/-(shade|lift|lit|tip)$/.test(n.elementId));
+  return {
+    menu, draw, names: () => rows().map((row) => text(row)), ran: () => host.ran.map(([name, args]) => [name, args]),
+    click: (id) => find(draw(), id).handlers.on_click?.({}, cx),
+    keys: (...keys) => { for (const key of keys) find(draw(), "tc-menu").handlers.on_key_down({ key, modifiers: {} }, cx); },
+  };
+}
+const git = (top, common) => async (_cmd, args) => ({ code: 0, stdout: `${args.includes("--show-toplevel") ? top : common}\n`, stderr: "" });
+
+test("a terminal's menu acts on the one that was clicked, and leaves out the pane's rows where it has none", async () => {
+  const menu = await open({ tab: "pane", target: { pane: "p1", terminal: "k1" } });
+  assert.deepEqual(menu.names(), ["Rename", "Split right", "Split down", "Zoom", "Send right-clicks to pane", "Close pane"]);
+  menu.click("menu-pane.split-down");
+  assert.deepEqual(menu.ran(), [["pane.split", { direction: "down", pane: "p1" }]]);
+  const loose = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } });
+  assert.deepEqual(loose.names(), ["Send right-clicks to pane"]);
+});
+
+test("a terminal that takes its own right-clicks, and one an agent started, say so", async () => {
+  const menu = await open({ tab: "pane", target: { pane: "block", terminal: "k1" } }, { terminals: [{ address: "k1", parent: "k0", labels: { "herdr.right-click": "program" } }, { address: "k0", name: "nav" }] });
+  assert.deepEqual(menu.names(), ["Use Herdr right-click menu", "Send back to nav"]);
+  menu.click("menu-terminal.right_click-menu");
+  assert.deepEqual(menu.ran(), [["terminal.right_click", { terminal: "k1", to: "menu" }]]);
+});
+
+test("a space's menu has the worktree rows its checkout calls for", async () => {
+  const names = async (target, state) => (await open({ tab: "space", target: { id: "s1", ...target } }, state)).names();
+  assert.deepEqual(await names({ git: null }), ["Rename", "Color", "Close space"]);
+  assert.deepEqual(await names({ git: "main" }), ["Rename", "New worktree", "Open worktree", "Color", "Close space"]);
+  assert.deepEqual(await names({ git: "linked" }), ["Rename", "New worktree", "Open worktree", "Remove worktree", "Color", "Close space"]);
+  // The sidebar didn't know yet, so the menu asks.
+  assert.equal((await names({}, { exec: git("/code/api", "/code/api/.git") })).includes("New worktree"), true);
+  assert.equal((await names({}, { exec: git("/code/nav", "/code/api/.git") })).includes("Remove worktree"), true);
+  assert.equal((await names({})).includes("New worktree"), false, "nor does git");
+});
+
+test("a press in the room its shadow takes closes it, and one on the menu doesn't", async () => {
+  const menu = await open({ tab: "tab", target: { id: "t1", space: "s1" } });
+  let stopped = 0;
+  for (const button of ["left", "right"]) find(menu.draw(), "tc-menu").handlers[`on_mouse_down ${button}`]({}, { stop_propagation: () => stopped++ });
+  assert.deepEqual([stopped, host.state.closed], [2, undefined]);
+  menu.draw().handlers["on_mouse_down left"]({}, {});
+  assert.equal(host.state.closed, "o1");
+});
+
+test("a space's color is picked by hand or by the arrow keys, and Escape folds the colors first", async () => {
+  const menu = await open({ tab: "space", target: { id: "s1", git: null } }, { shared: { "space.colors": { s2: "ansi1" } } });
+  assert.equal(find(menu.draw(), "swatch-ansi4"), null);
+  menu.click("menu-color"); menu.click("swatch-ansi4");
+  assert.deepEqual(host.state.shared["space.colors"], { s2: "ansi1", s1: "ansi4" });
+  menu.keys("escape");
+  assert.equal(find(menu.draw(), "swatch-ansi4"), null);
+  menu.keys("enter", "right", "right", "enter"); // Still on Color, from the click.
+  assert.equal(host.state.shared["space.colors"].s1, "ansi3");
+});
+
+test("the + menu starts an agent by click or by its number, and one that isn't installed can't be picked", async () => {
+  const known = [agent("claude"), agent("opencode"), agent("codex", false), agent("pi", false), agent("amp", false)];
+  const menu = await open({ tab: "new" }, { shared: { "new-menu.agents": { "": known } }, knownAgents: known });
+  assert.deepEqual(menu.names(), ["Terminal", "claude1", "opencode2", "codexnot installed", "pinot installed", "New space", "New worktree", "Open worktree"]);
+  menu.keys("2");
+  menu.click("menu-agent-codex"); menu.keys("3");
+  assert.deepEqual(menu.ran(), [["tab.new", { space: "s1", argv: ["opencode"] }]]);
+});
+
+test("the arrow keys go past what can't be picked and round the ends, and nothing is lit until one is pressed", async () => {
+  const known = [agent("claude"), agent("codex", false)], menu = await open({ tab: "new" }, { knownAgents: known });
+  menu.keys("enter"); assert.deepEqual(menu.ran(), []);
+  menu.keys("down", "down", "down", "enter");
+  assert.deepEqual(menu.ran(), [["space.new", undefined]], "Terminal, claude, then past codex");
+  const up = await open({ tab: "tab", target: { id: "t1", space: "s1" } });
+  up.keys("up", "enter");
+  assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
+});
+
+test("Enter picks the row that was lit, though agents came in above it meanwhile", async () => {
+  const menu = await open({ tab: "new" }, { knownAgents: [] });
+  menu.keys("down", "down");
+  menu.menu.agents = [agent("claude"), agent("opencode")];
+  menu.keys("enter");
+  assert.deepEqual(menu.ran(), [["space.new", undefined]]);
+});

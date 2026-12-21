@@ -5,7 +5,7 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels, tc-tabs for the row of tabs over the sheet, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-home and tc-docs are ours alone: their
+// panels, tc-tabs for the row of tabs over the sheet, tc-menu for a right-click in a terminal, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-home and tc-docs are ours alone: their
 // rows go under the sidebar's search box, and tc-docs answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
@@ -88,7 +88,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), HOME_ROW, DOCS_ROW, INBOX] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  return { ...swap(main), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

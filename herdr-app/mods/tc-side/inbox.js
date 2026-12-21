@@ -24,6 +24,7 @@ import { textPx, twoLines } from "./shared/lines.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, NO_FILL, PICK, lights, pop } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { stateMark } from "./shared/work-states.js";
 
@@ -384,7 +385,7 @@ export class Inbox {
   quietLine(t, { kind, says, or = [], go }, width) {
     const clear = kind === "clear", room = width - SIDES_PX - GAP - (clear ? ICON + 4 : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says, fits = words === says;
-    return h_flex().id("inbox-quiet").min_w(0).gap(4).items_center().font_normal().when(!fits, (el) => el.tooltip(says))
+    return h_flex().id("inbox-quiet").min_w(0).gap(4).items_center().font_normal().when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
       // It goes to the agent even where a click on the rest of the heading folds the rows.
       .when(Boolean(go), (el) => el.cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); goTo(go); }))
       .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)))
@@ -400,7 +401,7 @@ export class Inbox {
     const label = (asks.length > 1 ? ["Use all recommended", "Use recommended"] : ["Use recommended"]).find(fits) ?? (asks.length > 1 ? "Use all" : "Use pick");
     const picks = asks.map((ask) => `${ask.id ?? ""}${ask.options.find((o) => o.recommended).letter}`).join(" ");
     return h_flex().id("recommend-all").h(ROW - 4).px(6).mx(-6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
-      .map(lights(t, "recommend-all", { color: t.selected })).hover((s) => s.text_color(t.foreground)).tooltip(`Pick ${picks}. Nothing goes out until you press Send.`)
+      .map(lights(t, "recommend-all", { color: t.selected })).hover((s) => s.text_color(t.foreground)).map(tipOn(t, "recommend-all", `Pick ${picks}. Nothing goes out until you press Send.`))
       .on_click((_e, cx) => { cx.stop_propagation(); for (const [group] of left) this.answering.recommend(group); cx.notify(); }).child(label);
   }
 
@@ -411,7 +412,7 @@ export class Inbox {
   // An agent stopped on a prompt, with what it asks. Its answer goes in its own terminal.
   stoppedRow(t, { address, name, says }) {
     return h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `stopped-${address}`)).tooltip(`${says ? `${says} ` : ""}Go to ${name}`).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
+      .map(lights(t, `stopped-${address}`)).map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`)).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(h_flex().w(ICON).h(LINE_PX).mr(this.lead - ICON).flex_none().items_center().justify_center().child(stateMark(t, "blocked")))
       .child(v_flex().flex_1().min_w(0).child(line(name)).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
   }
@@ -433,7 +434,7 @@ export class Inbox {
     const lead = words && name ? `${name} · ` : name, split = twoLines(`${lead}${words}`, TEXT, room);
     // A name too long to share the first line has it to itself.
     const [first, rest] = split.first.startsWith(lead.trim()) ? [split.first.slice(lead.length), split.rest] : ["", words];
-    const label = name && div().id(`owner-${id}`).min_w(0).truncate().text_color(lookOf(t).faint).child(name).tooltip(address ? `Go to ${name}` : name)
+    const label = name && div().id(`owner-${id}`).min_w(0).truncate().text_color(lookOf(t).faint).child(name).map(tipOn(t, `owner-${id}`, address ? `Go to ${name}` : name))
       .when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => goTo(address)); }));
     return v_flex().id(`says-${id}`).mt(2).text_color(color)
       .child(h_flex().h(LINE_PX).line_height(`${LINE_PX}px`).when(Boolean(label), (el) => el.child(label))
@@ -460,7 +461,7 @@ export class Inbox {
       this.leave(cx, () => (ask.path ? openDoc(ask.path, ask) : goTo(group.to.address)));
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
-        .when(open || !can, (el) => el.tooltip(open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`))
+        .when(open || !can, (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
         .child(answer.sent ? this.mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? number(t, ask.id, done ? lookOf(t).faint : t.ansi9).w(this.lead) : this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(done ? lookOf(t).faint : t.ansi9)))
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -479,13 +480,13 @@ export class Inbox {
 
   docLink(t, name, ask, words) {
     return h_flex().id(`question-doc-${name}`).px(8).py(5).rounded(lookOf(t).corner).cursor_pointer().text_color(t.accent)
-      .map(lights(t, `question-doc-${name}`)).tooltip("Open its doc, with the full reasons and a box for your own words").on_click((_e, cx) => this.leave(cx, () => openDoc(ask.path, ask)))
+      .map(lights(t, `question-doc-${name}`)).map(tipOn(t, `question-doc-${name}`, "Open its doc, with the full reasons and a box for your own words")).on_click((_e, cx) => this.leave(cx, () => openDoc(ask.path, ask)))
       .child(div().w(LETTER_PX + GAP).flex_none()).child(line(words).flex_1().min_w(0));
   }
 
   // In sight whether or not its choices are, since a click on the row only shows those.
   docButton(t, name, ask) {
-    return h_flex().id(`question-open-${name}`).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).tooltip("Open its doc at this question")
+    return h_flex().id(`question-open-${name}`).h(LINE_PX + 4).my(-2).px(4).mx(-4).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(tipOn(t, `question-open-${name}`, "Open its doc at this question"))
       .map(lights(t, `question-open-${name}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.leave(cx, () => openDoc(ask.path, ask)); })
       .child(svg("mods/tc-docs/file-text.svg").size(ICON));
   }
@@ -519,7 +520,7 @@ export class Inbox {
       .when(!locked, (el) => el.map(lights(t, `choice-${name}-${option.letter}`, { radius: lookOf(t).corner - 1, color: on ? NO_FILL : t.hover })))
       .relative().child(div().id(`choice-${name}-${option.letter}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(lookOf(t).corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(on ? 1 : 0).transition("opacity", PICK))
       .when(Boolean(sent) && !on, (el) => el.opacity(0.6)) // As Docs quiets what wasn't picked.
-      .when(Boolean(option.more), (el) => el.tooltip(option.more))
+      .when(Boolean(option.more), (el) => el.map(tipOn(t, `choice-${name}-${option.letter}-picked`, option.more)))
       .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { this.answering.pick(group, ask, option.letter); cx.notify(); }))
       // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
       .child(line(option.letter).w(LETTER_PX).flex_none().text_color(on ? t.foreground : lookOf(t).faint).when(on, (el) => el.font_semibold()))
@@ -561,7 +562,7 @@ export class Inbox {
         .child(!waiting.length && !sending ? div().id(`send-none-${group.id}`).flex_none().text_color(faint).child(words)
         // Its lower edge is what stands it up from the page, and goes as it's pressed.
         : h_flex().id(`send-${group.id}`).h(ROW).px(11).max_w_full().when(Boolean(link), (b) => b.flex_none()).items_center().rounded(corner).font_medium().bg(t.solid).text_color(t.solid_foreground).when(Boolean(solidSide), (b) => b.border_b(2).border_color(solidSide))
-        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().tooltip(whole).map(lights(t, `send-${group.id}${alone ? "-kept" : ""}`, { color: `${t.background}24`, press: `${t.background}3d` })).active((s) => (solidSide ? s.top(1).border_color(t.solid) : s.top(1))).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
+        .when(sending, (b) => b.opacity(0.6)).when(!sending, (b) => b.cursor_pointer().map(tipOn(t, `send-${group.id}${alone ? "-kept" : ""}`, whole)).map(lights(t, `send-${group.id}${alone ? "-kept" : ""}`, { color: `${t.background}24`, press: `${t.background}3d` })).active((s) => (solidSide ? s.top(1).border_color(t.solid) : s.top(1))).on_click((_e, cx) => { cx.spawn((cx) => answering.send(group, cx)); }))
         .child(div().min_w(0).truncate().child(sending ? "Sending…" : words)))))
       .when(Boolean(failed), (el) => el.child(div().id(`send-failed-${group.id}`).text_color(t.ansi9).line_height(`${LINE_PX}px`).child(failed)));
   }
@@ -572,7 +573,7 @@ export class Inbox {
     const back = asked ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id) : [];
     const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
     return h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).when(apart, (el) => el.mt(APART)).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `needs-${doc.path}`)).tooltip(`${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
+      .map(lights(t, `needs-${doc.path}`)).map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`)).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.ansi9))) // Red as it is in Docs, since blue is for what's new.
       .child(v_flex().flex_1().min_w(0)
         .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(shortDay(doc.at, now)).flex_none().text_color(lookOf(t).faint)))
@@ -583,7 +584,7 @@ export class Inbox {
   // the way to them.
   older(t, count) {
     return h_flex().id("older-docs").h(ROW).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(lookOf(t).faint)
-      .map(lights(t, "older-docs")).tooltip("Docs that asked you something before yesterday").on_click((_e, cx) => this.leave(cx, () => openList()))
+      .map(lights(t, "older-docs")).map(tipOn(t, "older-docs", "Docs that asked you something before yesterday")).on_click((_e, cx) => this.leave(cx, () => openList()))
       .child(div().w(this.lead).flex_none()).child(`${count} older waiting`);
   }
 }

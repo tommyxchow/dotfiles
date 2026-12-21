@@ -223,6 +223,7 @@ import { sendFailure } from "./shared/send.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
+import { tipOn } from "./shared/tip.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
@@ -1736,9 +1737,9 @@ export default class Changes extends View {
         // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
         // and with whitespace hidden, only once the list without -w has answered.
         if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
-        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         // Whether whitespace is all that changed, which an empty list has to say.
         this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
+        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
@@ -2354,7 +2355,7 @@ export default class Changes extends View {
         .when(!edited, (e) => e.child(textButton("selection-copy", "Copy lines", t, (cx) => this.copySelection(cx), null, true).h(24).mr(-6)))
         // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
         .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pr(1).text_size(TEXT).text_color(t.dim)
-          .tooltip("The comment you were writing comes back when you save or cancel this edit").child("Your new comment is kept"))))
+          .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child("Your new comment is kept"))))
       .child(div().id("comment-text").flex_none().px(4).cursor_text().child(Textarea.new(this.comment).w_full().text_size(TEXT).text_color(t.foreground)))
       // 11px in from the box's edges, as the text is.
       .child(h_flex().h(ROW).mt(6).flex_none().pr(4).gap(4).items_center().justify_end()
@@ -2501,7 +2502,7 @@ export default class Changes extends View {
       .child(div().size(14).flex_none().rounded(4).border_1().border_color(file.viewed ? t.solid : lookOf(t).faint).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
         .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
-      .when(!labeled, (e) => e.tooltip(file.viewed ? "Viewed" : "Mark as viewed"));
+      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
   }
 
   // Over the diff: which file it is, then the steps through its changes, what opens or searches it,
@@ -2524,7 +2525,7 @@ export default class Changes extends View {
         .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
         .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)}/${thousands(shown.length)}`, TEXT))))
         .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().tooltip(file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
+      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : file.path))
         .children(this.pathParts(file, room(), t, true)))
       .when(parts.tools, (e) => e
         .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
@@ -2568,10 +2569,10 @@ export default class Changes extends View {
   planButton(t, counted = true) {
     const { path, error, progress } = this.plan ?? {};
     if (!path) return null;
-    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).tooltip(this.planTip()).child(PLAN_MISSING);
+    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).map(tipOn(t, "plan-missing", this.planTip())).child(PLAN_MISSING);
     const count = counted && planCount(progress);
     return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.child(div().text_color(count.finished ? greenText(t) : t.dim).child(figures(count.text, TEXT)))), t, () => this.openPlan())
-      .tooltip(this.planTip());
+      .map(tipOn(t, "plan-missing", this.planTip()));
   }
   planPx() {
     const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
@@ -2728,14 +2729,14 @@ export default class Changes extends View {
           // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
           // the file letters' column.
           .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
-            .when(!this.commentsOpen, (e) => e.mb(6)).tooltip(this.commentsOpen ? "Hide comments" : "Show comments")
+            .when(!this.commentsOpen, (e) => e.mb(6)).map(tipOn(t, "comments-toggle", this.commentsOpen ? "Hide comments" : "Show comments"))
             .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; cx.notify(); })
             // Folded at the panel's foot, it opens upward like a drawer.
             .child(svg(this.commentsOpen ? "mods/workspace-chrome/chevron-down.svg" : "mods/tc-changes/chevron-up.svg").size(14).flex_none().text_color(t.dim))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? plural(comments.length, "comment", "comments") : "No comments"))
             .child(solidButton("comments-send", this.sending ? "Sending…" : target && !columned ? `Send to ${target.label}` : "Send", t, (cx) => this.send(cx), !canSend).max_w(200)
               // The button cuts a long session name, and leaves it out in the narrow column; the tooltip has all of it.
-              .when(Boolean(target), (e) => e.tooltip(`Send to ${target?.label}`)))))
+              .map(tipOn(t, "comments-send", target && `Send to ${target.label}`)))))
         // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
         .when(listed.length > 0, (e) => e.child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
             .on_click((_e, cx) => this.openComment(c, cx))
@@ -2743,7 +2744,7 @@ export default class Changes extends View {
             .child(v_flex().flex_1().min_w(0)
               .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
               .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).tooltip("Remove this comment").map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
+            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))
         .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),

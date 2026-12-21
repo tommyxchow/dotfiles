@@ -7,23 +7,25 @@
 // - A tab's name, picture and mark come from tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and only the open one is joined to the sheet.
-// - Every tooltip is ours (shared/hover-card.js), and a tab's says its full name and its state in words, on each tab
+// - Every tooltip is ours (shared/tip.js), and a tab's says its full name and its state in words, on each tab
 //   whose name is cut or that has a mark (Herdr's is the open tab's name).
-// - The new tab menu and the list of hidden tabs hang under their button (Herdr's open over it, at the pointer).
+// - The new tab menu and the list of hidden tabs hang under their button (Herdr's open over it, at the pointer), and
+//   the new tab and right-click menus are ours (tc-menu).
 // - A count of hidden tabs has the red dot when one of them needs you, and the orange mark when its work went wrong.
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
 //   icon, which is Lucide's (ISC).
 
 import { View, div, svg, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { liveTerminals, markOf, picture, tabFace, worst } from "./tab.js";
-import { Tips } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
+import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
 import { stateMark } from "./shared/work-states.js";
 
@@ -74,7 +76,6 @@ export default class Tabs extends View {
     this.motion = new Motion();
     // Opened as the popup listing tabs scrolled out of view.
     if (props()?.hidden) { this.menu = new HiddenTabs(props().hidden, cx); return; }
-    this.tips = new Tips();
     this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
     this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
     this.last = null; // The tab the last press was on.
@@ -215,7 +216,7 @@ export default class Tabs extends View {
     // Nor would it say that the pointer left one. It says so again for the one it's on now.
     for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
     this.overClose = false;
-    if (this.tips.on?.startsWith("tab-")) this.tips.reset();
+    this.motion.tips?.forget("tab-");
     const at = starts(ids, this.widths), by = new Map(ids.map(id => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1));
     const slides = this.slides = by.size && !isStill() ? { by, home: false } : null;
     if (slides) cx.timer.after(NEXT, cx => { slides.home = true; cx.notify(); });
@@ -318,20 +319,17 @@ export default class Tabs extends View {
 
   // ---- Drawing
 
-  // Any press takes the tooltip away, and doesn't start moving the window as one on the bare row does.
-  down(cx) { cx.stop_propagation(); this.last = null; this.tips.hide(cx); }
+  // A press doesn't start moving the window as one on the bare row does.
+  down(cx) { cx.stop_propagation(); this.last = null; }
 
-  // A menu, hung under the button that was pressed, whose box is `under`, rather than over it at the pointer.
-  opens(spec) {
-    const box = this.under;
-    openOverlay({ kind: "popup", ...(box && { at: { x: box.x, y: box.y + box.height + 4 * settings().zoom } }), ...spec });
-  }
+  // Where a menu hangs under the button that was pressed, whose box is `under`, rather than over it at the pointer.
+  hung() { const box = this.under; return box && { x: box.x, y: box.y + box.height + 4 * settings().zoom }; }
 
-  button(t, id, icon, label, action, { size = ROW, round = false, anchor } = {}) {
+  button(t, id, icon, label, action, { size = ROW, round = false } = {}) {
     const el = lit(t, id, div(), { radius: round ? size / 2 : lookOf(t).corner }).size(size).flex_none().flex().items_center().justify_center()
       .when(round, el => el.bg(t.raised)).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
       .accessibility_label(label).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; }).on_click(action).child(icon);
-    return this.tips.tip(id, t, el, label, anchor);
+    return el.map(tipOn(t, id, label));
   }
 
   // A tab with its feet or its margin, as the row has it and, `lifted`, as it is under the pointer.
@@ -444,8 +442,8 @@ export default class Tabs extends View {
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
         .on_mouse_down("middle", (_e, cx) => { this.down(cx); this.middle = id; })
         .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) run("tab.close", { id }); this.middle = null; })
-        .on_mouse_down("right", (_e, cx) => { this.down(cx); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id, space: space.id } } }); });
-      const inside = this.slot(t, this.tips.tip(`tab-${id}`, t, el, says), look);
+        .on_mouse_down("right", (e, cx) => { this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
+      const inside = this.slot(t, el.map(tipOn(t, `tab-${id}`, says)), look);
       return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
         // A rename or status mark on this or an earlier tab can push the active one out.
         .on_size_change((size, cx) => {
@@ -474,10 +472,10 @@ export default class Tabs extends View {
       const state = worst(hidden.map(id => faces.get(id).state));
       const el = lit(t, `more-${side}`, h_flex()).h(ROW).px(8).gap(6).items_center().text_size(TEXT).font_medium().text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .accessibility_label(moreTabs(hidden.length)).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; })
-        .on_click(() => this.opens({ mod: "tc-tabs", frame: "none", width: HIDDEN_WIDTH, height: hiddenHeight(hidden.length), props: { hidden } }))
+        .on_click(() => openMenu(this.hung(), { width: HIDDEN_WIDTH, height: hiddenHeight(hidden.length) }, { hidden }, "tc-tabs"))
         .when(state === "blocked" || state === "wrong", el => el.child(stateMark(t, state))).child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`);
       return div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center().when(side === "left", el => el.mr(4)).when(side === "right", el => el.ml(4).mr(4))
-        .child(this.tips.tip(`more-${side}`, t, el, moreTabs(hidden.length)));
+        .child(el.map(tipOn(t, `more-${side}`, moreTabs(hidden.length))));
     };
     const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
     const fade = side => div().absolute().top(0).h_full().w(FADE).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
@@ -490,7 +488,7 @@ export default class Tabs extends View {
         .accessibility_label(label).text_size(TEXT).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
         .child(svg(icon).size(ICON)).when(panelLabels, el => el.child(label));
-      return this.tips.tip(`panel-${id}`, t, el, panelLabels ? null : label);
+      return el.map(tipOn(t, `panel-${id}`, panelLabels ? null : label));
     };
     const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
     const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
@@ -506,10 +504,10 @@ export default class Tabs extends View {
       .on_window_mouse_up("middle", (_e, cx) => { cx.timer.after(1, () => { this.middle = null; }); })
       .on_scroll_wheel((e, cx) => { if (this.press) return; this.wheel(e); this.measure(cx); })
       .when(Boolean(sidebar?.hidden), el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
-        .child(this.tips.tip("restore-sidebar", t, Button.new("restore-sidebar").size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner)
+        .child(Button.new("restore-sidebar").size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner)
           .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
           .accessibility_label("Show sidebar").on_mouse_down("left", (_e, cx) => this.down(cx))
-          .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(ICON)), "Show sidebar", "top_left"))))
+          .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(ICON)).map(tipOn(t, "restore-sidebar", "Show sidebar")))))
       .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))
       .child(div().relative().flex_initial().min_w(0).h_full()
         .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)
@@ -523,7 +521,7 @@ export default class Tabs extends View {
         .when(hiddenRight.length > 0 && !narrowTab, el => el.child(fade("right"))))
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
-        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => this.opens({ mod: "new-menu", width: 250, height: 512 }))))
+        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => openMenu(this.hung(), { width: 250, height: 480 }, { tab: "new" }))))
       .child(div().flex_1().min_w(apart))
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(2)
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
@@ -531,6 +529,6 @@ export default class Tabs extends View {
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 14).gap(compact ? 4 : 8).flex_none()
           .child(this.button(t, "minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), caption))
           .child(this.button(t, "maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), caption))
-          .child(this.button(t, "close-window", windowIcon("close"), "Close window", () => run("window.close"), { ...caption, anchor: "top_right" })))));
+          .child(this.button(t, "close-window", windowIcon("close"), "Close window", () => run("window.close"), caption)))));
   }
 }

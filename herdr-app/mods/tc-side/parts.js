@@ -9,6 +9,7 @@ import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 
@@ -56,7 +57,7 @@ export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim,
 }
 // One thing on the folded sidebar.
 export const RAIL_H = 36;
-export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_H).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).when(Boolean(tip), (el) => el.tooltip(tip)).child(child);
+export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_H).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).child(child);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;

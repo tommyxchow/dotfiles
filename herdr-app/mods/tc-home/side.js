@@ -8,6 +8,7 @@ import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { TEXT } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./grid.js";
 import { heading, section } from "./parts.js";
 import { DOT, LIMIT, MONTH, SMALL, STACK, STACKS, STACKS_MOST, ahead, dayFill, gridOf, limitFill, limitText, track } from "./style.js";
@@ -44,7 +45,7 @@ export function today(t, view) {
     h_flex().flex_wrap().gap(4).children(counts.map(({ id, n }) => h_flex().w(Math.floor((room - 4) / 2)).flex_none().h(22).gap(8).items_center().child(kindIcon(t, id)).child(h_flex().gap(4).child(div().font_semibold().text_color(t.foreground).child(figures(n, TEXT))).child(div().text_color(t.muted).child(WORDS[id]))))),
     div().relative().h(tall + 22).w(room)
       .children(dots.map(({ entry, left, up }) => div().id(`dot-${entry.id}`).absolute().left(left).top(tall - DOT - 1 - up * step).size(DOT).rounded_full().bg(kindColor(t, entry.kind)).cursor_pointer()
-        .tooltip(`${clock(entry.at)} ${entry.title}`).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
+        .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${entry.title}`)).on_click((_e, cx) => { openActivity(entry.id); cx.notify(); })))
       .child(div().absolute().left(0).right(0).top(tall).h(1).bg(t.border))
       .children(marks.map((h) => div().absolute().left(Math.round(h * (room / span))).top(tall + 4).text_size(SMALL).text_color(t.dim).whitespace_nowrap().child(hourOf(hours.from + h * HOUR)))));
 }

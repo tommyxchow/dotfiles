@@ -9,6 +9,7 @@ import { ACTIVITY_DIR, REPORTS, clock, dayIn, entriesOf, kindOf, linesIn } from 
 import { textButton } from "./buttons.js";
 import { inDocs } from "./docs-open.js";
 import { ICON } from "./look.js";
+import { tipOn } from "./tip.js";
 import { mix } from "./wash.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
@@ -98,7 +99,7 @@ export function follow(link, cx) {
   else cx.write_to_clipboard(link);
 }
 export function linkTo(t, id, label, tip, onClick) {
-  return div().id(id).min_w(0).py(4).truncate().cursor_pointer().font_medium().text_color(t.accent).tooltip(tip).hover((s) => s.text_color(t.foreground)).active((s) => s.opacity(0.7))
+  return div().id(id).min_w(0).py(4).truncate().cursor_pointer().font_medium().text_color(t.accent).map(tipOn(t, id, tip)).hover((s) => s.text_color(t.foreground)).active((s) => s.opacity(0.7))
     .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }).child(label);
 }
 const LINKS = 4; // A row of them, with the report's. A longer story links the rest from its report.

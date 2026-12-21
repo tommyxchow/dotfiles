@@ -23,6 +23,7 @@ import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { ICON, RADIUS, RAIL_W, ROW, TEXT, dress } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { DRIFT, Motion, NO_FILL, lit } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 
 // The Home tab's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
@@ -94,6 +95,7 @@ export default class Home extends View {
 
   sidebarRow(t) {
     const narrow = this.width > 0 && this.width < 160, here = shownHome() !== null, glyph = svg("mods/tc-home/house.svg").size(ICON).flex_none();
+    this.motion.tipsWithin = this.width;
     if (narrow) this.over = false; // Folding under the pointer says nothing about it leaving.
     const row = lit(t, "home-row", h_flex(), { color: here ? NO_FILL : t.hover }).h(ROW).items_center().cursor_pointer().text_size(TEXT)
       .text_color(here ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
@@ -103,11 +105,11 @@ export default class Home extends View {
       const can = canOpen(place), first = can && place === usual(), id = `home-${place}`;
       return (can ? lit(t, id, div(), { radius: RADIUS - 2, color: t.border, press: t.hover }) : div().id(id)).size(24).flex_none().flex().items_center().justify_center()
         .text_color(can ? (first ? t.foreground : t.muted) : barred(t)).when(can, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)))
-        .tooltip(can ? (first ? `${tip} (last used)` : tip) : "No terminal here").on_click((_e, cx) => { cx.stop_propagation(); if (can) openAt(place); cx.notify(); }).child(svg(`mods/tc-docs/${name}.svg`).size(ICON));
+        .map(tipOn(t, id, can ? (first ? `${tip} (last used)` : tip) : "No terminal here")).on_click((_e, cx) => { cx.stop_propagation(); if (can) openAt(place); cx.notify(); }).child(svg(`mods/tc-docs/${name}.svg`).size(ICON));
     }));
     return h_flex().id("home-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
-      .child(narrow ? row.w(RAIL_W).justify_center().tooltip("Home").child(glyph)
+      .child(narrow ? row.w(RAIL_W).justify_center().map(tipOn(t, "home-row-part", "Home")).child(glyph)
         : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Home"))
           .on_hover((over, cx) => { this.over = over; cx.notify(); }).when(Boolean(this.over), (e) => e.child(places())));
   }
@@ -135,7 +137,7 @@ export default class Home extends View {
         const on = this.view === id;
         return lit(t, `tab-${id}`, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(4).flex_none().items_center().cursor_pointer().text_size(TEXT).font_medium()
           .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
-          .when(Boolean(go), (e) => e.tooltip(`Open ${name}`)).on_click((_e, cx) => { if (go) go(); else this.show(id); cx.notify(); })
+          .when(Boolean(go), (e) => e.map(tipOn(t, `tab-${id}`, `Open ${name}`))).on_click((_e, cx) => { if (go) go(); else this.show(id); cx.notify(); })
           .child(name).when(Boolean(go), (e) => e.child(leaves(t)));
       }));
   }

@@ -20,6 +20,7 @@ import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { bare } from "./shared/titles.js";
 
 // The space over a section's line, which its measured height leaves out.
@@ -212,7 +213,7 @@ export class Sections {
   // The line that says whose it was goes to that session while it's live.
   entryCard(t, entry, more, now, address) {
     const id = `card-${entry.id}`, report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", () => run(`tc-docs.report=${entry.id}`)).flex_none();
-    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(entry.title)).child(div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().tooltip(`Go to ${entry.by}`).hover((s) => s.text_color(t.foreground)).on_click(() => goTo(address))).child(credit(entry, now))))
+    return v_flex().gap(8).child(v_flex().child(div().font_semibold().child(entry.title)).child(div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().map(tipOn(t, `${id}-by`, `Go to ${entry.by}`)).hover((s) => s.text_color(t.foreground)).on_click(() => goTo(address))).child(credit(entry, now))))
       .children(paragraphs(entry).map((words) => div().text_color(t.muted).child(words)))
       .child(actions([report, ...linksOf(t, id, entry)].filter(Boolean), this.copy.button(t, `${id}-copy`, entry)))
       .when(more.length > 0, (el) => el.child(v_flex().pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))

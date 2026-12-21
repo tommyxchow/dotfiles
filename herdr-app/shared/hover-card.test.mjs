@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod, findAll, text } from "../test/fake-host.mjs";
 
-const { HoverCards, Tips } = await loadMod("../shared/hover-card.js");
+const { HoverCards } = await loadMod("../shared/hover-card.js");
 const t = { border: "#333", popover: "#111", foreground: "#fff" };
 
 // Three rows, with a pointer that moves between them and a clock.
@@ -74,25 +74,4 @@ test("a page that goes away under the pointer starts over when it's back", () =>
 test("a card opens over its row, beside it, or under one whose own picture is above", () => {
   const cards = new HoverCards(), anchor = (more) => findAll(cards.card("a", t, "row", "words", more), (n) => n.kind === "hover_card")[0].calls.find(([call]) => call === "anchor")[1][0];
   assert.deepEqual([anchor(), anchor({ beside: true }), anchor({ below: true })], ["bottom_left", "left_center", "top_left"]);
-});
-
-// One control under a pointer, its tooltip's label read as it's on screen.
-function control() {
-  const tips = new Tips(), waits = [], cx = { notify() {}, timer: { after: (ms, fn) => waits.push(fn) } };
-  const draw = (label = "New tab") => tips.tip("new", t, "button", label), kit = (label) => findAll(draw(label), (n) => n.kind === "hover_card")[0];
-  return { tips, cx, says: (label) => text(kit(label).card), name: () => kit().elementId, rest: () => { draw().handlers.on_hover(true, cx); for (const due of waits.splice(0)) due(cx); } };
-}
-
-test("a pressed control's tooltip goes, and the control keeps its name, or Herdr would have no click for the press", () => {
-  const c = control(), name = c.name();
-  c.rest();
-  assert.equal(c.says(), "New tab");
-  c.tips.hide(c.cx);
-  assert.equal(c.says(), ""); assert.equal(c.name(), name);
-});
-
-test("a tooltip follows its label while it's up, and a control with none opens nothing", () => {
-  const c = control();
-  c.rest();
-  assert.equal(c.says("Close tab"), "Close tab"); assert.equal(c.says(null), "");
 });

@@ -40,10 +40,10 @@ import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, NO_CEILI
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
-import { Tips } from "./shared/hover-card.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, lights } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
@@ -55,7 +55,6 @@ export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     this.motion = new Motion();
-    this.tips = new Tips(); // The top row's tooltips; the lists' are still Herdr's.
     this.part = options?.part ?? "spaces";
     const persist = !checking();
     this.persist = persist;
@@ -90,7 +89,7 @@ export default class SheetSide extends View {
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
   button(t, id, glyph, label, action) {
     return h_flex().id(id).size(ROW).flex_none().items_center().justify_center().rounded(lookOf(t).corner)
-      .text_color(t.muted).map(lights(t, id)).hover(s => s.text_color(t.foreground)).cursor_pointer().tooltip(label)
+      .text_color(t.muted).map(lights(t, id)).hover(s => s.text_color(t.foreground)).cursor_pointer().map(tipOn(t, id, label))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
       .child(icon(glyph, ICON));
   }
@@ -299,7 +298,7 @@ export default class SheetSide extends View {
             // In the slot of the status header it stands in for: 5px above and below an 18px line make
             // its 28px, so the first line centers where that header's text would, wrapped or not.
             .when(empty && !folded && !loading(), block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
-              .tooltip("Older versions and agents inside tmux may not report it.")
+              .map(tipOn(t, "agents-block", "Older versions and agents inside tmux may not report it."))
               .child("No agents to show yet. Each one you start shows here.")))
             // What no agent has stays when they're folded away, since their count doesn't say it.
             .children(folded ? loose : [...rows, ...loose])
@@ -316,9 +315,10 @@ export default class SheetSide extends View {
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
     const narrow = !expanded(width);
+    this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
-      case "top": return topRow(t, this.tips, { narrow, mac: window()?.platform === "macos", width });
+      case "top": return topRow(t, { narrow, mac: window()?.platform === "macos", width });
       case "foot": return this.footer(t, narrow);
       case "inbox": return this.inbox.render(t, narrow, width, cx);
       case "agents": return !this.agents ? div().size_full() : narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx);

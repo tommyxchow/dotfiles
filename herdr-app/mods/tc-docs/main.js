@@ -66,8 +66,9 @@ import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, ca
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
-import { cheer } from "./shared/cheer.js";
 import { field } from "./shared/field.js";
+import { cheer } from "./shared/cheer.js";
+import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { NO_FILL, PICK, Motion, more, DRIFT, isStill, lit, lifted, pop, swap, checkOver } from "./shared/motion.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -665,7 +666,7 @@ export default class Docs extends View {
   }
   // An element with a time in it, which resting on says in full. Drawing it again as the pointer comes
   // keeps how long ago it was right.
-  timed(el, id, at) { return el.id(id).on_hover((over, cx) => { if (over) cx.notify(); }).tooltip(inFull(at)); }
+  timed(t, el, id, at) { return el.id(id).on_hover((over, cx) => { if (over) cx.notify(); }).map(tipOn(t, id, inFull(at))); }
   // How long a doc is, or how much of it is left once it's begun.
   lasts(doc) { const left = minutesLeft(doc); return left ? `${left} min left` : `${doc.minutes} min read`; }
 
@@ -937,6 +938,7 @@ export default class Docs extends View {
     // The ones that need you are in the sidebar's Inbox section, with a count of their own.
     const fresh = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
     const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
+    this.motion.tipsWithin = this.width;
     if (narrow) this.over = null; // Folding under the pointer says nothing about it leaving.
     const tip = fresh ? count(fresh, "unread doc", "unread docs") : "Docs";
     const glyph = svg(`${ICON}/file-text.svg`).size(ICON_PX).flex_none();
@@ -951,13 +953,13 @@ export default class Docs extends View {
       const can = canOpen(place), first = can && place === usual(), spot = `docs-${place}`;
       return (can ? lit(t, spot, div(), { radius: RADIUS - 2, color: t.border, press: t.hover }) : div().id(spot)).size(24).flex_none().flex().items_center().justify_center()
         .text_color(can ? (first ? t.foreground : t.muted) : `${t.dim}80`).when(can, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)))
-        .tooltip(can ? (first ? `${tip} (default)` : tip) : "No terminal here")
+        .map(tipOn(t, spot, can ? (first ? `${tip} (default)` : tip) : "No terminal here"))
         .on_click((_e, cx) => { cx.stop_propagation(); if (can) openAt(place); cx.notify(); }).child(svg(`${ICON}/${glyph}.svg`).size(ICON_PX));
     }));
     return h_flex().id("docs-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
       .child(narrow
-        ? row.w(RAIL_W).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
+        ? row.w(RAIL_W).justify_center().relative().map(tipOn(t, "docs-row-part", tip)).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
         : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
           .on_hover(this.hovering("row"))
           .when(this.over === "row", (e) => e.child(places()))
@@ -972,10 +974,10 @@ export default class Docs extends View {
     // Larger than the dot, so it's easy to hit, without moving the row.
     const asks = needsYou(doc, state()), spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) return spot.tooltip("Needs you until you answer it or mark it done").child(dot(t.blocked));
+    if (asks) return spot.map(tipOn(t, `mark-${id}`, "Needs you until you answer it or mark it done")).child(dot(t.blocked));
     const read = status === "read";
     return spot.cursor_pointer()
-      .tooltip(markTip(status))
+      .map(tipOn(t, `mark-${id}`, markTip(status)))
       .on_click((_e, cx) => { cx.stop_propagation(); this.toggleRead(doc); cx.notify(); }).child(dot(read ? `${t.dim}80` : t.accent));
   }
   hovering(key) { return (over, cx) => { if (over) this.over = key; else if (this.over === key) this.over = null; cx.notify(); }; }
@@ -999,17 +1001,17 @@ export default class Docs extends View {
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
       .on_click((_e, cx) => open(cx))
       .child(glow(t, box - 1))
-      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.tooltip("Needs you until you answer it or mark it done"))))
+      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it done")))))
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(16).line_height("22px").font_medium().text_color(t.foreground).child(plain(doc.verdict.text) || "Open it to see what it asks."))
         .child(h_flex().h(20).gap(10).items_center()
-          .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.tooltip(`From ${name}`)).child(doc.title))
-          .child(this.timed(div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
+          .child(div().id(`title-${doc.key}`).min_w(0).truncate().text_size(14).text_color(t.muted).when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`))).child(doc.title))
+          .child(this.timed(t, div(), `when-${doc.key}`, doc.at).flex_none().text_size(13).text_color(t.dim).child([!tight && this.lasts(doc), this.dated(doc.at)].filter(Boolean).join(", "))))
         .when(under, (e) => e.child(acts(h_flex()).flex_wrap().pt(8).gap(6).child(next ? go.max_w(Math.min(NEXT, column - 8 - gap)) : go).child(mark))))
       .when(!under, (e) => e.child(acts(h_flex()).flex_none().self_center().gap(6).child(mark).child(go))), open);
   }
 
-  solid(t, id, label, onClick, tip = null) { return solidButton(id, label, t, (cx) => { onClick(cx); cx.notify(); }).when(Boolean(tip), (e) => e.tooltip(tip)); }
+  solid(t, id, label, onClick, tip = null) { return solidButton(id, label, t, (cx) => { onClick(cx); cx.notify(); }).map(tipOn(t, id, tip)); }
 
   // ---- the one thing a doc asks for
 
@@ -1101,13 +1103,13 @@ export default class Docs extends View {
     if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = appIcon(app, ICON_PX, t), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
-    const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon ? [this.harness(id, app, icon, Boolean(address))] : []).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
-      .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).tooltip("Go to this session").on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
+    const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon ? [this.harness(t, id, app, icon, Boolean(address))] : []).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
+      .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).map(tipOn(t, `from-${id}`, "Go to this session")).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
     const whose = icon || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own = tight && (whose.length || lead.length || last) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose).when(Boolean(last), (e) => e.child(div().flex_1()).child(small(div()).child(last)))] : [];
-    return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.tooltip(words)).children(own)
+    return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.map(tipOn(t, `says-${id}`, words))).children(own)
       .children(lines.map((line, i) => h_flex().h(20).line_height("20px").child(this.lit(t, line, 14, width - (i ? 0 : room), found).flex_1())
         .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).gap(6).items_center().children(whose)))))];
   }
@@ -1143,7 +1145,7 @@ export default class Docs extends View {
 
   // The icon of the harness a session runs in, as the agents list has it.
   // Faded once that has closed, so it doesn't read as still running.
-  harness(id, app, icon, runs) { return div().id(`app-${id}`).flex_none().tooltip(runs ? app.name : `${app.name}, closed`).opacity(runs ? 1 : 0.45).child(icon); }
+  harness(t, id, app, icon, runs) { return div().id(`app-${id}`).flex_none().map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`)).opacity(runs ? 1 : 0.45).child(icon); }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
   whose(doc) { const own = this.sessionOf(doc); return { name: beside(doc, own?.name), app: this.harnesses.of(doc, own), address: own?.address ?? null }; }
 
@@ -1187,7 +1189,7 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(face, true), { color: t.muted, chip: this.chip(t, face, true), taken: 90,
           // How many docs, as the headings say it, since the word would repeat down the list.
-          many: this.facts(t).id(`many-${folder}`).tooltip(count(docs.length, "doc", "docs")).child(figures(docs.length, 13)),
+          many: this.facts(t).id(`many-${folder}`).map(tipOn(t, `many-${folder}`, count(docs.length, "doc", "docs"))).child(figures(docs.length, 13)),
           right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")] }))
         .children(this.under(t, folder, says, t.dim, { ...who, carded: true, first: this.tight() ? [this.chip(t, face, true)] : [] })));
     return v_flex().child(open ? row : this.carded(t, `folder-${folder}`, face, row, says, { at, room: this.lineRoom(who), titleRoom: this.titleRoom(face, facts, { many: docs.length }) }))
@@ -1268,7 +1270,7 @@ export default class Docs extends View {
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: asks ? 110 : 66, right: [
           ...(asks ? [this.tight() ? iconButton(`done-${doc.key}`, `${ICON}/check.svg`, true, t, (cx) => { cx.stop_propagation(); setDone(doc, true); cx.notify(); }, "Mark done")
             : this.button(t, `done-${doc.key}`, "Mark done", () => setDone(doc, true), null, true)] : []),
-          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts))] }))
+          this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(!asks ? 54 : this.tight() ? 50 : 86).flex().justify_end().child(facts))] }))
         .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: this.tight() && minutesLeft(doc) ? this.lasts(doc) : null })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
@@ -1288,7 +1290,7 @@ export default class Docs extends View {
     let left = 0;
     const spots = parts.map(([, n]) => { const spot = { left, wide: 6 + spare * (n / all) }; left += spot.wide + 2; return spot; });
     return v_flex().id("day").pt(5)
-      .child(div().relative().w(width).h(16).children(parts.map(([is, , color, tip], i) => div().id(`day-${is}`).absolute().top(0).h(16).flex().items_center().tooltip(tip)
+      .child(div().relative().w(width).h(16).children(parts.map(([is, , color, tip], i) => div().id(`day-${is}`).absolute().top(0).h(16).flex().items_center().map(tipOn(t, `day-${is}`, tip))
         .left(spots[i].left).w(spots[i].wide).when(!isStill(), (e) => e.transition("left", DRIFT).transition("width", DRIFT))
         .child(div().w_full().h(6).rounded(3).bg(color)))))
       .child(h_flex().gap(12).text_size(12).line_height(1.3).text_color(t.muted)
@@ -1383,7 +1385,7 @@ export default class Docs extends View {
       .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
         .children((doc && this.width < BARE ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
           // The doc being read keeps a readable tab when the others have to shrink.
-          .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight ? e.max_w_full() : e).flex_none()).pr(4).tooltip(doc.title)
+          .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight ? e.max_w_full() : e).flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
           .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
@@ -1423,7 +1425,7 @@ export default class Docs extends View {
     // When it changed and what is new in it are one thing to know, so they sit together. The line is over
     // the card, so it stays by the title however long the TL;DR is.
     const about = h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
-      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly new to you" : `${stops ? counted(stops) : "changed"} since you read it`}` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
+      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(t, div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly new to you" : `${stops ? counted(stops) : "changed"} since you read it`}` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
         .children(stops ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
       .child(this.readMark(t, doc));
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
@@ -1457,16 +1459,16 @@ export default class Docs extends View {
   // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
   sessionLink(t, doc) {
     const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), icon = appIcon(app, ICON_PX, t), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(address ? t.foreground : t.dim);
-    const named = row.when(Boolean(icon), (e) => e.child(this.harness("header", app, icon, Boolean(address))));
+    const named = row.when(Boolean(icon), (e) => e.child(this.harness(t, "header", app, icon, Boolean(address))));
     if (!address) return named.child(div().min_w(0).truncate().child(name));
-    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().tooltip("Go to this session")
+    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", "Go to this session"))
       .on_click(() => goToSession(address)).child(div().min_w(0).truncate().child(name)).child(svg(`${ICON}/arrow-right.svg`).size(12).flex_none());
   }
   // At the end of its line, since pressing it changes its own word and brings what's new, and it has to stay put.
   readMark(t, doc) {
     const status = statusOf(doc, state()), read = status === "read";
     return lit(t, "read-mark", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover)
-      .text_color(read ? t.muted : t.foreground).hover((s) => s.text_color(t.foreground)).tooltip(markTip(status))
+      .text_color(read ? t.muted : t.foreground).hover((s) => s.text_color(t.foreground)).map(tipOn(t, "read-mark", markTip(status)))
       .on_click((_e, cx) => { this.toggleRead(doc); cx.notify(); })
       .child(div().size(8).rounded(4).flex_none().bg(read ? `${t.dim}80` : t.accent)).child(div().child(read ? "Read" : "Unread"));
   }
@@ -1541,9 +1543,9 @@ export default class Docs extends View {
       const here = !sub && at === section, now = here || at === reading;
       return (onPick ? lit(t, `to-${at}`, h_flex(), { radius: 6, color: here ? NO_FILL : t.hover }).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); onPick(at, cx); cx.notify(); }) : h_flex().id(`to-${at}`).rounded(6)).relative().pl(sub ? 28 : 16).pr(10).py(sub ? 3 : 5).gap(8).items_start().text_size(13).line_height("18px").when(!sub, (e) => e.font_medium())
         .text_color(now || (fresh && !sub) ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
-        .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().tooltip("Changed since you read it").child(div().size(6).rounded(3).bg(t.accent))))
+        .when(fresh, (e) => e.child(div().id(`fresh-${at}`).absolute().left(sub ? 16 : 4).top(sub ? 3 : 5).w(8).h(18).flex().items_center().justify_center().map(tipOn(t, `fresh-${at}`, "Changed since you read it")).child(div().size(6).rounded(3).bg(t.accent))))
         .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
-        .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().tooltip("You answered it").child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
+        .when(answered, (e) => e.child(div().id(`answered-${at}`).w(12).h(18).flex_none().flex().items_center().justify_center().map(tipOn(t, `answered-${at}`, "You answered it")).child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim))));
     });
   }
 
@@ -1681,7 +1683,7 @@ export default class Docs extends View {
   enlargedOf({ set, path, src = set?.blocks[set.index]?.src }) { return path && src ? { id: `zoomed-${path}`, path, file: resolvePath(src, set.doc.path) } : null; }
   enlarged(t, view) {
     const picture = this.enlargedOf(view);
-    return !picture ? {} : { copy: this.pictures.button(t, picture, 7, "bottom_left"), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) };
+    return !picture ? {} : { copy: this.pictures.button(t, picture, 7), ask: view.phase === "back" ? null : (e, cx) => this.pictures.ask(picture, e, cx) };
   }
   // What a pointer would do to the enlarged picture, or the doc's first.
   onPicture(doc, act, cx) {
@@ -1731,7 +1733,7 @@ export default class Docs extends View {
     const view = this.zoomed;
     this.leaving = null;
     if (!view) return;
-    view.closed = true; this.zoomed = null; this.pictures.tips.reset();
+    view.closed = true; this.zoomed = null;
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
     if (cx && view.set) this.showPicture(view.set);
     if (!cx || !view.size) return;

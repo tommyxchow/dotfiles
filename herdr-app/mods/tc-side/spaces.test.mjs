@@ -61,6 +61,7 @@ test("a cancelled check says so on hover, in the color of one to act on", async 
   assert.deepEqual([badgeTip("#12 open ⊘"), badgeTip("CI ⊘").endsWith("CI cancelled")], ["Pull request #12: open, CI cancelled", true]);
   assert.equal(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✗"));
   assert.notEqual(badgeColor(t, "CI ⊘"), badgeColor(t, "CI ✓"));
+  assert.equal(badgeColor(t, "#12 open ◌"), t.ansi11, "checks still running");
 });
 
 test("the row keeps its height whether or not the badge has answered", async () => {
@@ -192,7 +193,9 @@ async function rightClickRow({ part, row, position, narrow = false, gitAnswered 
   list.area = part;
   const cell = list.rows(theme(), narrow, host.state.spaces).map((r) => find(r, "space-s1")).find(Boolean);
   cell.handlers.on_mouse_down({ position, bounds: row });
-  return host.ran.findLast(([command]) => command === "openOverlay")[1];
+  // Where the menu itself lands, inside the room for its shadow.
+  const spec = host.ran.findLast(([command]) => command === "openOverlay")[1], shade = 12 * (host.state.settings.zoom ?? 1);
+  return { ...spec, ...(spec.at && { at: { x: spec.at.x + shade, y: spec.at.y + shade } }) };
 }
 
 test("a space's menu opens 4px under its row, shifted left as far as it takes to stay inside the sidebar", async () => {
@@ -209,18 +212,18 @@ test("in a wide sidebar, a space's menu starts under the pointer", async () => {
 });
 
 test("a space's menu from a row near the bottom of the Spaces part opens above the row, not over the Agents part", async () => {
-  // The part ends at 680. A checkout's menu has five rows, 176px as the test window measured
-  // it, which under a row ending at 640 would run past that.
+  // The part ends at 680. A checkout's menu has five rows, 161px, which under a row ending at 640
+  // would run past that.
   const menu = await rightClickRow({ part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
 
-  assert.deepEqual(menu.at, { x: 44, y: 430 }, "its bottom 4px above the row's top");
+  assert.deepEqual(menu.at, { x: 44, y: 445 }, "its bottom 4px above the row's top");
 });
 
 test("before git has answered for a space, its menu flips by the tallest the menu can be, so it never covers the row", async () => {
-  // Herdr's menu asks git itself and may show six rows (207px) while this list knows nothing yet.
+  // The menu asks git itself and may show six rows (189px) while this list knows nothing yet.
   const menu = await rightClickRow({ gitAnswered: false, part: { x: 0, y: 40, width: 268, height: 640 }, row: { x: 8, y: 610, width: 252, height: 30 }, position: { x: 100, y: 620 } });
 
-  assert.deepEqual(menu.at, { x: 44, y: 399 });
+  assert.deepEqual(menu.at, { x: 44, y: 417 });
 });
 
 test("on the rail, too narrow for it, a space's menu opens beside the rail, level with the cell", async () => {

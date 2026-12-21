@@ -2,26 +2,22 @@
 // sidebar. On macOS the window's own buttons take the row's left side, so the box sits under it, over Spaces.
 
 import { h_flex } from "gpui-base";
-import { keys, run, window } from "herdr";
-import { formatShortcut } from "./menus.js";
+import { run, window } from "herdr";
 import { sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { fieldButton } from "./shared/field.js";
+import { shortcutFor } from "./shared/shortcut.js";
 
 // The least width that has room for the shortcut after the words.
 const HINT_FROM = 210;
 
 export function searchBox(t, width) {
-  const hint = formatShortcut(keys().find((k) => k.section === "global" && k.action === "app.palette")?.keys, window()?.platform === "macos");
-  return fieldButton(t, "sheet-search", "Search or run", () => run("app.palette"), width >= HINT_FROM ? hint : "").flex_1();
+  return fieldButton(t, "sheet-search", "Search or run", () => run("app.palette"), width >= HINT_FROM ? shortcutFor("app.palette") : "").flex_1();
 }
 
-export function topRow(t, tips, { narrow, mac, width }) {
+export function topRow(t, { narrow, mac, width }) {
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Fold sidebar";
-  const button = iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar())
-    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); tips.hide(cx); }).accessibility_label(label);
-  // The fold button is at the open sidebar's right edge, where a centered tooltip would run off the sidebar's side.
-  const toggle = tips.tip("sheet-sidebar-toggle", t, button, label, narrow ? "top_left" : "top_right");
+  const toggle = iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label).on_mouse_down("left", (_e, cx) => cx.stop_propagation());
   const lights = mac && !window()?.fullscreen;
   // The bottom expand button stays clear of the native title bar at any zoom.
   if (narrow) return lights && window()?.titlebar === "none" ? h_flex().size_full() : h_flex().size_full().justify_center().pt(11).items_center().child(toggle);

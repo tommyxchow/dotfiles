@@ -1,0 +1,115 @@
+// Modified by tc from Herdr's menu, new-menu and sheet-side's space menu (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). One menu for all four:
+// a right-click on a terminal, a tab or a space, and the row of tabs' + button. What each lists is Herdr's, in
+// items.js. Changes here:
+// - All are drawn as the menus our panels open are (shared/menu.js), in the look our mods share (shared/look.js):
+//   Herdr's have three row heights, three text sizes and dividers that touch the row above.
+// - The arrow keys and Enter work in the + menu too, and no row starts out lit, since a lit one reads as pointed at.
+// - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
+//
+// props: { tab: "pane" | "tab" | "space" | "new", target }, as Herdr gives a terminal's.
+
+import { View, div, svg } from "gpui-kit";
+import { ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
+import { checkoutOf, newRows, paneRows, spaceRows, tabRows } from "./items.js";
+import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
+import { Motion, NO_FILL, lights } from "./shared/motion.js";
+import { shaded } from "./shared/open-menu.js";
+import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
+import { tipOn } from "./shared/tip.js";
+
+// The last agents each computer reported, shown at once while it's asked again.
+const KNOWN = "new-menu.agents";
+const MOST = 480; // How tall before it scrolls.
+const SWATCH = 26;
+const HERDRS = 9; // The corners of the frame Herdr puts around a terminal's menu, which a layout's own can't leave off.
+const chrome = (name) => svg(`mods/workspace-chrome/${name}.svg`).size(ICON).flex_none();
+
+export default class Menu extends View {
+  init(_props, cx) {
+    const { tab, target } = props() ?? {};
+    this.motion = new Motion();
+    this.on = null; this.colors = false; this.swatch = -1; // The row the arrow keys are on, by its id since rows can still come in, and the color.
+    this.scroll = ScrollHandle.new(); this.handle = cx.focus_handle(); this.handle.focus();
+    this.git = target?.git ?? null; this.agents = [];
+    if (tab === "space" && target?.git === undefined) cx.spawn(async (cx) => { this.git = await checkoutOf(target.id).catch(() => null); cx.notify(); });
+    if (tab !== "new") return;
+    const machine = spaces().find((space) => space.active)?.machine, where = machine ?? "";
+    this.agents = shared(KNOWN)?.[where] ?? [];
+    cx.spawn(async (cx) => {
+      try { this.agents = await knownAgents({ on: machine }); setShared(KNOWN, { ...shared(KNOWN), [where]: this.agents }); }
+      catch { this.failed = true; }
+      cx.notify();
+    });
+  }
+
+  rows(t) {
+    const { tab, target = {} } = props() ?? {};
+    return tab === "new" ? newRows(t, this.agents, this.failed) : tab === "tab" ? tabRows(target) : tab === "space" ? spaceRows(target, this.git) : paneRows(target);
+  }
+
+  choose(row, cx) {
+    if (!row || row.off) return;
+    if (row.colors) { this.colors = !this.colors; this.swatch = -1; cx.notify(); return; }
+    closeOverlay(props().overlay);
+    row.go();
+  }
+  paint(color) {
+    const id = props().target.id;
+    closeOverlay(props().overlay);
+    if (spaces().some((space) => space.id === id)) setShared("space.colors", { ...shared("space.colors"), [id]: color });
+  }
+
+  key(e, rows, cx) {
+    const step = { up: -1, down: 1, left: -1, right: 1 }[e.key], { control, alt, platform } = e.modifiers ?? {};
+    if (e.key === "escape") { if (this.colors) this.colors = false; else closeOverlay(props().overlay); }
+    else if (e.key === "up" || e.key === "down") {
+      this.swatch = -1;
+      if (!rows.some((row) => !row.off)) return;
+      const from = rows.findIndex((row) => row.id === this.on);
+      let at = from < 0 && step < 0 ? 0 : from;
+      do at = (at + step + rows.length) % rows.length; while (rows[at].off);
+      this.on = rows[at].id; this.scroll.scroll_to_item(at);
+    } else if (step && this.colors) this.swatch = this.swatch < 0 ? (step > 0 ? 0 : PALETTE.length - 1) : (this.swatch + step + PALETTE.length) % PALETTE.length;
+    else if (e.key === "enter") { if (this.colors && this.swatch >= 0) this.paint(PALETTE[this.swatch][0]); else this.choose(rows.find((row) => row.id === this.on), cx); }
+    else if (!control && !alt && !platform && rows.some((row) => row.digit === e.key)) this.choose(rows.find((row) => row.digit === e.key), cx);
+    else return;
+    cx.stop_propagation(); cx.notify();
+  }
+
+  color() { return shared("space.colors")?.[props().target.id] ?? DEFAULT_COLOR; }
+  swatches(t, corner) {
+    const now = this.color();
+    return h_flex().h(ROW + 4).pl(4).gap(2).items_center().children(PALETTE.map(([color, name], i) => {
+      const id = `swatch-${color}`, on = i === this.swatch;
+      return h_flex().id(id).size(SWATCH).items_center().justify_center().rounded(corner).cursor_pointer().when(on, (el) => el.bg(t.selected)).map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
+        .on_click(() => this.paint(color)).child(h_flex().size(16).items_center().justify_center().rounded(4).bg(markFill(t, color)).when(color === now, (el) => el.child(chrome("check").size(11).text_color(t.chrome))))
+        .map(tipOn(t, id, name));
+    }));
+  }
+
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
+    const t = dress(this.motion.on(theme(), cx)), rows = this.rows(t), { box, line, faint } = lookOf(t), framed = !["tab", "space", "new"].includes(props()?.tab);
+    const corner = (framed ? HERDRS : box) - FLOAT_PAD - 1; // Its padding and the line around it in from the edge.
+    const menu = v_flex().id("tc-menu").track_focus(this.handle).w_full().min_h(0).max_h(MOST).p(FLOAT_PAD).when(!framed, (el) => el.rounded(box).border_1().border_color(line)).bg(t.popover).text_size(TEXT).text_color(t.foreground)
+      .on_key_down((e, cx) => this.key(e, rows, cx))
+      .child(v_flex().id("tc-menu-rows").min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(rows.map((row) => {
+        const on = row.id === this.on, id = `menu-${row.id}`;
+        // One child a row, its heading and divider included, so the arrow keys scroll to the right one.
+        return v_flex().flex_none()
+          .when(Boolean(row.line), (el) => el.child(div().mx(8).my(5).h(1).bg(line)))
+          .when(Boolean(row.title), (el) => el.child(div().px(8).pt(8).pb(4).text_color(faint).child(row.title)))
+          .child(h_flex().id(id).h(ROW).px(8).gap(8).items_center().rounded(corner).when(on, (el) => el.bg(t.selected))
+            .when(Boolean(row.off), (el) => el.text_color(faint))
+            .when(!row.off, (el) => el.cursor_pointer().map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover })).on_click((_e, cx) => { this.on = row.id; this.choose(row, cx); }))
+            .when(Boolean(row.colors), (el) => el.child(h_flex().size(ICON).flex_none().justify_center().child(div().size(10).rounded(3).bg(markFill(t, this.color())))))
+            .when(Boolean(row.icon), (el) => el.child(h_flex().size(ICON).flex_none().when(Boolean(row.off), (slot) => slot.opacity(0.5)).child(typeof row.icon === "string" ? chrome(row.icon).text_color(t.muted) : row.icon)))
+            .child(div().flex_1().min_w(0).truncate().child(row.label))
+            .when(Boolean(row.hint), (el) => el.child(div().flex_none().text_color(faint).child(row.hint)))
+            .when(Boolean(row.colors), (el) => el.child(chrome(`chevron-${this.colors ? "down" : "right"}`).text_color(faint))))
+          .when(Boolean(row.colors) && this.colors, (el) => el.child(this.swatches(t, corner)));
+      })));
+    return framed ? menu : shaded(menu, () => closeOverlay(props().overlay));
+  }
+}

@@ -22,14 +22,20 @@ function addChild(node, c, method) {
 export const rowsOf = { list: false };
 
 export function element(kind, arg) {
-  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, handlers: {} };
+  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, tipLayer: null, handlers: {} };
   const proxy = new Proxy(node, {
     get(target, prop) {
       if (prop === RAW) return node;
       if (typeof prop === "symbol" || prop === "then") return undefined;
       switch (prop) {
         case "id": return (id) => { node.elementId = id; return proxy; };
-        case "child": return (c) => { addChild(node, c, "child"); return proxy; };
+        case "child": return (c) => {
+          addChild(node, c, "child");
+          // Our tooltip (shared/tip.js) is a layer that takes no room, so it's kept apart from what the control draws.
+          const said = (name) => c?.calls?.find?.(([call]) => call === name)?.[1][0];
+          if (said("role") === "tooltip") { node.tipLayer = node.children.pop(); node.tip = said("accessibility_label"); }
+          return proxy;
+        };
         case "children": return (cs) => {
           if (cs == null) throw new TypeError(`children(value) expects an array of elements, got ${cs}`);
           for (const c of cs) addChild(node, c, "children");

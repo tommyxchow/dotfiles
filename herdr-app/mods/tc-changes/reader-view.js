@@ -10,7 +10,7 @@ import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
 import { CAPS, COMMIT_FORMAT, DIFF_FORMAT, fullTime, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD, whenAt } from "./reader.js";
 import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, thousands, tokenize, wrapBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf, UI_FONT } from "./shared/page.js";
+import { changeBar, CHANGED, drawPiece, pageFont, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -19,8 +19,9 @@ import { iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor, greenText } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
-import { TEXT, ROW, FLOAT_PAD, ICON, lookOf } from "./shared/look.js";
+import { TEXT, ROW, FLOAT_PAD, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -527,7 +528,7 @@ export class Reader {
     return div().w(column).pt(32).pb(12)
       .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().child(title))
       .child(h_flex().pt(8).text_size(TEXT).line_height(1.5).text_color(t.dim)
-        .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.tooltip(url ? "Open on GitHub" : fullTime(at))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${whenAt(at, { inSentence: true })}` : ""}${note}`)));
+        .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : fullTime(at)))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${whenAt(at, { inSentence: true })}` : ""}${note}`)));
   }
 
   commit({ commit, foldKey, open, key }, t, column) {
@@ -537,7 +538,7 @@ export class Reader {
       .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.child(svg(open ? "mods/workspace-chrome/chevron-down.svg" : "mods/workspace-chrome/chevron-right.svg").size(ICON).text_color(t.dim))))
       .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
       .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
-      .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).tooltip(fullTime(commit.at)).child(whenAt(commit.at))));
+      .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, fullTime(commit.at))).child(whenAt(commit.at))));
   }
 
   counts(file, t, slots = null) {
@@ -569,7 +570,7 @@ export class Reader {
         // A name keeps its whole self while its note does too, and past that at least 45% of the line.
         const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
         return h_flex().id(`line-${file.path}`).font_family(UI_FONT).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
-          .tooltip(note ? `${path}\n${note}` : path).when(Boolean(file.viewed), (e) => e.opacity(0.7))
+          .map(tipOn(t, `line-${file.path}`, note ? `${path}\n${note}` : path)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
           .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
           .child(this.letter(file, t))
           .child(div().min_w(0).max_w(narrow ? column : Math.max(Math.round(column * 0.45), column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT))).truncate().text_ellipsis_middle().text_size(TEXT).font_medium().child(this.names.get(file.path)))
@@ -593,7 +594,7 @@ export class Reader {
     const spare = column - 110 - textPx(name, TEXT), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
     return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().font_family(UI_FONT).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
       .child(this.letter(file, t))
-      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().tooltip(file.oldPath ? `${file.oldPath} → ${path}` : path)
+      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : path))
         .child(div().min_w(0).truncate().text_ellipsis_middle().font_semibold().child(name))
         .when(!small && Boolean(folder), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().text_color(t.dim).child(folder)))
         .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))
@@ -636,7 +637,7 @@ export class Reader {
       if (family) for (const row of item.rows) { const done = tokenize(row.text, family, inBlock); row.tokens = done.tokens; inBlock = done.inBlock; }
     }
     return div().w(column).pt(14)
-      .child(h_flex().child(h_flex().id(`part-${item.key}`).font_family(UI_FONT).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim).tooltip("Open in List")
+      .child(h_flex().child(h_flex().id(`part-${item.key}`).font_family(UI_FONT).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim).map(tipOn(t, `part-${item.key}`, "Open in List"))
         .map(lights(t, `part-${item.key}`)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
         .child(div().flex_none().child(`Line ${item.line}`))
         .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))

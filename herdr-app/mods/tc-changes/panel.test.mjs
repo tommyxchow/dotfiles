@@ -1047,7 +1047,7 @@ test("a one-file list's box holds its row and padding inside its bottom line, so
   assert.equal(style(box, "border_b"), 1);
 });
 
-// The element that draws a state line's text, like "Not a git repository".
+// The element that draws a state line's text, like "No uncommitted changes".
 const stateLine = (root, words) => findAll(root, (node) => style(node, "min_h") === 28 && text(node) === words)[0];
 
 test("with no files, the empty line sits where a file row would and no line runs under it", async () => {

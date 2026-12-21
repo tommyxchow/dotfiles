@@ -114,11 +114,11 @@ test("the open tab is kept in view, except while another is dragged and until it
 test("a tab that moves out from under the pointer isn't left lit, or with its tooltip up", async () => {
   const r = await open({ names: ["one", "two", "three", "four"], active: "three" });
   r.draw();
-  r.row.motion.over.add("tab-two"); r.row.motion.over.add("close-three"); r.row.tips.on = "tab-two"; r.row.overClose = true;
+  r.row.motion.over.add("tab-two"); r.row.motion.over.add("close-three"); r.row.motion.tips.over.set("tab-two", {}); r.row.motion.tips.on = "tab-two"; r.row.overClose = true;
   host.state.spaces = spacesOf(["two", "three", "four"], "three");
   r.draw(); r.draw();
   assert.equal(r.row.motion.has("tab-two"), false); assert.equal(r.row.motion.has("close-three"), false);
-  assert.equal(r.row.tips.on, null); assert.equal(r.row.overClose, false);
+  assert.equal(r.row.motion.tips.on, null); assert.equal(r.row.overClose, false);
 });
 
 test("a drag follows the pointer when the window is zoomed", async () => {
@@ -198,14 +198,14 @@ test("tabs slide into the room of one that closed, from where they were", async 
 });
 
 test("an open tab cut short by a narrow row says its name in full", async () => {
-  const name = "invoice-export-fix-2", r = await open({ names: [name], active: name }), says = () => { r.row.tips.on = `tab-${name}`; return text(find(r.draw(), `tab-${name}-card`).card); };
+  const name = "invoice-export-fix-2", r = await open({ names: [name], active: name }), says = () => find(r.draw(), `tab-${name}`).tip ?? "";
   assert.equal(says(), "");
   r.row.rowWidth = 400;
   assert.equal(says(), name);
 });
 
 test("only a tab with more to say than its name has a tooltip", async () => {
-  const r = await open(), says = (id) => { r.row.tips.on = `tab-${id}`; const el = find(r.draw(), `tab-${id}-card`); return text(el.card); };
+  const r = await open(), says = (id) => find(r.draw(), `tab-${id}`).tip ?? "";
   assert.equal(says("two"), "");
   host.state.panes[1].status = "blocked";
   assert.equal(says("two"), "two · Needs you");
@@ -222,7 +222,7 @@ test("the count of hidden tabs has the mark of one that needs you, and lists the
   assert.equal(text(more), "2 ›"); assert.equal(findAll(more, (n) => style(n, "bg") === "#ansi9").length, 1);
   more.handlers["on_mouse_down left"](r.at(400), r.cx); more.handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
-  assert.deepEqual(spec.props.hidden, ["two", "three"]); assert.deepEqual(spec.at, { x: 400, y: 60 });
+  assert.deepEqual(spec.props.hidden, ["two", "three"]); assert.deepEqual(spec.at, { x: 388, y: 48 }, "less the 12px its shadow takes");
 });
 
 test("the list of hidden tabs closes one with the middle button and stays for the next", async () => {
@@ -237,6 +237,6 @@ test("the list of hidden tabs closes one with the middle button and stays for th
   list.menu.at = 1; middle("three", "down"); middle("three", "up");
   assert.deepEqual(host.ran, [["tab.close", { id: "three" }]]);
   host.state.spaces = spacesOf(["one", "two"], "one");
-  list.render(cx).handlers.on_key_down({ key: "enter" }, cx);
+  find(list.render(cx), "hidden-tabs").handlers.on_key_down({ key: "enter" }, cx);
   assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "two" }], "the last row was closed, so it's on the one before");
 });

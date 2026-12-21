@@ -1,10 +1,9 @@
-// What resting the pointer on something opens: a card on a row, for what is worth more than a line, and a tooltip
-// (`Tips`), a few words that name an icon button or give a cut name in full. Herdr's own `.tooltip()` is one plain
-// string in a look we can't change, so it's left for the rows of a virtual list, which take no handlers.
+// What resting the pointer on a row opens: a card, for what is worth more than a line. A few words that name an icon
+// or give a cut name in full are a tooltip (tip.js).
 
 import { div } from "gpui-kit";
 import { v_flex, HoverCard } from "gpui-base";
-import { TEXT, ROW, lookOf } from "./look.js";
+import { TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
 
 // Wide enough for a sentence to run about eight words a line, and narrower than a half-window pane.
@@ -23,7 +22,7 @@ const OPEN = 600, SOON = 200, CLOSE = 300;
 // The first card fades in and rises out of its row, and the last one fades as it goes. One that takes
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
-  // `close` is how long what opens outlasts the pointer, and `open` how long it rests first.
+  // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
   constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.opening = { id: null, count: 0 }; }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
@@ -92,23 +91,5 @@ export class HoverCards {
     const turn = ++this.turn;
     cx.timer.after(this.close - GONE_MS, (cx) => { if (turn === this.turn && this.up) { this.up = false; cx.notify(); } });
     cx.timer.after(this.close, (cx) => { if (turn === this.turn && this.warm) { this.warm = false; cx.notify(); } });
-  }
-}
-
-// The tooltips of one view's controls. The first waits for the pointer to rest and fades in; along a row of buttons
-// the next ones are simply there. Make one in init(), and call `hide` when a control is pressed, since what it
-// names has just been used and what it opens would come up under it.
-const TIP_CLOSE = 160; // Past the time a pointer takes over the gap between two buttons.
-const TIP_WIDTH = 320, TIP_GAP = 6;
-export class Tips extends HoverCards {
-  constructor() { super(TIP_CLOSE); }
-
-  // `anchor` is the part of the tooltip held to the control: "top_left" hangs it below, starting where the control
-  // does, "top_right" ends where it does, for one near the right edge, and "bottom_left" sets it above. With no
-  // `label` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
-  tip(id, t, trigger, label, anchor = "top_left") {
-    const { corner, line } = lookOf(t), below = anchor.startsWith("top");
-    return this.float(id, trigger, anchor, label && this.on === id && (() => pop(div(), this.up, { top: below ? -4 : 4 }).id(`${id}-tip`).when(below, (e) => e.mt(TIP_GAP)).when(!below, (e) => e.mb(TIP_GAP))
-      .min_h(ROW).max_w(TIP_WIDTH).px(9).py(4).rounded(corner).border_1().border_color(line).bg(t.popover).shadow_md().text_size(TEXT).line_height("18px").text_color(t.foreground).child(label)));
   }
 }

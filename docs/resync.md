@@ -337,7 +337,8 @@ lines go to that session as one `hc send` message. And it copies `tc-files`,
 Herdr's Files panel with the same session picker, gitignored entries dimmed, a
 Go to file box, search in files through `git grep`, and an "Open in VS Code"
 button. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
-button closes one, and each says what is open with the mark its agent's row has. Last, it copies `tc-docs`, our own Docs page: the plans and reports in
+button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
+and `new-menu`, the small menus for a right-click and the + beside the tabs. Last, it copies `tc-docs`, our own Docs page: the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. A row under the sidebar's search box opens it in its own tab, or below or beside the
 session as Docs open says under Settings > Look. The installer copies
@@ -351,7 +352,7 @@ when a file in its own folder changes, so rerun it after editing a mod.
 
 The installer also writes the `tc` layout that shows them, with
 `herdr-app/make-layout.mjs`: it reads the app's own `layouts/main.json` and
-swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, and `tc-side` for the
+swaps in `tc-files`, `tc-changes`, `tc-tabs` for the row of tabs, `tc-menu` for a right-click in a terminal, and `tc-side` for the
 sidebar's top, spaces and agents parts and adds the `tc-docs` row and its two settings, Docs open and Docs reading font, so the
 layout follows Herdr's `main` after every update and the sidebar's foot
 stays Herdr's. Node ids stay the same, so sizes in `layouts/.state/` and the
@@ -366,7 +367,7 @@ Every mod but `tc-docs` is a frozen copy of Herdr's own, so an app update doesn'
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
-`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/changes/main.js`, or `mods/files/main.js`.
+`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, or `mods/files/main.js`.
 The session picker, header menus, title rules, sidebar widths and scroll-edge fade moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is

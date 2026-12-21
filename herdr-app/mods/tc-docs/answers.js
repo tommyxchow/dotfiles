@@ -23,6 +23,7 @@ import { textPx } from "./shared/lines.js";
 import { NO_FILL, PICK, checkOver, lit } from "./shared/motion.js";
 import { ICON, lookOf } from "./shared/look.js";
 import { solidButton } from "./shared/buttons.js";
+import { tipOn } from "./shared/tip.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
@@ -405,13 +406,13 @@ export class Answers {
     const key = this.noteKey(doc, q), answer = answersTo(doc).said[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
     // Open, the picked choice below has all of it.
     const below = open && Boolean(option), named = Boolean(option?.label.text), [says, ...more] = below ? ["Hide the other choices"] : [option && (plain(option.label.text) || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
-    return lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box - 1 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(lookOf(t).box).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.tooltip(open ? "Hide the choices" : "Show the choices"))
+    return lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box - 1 }).w_full().px(13).py(10).gap(12).items_start().line_height(1.5).rounded(lookOf(t).box).border_1().border_color(below ? t.border : `${t.foreground}90`).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer().when(!below, (e) => e.map(tipOn(t, `answered-${q.key}`, open ? "Hide the choices" : "Show the choices")))
       .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
       // Their own words show whole, under the pick they came with.
       .child(v_flex().flex_1().min_w(0).gap(2)
         .when(!below, (e) => e.child(this.went(t, answer, option ? `Picked ${option.letter}` : "Answered")))
         .child(div().text_color(below ? t.muted : t.foreground).map((e) => (below ? e.text_size(13).font_medium() : named ? e.font_semibold() : e)).child(says)).children(more.map((words) => div().text_color(t.foreground).child(words))))
-      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).tooltip("Change this answer and send it again")
+      .when(needsYou(doc, state()), (e) => e.child(lit(t, `change-${q.key}`, h_flex(), { color: t.selected }).flex_none().h(28).px(8).my(-2).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted).map(tipOn(t, `change-${q.key}`, "Change this answer and send it again"))
         .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")));
   }
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
@@ -482,7 +483,7 @@ export class Answers {
     const says = h_flex().when(line, (e) => e.flex_none()).when(!line, (e) => e.min_w(0)).text_size(13).font_medium().text_color(t.foreground).child(asks ? figures(`${answered} of ${questions.length} answered${sent ? `, ${sent} sent` : ""}`, 13) : h_flex().gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(told));
     // Flat until there's something to send.
     const go = solidButton("answers-send", sending ? "Sending…" : to.address ? `Send to ${to.name}` : "Copy answers", t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).max_w(220)
-      .when(pair, (e) => e.flex_shrink(1).min_w(0)).when(Boolean(hint), (e) => e.tooltip(hint));
+      .when(pair, (e) => e.flex_shrink(1).min_w(0)).map(tipOn(t, "answers-send", hint));
     return div().flex_none().w_full().border_t(1).border_color(t.border).pl(left).py(short ? 6 : 10)
       .child(v_flex().id("answer-bar").w(column).gap(6)
         .when(asks && Boolean(aside) && !hint, (e) => e.child(h_flex().justify_end().text_size(13).font_medium().line_height(20 / 13).text_color(failed ? t.ansi9 : t.muted).child(div().min_w(0).child(aside))))

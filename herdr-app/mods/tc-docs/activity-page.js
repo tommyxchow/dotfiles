@@ -13,6 +13,7 @@ import { drawPiece, pageFont } from "./shared/page.js";
 import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { NO_FILL, lit } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { dayWords, daysAgo, has, searchWords } from "./docs.js";
 import { field } from "./shared/field.js";
 
@@ -187,11 +188,11 @@ export class ActivityPage {
   entry(t, entry, layout, docs, cx) {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), by = () => div().max_w(NAME_MAX).truncate().child(name);
-    const time = () => h_flex().id(`${id}-time`).flex_none().tooltip(`${longDay(entry.at)} at ${clock(entry.at)}`).child(figures(clock(entry.at), TEXT));
+    const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, `${longDay(entry.at)} at ${clock(entry.at)}`)).child(figures(clock(entry.at), TEXT));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(6).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
       .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time())))
-      .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().tooltip(kindOf(entry.kind).says).child(kindIcon(t, entry.kind)))
+      .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says)).child(kindIcon(t, entry.kind)))
       .child(v_flex().flex_1().min_w(0)
         .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(open, (el) => el.font_semibold()).child(entry.title))
         .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))

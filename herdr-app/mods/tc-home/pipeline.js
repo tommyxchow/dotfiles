@@ -9,6 +9,7 @@ import { appIcon } from "./shared/app-icon.js";
 import { ICON, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { stepBar } from "./shared/steps-view.js";
+import { tipOn } from "./shared/tip.js";
 import { stateColor, stateMark, workColor } from "./shared/work-states.js";
 import { CHECK, HIDDEN, goTo, heading, icon, leaves, pressable, section } from "./parts.js";
 import { LEAD, SMALL, TABLE_AT, TABLE_ROW, columnsOf, skipped } from "./style.js";
@@ -39,7 +40,7 @@ function mark(t, row, { id, at }) {
 function steps(t, row, step) {
   const reached = row.steps.findLastIndex(({ at }) => at === "now" || at === "done");
   return h_flex().id(`steps-${row.id}`).flex_none().children(row.steps.map((one, i) => h_flex().id(`step-${row.id}-${one.id}`).w(step).h(20).flex_none().items_center()
-    .when(Boolean(one.why), (e) => e.tooltip(`${one.name} skipped: ${one.why}`))
+    .when(Boolean(one.why), (e) => e.map(tipOn(t, `step-${row.id}-${one.id}`, `${one.name} skipped: ${one.why}`)))
     .child(h_flex().w(ICON).flex_none().justify_center().child(mark(t, row, one)))
     // A step's line runs to the next one, and is brighter behind where the work is.
     .when(i < row.steps.length - 1, (e) => e.child(div().flex_1().h(1).mx(6).bg(i < reached ? t.dim : t.border)))));
@@ -51,11 +52,11 @@ function line(t, row, columns, table) {
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(TABLE_ROW).flex_none().items_center()
     .child(h_flex().when(table, (e) => e.w(columns.name).flex_none()).when(!table, (e) => e.flex_1().min_w(0)).pr(16).gap(8).items_start()
       .child(h_flex().size(20).w(ICON).flex_none().items_center().child(app ?? icon(LOOSE_ICON, t.dim)))
-      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).tooltip(row.name).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
+      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, row.name)).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
           .when(Boolean(row.url), (e) => e.child(leaves(t)))) // Work with no agent here opens in the browser.
-        .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).tooltip(under).child(under)))))
+        .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).map(tipOn(t, `under-${row.id}`, under)).child(under)))))
     .child(table ? steps(t, row, columns.step) : stepBar(t, row.id, row.steps, workColor(t, row.state === "shipped" ? "idle" : row.state, row.wrong)))
-    .when(columns.who > 0, (e) => e.child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).tooltip(who).child(who)));
+    .when(columns.who > 0, (e) => e.child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who)));
 }
 
 export function pipeline(t, view, _cx, whole = false) {

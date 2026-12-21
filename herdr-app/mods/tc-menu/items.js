@@ -1,0 +1,75 @@
+// What each menu lists, as data. A row is { id, label, icon, go } and any of: `hint` (dim words at its end), `line` (a
+// divider over it), `title` (a small heading over it), `off` (there to be read, not picked), and `digit` (the number
+// key that picks it). `icon` is a workspace-chrome icon's name or a drawn one.
+
+import { image, svg } from "gpui-kit";
+import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
+import { shortcutFor } from "./shared/shortcut.js";
+import { ICON } from "./shared/look.js";
+
+const command = (label, icon, name, args, more) => ({ id: `${name}-${args?.direction ?? args?.to ?? ""}`, label, icon, hint: shortcutFor(name, args && Object.values(args)[0]), go: () => run(name, args), ...more });
+const worktree = (label, action, props, size, more) => ({ id: `worktree-${action}`, label, icon: "git-branch", go: () => openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { ...props, action } }), ...more });
+const OPENING = { width: 560, height: 480 };
+
+// A terminal shown outside a tab (a layout's own block, a window) has no pane to split, zoom or close.
+export function paneRows({ pane, terminal }) {
+  const all = terminals(), term = all.find((one) => one.address === terminal), parent = term?.parent && all.find((one) => one.address === term.parent), inTab = panes().some((one) => one.pane === pane);
+  // Once they go to the program, Shift+right-click still opens this menu.
+  const toProgram = term?.labels?.["herdr.right-click"] === "program";
+  return [
+    inTab && command("Rename", "square-pen", "pane.rename", { pane }),
+    inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
+    inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
+    inTab && command("Zoom", "square", "pane.zoom", { pane }),
+    term && command(toProgram ? "Use Herdr right-click menu" : "Send right-clicks to pane", "terminal", "terminal.right_click", { terminal: term.address, to: toProgram ? "menu" : "program" }),
+    // A helper that was kept can go back under the agent that started it, still running.
+    parent && command(`Send back to ${parent.name || parent.address}`, "terminal", "terminal.park", { terminal: term.address }),
+    inTab && command("Close pane", "x", "pane.close", { pane }, { line: true }),
+  ].filter(Boolean);
+}
+
+export const tabRows = ({ id, space }) => [
+  command("Rename", "square-pen", "tab.rename", { id }),
+  command("New tab", "plus", "tab.new", { space }),
+  command("Close tab", "x", "tab.close", { id }, { line: true }),
+];
+
+// `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.
+export const spaceRows = ({ id }, git) => [
+  command("Rename", "square-pen", "space.rename", { id }),
+  git && worktree("New worktree", "new", { space: id }, { width: 440, height: 260 }),
+  git && worktree("Open worktree", "open", { space: id }, OPENING),
+  git === "linked" && worktree("Remove worktree", "remove", { space: id }, { width: 440, height: 260 }),
+  { id: "color", label: "Color", colors: true },
+  command("Close space", "x", "space.close", { id }, { line: true }),
+].filter(Boolean);
+
+export async function checkoutOf(id) {
+  const space = spaces().find((one) => one.id === id), tabs = new Set((space?.tabs ?? []).map((tab) => tab.id));
+  const cwd = panes().find((pane) => tabs.has(pane.tab) && pane.cwd)?.cwd || space?.folder;
+  if (!cwd) return null;
+  const read = (what) => exec("git", ["rev-parse", "--path-format=absolute", what], { cwd, on: space.machine });
+  const [top, common] = await Promise.all([read("--show-toplevel"), read("--git-common-dir")]);
+  if (top.code !== 0 || common.code !== 0) return null;
+  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+}
+
+// The + button's. `agents` is what the computer has, most picked first.
+const NOT_THERE = 2; // How many it names that aren't installed, so it's plain that more can be.
+export function newRows(t, agents, failed) {
+  const space = spaces().find((one) => one.active)?.id, off = !space;
+  const installed = agents.filter((agent) => agent.installed), others = failed ? [] : agents.filter((agent) => !agent.installed).slice(0, NOT_THERE);
+  const agent = (one, i) => ({ id: `agent-${one.key}`, label: one.name, icon: one.tint ? svg(one.icon).size(ICON).text_color(t.foreground) : image(one.icon).size(ICON),
+    ...(one.installed ? { hint: i < 9 ? String(i + 1) : "", digit: i < 9 ? String(i + 1) : null, go: () => run("tab.new", { space, argv: one.run }) } : { hint: "not installed", off: true }) });
+  const list = [...installed, ...others].map(agent);
+  if (failed) list.push({ id: "agents-failed", label: "Couldn't check which agents are installed", off: true });
+  else if (!agents.length) list.push({ id: "agents-checking", label: "Checking which agents are installed…", off: true });
+  const folder = panes().find((pane) => pane.focused)?.cwd;
+  return [
+    { id: "terminal", label: "Terminal", icon: svg("icons/shell.svg").size(ICON), hint: shortcutFor("tab.new"), go: () => run("tab.new", { space }) },
+    ...list.map((row, i) => (i ? row : { ...row, title: "Start an agent" })),
+    command("New space", "plus", "space.new", undefined, { line: true }),
+    worktree("New worktree", "new", { space, folder }, { width: 460, height: 280 }, { off }),
+    worktree("Open worktree", "open", { space, folder }, OPENING, { off }),
+  ];
+}

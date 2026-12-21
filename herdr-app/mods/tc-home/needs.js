@@ -11,6 +11,7 @@ import { openList } from "./shared/docs-open.js";
 import { CARD_RADIUS, TEXT, dress, lookOf } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
+import { tipOn } from "./shared/tip.js";
 import { CHECK, HIDDEN, count, goTo, solid } from "./parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, askEdge, askFill, askOver, askPress } from "./style.js";
 
@@ -54,7 +55,7 @@ function card(t, item, room, tight, done) {
   // Whole to two lines, and to four for a session's own question, which can be a command it wants to run.
   const words = room - 28 - 8 - 12 - (under ? 0 : textPx(label, TEXT) + 40 + (mark ? textPx("Mark done", TEXT) + 26 : 0) + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title, whole = item.kind === "agent", { first, rest, cut } = twoLines(asks, ASK, whole ? words * 3.6 : words);
   return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(askFill(t)), { radius: CARD_RADIUS - 1, color: askOver(t), press: askPress(t), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(CARD_RADIUS).border_1().border_color(askEdge(t)).cursor_pointer()
-    .when(whole ? Boolean(rest) : cut, (e) => e.tooltip(item.title)).on_click((_e, cx) => { go(cx); cx.notify(); })
+    .when(whole ? Boolean(rest) : cut, (e) => e.map(tipOn(t, `${name}-card`, item.title))).on_click((_e, cx) => { go(cx); cx.notify(); })
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.blocked), done, CHECK).mx(-3)))
     .child(v_flex().flex_1().min_w(0)
       .when(whole, (e) => e.child(div().max_h(88).overflow_hidden().text_size(ASK).line_height("22px").font_medium().text_color(t.foreground).child([first, rest && "…"].join(""))))
@@ -80,8 +81,8 @@ export function needs(t, view, cx) {
           .when(Boolean(said.lead), (e) => e.child(div().flex_none().text_color(t.ansi9).child(said.lead))).child(div().min_w(0).child(said.says)))
         .when(beside && Boolean(line), (e) => e.child(line)))
       .when(!beside && Boolean(line), (e) => e.child(line))
-      .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
+      .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
     .child(motion.room("needs", short ? 6 : 10))
     .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key))], 8)))
     .when(items.length > shown.length || (view.allNeeds && items.length > MOST), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", view.allNeeds ? "Show fewer" : `Show ${items.length - shown.length} more`, t, () => view.showAll(!view.allNeeds), null, true).ml(-10))));

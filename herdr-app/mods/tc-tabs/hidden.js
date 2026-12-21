@@ -4,6 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, panes, props, run, spaces } from "herdr";
 import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
+import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { liveTerminals, markOf, picture, tabFace } from "./tab.js";
@@ -24,10 +25,9 @@ export class HiddenTabs {
     const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.ids.includes(tab.id)), long = tabs.length > MOST;
     this.at = Math.max(0, Math.min(this.at, tabs.length - 1)); // The one it was on can have closed.
     const pick = (tab) => { close(); run("tab.select", { id: tab.id }); };
-    // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own. It has no shadow,
-    // which Herdr would cut off square at the popup's edge.
+    // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
     const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1;
-    return v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
+    return shaded(v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
       .when(long, (el) => el.h(hiddenHeight(tabs.length)).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
@@ -51,6 +51,6 @@ export class HiddenTabs {
           .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
           .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(face.name))
           .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, markOf(face.state))].filter(Boolean)));
-      }));
+      })), close);
   }
 }

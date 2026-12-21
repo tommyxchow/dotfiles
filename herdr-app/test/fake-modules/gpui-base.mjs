@@ -61,6 +61,9 @@ export const Popover = { new: (id) => element("popover").id(id) };
 // it from the card's own `card`.
 export const HoverCard = { new: (id) => element("hover_card").id(id) };
 
+// The bare surface under a popover: its trigger and, while it has any, its content.
+export const Popup = { new: (id, trigger) => element("popup").id(id).trigger(trigger) };
+
 // What a mod set the window's theme to, in order. A test that wants it to take gives `hear`.
 export const themeSet = [];
 export const set_theme = (theme) => { themeSet.push(theme); themeSet.hear?.(theme); };

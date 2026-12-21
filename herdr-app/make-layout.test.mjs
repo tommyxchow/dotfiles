@@ -61,6 +61,10 @@ test("the sidebar's top, spaces and agents parts move to tc-side, and its foot s
   assert.deepEqual(at(tc, 0, 5).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
+test("a right-click in a terminal opens our menu", () => {
+  assert.equal(tcLayout(main(), "0.1.20").terminal_menu, "tc-menu");
+});
+
 test("Spaces can shrink to its heading, and Agents keeps Herdr's own floor", () => {
   const from = main();
   for (const part of from.children[0].children[1].children) part.min = 90;

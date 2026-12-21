@@ -11,7 +11,8 @@ import { codeFont } from "./code-font.js";
 import { textPx } from "./lines.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill } from "./motion.js";
-import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD } from "./look.js";
+import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, UI_FONT } from "./look.js";
+import { tipOn } from "./tip.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
 // advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
@@ -26,8 +27,6 @@ export const titleSize = (width) => (width < 560 ? 24 : 30);
 export const serif = () => layoutOptions().docs_font === "libron";
 const serifFont = () => (SERIFS.find((s) => s.value === layoutOptions().docs_serif) ?? SERIFS[0]).family;
 export const pageFont = () => (serif() ? serifFont() : UI_FONT);
-// Herdr's own font (make-layout.mjs), for the rows of a page that are controls, not reading.
-export const UI_FONT = "Allo TT";
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90, COLUMN_FAIR = 120;
@@ -146,7 +145,7 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, 
   const body = div().map(codeFont()).overflow_hidden().child(div().m(-1).mt(language ? -11 : -1).child(text));
   // Both ways are its own to scroll, as a wide table's are.
   const code = !sideways ? body : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0());
-  const type = (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).tooltip(act.tip));
+  const type = (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip)));
   const wraps = (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }));
   if (!language) return rounded(t, v_flex().p(1)
     .child(h_flex().items_stretch().child(div().flex_1().min_w(0).child(code))
@@ -157,7 +156,7 @@ function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, 
     .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(language))
     .when(Boolean(act), type).when(long, wraps)
     // Only its icon changes once pressed, so the strip holds still.
-    .child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), true).when(copy.done, (e) => e.tooltip("Copied")));
+    .child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), true).when(copy.done, tipOn(t, `copy-${id}`, "Copied")));
   return rounded(t, v_flex().p(1).child(strip).child(code));
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd
@@ -174,8 +173,8 @@ function stepRow(t, id, block, width, { copy, act, command: isCommand }, marks, 
   const text = div().flex_1().min_w(0).py(under ? 0 : 3).text_size(size).line_height(1.5).when(command, (e) => e.map(codeFont())).child(markedWords(id, words, found, onSelect));
   // A long name is cut short beneath, where it can be wider than the row.
   const acts = h_flex().when(!under, (e) => e.flex_none()).min_w(0).gap(4).items_center().font_family(UI_FONT)
-    .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).tooltip(act.tip)))
-    .when(!act, (e) => e.child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), false, true).when(copy.done, (b) => b.tooltip("Copied"))));
+    .when(Boolean(act), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")).child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
+    .when(!act, (e) => e.child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), false, true).when(copy.done, tipOn(t, `copy-${id}`, "Copied"))));
   const box = (under ? v_flex().pt(8).gap(6) : h_flex().gap(12).items_center().py(FLOAT_PAD)).pr(FLOAT_PAD).pl(CODE_PAD).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.hover);
   return under ? box.pb(FLOAT_PAD).child(text.flex_none().w(room)).child(h_flex().justify_end().child(acts)) : box.child(text).child(acts);
 }
@@ -248,7 +247,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 export function copyButton(t, id, { on = true, done, click }, tip) {
   return lit(t, id, div()).size(BUTTON).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
-    .text_color(done ? t.ansi2 : t.dim).tooltip(done ? "Copied" : tip)
+    .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip))
     .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
     .child(checkOver(t, id, "mods/tc-docs/copy.svg", done));

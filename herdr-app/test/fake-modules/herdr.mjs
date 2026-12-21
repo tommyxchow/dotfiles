@@ -76,7 +76,7 @@ export const setAgentOrder = (order) => { host.order = order; };
 // `host.refuse` says which commands throw, as Herdr does for a computer it cannot reach.
 export const run = (command, args) => { if (host.refuse?.(command)) throw new Error("refused"); host.ran.push([command, args]); };
 export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); };
-export const closeOverlay = () => {};
+export const closeOverlay = (id) => { host.state.closed = id; };
 export const props = () => host.state.props;
 export const theme = () => host.state.theme ?? THEME;
 export const themes = () => [];
@@ -100,7 +100,7 @@ export const notify = (note) => host.state.notify?.(note);
 export const terminalRows = () => [];
 export const commands = () => [];
 export const fonts = () => host.state.fonts ?? ["Allo TT Tabular"];
-export const knownAgents = () => [];
+export const knownAgents = async () => host.state.knownAgents ?? [];
 export const placement = () => null;
 export const setWindowTitle = () => {};
 export const setBadge = () => {};
