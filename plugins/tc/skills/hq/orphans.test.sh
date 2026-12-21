@@ -9,7 +9,7 @@ script="$here/orphans.sh"
 # The stubs sit on PATH in the shell's own form. The fixture's folders use a
 # C:/ path on Windows, so none sits under /tmp, which the stubbed Mac counts as
 # a temp folder.
-base="$(mktemp -d)"
+base="$(mktemp -d)" || exit 1
 trap 'rm -rf "$base"' EXIT
 tmp=$base
 command -v cygpath >/dev/null && tmp=$(cygpath -m "$base")
@@ -240,11 +240,46 @@ printf '%s\n' \
   "735|200|01:00:00|/usr/local/bin/node|$wt/ending|node node_modules/typescript-language-server/lib/cli.mjs --stdio" \
   "737|200|01:00:00|C:/Users/me/.local/bin/claude.exe|$wt/ending|rg --ant-search-server" \
   "736|200|01:00:00|/usr/local/bin/go|$tmp/main|go run ./other" >>"$stub/table"
+# Servers whose options or folder only mention such a name, then helpers in the
+# ways they are started.
+printf '%s\n' \
+  "750|200|01:00:00|/usr/local/bin/node|$wt/ending|node server.js --config configs/mcp-dev.json" \
+  "751|200|01:00:00|/usr/local/bin/node|$wt/ending|node --require ./mcp-log.js server.js" \
+  "752|200|01:00:00|/usr/local/bin/node|$wt/ending|node tools/mcp-board/server.js" \
+  "753|200|01:00:00|/usr/local/bin/node|$wt/ending|node server.js --log language-server.log" \
+  "754|200|01:00:00|/usr/local/bin/deno|$wt/ending|deno run --config mcp-dev.json server.ts" \
+  "755|200|01:00:00|/usr/local/bin/node|$wt/ending|node --watch-path ./mcp server.js" \
+  "756|200|01:00:00|/usr/local/bin/npm|$wt/ending|npm --workspace packages/mcp run dev" \
+  "757|200|01:00:00|/usr/local/bin/pnpm|$wt/ending|pnpm run dev:mcp" \
+  "758|200|01:00:00|/usr/local/bin/bun|$wt/ending|bun run mcp" \
+  "759|200|01:00:00|/usr/local/bin/bun|$wt/ending|bun --config mcp.toml run server.ts" \
+  "770|200|01:00:00|C:/Program Files/nodejs/node.exe|$wt/ending|\"C:\\Program Files\\nodejs\\node.exe\" server.js --config configs/mcp-dev.json" \
+  "771|200|01:00:00|C:/Program Files/nodejs/node.exe|$wt/ending|\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\my apps\\web\\server.js\" --log \"mcp.log\"" \
+  "773|200|01:00:00|/usr/local/bin/node|$wt/ending|node /opt/pnpm/bin/pnpm.mjs mcp" \
+  "774|200|01:00:00|/usr/local/bin/node|$wt/ending|node $wt/ending/.yarn/releases/yarn-4.1.0.cjs mcp" \
+  "775|200|01:00:00|/usr/local/bin/node|$wt/ending|node server.js mcp" \
+  "776|200|01:00:00|/usr/local/bin/node|$wt/ending|some-launcher mcp" \
+  "777|200|01:00:00|/usr/local/bin/node|$wt/ending|npx @modelcontextprotocol/inspector" \
+  "778|200|01:00:00|/usr/local/bin/node|$wt/ending|uvx fastmcp dev server.py" \
+  "780|200|01:00:00|/usr/local/bin/node|$wt/ending|\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\npm\\node_modules\\corepack\\dist\\pnpx.js\" @playwright/mcp@latest" \
+  "781|200|01:00:00|/usr/local/bin/node|$wt/ending|node /opt/pnpm/bin/pnpm.mjs dlx @playwright/mcp@latest" \
+  "782|200|01:00:00|/usr/local/bin/node|$wt/ending|node $wt/ending/.yarn/releases/yarn-4.1.0.cjs dlx @playwright/mcp" \
+  "783|200|01:00:00|/usr/local/bin/node|$wt/ending|node $wt/ending/node_modules/shadcn/dist/index.js mcp" \
+  "784|200|01:00:00|/usr/local/bin/node|$wt/ending|docker mcp gateway run" \
+  "772|200|01:00:00|C:/Program Files/nodejs/node.exe|$wt/ending|\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js\" -y @playwright/mcp@latest" \
+  "760|200|01:00:00|/usr/local/bin/node|$wt/ending|npx -y @modelcontextprotocol/server-filesystem ." \
+  "761|200|01:00:00|/usr/local/bin/node|$wt/ending|npm exec shadcn@latest mcp" \
+  "762|200|01:00:00|/usr/local/bin/python3|$wt/ending|python3 -m mcp_server_fetch" \
+  "763|200|01:00:00|C:/Program Files/nodejs/node.exe|$wt/ending|\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\My Tools\\figma-mcp\\dist\\index.js\"" \
+  "765|200|01:00:00|/usr/local/bin/node|$wt/ending|npx -y @playwright/mcp@latest --headless" \
+  "766|200|01:00:00|/usr/local/bin/pnpm|$wt/ending|pnpm dlx mcp-server-git" \
+  "767|200|01:00:00|/usr/local/bin/uv|$wt/ending|uv run --with mcp fastmcp run /opt/notes/server.py" \
+  "764|200|01:00:00|/usr/local/bin/dart|$wt/ending|dart language-server --protocol=lsp" >>"$stub/table"
 out=$(bash "$script" --started "$wt/ending" 200 999999)
-for pid in 731 732 202 713; do
+for pid in 731 732 202 713 750 751 752 753 754 755 756 757 758 759 770 771 773 774 775 776 777 778; do
   printf '%s\n' "$out" | grep -q " $pid in " || fail "--started names $pid, which ending the agent would stop, got: $out"
 done
-for pid in 730 733 203 734 735 736 737; do
+for pid in 730 733 203 734 735 736 737 760 761 762 763 764 765 766 767 772 780 781 782 783 784; do
   printf '%s\n' "$out" | grep -q " $pid in " && fail "--started leaves out $pid, which nobody else uses there"
 done
 # A folder or a shell that only mentions such a name hides no server: in the
@@ -256,9 +291,10 @@ for name in fix-mcp-auth fix-language-server; do
     "740|200|01:00:00|/bin/bash|$wt/$name|bash -c cd $unixy/$name && node server.js" \
     "741|740|01:00:00|/usr/local/bin/node|$wt/$name|node server.js" \
     "742|200|01:00:00|/bin/bash|$wt/$name/web|bash -c node web.js > $wt/$name/dev.log" \
-    "743|742|01:00:00|/usr/local/bin/node|$wt/$name/web|node $wt/$name/node_modules/vite/bin/vite.js" >>"$stub/table"
+    "743|742|01:00:00|/usr/local/bin/node|$wt/$name/web|node $wt/$name/node_modules/vite/bin/vite.js" \
+    "744|200|01:00:00|/usr/local/bin/node|$wt/$name|\"/opt/my node/bin/node\" \"$wt/$name/node_modules/vite/bin/vite.js\"" >>"$stub/table"
   out=$(bash "$script" --started "$wt/$name" 200 999999)
-  for pid in 741 743; do
+  for pid in 741 743 744; do
     printf '%s\n' "$out" | grep -q " $pid in " || fail "--started names $pid in $name, got: $out"
   done
 done

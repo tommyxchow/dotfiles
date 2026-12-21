@@ -85,7 +85,8 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) fold=1 ;;
 esac
 
-tmp=$(mktemp)
+# An empty $tmp would put the table in the folder this runs from.
+tmp=$(mktemp) || { echo "orphans: no temp file could be made, so leftover processes weren't checked"; exit 1; }
 trap 'rm -f "$tmp" "$tmp.table"' EXIT
 
 # The process table takes most of the time, so it runs while the rest is read.
@@ -158,26 +159,68 @@ fi
     return ""
   }
   function ended(p) { return p + 0 <= 1 || !(p in name) }
-  # The command line of p in lower case, with its own folder and the worktree
-  # cut out, in the C:/ and the Git Bash /c/ form, so a dev server in a
-  # worktree like fix-mcp-auth is not taken for an MCP server.
-  function command(p,   line) {
+  # Reads what p runs into `program`, the script or package its runner was
+  # given or else the program itself, and `verb`, the word right after it, both
+  # in lower case, with `package` set when it is an installed one. Options stay out, so a dev server given --config
+  # mcp-dev.json is not taken for an MCP server. So do the folders of a script
+  # in the worktree, since a worktree like fix-mcp-auth names its task. Both
+  # stay empty when it can only be guessed: after an option that may or may not
+  # take a value, or for a script of the project, like `pnpm run dev:mcp`.
+  function read_command(p,   line, word, skip, via, how) {
     line = tolower(args[p])
     gsub(/\\/, "/", line)
-    return cut(cut(line, tolower(norm(cwd[p]))), tolower(area))
+    program = verb = package = ""
+    while (match(line, /^[ \t]*("[^"]*"|[^ \t"])+/)) {
+      word = substr(line, 1, RLENGTH)
+      line = substr(line, RLENGTH + 1)
+      gsub(/^[ \t]+|"/, "", word)
+      if (skip) { skip = 0; continue }
+      if (program != "") { if (word !~ /^-/) verb = word; return }
+      if (word ~ /^-/) {
+        if (word ~ /=/ || word ~ /^(-y|--yes|-m|-s|--silent|-q|--quiet|-a|--allow-all|--bun|--no-install|--no-warnings|--enable-source-maps|--watch|--hot)$/) continue
+        skip = word ~ /^(-r|--require|--import|--loader|--experimental-loader|--env-file|-c|--dir|--cwd|--directory|--project|--prefix|-f|--filter|-p|--package|--from|--with|--python)$/
+        if (skip) continue
+        return
+      }
+      if (word ~ /(^|\/)(node|bun|bunx|deno|pnpm|pnpx|pnx|npm|npx|yarn|dart|python[0-9.]*|py|uv|uvx)(\.exe|\.cmd)?$/ || word ~ /(^|\/)(npx-cli|npm-cli|pnpm|pnpx|pnx|yarn(pkg)?(-[0-9][0-9a-z.-]*)?)\.[cm]?js$/) {
+        via = word
+        sub(/^.*\//, "", via)
+        sub(/(-cli)?\.(exe|cmd|[cm]?js)$/, "", via)
+        sub(/^yarn.*/, "yarn", via)
+        continue
+      }
+      if (word ~ /^(run|exec|dlx|x|tool)$/) { how = word; continue }
+      if (via ~ /^(npm|pnpm|yarn)$/ && how !~ /^(exec|dlx|x)$/) return
+      if (via == "bun" && how == "run" && word !~ /\//) return
+      package = via ~ /^(npx|pnpx|pnx|bunx|uvx|npm|pnpm|yarn)$/ || how ~ /^(exec|dlx|x|tool)$/ || word ~ /(^|\/)(node_modules\/|docker(\.exe)?$)/
+      program = named(word, tolower(norm(cwd[p])))
+    }
   }
-  function cut(line, dir,   at) {
-    if (dir == "" || dir == "/") return line
-    while ((at = index(line, dir)) > 0) line = substr(line, 1, at - 1) substr(line, at + length(dir))
-    if (dir ~ /^[a-z]:\//) return cut(line, "/" substr(dir, 1, 1) substr(dir, 3))
-    return line
+  # The part of a program that says what it is: all of an installed one, and of
+  # a script in the worktree or its folder only the package or file name.
+  function named(path, at) {
+    if (path ~ /^\/[a-z]\//) path = substr(path, 2, 1) ":" substr(path, 3)
+    if (path ~ /^(\/|[a-z]:\/)/ && !inside(path, at) && !inside(path, tolower(area))) return path
+    if (path ~ /(^|\/)node_modules\//) sub(/^.*node_modules\//, "", path)
+    else if (path !~ /^@/) sub(/^.*\//, "", path)
+    return path
   }
   # An agent starts its MCP servers itself, like @playwright/mcp or a uvx
   # mcp-server-*, so finished-workers.sh can tell them from a server left up.
-  function mcp(p) { return command(p) ~ /mcp/ }
+  # An inspector or `fastmcp dev` has a page someone may have open, so it is a
+  # server. The word mcp after a project script or an unknown launcher may name
+  # a script, so it counts only after an installed package, like `shadcn mcp`.
+  function mcp(p) {
+    read_command(p)
+    if (program ~ /inspector/ || verb ~ /^(dev|inspect)$/) return 0
+    return program ~ /(^|[^a-z0-9])(fast)?mcp([^a-z0-9]|$)|modelcontextprotocol/ || (package && verb ~ /^mcp(-server)?$/)
+  }
   # What else it runs only for itself: language servers, and the search server
-  # Claude Code keeps up as `rg --ant-search-server` (seen 2026-12-19).
-  function helps(p) { return mcp(p) || command(p) ~ /language-server|langserver|tsserver|--ant-search-server/ }
+  # Claude Code keeps up as `rg --ant-search-server` (seen 2026-12-19). A
+  # helper this misses counts as a server, which keeps the worker open.
+  function helps(p) {
+    return mcp(p) || program ~ /language-server|langserver|tsserver/ || verb == "language-server" || args[p] ~ /(^|[ "])--ant-search-server([ "]|$)/
+  }
   # Whether p traces to the agent, for --started: 1 when ending the agent would
   # take something with it that others may use, 2 when p serves only the agent.
   # A folder that cannot be read counts as in the worktree.
