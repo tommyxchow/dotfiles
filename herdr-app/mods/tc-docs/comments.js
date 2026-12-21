@@ -139,7 +139,10 @@ export class Comments {
   // One edited while it was on its way went as it was, so it has to go again.
   went(place, sent, how) {
     const { list } = commentsOn(place), words = new Map(sent.map((c) => [c.id, c.text]));
-    if (sent.length) keepComments(place, { list: list.map((c) => (!words.has(c.id) ? c : words.get(c.id) === c.text ? { id: c.id, on: c.on, text: c.text, sent: how.at, to: how.to, copied: how.copied } : { ...c, was: how.at })) });
+    const after = (c) => (!words.has(c.id) ? c : words.get(c.id) === c.text ? { id: c.id, on: c.on, text: c.text, sent: how.at, to: how.to, copied: how.copied } : { ...c, was: how.at });
+    if (sent.length) keepComments(place, { list: list.map(after) });
+    // One removed meanwhile went too, so Undo brings it back as sent.
+    for (const one of this.removed) if (!one.comment.sent) one.comment = after(one.comment);
   }
 
   // ---- drawing

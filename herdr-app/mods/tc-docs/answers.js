@@ -14,10 +14,10 @@ import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
 import { ANSWERS, BOARD_ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
-import { inDoc } from "./shared/answer-text.js";
+import { inDoc, sameQuestion, saysMore } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
-import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
+import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, sameAs, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
 import { figures } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
@@ -73,7 +73,8 @@ export function settle(doc) {
 }
 function finish(doc, { named, went }) {
   keepAnswers(doc, { held: null, settled: { text: doc.verdict?.text, keys: questionsIn(doc).map((q) => q.key) }, ...(named && { named: { ...named, went } }) });
-  setDone(doc, true);
+  // Its session can have taken the verdict out as it got the answers, which asks for nothing.
+  if (doc.verdict) setDone(doc, true);
 }
 
 // What a doc still asks, which is all that says whether it's done: `own` are its questions with no answer sent,
@@ -182,7 +183,7 @@ export function publishPlans(docs) {
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
 
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
-// - A question that asks the same, written another way, keeps its answer (isReworded).
+// - A question that asks the same, written another way, keeps its answer (isReworded), sent or not.
 // - A new verdict over questions that are all answered waits until that session stops, so its edits on
 //   the way don't ask you again.
 // - A question sent back asks again once that session stops with the same choices.
@@ -223,16 +224,30 @@ function noteOut(doc, questions) {
 }
 function reword(doc) {
   const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((q) => q.key));
-  const left = Object.entries(said).filter(([key, answer]) => answer.sent && answer.asked?.of && !here.has(key));
+  const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)), left = all.filter(([, answer]) => answer.sent && answer.asked.of), unsent = all.filter(([, answer]) => isUnsent(answer));
+  if (unsent.length) keepUnsent(doc, questions, unsent);
   if (!left.length) return;
   for (const q of questions.filter((q) => !said[q.key])) {
     const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)))?.[1];
     // The old one stays too, since the sidebar may still know the question by it.
     if (answer) say(doc, q, answer);
   }
-  const { settled } = answersTo(doc), moved = questions.filter((q) => !said[q.key] && answersTo(doc).said[q.key]).map((q) => q.key);
+  const { settled } = answersTo(doc), moved = questions.filter((q) => !said[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
   if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
 }
+// What you picked or wrote and haven't sent goes along with its question. A pick stays behind where a choice says
+// something else now, but the note is your own words, so it goes too, as long as the question still asks the same.
+function keepUnsent(doc, questions, unsent) {
+  for (const [key, answer] of unsent) {
+    const { said } = answersTo(doc), { pick, note, told } = answer, { [key]: _old, ...rest } = said, same = questions.find((q) => !said[q.key]?.sent && !isAnswered(said[q.key]) && isReworded(answer.asked, asSidebar(q)));
+    if (same) { keepAnswers(doc, { said: { ...rest, [same.key]: { ...said[same.key], ...answer } } }); continue; }
+    const q = note?.trim() && questions.find((q) => !said[q.key]?.sent && !said[q.key]?.note?.trim() && isAlike(answer.asked, q));
+    if (q) keepAnswers(doc, { said: { ...rest, ...(pick && { [key]: { ...answer, note: "" } }), [q.key]: { ...said[q.key], note, ...(told && { told }), asked: knownBy(asSidebar(q)) } } });
+  }
+}
+// The number and what it asks. A number alone can be another question by now. One that only says more, or less, is the
+// same where its choices are too, but not with a yes and a no, which one word more can turn around.
+const isAlike = ({ id, of, title }, q) => (id ?? null) === (q.id ?? null) && (sameQuestion(title, plain(q.title)) || (Boolean(of) && of === sameAs(asSidebar(q)) && !q.options.some((o) => /^(?:yes|no)\b/i.test(flat(o.label))) && saysMore(title, plain(q.title))));
 // The session says its doc is ready, so what was sent back is asked afresh, and what waited for it to stop is asked now.
 export function askNow(doc) {
   const { said, held } = answersTo(doc), text = doc.verdict?.text, questions = questionsIn(doc), back = questions.filter((q) => isOut(said[q.key]));
@@ -285,26 +300,39 @@ export class Answers {
       const key = this.noteKey(doc, q), kept = said[q.key]?.note ?? "", known = this.notes.get(key);
       // One that went leaves the box, though it was sent with the caret still in it.
       if (known) { if (!known.typed && (!known.focused || known.input.value().trim() === said[q.key]?.told?.text) && known.input.value() !== kept) known.input.set_value(kept); continue; }
-      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, focused: false, typed: 0, filled: Boolean(kept.trim()) };
+      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, doc, q, key, focused: false, typed: 0, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
       input.on("change", (_e, cx) => {
         const value = input.value(), filled = Boolean(value.trim());
         if (!note.typed) { // What's kept can have changed since the last key.
-          const kept = answersTo(doc).said[q.key]?.note ?? "";
+          const kept = answersTo(doc).said[note.q.key]?.note ?? "";
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
         }
         note.typed = Date.now();
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
-        if (this.writing?.key === key && filled === note.filled && !this.failed) return;
+        if (this.writing?.key === note.key && filled === note.filled && !this.failed) return;
         note.filled = filled; this.failed = null;
-        if (this.writing?.key !== key) this.writing = { key, question: q.key };
+        if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
       input.on("focus", (_e, cx) => { note.focused = true; cx.notify(); });
-      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.keepNotes(doc); cx.notify(); });
+      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.keepNotes(note.doc); cx.notify(); });
       this.notes.set(key, note);
+    }
+  }
+
+  // Takes what isn't sent along to a question its session just worded another way, with the box you may be typing in.
+  catchUp(doc) {
+    if (!sendUnderWay(doc)) reword(doc);
+    const questions = questionsIn(doc), here = new Set(questions.map((q) => this.noteKey(doc, q))), { said } = answersTo(doc);
+    for (const [from, note] of this.notes) {
+      if (!from.startsWith(`${doc.key}|`) || here.has(from) || !(note.typed || (note.focused && !said[note.q.key]?.sent))) continue; // Words that went stay behind.
+      const about = knownBy(asSidebar(note.q)), q = questions.find((q) => isReworded(about, asSidebar(q))) ?? questions.find((q) => isAlike(about, q)), key = q && this.noteKey(doc, q);
+      if (!q || this.notes.get(key)?.typed) continue;
+      this.notes.delete(from); this.notes.set(key, Object.assign(note, { doc, q, key }));
+      if (this.writing?.key === from) this.writing = { key, question: q.key };
     }
   }
 
@@ -315,17 +343,19 @@ export class Answers {
       if (!note?.typed || Date.now() - note.typed < rested) continue;
       note.typed = 0;
       const value = note.input.value(), kept = answersTo(doc).said[q.key];
-      if (!kept?.sent) say(doc, q, { note: value, returned: false });
+      if (!kept?.sent) say(doc, q, { note: value, returned: false, asked: this.about(doc, q) });
       // The sidebar sent the answer while this was being typed, so the note still has to go.
       else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null, back: false }); askAgain(doc); }
     }
   }
-  tick(doc) { adopt(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
+  // Who was told of its last round stays with it.
+  about(doc, q) { return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) }; }
+  tick(doc) { adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
 
   pick(doc, q, letter) {
     if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
     this.failed = null;
-    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter, returned: false });
+    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter, returned: false, asked: this.about(doc, q) });
   }
 
   // The recommended choice for each question with no answer yet.
@@ -338,12 +368,12 @@ export class Answers {
   waiting(doc) { const said = this.said(doc); return questionsIn(doc).filter((q) => isAnswered(said[q.key]) && !said[q.key].sent); }
 
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
-  // The doc stops asking once nothing in it is left to answer.
-  async send(doc, cx) {
+  // The doc stops asking once nothing in it is left to answer. `only` leaves the comments, which may be half written.
+  async send(doc, cx, { only = false } = {}) {
     if (this.sending(doc)) return;
     const asks = needsYou(doc, state());
-    if (asks) { adopt(doc); this.keepNotes(doc); }
-    const list = asks ? this.waiting(doc) : [], comments = this.comments.take(doc), to = asker(doc);
+    if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
+    const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = asker(doc);
     if (!list.length && !comments.length) return;
     const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), id = `page-${Date.now()}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
@@ -374,9 +404,9 @@ export class Answers {
       if (!list.length) { this.busy--; return cx.notify(); } // Comments answer nothing, so the doc asks what it did.
       // The session may have added a question meanwhile, so only a doc just read is marked done.
       for (const key of places) tellRow(key);
+      // Whatever the doc says by now, the answers go in the log.
       let now = null;
-      for (const key of places) now = (await this.latest(key, cx)) ?? now;
-      settle(now);
+      try { for (const key of places) now = (await this.latest(key, cx)) ?? now; settle(now); } catch (e) { console.log(`tc-docs: couldn't mark ${doc.key} answered: ${e?.message ?? e}`); }
       await logDecision(list, went, { by: to.name ?? "", to: to.address, path: now?.path ?? doc.path });
     } catch (e) { console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`); }
     this.busy--;
@@ -386,7 +416,7 @@ export class Answers {
   change(doc, q) {
     const { pick, note } = answersTo(doc).said[q.key];
     this.unfolded.delete(this.noteKey(doc, q));
-    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note } } });
+    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q) } } });
   }
 
   // ---- drawing

@@ -3542,6 +3542,16 @@ test("one question's recommended answer goes out from its card, and a note says 
   assert.equal(notes[0].title, "Sent to nav");
 });
 
+test("a card's one-click answer leaves a comment still being written", async () => {
+  const sent = [], comment = { id: "c1", on: { kind: "text", text: "The list.", section: "", index: 0 }, text: "Half a thou" };
+  const { draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" },
+    { terminals: [NAV_SESSION], shared: { "tc.docs.comments": { [key("a.md")]: { list: [], drafts: [comment] } }, "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; } });
+  click(find(draw(), `next-${key("a.md")}`), cx); await settle(); await settle();
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0][2], /Half a thou/);
+  assert.deepEqual(host.state.shared["tc.docs.comments"][key("a.md")].drafts, [comment]);
+});
+
 test("the doc on screen and its section can be looked up, once the scrolling rests", async () => {
   const { docs, draw, cx } = await open();
   const here = () => { const { path, section } = host.state.shared["tc.docs.here"] ?? {}; return [path?.split("/").at(-1), section]; };

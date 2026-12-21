@@ -814,6 +814,91 @@ test("a question worded another way keeps its answer, and one with another choic
   assert.equal(kept()[changed.key], undefined);
 });
 
+const keysNow = async (page) => (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc()).map((q) => q.key);
+const saved = async (page, from, to) => { page.files["picks.md"] = page.files["picks.md"].replace(from, to); await page.docs.load(page.cx); page.docs.answers.tick(page.docs.doc()); };
+
+test("a pick not sent yet stays when its question is worded another way, and only the note when a choice changes", async () => {
+  const page = await open();
+  await page.click(page.choice(0, "b")); page.type(0, "But smaller."); page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, "Which direction?", "Which direction should it go?");
+  let [first] = await keysNow(page);
+  assert.notEqual(first, page.q[0]);
+  assert.deepEqual([kept()[first].pick, kept()[first].note], ["b", "But smaller."]);
+  assert.match(bar(page), /^1 of 2 answered/);
+  await saved(page, "- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  [first] = await keysNow(page);
+  assert.deepEqual([kept()[first].pick ?? null, kept()[first].note], [null, "But smaller."], "b is another choice now");
+  assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "But smaller.");
+  await page.click("answers-send");
+  assert.match(page.sent[0][2], /^20\b.*But smaller\./);
+});
+
+test("a note never becomes the answer to another question that takes its number", async () => {
+  const page = await open();
+  page.type(0, "Yes, delete the old one"); page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, /## 20[\s\S]*?(?=## 21)/, ""); await saved(page, "## 21. Answer here?", "## 20. Answer here?");
+  assert.match(bar(page), /^0 of 1 answered/);
+  await page.click("answers-send");
+  assert.deepEqual(page.sent, []);
+
+  const same = await open({ body: PICKS.replace(/(## 20\. Which direction\?\n)[\s\S]*?(?=## 21)/, (_all, head) => `${head}\n${PICKS.slice(PICKS.indexOf("- **", PICKS.indexOf("## 21")))}\n`) });
+  same.type(0, "Yes, delete it"); same.docs.answers.keepNotes(same.docs.doc());
+  await saved(same, /## 20[\s\S]*?(?=## 21)/, ""); await saved(same, "## 21. Answer here?", "## 20. Answer here?");
+  assert.match(bar(same), /^0 of 1 answered/, "though both are a yes or a no");
+});
+
+test("a note goes along when its question only gains a few words", async () => {
+  const page = await open();
+  page.type(0, "Neither, do it like the Files panel."); page.docs.answers.keepNotes(page.docs.doc());
+  page.type(1, "Yes, here."); page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, "Which direction?", "Which direction for the panel?"); await saved(page, "Answer here?", "Answer anywhere but here?");
+  assert.match(bar(page), /^1 of 2 answered/, "but not where a yes could mean the opposite now");
+});
+
+test("a note that went stays gone from its box when the question gets other choices", async () => {
+  const page = await open(), input = page.type(0, "Show me both."); input.listeners.focus({}, page.cx);
+  await page.click("answers-send");
+  await saved(page, "- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  const [first] = await keysNow(page);
+  assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "");
+});
+
+test("a pick goes back with its question to a wording where one was taken back", async () => {
+  const page = await open();
+  await page.click(page.choice(0, "b")); await page.click(page.choice(0, "b"));
+  await saved(page, "Which direction?", "Which direction should it go?");
+  await page.click(`choice-${(await keysNow(page))[0]}-a`);
+  await saved(page, "Which direction should it go?", "Which direction?");
+  assert.equal(kept()[page.q[0]].pick, "a");
+  assert.match(bar(page), /^1 of 2 answered/);
+});
+
+test("what you said last round stays with a note that moves to its question's new choices", async () => {
+  const page = await open(), told = { text: "Show more", at: 5 };
+  host.state.shared["tc.docs.answers"][KEY].said = { [page.q[0]]: { pick: null, note: "", sent: null, told, asked: { id: "20", to: "t14" } } };
+  page.type(0, "Smaller."); page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, "- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
+  const [first] = await keysNow(page);
+  assert.deepEqual([kept()[first].note, kept()[first].told], ["Smaller.", told]);
+});
+
+test("a note being typed as its question is worded another way goes on in the same box", async () => {
+  const page = await open(), input = page.type(0, "Make it sm");
+  await saved(page, "Which direction?", "Which direction should it go?");
+  const [first] = await keysNow(page), box = page.docs.answers.notes.get(`${KEY}|${first}`);
+  assert.equal(box.input, input);
+  input.set_value("Make it small."); input.listeners.change({}, page.cx); input.listeners.blur({}, page.cx);
+  assert.equal(kept()[first].note, "Make it small.");
+});
+
+test("an answer that was on its way when its session took the verdict out is still logged", async () => {
+  const page = await open(), list = host.state.exec, logged = [];
+  host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.at(-1)); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };
+  host.state.hc = async () => { page.files["picks.md"] = page.files["picks.md"].replace(/^Verdict:.*$/m, ""); return { code: 0, stdout: "", stderr: "" }; };
+  await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send"); await settle();
+  assert.deepEqual(logged, ["20b and 21a: The reader; Yes"]);
+});
+
 test("a question sent back stays quiet while its session works, and asks again when it stops with the same choices", async () => {
   const page = await answered(back);
   assert.equal(kept()[page.q[0]].back, true);

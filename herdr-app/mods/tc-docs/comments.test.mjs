@@ -141,6 +141,17 @@ test("one changed after it went goes again and says so, and one opened and left 
   assert.match(page.sent[1][2], /Comment 1, sent before \(\d+:\d\d[ap]m\) and edited since: on the paragraph in "One"/);
 });
 
+test("a comment removed while it's being sent, then brought back, isn't sent again", async () => {
+  let go; const page = await open({ hc: () => new Promise((resolve) => { go = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });
+  await page.write("First", "One.");
+  const [one] = ids();
+  await page.click("answers-send"); await page.click(`remove-${one}`);
+  go(); await settle();
+  await page.click(`undo-${one}`);
+  assert.ok(kept().list[0].sent, "it went");
+  assert.doesNotMatch(text(page.at("answer-bar") ?? { children: [] }), /unsent/);
+});
+
 test("a removed comment can be brought back to its place until the doc is left", async () => {
   const page = await open();
   await page.write("First", "One."); await page.write("First", "Two."); await page.write("First", "Three.");

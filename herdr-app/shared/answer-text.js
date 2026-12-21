@@ -20,6 +20,13 @@ const ADDS_NOTHING = new Set(["the", "should", "we", "it", "go"]);
 const wordsIn = (title) => (title ?? "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/\s+/).map((word) => word.replace(/^[*_`"\u201c\u201d'([]+|[*_`"\u201c\u201d')\],.;:!?\u2026]+$/g, ""))
   .filter((word) => word && !/^[-\u2013\u2014]+$/.test(word) && !ADDS_NOTHING.has(word)).join(" ");
 export const sameQuestion = (one, other) => (wordsIn(one) ? wordsIn(one) === wordsIn(other) : Boolean(one) && alike(one) === alike(other ?? ""));
+// Whether one of two titles has every word of the other, in order, and only says more.
+export function saysMore(one, other) {
+  const [few, many] = [one, other].map((title) => wordsIn(title).split(" ")).sort((a, b) => a.length - b.length);
+  let at = 0;
+  for (const word of many) if (word === few[at]) at++;
+  return Boolean(few[0]) && at === few.length;
+}
 // An answer picked from the board's choices, as the doc keeps it: by its letter where that says the same
 // there. Elsewhere one that went stays as its words, and one that didn't is asked again.
 export function inDoc(answer, from, to) {

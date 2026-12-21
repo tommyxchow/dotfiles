@@ -44,10 +44,14 @@ export const sameAs = ({ id, options }) => (id ? [id, ...options.map((o) => `${o
 // answer kept on another question would hide it, or say yes to the opposite.
 export const isReworded = ({ of, title } = {}, question) => Boolean(of) && of === sameAs(question) && sameQuestion(title, question.title);
 
+// What to know an answer's question by once it's written another way.
+export const knownBy = (question) => ({ id: question.id ?? null, of: sameAs(question), title: question.title ?? "" });
+export const isUnsent = (answer) => Boolean(answer && !answer.sent && (answer.pick || answer.note?.trim()));
+
 // An answer as it's kept once it went, `at` when. `asked` is what to know its question by later: `to` is
 // the session told, and `who` the name of the one it's for where HQ passes it on, which `via` says it does.
 export const went = (question, { pick = null, note, words }, { at, to = null, who = null, via = false, copied = null }) =>
-  ({ pick, note, ...(words && { words }), sent: at, copied, was: null, told: null, returned: false, back: isSentBack(question, { pick, note, words }), asked: { id: question.id ?? null, of: sameAs(question), title: question.title ?? "", to, who, via } });
+  ({ pick, note, ...(words && { words }), sent: at, copied, was: null, told: null, returned: false, back: isSentBack(question, { pick, note, words }), asked: { ...knownBy(question), to, who, via } });
 
 export const isOut = (answer) => Boolean(answer?.sent && answer.back);
 
@@ -69,9 +73,9 @@ export function lastSaidOf(said, key, id) {
 // that is `off` isn't asked at the moment, so nobody is on it.
 export function reworking(own = {}, now = Date.now()) {
   const found = new Map(), all = [...Object.values(shared(ANSWERS) ?? {}).flatMap((kept) => Object.values(kept.said ?? {})), ...Object.values(own)];
-  for (const { sent, asked: known } of all.filter((answer) => isOut(answer) && !answer.off)) {
-    const at = known?.who || known?.to;
-    if (at && now - sent < OLD_MS) found.set(at, [...new Set([...found.get(at) ?? [], known.id].filter(Boolean))]);
+  for (const { sent, asked } of all.filter((answer) => isOut(answer) && !answer.off)) {
+    const at = asked?.who || asked?.to;
+    if (at && now - sent < OLD_MS) found.set(at, [...new Set([...found.get(at) ?? [], asked.id].filter(Boolean))]);
   }
   return found;
 }

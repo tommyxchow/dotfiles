@@ -1073,7 +1073,7 @@ export default class Docs extends View {
     else if (next.kind === "fill") { this.answers.recommend(doc); if (this.active !== doc.key) this.show(doc.key, cx); }
     else cx.spawn(async (cx) => {
       this.answers.recommend(doc);
-      await this.answers.send(doc, cx);
+      await this.answers.send(doc, cx, { only: true });
       // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
       if (this.answers.failed?.key === doc.key) this.show(doc.key, cx);
       else if (this.active !== doc.key) notify({ title: `Sent to ${next.to.name}`, body: `${next.label.replace(/^Send /, "")}, on “${doc.title}”`, level: "success" });
