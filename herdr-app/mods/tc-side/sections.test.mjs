@@ -1622,8 +1622,8 @@ test("Activity has all of today with a row for each session, which says how much
   const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);
   assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2, 1, 0].map((i) => `activity-row-e${i}`)]);
   assert.equal(text(row("section-activity")), "Activity11 todaySee all");
-  assert.equal(text(row("activity-top")), "11:59amThe nav waits for the session+1");
-  assert.equal(text(row("activity-e8")), "10:28amWork e8");
+  assert.equal(text(row("activity-top")), "The nav waits for the session+111:59am");
+  assert.equal(text(row("activity-e8")), "Work e810:28am");
 });
 
 test("two entries with no session known stay apart, and before today has anything the last three show", async () => {

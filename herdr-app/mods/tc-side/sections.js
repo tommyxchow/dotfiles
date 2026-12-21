@@ -197,15 +197,16 @@ export class Sections {
     cx.timer.after(50, (cx) => { scroll.scroll_to_item(this.laid.findIndex((row) => row.heading && row.section === want) + first); cx.notify(); });
   }
 
-  // One line: when, what kind, what a session did last, and how much more it did today. The icons sit on a line that
-  // joins the day, so it reads down as one. Whose it was is in the card. A click opens it on the Docs page.
+  // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and
+  // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
+  // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
   entry(t, entry, more, { now, times, address, app, first, last }) {
     const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
-      .when(times > 0, (el) => el.child(div().w(times).flex_none().text_right().whitespace_nowrap().text_color(lookOf(t).faint).child(day(entry.at, { now }))))
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joints(t, { first, last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
-      .child(line(entry.title).flex_1().min_w(0))
-      .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT))));
+      // The count goes right after the title, whose it is, and not beside the time.
+      .child(h_flex().flex_1().min_w(0).gap(GAP).items_center().child(line(entry.title).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
+      .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).flex_none().text_right().text_color(lookOf(t).faint)));
     return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address, app), { beside: true, width: CARD }));
   }
 

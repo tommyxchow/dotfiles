@@ -52,10 +52,10 @@ const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) =
 test("Activity has each day's entries under its date, the newest first", async () => {
   const page = await open(), day = (days) => (days === 1 ? "Yesterday" : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).replace(", ", days === 1 ? ", " : "");
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page), [day(1), "12:02pmWork cin app", "12:01pmWork b", day(2), "12:00pmWork anav"]);
+  assert.deepEqual(lines(page), [day(1), "Work cin app12:02pm", "Work b12:01pm", day(2), "Work anav12:00pm"]);
   assert.equal(text(kids(page.at("activity-list"))[0]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page), [day(1), "12:01pmWork b"]);
+  assert.deepEqual(lines(page), [day(1), "Work b12:01pm"]);
   await page.click("activity-kind-decided");
   assert.equal(lines(page).length, 5, "a second click takes the filter off");
   page.docs.showPage("docs", page.cx);
@@ -69,15 +69,15 @@ test("an entry opens in place with its story and its whole report, and closes ag
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => text(page.at("entry-c-box"));
-  assert.equal(box(), "12:02pmWork cin appFirst.Second.Open the reportCopy for chat");
+  assert.equal(box(), "Work cin app12:02pmFirst.Second.Open the reportCopy for chat");
   await page.click("entry-c-report");
-  assert.equal(box(), "12:02pmWork cin appHide the reportCopy for chatAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
+  assert.equal(box(), "Work cin app12:02pmHide the reportCopy for chatAll of it, with **bold** words.CheckedYes.", "which takes the story's place");
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
-  assert.equal(box(), "12:02pmWork cin app", "one at a time");
+  assert.equal(box(), "Work cin app12:02pm", "one at a time");
   await page.click("entry-b");
-  assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "12:01pmWork b");
+  assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
 });
 
 test("a link in a report opens only a web address or a doc, and copies any other file", async () => {
@@ -215,7 +215,7 @@ test("a week too busy to draw in time shows fewer of its days, and the rest are 
 test("search looks in every day kept, at the title, the story, the name, the kind and the day", async () => {
   const page = await open([...SOME, { id: "old", days: 40, title: "Invoices add the tax", more: "It was folded in." }, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]);
   page.docs.showPage("activity", page.cx);
-  const type = async (words) => { page.docs.activity.box.set_value(words); page.docs.activity.box.listeners.change({}, page.cx); await settle(); return lines(page).filter((line) => /[ap]m/.test(line)).map((line) => line.replace(/^12:\d\dpm/, "")); };
+  const type = async (words) => { page.docs.activity.box.set_value(words); page.docs.activity.box.listeners.change({}, page.cx); await settle(); return lines(page).filter((line) => /[ap]m/.test(line)).map((line) => line.replace(/12:\d\dpm$/, "")); };
   assert.deepEqual(await type("tax folded"), ["Invoices add the tax"]);
   assert.deepEqual(await type("NAV"), ["Work anav"]);
   assert.deepEqual(await type("decided yesterday"), ["Work b"]);
@@ -274,7 +274,7 @@ test("asked for one kind, the page opens on that kind alone, and an entry of ano
   const page = await open();
   page.docs.activity.ask("decided", undefined, page.cx); page.docs.showPage("activity", page.cx); await page.tick();
   assert.equal(lines(page).length, 2);
-  assert.match(lines(page)[1], /Work b$/);
+  assert.match(lines(page)[1], /^Work b/);
   page.docs.activity.ask("c", undefined, page.cx); await page.tick();
   assert.ok(page.at("entry-c-box"));
 });
