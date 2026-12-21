@@ -11,17 +11,20 @@ import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, LIST_FADE, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { answeredCard, docCard, questionCard } from "./inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf } from "./shared/activity.js";
-import { count, day, moment } from "./shared/format.js";
+import { count, day, duration, moment } from "./shared/format.js";
+import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { answered } from "./shared/decision.js";
-import { checkMark, choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
+import { choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
 import { answersTo } from "./shared/doc-answers.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
@@ -66,7 +69,6 @@ const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.ke
 // Where Send goes until something is picked, and on a question already answered.
 const NOT_YET = ["Pick one to send", "Pick another"];
 const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_PX = 22; // A button's sides.
-const CARD_LINE = 19; // One line of a hover card's words.
 const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP, LINK_SIDES = 16 + LETTER_PX + GAP;
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
@@ -470,8 +472,8 @@ export class Inbox {
         .when(!along, (el) => el.child(h_flex().h(LINE_PX).ml(2).gap(GAP).flex_none().items_center().text_color(faint).children(timed ? [line(time)] : []).child(svg(`mods/tc-docs/${icon}.svg`).size(ICON)))))
       .when(Boolean(won), (el) => el.child(choiceRow(t, won, at, (words) => { const two = twoLines(words, TEXT, (room - (won.letter ? letterPx() + 6 : 0)) * MEDIUM); return v_flex().child(line(two.first)).when(Boolean(two.rest), (el) => el.child(line(two.rest))); })))
       .when(lost.length > 0, (el) => el.child(lostRow(t, lost, at, room, line)));
-    const options = choices.filter((o) => o.letter).map(({ letter, words }) => ({ letter, label: words, why: "" })), owner = this.owner(doc && slash(doc), one.by, null);
-    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, () => this.choicesCard(t, { id, title, options, who: owner.name }, { pick, note, sent: one.at, own: won?.letter ? null : won }, owner, `Answered ${day(one.at, { now, within: true })}`), { beside: true }));
+    const owner = this.owner(doc && slash(doc), one.by, null), card = () => answeredCard(t, one, { owner, doc: this.docTitle(doc && slash(doc)), when: `Answered ${day(one.at, { now, within: true })}` });
+    return div().id(`decided-row-${key}`).flex_none().child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }
 
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each
@@ -493,10 +495,13 @@ export class Inbox {
   mark(icon) { return div().flex_none().mt(2).mr(this.lead - ICON).child(icon); }
   // An agent stopped on a prompt, with what it asks. Its answer goes in its own terminal.
   stoppedRow(t, { address, name, says, app }) {
-    return h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `stopped-${address}`)).map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`)).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
+    const row = h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
+      .map(lights(t, `stopped-${address}`)).when(this.card.open, (el) => el.map(tipOn(t, `stopped-${address}`, `${says ? `${says} ` : ""}Go to ${name}`))).on_click((_e, cx) => this.leave(cx, () => goTo(address)))
       .child(h_flex().w(ICON).h(LINE_PX).mr(this.lead - ICON).flex_none().items_center().justify_center().child(stateMark(t, "blocked")))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(NAME_GAP).items_center().children(harnessIcon(t, `stopped-${address}`, app, true)).child(line(name).min_w(0))).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
+    // The agents list knows its work (home.js), and until it has said so its card has what Herdr says of it.
+    const facts = () => ({ address, name, app, state: "blocked", ...shared(STOPPED)?.find((one) => one.address === address), says });
+    return this.card.open ? row : this.cards.card(`stopped-${address}`, t, row, () => { const agent = facts(); return agentCard(t, { ...cardFacts(t, agent), age: agent.since ? duration(Date.now() - agent.since, { words: true }) : null }); }, { beside: true });
   }
 
   agents() { return terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => isRemote(a) - isRemote(b) || (b.created_ms ?? 0) - (a.created_ms ?? 0)); }
@@ -544,7 +549,7 @@ export class Inbox {
       this.leave(cx, () => (ask.path ? openDoc(ask.path, ask) : goTo(group.to.address)));
     };
     const row = h_flex().id(`question-row-${name}`).px(8).pt(6).pb(open ? 4 : 6).gap(6).items_start().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `question-row-${name}`))
-        .when(open || !can, (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
+        .when(open || (!can && this.card.open), (el) => el.map(tipOn(t, `question-row-${name}`, open ? `${cut ? `${ask.title}. ` : ""}Hide the choices` : `${cut ? `${ask.title}. ` : ""}${under.cut ? `${says} ` : ""}${ask.path ? "Open its doc" : "Go to HQ"}`)))
         .on_click((_e, cx) => click(cx))
         .child(answer.sent ? this.mark(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)) : ask.id ? number(t, ask.id, done ? lookOf(t).faint : t.ansi9).w(this.lead) : this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(done ? lookOf(t).faint : t.ansi9)))
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -552,7 +557,7 @@ export class Inbox {
           .child(h_flex().items_start().gap(GAP).child(v_flex().flex_1().min_w(0).child(line(first)).when(Boolean(rest), (el) => el.child(line(rest)))).when(Boolean(ask.path), (el) => el.child(this.docButton(t, name, ask))))
           .child(this.says(t, name, owner, says, room, { color: done || answer.sent ? t.foreground : t.muted })));
     const last = this.lastNote(ask, answer);
-    return v_flex().id(`question-${name}`).flex_none().child(open || !can || this.card.open ? row : this.cards.card(`question-${name}`, t, row, this.choicesCard(t, ask, answer, owner), { beside: true }))
+    return v_flex().id(`question-${name}`).flex_none().child(open || this.card.open ? row : this.cards.card(`question-${name}`, t, row, () => questionCard(t, { ask, answer, owner, doc: this.docTitle(ask.path), last: this.lastNote(ask, answer) ?? "" }), { beside: true }))
       .when(open, (el) => el.child(v_flex().pl(this.lead + 6).pb(6).gap(2)
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, answer)))
         .when(Boolean(answer.note?.trim()) && !(answer.sent && answer.pick), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
@@ -577,24 +582,8 @@ export class Inbox {
   // What was said to the round before this one, which went, so it's no answer to this one.
   lastNote(ask, answer) { const told = !answer.sent && this.answering.told(ask); return told ? `Your last note, sent ${day(told.at, { within: true })}: ${told.text}` : null; }
 
-  // What resting on a closed question shows: all of it, with each choice's whole reason. `when` is for one that was answered.
-  choicesCard(t, ask, answer, { address, app } = {}, when = "") {
-    const last = this.lastNote(ask, answer), went = (option) => Boolean(answer.sent) && answer.pick === option.letter, lost = (option) => Boolean(answer.sent && answer.pick) && answer.pick !== option.letter;
-    return v_flex().gap(10).child(v_flex().child(div().font_semibold().child(ask.id ? `${ask.id}. ${ask.title}` : ask.title)).when(Boolean(ask.who || when), (el) => el.child(h_flex().items_center().text_color(lookOf(t).faint).children(ask.who ? [div().flex_none().child("Asked by\u00a0"), ...harnessIcon(t, "asked-by", app, Boolean(address)).map((el) => el.mr(NAME_GAP)), div().min_w(0).truncate().child(ask.who)] : []).children(when ? [div().flex_none().child(ask.who ? `\u00a0\u00b7 ${when}` : when)] : []))))
-      .children(ask.options.map((option) => h_flex().gap(GAP).items_start()
-        .when(ask.options.some(went), (el) => el.child(checkMark(t, went(option), ICON, CARD_LINE)))
-        .child(div().w(LETTER_PX).flex_none().text_color(lookOf(t).faint).child(option.letter))
-        .child(v_flex().flex_1().min_w(0)
-          .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).when(Boolean(option.label) && !lost(option), (el) => el.font_medium()).when(lost(option), (el) => el.text_color(t.muted)).child(option.label || whole(option)))
-            .when((option.recommended || answer.pick === option.letter) && !went(option), (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child(answer.pick === option.letter ? "Your pick" : "Recommended"))))
-          .when(Boolean(option.label && option.why), (el) => el.child(div().text_color(t.muted).child(whole(option))))
-          // With what it came with, once that went.
-          .when(went(option) && Boolean(answer.note?.trim()), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`))))))
-      // An answer in your own words, as its row has it.
-      .when(Boolean(answer.own), (el) => el.child(choiceRow(t, answer.own, { wide: ICON, high: CARD_LINE, gap: GAP }, (words) => div().child(words))))
-      .when(Boolean(answer.note?.trim()) && !answer.own && !ask.options.some(went), (el) => el.child(div().text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
-      .when(Boolean(last), (el) => el.child(div().text_color(t.muted).child(last)));
-  }
+  // What the Docs page calls it, or its folder and file for one it hasn't told us of.
+  docTitle(path) { return path ? [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title ?? path.split("/").slice(-2).join("/") : ""; }
 
   choice(t, group, ask, option, name, on, room, { sent, note }) {
     const only = option.label || option.why, locked = this.answering.sending(group), picked = Boolean(sent) && on, beside = option.recommended && !picked && !twoLines(only, TEXT, room - TAG_PX).rest, first = option.why || only;
@@ -660,12 +649,14 @@ export class Inbox {
     const asked = (shared(DOC_QUESTIONS) ?? []).find((one) => one.path === doc.path), asker = asked?.to, owner = this.owner(doc.path, asker?.name, asker?.address);
     const back = asked ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id) : [];
     const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "");
-    return h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).when(apart, (el) => el.mt(APART)).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
-      .map(lights(t, `needs-${doc.path}`)).map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`)).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
+    const row = h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
+      .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.mark(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.ansi9))) // Red as it is in Docs, since blue is for what's new.
       .child(v_flex().flex_1().min_w(0)
-        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`)).flex_none().text_color(lookOf(t).faint)))
+        .child(h_flex().gap(GAP).child(line(doc.title).flex_1().min_w(0)).child(line(day(doc.at, { now })).id(`saved-${doc.path}`).when(this.card.open, (el) => el.map(tipOn(t, `saved-${doc.path}`, `Saved ${moment(doc.at)}`))).flex_none().text_color(lookOf(t).faint)))
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
+    const el = this.card.open ? row : this.cards.card(`needs-${doc.path}`, t, row, () => docCard(t, { title: doc.title, owner, when: `Saved ${day(doc.at, { now, within: true, time: true })}`, ask, questions: asked?.questions.filter((q) => { const answer = answersTo(asked).said[q.key]; return !answer?.sent || answer.returned; }), points: doc.points }), { beside: true });
+    return el.when(apart, (el) => el.mt(APART));
   }
 
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and
@@ -688,8 +679,6 @@ const listed = ({ stopped, groups, docs, older }) => stopped.length + groups.len
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;
 // Its row in the list, named as the row's element is, which its words aren't in.
 const rowOf = (group, ask) => `question ${nameOfAsk(group, ask)}`;
-// A choice's whole reason, where its first sentence isn't all of it.
-const whole = (option) => option.more ?? option.why;
 // A question's number, or how many wait. On a question it takes an icon's place, where two digits
 // fit, so every question's words start on one column; a third widens it. The widest two run a
 // pixel over, into the gap, so they're kept on one line.

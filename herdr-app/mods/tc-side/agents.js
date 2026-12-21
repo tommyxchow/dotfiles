@@ -515,11 +515,11 @@ export class AgentList {
   hqs({ list, helpers }) { return list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)); }
 
   // What the Home page shows of them (shared/home-data.js), worst first.
-  forHome() {
+  forHome(some = () => true) {
     const now = this.current(terminals()), { list } = now, titles = labelsFor(list, a => this.ownName(a));
     const own = list.filter(a => !this.isHq(a)).map(a => ({ address: a.address, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
     const hqs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
-    return [...own, ...hqs].map(({ address, status, name }) => {
+    return [...own, ...hqs].filter(some).map(({ address, status, name }) => {
       const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
         task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
@@ -527,6 +527,9 @@ export class AgentList {
         model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
+
+  // Those stopped on a prompt, for the Inbox's cards.
+  stopped() { return this.forHome(({ status }) => status === "blocked"); }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
   // none, is there only once it went wrong, which the all clear's friendly line keeps quiet for (shared/cheer.js).

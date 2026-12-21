@@ -4,7 +4,7 @@
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agentCard, drawn } from "./shared/agent-card.js";
+import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures } from "./shared/figures.js";
@@ -14,7 +14,7 @@ import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { STEPS } from "./shared/steps.js";
 import { slotIn, slotLeft, slotTop, stepBar } from "./shared/steps-view.js";
-import { stateColor, stateMark, workColor, workState } from "./shared/work-states.js";
+import { stateColor, stateMark, workColor } from "./shared/work-states.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import { loose, nowOf } from "./home-steps.js";
 import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_PAD, AGENT_X, CODE, CODE_LINE, LEAD, LOOK, LOOK_NAME, LOOK_SHORT, LOOK_X, MAT, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
@@ -104,12 +104,6 @@ function walk(t, agent, room) {
 // The one that opens on it is as wide as it is, where that leaves its lines room.
 const CARD_LEAST = 300, CARD_MOST = 340;
 
-const STATE_SAYS = { done: "Finished", idle: "Idle" };
-function facts(t, agent, view) {
-  const { address, name, app, state, wrong, says, task, steps, model, work, context, did } = agent;
-  return { id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: STATE_SAYS[state] ?? workState(state)?.name, task, steps, model, now: workColor(t, state === "shipped" ? "idle" : state, wrong), doing: says, said: view.looks.said(agent, view.cards.openingOf(`home-${address}`)), ...drawn(t, { work, context, did }) };
-}
-
 function card(t, agent, view, width, tall) {
   const { box, card: fill, cardOver, cardPress } = lookOf(t);
   const { address, name, state } = agent, [says, color] = nowOf(t, agent), wide = width - 2 * AGENT_PAD - 2, go = () => goTo(address), id = `agent-${address}`, mark = stateMark(t, state === "done" ? "shipped" : state);
@@ -120,7 +114,7 @@ function card(t, agent, view, width, tall) {
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
     .child(div().p(AGENT_PAD).pb(0).child(look(t, address, view.looks.of(agent), tall, wide)))
-    .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, facts(t, agent, view)), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
+    .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(`home-${address}`)))), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
 }
 
 // Those with something under way: a session that only sits there has a card on the Agents page.

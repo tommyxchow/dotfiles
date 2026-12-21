@@ -7,10 +7,11 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./activity-view.js";
+import { appIcon } from "./app-icon.js";
 import { ICON } from "./look.js";
 import { amberText } from "./status.js";
 import { namedSteps } from "./steps-view.js";
-import { stateColor, stateMark } from "./work-states.js";
+import { stateColor, stateMark, workColor, workState } from "./work-states.js";
 
 const GAP = 8, METER_PX = 48;
 
@@ -18,6 +19,10 @@ const GAP = 8, METER_PX = 48;
 export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t[name]);
 // Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
 export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
+// The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
+const STATE_SAYS = { done: "Finished", idle: "Idle" };
+export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, model, work, context, did }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state: state === "done" ? "shipped" : state, says: STATE_SAYS[state] ?? workState(state)?.name,
+  task, steps, model, now: workColor(t, state === "shipped" ? "idle" : state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 export const cardHead = (t, { id, name, icon, state, says, age, task }) => v_flex().id(`card-head-${id}`)
@@ -36,7 +41,7 @@ export const cardMeter = (t, { id, context, model }) => h_flex().id(`card-meter-
 
 // What its one line is, by its state.
 const DOING = { blocked: "Needs", working: "Now", waiting: "Now" };
-const cardWords = (t, title, words) => v_flex().child(label(t, title)).child(div().text_color(t.foreground).child(words));
+export const cardWords = (t, title, words) => v_flex().child(label(t, title)).child(div().text_color(t.foreground).child(words));
 
 export function agentCard(t, facts) {
   const { id, state, steps, now, work = [], doing, said, model, context, did = [] } = facts;

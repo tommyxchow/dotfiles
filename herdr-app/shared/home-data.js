@@ -14,6 +14,9 @@ export const STALE_MS = 3 * 60_000;
 // `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work none of these agents has, a helper's too: { id, name, icon, state, says, task, steps, wrong, url, taken }, where `taken` says a helper or the agents sharing a folder have it.
 export const WORK = "tc.home.work";
 
+// The agents of WORK that stopped on a prompt, alone and always shared, so the Inbox's card on one says as much as the agents list's.
+export const STOPPED = "tc.side.stopped";
+
 // { at, open, older, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have
 // waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words). Each item is
 // { id, kind, title, from, doc, at, path, question, address }, with `kind` one of agent, question and doc.

@@ -2,7 +2,8 @@
 
 import { exec, home, readTextFile, shared, setShared, window, appHome } from "herdr";
 import * as fs from "fs/promises";
-import { parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
+import { aboutOf } from "./about.js";
+import { brief, parseDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats } from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
@@ -140,10 +141,12 @@ export function askAgain(doc) {
   publishNeeds();
 }
 
-// The sidebar lists the docs that need you, so a load or a doc marked done tells it.
+// The sidebar lists the docs that need you, so a load or a doc marked done tells it. `points` are the first of its
+// summary, for the card on its row.
+const POINTS = 3;
 function publishNeeds() {
   const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
-    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at }));
+    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 
