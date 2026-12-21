@@ -47,7 +47,13 @@ const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: {
 // need would stop that fit short, which reads as a drag and caps the part there.
 const SPACES_MIN = 42;
 
-// Where those buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
+// Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
+// where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
+// their middle on the line the search box and the tab labels share, 28.5 down (tc-side/top.js). A layout can only name a fixed
+// place, so zoomed in or out they leave that line: at 70% and under they reach a few pixels into the empty top of the page buttons.
+const LIGHTS = [15, 20.5];
+
+// Where the page buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
 const DOCS_OPEN = {
   kind: "choice",
   label: "Pages open",
@@ -86,7 +92,7 @@ export function tcLayout(main, version) {
       ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES, INBOX] : [swap(child)])) } : {}),
     };
   };
-  return { ...swap(main), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  return { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
