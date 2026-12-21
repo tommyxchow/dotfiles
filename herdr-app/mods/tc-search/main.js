@@ -37,6 +37,7 @@ const LIST_MAX = 18 * ROW;
 // A heading: near the rows it names, and further from the ones above it. The first has the text box over it.
 const HEAD = 38, FIRST_HEAD = 30;
 const NOTICE_IN = 6; // The room a notice leaves for a list's own padding, which this one hasn't.
+const CLEAR = 2; // The list ends this far inside the box, where the square end of it is clear of the round corners.
 const PAGE = 10; // How far Page Up and Page Down go.
 
 // With nothing typed: what you picked here last, then a few of each kind, then every command. An agent or a doc past
@@ -176,14 +177,18 @@ export default class Search extends View {
           .when(all > items.length, (el) => el.child(figures(`${items.length} of ${thousands(all)}`, TEXT)))))
         .child(this.line(t, item, item === now)));
     });
-    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
+    const card = v_flex().id("search").track_focus(this.handle).w_full().max_w(WIDTH).max_h_full().min_h(0).relative().p(FLOAT_PAD).when(drawn.length > 0, (e) => e.pb(CLEAR)).rounded(box).border_1().border_color(`${t.popover}00`).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
       .child(field(t, "search-field", this.input, true, { note: this.query ? "" : "Esc", clear: this.query ? (cx) => this.clear(cx) : null }))
       .child(drawn.length
         ? v_flex().relative().min_h(0).mt(4)
-          .child(v_flex().id("search-rows").min_h(0).max_h(Math.max(LIST_MAX, this.tall / 2)).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn))
+          .child(v_flex().id("search-rows").min_h(0).max_h(Math.max(LIST_MAX, this.tall / 2)).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
+            // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
+            .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
           .children(fades(t.popover, this.faded = fadeEdges(this.scroll)))
-        : div().mx(-NOTICE_IN).child(notice(`Nothing matches "${typed}"`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))));
+        : div().mx(-NOTICE_IN).child(notice(`Nothing matches "${typed}"`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))
+      // The box's line, over the list, whose bottom corners meet it.
+      .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(line));
     return div().id("search-window").relative().size_full().on_mouse_down("left", () => this.close()).on_mouse_down("right", () => this.close())
       .on_size_change((size, cx) => this.sized(size.height, cx))
       .child(h_flex().absolute().top(TOP).bottom(16).left(0).right(0).px(16).items_start().justify_center().child(card));
