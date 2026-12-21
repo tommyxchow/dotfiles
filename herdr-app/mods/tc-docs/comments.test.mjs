@@ -212,6 +212,33 @@ test("two pages on one doc show the same comments, one opened later has the box 
   assert.deepEqual(kept().list.map((c) => c.text), ["From one.", "Half", "A", "B"]);
 });
 
+test("a comment open but untouched in another page follows what was saved, and its Save changes nothing", async () => {
+  const one = await open(); await one.write("First", "Original");
+  const [id] = ids(), two = await one.page();
+  one.docs.comments.edit(one.docs.doc(), id); two.docs.comments.edit(two.docs.doc(), id);
+  one.type("New version"); await one.click("comment-add");
+  await two.click("comment-add");
+  assert.deepEqual(kept().list.map((c) => c.text), ["New version"]);
+
+  one.docs.comments.edit(one.docs.doc(), id); two.docs.comments.edit(two.docs.doc(), id);
+  one.type("Newer"); await one.click("comment-add");
+  two.docs.comments.tick(two.docs.doc());
+  assert.equal(two.docs.comments.input.value(), "Newer");
+  assert.deepEqual(two.docs.comments.waiting(two.docs.doc()).map((c) => c.text), ["Newer"]);
+  await one.click(`remove-${id}`); await two.click("comment-add");
+  assert.deepEqual(kept().list, [], "nor does it bring back one removed there");
+});
+
+test("a saved comment's box that's been emptied stays empty for what's typed next", async () => {
+  const page = await open(); await page.write("First", "Original");
+  const [id] = ids(), { comments } = page.docs;
+  comments.edit(page.docs.doc(), id); page.type("");
+  comments.keep(); comments.ready(page.docs.doc());
+  assert.equal(comments.input.value(), "");
+  page.type("New"); await page.click("comment-add");
+  assert.deepEqual(kept().list.map((c) => c.text), ["New"]);
+});
+
 test("a comment changed while it's on its way still has to go", async () => {
   let done;
   const page = await open({ hc: () => new Promise((resolve) => { done = () => resolve({ code: 0, stdout: "", stderr: "" }); }) });

@@ -63,6 +63,12 @@ export class Comments {
       if (this.box?.key === doc.key) this.box = followed(doc, this.box);
     }
     const { drafts } = commentsOn(doc), { box } = this, own = box && drafts.find((d) => d.id === box.id);
+    if (box && isUntouched(box) && !own) { // Another page can have saved the comment since it was opened here.
+      const saved = commentsOn(doc).list.find((c) => c.id === box.id);
+      if (!saved || saved.text === box.text) return false;
+      box.text = saved.text; this.input.set_value(saved.text);
+      return true;
+    }
     if (box && (box.typed || (own ? own.text === box.text : !box.kept))) return false;
     const next = own ?? (opens ? drafts.at(-1) : null);
     if (!next && !box) return false;
@@ -95,6 +101,7 @@ export class Comments {
     const { box } = this, { list, drafts } = commentsOn(doc);
     if (!box) return;
     this.box = null; this.writing = false;
+    if (isUntouched(box)) return;
     const own = drafts.find((d) => d.id === box.id);
     if (box.kept && !own && !box.typed) return; // Another page has added or dropped it.
     const next = into(list, own && !box.typed ? own : box);
@@ -126,7 +133,7 @@ export class Comments {
   // Every comment as it reads now, with what's in this page's box and in the others'.
   all(doc) {
     const { list, drafts } = commentsOn(doc), box = this.box?.key === doc.key ? this.box : null;
-    return [...without(drafts, box?.id), ...(box ? [box] : [])].reduce(into, list);
+    return [...without(drafts, box?.id), ...(box && !isUntouched(box) ? [box] : [])].reduce(into, list);
   }
   // The ones that haven't gone. Send takes the one being written too.
   waiting(doc) { return this.all(doc).filter((c) => !c.sent); }
@@ -230,6 +237,8 @@ export class Comments {
   }
 }
 
+// Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
+const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
 const without = (list, id) => list.filter((c) => c.id !== id);
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
 function into(list, { id, on, text }) {
