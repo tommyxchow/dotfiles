@@ -920,7 +920,7 @@ test("a Home from when it was a mod of its own gives its place to the page, once
   const { retireHome } = await loadMod("../shared/docs-open.js"), panes = [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", mod: "tc-home", tab: "tab1" }];
   await open(DOCS, { ...SESSION, spaces: [{ ...TWO[0], id: "s1" }, { id: "s2", tabs: [{ id: "far" }] }], panes, shared: { "tc.home.placed": { tab1: "below" } } });
   retireHome();
-  assert.deepEqual(host.ran, [["pane.close", { pane: "p2" }], ["pane.split", { direction: "down", mod: "tc-docs", pane: "p1" }], ["pane.focus", { pane: "p1" }]]);
+  assert.deepEqual(host.ran, [["pane.split", { direction: "right", mod: "tc-docs", pane: "p2" }], ["pane.close", { pane: "p2" }], ["pane.focus", { pane: "p1" }]], "across the old one's place below the terminal, which it has to itself once that closes");
   assert.deepEqual([host.state.shared["tc.docs.shows"].tab1, host.state.shared["tc.docs.open"]], ["home", undefined], "no other page hears of it");
   host.ran = []; host.state.panes = [panes[0], { pane: "p9", mod: "tc-home", tab: "tab2" }];
   retireHome();
@@ -933,6 +933,24 @@ test("a Home from when it was a mod of its own gives its place to the page, once
   host.ran = []; host.state.panes = [panes[0], { ...panes[1], pane: "p4" }, { pane: "p3", mod: "tc-docs", tab: "tab1" }];
   retireHome();
   assert.deepEqual(host.ran, [["pane.close", { pane: "p4" }]], "the page is there already");
+});
+
+test("an old Home beside another panel, with no terminal in the tab, has its place taken too", async () => {
+  const { retireHome } = await loadMod("../shared/docs-open.js");
+  await open(DOCS, { ...SESSION, spaces: [{ ...TWO[0], id: "s1" }], panes: [{ pane: "p1", tab: "tab1", mod: "tc-changes" }, { pane: "p2", mod: "tc-home", tab: "tab1" }], shared: {} });
+  retireHome();
+  assert.deepEqual(host.ran, [["pane.split", { direction: "down", mod: "tc-docs", pane: "p2" }], ["pane.close", { pane: "p2" }]]);
+});
+
+test("an old Home stays while Herdr won't make the page that takes its place", async () => {
+  const { retireHome } = await loadMod("../shared/docs-open.js"), panes = [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", mod: "tc-home", tab: "tab1" }];
+  await open(DOCS, { ...SESSION, spaces: [{ ...TWO[0], id: "s1" }], panes, shared: {} });
+  const only = (name) => host.ran.filter(([ran]) => ran === name).length;
+  host.refuse = (name) => name === "pane.split";
+  try { retireHome(); } finally { host.refuse = null; }
+  assert.deepEqual([only("pane.close"), host.state.shared["tc.docs.shows"]?.tab1], [0, undefined], "nor does the tab say it shows Home");
+  retireHome();
+  assert.deepEqual([only("pane.close"), host.state.shared["tc.docs.shows"].tab1], [1, "home"], "and it's tried again");
 });
 
 test("the Pages open setting puts the page beside the session, or in one tab of its own per space", async () => {

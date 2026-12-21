@@ -97,21 +97,28 @@ export function giveWay(page) {
 
 // Home was a mod of its own until 12/2026, and Herdr keeps its panes after the mod is gone. Each gives its place to this
 // page, once. This can go when every computer has had an install since.
-const retired = new Set(); // Each is tried once, since one Herdr asks about before closing is still there a second later.
+// Each is replaced once, since one Herdr asks about before closing is still there a second later. One it won't replace
+// now is tried again, and said once.
+const retired = new Set(), refused = new Set();
 export function retireHome() {
   for (const { pane: old, tab } of panes().filter((p) => p.mod === "tc-home" && !retired.has(p.pane))) {
-    retired.add(old);
-    try { replace(old, tab); } catch (e) { console.log(`tc-docs: the old Home in ${tab} stays: ${e?.message ?? e}`); } // Its computer can be out of reach.
+    try { replace(old, tab); } catch (e) { if (!refused.has(old)) console.log(`tc-docs: the old Home in ${tab} stays: ${e?.message ?? e}`); } // Its computer can be out of reach.
+    if (!retired.has(old)) refused.add(old);
   }
 }
 // The new page knows it's Home by its tab: from the name of one of its own, and from what's noted for a half.
 function replace(old, tab) {
   const held = within(tab), beside = held.find((p) => p.terminal), here = tab === focused()?.tab;
-  if (held.length === 1) { run("tab.new", { mod: MOD, name: "Home", space: spaces().find((s) => s.tabs.some((one) => one.id === tab))?.id, focus: here }); run("tab.close", { id: tab }); return; }
-  run("pane.close", { pane: old }); // First, so the new one gets as much room as it had.
-  if (!beside || held.some((p) => p.mod === MOD)) return;
-  sayPage(tab, "home");
-  split(shared("tc.home.placed")?.[tab] === "below" ? "below" : "beside", tab, here ? beside.pane : null, { pane: beside.pane });
+  if (held.length === 1) { run("tab.new", { mod: MOD, name: "Home", space: spaces().find((s) => s.tabs.some((one) => one.id === tab))?.id, focus: here }); retired.add(old); run("tab.close", { id: tab }); return; }
+  if (held.some((p) => p.mod === MOD)) { retired.add(old); run("pane.close", { pane: old }); return; }
+  // Made first, since Herdr can refuse, and out of the old one's place. Split across the way that one was put there, it has
+  // the place to itself once the old one closes: split the same way, it would share that room with the terminal.
+  const place = shared("tc.home.placed")?.[tab] === "below" ? "below" : "beside";
+  run("pane.split", { direction: place === "beside" ? "down" : "right", mod: MOD, pane: old });
+  retired.add(old);
+  sayPage(tab, "home"); keepPlaced(tab, { place, session: beside?.pane ?? null });
+  run("pane.close", { pane: old });
+  if (here && beside) run("pane.focus", { pane: beside.pane });
 }
 // A tab of this space with only the page in it, other than the shown one, or null. One that waits with a doc is that doc's.
 function ownTab() {
