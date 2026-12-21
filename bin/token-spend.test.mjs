@@ -230,6 +230,38 @@ test("fast mode and US-only inference raise the price on the models they apply t
   close(cost("claude-sonnet-4-5-20250929"), 3);
 });
 
+test("Opus 5.6, Sonnet 5.6 and Haiku 4.5 count toward the dollars", () => {
+  const { dir, write } = projects();
+  const usage = {
+    input_tokens: 1_000_000,
+    cache_creation_input_tokens: 2_000_000,
+    cache_read_input_tokens: 1_000_000,
+    output_tokens: 1_000_000,
+    cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 1_000_000 },
+  };
+  const us = { input_tokens: 1_000_000, output_tokens: 0, inference_geo: "us" };
+  write(
+    "77777777-0000-0000-0000-000000000013.jsonl",
+    response({ id: "opus", ts: at(6, 9), model: "claude-opus-5-6", usage }) +
+      response({ id: "sonnet", ts: at(6, 9, 1), model: "claude-sonnet-5-6", usage }) +
+      response({ id: "haiku", ts: at(6, 9, 2), model: "claude-haiku-4-5-20251001", usage }) +
+      response({ id: "opus-fast", ts: at(6, 9, 3), model: "us.anthropic.claude-opus-5-6", usage: { ...us, speed: "fast" } }) +
+      response({ id: "haiku-us", ts: at(6, 9, 4), model: "claude-haiku-4-5", usage: us }),
+    NOW,
+  );
+
+  const data = report({ projectsDir: dir, days: 1, now: NOW });
+  const cost = (model) => dollars(data.byModel.find((m) => m.label === model).units);
+
+  assert.equal(data.total.unpricedTokens, 0);
+  close(cost("claude-opus-5-6"), 4 + 5 + 8 + 0.2 + 20);
+  close(cost("claude-sonnet-5-6"), 2 + 2.5 + 4 + 0.1 + 10);
+  close(cost("claude-haiku-4-5-20251001"), 1 + 1.25 + 2 + 0.1 + 5);
+  // Fast doubles Opus 5.6 and US-only adds a tenth; Haiku 4.5 predates the US price.
+  close(cost("us.anthropic.claude-opus-5-6"), 8.8);
+  close(cost("claude-haiku-4-5"), 1);
+});
+
 test("5-minute and 1-hour cache writes are priced apart", () => {
   const { dir, write } = projects();
   const usage = {

@@ -19,7 +19,7 @@ import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 
 // Dollars per million tokens: base input, 5-minute cache write, 1-hour cache
 // write, cache read, output. Read from
-// https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-06.
+// https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-21.
 // A model missing here is reported as unpriced, never guessed.
 export const PRICES = {
   "fable-5-2": [8, 10, 16, 0.2, 40],
@@ -28,6 +28,7 @@ export const PRICES = {
   "mythos-5-1": [10, 12.5, 20, 0.25, 50],
   "fable-5": [10, 12.5, 20, 1, 50],
   "mythos-5": [10, 12.5, 20, 1, 50],
+  "opus-5-6": [4, 5, 8, 0.2, 20],
   "opus-5-5": [4, 5, 8, 0.2, 20],
   "opus-5": [5, 6.25, 10, 0.5, 25],
   "opus-4-8": [5, 6.25, 10, 0.5, 25],
@@ -36,20 +37,22 @@ export const PRICES = {
   "opus-4-5": [5, 6.25, 10, 0.5, 25],
   "opus-4-1": [15, 18.75, 30, 1.5, 75],
   "opus-4": [15, 18.75, 30, 1.5, 75],
+  "sonnet-5-6": [2, 2.5, 4, 0.1, 10],
   "sonnet-5-5": [2, 2.5, 4, 0.1, 10],
   "sonnet-5": [2, 2.5, 4, 0.2, 10],
   "sonnet-4-6": [3, 3.75, 6, 0.3, 15],
   "sonnet-4-5": [3, 3.75, 6, 0.3, 15],
   "sonnet-4": [3, 3.75, 6, 0.3, 15],
   "haiku-5-5": [0.1, 0.125, 0.2, 0.01, 0.5],
+  "haiku-4-5": [1, 1.25, 2, 0.1, 5],
 };
 // Haiku 5.5 bills a whole request at these prices once its prompt, cache reads
 // and writes included, is over 100,000 tokens.
 const LONG_PROMPT = { "haiku-5-5": { over: 100_000, prices: [0.5, 0.625, 1, 0.05, 2.5] } };
 // Fast mode doubles every price on the models that offer it.
-const FAST = new Set(["fable-5-2", "mythos-5-2", "opus-5-5", "opus-5"]);
+const FAST = new Set(["fable-5-2", "mythos-5-2", "opus-5-6", "opus-5-5", "opus-5"]);
 // US-only inference costs 1.1x on Claude 4.6 and later, so on all but these.
-const BEFORE_GEO = new Set(["opus-4", "opus-4-1", "opus-4-5", "sonnet-4", "sonnet-4-5"]);
+const BEFORE_GEO = new Set(["opus-4", "opus-4-1", "opus-4-5", "sonnet-4", "sonnet-4-5", "haiku-4-5"]);
 
 export const TYPES = ["input", "write5m", "write1h", "read", "output"];
 const DAY_MS = 24 * 60 * 60 * 1000;
