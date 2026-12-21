@@ -13,7 +13,7 @@ script.
 ```
 healthy   frosty main | Opus 5.5 1M high | 30% 120K/400K | 5h 24% · 7d 42%
 worktree  frosty:my-feature feat/add-auth | Opus 5.5 1M high | 30% 120K/400K | 5h 24% · 7d 42%
-stressed  frosty main | Opus 5.5 1M high fast | 93% 372K/400K cold | 5h out 1h48m · 7d 88% 4d6h | $1.42
+stressed  frosty main | Opus 5.5 1M high fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
 ```
 
 **Every number is "used", so bigger is always worse.** An earlier version
@@ -100,11 +100,11 @@ something wants attention, so it's findable without reading the line.
 - **`5h 24% · 7d 42%`**: 5-hour and 7-day rate-limit windows **used**.
   Uncolored below 75, orange at 75, red at 90. Pro/Max only, and only after the
   first API response of a session.
-- **Time until reset** (`1h48m` / `4d6h`, gray) appears only on a window at 75
+- **Time until reset** (`1h 48m` / `4d 6h`, gray) appears only on a window at 75
   or above, or spent, and never when missing or already past. The rest of the
   time it's noise: the segment's own labels are already durations, so a
   permanent countdown gives you four duration-shaped tokens to scan past.
-- A **spent window reads `5h out 1h48m`** in red rather than a percentage.
+- A **spent window reads `5h out 1h 48m`** in red rather than a percentage.
   Official docs still say `used_percentage` is 0–100
   ([statusline](https://code.claude.com/docs/en/statusline)). The script clamps
   display at 100 and treats **over** 100 as `out`, so `100%` means full and
@@ -112,8 +112,9 @@ something wants attention, so it's findable without reading the line.
   Nothing in the payload exposes credit balance or whether extra usage is even
   enabled, so the statusline can't say more than this.
 - **Names are clipped with `…`**: 24 chars each for the project, worktree, and
-  branch. A ticket-id branch is easily long enough to wrap the line, and
-  wrapping is far worse than losing the tail of a name you already know.
+  branch. The branch is cut at its start, like `…umber-formats-and-dates`,
+  since branches share a prefix and differ at the end. A ticket-id branch is easily long enough to wrap the line, and
+  wrapping is far worse than losing part of a name you already know.
 - **`$1.42`**: `cost.total_cost_usd`, the client-side session estimate (not the
   real bill), two decimals, gray. `/clear` resets it to $0; a rate-limit window
   resetting does not. It appears **only when tokens are actually being billed**:
@@ -132,7 +133,7 @@ with `hc label`: `model`, the live model's name, so it follows `/model`;
 `effort`; and the context as `30% 120K/400K`, the same text as the statusline,
 under `ctx` or `ctxhigh`, clearing the one that doesn't apply. The fourth,
 `usage`, carries the rate-limit segment without its colors, like
-`5h 82% 1h48m · 7d 40%`, so hq can ask before starting a worker on a nearly
+`5h 82% 1h 48m · 7d 40%`, so hq can ask before starting a worker on a nearly
 spent window. The sidebar doesn't show it. It is empty on API pricing, which
 sends no rate limits, and hq skips the check then. The fifth, `limits`, has the
 same windows for the Home page's usage chart, as `5h:82:1766273400 7d:40:1766613600`:

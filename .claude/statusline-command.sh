@@ -146,7 +146,8 @@ fi
 limit="$size"
 capped=""
 if [ -n "$limit_raw" ] && [ -n "$size_raw" ] && [ "$limit_raw" -lt "$size_raw" ]; then
-  limit="$((limit_raw / 1000))K"
+  # Rounded like the tokens beside it, so 399,600 reads 400K in both.
+  if [ "$limit_raw" -ge 999500 ]; then limit="1M"; else limit="$(((limit_raw + 500) / 1000))K"; fi
   capped=1
 else
   limit_raw="$size_raw"
@@ -202,14 +203,22 @@ clip() {
   if [ "${#1}" -gt "$2" ]; then printf '%s…' "${1:0:$(($2 - 1))}"; else printf '%s' "$1"; fi
 }
 
-# Compact "time until" formatter (seconds -> e.g. 4d6h / 1h48m / 47m)
+# The same for a branch, cut at its start: branches share a prefix like
+# tommyxchow/ and differ at the end.
+clip_start() {
+  if [ "${#1}" -gt "$2" ]; then printf '…%s' "${1:$((${#1} - $2 + 1))}"; else printf '%s' "$1"; fi
+}
+
+# Compact "time until" formatter (seconds -> e.g. 4d 6h / 1h 48m / 47m). The
+# Herdr mods' own is in herdr-app/shared/format.js, and both are tested against
+# herdr-app/test/formats.json.
 fmt_dur() {
   local s=$1 d h m
   d=$((s / 86400)); h=$(((s % 86400) / 3600)); m=$(((s % 3600) / 60))
   if [ "$d" -gt 0 ]; then
-    if [ "$h" -gt 0 ]; then printf '%dd%dh' "$d" "$h"; else printf '%dd' "$d"; fi
+    if [ "$h" -gt 0 ]; then printf '%dd %dh' "$d" "$h"; else printf '%dd' "$d"; fi
   elif [ "$h" -gt 0 ]; then
-    if [ "$m" -gt 0 ]; then printf '%dh%dm' "$h" "$m"; else printf '%dh' "$h"; fi
+    if [ "$m" -gt 0 ]; then printf '%dh %dm' "$h" "$m"; else printf '%dh' "$h"; fi
   else
     printf '%dm' "$m"
   fi
@@ -272,7 +281,7 @@ fi
 if [ -n "$wt" ] && { [ "$branch" = "$wt" ] || [ "$branch" = "worktree-$wt" ]; }; then branch=""; fi
 name=$(clip "$name" 24)
 wtpart=$(clip "$wtpart" 24)
-branch=$(clip "$branch" 24)
+branch=$(clip_start "$branch" 24)
 loc=""
 if [ -z "$HC_TERMINAL_ID" ] && [ -n "$name" ]; then
   loc="${reset}${name}"
@@ -352,7 +361,7 @@ done
 # The model itself never sees this line. Context goes out as `ctxhigh` instead
 # of `ctx` once it reaches the orange point above, so the threshold lives here
 # rather than in the mod. Usage is segment 4 without its colors, like
-# "5h 82% 1h48m · 7d 40%", so hq can warn before starting a worker on a nearly
+# "5h 82% 1h 48m · 7d 40%", so hq can warn before starting a worker on a nearly
 # spent window. It is empty on API pricing, which sends no rate limits. Labels
 # have no TTL; they end with the terminal, and `key=` clears one. It runs in
 # the background because the statusline must never wait on hc.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the labels statusline-command.sh writes in the Herdr desktop app. Run: bash .claude/statusline-command.test.sh
+# Tests for statusline-command.sh: the labels it writes in the Herdr desktop app, and its place and numbers. Run: bash .claude/statusline-command.test.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 S=$(mktemp -d)
@@ -28,4 +28,30 @@ check "both windows with their resets" "$(label "$both" limits)" "5h:81:17662734
 check "a plan with only a weekly window" "$(label "$week" limits)" "7d:100:1766613600"
 check "one with no reset yet" "$(label ',"rate_limits":{"seven_day":{"used_percentage":3}}' limits)" "7d:3:"
 check "API pricing has none" "$(label '' limits)" ""
+
+# The clock stands still, so a countdown is exact.
+printf '#!/usr/bin/env bash\necho 1766000000\n' > "$S/bin/date"
+chmod +x "$S/bin/date"
+# The mods write durations too, and both have to match this table.
+while IFS=$'\t' read -r seconds says; do
+  spent=",\"rate_limits\":{\"five_hour\":{\"used_percentage\":82,\"resets_at\":$((1766000000 + seconds))}}"
+  check "$seconds seconds to a reset" "$(label "$spent" usage)" "5h 82% $says"
+done < <(jq -r '.duration[] | @tsv' "$here/../herdr-app/test/formats.json" | tr -d '\r')
+
+# The limit is rounded the way the tokens are, not down.
+window=',"context_window":{"context_window_size":1000000,"total_input_tokens":399600}'
+check "a limit reads as its tokens do" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=399600 label "$window" ctxhigh)" "100% 400K/400K"
+check "one just under the window" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=999600 label "$window" ctx)" "39% 400K/1M"
+
+# Outside Herdr the line starts with where it is, and a long branch keeps its end.
+mkdir "$S/repo"
+git -C "$S/repo" init -q -b tommyxchow/number-formats-and-dates
+git -C "$S/repo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first
+place() {
+  printf '{"model":{"display_name":"Opus"},"workspace":{"current_dir":"%s"}}' "$S/repo" |
+    HOME="$S" HC_TERMINAL_ID='' bash "$here/statusline-command.sh" | sed $'s/\033\\[[0-9;]*m//g'
+}
+check "a long branch is cut at its start" "$(place)" "repo …umber-formats-and-dates | Opus"
+git -C "$S/repo" branch -m topic
+check "a short one is whole" "$(place)" "repo topic | Opus"
 exit "$fails"
