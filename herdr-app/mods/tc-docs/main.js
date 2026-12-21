@@ -70,6 +70,7 @@ import { askOf, questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./q
 import { BESIDE, BUTTON, Comments } from "./comments.js";
 import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { Pictures } from "./pictures.js";
+import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
@@ -207,7 +208,7 @@ export default class Docs extends View {
       this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
-      this.pictures = new Pictures(cx, () => this.handle.focus());
+      this.pictures = new Pictures(cx, () => this.handle.focus()); this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
       input.on("change", (_e, cx) => { this.search.typing = true; this.look(input.value(), cx); cx.notify(); });
@@ -227,7 +228,7 @@ export default class Docs extends View {
     if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.sayShown(); this.places.closeIfLeft(cx); this.pictures.menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
+    cx.timer.every(TICK, (cx) => { saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.sayShown(); this.places.closeIfLeft(cx); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -494,7 +495,7 @@ export default class Docs extends View {
     this.comments.leave();
     if (key !== this.active) { this.answers.told = null; this.outlineTall = 0; }
     this.sync();
-    this.over = null; this.cards.reset(); this.pictures.leave(cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
+    this.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
@@ -1100,7 +1101,7 @@ export default class Docs extends View {
     return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(box).cursor_pointer().border_1().border_color(edgeRed(t))
       // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
-      .on_click((_e, cx) => open(cx))
+      .on_click((_e, cx) => open(cx)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
       .child(glow(t, box - 1))
       .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it done")))))
       .child(v_flex().flex_1().min_w(0)
@@ -1323,6 +1324,17 @@ export default class Docs extends View {
     setDone(doc, done);
   }
 
+  // What a right click on a doc in the list offers, so nothing it does is only under a moving pointer.
+  menus() { return [this.pictures.menu, this.rowMenu]; }
+  askRow(doc, e, cx) {
+    const asking = needsYou(doc, state()), done = doc.verdict?.kind === "needs";
+    this.cards.reset();
+    this.rowMenu.ask([
+      asking || done ? { id: "row-done", label: asking ? "Mark done" : "Mark not done", action: () => this.markHere(doc, asking) }
+        : { id: "row-read", label: statusOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read", action: () => this.toggleRead(doc) },
+      { id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(pageLink(doc.title, doc.path)) }], e, cx);
+  }
+
   // The small words at the end of a row's title, down onto its baseline.
   facts(t) { return div().flex_none().pt(4).text_size(13).text_color(t.dim); }
 
@@ -1385,7 +1397,7 @@ export default class Docs extends View {
     // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
     const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
-      .on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); })
+      .on_click((_e, cx) => { if (hit) this.openFound(hit, cx); else this.show(doc.key, cx); cx.notify(); }).on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx))
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id, asks || asking)))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
@@ -1952,6 +1964,7 @@ export default class Docs extends View {
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
     if (this.here() !== null) this.marked.clear();
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const menu = () => this.menus().find((one) => one.open);
     return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
       // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
       if (this.picked) this.picked.over = false;
@@ -1962,8 +1975,8 @@ export default class Docs extends View {
         if (this.tight() !== tight) this.showTab(); // Its place in the row changed.
         cx.notify();
       })
-      // On a picture it opened a menu, which is put where the press was, and Herdr has nothing to add.
-      .on_mouse_down("right", (e, cx) => { if (this.pictures.menu.open) { this.pane = e.bounds ?? this.pane; cx.stop_propagation(); } })
+      // On a picture or a row it opened a menu, which is put where the press was, and Herdr has nothing to add.
+      .on_mouse_down("right", (e, cx) => { if (menu()) { this.pane = e.bounds ?? this.pane; cx.stop_propagation(); } })
       // A mouse's side buttons.
       .on_mouse_down("back", (_e, cx) => { cx.stop_propagation(); this.go("back", cx); cx.notify(); })
       .on_mouse_down("forward", (_e, cx) => { cx.stop_propagation(); this.go("forward", cx); cx.notify(); })
@@ -1980,7 +1993,7 @@ export default class Docs extends View {
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.outlineShows(doc), (e) => e.child(this.contentsMenu(t, doc)))
       .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx), this.enlarged(t, shown))))
-      .when(this.pictures.menu.open && Boolean(this.pane), (e) => e.child(this.layer("picture-menu-back", (cx) => this.pictures.menu.setOpen(false, cx)).on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pictures.menu.setOpen(false, cx); })
-        .child(this.pictures.menuAt(t, this.pane, { width: this.width, height: this.height }, settings().zoom ?? 1))));
+      .when(Boolean(menu() && this.pane), (e) => { const on = menu(), shut = (cx) => on.setOpen(false, cx); return e.child(this.layer(`${on.id}-back`, shut).on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); shut(cx); })
+        .child(on.place(t, this.pane, { width: this.width, height: this.height }, settings().zoom ?? 1))); });
   }
 }

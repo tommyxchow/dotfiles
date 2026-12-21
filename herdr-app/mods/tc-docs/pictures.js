@@ -5,8 +5,8 @@
 import { appHome, exec, notify, window } from "herdr";
 import { div } from "gpui-kit";
 import { iconButton } from "./shared/buttons.js";
-import { FLOAT_PAD, ROW, dress, lookOf } from "./shared/look.js";
-import { Menu } from "./shared/menu.js";
+import { dress, lookOf } from "./shared/look.js";
+import { RightMenu } from "./right-menu.js";
 import { checkOver } from "./shared/motion.js";
 
 // Both read the file and put it there as a PNG, which keeps its see-through parts and which browsers, chat
@@ -38,18 +38,12 @@ export async function copyPicture(path, platform = window()?.platform) {
 const hasPixels = (path) => /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(path ?? "");
 const DONE_MS = 1500; // As long as the check on Docs' other copy buttons.
 const LEAST = 120; // A picture smaller than this either way is a badge or an icon, and the button would cover it.
-const MENU = 150, INSET = 8; // How wide the menu is, and how far the button is from the picture's corner.
-
-// The menu where the pointer is, which gives the keyboard back as it closes, unless something else has it by then.
-class PictureMenu extends Menu {
-  constructor(cx, back) { super("picture-menu", cx); this.back = back; }
-  setOpen(open, cx) { const held = this.handle.is_focused(); super.setOpen(open, cx); if (open) this.handle.focus(); else if (held) this.back(); }
-}
+const INSET = 8; // How far the button is from the picture's corner.
 
 // One for each page. A picture is { id, path, file }: `path` is Herdr's own copy, which is what's on
 // screen, and `file` the picture in the doc's folder. `back` gives the page the keyboard.
 export class Pictures {
-  constructor(cx, back) { this.menu = new PictureMenu(cx, back); this.over = null; this.busy = null; this.next = null; this.done = null; this.asked = null; }
+  constructor(cx, back) { this.menu = new RightMenu("picture-menu", cx, back); this.over = null; this.busy = null; this.next = null; this.done = null; }
 
   // The page is going elsewhere. Herdr doesn't say the pointer left what goes away under it.
   leave(cx) { this.over = null; if (this.menu.open) this.menu.setOpen(false, cx); }
@@ -98,13 +92,8 @@ export class Pictures {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation()).child(button)));
   }
 
-  // A right click on a picture. The page puts the menu there with `menuAt`.
-  ask(picture, e, cx) { this.asked = { picture, at: e.position }; this.menu.setOpen(true, cx); }
-  // `pane` is where the page is in the window, and `room` its size. Near the page's right or bottom edge it opens the other way.
-  menuAt(theme, pane, room, zoom) {
-    const t = dress(theme), { picture, at } = this.asked, x = (at.x - pane.x) / zoom, y = (at.y - pane.y) / zoom;
-    const rows = [...(hasPixels(picture.path) ? [{ id: "picture-image", label: "Copy image", action: (cx) => this.copy(picture, cx) }] : []), { id: "picture-path", label: "Copy path", action: (cx) => this.copyPath(picture, cx) }];
-    const tall = rows.length * ROW + 2 * FLOAT_PAD + 2 + lookOf(t).drop;
-    return div().absolute().left(Math.max(INSET, x + MENU > room.width - INSET ? x - MENU : x)).top(Math.max(0, y + tall > room.height - INSET ? y - tall : y)).child(this.menu.list(t, rows, MENU));
+  // A right click on a picture. The page draws the menu there.
+  ask(picture, e, cx) {
+    this.menu.ask([...(hasPixels(picture.path) ? [{ id: "picture-image", label: "Copy image", action: (cx) => this.copy(picture, cx) }] : []), { id: "picture-path", label: "Copy path", action: (cx) => this.copyPath(picture, cx) }], e, cx);
   }
 }

@@ -17,7 +17,7 @@ function board({ platform = "windows", code = 0, ...picture } = {}) {
   host.reset({ appHome: "C:\\Users\\O'Neil\\herdr", window: { platform }, exec: async (...call) => { said.ran.push(call); return { code, stdout: "", stderr: code ? "It broke.\nat line 1" : "" }; } });
   const cx = { notify() {}, stop_propagation() {}, write_to_clipboard: (words) => { said.text = words; }, spawn: (run) => { run(cx); }, sleep: () => new Promise((done) => said.waits.push(done)), focus_handle: () => ({ focus() {}, is_focused: () => said.focused }), timer: { after() {} } };
   const pictures = new Pictures(cx, () => { said.back++; }), one = { ...PICTURE, ...picture };
-  return { pictures, said, cx, one, menu: () => pictures.menuAt(theme(), { x: 100, y: 50 }, { width: 1000, height: 800 }, 1) };
+  return { pictures, said, cx, one, menu: () => pictures.menu.place(theme(), { x: 100, y: 50 }, { width: 1000, height: 800 }, 1) };
 }
 const boxed = (made, size = SIZE) => made.pictures.frame(theme(), div().id("frame"), made.one, size);
 const press = (node, cx) => node.handlers.on_click({}, cx);

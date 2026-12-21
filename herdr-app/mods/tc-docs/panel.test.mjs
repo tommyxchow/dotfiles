@@ -13,7 +13,7 @@ function context() {
   const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, open_url(url) { host.ran.push(["open_url", url]); }, ticks: [] };
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => { fn(cx); };
-  cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); } });
+  cx.focus_handle = () => ({ focus() { host.ran.push(["page.focus"]); }, is_focused: () => false });
   cx.timer = { every: (_ms, fn) => cx.ticks.push(fn), after() {} };
   return cx;
 }
@@ -2472,6 +2472,23 @@ test("Still waiting keeps its rows but counts none once each is marked done", as
   const { cx, point, button, list } = await waiting();
   for (const name of ["old.md", "older.md"]) { point(name); click(button(name), cx); }
   assert.match(list(), /Still waiting(?!\d).*Old.*Older/s);
+});
+
+test("a right click on a doc offers what its hover does, and takes back one marked done anywhere in the list", async () => {
+  const { docs, draw, cx, row } = await waiting({ "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "plain.md": "# Plain\n\nText.\n" }), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
+  const press = (name) => { row(name).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, cx); draw(); docs.pane = { x: 0, y: 0, width: 1400, height: 900 }; docs.height = 900; };
+  const labels = () => ["row-done", "row-read", "row-link"].map((id) => find(draw(), id)).filter(Boolean).map((item) => text(item).trim());
+
+  press("old.md"); assert.deepEqual(labels(), ["Mark done", "Copy link"]);
+  click(find(draw(), "row-done"), cx);
+  assert.deepEqual([needs(), labels(), docs.here()], [[], [], null], "the menu closes and the doc stays shut");
+  docs.show(key("plain.md"), cx); draw(); docs.show(null, cx);
+  docs.unfolded.add("day:Last 7 days");
+  press("old.md"); assert.deepEqual(labels(), ["Mark not done", "Copy link"]);
+  click(find(draw(), "row-done"), cx);
+  assert.deepEqual(needs(), ["Old"]);
+
+  press("plain.md"); assert.deepEqual(labels(), ["Mark as unread", "Copy link"], "just opened, so it's read");
 });
 
 test("once nothing needs you the list has the line for the time of day, but not while an agent's work has gone wrong", async () => {
