@@ -7,7 +7,8 @@
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, layouts, openOverlay, run, settings, shared, themes, window as win } from "herdr";
+import { commands, layouts, openOverlay, run, settings, shared, spaces, themes, window as win } from "herdr";
+import { closeTab } from "./shared/close-tab.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { HERDRS } from "./shared/search.js";
 import { MOD as PAGES_MOD } from "./shared/pages.js";
@@ -197,5 +198,8 @@ export function keysOf(e, bound) {
 export function runCommand({ name, args }) {
   if (name === "mod.clone" && !args.name) {
     openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: { title: "Duplicate mod", hint: "Mod to copy; creates <name>-copy", command: { name: "mod.clone", args: {} } } });
+  } else if (name === "tab.close" && !args.id) {
+    const shown = spaces().find((space) => space.active)?.tabs.find((tab) => tab.active);
+    if (shown) closeTab(shown.id); else run(name, args);
   } else run(name, name === "layout.clone" && !args.name ? { name: shared("layout") ?? "main" } : args);
 }

@@ -223,6 +223,17 @@ test("a command that ends something isn't first in the list next time", async ()
   assert.deepEqual([search.ran()[0][0], localStorage.getItem("recent")], ["tab.close", undefined]);
 });
 
+test("Close tab closes the one on screen, and asks before it ends an agent at work", async () => {
+  const spaces = [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }], close = async (status) => {
+    const search = await open({ spaces, agents: [{ address: "k1", space: "s1", status }] });
+    search.type("close tab"); search.enter();
+    return search.ran()[0];
+  };
+  assert.deepEqual(await close("idle"), ["tab.close", { id: "t1" }]);
+  const [name, { mod, props }] = await close("working");
+  assert.deepEqual([name, mod, props.command.args.id], ["openOverlay", "confirm", "t1"]);
+});
+
 test("in a tall window the list is half of it, from the first draw of the next time", async () => {
   const most = (search) => findAll(search.draw(), (n) => n.elementId === "search-rows")[0].calls.find(([name]) => name === "max_h")[1][0];
   const search = await open({ settings: { zoom: 2 } }), short = most(search);

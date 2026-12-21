@@ -6,6 +6,7 @@ import { closeOverlay, panes, props, run, spaces } from "herdr";
 import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
+import { closeTab } from "./shared/close-tab.js";
 import { stateMark } from "./shared/work-states.js";
 import { liveTerminals, markOf, picture, tabFace } from "./shared/tab.js";
 
@@ -47,7 +48,7 @@ export class HiddenTabs {
           .on_click(() => pick(tab))
           // The middle button closes a tab here as it does in the strip, and the list stays for the next one.
           .on_mouse_down("middle", () => { this.middle = tab.id; })
-          .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle !== tab.id) return; this.middle = null; if (tabs.length === 1) close(); run("tab.close", { id: tab.id }); })
+          .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle !== tab.id) return; this.middle = null; if (tabs.length === 1) close(); closeTab(tab.id); })
           .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
           .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(face.name))
           .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, markOf(face.state))].filter(Boolean)));

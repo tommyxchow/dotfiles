@@ -4,6 +4,7 @@
 
 import { image, svg } from "gpui-kit";
 import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
+import { closeTab } from "./shared/close-tab.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 
@@ -31,7 +32,7 @@ export function paneRows({ pane, terminal }) {
 export const tabRows = ({ id, space }) => [
   command("Rename", "square-pen", "tab.rename", { id }),
   command("New tab", "plus", "tab.new", { space }),
-  command("Close tab", "x", "tab.close", { id }, { line: true }),
+  command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
 
 // `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.

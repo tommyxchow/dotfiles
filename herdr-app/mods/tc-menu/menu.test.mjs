@@ -88,6 +88,12 @@ test("the arrow keys go past what can't be picked and round the ends, and nothin
   assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
 });
 
+test("Close tab asks before it ends an agent at work", async () => {
+  const menu = await open({ tab: "tab", target: { id: "t1", space: "s1" } }, { spaces: [{ id: "s1", tabs: [{ id: "t1" }, { id: "t2" }] }], panes: [{ pane: "p1", tab: "t1", terminal: "k1", status: "working", program: { name: "Claude Code", agent: true } }] });
+  menu.keys("up", "enter");
+  assert.deepEqual(menu.ran().map(([name, { mod }]) => [name, mod]), [["openOverlay", "confirm"]]);
+});
+
 test("Enter picks the row that was lit, though agents came in above it meanwhile", async () => {
   const menu = await open({ tab: "new" }, { knownAgents: [] });
   menu.keys("down", "down");

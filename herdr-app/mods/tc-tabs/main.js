@@ -21,6 +21,7 @@ import { spaces, panes, checking, run, props, theme, window, shared, setShared, 
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { liveTerminals, markOf, picture, tabFace, worst } from "./shared/tab.js";
+import { closeTab } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
@@ -354,7 +355,7 @@ export default class Tabs extends View {
       // Its box reaches past its glyph on every side, and the glyph keeps the place it would have alone.
       .when(open && !squeeze, el => el.child(div().flex_none().ml(2).mr(-5).child(lit(t, `close-${tab.id}`, div(), { radius: corner - 3 }).size(22).flex().items_center().justify_center().cursor_pointer()
         .text_color(sheet ? mix(sheet.color, sheet.ink, 0.78) : faint).hover(s => s.text_color(ink)).accessibility_label("Close tab")
-        .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
+        .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => { cx.stop_propagation(); closeTab(tab.id); })
         // One tooltip can't open inside another's, so the tab's own says this while the pointer is here.
         .on_hover((on, cx) => { this.overClose = on; cx.notify(); }).child(svg("mods/pane/close.svg").size(12)))));
   }
@@ -441,7 +442,7 @@ export default class Tabs extends View {
         .on_mouse_up("left", () => { if (this.press?.id === id && !this.dragging()) run("tab.select", { id }); })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
         .on_mouse_down("middle", (_e, cx) => { this.down(cx); this.middle = id; })
-        .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) run("tab.close", { id }); this.middle = null; })
+        .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) closeTab(id); this.middle = null; })
         .on_mouse_down("right", (e, cx) => { this.down(cx); openMenu(e?.position, { width: 200, height: menuTall(3) }, { tab: "tab", target: { id, space: space.id } }); });
       const inside = this.slot(t, el.map(tipOn(t, `tab-${id}`, says)), look);
       return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))

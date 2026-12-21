@@ -196,6 +196,15 @@ test("the middle button closes the tab it was pressed and let go on", async () =
   assert.deepEqual(r.ran("tab.close"), [{ id: "two" }]);
 });
 
+test("the ×, the middle button and the list of hidden tabs ask before they end an agent at work", async () => {
+  const r = await open(), working = (id) => { host.state.panes = [{ pane: "p", tab: id, terminal: "k", status: "working", program: { name: "Claude Code", agent: true } }]; }, asked = () => r.ran("openOverlay").map(({ mod, props }) => [mod, props.command.args.id]);
+  working("two"); r.settle();
+  r.tab("two").handlers["on_mouse_down middle"](r.at(150), r.cx); r.tab("two").handlers["on_mouse_up middle"](r.at(150), r.cx);
+  working("one"); r.settle();
+  find(r.draw(), "close-one").handlers.on_click({}, r.cx);
+  assert.deepEqual([asked(), r.ran("tab.close")], [[["confirm", "two"], ["confirm", "one"]], []]);
+});
+
 test("tabs slide into the room of one that closed, from where they were", async () => {
   const r = await open();
   r.draw();
@@ -244,6 +253,9 @@ test("the list of hidden tabs closes one with the middle button and stays for th
   assert.deepEqual(host.ran, [], "slid off it");
   list.menu.at = 1; middle("three", "down"); middle("three", "up");
   assert.deepEqual(host.ran, [["tab.close", { id: "three" }]]);
+  host.state.panes = [{ pane: "p", tab: "two", terminal: "k", status: "working", program: { name: "Claude Code", agent: true } }];
+  middle("two", "down"); middle("two", "up");
+  assert.deepEqual([host.ran.length, host.ran[1][1].mod], [2, "confirm"], "asks about one at work");
   host.state.spaces = spacesOf(["one", "two"], "one");
   find(list.render(cx), "hidden-tabs").handlers.on_key_down({ key: "enter" }, cx);
   assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "two" }], "the last row was closed, so it's on the one before");
