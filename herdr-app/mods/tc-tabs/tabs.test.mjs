@@ -139,6 +139,14 @@ test("a drag ends when the button was let go outside the window, and when its ta
   assert.deepEqual(r.ran("tab.move"), []);
 });
 
+test("a tab that closes during a drag doesn't make the drop move the one held", async () => {
+  const r = await open();
+  r.press("two", 150); r.move(170); r.move(151);
+  host.state.spaces = spacesOf(["two", "three"], "two");
+  r.draw(); r.drop();
+  assert.deepEqual(r.ran("tab.move"), []);
+});
+
 test("a press between two tabs is the strip's, and one in the band above them the title bar's", async () => {
   const r = await open(); let kept = 0;
   const press = (y) => find(r.draw(), "tab-scroll").handlers["on_mouse_down left"](r.at(100, y, { bounds: { x: 0, y: 0, width: 300, height: 46 } }), { ...r.cx, stop_propagation: () => kept++ });

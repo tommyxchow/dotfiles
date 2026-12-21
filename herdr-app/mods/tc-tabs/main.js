@@ -174,6 +174,7 @@ export default class Tabs extends View {
   // Let go, wherever that is. It comes to rest from there, still lifted over the tabs it passes, which are already
   // where they'll be.
   dropped(cx) {
+    if (this.dragging()) this.follow(this.press.by, this.press.off, cx); // A tab can have opened or closed since it last moved.
     const press = this.press;
     // A click is the tab's to answer, and Herdr tells the row first.
     if (press && press.place === undefined) { cx.timer.after(1, () => { if (this.press === press) this.press = null; }); return; }
