@@ -20,7 +20,8 @@ printf 'old\n' > "$src/mods/tc-changes/main.js"
 printf '{}\n' > "$src/mods/agents/mod.json"
 printf '{}\n' > "$src/layouts/tc.json"
 printf '{ "font_size": 14 }\n' > "$src/settings.json"
-printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.docs.waiting": [{ "tab": "tb1" }],\r\n  "comments::C:/work/api": [{ "text": "a draft" }]\r\n}\r\n' > "$src/shared.json"
+printf '{\r\n  "layout": "tc",\r\n  "frame.welcomed": "finished",\r\n  "tc.docs.waiting": [{ "tab": "tb1" }],\r\n  "comments::C:/work/api": [{ "text": "a draft" }],\r\n' > "$src/shared.json"
+printf '  "tc.docs.comments": { "A": { "list": [], "drafts": [{ "text": "a docs draft" }] } },\r\n  "tc.docs.answers": { "A": { "from": null, "said": { "20": { "pick": "a", "sent": 5 }, "21": { "note": "an unsent note" }, "22": { "pick": "b", "note": "an unsent change", "sent": null, "was": { "pick": "a", "sent": 4 } }, "23": "odd" } }, "B": { "held": true }, "C": "odd", "D": { "said": [1] } },\r\n  "tc.side.answers": { "open": ["7"], "said": { "7": { "pick": "b", "note": "an unsent board note" } } }\r\n}\r\n' >> "$src/shared.json"
 printf '{ "spaces": ["the person'"'"'s"] }\n' > "$src/view.json"
 
 # The repo's mod folder and the shared files the installer puts beside it.
@@ -130,6 +131,14 @@ case "$shared" in
       *) pass "up keeps the person's layout and finished welcome, and leaves their draft comments out" ;;
     esac ;;
   *) fail "shared.json keeps layout and welcome: $shared" ;;
+esac
+case "$shared" in
+  *"a docs draft"* | *"an unsent"*) fail "what the person hasn't sent from Docs or the sidebar stays out of the private home: $shared" ;;
+  *) if printf '%s' "$shared" | jq -e '."tc.docs.answers" == { A: { from: null, said: { "20": { pick: "a", sent: 5 }, "22": { pick: "a", sent: 4 } } }, B: { held: true }, C: "odd", D: { said: [1] } } and ."tc.side.answers" == { open: ["7"], said: {} }' >/dev/null; then
+       pass "up leaves their Docs comments and unsent answers out, and keeps the answers that went"
+     else
+       fail "shared.json keeps the answers that went: $shared"
+     fi ;;
 esac
 
 if [ ! -e "$home/view.json" ] && grep -q '1920.0,1080.0' "$home/window.json"; then
