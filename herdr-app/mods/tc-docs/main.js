@@ -1368,23 +1368,31 @@ export default class Docs extends View {
   // What's selected in one piece of the doc. A sweep over several is one selection in each.
   selects(doc, piece) {
     return (found, cx) => {
-      const was = this.picked?.hash === doc.hash ? this.picked : null, parts = new Map(was?.parts);
+      const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null, parts = new Map(was?.parts);
+      // A press on the button clears the selection first, and the button has to be there for the release.
+      if (!found && was?.over) { was.gone = true; cx.notify(); return; }
       if (found) parts.set(piece, found.text); else parts.delete(piece);
-      this.picked = parts.size ? { hash: doc.hash, parts, at: found?.position ?? was?.at, y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y } : null;
+      // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
+      this.picked = parts.size ? { hash: doc.hash, parts, over: this.picked?.hash === doc.hash && this.picked.over, at: found?.position ?? was?.at, y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y } : null;
       cx.notify();
     };
   }
   // By the end of a selection, a button that copies it with where it's from. It scrolls with the words.
   quoteButton(t, doc) {
-    const { hash, parts, at, y } = this.picked ?? {};
+    const picked = this.picked, { hash, parts, at, y } = picked ?? {};
     if (hash !== doc.hash || !at || !this.pane) return [];
-    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path));
+    const zoom = settings().zoom ?? 1, copy = this.copies.at(`quote-${doc.key}`, quoteLink(doc.title, [...parts].sort(([a], [b]) => a - b).map(([, words]) => words).join("\n\n"), doc.path, this.sectionOf(doc, Math.min(...parts.keys()) - 1)));
+    const done = copy.done && picked.copied; // Not when what was copied is the selection before this one.
+    if (picked.gone && !(picked.copied ? done : picked.over)) return [];
     const wide = textPx("Copy with path", TEXT_PX) + 2 * ICON_PX + 26, left = (at.x - this.pane.x) / zoom + 6, top = (at.y - this.pane.y) / zoom - TABS + 14 - (this.scrolls.get(doc.key).offset().y - y);
-    if (top < 0 || top > this.height - TABS - ROW) return [];
+    // Scrolled off the page it isn't under the pointer any more, which Herdr doesn't say.
+    if (top < 0 || top > this.height - TABS - ROW) { picked.over = false; return []; }
     return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8))).rounded(RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(this.button(t, "copy-quote", copy.done ? "Copied" : "Copy with path", copy.click, copy.done ? "check" : "copy", true))];
+      .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(this.button(t, "copy-quote", done ? "Copied" : "Copy with path", (cx) => { picked.copied = true; copy.click(cx); }, done ? "check" : "copy", true))];
   }
+  // The heading a block is under, or nothing above the first.
+  sectionOf(doc, index) { return doc.blocks.slice(0, Math.max(0, index + 1)).findLast((b) => b.kind === "h2" || b.kind === "h3")?.text ?? null; }
 
   moved({ section, sub }) { return section !== this.drawnSection?.section || sub !== this.drawnSection?.sub; }
 
@@ -1502,7 +1510,10 @@ export default class Docs extends View {
     this.takeOff(this.zoomed, cx);
     if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE }, (id, label, onClick) => this.button(t, id, label, onClick));
-    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => { this.pane = e.bounds ?? null; this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
+    return v_flex().id("docs").size_full().relative().overflow_hidden().bg(t.background).track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx)).on_mouse_down("left", (e) => {
+      // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
+      if (this.picked) this.picked.over = false;
+      this.pane = e.bounds ?? null; this.press = e.bounds && { ...e.position, right: e.bounds.x + e.bounds.width }; })
       .on_size_change((size, cx) => {
         const zoom = settings().zoom ?? 1, tight = this.tight();
         this.holdPlace(); this.search.anchor = null; this.width = size.width / zoom; this.height = size.height / zoom;

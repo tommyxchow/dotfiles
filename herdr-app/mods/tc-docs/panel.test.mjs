@@ -2591,6 +2591,60 @@ test("a heading too long for one line keeps its copy button by its last word, ov
   assert.deepEqual(kids(heading("Short one")[0]).map((n) => text(n)), ["Short one", ""], "the words and the button");
 });
 
+test("pressing the button by a selection copies it though the press clears it, and then says so", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\n## Why\n\nIt is quick.\n\nIt is small.\n" });
+  let copied = null, wake;
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) }, button = () => find(draw(), "copy-quote");
+  copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
+  const at = docs.doc().blocks.findIndex((b) => b.text === "It is quick.") + 1, select = (piece, words) => docs.selects(docs.doc(), piece)(words && { text: words, position: { x: 200, y: 300 } }, cx);
+  select(at, "quick"); select(at + 1, "It");
+  find(draw(), "quote").handlers.on_hover(true, cx);
+  select(at, null); select(at + 1, null); // As Herdr does on the press.
+  click(button(), copy);
+  assert.equal(copied, `Plan, section "Why": ${PLANS}/a.md\n\n> quick\n>\n> It`);
+  assert.equal(text(button()), "Copied");
+  wake(); await settle();
+  assert.equal(button(), null);
+  select(at + 1, "small");
+  click(button(), copy);
+  assert.match(copied, /\n\n> small$/, "the next selection starts afresh");
+  select(at + 1, null);
+  select(at, "quick"); find(draw(), "quote").handlers.on_hover(true, cx); find(draw(), "quote").handlers.on_hover(false, cx); select(at, null);
+  assert.equal(button(), null, "a press elsewhere clears it");
+});
+
+test("the button by a selection knows where the pointer is and which selection was copied", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\nIt is quick.\n" });
+  const wakes = []; let copied = [];
+  const copy = { ...cx, write_to_clipboard: (words) => { copied.push(words.split("> ")[1]); }, sleep: () => new Promise((resolve) => { wakes.push(resolve); }) }, button = () => find(draw(), "copy-quote");
+  copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; draw();
+  const select = (words, position = { x: 200, y: 300 }) => docs.selects(docs.doc(), 2)(words && { text: words, ...(position && { position }) }, cx);
+  const hover = () => find(draw(), "quote").handlers.on_hover(true, cx), pressPage = () => find(draw(), "docs").handlers["on_mouse_down left"]({ position: { x: 5, y: 5 }, bounds: { x: 0, y: 0 } }, cx);
+
+  // Scrolled away from under the pointer, which nothing reports, and then a click elsewhere.
+  for (const steps of [[() => select(null), pressPage], [pressPage, () => select(null)]]) {
+    select("quick"); hover(); steps.forEach((step) => step());
+    assert.equal(button(), null, "no button without a selection");
+  }
+  const scroll = docs.scrolls.get(key("a.md")), offset = scroll.offset;
+  select("quick"); hover(); scroll.offset = () => ({ x: 0, y: 2000 }); draw(); select(null); scroll.offset = offset;
+  assert.equal(button(), null, "nor when the page never heard the press, like one on the find box");
+  select("quick"); hover(); select("It is quick.", null); select(null);
+  click(button(), copy);
+  assert.deepEqual(copied, ["It is quick."], "select all with the pointer on the button");
+
+  pressPage(); select("is");
+  assert.equal(text(button()), "Copy with path", "these words aren't copied yet");
+  click(button(), copy);
+  assert.equal(text(button()), "Copied");
+  wakes[0](); await settle();
+  assert.equal(text(button()), "Copied", "for as long as the first one was");
+  wakes[1](); await settle();
+  assert.equal(text(button()), "Copy with path");
+});
+
 test("a doc's title, its row on the list and words selected in it each copy where they are", async () => {
   const { docs, draw, cx } = await open();
   let copied = null;

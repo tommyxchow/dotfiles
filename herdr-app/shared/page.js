@@ -219,15 +219,15 @@ export function copyButton(t, id, { on = true, done, click }, tip) {
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.
 const COPIED_MS = 1500; // Long enough to see the check, short enough to copy the next one.
 export class SectionLinks {
-  constructor(textOf) { this.textOf = textOf; this.over = null; this.copied = null; }
+  constructor(textOf) { this.textOf = textOf; this.over = null; this.copied = null; this.press = null; }
   at(id, block) {
     return {
       on: this.over === id, done: this.copied === id,
       over: (over, cx) => { if (over) this.over = id; else if (this.over === id) this.over = null; cx.notify(); },
       click: (cx) => {
         cx.write_to_clipboard(this.textOf(block));
-        this.copied = id;
-        cx.spawn(async (cx) => { await cx.sleep(COPIED_MS); if (this.copied === id) this.copied = null; cx.notify(); });
+        const press = this.press = {}; this.copied = id;
+        cx.spawn(async (cx) => { await cx.sleep(COPIED_MS); if (this.press === press) this.copied = null; cx.notify(); });
       },
     };
   }

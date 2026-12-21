@@ -299,7 +299,7 @@ export function pieceLines({ blocks, body, above }) {
 // and for a session to open it.
 export const pageLink = (title, path) => `${title}: ${path}`;
 export const sectionLink = (title, section, path) => `${title}, section "${section}": ${path}`;
-export const quoteLink = (title, words, path) => `${pageLink(title, path)}\n\n${words.trim().split("\n").map((line) => `> ${line}`.trim()).join("\n")}`;
+export const quoteLink = (title, words, path, section = null) => `${section ? sectionLink(title, section, path) : pageLink(title, path)}\n\n${words.trim().split("\n").map((line) => `> ${line}`.trim()).join("\n")}`;
 
 const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
