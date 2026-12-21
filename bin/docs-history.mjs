@@ -262,7 +262,8 @@ function init() {
   const fresh = !isSetUp();
   if (fresh || !fs.existsSync(POINTER)) run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
   // Kept in the history's own settings, so a git command typed in ~/docs sees the files the same way.
-  const settings = { "core.autocrlf": "false", "core.fsmonitor": "false", "core.longpaths": "true", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
+  // Git reads your ignore list from ~/.config/git/ignore even with no settings of yours, and would skip a doc it names.
+  const settings = { "core.autocrlf": "false", "core.excludesFile": "", "core.fsmonitor": "false", "core.longpaths": "true", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
   for (const [key, value] of Object.entries(settings)) git(["config", key, value]);
   fs.mkdirSync(path.join(HISTORY, "info"), { recursive: true });
   fs.writeFileSync(path.join(HISTORY, "info", "exclude"), `# Written by docs-history init.\n${EXCLUDE.join("\n")}\n`);

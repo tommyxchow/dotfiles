@@ -81,6 +81,17 @@ test("init makes a missing ~/docs, and the first doc in it is saved", (t) => {
   assert.equal(h.git("show", "HEAD:nav/plan.md"), "one\n");
 });
 
+test("a doc that your own Git ignores everywhere is saved all the same", (t) => {
+  const h = home(t);
+  h.env.XDG_CONFIG_HOME = path.join(h.dir, ".config");
+  fs.mkdirSync(path.join(h.dir, ".config", "git"), { recursive: true });
+  fs.writeFileSync(path.join(h.dir, ".config", "git", "ignore"), "*.png\ndrafts/\n");
+  assert.equal(h.run("init").status, 0);
+  h.write("nav/shot.png", "a picture"); h.write("drafts/plan.md", "one\n");
+  h.turn("nav", [["Write", { file_path: h.doc("nav/shot.png") }], ["Write", { file_path: h.doc("drafts/plan.md") }]]);
+  assert.deepEqual(h.git("ls-tree", "-r", "--name-only", "HEAD").trim().split("\n"), ["drafts/plan.md", "nav/plan.md", "nav/shot.png"]);
+});
+
 test("a turn that changed a doc saves it under the session's name, and the older version is still there", (t) => {
   const h = started(t);
   h.write("nav/plan.md", "two\n");
