@@ -3589,6 +3589,29 @@ test("one question's recommended answer goes out from its card, and a note says 
   assert.equal(notes[0].title, "Sent to nav");
 });
 
+test("a card's one-click answer sends nothing when what it was drawn from has changed, and opens its doc instead", async () => {
+  const BODY = "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n", KEY = key("a.md");
+  const kept = (change) => { const all = host.state.shared["tc.docs.answers"]; host.state.shared["tc.docs.answers"] = { ...all, [KEY]: { ...all[KEY], ...change } }; };
+  const q = async (docs) => (await loadMod("tc-docs/questions.js")).questionsIn(docs.docs.find((doc) => doc.key === KEY))[0].key;
+  for (const [name, change] of Object.entries({
+    "another page picked b": async (docs) => kept({ said: { [await q(docs)]: { pick: "b" } } }),
+    "a note was written": async (docs) => kept({ said: { [await q(docs)]: { note: "Neither." } } }),
+    "a note is still under the doc's older words": () => kept({ said: { old: { note: "Neither.", asked: { id: "20", title: "Which menu?" } } } }),
+    "another session asks now": () => kept({ from: { address: "t8", name: "menu" } }),
+    "its session closed": () => { host.state.terminals = []; },
+    "the doc asks something else": async (docs, cx, files) => { files["a.md"] = BODY.replace("Which menu?", "Which menu goes?"); await docs.load(cx); },
+  })) {
+    const sent = [], notes = [], copied = [], files = { "a.md": BODY };
+    const { docs, draw, cx } = await open(files, { terminals: [NAV_SESSION, { ...NAV_SESSION, address: "t8", name: "menu" }], shared: { "tc.docs.answers": { [KEY]: { from: { address: "t7", name: "nav" }, said: {} } } }, hc: async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }, notify: (note) => notes.push(note) });
+    cx.write_to_clipboard = (words) => copied.push(words);
+    const button = find(draw(), `next-${KEY}`);
+    await change(docs, cx, files);
+    click(button, cx); await settle(); await settle();
+    assert.deepEqual([sent, notes, copied], [[], [], []], name);
+    assert.equal(docs.active, KEY, name);
+  }
+});
+
 test("a card's one-click answer leaves a comment still being written", async () => {
   const sent = [], comment = { id: "c1", on: { kind: "text", text: "The list.", section: "", index: 0 }, text: "Half a thou" };
   const { draw, cx } = await open({ "a.md": "# Menu\n\nVerdict: needs you: pick one.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n" },

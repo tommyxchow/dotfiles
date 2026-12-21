@@ -371,12 +371,13 @@ export class Answers {
 
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
   // The doc stops asking once nothing in it is left to answer. `only` leaves the comments, which may be half written.
+  // Gives { to, said } once it went, `said` being each pick with its words, and null when it didn't.
   async send(doc, cx, { only = false } = {}) {
-    if (this.sending(doc)) return;
+    if (this.sending(doc)) return null;
     const asks = needsYou(doc, state());
     if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
     const list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc), to = asker(doc);
-    if (!list.length && !comments.length) return;
+    if (!list.length && !comments.length) return null;
     const went = this.said(doc), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0)].filter(Boolean).join("\n\n"), id = `page-${Date.now()}-${Math.random()}`;
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
     const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { sending: null, sendId: null, ...change(at) }); };
@@ -392,8 +393,10 @@ export class Answers {
       over(() => ({}));
       this.failed = { key: doc.key, text: `Couldn't send to ${to.name}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.` };
       this.busy--;
-      return cx.notify();
+      cx.notify();
+      return null;
     }
+    const gone = { to, said: list.map((q) => ({ letter: went[q.key].pick, words: plain(q.options.find((o) => o.letter === went[q.key].pick)?.label.text ?? "").replace(/\.$/, "") })) };
     // They have gone, so nothing past here can say they didn't.
     try {
       const at = Date.now(), places = sentAs(doc, id).map(({ key }) => key);
@@ -403,7 +406,7 @@ export class Answers {
         return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.filter(unchanged(went, now)).map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address })])) } };
       });
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
-      if (!list.length) { this.busy--; return cx.notify(); } // Comments answer nothing, so the doc asks what it did.
+      if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
       // The session may have added a question meanwhile, so only a doc just read is marked done.
       for (const key of places) tellRow(key);
       // Whatever the doc says by now, the answers go in the log.
@@ -413,6 +416,7 @@ export class Answers {
     } catch (e) { console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`); }
     this.busy--;
     cx.notify();
+    return gone;
   }
   // An answer already sent, open again to change and send once more.
   change(doc, q) {

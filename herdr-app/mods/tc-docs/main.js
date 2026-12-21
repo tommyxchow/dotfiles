@@ -1077,11 +1077,17 @@ export default class Docs extends View {
     else if (next.kind === "type") cx.spawn((cx) => typeInto(next.to, next.words, questionsIn(doc).length ? null : { path: doc.path, hash: doc.hash }, cx, this.press));
     else if (next.kind === "fill") { this.answers.recommend(doc); if (this.active !== doc.key) this.show(doc.key, cx); }
     else cx.spawn(async (cx) => {
-      this.answers.recommend(doc);
-      await this.answers.send(doc, cx, { only: true });
+      // Another page, or the doc's session, can have changed something since the button was drawn. It sends what it says or
+      // nothing, and then the doc opens, which shows what there is now.
+      this.sessions = sessionFinder();
+      const now = this.docs.find((d) => d.key === doc.key);
+      if (now) follow([now]); // A note can still be under the doc's older words.
+      const still = now && this.nextOf(now), same = still?.kind === "answer" && still.label === next.label && still.to.address === next.to.address && questionsIn(now)[0].key === questionsIn(doc)[0].key;
+      if (same) this.answers.recommend(now);
+      const went = same && await this.answers.send(now, cx, { only: true });
       // Its card has gone from the list, so a note says where the answer went. The doc's own bar says what went wrong.
-      if (this.answers.failed?.key === doc.key) this.show(doc.key, cx);
-      else if (this.active !== doc.key) notify({ title: `Sent to ${next.to.name}`, body: `${next.label.replace(/^Send /, "")}, on “${doc.title}”`, level: "success" });
+      if (!went) this.show(doc.key, cx);
+      else if (this.active !== doc.key) notify({ title: `Sent to ${went.to.name}`, body: `${went.said.map(({ letter, words }) => [letter, words].filter(Boolean).join(": ")).join(", ")}, on “${doc.title}”`, level: "success" });
       cx.notify();
     });
   }
