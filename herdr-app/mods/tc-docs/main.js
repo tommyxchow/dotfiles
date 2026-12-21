@@ -378,13 +378,14 @@ export default class Docs extends View {
   }
 
   // Whether a request is this copy's, or null while it can't tell. It names the tab it's for, or none for one about to
-  // be made. One already there as this copy was made is what it was made for, unless another has claimed it. After a
-  // reload every copy starts again, and doesn't know its tab until it has been looked at for a moment, so it waits.
+  // be made. One already there as this copy was made is what it was made for, unless another has claimed it or the tab
+  // it names had a page then. After a reload every copy starts again, and doesn't know its tab until it has been
+  // looked at for a moment, so it waits.
   isMine(want) {
     if (this.claimed === want.at) return true;
     if (this.at) return this.at === want.tab;
     if (shared(CLAIMED) === want.at) return false;
-    return want.at <= this.born ? true : null;
+    return want.at <= this.born && !want.there ? true : null;
   }
 
   // A doc asked for before the list has loaded waits for it.

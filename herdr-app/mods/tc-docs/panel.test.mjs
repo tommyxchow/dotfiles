@@ -730,7 +730,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
 
 test("a press shows the page at once, Docs comes back on the doc it was left on, and Back goes through all of them", async () => {
   const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] }), { openPage } = await loadMod("../shared/docs-open.js");
-  docs.show(key("asks.md"), cx);
+  docs.show(key("asks.md"), cx); docs.at = "tab1"; docs.settled = true; // It has been looked at for a moment, so it knows its tab.
   const press = (page) => { openPage(page); for (const tick of cx.ticks) tick(cx); return docs.active; };
   assert.deepEqual(["home", "agents", "activity", "docs"].map(press), ["home", "agents", "activity", key("asks.md")]);
   assert.ok(find(draw(), "back"));
@@ -772,6 +772,27 @@ test("a page made while another tab was just asked for something isn't the one t
   await later();
   const made = new Docs(), cx = context(); made.init(null, cx); await settle(); made.takeHandoff(cx);
   assert.deepEqual([one.page.pageId(), made.told ?? false], ["home", false]);
+});
+
+test("a page made after another tab was asked leaves it to that tab, which takes it once it knows it's that one", async () => {
+  const w = await two(), [one] = w.pages, { openDoc } = await loadMod("../shared/docs-open.js"), Docs = (await docsMod()).default;
+  assert.equal(one.page.at, null);
+  openDoc(`${PLANS}/report.md`, "2");
+  await later();
+  const made = new Docs(), cx = context(); made.init(null, cx); await settle(); made.takeHandoff(cx);
+  assert.deepEqual([made.active, made.told ?? false], [null, false]);
+  w.tick(4); one.page.takeHandoff(one.cx); made.takeHandoff(cx);
+  assert.deepEqual([one.page.active, made.active], [key("report.md"), null]);
+});
+
+test("a page moved within its tab shows what it was left on at once, whatever another tab showed since", async () => {
+  const w = await two(), [one, late] = w.pages, Docs = (await docsMod()).default;
+  w.tick(4); one.page.show(key("report.md"), one.cx); late.page.show(key("pick.md"), late.cx);
+  host.state.panes = [{ pane: "t", terminal: "t1", tab: "tab1" }, ...host.state.panes];
+  await later(); one.page.move("beside");
+  await later();
+  const made = new Docs(), cx = context(); made.init(null, cx); await settle(); made.takeHandoff(cx);
+  assert.equal(made.active, key("report.md"));
 });
 
 test("a page only flipped past leaves the next tab's request alone, and the next tab takes it once it knows it's that one", async () => {
@@ -1067,7 +1088,7 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   assert.deepEqual(host.ran.slice(0, 2), [["tab.select", { id: "tab3" }], ["pane.split", { direction: "down", mod: "tc-docs", pane: "p5" }]]);
 
   // The same tab, used again from the other terminal.
-  host.state.focused = { tab: "tab1", pane: "p1" }; host.ran.length = 0;
+  host.state.focused = { tab: "tab1", pane: "p1" }; host.ran.length = 0; docs.at = "tab2";
   docs.taken = 0; openDoc(`${PLANS}/asks.md`);
   assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
   host.state.focused = { tab: "tab2", pane: "p3" };
@@ -1152,7 +1173,7 @@ test("in a tab of its own a press on Docs goes back to the list, since closing t
   const { docs, cx } = await open(DOCS, here);
   docs.show(key("report.md"), cx);
   host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab2", name: "Docs" }];
-  host.state.focused = { tab: "tab2", pane: "p2" };
+  host.state.focused = { tab: "tab2", pane: "p2" }; docs.at = "tab2";
   const { pressPage } = await loadMod("../shared/docs-open.js");
 
   pressPage("docs");

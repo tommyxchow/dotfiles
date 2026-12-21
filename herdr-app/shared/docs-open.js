@@ -29,8 +29,8 @@ export const PLACES = { tab: ["app-window", "In its own tab"], below: ["panel-bo
 export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 // Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
-// button lights with the press.
-const ask = (want, tab = null) => { setShared(HANDOFF, { ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) sayPage(tab, askedFor(want)); };
+// button lights with the press. `there` says that tab has a page already, so one made meanwhile leaves it alone.
+const ask = (want, tab = null) => { setShared(HANDOFF, { there: within(tab).some((p) => p.mod === MOD), ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) sayPage(tab, askedFor(want)); };
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
@@ -129,7 +129,7 @@ export function moveDocs(place, left) {
   const want = { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null };
   if (place === "tab") open("tab", want);
   else {
-    ask(want, beside.tab);
+    ask(shown.alone ? want : { ...want, there: false }, beside.tab); // The page there now is the one that closes.
     if (shown.alone) run("tab.select", { id: beside.tab });
     // A page already beside it takes over, since two in one tab would both answer a command.
     if (!shown.alone || !within(beside.tab).some((p) => p.mod === MOD)) split(place, beside.tab, beside.pane, { pane: beside.pane });
