@@ -314,6 +314,9 @@ export const quoteLink = (title, words, path, section = null) => `${section ? se
 
 const IMAGE = /!\[([^[\]]*)\]\((?:<([^<>]*)>|((?:[^()<>]|\([^()<>]*\))+?))(?:\s+"[^"]*")?\)/g;
 
+// The pictures in a line, as their matches. Code spans are blanked at the same length, so one written as an example stays text.
+export const imagesIn = (line) => (line.includes("![") && line.length < LONG ? [...blanked(line).matchAll(IMAGE)] : []);
+
 // A run of text as its paragraphs and list items, each with what is indented under it, since the
 // page sets the space between pieces and Herdr's own gaps are too tight to read by. HTML and link
 // definitions need the text around them, so those stay together.
@@ -391,8 +394,7 @@ export function splitBlocks(body) {
     if (kind === "table") push();
     itemFence = ITEM_FENCE.exec(line)?.[1] ?? null;
     if (itemFence) { edge = setIn(whole); buf.push(line); continue; }
-    // Code spans are blanked at the same length, so an image written as an example stays text.
-    const images = line.includes("![") && line.length < LONG ? [...blanked(line).matchAll(IMAGE)] : [];
+    const images = imagesIn(line);
     if (!images.length) { buf.push(line); continue; }
     let from = 0;
     for (const m of images) {
