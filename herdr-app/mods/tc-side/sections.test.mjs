@@ -1443,15 +1443,17 @@ test("with nothing in the log there is no section, and its first entry brings on
   const { row } = await activity([], { ...logged([], home), watchFolder: () => (there ? new Promise((resolve) => saves.push(resolve)) : Promise.reject(new Error("no folder"))) });
   assert.equal(row("section-activity"), null);
 
-  const { ActivityLog } = await loadMod("../shared/activity-view.js"), log = new ActivityLog(7), settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const { ActivityLog } = await loadMod("../shared/activity-view.js"), log = new ActivityLog(7);
+  // It reads real files, which a busy computer can take a while over.
+  const until = async (there) => { for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(there(), String(there)); };
   log.watch({ notify() {}, sleep: (ms) => new Promise((resolve) => naps.push([ms, resolve])) });
-  await settle();
+  await until(() => naps.length);
   assert.ok(naps[0][0] <= 5000, "a first entry shows within about five seconds");
   there = true; logged([{ id: "a" }], home);
-  naps.shift()[1](); await settle();
+  naps.shift()[1](); await until(() => log.entries.length);
   assert.deepEqual(log.entries.map((entry) => entry.id), ["a"]);
   logged([{ id: "b", minutes: 0 }, { id: "a", title: "More of it", minutes: 0 }], home);
-  saves.at(-1)(); await settle(); naps.shift()[1](); await settle();
+  saves.at(-1)(); await until(() => naps.length); naps.shift()[1](); await until(() => log.entries.length > 1);
   assert.deepEqual(log.entries.map((entry) => entry.title).sort(), ["More of it", "Work b"], "and every one after it");
 });
 
