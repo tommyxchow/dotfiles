@@ -664,6 +664,74 @@ test("a message read late doesn't undo what was answered after it was typed", ()
   assert.deepEqual(answersOf(where).map((one) => one.pick), ["b", "a"]);
 });
 
+test("a decision a session logs itself answers the open questions its title names, and no others", () => {
+  const docs = () => [questionAt("/d/a.md", "20"), questionAt("/d/b.md", "21", "t9"), questionAt("/d/c.md", "22", null)], decide = (where, title, more = []) => cli(["add", "decided", title, ...more], where);
+  const picks = (where) => brief(answersOf(where)).map(([id, pick]) => id + pick);
+  const own = asked(docs());
+  assert.equal(decide(own, "20b, 21a and 22a: Two; One").status, 0);
+  assert.deepEqual(brief(answersOf(own)), [["20", "b", "", false, "t7", "t7"], ["22", "a", "", false, "", "t7"]], "21 is another session's, and nobody is known to have asked 22");
+  assert.equal(entriesOn(dayOf(Date.now()), join(own.home, ".local/state/activity")).length, 1, "in the one entry");
+  const other = asked(docs());
+  decide(other, "22a: Something else entirely");
+  assert.deepEqual(picks(other), [], "a doc nobody is known to have asked takes the choice's own words");
+  const hq = asked(docs(), { board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n", me: { address: "t4", labels: { "tc.agent": "hq" } } });
+  decide(hq, "21b: Two"); decide(hq, "30a: One");
+  assert.deepEqual(picks(hq), ["21b", "30a"]);
+  for (const title of ["Usage rule goes in the global file (2 of 3 checks ran)", "20z: One", "20: One", "We kept 20b out of it", "Shipped (20a, maybe)", "Dropped the wide list (20b)", "20a and 20b: Both looks were weak", "20b: Dropped, it was two wide", "20b: Twofold wins", "20b: Not two"]) decide(hq, title);
+  assert.equal(answersOf(hq).length, 2, "words that only mention one");
+  assert.equal(decide({ ...own, env: { ...own.env, HC_TERMINAL_ID: "" } }, "20a: One").status, 0, "and outside Herdr it's still logged");
+});
+
+test("a decision's title never replaces an answer the person gave", () => {
+  const where = asked([questionAt("/d/a.md", "20")]);
+  type(where, "20b but blue");
+  assert.equal(cli(["add", "decided", "20b: Two, in blue"], where).status, 0);
+  assert.deepEqual(brief(answersOf(where)).map((one) => one.slice(0, 3)), [["20", "b", "but blue"]]);
+  const sent = asked([questionAt("/d/a.md", "20")]), file = join(sent.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
+  const [doc] = shared["tc.docs.questions"];
+  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.answers": { [doc.key]: { said: { [doc.questions[0].key]: { pick: "b", note: "blue", sent: 5 } } } } }));
+  cli(["add", "decided", "20a: One"], sent);
+  assert.deepEqual(answersOf(sent), []);
+  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.answers": { [doc.key]: { said: { [doc.questions[0].key]: { pick: null, note: "a long draft" } } } } }));
+  cli(["add", "decided", "20a: One"], sent);
+  assert.deepEqual(answersOf(sent), [], "nor a note being written");
+});
+
+test("a session's own question comes before one with its number in a doc whose session has closed", () => {
+  const where = asked([questionAt("/d/a.md", "20"), questionAt("/d/old.md", "20", null)]);
+  assert.equal(cli(["answer", "20b"], where).status, 0);
+  assert.deepEqual(answersOf(where).map((one) => one.doc), ["/d/a.md"]);
+  // Its own is off the list once it's answered, and the number still means that one.
+  const file = join(where.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": shared["tc.docs.questions"].map((doc) => ({ ...doc, needs: doc.path === "/d/old.md" })) }));
+  assert.match(cli(["answer", "20b"], where).stderr, /question 20 was just answered in another doc, .* --doc <path>/);
+  cli(["add", "decided", "20b: Two"], where);
+  assert.equal(answersOf(where).length, 1);
+  assert.equal(cli(["answer", "20b", "--doc", "/d/a.md"], where).status, 64, "that one isn't open");
+  const old = questionAt(join(where.home, "old.md").replaceAll("\\", "/"), "20", null);
+  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": [old] }));
+  assert.equal(cli(["answer", "20b", "--doc", old.path], where).stdout, "Marked 20 answered.\n");
+});
+
+test("a number a live session asks too takes the doc, and one answered elsewhere earlier doesn't get in the way", () => {
+  const where = asked([questionAt("/d/live.md", "7", "t9"), questionAt("/d/old.md", "7", null)]);
+  assert.match(cli(["answer", "7b"], where).stderr, /more than one doc has a question 7/);
+  cli(["add", "decided", "7b: Two"], where);
+  assert.deepEqual(answersOf(where), []);
+  // Another session answered a 7 of its own, before a fresh one starts at 1 again.
+  const fresh = asked([questionAt("/d/old.md", "7", null)]);
+  cli(["add", "decided", "7a: One", "--answers", JSON.stringify([{ id: "7", key: "k", title: "Which?", pick: "a", doc: "/d/else.md", to: "t2", typed: "t2" }])], fresh);
+  assert.equal(cli(["answer", "7b"], fresh).stdout, "Marked 7 answered.\n");
+});
+
+test("a title says nothing of a session's second doc with the number that was just answered in its first", () => {
+  const where = asked([questionAt("/d/a.md", "7"), { ...questionAt("/d/b.md", "7"), needs: false }]), file = join(where.home, ".config/herdr-app/shared.json"), shared = JSON.parse(readFileSync(file, "utf8"));
+  type(where, "7b");
+  writeFileSync(file, JSON.stringify({ ...shared, "tc.docs.questions": shared["tc.docs.questions"].map((doc) => ({ ...doc, needs: !doc.needs })) }));
+  cli(["add", "decided", "7b: Two"], where);
+  assert.deepEqual(answersOf(where).map((one) => one.doc), ["/d/a.md"]);
+});
+
 test("a session can mark what was answered in words, and is told when there's no such question", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   assert.equal(cli(["answer", "20", "--note", "the second one, but blue"], where).stdout, "Marked 20 answered.\n");

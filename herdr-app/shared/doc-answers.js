@@ -10,8 +10,11 @@ import { shared, setShared } from "herdr";
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
-// answers made it stop asking: { text, keys }, the verdict and the keys of its questions.
+// answers made it stop asking: { text, keys }, the verdict and the keys of its questions. `named` is the same for a
+// doc that asks for questions on HQ's board (settleNamed in tc-docs/answers.js).
 export const ANSWERS = "tc.docs.answers";
+// And to the questions only HQ's board has, which the sidebar keeps.
+export const BOARD_ANSWERS = "tc.side.answers";
 export const answersTo = (doc) => ({ from: null, said: {}, ...shared(ANSWERS)?.[doc.key] });
 export function keepAnswers(doc, change) { setShared(ANSWERS, { ...shared(ANSWERS), [doc.key]: { ...answersTo(doc), ...change } }); }
 export function say(doc, question, change) {

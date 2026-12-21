@@ -11,7 +11,7 @@
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
-//   activity answer <20c | 170>... [--note "<their words>"]
+//   activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.
 //
@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
 import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
-import { decision, recorded } from "../herdr-app/shared/decision.js";
+import { decision, named as optionWords, recorded } from "../herdr-app/shared/decision.js";
 import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { titleIn, transcriptTail } from "./transcript.mjs";
@@ -103,7 +103,7 @@ function myTerminal() {
 
 const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
-       activity answer <20c | 170>... [--note "<their words>"]`;
+       activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]`;
 
 class Misuse extends Error {}
 
@@ -134,7 +134,8 @@ function add(args) {
   try { answers = values.answers && JSON.parse(values.answers); } catch { throw new Misuse("--answers isn't JSON"); }
   // Changing an entry doesn't change whose it is.
   const id = oneLine(values.id) || newId(), by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
-  append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }), ...(answers && { answers }) });
+  if (kind === "decided" && !answers && !values.id) answers = answersNamed(title);
+  append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }), ...(answers?.length && { answers }) });
   console.log(id);
 }
 
@@ -273,15 +274,20 @@ const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && 
 // Writes down `found`, each { ask, pick, note }, unless that is what stands. One that came back can be answered in the
 // same words again, and one answered another way since `typedAt` stays. The sidebar takes an answer a moment later.
 const TAKEN_MS = 60_000;
-function writeAnswers(found, me, now, typedAt = now) {
+function unsaid(found, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
     return last && (last.at > typedAt || ((ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
-  const fresh = found.filter((one) => !same(one)), asks = fresh.map(({ ask }) => ask);
+  return found.filter((one) => !same(one));
+}
+const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
+const asAnswers = (fresh, me) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address }));
+function writeAnswers(found, me, now, typedAt) {
+  const fresh = unsaid(found, now, typedAt), asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];
-  const said = Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }])), paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))], who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
-  const answers = recorded(asks, said, {}).map((answer, i) => ({ ...answer, ...(asks[i].to && { to: asks[i].to }), typed: me.address }));
+  const said = saidIn(fresh), paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))], who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
+  const answers = asAnswers(fresh, me);
   append({ id: newId(now), kind: "decided", ...decision(asks, said), by: who.length === 1 ? who[0] : "", links: paths.filter((file) => fs.existsSync(file)), answers }, now);
   return asks;
 }
@@ -298,14 +304,56 @@ function said(input, now = Date.now()) {
   if (me) writeAnswers(answersTyped(message, open.filter(heardBy(me))), me, now, Number.isFinite(typedAt) ? typedAt : now);
 }
 
+const isNobodys = (ask) => !ask.to && !ask.board, sameId = (ask, id) => String(ask.id).toLowerCase() === id.toLowerCase();
+// The open questions numbered `id` that `me` can answer. One it hears the answers to comes first. With none, it can be a
+// doc's whose session has closed or was never known, while no other open question has the number. Two docs often share
+// one, so `doc` says which where that isn't clear.
+function numbered(open, id, me, doc = null) {
+  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = all.filter(heardBy(me)), known = heard.filter((ask) => !isNobodys(ask));
+  if (known.length || heard.length) return known.length ? known : heard;
+  return all.every(isNobodys) || doc ? all.filter(isNobodys) : [];
+}
+// Whether another doc's question with this number was answered lately, so the number may still mean that one. `told`
+// says whose answers count.
+const isTaken = (before, ask, told = () => true) => before.some((one) => one.id === String(ask.id) && one.doc !== (ask.path ?? "") && told(one));
+const toldTo = (me) => (one) => one.to === me.address || one.typed === me.address;
+const lately = () => answersIn(dayTexts(logDir()).slice(-2));
+
+// The open questions a decision's title says it answers, as decision.js writes one: "20c, 21a and 22: The list". So
+// a session that logs what was decided in chat needn't mark them as well. A title is a weak word for an answer, so it
+// has to give the choice in the choice's own words, and never replaces an answer or a note being written. One with no
+// letter was answered in words, so that takes `activity answer`.
+const TAG = "[A-Z]{0,2}\\d{1,4}[a-z]?", TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
+// Each choice's words start the title or follow a ";", and end there, so "No" isn't in "Nothing moves".
+const says = (words, choice) => Boolean(choice) && words.toLowerCase().split("; ").some((_, i, parts) => {
+  const from = parts.slice(i).join("; ");
+  return from.startsWith(choice.toLowerCase()) && /^(?:$|[.,;…])/.test(from.slice(choice.length));
+});
+function answersNamed(title, now = Date.now()) {
+  const [, tags, words] = TAGGED.exec(title) ?? [], me = tags && process.env.HC_TERMINAL_ID && myTerminal();
+  if (!me) return null;
+  const before = lately(), open = questionsNow(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
+  const answered = (ask) => ask.kept?.sent || ask.kept?.was || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
+  const found = named.flatMap(([, id, pick]) => {
+    const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);
+    if (asks.length !== 1 || !option || !says(words, optionWords(option)) || answered(ask) || isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)) return [];
+    return named.filter(([, other]) => other === id).length > 1 ? [] : [{ ask, pick, note: "" }];
+  });
+  return asAnswers(found, me);
+}
+
 function answer(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { note: { type: "string" } } }), note = typed(values.note, "--note")?.trim() ?? "";
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { note: { type: "string" }, doc: { type: "string" } } }), note = typed(values.note, "--note")?.trim() ?? "";
   if (!positionals.length) throw new Misuse("which question? like 20c, or 170 with a --note");
   const me = myTerminal();
   if (!me) throw new Misuse("answer needs the Herdr desktop app, whose sidebar the questions are in");
-  const open = questionsNow().filter(heardBy(me)), found = positionals.map((tag) => {
-    const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [], asks = open.filter((ask) => id && String(ask.id).toLowerCase() === id.toLowerCase()), [ask] = asks;
-    if (asks.length !== 1) throw new Misuse(asks.length ? `two open questions are number ${id}` : `${tag} isn't an open question here${open.length ? `, those are ${open.map((one) => one.id).filter(Boolean).join(", ")}` : ", and none is open"}`);
+  const all = questionsNow(), open = all.filter((ask) => heardBy(me)(ask) || isNobodys(ask)), doc = values.doc ? path.resolve(values.doc).replaceAll("\\", "/") : null, before = doc ? [] : lately();
+  const found = positionals.map((tag) => {
+    const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [], asks = id ? numbered(all, id, me, doc) : [], [ask] = asks;
+    const others = id && all.some((one) => sameId(one, id) && !asks.includes(one)), taken = ask && isNobodys(ask) && !heardBy(me)(ask) && isTaken(before, ask, toldTo(me));
+    if (taken) throw new Misuse(`question ${id} was just answered in another doc, so for the one still open say which with --doc <path>`);
+    if (!asks.length && others && !doc) throw new Misuse(`more than one doc has a question ${id}, or another session asked it, so say which with --doc <path>`);
+    if (asks.length !== 1) throw new Misuse(asks.length ? `two open questions are number ${id}, so say which with --doc <path>` : `${tag} isn't an open question here${open.length ? `, those are ${open.map((one) => one.id).filter(Boolean).join(", ")}` : ", and none is open"}`);
     if (pick && !ask.options.some((option) => option.letter === pick.toLowerCase())) throw new Misuse(`${ask.id} has no choice ${pick}`);
     if (!pick && !note) throw new Misuse(`${tag} needs a letter, or their words in --note`);
     return { ask, pick: pick?.toLowerCase() ?? null, note };

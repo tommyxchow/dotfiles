@@ -11,7 +11,7 @@ import { state, setDone, askAgain } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
-import { ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { ANSWERS, BOARD_ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -70,6 +70,58 @@ export function settle(doc) {
   if (!questions.length || !questions.every((q) => said[q.key]?.sent)) return;
   keepAnswers(doc, { settled: { text: doc.verdict?.text, keys: questions.map((q) => q.key) } });
   setDone(doc, true);
+}
+
+// The question numbers a verdict asks for, as "answer question 164 in the HQ chat", "three left, questions 177, 178
+// and 179" or "four ideas (118 to 121)", or null when that isn't clearly all it asks: another number in it, a "then",
+// or a part that could be a second request, like "and say if it ships". Asking on is the safe way to be wrong.
+const GAP = "(?:,\\s*(?:and\\s+)?|\\s*(?:and|&|to|-|–)\\s*)", LIST = `\\d{1,4}(?:${GAP}\\d{1,4})*`;
+const NAMES = new RegExp(`\\bquestions?\\s+(${LIST})\\b|\\((?:questions?\\s+)?(${LIST})\\)`, "gi");
+const STARTS = /^(?:#|questions?\b|(?:answer|pick|choose|decide)\b|\w+ picks?\b)/i, GOES_ON = /^(?:#|$|(?:questions?|how|which|what|whether|when|where|why|who|if|in the)\b)/i;
+// What joins another request, so what follows needs a number of its own. After a bare comma it can say more of the last.
+const JOINED = /\s*[()\u2014]\s*(?:and\s+)?|[;:.!?]\s+(?:and\s+)?|,\s+and\s+|\s+(?:and|&|plus|with|-|\u2013)\s+/, ORDERED = /\d|\b(?:then|before|after|once|also|as well)\b/i;
+const MOST_ASKED = 50; // A range past this is a year or a size.
+export function numbersIn(text) {
+  let backwards = false; // As "118-20" writes 118 to 120.
+  const numbers = [], rest = text.replace(NAMES, (_all, bare, inside) => {
+    const parts = (bare ?? inside).match(/\d+|to|-|–/g);
+    parts.forEach((part, i) => {
+      if (!/\d/.test(part)) return;
+      const from = /\d/.test(parts[i - 1] ?? "0") ? Number(part) : Number(parts[i - 2]) + 1;
+      if (from > Number(part)) backwards = true;
+      for (let id = from; id <= Number(part) && numbers.length <= MOST_ASKED; id++) numbers.push(String(id));
+    });
+    return "#";
+  });
+  const requests = rest.split(JOINED).filter((part) => part.trim()), parts = requests.flatMap((one) => one.split(/,\s+/)).map((part) => part.trim());
+  const clear = STARTS.test(parts[0]) && requests.every((one, i) => i === 0 || one.includes("#")) && parts.slice(1).every((part) => GOES_ON.test(part));
+  return !numbers.length || numbers.length > MOST_ASKED || backwards || ORDERED.test(rest) || !clear ? null : numbers;
+}
+
+// A doc whose verdict asks for questions that aren't in it, but on HQ's board, stops asking once those are
+// answered there, by answers newer than the verdict. `named` keeps { text, at, got, went }: the verdict, when it was
+// first seen, when each question was answered, since HQ takes one off its board after, and the answers that settled
+// it, so Undo or its session asking again stands until there's a new answer. One changed or sent back asks again. Any
+// question the doc does have counts as ever.
+export function settleNamed(docs) {
+  const said = Object.values(shared(BOARD_ANSWERS)?.said ?? {}).filter((one) => one.asked?.id), of = (id) => said.find((one) => String(one.asked.id) === id);
+  for (const doc of docs) {
+    if (doc.verdict?.kind !== "needs" || sendUnderWay(doc)) continue;
+    const text = doc.verdict.text, numbers = asksFor(doc), own = new Set(questionsIn(doc).map((q) => String(q.id))), board = numbers?.filter((id) => !own.has(id)) ?? [];
+    if (!board.length || missedSome(doc)) continue;
+    const kept = answersTo(doc), known = kept.named?.text === text ? kept.named : { text, at: doc.at, got: {}, went: null }, stands = (one) => one.sent && !one.back;
+    const got = Object.fromEntries(board.map((id) => [id, of(id) ? stands(of(id)) && of(id).sent >= known.at && of(id).sent : known.got?.[id]]).filter(([, sent]) => sent));
+    const all = board.every((id) => got[id]), next = { ...known, got }, asking = needsYou(doc, state());
+    if (!asking && known.went && !all) { next.went = null; askAgain(doc); }
+    const went = board.map((id) => got[id]).join();
+    if (all && went !== known.went && questionsIn(doc).every((q) => kept.said[q.key]?.sent && !kept.said[q.key].back)) { next.went = went; if (asking) setDone(doc, true); }
+    if (JSON.stringify(next) !== JSON.stringify(kept.named)) keepAnswers(doc, { named: next });
+  }
+}
+const asked = new WeakMap(); // It's looked at each second.
+function asksFor(doc) {
+  if (!asked.has(doc)) asked.set(doc, numbersIn(plain(doc.verdict.text)));
+  return asked.get(doc);
 }
 
 // What the sidebar can answer. One just answered stays a while, so the sidebar can say it went,

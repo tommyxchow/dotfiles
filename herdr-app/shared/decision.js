@@ -11,7 +11,7 @@ const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // A doc's choice has its words as { text } and a sidebar's as a string.
-const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why)).replace(/\.$/, "");
+export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why)).replace(/\.$/, "");
 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.

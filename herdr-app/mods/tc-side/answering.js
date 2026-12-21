@@ -5,7 +5,7 @@
 
 import { hc, run, setShared, shared } from "herdr";
 import { answerText, inDoc, isAnswered, sameChoice, says } from "./shared/answer-text.js";
-import { answersTo, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import { BOARD_ANSWERS as OWN, answersTo, isChanged, keepAnswers, leaveEarly, merged, say, sendUnderWay, sentAs, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { asksNow, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -25,7 +25,6 @@ const SENT_SHOWN_MS = 60000;
 // each one is, so its answer, which Docs keeps, is still found once the session has taken the
 // question out of the doc: { said: { [board key]: { pick, note, sent, was } }, links: { [board key]:
 // { doc, key, options } }, sending: { [group]: when it began } }.
-const OWN = "tc.side.answers";
 const own = () => ({ said: {}, links: {}, sending: {}, ...shared(OWN) });
 const keepOwn = (change) => setShared(OWN, { ...own(), ...change });
 const without = (all, key) => { const { [key]: _gone, ...rest } = all; return rest; };
@@ -101,7 +100,9 @@ export class Answering {
   forget(questions) {
     this.reword(questions);
     const asked = new Set(questions.map(boardKeyOf)), { said, links } = own(), left = (all) => Object.fromEntries(Object.entries(all).filter(([key]) => asked.has(key)));
-    if ([said, links].some((all) => Object.keys(all).some((key) => !asked.has(key)))) keepOwn({ said: left(said), links: left(links) });
+    // One asked again under its number, with other choices, has no answer now, which a doc that asks for it has to hear.
+    const again = questions.filter((q) => !said[boardKeyOf(q)] && !links[boardKeyOf(q)] && Object.entries(said).some(([key, one]) => !asked.has(key) && one.sent && String(one.asked?.id) === String(q.number)));
+    if ([said, links].some((all) => Object.keys(all).some((key) => !asked.has(key)))) keepOwn({ said: { ...left(said), ...Object.fromEntries(again.map((q) => [boardKeyOf(q), { pick: null, note: null, sent: null, asked: { id: q.number } }])) }, links: left(links) });
   }
 
   // One HQ words another way keeps the answer that went, while its number and its choices are the same.
@@ -155,13 +156,14 @@ export class Answering {
   // A question already sent can be answered again: a new pick waits to be sent like the first,
   // and taking it back, or picking what was sent, leaves the answer that went.
   pick(group, ask, letter) {
+    // `asked` stays on one of the board's, since a doc that asks for its number finds it by that.
     if (this.sending(group)) return;
-    const { pick, note, words: went, sent, was: before } = this.answer(ask), was = sent ? { pick, note, words: went, sent } : before ?? null;
+    const { pick, note, words: went, sent, was: before, asked } = this.answer(ask), which = !ask.doc && asked && { asked }, was = sent ? { pick, note, words: went, sent, ...which } : before ?? null;
     if (sent && pick === letter) return;
     this.failed = null;
     const back = was && (pick === letter || was.pick === letter), words = (n) => (n ?? "").trim();
     // A note written since still has to go.
-    this.keep(ask, back && words(note) === words(was.note) ? { ...was, copied: null, was: null } : { pick: back ? was.pick : pick === letter ? null : letter, note, words: null, sent: null, copied: null, was, back: false, returned: false });
+    this.keep(ask, back && words(note) === words(was.note) ? { ...was, copied: null, was: null } : { pick: back ? was.pick : pick === letter ? null : letter, note, words: null, sent: null, copied: null, was, back: false, returned: false, ...which });
     // Docs marked the doc done once this went, so it asks again there, or is done again once the change is taken back.
     if (was && ask.doc && ask.path) tellDocs(`changed=${ask.path}`);
   }

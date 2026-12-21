@@ -798,3 +798,79 @@ test("a title that only contains the old one is another question", async () => {
   for (const [one, other] of [["Keep the tabs?", "Don't keep the tabs?"], ["The menu?", "Delete the menu?"], ["Archive the docs?", "Archive the docs, then delete the docs for good?"]]) assert.equal(same(one, other), false, other);
   assert.equal(same("Keep the tabs?", "Should we keep the tabs?"), true);
 });
+
+test("a doc that asks for a question on HQ's board stops asking once that's answered there", async () => {
+  const LATER = Date.now() + 1e9, board = (id, more = {}) => ({ [`board-${id}`]: { pick: "a", sent: LATER, back: false, asked: { id }, ...more } });
+  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state, setDone } = await loadMod("tc-docs/store.js");
+  const page = async (verdict, rest = "Text.\n") => {
+    const { docs } = await open({ body: `# Picks\n\nVerdict: needs you: ${verdict}\n\n${rest}` }), doc = docs.docs.find((one) => one.key === KEY);
+    return { doc, after: (said) => { host.state.shared["tc.side.answers"] = { said }; settleNamed(docs.docs); settleNamed(docs.docs); return needsYou(doc, state()); } };
+  };
+  const needs = async (verdict, said, rest) => (await page(verdict, rest)).after(said);
+  assert.equal(await needs("answer question 164 in the HQ chat, whether this goes live", board("164")), false);
+  assert.equal(await needs("answer question 164 in the HQ chat", board("165")), true, "another one");
+  assert.equal(await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174") }), true, "one still open");
+  assert.equal(await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174"), ...board("177") }), false);
+  assert.equal(await needs("pick a width (196)", board("196", { back: true })), true, "sent back for another round");
+  assert.equal(await needs("pick a width (196)", board("196", { sent: null })), true, "picked and not sent");
+  assert.equal(await needs("pick a width (196)", board("196", { sent: 1 })), true, "answered before the doc asked");
+  assert.equal(await needs("look at 164 pictures", board("164")), true, "a number that isn't a question");
+  const own = "## 20. Which way?\n\n- **a. This.** It fits.\n- **b. That.** It stays.\n";
+  assert.equal(await needs("answer question 164", board("164"), own), true, "the doc has a question of its own open");
+  assert.equal(await needs("answer question 164", board("164"), own.replace("- **b. That.** It stays.", "- **c. That.** It stays.")), true, "and one it couldn't read");
+
+  const { doc, after } = await page("answer question 164 in the HQ chat");
+  assert.equal(after(board("164")), false);
+  setDone(doc, false);
+  assert.equal(after(board("164")), true, "asked again with Undo, it stays");
+  assert.equal(after(board("164", { sent: LATER + 5 })), false, "until there's a new answer");
+  assert.equal(after(board("164", { sent: null, was: { pick: "a", sent: LATER + 5 } })), true, "one changed since asks again");
+  assert.equal(after(board("164", { sent: LATER + 5 })), false, "and not once the change is taken back");
+  assert.equal(after(board("164", { sent: LATER + 9, back: true })), true, "nor one sent back");
+  assert.equal(after(board("164", { sent: LATER + 12 })), false);
+  assert.equal(after({}), false, "HQ clearing the line says nothing");
+
+  const byHand = await page("answer question 165 in the HQ chat");
+  assert.equal(byHand.after({}), true);
+  setDone(byHand.doc, true);
+  assert.equal(byHand.after(board("165")), false);
+  setDone(byHand.doc, false);
+  assert.equal(byHand.after(board("165")), true, "answered while it was marked done by hand, Undo stays too");
+
+  const three = await page("three picks left, questions 172, 174 and 177");
+  assert.equal(three.after(board("172")), true);
+  assert.equal(three.after({ ...board("172", { sent: null, was: { pick: "a", sent: LATER } }), ...board("174") }), true);
+  assert.equal(three.after(board("177")), true, "172 was changed and never sent again");
+  assert.equal(three.after(board("172", { sent: LATER + 3 })), false, "HQ took each line off its board once it was answered");
+});
+
+test("changing a board answer in the sidebar makes its doc ask again, until the change is taken back", async () => {
+  const page = await open({ body: "# Picks\n\nVerdict: needs you: answer question 164 in the HQ chat\n\nText.\n" }), doc = page.docs.docs.find((one) => one.key === KEY);
+  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state } = await loadMod("tc-docs/store.js"), { Answering } = await loadMod("tc-side/answering.js");
+  const side = new Answering(), board = [{ number: "164", who: "nav", text: "Go live?", doc: null, options: [{ letter: "a", label: "yes", why: "" }, { letter: "b", label: "wait", why: "" }] }], group = () => side.groups(board, { address: "t4", name: "hq" })[0];
+  const pick = (letter) => side.pick(group(), group().asks[0], letter), asks = () => { settleNamed(page.docs.docs); return needsYou(doc, state()); };
+  assert.equal(asks(), true);
+  pick("a"); assert.equal(asks(), true, "picked and not sent");
+  await side.send(group(), page.cx); assert.equal(asks(), false);
+  pick("b"); assert.equal(asks(), true);
+  pick("a"); assert.equal(asks(), false);
+  pick("b"); assert.equal(asks(), true);
+  await side.send(group(), page.cx); assert.equal(asks(), false);
+  board[0] = { ...board[0], options: [{ letter: "a", label: "tonight", why: "" }, { letter: "b", label: "tomorrow", why: "" }] };
+  side.forget(board); assert.equal(asks(), true, "asked again with other choices");
+  assert.equal(side.waiting(group()).length, 0);
+  board.length = 0; side.forget(board); assert.equal(asks(), true, "taken off the board with no answer");
+});
+
+test("a verdict names its questions only when they're clearly all it asks", async () => {
+  const { numbersIn } = await loadMod("tc-docs/answers.js");
+  for (const [verdict, numbers] of [
+    ["Pick on four ideas for your setup (118 to 121)", "118,119,120,121"], ["Answer questions 118-120", "118,119,120"], ["Answer questions 118 & 119", "118,119"],
+    ["Pick the page's layout, question 168", "168"], ["Answer question 164 in the HQ chat, whether this goes live without a fourth review", "164"], ["Three picks left, questions 172, 174 and 177", "172,174,177"], ["Pick which of the six merged lines go in (91), and how long a spinner waits (92)", "91,92"],
+  ]) assert.equal(numbersIn(verdict)?.join(), numbers, verdict);
+  for (const verdict of ["Answer question 118, then 119", "Pick a width (118), then say go on the build", "Sign in to GitHub, then answer question 118 in the HQ chat", "Sign in to GitHub and answer question 118",
+    "Built as you picked (164), say if it ships", "Pick which of the lines go in (88), then two smaller questions (89, 90)", "The go to push steps 3 to 6, which are built and tested (12/20)", "Answer question 118. Sign in after", "Pick a name",
+    "Answer question 164 and the go to push", "Answer question 164, your go on the push", "Answer question 164 with your go on the push", "Answer question 164, a sign-in to GitHub", "Answer question 164 (and sign in to GitHub)",
+    "Answer question 164 - approve the push", "Answer question 164 — approve the push", "Answer question 164 & approve the push", "Answer question 164 plus sign in to GitHub", "Sign in to GitHub, question 164", "Approve the push (164)",
+    "Pick a width (118), and whether to push", "Pick which lines go in (91), and how long a spinner waits", "Answer question 164 and whether this goes live", "Answer question 164 as well as the push", "Answer question 164 after you sign in to GitHub", "Answer questions 118-20"]) assert.equal(numbersIn(verdict), null, verdict);
+});

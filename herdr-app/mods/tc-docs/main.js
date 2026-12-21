@@ -53,7 +53,7 @@ import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
-import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle } from "./answers.js";
+import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { searchBox } from "./search-box.js";
@@ -202,7 +202,7 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); publishQuestions(this.docs); publishPlans(this.docs); } });
+    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); } });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
