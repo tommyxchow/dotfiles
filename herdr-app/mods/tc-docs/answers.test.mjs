@@ -968,6 +968,30 @@ test("a pick asked again with Undo goes along when its question is worded anothe
   assert.equal(kept()[(await keysNow(page))[0]].pick, "b");
 });
 
+test("an older answer to other words of a question never comes back over a newer one", async () => {
+  const [ONE, TWO, THREE] = ["Keep the tabs?", "Should we keep the tabs?", "Should we keep tabs?"], start = async (both) => {
+    const page = await open({ body: PICKS.replace("Which direction?", ONE) });
+    await page.click(page.choice(0, "a")); if (both) await page.click(page.choice(1, "a")); await page.click("answers-send");
+    await saved(page, ONE, TWO);
+    return [page, (await keysNow(page))[0]];
+  };
+  let [page, first] = await start(true);
+  (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+  await page.click(`choice-${first}-b`);
+  await saved(page, TWO, ONE);
+  assert.equal(kept()[(await keysNow(page))[0]].pick, "b", "asked again with Undo, the old pick isn't a new one");
+  await page.click("answers-send");
+  assert.equal(page.sent.at(-1)[2].split("\n")[0], "20b 21a");
+
+  for (const next of [THREE, ONE]) {
+    [page, first] = await start();
+    await page.click(`change-${first}`); await page.click(`choice-${first}-b`); await page.click("answers-send");
+    await saved(page, TWO, next);
+    const now = kept()[(await keysNow(page))[0]];
+    assert.deepEqual([now.pick, Boolean(now.sent)], ["b", true], next);
+  }
+});
+
 test("a note that stayed behind is still in sight after Undo, only under its own question, and Dismiss lets it go", async () => {
   const page = await open({ body: PICKS.replace("Which direction?", "Deploy to staging?") });
   page.type(0, "Approved for tonight"); page.docs.answers.keepNotes(page.docs.doc());

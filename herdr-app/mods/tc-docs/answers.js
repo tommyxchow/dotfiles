@@ -231,8 +231,10 @@ function reword(doc) {
   if (unsent.length) keepUnsent(doc, questions, unsent);
   if (!left.length) return;
   const { said: now } = answersTo(doc);
-  for (const q of questions.filter((q) => !now[q.key])) {
-    const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)))?.[1];
+  // The newest that went stands, which can be newer than the one a question already has.
+  left.sort(([, one], [, other]) => other.sent - one.sent);
+  for (const q of questions.filter((q) => !now[q.key] || now[q.key].sent)) {
+    const answer = left.find(([, one]) => isReworded(one.asked, asSidebar(q)) && !(now[q.key]?.sent >= one.sent))?.[1];
     // The old one stays too, since the sidebar may still know the question by it.
     if (answer) say(doc, q, answer);
   }
