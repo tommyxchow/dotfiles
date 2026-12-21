@@ -31,7 +31,7 @@ async function open(state = {}) {
   search.init(null, cx);
   await Promise.all(work);
   const draw = () => search.render(cx);
-  const isRow = (n) => /^search-(?:page|agent|doc|space|tab|pane|[\w-]+\.\w+):/.test(n.elementId ?? "") && !/-(lit|lift|tip)$/.test(n.elementId);
+  const isRow = (n) => /^search-(?:page|agent|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") && !/-(lit|lift|tip)$/.test(n.elementId);
   const rows = () => findAll(draw(), isRow);
   return {
     search, draw, rows: () => rows().map(text), ran: () => host.ran,
@@ -250,4 +250,19 @@ test("pointing at a row picks it, so one row is lit and it's the one Enter runs"
   const again = await open(), old = find(again.draw(), "search-doc:/fake/home/docs/nav/report.md").handlers;
   again.type("nav"); old.on_mouse_move({}, { notify() {} });
   assert.notEqual(again.picked(), "Report: nav", "a pointer that moves before what was typed is drawn picks nothing");
+});
+
+test("a group with more than it shows ends in a row that shows them all, by a click or by Enter", async () => {
+  const docs = Array.from({ length: 12 }, (_, i) => ({ path: `/fake/home/docs/d${i}/plan.md`, title: `Doc number ${i}`, at: Date.now() - i * 1000 }));
+  const search = await open({ shared: { "tc.docs.list": docs } }), count = () => search.rows().filter((row) => row.startsWith("Doc number")).length, more = () => search.rows().findIndex((row) => row.startsWith("Show all"));
+  assert.deepEqual([count(), search.rows()[more()]], [5, "Show all 12"]);
+  search.click(more());
+  assert.deepEqual([count(), more(), host.state.closed, search.ran()], [12, -1, undefined, []]);
+  assert.equal(search.picked(), "Doc number 5", "the first of the ones that came in");
+
+  search.type("number"); assert.deepEqual([count(), search.rows()[more()]], [8, "Show all 12"], "and another search starts short again");
+  search.draw(); for (let i = 0; i < 8; i++) search.keys("down");
+  assert.equal(search.picked(), "Show all 12");
+  search.enter(); assert.deepEqual([count(), host.state.closed], [12, undefined]);
+  assert.equal(localStorage.getItem("recent"), undefined, "it isn't something you picked");
 });
