@@ -50,7 +50,7 @@ async function page(width = 1400) {
   return { docs, cx, files: host.state, draw: () => docs.render(cx) };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
-const oneNew = (tree) => /, 1 change since you read it/.test(text(find(tree, "updated") ?? {}));
+const oneNew = (tree) => /^1 change since you read it/.test(text(find(tree, "since-read") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
 // Presses Mark done on a red card, which is there for a press only once the pointer is on the card.
@@ -236,9 +236,9 @@ test("switching a doc to unread shows what changed after the switch, so the swit
   docs.close(key(name), cx); docs.show(key(name), cx);
   assert.equal(find(draw(), "highlights"), null);
   click(find(draw(), "read-mark"), cx);
-  // At the end of its line, past a box that takes all the room there is, whatever is in it.
-  const [line] = findAll(draw(), (n) => n[RAW].children.some((c) => c?.elementId === "read-mark" || c?.[RAW]?.elementId === "read-mark")).slice(-1), [before, mark] = line[RAW].children;
-  assert.ok(find(before, "highlights") && style(before, "flex_1") !== undefined); assert.equal(text(mark), "Unread");
+  // Nothing before it is about what changed, so nothing pushes it.
+  const [line] = findAll(draw(), (n) => n[RAW].children.some((c) => c?.elementId === "read-mark")).slice(-1), said = kids(line).map((n) => text(n));
+  assert.match(said.join("|"), /^Updated [^|,]+min read\|Unread\|1 change since you read it(\||$)/);
 });
 
 test("a doc marked unread in one page isn't read by another page that had read it", async () => {
@@ -360,7 +360,7 @@ test("the switch for highlights sits beside what's new, without a border, and sa
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "updated")).replace(/^Updated \d+:\d\d[ap]m, /, ""), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  const line = () => { const control = find(draw(), "highlights"); return [text(find(draw(), "since-read")), text(control), style(control, "border_1"), findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
   assert.deepEqual(line(), ["1 change since you read it", "Hide highlights", undefined, 1]);
   click(find(draw(), "highlights"), cx);
   assert.deepEqual(line(), ["1 change since you read it", "Show highlights", undefined, 0], "the square empties");
@@ -391,7 +391,7 @@ const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n"
 test("the bar counts what changed since the doc was read, and steps to each with its section's name", async () => {
   const { docs, scroll, bar, press, lands } = await reread("long.md", LONG, LONGER);
   assert.match(bar(), /^3 changes since \d+:\d\d[ap]m$/);
-  assert.match(text(find(docs.render(context()), "updated")), /, 3 changes since you read it/, "the same count at the top");
+  assert.match(text(find(docs.render(context()), "since-read")), /^3 changes since you read it/, "the same count at the top");
   press("changes-next");
   assert.equal(bar(), "1 of 3One");
   // Its piece starts 800 down, and it lands a quarter down a view of 400.
@@ -527,7 +527,7 @@ test("a doc that was mostly rewritten opens with no highlights, and the button b
   files[name] = "# Another report\n\n## All new\n\nNone of this was here.\n";
   await docs.load(cx); docs.show(key(name), cx);
 
-  assert.match(text(find(draw(), "updated")), /, mostly new to you/);
+  assert.match(text(find(draw(), "since-read")), /^Mostly new to you/);
   assert.equal(barred(draw()).length, 0);
   click(find(draw(), "highlights"), cx);
   assert.equal(barred(draw()).length, 2, "the heading and the line");
@@ -1586,7 +1586,7 @@ test("a doc moved into a folder keeps its read, opened and done marks, its answe
   assert.deepEqual({ asks: stateOf("font/asks.md"), report: stateOf("font/report.md") }, before);
   assert.deepEqual(host.state.shared["tc.docs.answers"][key("font/asks.md")].said, { 1: { pick: "a" } });
   click(find(draw(), `doc-${key("font/report.md")}`), cx);
-  assert.match(text(find(draw(), "updated")), /, 1 change since you read it/);
+  assert.match(text(find(draw(), "since-read")), /^1 change since you read it/);
 });
 
 test("a doc with the same text as one that's gone or missing for a moment takes none of its marks", async () => {
@@ -2375,12 +2375,12 @@ test("the large doc that needs you shows Mark done in words only under the point
 const session = (address, name, more = {}) => ({ address, name, state: "live", report: { app: "claude-code" }, cwd: "/w", created_ms: 1, ...more });
 const BUILTINS = "builtins-audit/plan.md", ASKS = "# What Claude Code ships\n\nVerdict: needs you: say yes to six commits.\n";
 
-test("a doc's page names its session above the title, and a click goes there while it runs", async () => {
+test("a doc's page names its session first under the title, and a click goes there while it runs", async () => {
   const { docs, draw, cx } = await open({ [BUILTINS]: ASKS }, { ...here, terminals: [session("t9", "builtins-audit")], panes: [{ pane: "p4", terminal: "t9", tab: "x" }] });
   docs.show(key(BUILTINS), cx);
   const link = find(draw(), "session");
   assert.equal(text(link).trim(), "builtins-audit"); assert.equal(link.tip, "Go to this session");
-  assert.ok(text(draw()).indexOf("builtins-audit") < text(draw()).lastIndexOf("What Claude Code ships"), "above the title");
+  assert.match(text(draw()), /What Claude Code ships ?builtins-audit ?Updated \d/, "after the title, before when it was saved");
   click(link, cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p4" }]);
   host.state.panes = []; click(find(draw(), "session"), cx);
@@ -2390,7 +2390,37 @@ test("a doc's page names its session above the title, and a click goes there whi
   assert.equal(text(closed).trim(), "builtins-audit"); assert.equal(closed.handlers?.on_click, undefined, "a closed one is only a name");
 });
 
-test("a doc with no folder of its own and no session has no name above its title", async () => {
+test("as the line under a title narrows, its length goes and then the end of the session's name, and Read stays put", async () => {
+  const name = "tidy-up-the-sign-in-page-and-nav/plan.md", files = { [name]: LONG }, page = await open(files, here), { docs, draw, cx } = page, t = theme();
+  docs.show(key(name), cx); pass(31, page); files[name] = LONGER; await docs.load(cx); pass(31, page); docs.close(key(name), cx); docs.show(key(name), cx);
+  const line = (width) => { const [facts, ...rest] = kids(docs.about(t, docs.doc(), width, marksIn(), 3)); return { facts: text(facts), most: style(kids(find(facts, "session")).at(-1), "max_w"), rest: rest.map((n) => text(n)) }; };
+  let news = null; const marksIn = () => news;
+  for (const width of [640, 560, 480, 420, 380, 340]) {
+    news = null; const without = line(width); news = "3 changes since you read it"; const { rest, ...with_ } = line(width);
+    assert.deepEqual(with_, { facts: without.facts, most: without.most }, `the same before the button at ${width}`);
+    assert.equal(/min read/.test(with_.facts), width > 500, `${width}`);
+    assert.equal(rest[1], "3 changes");
+  }
+  assert.ok(line(340).most < line(480).most);
+});
+
+test("the line under a title fits on one row down to a narrow pane, whatever font the page is in", async () => {
+  const name = "tidy-up-the-sign-in-page-and-nav/plan.md", { textEm } = await loadMod("../shared/lines.js"), page = await open({ [name]: LONG, "loose.md": LONG }, here), { docs, cx } = page, t = theme();
+  const late = new Date(); late.setDate(late.getDate() - 1); late.setHours(22, 52, 0, 0);
+  for (const [file, serif, at] of [[name, 1], [name, 1.08], ["loose.md", 1], ["loose.md", 1.08], [name, 1, +late], [name, 1.08, +late]]) {
+    host.state.layoutOptions = { docs_font: serif > 1 ? "libron" : "allo" }; docs.show(key(file), cx); page.draw(); docs.harnesses.of = () => "claude"; const doc = { ...docs.doc(), at: at ?? docs.doc().at };
+    const px = (n) => textEm(text(n)) * 13 * serif;
+    for (const news of ["Mostly new to you", "3 changes since you read it"]) for (let width = 400; width <= 640; width += 7) {
+      const [facts, read, since] = kids(docs.about(t, doc, width, news, 3)), own = find(facts, "session");
+      const cut = own ? Math.min(px(own), style(kids(own).at(-1), "max_w")) + (kids(own).length > 1 ? 20 : 0) : 0, said = kids(facts).slice(own ? 1 : 0);
+      const all = cut + said.reduce((sum, n) => sum + px(n), 0) + 16 * (kids(facts).length - 1) + 16 + px(read) + 31 + 8 + px(since) + 33;
+      assert.ok(all <= width + 1, `${file} ${news} ${serif}: ${Math.round(all)} in ${width}`);
+    }
+  }
+  host.state.layoutOptions = {};
+});
+
+test("a doc with no folder of its own and no session has no name under its title", async () => {
   const { docs, draw, cx } = await open({ "a.md": ASKS }, here);
   docs.show(key("a.md"), cx);
   assert.equal(find(draw(), "session"), null);

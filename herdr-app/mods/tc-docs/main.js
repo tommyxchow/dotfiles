@@ -139,6 +139,9 @@ const ITEM = 1.375, itemAt = ({ kind, text }, size) => (kind === "text" && listO
 const CARD_SIDE = 18; // The top card's, left and right.
 const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
+const APART = 16, PILL = 33, OWNER = 120, NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
+// How wide a fact there draws in the page's font. The serifs run up to 8% wider than textPx says.
+const factPx = (words) => Math.ceil(textPx(words, 13) * (serif() ? 1.08 : 1));
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
@@ -1617,17 +1620,12 @@ export default class Docs extends View {
       if (narrow) return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
       return own.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
-    // When it changed and what is new in it are one thing to know, so they sit together. The line is over
-    // the card, so it stays by the title however long the TL;DR is.
-    const about = h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
-      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(t, div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly new to you" : `${stops ? counted(stops) : "changed"} since you read it`}` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
-        .children(stops ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
-      .child(this.readMark(t, doc));
+    const news = !parts ? null : rewritten ? "Mostly new to you" : `${stops ? counted(stops) : "Changed"} since you read it`;
+    const about = this.about(t, doc, width, news, stops);
     // Under the title in a doc with nothing else left to be on.
     const bare = !v && !doc.blocks.length;
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
-      .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
-        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
+      .child(div().child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: 14, line: 26, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width)))));
@@ -1657,15 +1655,36 @@ export default class Docs extends View {
   // The session "this session" means in it, for words typed there: the one that asked, even once it has
   // closed, since one that only looks like it is good enough to link to, not to type into.
   ownOf(doc) { return answersTo(doc).from ? asker(doc, this.sessions) : this.sessionOf(doc); }
-  // Whose doc this is, above its title: a link while that session runs, and only its name once it has closed.
-  sessionLink(t, doc) {
-    const own = this.sessionOf(doc), { name, address } = own ?? {}, app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).max_w_full().gap(5).items_center().text_size(13).line_height(20 / 13).font_medium().text_color(address ? t.foreground : t.dim);
-    const named = row.children(harnessIcon(t, "header", app, Boolean(address)));
-    if (!address) return named.child(div().min_w(0).truncate().child(name));
-    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", "Go to this session"))
-      .on_click(() => goToSession(address)).child(div().min_w(0).truncate().child(name)).child(svg(`${ICON}/arrow-right.svg`).size(12).flex_none());
+  // What's known about the doc, as one line under its title: whose it is, when it was saved, how long it is, whether it's
+  // been read, and what changed since. Room for the last is kept in a doc with no changes too, so the Read button never moves
+  // when a press on it brings them. As the line narrows the length goes first, then the word "Updated", then the end of the
+  // session's name, and "since you read it", which the card on those words says as well. The time goes last, for a doc saved
+  // on another day. Resting on the day says it in full.
+  about(t, doc, width, says, stops) {
+    const own = this.sessionOf(doc), px = factPx, length = `${doc.minutes} min read`, named = own ? px(own.name) + 20 : 0;
+    const read = px("Unread") + PILL + 1.5 * APART, rest = width - read - (Math.max(px("88 changes"), px("Mostly new")) + PILL);
+    const fits = (words, name) => rest - px(words) - APART >= Math.min(named, name);
+    const said = fits(updatedAt(doc), OWNER) ? updatedAt(doc) : fits(when(doc.at), NAMED) ? when(doc.at) : day(doc.at), saved = px(said) + (own ? APART : 0), long = rest - saved - px(length) - APART >= Math.min(named, OWNER) && said === updatedAt(doc);
+    const room = rest - saved - (long ? px(length) + APART : 0), left = Math.min(named, room) + saved + (long ? px(length) + APART : 0);
+    const brief = says && left + read + px(says) + PILL > width ? says.replace(/ (?:since you read it|to you)$/, "") : says;
+    return h_flex().flex_wrap().items_center().gap_x(APART / 2).gap_y(10).text_size(13).font_medium().text_color(t.dim)
+      .child(h_flex().gap(APART).items_center().mr(APART / 2)
+        .when(Boolean(own), (e) => e.child(this.sessionLink(t, doc, room)))
+        .child(this.timed(t, div().flex_none(), "updated", doc.at).child(copyable(`updated-${doc.key}`, said, t.dim, this.selects(doc, HEAD.updated))))
+        .when(long, (e) => e.child(copyable(`length-${doc.key}`, length, t.dim, this.selects(doc, HEAD.length)))))
+      .child(this.readMark(t, doc))
+      .when(Boolean(says), (e) => e.child(div().id("since-read").child(copyable(`changed-${doc.key}`, brief, t.dim, this.selects(doc, HEAD.updated)))))
+      .children(stops ? [div().ml(APART / 2).child(this.changes(t, doc))] : []);
   }
-  // At the end of its line, since pressing it changes its own word and brings what's new, and it has to stay put.
+  // Whose doc this is: a link while that session runs, in the ink of what can be pressed, and only its name once it has closed.
+  sessionLink(t, doc, room) {
+    const own = this.sessionOf(doc), { name, address } = own, app = this.harnesses.of(doc, own), row = (address ? lit(t, "session", h_flex()) : h_flex().id("session")).flex_none().gap(6).items_center().line_height(20 / 13).text_color(address ? t.foreground : t.dim);
+    const icon = harnessIcon(t, "header", app, Boolean(address)), most = Math.max(40, room - (icon.length ? 20 : 0)), cut = factPx(name) > most;
+    const named = row.children(icon).child(div().max_w(most).truncate().child(name));
+    if (!address) return cut ? named.map(tipOn(t, "session", name)) : named;
+    return named.px(8).py(3).mx(-8).my(-3).cursor_pointer().map(tipOn(t, "session", cut ? `Go to ${name}` : "Go to this session")).on_click(() => goToSession(address));
+  }
+  // Whether it's been read, and the button for that.
   readMark(t, doc) {
     const status = statusOf(doc, state()), read = status === "read";
     return lit(t, "read-mark", h_flex(), more(t)).flex_none().gap(7).items_center().px(8).py(4).my(-4).line_height(20 / 13).cursor_pointer().bg(t.hover)
