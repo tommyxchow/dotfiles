@@ -21,7 +21,7 @@
 // under its button with their right edges lined up, inside the sidebar where it fits and
 // beside it where it doesn't (Herdr's agents mod draws it at the pointer, across the
 // terminals); the Spaces part takes the height its rows need, up to the height a drag set
-// (sidebar.js); the line shown with no agents sits in a status header's slot, its first line
+// (sidebar.js); what the agents list and Inbox know is shared with the Home page (home.js); the line shown with no agents sits in a status header's slot, its first line
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
@@ -29,15 +29,17 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
+import { HomeShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, SidebarMenu, formatShortcut, icon } from "./menus.js";
-import { LIST_FADE } from "./parts.js";
+import { LIST_FADE, loading } from "./parts.js";
 import { popupSpot } from "./popup-spot.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
 import { NO_CEILING, SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitSpaces, sidebarMode, rememberWidth, spacesFitKey, tellSplit, toggleSidebar } from "./sidebar.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
+import { NEEDS, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { Motion, lights, more } from "./shared/motion.js";
 
@@ -58,10 +60,11 @@ export default class SheetSide extends View {
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist);
       // For what a row's own size doesn't report: one that went, and the room it shares changing.
-      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.fit(); this.inbox.moved(cx); } });
+      const home = new HomeShare(NEEDS, () => this.inbox.forHome());
+      if (persist) cx.timer.every(250, (cx) => { if (window()?.visible) { this.inbox.fit(); this.inbox.moved(cx); home.tick(); } });
     }
     if (this.part === "spaces") { this.spaces = new SpaceList(cx, persist); this.rowHeights = new Map(); this.rowsKey = ""; this.rowsDrawn = 0; this.partHeight = 0; }
-    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); }
+    else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       // The folded agents list scrolls on its own, so folding and unfolding each come back to their place.
@@ -69,8 +72,10 @@ export default class SheetSide extends View {
       this.fadesDrawn = "";
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
+      const home = this.agents && new HomeShare(WORK, () => (loading() ? null : { agents: this.agents.forHome(), loose: this.sections.forHome() }));
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
+        home?.tick();
         if (this.part === "spaces") this.fitSpaces();
         if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify();
         this.sections?.moved(cx);
@@ -279,7 +284,6 @@ export default class SheetSide extends View {
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
-    this.agents.work = this.sections.work;
     const rows = this.agents.rows(t, narrow, cx), loose = narrow ? [] : this.sections.loose(t, width);
     // Folded, nothing is kept at the bottom, so nothing there can change.
     if (narrow) this.sections.look = null;

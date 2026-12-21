@@ -49,6 +49,15 @@ export class Sections {
     cx.spawn((cx) => this.log.watch(cx));
   }
 
+  // Work with no agent of its own here, as the Home page shows it (shared/home-data.js). After the agents' own, which
+  // is what says whose is whose.
+  forHome() {
+    return (this.work.loose ?? []).map((row) => {
+      const { loud, step } = stateOf(row.state);
+      return { id: row.id, name: row.name, app: null, state: loud ? "wrong" : step === "ci" && row.state === "running" ? "waiting" : "idle", says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: Boolean(loud), url: row.url ?? null, address: row.address ?? null };
+    });
+  }
+
   // What the folded sidebar keeps under the agents' icons: the worst of the work that is no agent's here,
   // while it's one to act on or wait for. An agent's own is its mark. `open` unfolds the sidebar.
   rail(t, open) {

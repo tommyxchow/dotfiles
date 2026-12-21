@@ -68,7 +68,7 @@ import { STEP_BAR_PX, isShipped, stepBar } from "./shared/steps-view.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
-const rank = { blocked: 4, wrong: 3.5, done: 3, working: 2, waiting: 1.5, idle: 1 };
+const rank = { blocked: 4, wrong: 3.5, done: 3, shipped: 0.5, working: 2, waiting: 1.5, idle: 1 };
 const urgency = status => rank[status] ?? 0;
 // A status's color as text: the brighter red and the darker amber, which read at this size.
 const statusText = (t, status) => ({ blocked: t.ansi9, wrong: stateColor(t, "wrong"), working: amberText(t), done: greenText(t) })[status] ?? t[status];
@@ -517,11 +517,9 @@ export class AgentList {
       .child(mark(t, shows)));
   }
 
-  rows(t, rail, cx = null) {
-    const all = terminals();
+  // Every agent with a row as it's shown now, and the helpers of each.
+  current(all) {
     this.redone = beingRedone();
-    this.cx = cx;
-    if (this.persist) this.restorePins(all);
     this.byAddr = new Map(all.map(k => [k.address, k]));
     const found = listedAgents(all);
     this.work?.look(new Set([...helperTrees(found, all)].flatMap(([address, kids]) => [address, ...kids.map(kid => kid.terminal.address)])));
@@ -537,8 +535,30 @@ export class AgentList {
       }
       return { ...agent, pinned: request.pinned };
     });
-    const listed = new Map(list.map(a => [a.address, a.status]));
-    const helpers = helperTrees(list, all, (k, state) => this.shownAs(k, state));
+    return { list, helpers: helperTrees(list, all, (k, state) => this.shownAs(k, state)) };
+  }
+
+  // What the Home page shows of them (shared/home-data.js), worst first. What HQ started counts in either view,
+  // and any other helper is on its parent's work.
+  forHome() {
+    const { list, helpers } = this.current(terminals()), titles = labelsFor(list, a => this.ownName(a));
+    const own = list.filter(a => !this.isHq(a)).map(a => ({ address: a.address, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
+    const hqs = list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
+    return [...own, ...hqs].map(({ address, status, name }) => {
+      const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
+      return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
+        task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong) };
+    }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0));
+  }
+
+  // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
+  ownName(a) { const k = this.byAddr.get(a.address); return k?.name || k?.labels?.["tc.agent"] || null; }
+
+  rows(t, rail, cx = null) {
+    const all = terminals();
+    this.cx = cx;
+    if (this.persist) this.restorePins(all);
+    const { list, helpers } = this.current(all), listed = new Map(list.map(a => [a.address, a.status]));
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
@@ -555,9 +575,7 @@ export class AgentList {
     const ordered = [...leads, ...rest];
     // Keys move between panes, so one without a pane isn't in the order.
     setAgentOrder(ordered.filter(({ agent }) => agent.pane).map(({ agent }) => agent.address));
-    // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
-    const ownName = a => { const k = this.byAddr.get(a.address); return k?.name || k?.labels?.["tc.agent"] || null; };
-    const titles = labelsFor(ordered.map(({ agent }) => agent), ownName);
+    const titles = labelsFor(ordered.map(({ agent }) => agent), a => this.ownName(a));
     const shown = focused()?.agent;
     // HQ and pinned agents lead with no heading over them: their place says it, and so does the pin on hover.
     const choices = helperChoices();

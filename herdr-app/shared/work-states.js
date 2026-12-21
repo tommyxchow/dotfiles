@@ -17,6 +17,9 @@ export const WORK_STATES = [
 const byId = new Map(WORK_STATES.map((state) => [state.id, state]));
 export const workState = (id) => byId.get(id) ?? null;
 export const stateColor = (t, id) => byId.get(id)?.color(t);
+// The color of the step work is at: red while it needs you, amber while someone's on it, orange when it stopped with
+// something wrong.
+export const workColor = (t, status, wrong) => (status === "blocked" ? stateColor(t, "blocked") : status === "working" || status === "waiting" ? stateColor(t, "working") : wrong ? stateColor(t, "wrong") : t.foreground);
 // Its mark, for a 14px slot.
 export function stateMark(t, id) {
   const state = byId.get(id);

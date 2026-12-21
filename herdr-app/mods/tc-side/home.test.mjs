@@ -1,0 +1,99 @@
+// What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod, find } from "../../test/fake-host.mjs";
+
+const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
+const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
+const hq = { address: "hq", name: "hq", state: "live", status: "working", program: claude, cwd: "/code/hq", labels: { "tc.agent": "hq" }, created_ms: 1 };
+const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
+const push = (sha, state) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now() });
+
+// One part of the sidebar with its timers in hand: `tick` is a second going by.
+async function part(name, { files = {}, pushes = [], workers = [], ...state } = {}) {
+  const every = [], tasks = [], all = [hq, ...workers];
+  const found = { folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, ahead: 0, made: [[k.name, Date.now() / 1000]] }])), repos: { [REPO]: { pushes, prs: [] } } };
+  host.reset({
+    focused: { tab: "t9" }, panes: [{ pane: "p9", tab: "t9", mod: "tc-home" }], props: { part: name }, sidebarWidth: 362, terminals: all, localStorage: { pipeline: JSON.stringify(found) },
+    agents: [{ address: "hq", status: "working", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }],
+    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
+    readTextFile: async (path) => Object.entries(files).find(([end]) => path.endsWith(end))?.[1] ?? null, ...state,
+  });
+  const cx = { timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => tasks.push(fn(cx)) };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
+  side.init(null, cx);
+  let now = Date.now();
+  const settle = () => new Promise((resolve) => setImmediate(resolve)), realNow = Date.now;
+  const tick = () => { now += 1500; Date.now = () => now; try { for (const fn of every) fn(cx); } finally { Date.now = realNow; } };
+  await settle(); await settle();
+  return { side, cx, tick };
+}
+
+test("Home gets every agent but HQ with the state its own row shows, worst first, and the work no agent has", async () => {
+  const { side, cx, tick } = await part("agents", { workers: [worker("nav"), worker("menu", { status: "working" }), worker("docs", { status: "blocked" })], pushes: [push("nav", "failed"), push("gone", "running")] });
+  tick();
+  const { agents, loose } = host.state.shared[WORK];
+  assert.deepEqual(agents.map(({ address, state }) => [address, state]), [["docs", "blocked"], ["nav", "wrong"], ["menu", "working"]]);
+  assert.equal(agents[1].wrong, true);
+  assert.equal(agents[1].steps.find(({ at }) => at === "now").id, "ci");
+  assert.deepEqual(agents[1].app, { icon: "claude.svg", tint: true });
+  assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["waiting", "CI running", "https://ci/gone"]]);
+  for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
+});
+
+test("nothing is shared again while it's the same, or before Herdr knows every agent", async () => {
+  const machines = [{ name: null, layout: "loading" }], { tick } = await part("agents", { workers: [worker("nav")], machines });
+  tick();
+  assert.equal(host.state.shared[WORK], undefined);
+  machines[0].layout = "ready";
+  tick();
+  const first = host.state.shared[WORK];
+  assert.equal(first.agents.length, 1);
+  tick();
+  assert.equal(host.state.shared[WORK], first);
+  for (let i = 0; i < 45; i++) tick();
+  assert.ok(host.state.shared[WORK].at > first.at + 55_000, "said again each minute, so Home can tell it from one that stopped");
+  assert.deepEqual({ ...host.state.shared[WORK], at: 0 }, { ...first, at: 0 });
+});
+
+test("nothing is shared while no Home is on screen, in this tab or another", async () => {
+  const { tick } = await part("agents", { workers: [worker("nav")] });
+  host.state.focused = { tab: "t1" };
+  tick();
+  assert.equal(host.state.shared[WORK], undefined);
+  host.state.focused = { tab: "t9" };
+  tick();
+  assert.equal(host.state.shared[WORK].agents.length, 1);
+});
+
+test("a finished turn is only shipped once its work is pushed", async () => {
+  const { side, cx, tick } = await part("agents", {
+    workers: ["nav", "menu"].map((name) => worker(name, { parent: null, status: "done" })), pushes: [push("menu", "passed")],
+    agents: ["nav", "menu"].map((name, i) => ({ address: name, status: "done", pane: name, tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: i, pinned: false, focused: false })),
+  });
+  side.render(cx);
+  tick();
+  assert.deepEqual(host.state.shared[WORK].agents.map(({ address, state }) => [address, state]).sort(), [["menu", "shipped"], ["nav", "done"]]);
+});
+
+test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc, and a doc that asks", async () => {
+  const at = Date.now(), board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n";
+  const { tick } = await part("inbox", { workers: [worker("docs", { status: "blocked" })], files: { "board.md": board, "nav/plan.md": "# Nav plan" }, shared: { "tc.docs.needs": [{ path: "/fake/home/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at }, { path: "/fake/home/docs/cards/plan.md", title: "Cards", ask: "pick `a` width", at }] } });
+  tick();
+  const { open, items, quiet } = host.state.shared[NEEDS];
+  assert.deepEqual(items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]), [
+    ["agent", "docs needs you", null, null],
+    ["question", "Menu look", "/fake/home/docs/nav/plan.md", "10"],
+    ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
+  ]);
+  assert.deepEqual([open, quiet, items[1].doc], [3, null, "Nav plan"]);
+});
+
+test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {
+  const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
+  clear.tick();
+  assert.deepEqual({ ...host.state.shared[NEEDS], at: 0 }, { at: 0, open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
+  const none = await part("inbox");
+  none.tick();
+  assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");
+});

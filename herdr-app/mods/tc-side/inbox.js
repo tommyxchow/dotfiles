@@ -164,6 +164,21 @@ export class Inbox {
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 
+  // The same for the Home page (shared/home-data.js), which has a card for each. Null until HQ's board was read.
+  forHome() {
+    if (loading() || this.board === undefined) return null;
+    const answers = this.answers(), { stopped, only, waiting, docs, open, older } = answers, titles = new Map([...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]));
+    const quiet = this.quiet(answers);
+    return {
+      open, older, quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
+      items: [
+        ...[only, ...stopped].filter(Boolean).map(({ address, name, says }) => ({ id: `agent ${address}`, kind: "agent", title: says || `${name} needs you`, from: name, address })),
+        ...waiting.map((ask) => ({ id: `question ${ask.boardKey ?? `${ask.path}#${ask.key}`}`, kind: "question", number: ask.id ?? null, title: ask.title, from: ask.who || null, doc: titles.get(ask.path) ?? null, path: ask.path ?? null, question: ask.path ? String(ask.id ?? ask.key) : null, address: hqTerminal()?.address ?? null })),
+        ...docs.map((doc) => ({ id: `doc ${doc.path}`, kind: "doc", title: doc.ask.replaceAll("`", ""), from: null, doc: doc.title, at: doc.at, path: doc.path })),
+      ],
+    };
+  }
+
   // ---- how tall it is
 
   // What its rows need, up to half of what it and the agents list share, so neither ever pushes the

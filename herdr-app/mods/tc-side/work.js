@@ -13,7 +13,7 @@ import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { isShipped } from "./shared/steps-view.js";
-import { stateColor, workState } from "./shared/work-states.js";
+import { stateColor, workColor, workState } from "./shared/work-states.js";
 
 // The color a row's state takes: trouble has the one that says something went wrong, everywhere.
 export const hueOf = (t, row) => { const { color, loud } = stateOf(row.state); return loud ? stateColor(t, "wrong") : t[color]; };
@@ -71,8 +71,9 @@ export class Work {
     return { row, plan, did, wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
-  // The color of the step it's at: red while it needs you, amber while it's on it, orange when it stopped with something wrong.
-  color(t, status, { wrong }) { return status === "blocked" ? stateColor(t, "blocked") : status === "working" || status === "waiting" ? stateColor(t, "working") : wrong ? stateColor(t, "wrong") : t.foreground; }
+  color(t, status, { wrong }) { return workColor(t, status, wrong); }
+  // What it's on, by its plan's title, or else its change's.
+  task({ plan, row }) { return plan?.title ?? (row?.title ? bare(row.title) : null); }
 
   // Its last words, read from its terminal each time its card opens, which `opened` counts (null until it's
   // about to), and again when it moves on meanwhile. The old ones stay until the new ones are there.
@@ -93,10 +94,10 @@ export class Work {
 
   // What its card says (shared/agent-card.js).
   facts(t, k, { name, status, says, age, model, icon, opened, now = Date.now() }, cx) {
-    const { row, plan, steps, did, wrong } = this.of(k), live = status === "idle" && steps && isShipped(steps), label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, used, size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
+    const work = this.of(k), { row, steps, did, wrong } = work, live = status === "idle" && steps && isShipped(steps), label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, used, size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     return {
       id: k.address, name, icon, state: status === "done" || live ? "shipped" : status, says: live ? workState("shipped").name : says, age, model, steps,
-      task: plan?.title ?? (row?.title ? bare(row.title) : null), now: this.color(t, status, { wrong }),
+      task: this.task(work), now: this.color(t, status, { wrong }),
       work: row ? linesOf(t, row) : [],
       doing: (status === "waiting" && waitingOn(k)) || sayOf(k), said: this.said(k, cx, opened),
       context: percent && { percent: Number(percent), high, says: `${percent}% of ${size}` },
