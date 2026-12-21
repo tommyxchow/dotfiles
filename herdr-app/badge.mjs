@@ -1,8 +1,8 @@
 // Prints the sidebar values for the git checkout around a folder, as JSON:
 // `branch`, `pr`, the state of the branch's pull request and its CI (or just the
 // CI on the default branch, which has no pull request), and `added` and
-// `removed`, the uncommitted lines. The sidebar's Spaces list runs it as
-// `node badge.mjs <folder>`.
+// `removed`, the uncommitted lines, with their exact counts in `lines`. The
+// sidebar's Spaces list runs it as `node badge.mjs <folder>`.
 //
 // `node badge.mjs --pipeline <folder>...` prints what the sidebar's Pipeline section shows:
 // `folders`, each one's branch, uncommitted lines, commits to push and the commits made in it,
@@ -105,9 +105,12 @@ function lineCount(content) {
 }
 
 // The spaces row shares about 16 columns with the branch and the PR badge, so
-// 12345 shows as "12.3k".
-function compact(count) {
-  return count < 1000 ? String(count) : `${Math.round(count / 100) / 10}k`;
+// 12345 shows as "12K". The mods' own is in shared/format.js, and a test holds
+// the two to the same strings.
+export function compact(count) {
+  if (count < 1000) return String(count);
+  const [of, unit] = count < 999_500 ? [count / 1000, "K"] : [count / 1_000_000, "M"];
+  return `${of < 9.95 ? Math.round(of * 10) / 10 : Math.round(of)}${unit}`;
 }
 
 // Lines added and removed across all uncommitted work: staged and unstaged
@@ -149,6 +152,8 @@ function diffCounts(checkout) {
     added: added ? `+${compact(added)}` : null,
     // A minus sign, not a hyphen, as the Changes panel writes it beside the sidebar.
     removed: removed ? `−${compact(removed)}` : null,
+    // The same two exactly, for the tooltip.
+    lines: [added, removed],
   };
 }
 

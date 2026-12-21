@@ -2,15 +2,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { clock as spendClock } from "../../bin/token-spend.mjs";
+import { clock as watchClock } from "../../plugins/tc/skills/hq/watch.mjs";
+import { clock as retroClock } from "../../plugins/tc/skills/retro/day.mjs";
+import { compact as badgeCompact } from "../badge.mjs";
 import { clock, compact, count, day, daysAgo, duration, longDay, moment, thousands } from "./format.js";
 
 const FORMATS = JSON.parse(readFileSync(new URL("../test/formats.json", import.meta.url), "utf8"));
 const at = (...when) => new Date(...when).getTime();
 
-test("the forms the scripts outside the mods write too", () => {
-  for (const [hour, minute, says] of FORMATS.clock) assert.equal(clock(at(2026, 11, 19, hour, minute)), says);
+// The status line's durations are checked against the same table in .claude/statusline-command.test.sh.
+test("the scripts outside the mods write the same forms", () => {
+  for (const [hour, minute, says] of FORMATS.clock) for (const one of [clock, spendClock, watchClock, retroClock]) assert.equal(one(at(2026, 11, 19, hour, minute)), says);
   for (const [seconds, says] of FORMATS.duration) assert.equal(duration(seconds * 1000), says);
-  for (const [n, says] of FORMATS.compact) assert.equal(compact(n), says);
+  for (const [n, says] of FORMATS.compact) for (const one of [compact, badgeCompact]) assert.equal(one(n), says);
 });
 
 test("when something happened steps down with age", () => {

@@ -63,6 +63,14 @@ test("one session's work is one row, its worst state, with the rest on hover", (
   assert.deepEqual(rows({ folders: { "/code/nav": folder("/code/nav", { made: made("a"), added: "+3" }) }, pushes: [push("a", "passed", 5)] }), ["nav: +3"]);
 });
 
+test("a checkout's lines read in full where there's room, and short in its row", () => {
+  const says = (more) => { const [row] = told({ folders: { "/code/nav": folder("/code/nav", more) } }); return [wordsOf(row), spelled(row)]; };
+  assert.deepEqual(says({ added: "+12K", removed: "−40", lines: [12345, 40] }), ["+12K −40", "12,345 lines added, 40 removed, not committed"]);
+  assert.deepEqual(says({ added: "+1", lines: [1, 0] }), ["+1", "1 line added, not committed"]);
+  assert.deepEqual(says({ removed: "−1.2K", lines: [0, 1204] }), ["−1.2K", "1,204 lines removed, not committed"]);
+  assert.deepEqual(says({ added: "+12.3k", removed: "−1" }), ["+12.3k −1", "12.3k lines added, 1 removed, not committed"], "one kept from before the exact counts");
+});
+
 test("a session's own fix takes the place of the push that failed", () => {
   const folders = { "/code/nav": folder("/code/nav", { made: made("b", "a") }) };
   assert.deepEqual(rows({ folders, pushes: [push("b", "running", 1), push("a", "failed", 9)] }), ["nav: CI running"]);

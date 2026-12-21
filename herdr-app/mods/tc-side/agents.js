@@ -56,6 +56,7 @@ import { amberText } from "./tc.js";
 import { ownTitle } from "./shared/titles.js";
 import { greenText } from "./shared/status.js";
 import { figures } from "./shared/figures.js";
+import { duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { NO_FILL, lights, more, swap } from "./shared/motion.js";
@@ -157,16 +158,6 @@ function labelsFor(list, ownName) {
     if (entry.detail === null && seen.get(entry.key) > 1) entry.detail = tabNumber(entry.agent);
   }
   return labels;
-}
-
-function durationWords(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return "under a minute";
-  if (m < 60) return `${m} min`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return h === 1 ? "1 hour" : `${h} hours`;
-  const d = Math.floor(h / 24);
-  return d === 1 ? "1 day" : `${d} days`;
 }
 
 // How a card's head puts it, before its age.
@@ -395,7 +386,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
-    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: STATE_SAYS[status], age: since == null ? null : durationWords(since), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
+    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: STATE_SAYS[status], age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
     return this.cards.card(`agent-${k.address}`, t, row, () => agentCard(t, facts()), { beside: true });
   }
 

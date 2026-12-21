@@ -136,15 +136,18 @@ function readMeta(meta, line) {
   }
 }
 
+// The mods' own is in herdr-app/shared/format.js, whose test holds the two to the same strings.
+export function clock(at) {
+  const d = new Date(at), hour = d.getHours();
+  return `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
+}
+
 export function sessionLabel(meta, id) {
   if (meta.name) return meta.name;
   if (meta.title) return meta.title;
   const folder = meta.cwd ? path.basename(meta.cwd.replace(/\\/g, "/")) : id.slice(0, 8);
   if (!meta.start) return folder;
-  const d = new Date(meta.start);
-  const hour = d.getHours() % 12 || 12;
-  const time = `${hour}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
-  return `${folder} ${localDay(meta.start).slice(5)} ${time}`;
+  return `${folder} ${localDay(meta.start).slice(5)} ${clock(meta.start)}`;
 }
 
 export function report({ projectsDir, days, now = Date.now() }) {

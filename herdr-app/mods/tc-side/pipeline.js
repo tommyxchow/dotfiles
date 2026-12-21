@@ -9,6 +9,7 @@
 import { exec, readTextFile, terminals, window } from "herdr";
 import { CHROME, loading, userHome } from "./parts.js";
 import { badgeScript, warn } from "./tc.js";
+import { count, thousands } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
@@ -99,9 +100,9 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
     }
   }
   for (const checkout of checkouts) {
-    const { ahead, added, removed } = checkout.at, row = { checkout, name: names(checkout.sessions), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
+    const { ahead, added, removed, lines } = checkout.at, row = { checkout, name: names(checkout.sessions), address: checkout.sessions[0].address, whose: checkout.sessions.map((s) => s.address), at: 0 };
     if (ahead) rows.push({ ...row, id: `to-push-${checkout.at.checkout}`, state: "push", count: ahead });
-    if (added || removed) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed });
+    if (added || removed) rows.push({ ...row, id: `lines-${checkout.at.checkout}`, state: "lines", added, removed, lines });
   }
 
   rows.sort((a, b) => rankOf.get(a.state) - rankOf.get(b.state) || b.at - a.at);
@@ -121,10 +122,16 @@ export function wordsOf(row) {
   if (row.state === "push") return `${row.count} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
 }
+// "12,345 lines added, 40 removed", from what the badge script said of a checkout. The short counts have to do for
+// one kept since before it gave the exact ones.
+export function changedLines({ added, removed, lines }) {
+  const [more, less] = lines ?? [added, removed].map((short) => (short ? Number(short.slice(1)) || short.slice(1) : 0));
+  return [more && `${count(more, "line")} added`, less && `${more ? thousands(less) : count(less, "line")} removed`].filter(Boolean).join(", ");
+}
 // The same for the row's hover card, which has room to say what the numbers are.
 export function spelled(row) {
-  if (row.state === "lines") return `${[row.added && `${row.added.slice(1)} lines added`, row.removed && `${row.removed.slice(1)} removed`].filter(Boolean).join(", ")}, not committed`;
-  if (row.state === "push") return `${row.count} ${row.count === 1 ? "commit" : "commits"} to push`;
+  if (row.state === "lines") return `${changedLines(row)}, not committed`;
+  if (row.state === "push") return `${count(row.count, "commit")} to push`;
   return wordsOf(row);
 }
 

@@ -53,7 +53,7 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");
   assert.equal(find(row, "badge-s1").tip, "Pull request #12: approved, CI passed");
   assert.equal(text(find(row, "lines-s1")), "+12−2");
-  assert.equal(find(row, "lines-s1").tip, "Not committed yet: 12 added, 2 removed lines");
+  assert.equal(find(row, "lines-s1").tip, "Not committed yet: 12 lines added, 2 removed");
 });
 
 test("a cancelled check says so on hover, in the color of one to act on", async () => {

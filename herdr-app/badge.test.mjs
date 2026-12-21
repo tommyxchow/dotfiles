@@ -54,8 +54,10 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
   git(mine, "checkout", "-b", "topic");
   commit(mine, "third");
   writeFileSync(join(mine, "first"), "one\ntwo\nthree\n");
-  const { ahead, added, removed, branch } = folderState(mine);
-  assert.deepEqual({ ahead, added, removed, branch }, { ahead: 2, added: "+2", removed: null, branch: "topic" });
+  const { ahead, added, removed, lines, branch } = folderState(mine);
+  assert.deepEqual({ ahead, added, removed, lines, branch }, { ahead: 2, added: "+2", removed: null, lines: [2, 0], branch: "topic" });
+  writeFileSync(join(mine, "long"), "line\n".repeat(12345));
+  assert.deepEqual([folderState(mine).added, folderState(mine).lines], ["+12K", [12347, 0]], "a big one is short for its row and exact for the tooltip");
 
   // push-watch sends a branch's work straight to main, with no branch of its own there.
   git(mine, "push", "origin", "HEAD:main");

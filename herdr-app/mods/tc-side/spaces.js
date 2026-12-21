@@ -32,6 +32,7 @@ import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared,
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { greenText } from "./shared/status.js";
 import { figures, figuresPx } from "./shared/figures.js";
+import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
@@ -39,6 +40,7 @@ import { lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
 import { RAIL_H } from "./parts.js";
+import { changedLines } from "./pipeline.js";
 import { popupSpot } from "./popup-spot.js";
 
 // The space menu's height (tc-menu), so a flipped menu ends 4px above its row: its rows, the
@@ -58,7 +60,6 @@ const LINES_MIN_PX = 230;
 const AHEAD_BEHIND_MIN_PX = 195;
 // The least a name gets beside its marks (or its own width, if less): below it a name reads as nothing.
 const NAME_FLOOR_PX = 40;
-const commits = (n) => (n === 1 ? "1 commit" : `${n} commits`);
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -612,7 +613,7 @@ export class SpaceList {
     // the repo and branch and the marks, when they're there.
     const room = this.width - 32 - lead - (place ? GAP + 5 : GAP) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const parts = {
-      aheadBehind: [g.ahead > 0 && figuresPx(`↑${g.ahead}`, TEXT), g.behind > 0 && figuresPx(`↓${g.behind}`, TEXT)].filter(Boolean),
+      aheadBehind: [g.ahead > 0 && figuresPx(`↑${thousands(g.ahead)}`, TEXT), g.behind > 0 && figuresPx(`↓${thousands(g.behind)}`, TEXT)].filter(Boolean),
       badge: b?.pr ? [textPx(b.pr, TEXT)] : [],
       lines: b?.added || b?.removed ? [[b.added && figuresPx(b.added, TEXT), b.removed && figuresPx(b.removed, TEXT)].filter(Boolean).reduce((sum, px) => sum + px + 5, -5)] : [],
     };
@@ -628,7 +629,6 @@ export class SpaceList {
     const nameNeeds = Math.min(150, textPx(shown, TEXT)) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const placeRoom = room - nameNeeds - marksPx(kept());
     const where = place && placeRoom >= Math.min(NAME_FLOOR_PX, textPx(place, TEXT)) ? place : "";
-    const changed = [b?.added && `${b.added.slice(1)} added`, b?.removed && `${b.removed.slice(1)} removed`].filter(Boolean).join(", ");
     const hasMarks = (aheadBehind && (g.ahead > 0 || g.behind > 0)) || Boolean(b?.pr) || lines;
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-3): the row's
@@ -643,11 +643,11 @@ export class SpaceList {
       .items_center()
       .text_color(t.dim)
       .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
-        .map(tipOn(t, `ahead-${id}`, `${commits(g.ahead)} ahead of upstream: push to share`)).child(figures(`\u2191${g.ahead}`, TEXT))))
+        .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} ahead of upstream: push to share`)).child(figures(`\u2191${thousands(g.ahead)}`, TEXT))))
       .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
-        .map(tipOn(t, `behind-${id}`, `${commits(g.behind)} behind upstream: pull to catch up`)).child(figures(`\u2193${g.behind}`, TEXT))))
+        .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} behind upstream: pull to catch up`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
       .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).map(tipOn(t, `badge-${id}`, badgeTip(b.pr))).child(b.pr)))
-      .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, `Not committed yet: ${changed} lines`))
+      .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, `Not committed yet: ${changedLines(b)}`))
         .when(Boolean(b.added), (el) => el.child(div().text_color(greenText(t)).child(figures(b.added, TEXT))))
         .when(Boolean(b.removed), (el) => el.child(div().text_color(t.ansi1).child(figures(b.removed, TEXT))))));
     return [where && whereText, hasMarks && marks].filter(Boolean);

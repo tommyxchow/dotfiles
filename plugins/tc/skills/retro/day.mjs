@@ -658,7 +658,7 @@ function millions(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${Math.round(n / 1000)}K`;
 }
 
-function clock(ts) {
+export function clock(ts) {
   const d = new Date(ts);
   return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
 }

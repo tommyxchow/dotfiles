@@ -405,7 +405,7 @@ export function scan({ projectsDir, state, listSince, windowStart, askGuard = as
   return events;
 }
 
-function clock(ts) {
+export function clock(ts) {
   const date = new Date(ts);
   const hours = date.getHours();
   const mins = String(date.getMinutes()).padStart(2, "0");
