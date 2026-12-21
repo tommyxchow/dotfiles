@@ -36,7 +36,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     cx.spawn = (fn) => { fn(cx); };
     started.clear();
     const docs = new Docs(), draw = () => docs.render(cx), at = (id) => find(draw(), id);
-    docs.init(null, cx);
+    docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
     while (!docs.activity.log.ready || !docs.docs) await turn();
     cx.spawn = (fn) => { started.add(Promise.resolve(fn(cx))); };
     Object.assign(docs, { width, height });
@@ -49,16 +49,16 @@ const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !
 // What the page lists, from the top: days and titles.
 const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) => text(line).trim());
 
-test("Activity is a tab beside All docs, with each day's entries under its date, the newest first", async () => {
+test("Activity has each day's entries under its date, the newest first", async () => {
   const page = await open(), day = (days) => (days === 1 ? "Yesterday, " : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   assert.deepEqual(lines(page), [day(1), "12:02pmWork cin app", "12:01pmWork b", day(2), "12:00pmWork anav"]);
   assert.equal(text(kids(page.at("activity-list"))[0]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");
   await page.click("activity-kind-decided");
   assert.deepEqual(lines(page), [day(1), "12:01pmWork b"]);
   await page.click("activity-kind-decided");
   assert.equal(lines(page).length, 5, "a second click takes the filter off");
-  await page.click("all-docs");
+  page.docs.showPage("docs", page.cx);
   assert.equal(page.at("activity-list"), null);
   await page.click("back");
   assert.ok(page.at("activity-list"), "Back goes to it as to any page");
@@ -66,7 +66,7 @@ test("Activity is a tab beside All docs, with each day's entries under its date,
 
 test("an entry opens in place with its story and its whole report, and closes again", async () => {
   const page = await open();
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => text(page.at("entry-c-box"));
   assert.equal(box(), "12:02pmWork cin appFirst.Second.Open the reportCopy for chat");
@@ -82,7 +82,7 @@ test("an entry opens in place with its story and its whole report, and closes ag
 
 test("a link in a report opens only a web address or a doc, and copies any other file", async () => {
   const page = await open(), { activity } = page.docs;
-  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  page.docs.showPage("activity", page.cx); await page.click("entry-c"); await page.click("entry-c-report");
   const doc = `${page.home.replaceAll("\\", "/")}/docs/a/plan.md`;
   for (const link of ["https://a.test/x", doc, "~/docs/a/plan.md", "#checked", "C:/Windows/System32/calc.exe", "javascript:alert(1)", "ms-settings:display", "//host/share/x"]) activity.follow(link, page.cx);
   assert.deepEqual(page.went, [["open", "https://a.test/x"], ["copy", "C:/Windows/System32/calc.exe"], ["copy", "javascript:alert(1)"], ["copy", "ms-settings:display"], ["copy", "//host/share/x"]]);
@@ -91,7 +91,7 @@ test("a link in a report opens only a web address or a doc, and copies any other
 
 test("a report that is open follows its entry to a newer one", async () => {
   const page = await open();
-  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  page.docs.showPage("activity", page.cx); await page.click("entry-c"); await page.click("entry-c-report");
   writeFileSync(join(page.home, ".local/state/activity/reports/2026-12-19-d.md"), "What it says now.\n");
   write(page.home, [{ id: "c", minutes: 5, report: "2026-12-19-d.md" }]);
   await page.docs.activity.log.load(page.cx);
@@ -99,12 +99,24 @@ test("a report that is open follows its entry to a newer one", async () => {
   assert.deepEqual(report(page), ["What it says now."]);
 });
 
+test("each entry's icon is on one line down the day, which starts and ends with it and runs on past an open one", async () => {
+  const page = await open([...SOME, { id: "d", minutes: 3 }]);
+  page.docs.showPage("activity", page.cx);
+  // Where the line is on each row: above the icon, below it, or both, and all of it as far across as the icon's middle.
+  const joints = (id) => kids(page.at(`entry-${id}-box`)).filter((one) => style(one, "w") === 1), sides = (id) => joints(id).map((one) => (style(one, "top") === 0 ? "above" : "below"));
+  assert.deepEqual(["d", "c", "b", "a"].map(sides), [["below"], ["above", "below"], ["above"], []]);
+  assert.equal(new Set(["d", "c", "b"].flatMap(joints).map((one) => style(one, "left"))).size, 1);
+  await page.click("entry-c");
+  assert.deepEqual(sides("c"), ["above", "below"]);
+  assert.equal(style(joints("c")[1], "bottom"), 0, "down to the next one, however long its story");
+});
+
 test("the close command takes you from Activity to the list, and it opens again after", async () => {
   const page = await open();
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   page.docs.runCommand("close", page.cx);
   assert.equal(page.at("activity-list"), null);
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   assert.ok(page.docs.scrolls.get("activity"));
   assert.ok(page.at("activity-list"));
 });
@@ -125,7 +137,7 @@ test("a long stretch of days with nothing to show takes one press, and one at th
   assert.ok(far.at("entry-old"));
 
   const week = [...Array(7)].map((_, i) => ({ id: `d${i}`, days: i + 1 })), end = await open([...week, ...waits(8, 1)]);
-  await end.click("activity");
+  end.docs.showPage("activity", end.cx);
   await end.click("activity-earlier");
   assert.ok(end.at("entry-d0"));
   assert.equal(end.at("activity-earlier"), null, "there is nothing older");
@@ -134,7 +146,7 @@ test("a long stretch of days with nothing to show takes one press, and one at th
 
 test("a report that has gone says so, and an entry with none has no link to it", async () => {
   const page = await open([{ id: "a", report: "2026-12-19-gone.md" }, { id: "b" }]);
-  await page.click("activity"); await page.click("entry-a"); await page.click("entry-a-report");
+  page.docs.showPage("activity", page.cx); await page.click("entry-a"); await page.click("entry-a-report");
   assert.match(text(page.at("entry-a-box")), /The report isn't there any more\.$/);
   await page.click("entry-b");
   assert.equal(page.at("entry-b-report"), null);
@@ -166,7 +178,7 @@ test("the sidebar row takes the commands, and opens the page where docs open", a
 
 test("a reload comes back to Activity with the same entry open, and moving the page takes it along", async () => {
   const page = await open();
-  await page.click("activity"); await page.click("entry-c"); await page.click("entry-c-report");
+  page.docs.showPage("activity", page.cx); await page.click("entry-c"); await page.click("entry-c-report");
   const again = await page.again();
   assert.match(text(again.at("entry-c-box")), /First\.Second\./);
   host.state.focused = { tab: "t1" }; host.state.panes = [{ pane: "p1", mod: "tc-docs", tab: "t1" }, { pane: "p2", terminal: "x", tab: "t1" }];
@@ -176,7 +188,7 @@ test("a reload comes back to Activity with the same entry open, and moving the p
 
 test("a week shows at a time, and the page goes back to the latest", async () => {
   const page = await open([...Array(10)].map((_, i) => ({ id: `d${9 - i}`, days: 9 - i })));
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   const shown = () => lines(page).filter((line) => line.includes("Work")).map((line) => line.match(/d\d/)[0]);
   assert.deepEqual(shown(), ["d0", "d1", "d2", "d3", "d4", "d5", "d6"]);
   await page.click("activity-earlier");
@@ -194,7 +206,7 @@ test("a week shows at a time, and the page goes back to the latest", async () =>
 
 test("a week too busy to draw in time shows fewer of its days, and the rest are a press away", async () => {
   const page = await open([0, 1, 2].flatMap((days) => [...Array(180)].map((_, i) => ({ id: `${days}-${i}`, days: days + 1 })))), count = () => lines(page).filter((line) => line.includes("Work")).length;
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   assert.equal(count(), 360);
   await page.click("activity-earlier");
   assert.equal(count(), 180);
@@ -202,7 +214,7 @@ test("a week too busy to draw in time shows fewer of its days, and the rest are 
 
 test("search looks in every day kept, at the title, the story, the name, the kind and the day", async () => {
   const page = await open([...SOME, { id: "old", days: 40, title: "Invoices add the tax", more: "It was folded in." }, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]);
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   const type = async (words) => { page.docs.activity.box.set_value(words); page.docs.activity.box.listeners.change({}, page.cx); await settle(); return lines(page).filter((line) => /[ap]m/.test(line)).map((line) => line.replace(/^12:\d\dpm/, "")); };
   assert.deepEqual(await type("tax folded"), ["Invoices add the tax"]);
   assert.deepEqual(await type("NAV"), ["Work anav"]);
@@ -230,7 +242,7 @@ test("search looks in every day kept, at the title, the story, the name, the kin
 
 test("typing on while the older days are still being read searches those too", async () => {
   const page = await open([...SOME, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i })), { id: "old", days: 40, title: "Invoices" }]), { box } = page.docs.activity;
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   for (const words of ["i", "in", "invoices"]) { box.set_value(words); box.listeners.change({}, page.cx); }
   await settle();
   await page.tick();
@@ -246,16 +258,14 @@ test("an entry read while it's still being written shows once it's whole", async
   assert.deepEqual(await titles(), ["Whole"]);
 });
 
-test("with nothing logged the page says what will show, and the tab waits until there is something", async () => {
+test("with nothing logged the page says what will show, and nothing else", async () => {
   const page = await open([]);
-  assert.equal(page.at("activity"), null);
   page.docs.show("activity", page.cx);
   assert.equal(text(page.at("activity-list")).trim(), "ActivityWhat your agents ship, what you decide and what goes wrong shows up here.");
 });
 
-test("in a narrow pane the time and the name go under the title, and the tab is an icon", async () => {
+test("in a narrow pane the time and the name go under the title", async () => {
   const page = await open(SOME, { width: 400 });
-  assert.equal(page.at("activity").tip, "Activity");
-  await page.click("activity");
+  page.docs.showPage("activity", page.cx);
   assert.equal(text(page.at("entry-c")), "Work c12:02pmin app");
 });

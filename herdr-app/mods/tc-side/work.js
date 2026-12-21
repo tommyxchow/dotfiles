@@ -69,8 +69,8 @@ export class Work {
     this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
   }
 
-  // The rows no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
-  besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)).map(({ row }) => row); }
+  // { row, owner } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
+  besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)); }
 
   // { row, steps, wrong, plan, did } for one agent.
   of(k) {

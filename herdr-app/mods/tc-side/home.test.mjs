@@ -15,7 +15,7 @@ async function part(name, { files = {}, pushes = [], workers = [], ...state } = 
   const every = [], tasks = [], all = [hq, ...workers];
   const found = { folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, ahead: 0, made: [[k.name, Date.now() / 1000]] }])), repos: { [REPO]: { pushes, prs: [] } } };
   host.reset({
-    focused: { tab: "t9" }, panes: [{ pane: "p9", tab: "t9", mod: "tc-home" }], props: { part: name }, sidebarWidth: 362, terminals: all, localStorage: { pipeline: JSON.stringify(found) },
+    focused: { tab: "t9" }, panes: [{ pane: "p9", tab: "t9", mod: "tc-docs" }], shared: { "tc.docs.shows": { t9: "home" } }, props: { part: name }, sidebarWidth: 362, terminals: all, localStorage: { pipeline: JSON.stringify(found) },
     agents: [{ address: "hq", status: "working", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }],
     spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
     readTextFile: async (path) => Object.entries(files).find(([end]) => path.endsWith(end))?.[1] ?? null, ...state,
@@ -43,7 +43,7 @@ test("Home gets every agent but HQ with the state its own row shows, worst first
 });
 
 test("an agent comes with what its card needs: its folder, plan, how full it is, its work, and a CI run only while there's something to see in it", async () => {
-  const at = Date.now(), plan = "/fake/home/docs/nav/plan.md", { tick } = await part("agents", { shared: { "tc.docs.plans": [{ address: "nav", path: plan, title: "A calmer nav" }] }, workers: [worker("nav", { labels: { ctx: "45% 180K/400K", model: "Opus" }, created_ms: at }), worker("menu"), worker("docs")], pushes: [push("nav", "failed"), push("menu", "passed"), push("docs", "running")] });
+  const at = Date.now(), plan = "/fake/home/docs/nav/plan.md", { tick } = await part("agents", { shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.plans": [{ address: "nav", path: plan, title: "A calmer nav" }] }, workers: [worker("nav", { labels: { ctx: "45% 180K/400K", model: "Opus" }, created_ms: at }), worker("menu"), worker("docs")], pushes: [push("nav", "failed"), push("menu", "passed"), push("docs", "running")] });
   tick();
   const { agents } = host.state.shared[WORK], by = Object.fromEntries(agents.map((one) => [one.name, one]));
   assert.deepEqual([by.nav.folder, by.nav.born, by.nav.run, by.docs.run, by.menu.run], ["/code/nav", at, "https://ci/nav", "https://ci/docs", null]);
@@ -74,12 +74,15 @@ test("the friendly line keeps quiet once a worker of HQ's went wrong, with no ta
   assert.ok(await says("passed")); assert.equal(await says("failed"), "");
 });
 
-test("nothing is shared while no Home is on screen, in this tab or another", async () => {
+test("nothing is shared while neither Home nor Agents is on screen", async () => {
   const { tick } = await part("agents", { workers: [worker("nav")] });
   host.state.focused = { tab: "t1" };
   tick();
   assert.equal(host.state.shared[WORK], undefined);
-  host.state.focused = { tab: "t9" };
+  host.state.focused = { tab: "t9" }; host.state.shared["tc.docs.shows"] = { t9: "docs" };
+  tick();
+  assert.equal(host.state.shared[WORK], undefined, "another of its pages is there");
+  host.state.shared["tc.docs.shows"] = { t9: "agents" };
   tick();
   assert.equal(host.state.shared[WORK].agents.length, 1);
 });
@@ -96,7 +99,7 @@ test("a finished turn is only shipped once its work is pushed", async () => {
 
 test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc, and a doc that asks", async () => {
   const at = Date.now(), board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n";
-  const { tick } = await part("inbox", { workers: [worker("docs", { status: "blocked" })], files: { "board.md": board, "nav/plan.md": "# Nav plan" }, shared: { "tc.docs.needs": [{ path: "/fake/home/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at }, { path: "/fake/home/docs/cards/plan.md", title: "Cards", ask: "pick `a` width", at }] } });
+  const { tick } = await part("inbox", { workers: [worker("docs", { status: "blocked" })], files: { "board.md": board, "nav/plan.md": "# Nav plan" }, shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.needs": [{ path: "/fake/home/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at }, { path: "/fake/home/docs/cards/plan.md", title: "Cards", ask: "pick `a` width", at }] } });
   tick();
   const { open, items, quiet } = host.state.shared[NEEDS];
   assert.deepEqual(items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]), [

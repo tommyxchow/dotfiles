@@ -1,4 +1,4 @@
-// What the Home page (tc-home) reads from the sidebar (tc-side) through Herdr's shared state, so both say the
+// What the Home and Agents pages (tc-docs) read from the sidebar (tc-side) through Herdr's shared state, so both say the
 // same of an agent and one look at Git and GitHub serves both. Plain data, with no colors: a page takes those
 // from the theme it draws in.
 
@@ -9,9 +9,9 @@ export const STALE_MS = 3 * 60_000;
 // { at, agents, loose }, worst first. Each agent is { address, name, app, state, since, says, task, steps, wrong },
 // where `state` is one of the six (work-states.js), "done" for a finished turn whose work isn't pushed, or "idle", `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
-// isn't one of them: it has no work of its own. An agent also has what its card needs (tc-home/cards.js): `folder` it runs in, `born`
+// isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
-// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work none of these agents has, a helper's too: { id, name, app, state, says, task, steps, wrong, url }.
+// `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `loose` is work none of these agents has, a helper's too: { id, name, icon, state, says, task, steps, wrong, url, taken }, where `taken` says a helper or the agents sharing a folder have it.
 export const WORK = "tc.home.work";
 
 // { at, open, older, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have

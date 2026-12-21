@@ -1,4 +1,5 @@
-// The Docs page's Activity: everything in the activity log, a day at a time, the newest first. A row
+// The Activity page: everything in the activity log, a day at a time, the newest first, each day a line with
+// its entries' icons on it. A row
 // opens in place to its story, its links and the whole report. The sidebar's section has the newest
 // few, and opens one here. shared/activity.js holds what the log says.
 
@@ -6,7 +7,7 @@ import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { readTextFile } from "herdr";
 import { KEEP_DAYS, KINDS, clock, dayOf, kindOf } from "./shared/activity.js";
-import { ActivityLog, ChatCopy, actions, follow, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, whose } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, actions, follow, joints, kindIcon, linkTo, linksOf, longDay, paragraphs, reportPath, whose } from "./shared/activity-view.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { pageOf } from "./shared/markdown.js";
 import { drawPiece, pageFont } from "./shared/page.js";
@@ -25,7 +26,7 @@ const DAYS = 7, MOST = 400;
 const BATCH = 200; // Entries a search goes through at once.
 // What a row says, a step under a doc's own text, as the list's rows have it.
 const ROW_TEXT = 14, LINE = 20;
-const PAD = 12, GAP = 12, NAME_MAX = 150;
+const PAD = 12, ROW_PAD = 6, GAP = 12, NAME_MAX = 150;
 const TIME = figuresPx("12:59pm", TEXT);
 
 const texts = new WeakMap(); // An entry -> all a search looks in, and the day that was, since "today" is in it.
@@ -151,6 +152,7 @@ export class ActivityPage {
     const { left, column, tight, top } = layout, { shown: all, more } = this.week(), searching = Boolean(this.hits), kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(([, count]) => count);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null, shown = kind ? all.filter((entry) => entry.kind === kind) : all;
     const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [{ day: entries[0].at }, ...entries]);
+    const ends = (i) => ({ first: Boolean(rows[i - 1]?.day), last: !rows[i + 1] || Boolean(rows[i + 1].day) });
     const line = (el) => div().pl(left).w_full().flex_none().child(el);
     if (this.scrollTo) {
       const at = rows.findIndex((row) => row.id === this.scrollTo);
@@ -169,7 +171,7 @@ export class ActivityPage {
         .when(kinds.length > 1, (el) => el.child(h_flex().flex_wrap().gap(6).child(this.chip(t, null, "All", all.length, !kind)).children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind)))))
         .when(searching && !all.length, (el) => el.child(div().pt(tight ? 4 : 12).child(div().text_size(ROW_TEXT).text_color(t.muted).child(`Nothing matches "${this.query.trim()}"`)).child(h_flex().pt(12).child(textButton("activity-none", "Clear the search", t, (cx) => this.clear(cx))))))
         .when(this.before !== null, (el) => el.child(h_flex().child(textButton("activity-latest", "Back to the latest", t, (cx) => this.goTo(null, cx)))))))
-      .children(rows.map((row) => line(row.day ? this.day(t, row.day, column) : this.entry(t, row, layout, docs, cx))))
+      .children(rows.map((row, i) => line(row.day ? this.day(t, row.day, column) : this.entry(t, row, ends(i), layout, docs, cx))))
       .child(line(h_flex().w(column).pt(20).pb(64).when(more, (el) => el.child(textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) => this.earlier(cx))))));
   }
 
@@ -185,11 +187,11 @@ export class ActivityPage {
   }
 
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
-  entry(t, entry, layout, docs, cx) {
+  entry(t, entry, ends, layout, docs, cx) {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), by = () => div().max_w(NAME_MAX).truncate().child(name);
     const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, `${longDay(entry.at)} at ${clock(entry.at)}`)).child(figures(clock(entry.at), TEXT));
-    const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(6).gap(GAP).items_start().cursor_pointer()
+    const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
       .when(!tight, (el) => el.child(small(h_flex()).w(TIME).justify_end().child(time())))
       .child(h_flex().id(`${id}-kind`).h(LINE).flex_none().items_center().map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says)).child(kindIcon(t, entry.kind)))
@@ -197,7 +199,8 @@ export class ActivityPage {
         .child(div().text_size(ROW_TEXT).line_height(`${LINE}px`).text_color(t.foreground).when(open, (el) => el.font_semibold()).child(entry.title))
         .when(tight, (el) => el.child(small(h_flex()).gap(8).child(time()).when(Boolean(name), (line) => line.child(by())))))
       .when(!tight && Boolean(name), (el) => el.child(small(div()).child(by())));
-    const box = v_flex().id(`${id}-box`).ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2);
+    // The line goes on past a title that wraps, and past an open one's story.
+    const box = v_flex().id(`${id}-box`).relative().ml(-PAD).w(column + 2 * PAD).rounded(RADIUS + 2).children(joints(t, { ...ends, top: ROW_PAD + (LINE - ICON) / 2, left: PAD + (tight ? 0 : TIME + GAP) }));
     if (!open) return box.child(row);
     const width = column - text, report = entry.report && linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide the report" : "Open the report", reportPath(entry), (cx) => this.read(entry, cx)).flex_none();
     return box.bg(t.hover).child(row).child(v_flex().pl(PAD + text).pr(PAD).pb(10).gap(8).text_size(ROW_TEXT).line_height(1.5)

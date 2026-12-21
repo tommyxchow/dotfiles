@@ -8,20 +8,21 @@ import { agentCard, drawn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures } from "./shared/figures.js";
-import { CARD_RADIUS, ICON, TEXT } from "./shared/look.js";
+import { ICON, lookOf } from "./shared/look.js";
 import { isStill, lifted, lit } from "./shared/motion.js";
 import { greenText } from "./shared/status.js";
 import { STEPS } from "./shared/steps.js";
 import { slotIn, slotLeft, stepBar } from "./shared/steps-view.js";
 import { stateColor, stateMark, workColor, workState } from "./shared/work-states.js";
-import { CHECK, HIDDEN, goTo, heading, icon, section } from "./parts.js";
-import { nowOf } from "./pipeline.js";
-import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_PAD, AGENT_X, CODE, CODE_LINE, LEAD, LOOK, LOOK_NAME, LOOK_SHORT, LOOK_X, MAT, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, agentFill, agentOver, agentPress, matFill, removedLine, skipped } from "./style.js";
+import { goTo, heading, icon, section } from "./home-parts.js";
+import { loose, nowOf } from "./home-steps.js";
+import { AGENT_GAP, AGENT_LEAST, AGENT_LEAST_TWO, AGENT_PAD, AGENT_X, CODE, CODE_LINE, LEAD, LOOK, LOOK_NAME, LOOK_SHORT, LOOK_X, MAT, SMALL, WALKER, WALKERS, WALK_ROOM, addedLine, removedLine } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
 // In one column a row is a single card, so it takes one more.
 const rowsOn = (at, across) => (at.short ? 1 : (at.tall ? 3 : 2) + (across === 1 ? 1 : 0));
-const LOOK_RADIUS = CARD_RADIUS - AGENT_PAD;
+// The corner of what's in front of it, level with the card's around it.
+const inner = (t) => lookOf(t).box - AGENT_PAD;
 // A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen.
 const WALK = { duration: 600, easing: "ease-in-out" }, ARRIVED = { duration: 150, easing: "ease-out", delay: 450 };
 
@@ -46,7 +47,7 @@ function jobs(t, { jobs: all }, tall, now) {
   for (const [i, job] of sorted.entries()) { if (left < highOf(job) + (i < sorted.length - 1 ? JOB_H : 0)) break; left -= highOf(job); rows.push(job); }
   return v_flex().size_full().px(LOOK_X).py(6).children(rows.map((job) => v_flex()
     .child(h_flex().h(JOB_H).gap(8).items_center()
-      .child(h_flex().w(ICON).flex_none().justify_center().child(JOB[job.state][0] ? stateMark(t, JOB[job.state][0]) : icon("mods/tc-docs/minus.svg", skipped(t), 10)))
+      .child(h_flex().w(ICON).flex_none().justify_center().child(JOB[job.state][0] ? stateMark(t, JOB[job.state][0]) : icon("mods/tc-docs/minus.svg", lookOf(t).steps.skipped, 10)))
       .child(div().flex_1().min_w(0).truncate().child(job.name)).child(div().flex_none().text_color(job.state === "failed" ? stateColor(t, "wrong") : t.dim).child(jobSays(job, now))))
     .when(Boolean(job.step), (e) => e.child(div().h(STEP_H).line_height(`${STEP_H}px`).pl(ICON + 8).truncate().text_color(t.muted).child(job.step)))))
     .when(rows.length < all.length, (e) => e.child(h_flex().h(JOB_H).items_center().pl(ICON + 8).text_color(t.dim).child(`${all.length - rows.length} more`)));
@@ -60,9 +61,9 @@ const code = (t, { lines }, tall) => v_flex().size_full().overflow_hidden().map(
 // the box sits in the middle with room all round, so it looks placed rather than cut short.
 function picture(t, { image: path, size }, tall, _now, wide) {
   const highAt = (width) => (size ? Math.round((width * size.height) / size.width) : width);
-  if (highAt(wide) >= tall) return image(path).w(wide).h(highAt(wide)).flex_none().rounded_t(LOOK_RADIUS - 1);
+  if (highAt(wide) >= tall) return image(path).w(wide).h(highAt(wide)).flex_none().rounded_t(inner(t) - 1);
   const inside = wide - 2 * MAT;
-  return h_flex().size_full().items_center().justify_center().bg(matFill(t)).child(image(path).w(inside).h(Math.min(highAt(inside), tall)).flex_none().rounded(4));
+  return h_flex().size_full().items_center().justify_center().bg(lookOf(t).mat).child(image(path).w(inside).h(Math.min(highAt(inside), tall)).flex_none().rounded(4));
 }
 
 const words = (t, { words: said }) => div().size_full().px(LOOK_X).py(8).overflow_hidden().line_height("18px").text_color(t.muted).child(said);
@@ -72,21 +73,22 @@ const DRAWS = { image: picture, change: code, run: jobs, words, none };
 function look(t, id, it, tall, wide) {
   const counts = it?.kind === "change" ? [it.added && div().text_color(greenText(t)).child(figures(`+${it.added}`, SMALL)), it.removed && div().text_color(t.ansi1).child(figures(`−${it.removed}`, SMALL))].filter(Boolean) : [];
   const bare = it?.kind === "none", name = it?.kind === "words" ? "Last said" : it?.name ?? "";
-  return v_flex().id(`look-${id}`).w_full().flex_none().overflow_hidden().rounded(LOOK_RADIUS).border_1().border_color(t.border).bg(t.background)
+  return v_flex().id(`look-${id}`).w_full().flex_none().overflow_hidden().rounded(inner(t)).border_1().border_color(lookOf(t).rule).bg(t.background)
     .child(div().h(bare ? tall + LOOK_NAME : tall).w_full().flex_none().overflow_hidden().children(it ? [DRAWS[it.kind](t, it, tall, Date.now(), wide)] : []))
-    .when(!bare, (e) => e.child(h_flex().h(LOOK_NAME).flex_none().px(LOOK_X).gap(8).items_center().border_t_1().border_color(t.border).text_size(SMALL).text_color(t.muted)
+    .when(!bare, (e) => e.child(h_flex().h(LOOK_NAME).flex_none().px(LOOK_X).gap(8).items_center().border_t_1().border_color(lookOf(t).rule).text_size(SMALL).text_color(t.muted)
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(name)).children(counts)));
 }
 
 // ---- the agent on its steps
 
-// Nothing is known of its work, so no step is done, skipped or under way.
+// Nothing is known of its work, so no step is done, skipped or under way. One that finished has no step still to come.
+const unknown = ({ state }) => (state === "done" ? "No steps recorded" : "No step yet");
 const NONE = STEPS.map(({ id }) => ({ id, at: "next" }));
 
 function walk(t, agent, room) {
   const { address, steps, state, wrong } = agent, { size, under } = WALKERS[agent.app?.icon] ?? WALKER, body = agent.app && appIcon(agent.app, size, t), slot = slotIn(room);
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1, at = !steps ? 0 : now < 0 ? 5 : now, left = slotLeft(at, slot);
-  const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), label = !steps ? "No step yet" : now === 5 ? "To ship" : steps[at].name; // "Shipped" would say it has.
+  const color = steps && workColor(t, state === "shipped" ? "idle" : state, wrong), label = !steps ? unknown(agent) : now === 5 ? "To ship" : steps[at].name; // "Shipped" would say it has.
   // On the last step it stands at the very end and the name goes ahead of it, where there's room, once it's there.
   const last = at === 5, x = last ? left + slot - size : left, moves = !isStill(), says = (id, on) => h_flex().id(`${id}-${address}`).h(size).text_size(SMALL).text_color(t.muted).whitespace_nowrap().child(on ? label : "");
   return div().relative().w(room).h(WALK_ROOM).flex_none()
@@ -108,27 +110,36 @@ function facts(t, agent, view) {
 }
 
 function card(t, agent, view, width, tall) {
+  const { box, card: fill, cardOver, cardPress } = lookOf(t);
   const { address, name, state } = agent, [says, color] = nowOf(t, agent), wide = width - 2 * AGENT_PAD - 2, go = () => goTo(address), id = `agent-${address}`, mark = stateMark(t, state === "done" ? "shipped" : state);
   const foot = v_flex().id(`foot-${address}`).w(width).px(AGENT_X).pt(8).pb(12)
     .child(h_flex().h(20).gap(8).items_center().child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().text_size(LEAD).font_medium().text_color(t.foreground).child(name)).child(h_flex().w(ICON).flex_none().justify_center().children(mark ? [mark] : [])))
     .child(div().h(20).line_height("20px").truncate().text_color(color).child(says))
     .child(div().pt(6).child(walk(t, agent, width - 2 * AGENT_X)));
-  return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(agentFill(t)), { radius: CARD_RADIUS, color: agentOver(t), press: agentPress(t), layer: id }).rounded(CARD_RADIUS).cursor_pointer()
+  return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()
     .on_click((_e, cx) => { go(); cx.notify(); })
     .child(div().p(AGENT_PAD).pb(0).child(look(t, address, view.looks.of(agent), tall, wide)))
     .child(view.cards.card(`home-${address}`, t, foot, () => agentCard(t, facts(t, agent, view)), { below: true, width: Math.min(CARD_MOST, Math.max(CARD_LEAST, width)) })), go);
 }
 
-// Those with something under way: a session that only sits there has a card on the Agents tab.
+// Those with something under way: a session that only sits there has a card on the Agents page.
 const busy = (agent) => agent.state !== "idle" || agent.steps;
 
-export function agents(t, view, _cx, whole = false) {
-  const { work, at } = view, all = work?.agents ?? [], some = whole ? all : all.filter(busy), fit = (least) => Math.floor((at.main + AGENT_GAP) / (least + AGENT_GAP)), across = Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO)));
-  if (!some.length) return whole ? empty(t, work) : null;
-  const most = whole ? some.length : across * rowsOn(at, across), shown = some.slice(0, most), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across), tall = at.short ? LOOK_SHORT : LOOK;
-  view.looks.want(shown, all);
-  return section("agents", heading(t, "agents", "Agents", all.length, shown.length < all.length && { says: "See all", go: () => view.show("agents") }),
-    h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent) => card(t, agent, view, width, tall))));
+const acrossOf = ({ main }) => { const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP)); return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO))); };
+function grid(t, view, shown) {
+  const { at, work } = view, across = acrossOf(at), width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across), tall = at.short ? LOOK_SHORT : LOOK;
+  view.looks.want(shown, work.agents);
+  return h_flex().flex_wrap().items_start().gap(AGENT_GAP).children(shown.map((agent) => card(t, agent, view, width, tall)));
 }
 
-const empty = (t, work) => section("agents", heading(t, "agents", "Agents"), div().text_size(TEXT).text_color(t.muted).child(!work ? "" : work.stale ? HIDDEN : "No agents are running. Each one you start shows here."));
+// The cards, and the work no card has close under them.
+const withLoose = (t, view, el) => v_flex().gap(AGENT_GAP).children([el, loose(t, view)].filter(Boolean));
+
+// Home's: a few of them, and a way to the rest.
+export function agents(t, view) {
+  const all = view.work?.agents ?? [], across = acrossOf(view.at), shown = all.filter(busy).slice(0, across * rowsOn(view.at, across));
+  if (!shown.length) return loose(t, view);
+  return section("agents", heading(t, "agents", "Agents", all.length, shown.length < all.length && { says: "See all", go: (cx) => view.show("agents", cx) }), withLoose(t, view, grid(t, view, shown)));
+}
+// The Agents page's, every one.
+export const cards = (t, view) => withLoose(t, view, view.work.agents.length > 0 && grid(t, view, view.work.agents));

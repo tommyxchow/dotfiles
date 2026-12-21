@@ -4,17 +4,20 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run } from "herdr";
-import { textButton } from "./shared/buttons.js";
-import { cheer } from "./shared/cheer.js";
+import { glow, edgeRed } from "./glow.js";
+import { solidButton, textButton } from "./shared/buttons.js";
 import { clock, dayOf } from "./shared/activity.js";
+import { cheer } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
-import { CARD_RADIUS, TEXT, dress, lookOf } from "./shared/look.js";
+import { TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { CHECK, HIDDEN, count, goTo, solid } from "./parts.js";
-import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, askEdge, askFill, askOver, askPress } from "./style.js";
+import { CHECK, HIDDEN, count, goTo } from "./home-parts.js";
+import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD } from "./home-style.js";
 
+// The list of cards that fold away, by a name of its own, since the Docs list has one too.
+export const LEAVING = "home-needs";
 // How many cards show before the rest fold behind a button, so the work under them stays in sight.
 const MOST = 4, SHORT_MOST = 2;
 const KINDS = { doc: ["doc needs you", "docs need you"], question: ["question needs you", "questions need you"], agent: ["agent needs you", "agents need you"], mixed: ["thing needs you", "things need you"] };
@@ -29,14 +32,15 @@ export function headlineOf(needs) {
   return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
 }
 
-// How the agents stand, in one line, in the order they matter in.
-const STANDS = [["wrong", (n) => `${n} went wrong`], ["working", (n) => `${n} working`], ["waiting", (n) => `${n} waiting`], ["shipped", (n) => `${n} shipped`], ["done", (n) => `${n} finished`], ["idle", (n) => `${n} idle`]];
-export function agentsLine(work) {
+// How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
+// left out, since it has just counted them; `all` counts those too.
+const STANDS = [["blocked", (n) => `${n} ${n === 1 ? "needs" : "need"} you`], ["wrong", (n) => `${n} went wrong`], ["working", (n) => `${n} working`], ["waiting", (n) => `${n} waiting`], ["shipped", (n) => `${n} shipped`], ["done", (n) => `${n} finished`], ["idle", (n) => `${n} idle`]];
+export function agentsLine(work, all = false) {
   if (!work || work.stale) return "";
-  const { agents } = work, said = STANDS.map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say]).filter(([n]) => n).map(([n, say]) => say(n));
-  if (!agents.length) return "No agents running";
-  // The first count says what it counts: "1 agent working, 2 waiting".
-  return said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
+  const { agents } = work, said = STANDS.filter(([state]) => all || state !== "blocked").map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say]).filter(([n]) => n).map(([n, say]) => say(n));
+  if (!agents.length) return all ? "" : "No agents running";
+  // The first count says what it counts, "1 agent working, 2 waiting", but not under the word Agents.
+  return all ? said.join(", ") : said.join(", ").replace(/^(\d+) /, (_all, n) => `${n} ${n === "1" ? "agent" : "agents"} `);
 }
 
 // What pressing a card does, and the word on its button. An answer goes where the question is asked in full.
@@ -54,21 +58,23 @@ function card(t, item, room, tight, done) {
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
   // Whole to two lines, and to four for a session's own question, which can be a command it wants to run.
   const words = room - 28 - 8 - 12 - (under ? 0 : textPx(label, TEXT) + 40 + (mark ? textPx("Mark done", TEXT) + 26 : 0) + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title, whole = item.kind === "agent", { first, rest, cut } = twoLines(asks, ASK, whole ? words * 3.6 : words);
-  return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(askFill(t)), { radius: CARD_RADIUS - 1, color: askOver(t), press: askPress(t), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(CARD_RADIUS).border_1().border_color(askEdge(t)).cursor_pointer()
+  const { box } = lookOf(t), red = (part) => mix(t.background, t.blocked, part), button = () => solidButton(`${name}-go`, label, t, (cx) => { go(cx); cx.notify(); });
+  return lifted(t, name, lit(t, `${name}-card`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: name }).w_full().px(CARD_X).py(tight ? CARD_Y_SHORT : CARD_Y).gap(12).items_start().rounded(box).border_1().border_color(edgeRed(t)).cursor_pointer()
     .when(whole ? Boolean(rest) : cut, (e) => e.map(tipOn(t, `${name}-card`, item.title))).on_click((_e, cx) => { go(cx); cx.notify(); })
+    .child(glow(t, box - 1))
     .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.blocked), done, CHECK).mx(-3)))
     .child(v_flex().flex_1().min_w(0)
       .when(whole, (e) => e.child(div().max_h(88).overflow_hidden().text_size(ASK).line_height("22px").font_medium().text_color(t.foreground).child([first, rest && "…"].join(""))))
       .children(whole ? [] : [first, rest].filter(Boolean).map((line) => div().text_size(ASK).line_height("22px").font_medium().text_color(t.foreground).truncate().child(line)))
       .when(facts.length > 0, (e) => e.child(h_flex().h(20).gap(10).items_center().text_color(t.dim).child(div().min_w(0).truncate().text_color(t.muted).child(facts[0])).children(facts.slice(1).map((fact) => div().flex_none().child(fact)))))
-      .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(solid(t, `${name}-go`, label, go)).when(Boolean(mark), (row) => row.child(mark)))))
-    .when(!under, (e) => e.child(buttons(h_flex()).self_center().when(Boolean(mark), (row) => row.child(mark)).child(solid(t, `${name}-go`, label, go)))), (cx) => { go(cx); cx.notify(); });
+      .when(under, (e) => e.child(buttons(h_flex()).pt(8).child(button()).when(Boolean(mark), (row) => row.child(mark)))))
+    .when(!under, (e) => e.child(buttons(h_flex()).self_center().when(Boolean(mark), (row) => row.child(mark)).child(button()))), (cx) => { go(cx); cx.notify(); });
 }
 
 export function needs(t, view, cx) {
   const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : agentsLine(work);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), most = view.allNeeds ? items.length : short ? SHORT_MOST : MOST;
-  const shown = items.length > most + 1 ? items.slice(0, most) : items, cards = motion.leaving("needs", shown, cx), here = new Set(items.map((item) => item.key));
+  const shown = items.length > most + 1 ? items.slice(0, most) : items, cards = motion.leaving(LEAVING, shown, cx), here = new Set(items.map((item) => item.key));
   const words = [said.lead, said.says].filter(Boolean).join(" "), beside = textPx(words, headline) + 24 + textPx(stands, LEAD) + (said.clear ? headline : 0) <= room;
   // The check hangs in the page's edge where that has the room, so the words keep the column's line.
   const { clear } = lookOf(dress(t)), tick = Math.round(headline * clear.of), hangs = view.at.left >= tick + 8;
@@ -83,7 +89,7 @@ export function needs(t, view, cx) {
       .when(!beside && Boolean(line), (e) => e.child(line))
       .children([said.clear && cheer()].filter(Boolean).map((line) => div().text_size(ASK).text_color(t.muted).child(line)))
       .when(Boolean(said.older), (e) => e.child(h_flex().pt(6).child(textButton("older-docs", "Open Docs", t, () => openList())))))
-    .child(motion.room("needs", short ? 6 : 10))
+    .child(motion.room(LEAVING, short ? 6 : 10))
     .children(cards.flatMap(({ item, going }) => motion.folded(`needs-${item.key}`, !going, () => [card(t, item, room, short, going && !here.has(item.key))], 8)))
     .when(items.length > shown.length || (view.allNeeds && items.length > MOST), (e) => e.child(h_flex().pt(8).child(textButton("needs-more", view.allNeeds ? "Show fewer" : `Show ${items.length - shown.length} more`, t, () => view.showAll(!view.allNeeds), null, true).ml(-10))));
 }

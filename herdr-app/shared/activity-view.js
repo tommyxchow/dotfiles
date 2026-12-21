@@ -8,7 +8,7 @@ import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, clock, dayIn, entriesOf, kindOf, linesIn } from "./activity.js";
 import { textButton } from "./buttons.js";
 import { inDocs } from "./docs-open.js";
-import { ICON } from "./look.js";
+import { ICON, lookOf } from "./look.js";
 import { tipOn } from "./tip.js";
 import { mix } from "./wash.js";
 
@@ -81,6 +81,14 @@ export function kindColor(t, kind) {
   return Array.isArray(color) ? mix(t[color[0]], t[color[1]], 0.5) : t[color];
 }
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
+
+// The line that joins the kinds down a day, so it reads as one: a piece over the icon and one under it, each a little off
+// it. The icon stands `top` down from the top of what this goes in, `left` from its side.
+const JOINT_GAP = 2;
+export function joints(t, { first, last, top, left = 0 }) {
+  const piece = () => div().absolute().left(left + ICON / 2).w(1).bg(lookOf(t).thread);
+  return [!first && piece().top(0).h(top - JOINT_GAP), !last && piece().top(top + ICON + JOINT_GAP).bottom(0)].filter(Boolean);
+}
 
 // What a link is called, as short as it can be told from the others, and its whole address as the tip.
 export function linkName(link) {

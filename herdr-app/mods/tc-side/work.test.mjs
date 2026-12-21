@@ -65,6 +65,7 @@ test("on Home, a helper's failed run in a checkout of its own is listed, and nob
   const agents = side.agents.forHome(), loose = side.sections.forHome(agents);
   assert.deepEqual(agents.map((one) => one.address).sort(), ["lead", "nav"]);
   assert.deepEqual(loose.map((one) => [one.name, one.state]).sort(), [["Add gone", "wrong"], ["deep", "wrong"], ["fix", "wrong"]]);
+  assert.deepEqual(loose.filter((one) => one.taken).map((one) => one.name).sort(), ["deep", "fix"]);
   assert.equal(row(`work-push-${REPO}-main-fix`), null, "the sidebar has it on the helper's own row");
 });
 

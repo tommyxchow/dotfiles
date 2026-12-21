@@ -5,21 +5,23 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Trying a mod in the dotfiles repo happens in a private window, never mine.** Run `herdr-app/try.sh up <dir> <mod folder>` with a folder in your scratchpad: it copies my Herdr home there once, puts the mod over its installed copy, and opens a second window, minimized and without focus on Windows (for what pauses while hidden, like the sidebar's Spaces list, run `down` and then `up` with `TRY_SHOW=away`, which opens it past the edge of my screens; `TRY_SHOW=1` opens it over them). It is 1920 by 1080, or the size `TRY_SIZE=1920x2160` names. Then `try.sh wait <dir>` returns once that window answers and fails on a mod error, and `try.sh shot <dir> <file>` saves a frame once it has stopped changing, so neither needs a sleep. Rerun `up` after each edit, since the copy is the reload and it fails when Herdr's check on the mod does, send other window commands with `HERDR_APP_HOME=<dir>/home herdr-app`, and finish with `try.sh down <dir>`. The window opens on one private space, in a `herdr-core` of its own, so it never shows or resizes my terminals, and `down` ends that space and everything in it. Start its terminal in a demo folder or repo with `TRY_FOLDER=<demo folder>` on `up`, and add more terminals with the `try.sh hc <dir> run` line `up` prints: a plain `hc run` starts one in my window instead, and the test window can't show it. Tabs there are private too, so a mod that is a tab opens with `HERDR_APP_HOME=<dir>/home herdr-app do tab.new --mod <name>`. Only when a check needs my real spaces or agents on screen, like the sidebar's lists with real data, run `down` and then `up` with `TRY_REAL_SPACES=1`: that window resizes my terminals as it opens, so take the frame and run `down` right away.
 - **For the before and after of a screen, run `herdr-app/photos.sh before <screen>` and `after <screen>`** instead of driving that window by hand. It takes the screen in my three window setups, at both sizes and in both themes, on made-up docs, sessions and changes, in about 30 seconds for one screen and 70 for all. Two sets of the same code differ only in the spinning rings. A new screen is a line in its `SCENES` and a case in `arrange`.
 - An `rm` on a path built from a variable is written `"${S:?}/..."`, or with a literal path, since Claude Code stops a bare `$S/...` at a safety prompt that blocks an unattended session. `try.sh down` doesn't delete the scratch folder, only the private space's state and the core files, so clean that folder up with the guarded form, never a bare `rm`.
-- **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is the Docs page
-  and its sidebar row: `docs.js` reads a doc, and `store.js` finds the files and remembers
+- **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is one page that changes in place, Home,
+  Agents, Docs or Activity, and the line of four buttons at the sidebar's top that opens them. `shared/pages.js` lists
+  the four and knows which one a tab shows, `pages-row.js` draws the line, and `docs-open.js` opens a page or a doc from
+  anywhere, moves it, and closes it.
+- **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
-  into pieces, `page.js` draws them, `docs-open.js` opens a doc from anywhere, and
-  `docs-page.js` has the folders it lists, each read one folder deep, since a folder in
-  `~/docs` is one task.
-- **`tc-home` is ours from scratch too.** It is the Home page and its sidebar row. `main.js`
-  lists the tabs and the sections of each column, `style.js` holds its colors and the sizes
-  that shape a section, and `needs.js`, `cards.js`, `pipeline.js`, and `side.js` draw the sections. `commits.mjs` reads
-  your commits by day and repo, and `grid.js` turns them into the weeks of squares. `looks.js` keeps
-  what each agent on screen last had in front of it, which `look.mjs` finds with Git and GitHub every 20 seconds. It works out no agent
-  or Inbox facts itself: `tc-side` shares what its lists show under the two keys in
+  into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
+  folder in `~/docs` is one task.
+- **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
+  `home-style.js` holds the sizes that shape a section and the charts' colors, and `home-needs.js`, `home-cards.js`,
+  `home-steps.js`, and `home-side.js` draw them. `commits.mjs` reads
+  your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. `home-looks.js` keeps
+  what each agent on screen last had in front of it, which `look.mjs` finds with Git and GitHub every 20 seconds. They
+  work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
   session's `limits` label. On a plan with no such windows,
-  `herdr-app do "tc-home.budget=250"` sets the week's dollars, `tc-home.budget=0` clears it,
+  `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
   and the spending comes from `token-spend --json`.
 - **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `tab.js` says what a tab is called
   and which mark it has, `strip.js` works out where a dragged one lands, and `hidden.js` lists the ones scrolled out of
@@ -35,10 +37,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   anything else from `tc-docs`, and colors from Herdr's theme unless ours would be better, so a mod follows when Herdr's own design changes. When two mods need the
   same part, move it to `shared`. Herdr's default icons, rows and marks are a starting point, not a limit: replace one when ours would be better, and say so in the close. Look at Herdr's own design again only when it ships a redesign or a design update: then check what we still take from its defaults and whether to base ours on the new one. A total overhaul of Herdr's look is fine when it's needed, too.
 - **Every color and corner of the approved look is in `herdr-app/shared/look.js`.** The panels take
-  it one at a time, Files then Changes so far: a panel puts it on with `const t = dress(...)` in `render`, draws
+  it one at a time, all but Docs' own list and docs so far: a panel puts it on with `const t = dress(...)` in `render`, draws
   with that `t`, and types in no fill, line or corner of its own, taking what `t.hover` and
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
+- **A step of the work has one set of names and signs.** The names are in `shared/steps.js`, and the signs are the ones HQ's
+  status prints: a check for done, a dot for the one it's at, a ring for one ahead and a dash for one skipped. A row too
+  small for signs has a bar of six slots (`shared/steps-view.js`).
 - Build a mod so changing it is cheap: each panel stands alone on the shared code, and a list a person might change, like kinds, steps, sections and their order, or colors, is data in one place with its default in code, read from the machine's settings where one exists, never scattered through the drawing code. That is structure, not options: don't add a setting nobody asked for, and don't split a list into its own file until another mod needs it.
 - A few words that name an icon button or give a value's full form are a tooltip: `.map(tipOn(t, id, words))` from `shared/tip.js`, where `id` is the control's own. Two controls sharing one id both show it, and a click hides it by itself. Herdr's own `.tooltip()` can't be given our look, so it stays only on rows inside `v_virtual_list`, which take no handlers. When a hover has to carry more, like a reason, several fields, or a link, use a hover card, and a `Popover` when it holds controls. One can't open inside another, so a control within a control with a tooltip changes the outer one's words.
 - `on_window_mouse_up` runs before the same release reaches the control under the pointer, so clear a remembered press there from a 1ms timer, or no click arrives. The Node tests can't show the order: click it in a private window.

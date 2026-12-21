@@ -11,7 +11,7 @@ import { GAP, GROUP_H, GROUP_TOP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_
 import { Pipeline, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { Work, hueOf, linesOf } from "./work.js";
 import { dayOf } from "./shared/activity.js";
-import { ActivityLog, ChatCopy, actions, credit, kindIcon, linkTo, linksOf, paragraphs } from "./shared/activity-view.js";
+import { ActivityLog, ChatCopy, actions, credit, joints, kindIcon, linkTo, linksOf, paragraphs } from "./shared/activity-view.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { stepBar } from "./shared/steps-view.js";
@@ -60,8 +60,8 @@ export class Sections {
   // The work none of the agents Home shows has, as Home shows it (shared/home-data.js): what's no agent's, and what's
   // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
   forHome(agents) {
-    return this.work.besides(new Set(agents.map(({ address }) => address))).map((row) => {
-      return { id: row.id, name: row.name, app: null, state: standing(row), says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: standing(row) === "wrong", url: row.url ?? null, address: row.address ?? null };
+    return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, owner }) => {
+      return { id: row.id, name: row.name, app: null, icon: stateOf(row.state).icon, state: standing(row), says: spelled(row), task: row.title && bare(row.title).toLowerCase() !== row.name.toLowerCase() ? bare(row.title) : null, steps: stepsFor(row), wrong: standing(row) === "wrong", url: row.url ?? null, address: row.address ?? null, taken: Boolean(owner || row.whose?.length) };
     });
   }
 
@@ -201,10 +201,10 @@ export class Sections {
   // One line: when, what kind, what a session did last, and how much more it did today. The icons sit on a line that
   // joins the day, so it reads down as one. Whose it was is in the card. A click opens it on the Docs page.
   entry(t, entry, more, { now, times, address, first, last }) {
-    const id = `activity-${entry.id}`, joint = (shown) => div().w(1).flex_1().when(shown, (el) => el.bg(lookOf(t).rule));
+    const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
       .when(times > 0, (el) => el.child(div().w(times).flex_none().text_right().whitespace_nowrap().text_color(lookOf(t).faint).child(shortDay(entry.at, now))))
-      .child(v_flex().h_full().w(ICON).flex_none().gap(3).items_center().child(joint(!first)).child(kindIcon(t, entry.kind)).child(joint(!last)))
+      .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joints(t, { first, last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       .child(line(entry.title).flex_1().min_w(0))
       .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT))));
     return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address), { beside: true, width: CARD }));

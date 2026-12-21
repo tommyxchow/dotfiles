@@ -56,9 +56,9 @@ test("the sidebar's top, spaces and agents parts move to tc-side, and its foot s
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
-  assert.deepEqual(at(tc, 0, 4, 0).content, { mod: "tc-side", props: { part: "spaces" } });
-  assert.deepEqual(at(tc, 0, 4, 1).content, { mod: "tc-side", props: { part: "agents" } });
-  assert.deepEqual(at(tc, 0, 5).content, { mod: "sheet-side", props: { part: "foot" } });
+  assert.deepEqual(at(tc, 0, 3, 0).content, { mod: "tc-side", props: { part: "spaces" } });
+  assert.deepEqual(at(tc, 0, 3, 1).content, { mod: "tc-side", props: { part: "agents" } });
+  assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });
 });
 
 test("a right-click in a terminal opens our menu", () => {
@@ -70,20 +70,19 @@ test("Spaces can shrink to its heading, and Agents keeps Herdr's own floor", () 
   for (const part of from.children[0].children[1].children) part.min = 90;
   const tc = tcLayout(from, "0.1.20");
 
-  assert.equal(at(tc, 0, 4, 0).min, 42);
-  assert.equal(at(tc, 0, 4, 1).min, 90);
+  assert.equal(at(tc, 0, 3, 0).min, 42);
+  assert.equal(at(tc, 0, 3, 1).min, 90);
 });
 
-test("the Home row sits right under the sidebar's search box, then Docs and Inbox, each once", () => {
+test("the line of pages sits right under the sidebar's search box, then Inbox, each once", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "home", "docs", "inbox", "sidebar-lists", "sidebar-footer"]);
-  assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-home", props: { part: "row" } });
-  assert.deepEqual(at(tc, 0, 2).content, { mod: "tc-docs", props: { part: "row" } });
-  assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "inbox" } });
+  assert.deepEqual(at(tc, 0).children.map((n) => n.id), ["sidebar-top", "pages", "inbox", "sidebar-lists", "sidebar-footer"]);
+  assert.deepEqual(at(tc, 0, 1).content, { mod: "tc-docs", props: { part: "row" } });
+  assert.deepEqual(at(tc, 0, 2).content, { mod: "tc-side", props: { part: "inbox" } });
 });
 
-test("where the Docs row opens the page is a choice in Settings > Look, a tab of its own at first", () => {
+test("where the pages open is a choice in Settings > Look, a tab of its own at first", () => {
   const { docs_open: open } = tcLayout(main(), "0.1.20").options;
 
   assert.equal(open.default, "tab");

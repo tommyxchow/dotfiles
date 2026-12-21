@@ -1,13 +1,13 @@
-// Docs: the plans and reports agents write, as a page in Herdr, usually in a split under a
-// session. The list opens with the docs that need you, each with what it asks, then what is
+// One page in Herdr that changes in place: Home, Agents, Docs or Activity (shared/pages.js), in a tab of its own or in a
+// split beside a session. This file is what holds them, and Docs itself: the plans and reports agents write. The list opens with the docs that need you, each with what it asks, then what is
 // worth reading, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
 // of its own, with a bar beside what changed since you read it
 // and a small one at the bottom that steps through those (changes.js).
 //
-// - `{ part: "row" }` is the sidebar's row, with how many docs are unread. Anything else is
-//   the page.
+// - `{ part: "row" }` is the line of four buttons at the sidebar's top (pages-row.js). Anything else is the page.
+// - Home and Agents are home-page.js, and Activity, the log of what agents shipped and what was decided, activity-page.js.
+//   Each is drawn in place of a doc, so Back, Forward and a reload treat it as one.
 // - It reads the folders in shared/docs-page.js and never edits a doc.
-// - Beside the list is Activity, the log of what agents shipped and what was decided (activity-page.js).
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
@@ -26,12 +26,14 @@
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
-// - Commands for keys.json or `herdr-app do tc-docs.<command>`: home, search=<words>, back, forward,
+// - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; font for the other reading font;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
-//   move=<below, beside or tab> for where the page on screen goes, this time only.
+//   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
+//   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
+//   windows, for the usage bars.
 //   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
 //   which closes once the doc is done and you've moved on;
 //   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
@@ -43,7 +45,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
-import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused } from "herdr";
+import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
@@ -54,6 +56,10 @@ import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
+import { AGENTS, HOME, HomePage } from "./home-page.js";
+import { setBudget } from "./home-facts.js";
+import { budgetIn } from "./home-usage.js";
+import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle, settleNamed } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
@@ -62,7 +68,9 @@ import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./question
 import { Pictures } from "./pictures.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
-import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, nameTab, openActivity, openDoc, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
+import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
+import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
+import { Menu } from "./shared/menu.js";
 import { codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, CHANGED, drawPiece, copyable, withButton, copyButton, topsOf, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, solidButton, switcher } from "./shared/buttons.js";
@@ -79,7 +87,7 @@ import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
 import { ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { TEXT as TEXT_PX, ROW, RADIUS, RAIL_W, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
+import { TEXT as TEXT_PX, ROW, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
@@ -147,6 +155,10 @@ const CARD = 400, POINTS = 3; // A row's card: wide enough for a point to take t
 const tone = (t, kind) => (kind === "needs" ? t.blocked : kind === "good" ? t.ansi2 : t.muted);
 const updatedAt = (doc) => `Updated ${when(doc.at).replace(/^Y/, "y")}`;
 const markTip = (status) => (status === "read" ? "Mark as unread" : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}Mark as read`);
+// What isn't a doc or their list: a page of its own, which `active` names.
+const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
+const LAST = "docs.last"; // The doc Docs was left on, for coming back from another page after a reload. Until then each copy knows its own.
+const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as its own was made.
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export default class Docs extends View {
@@ -159,18 +171,19 @@ export default class Docs extends View {
     if (!this.row) {
       this.open = openDocs();
       const active = localStorage.getItem("active");
-      this.active = active === ACTIVITY || this.open.includes(active) ? active : null;
-      this.activity = new ActivityPage();
+      this.active = isPage(active) || this.open.includes(active) ? active : null;
+      this.activity = new ActivityPage(); this.home = new HomePage(this.activity.log);
+      this.places = new Menu("place", cx); this.at = null; // The tab it's in, once it can tell.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
-      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.laidOut = null; this.glide = new Glide(); this.drawnIn = 0; this.taken = 0; this.born = shared(HANDOFF)?.at ?? 0; this.claimed = null; this.last = null; this.settling = this.settled = false; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
-      this.past = []; this.future = []; // What Back and Forward go to: a doc's key, ACTIVITY, or null for the list.
+      this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; });
       this.find = InputState.new({ placeholder: "Search docs" });
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
@@ -201,7 +214,8 @@ export default class Docs extends View {
     if (props()?.waiting) this.taken = props().at ?? 0;
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.arrive(cx); this.followScroll(cx); this.pictures.menu.closeIfLeft(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(TICK, (cx) => { namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.sayShown(); this.places.closeIfLeft(cx); this.pictures.menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.doc()) this.answers.tick(this.doc()); });
+    cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -217,13 +231,16 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
+    cx.timer.every(1000, () => { retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         if (command.startsWith("read=")) { const [, path, question] = /^(.+\.md)#(.+)$/i.exec(command.slice(5)) ?? [null, command.slice(5)]; openDoc(path, question); continue; }
         const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
         if (view) { openActivity(entry, view === "report"); continue; }
+        const [, page] = /^page=(.+)$/.exec(command) ?? [], [, week] = /^budget=(.*)$/.exec(command) ?? [];
+        if (PAGES.some(({ id }) => id === page)) { openPage(page); continue; }
+        if (week !== undefined) { const dollars = budgetIn(week); if (dollars !== null) setBudget(dollars); else console.log(`tc-docs: a week's budget is a number of dollars, like budget=250, and not "${week}"`); continue; }
         // The sidebar sent answers to a doc's questions.
         if (command.startsWith("answered=")) { const path = command.slice(9); cx.spawn((cx) => this.settleLater(path, cx)); continue; }
         // An answer that went was changed in the sidebar, or the change was taken back.
@@ -306,7 +323,8 @@ export default class Docs extends View {
   runCommand(command, cx) {
     if (command === "home") this.show(null, cx);
     else if (command === "back" || command === "forward") this.go(command, cx);
-    else if (command === "close" && this.active === ACTIVITY) this.show(null, cx);
+    else if (command === "close" && isPage(this.active)) this.show(null, cx);
+    else if (/^agents=(cards|steps)$/.test(command)) this.home.pick(command.slice(7));
     else if (command === "close" && this.active) this.close(this.active, cx);
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
@@ -345,21 +363,36 @@ export default class Docs extends View {
     }
   }
 
-  // Every copy of the page takes it, since none can tell whether it's the one on screen and
-  // they share one set of open docs. A doc asked for before the list has loaded waits for it.
+  // Whether a request is this copy's, or null while it can't tell. It names the tab it's for, or none for one about to
+  // be made. One already there as this copy was made is what it was made for, unless another has claimed it. After a
+  // reload every copy starts again, and doesn't know its tab until it has been looked at for a moment, so it waits.
+  isMine(want) {
+    if (this.claimed === want.at) return true;
+    if (this.at) return this.at === want.tab;
+    if (shared(CLAIMED) === want.at) return false;
+    return want.at <= this.born ? true : null;
+  }
+
+  // A doc asked for before the list has loaded waits for it.
   takeHandoff(cx) {
     const want = shared(HANDOFF);
     if (this.from && (cameFrom(this.from) || Date.now() - want.at > HANDOFF_MS)) this.from = null;
-    if (!want || want.at <= this.taken || (want.path && !this.docs)) return;
+    if (!want || want.at <= this.taken) return;
+    const mine = this.isMine(want);
+    if (mine === null) return;
+    if (!mine) { this.taken = want.at; return; }
     // A tab waiting off screen is still for its own doc, so what was asked for goes to the page on screen.
     const own = props()?.waiting;
     if (own && waitsOffScreen(own) && !(want.path && docLink(want.path, want.path, [slash(own)]))) { this.taken = want.at; return; }
+    if (this.claimed !== want.at) { this.claimed = want.at; setShared(CLAIMED, want.at); }
+    if (want.path && !this.docs) return;
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
     // the list is read again before the doc counts as gone.
     if (want.path && Date.now() - want.at <= HANDOFF_MS && !docLink(want.path, want.path, this.docs.map((d) => d.path)) && !this.readSince(want.at, cx)) return;
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
-    if (want.asLeft) { this.from = want.from; return; }
+    this.told = true;
+    if (want.page) { this.showPage(want.page, cx); this.from = want.from ?? null; cx.notify(); return; }
     if (want.activity) {
       this.show(ACTIVITY, cx);
       this.from = want.from ?? null;
@@ -373,7 +406,7 @@ export default class Docs extends View {
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash) this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
     if (want.question) this.arriving = { question: want.question, until: Date.now() + HANDOFF_MS };
-    this.glance = null; // Every open page takes this, on screen or not.
+    this.glance = null; // One that couldn't tell its tab took this too, on screen or not.
     cx.notify();
   }
 
@@ -417,7 +450,7 @@ export default class Docs extends View {
   sync() {
     this.open = openDocs();
     // Another page may have closed the doc this one shows; here it stays until it's closed too.
-    if (this.active && this.active !== ACTIVITY && !this.open.includes(this.active)) this.open.push(this.active);
+    if (this.active && !isPage(this.active) && !this.open.includes(this.active)) this.open.push(this.active);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
   }
 
@@ -426,13 +459,15 @@ export default class Docs extends View {
     localStorage.setItem("active", this.active ?? "");
   }
 
-  // Shows a doc, opening it if it isn't, Activity, or the list for null. Only opening one fades in:
+  // Shows a doc, opening it if it isn't, another page, or the list for null. Only opening one fades in:
   // going between open docs happens too often to animate.
   show(key, cx, moving = false) {
-    const doc = this.doc(key), to = doc || key === ACTIVITY ? key : null;
+    const doc = this.doc(key), to = doc || isPage(key) ? key : null;
     if (!moving && this.here() !== to) { this.past.push(this.here()); this.future = []; }
     if (this.here() !== to) this.keptUnread = false;
-    if (this.active && this.active !== ACTIVITY) lookedAt(this.active);
+    if (this.active && !isPage(this.active)) lookedAt(this.active);
+    if (isPage(to) && !isPage(this.active) && !this.settling) { this.last = this.active ?? ""; localStorage.setItem(LAST, this.last); }
+    if (to !== this.active) { this.home.leave(); this.places.open = false; }
     if (this.doc()) this.answers.keepNotes(this.doc());
     if (key !== this.active) { this.answers.told = null; this.outlineTall = 0; }
     this.sync();
@@ -459,6 +494,10 @@ export default class Docs extends View {
     this.save();
   }
 
+  // One of the four pages. Docs is the doc it was left on, or its list.
+  pageId() { return isPage(this.active) ? this.active : "docs"; }
+  showPage(id, cx) { if (id !== this.pageId()) this.show(id === "docs" ? (this.last ?? localStorage.getItem(LAST)) || null : id, cx); }
+
   // The open docs in the order their tabs stand. A narrow pane has room for about one, so there
   // the doc on screen goes first and takes it.
   tight() { return this.width < TIGHT; }
@@ -481,9 +520,9 @@ export default class Docs extends View {
   showTab() { const at = this.tabbed().indexOf(this.doc()); if (at >= 0) this.strip.scroll_to_item(at); }
 
   // What is on screen: the list too when the open doc was deleted.
-  here() { return this.doc() || this.active === ACTIVITY ? this.active : null; }
+  here() { return this.doc() || isPage(this.active) ? this.active : null; }
   // Where Back or Forward would land, passing over a doc that's gone.
-  ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || key === ACTIVITY || this.doc(key))); }
+  ahead(way) { return (way === "back" ? this.past : this.future).findLastIndex((key) => key !== this.here() && (key === null || isPage(key) || this.doc(key))); }
   go(way, cx) {
     if (way === "back" && this.zoomed) { this.closeImage(cx); return; }
     const [from, to] = way === "back" ? [this.past, this.future] : [this.future, this.past], at = this.ahead(way);
@@ -636,15 +675,28 @@ export default class Docs extends View {
   // One draw isn't enough: a page is drawn a moment before its tab counts as shown, or on the way past it. A page
   // that took another's tab finds its own the same way, the next time it's looked at.
   nameOwnTab(cx) {
-    if (!this.docs) return;
-    const shown = shownDocs()?.alone ? focused().tab : null, came = shown !== this.seenIn;
+    const page = shownDocs(), shown = page ? focused().tab : null, came = shown !== this.seenIn;
     this.drawnIn = shown && !came && this.drew ? this.drawnIn + 1 : 0;
     this.seenIn = shown; this.drew = false;
-    if (this.drawnIn >= 2) this.tab = shown;
-    if (this.tab && !nameTab(this.tab, this.doc()?.title)) this.tab = null;
+    if (this.drawnIn >= 2 && shown !== this.at) this.at = shown;
+    // Its tab it learns without the list, so a press still works where the docs can't be read.
+    if (this.docs && !this.settled && shown && shown === this.at) { this.settled = true; this.settleIn(page.alone, cx); }
+    if (this.drawnIn >= 2 && page.alone) this.tab = shown;
+    if (this.docs && this.tab && !nameTab(this.tab, this.doc()?.title, this.pageId())) this.tab = null;
     // Nothing else may draw it again, and asked for more often a page out of sight would never stop.
-    if (shown && shown !== this.tab && (came || this.drawnIn === 1)) cx.notify();
+    if (shown && shown !== this.at && (came || this.drawnIn === 1)) cx.notify();
   }
+  // Nobody said what to show here: after a reload it's what this tab had, and in one the command palette made, the page
+  // that names it. Every copy starts from the page any of them showed last.
+  settleIn(alone, cx) {
+    const kept = keptPage(this.at), made = alone ? madeFor(this.at) : null;
+    if (this.told || props()?.waiting) return;
+    if (kept || made) { this.settling = true; this.showPage(kept ?? made, cx); this.settling = false; cx.notify(); } // The doc it leaves was another tab's.
+    if (!kept && made) giveWay(made);
+  }
+  onScreen() { return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at; }
+  // One still asked for something has yet to turn to it.
+  sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) sayPage(this.at, this.pageId()); }
 
   // Kept whenever the scrolling rests, since a window can close without a word, and only when it was this
   // page that scrolled: one out of sight or going to its place says nothing about where someone is.
@@ -676,8 +728,12 @@ export default class Docs extends View {
     if (this.answers.busy) { notify({ title: "Docs is still sending your answers", body: "Move it once they've gone.", level: "info" }); return; }
     const doc = this.doc();
     if (doc) this.answers.keepNotes(doc);
-    moveDocs(place, this.here() === ACTIVITY ? { activity: this.activity.place() } : { path: doc?.path ?? null, place: this.readAt() });
+    const here = this.here();
+    moveDocs(place, here === ACTIVITY ? { activity: this.activity.place() } : isPage(here) ? { page: here } : { path: doc?.path ?? null, place: this.readAt() });
+    this.taken = shared(HANDOFF)?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
   }
+  // From the menu, which also makes it where a page opens from then on. Saved first, since moving ends this script.
+  moveTo(place, cx) { cx.spawn(async () => { if (!this.answers.busy) await choose("docs_open", place, "place pages open"); this.move(place); }); }
   switchFont() { choose("docs_font", serif() ? "allo" : "libron", "reading font"); }
 
   // A saved doc may have other pieces, so the place is for one version of it.
@@ -934,36 +990,13 @@ export default class Docs extends View {
 
   // ---- the sidebar row
 
+  narrow() { return this.width > 0 && this.width < 160; }
   sidebarRow(t) {
     // The ones that need you are in the sidebar's Inbox section, with a count of their own.
-    const fresh = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
-    const narrow = this.width > 0 && this.width < 160, here = shownDocs() !== null;
+    const unread = (this.docs && groupDocs(this.docs, state()).updated.length) || 0;
     this.motion.tipsWithin = this.width;
-    if (narrow) this.over = null; // Folding under the pointer says nothing about it leaving.
-    const tip = fresh ? count(fresh, "unread doc", "unread docs") : "Docs";
-    const glyph = svg(`${ICON}/file-text.svg`).size(ICON_PX).flex_none();
-    const mark = div().size(6).rounded(3).flex_none().bg(t.accent);
-    const row = lit(t, "docs-row", h_flex(), { color: here ? NO_FILL : t.hover }).h(ROW).items_center().cursor_pointer().text_size(TEXT_PX)
-      .text_color(here ? t.foreground : t.muted).when(here, (e) => e.bg(t.selected))
-      .hover((s) => s.text_color(t.foreground))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => toggleDocs());
-    // Under the pointer the count makes room for the three places, to open it in one of them this
-    // time. The bright one is where a click on the row itself opens it.
-    const places = () => h_flex().flex_none().mr(-6).children(Object.entries(PLACES).map(([place, [glyph, tip]]) => {
-      const can = canOpen(place), first = can && place === usual(), spot = `docs-${place}`;
-      return (can ? lit(t, spot, div(), { radius: RADIUS - 2, color: t.border, press: t.hover }) : div().id(spot)).size(24).flex_none().flex().items_center().justify_center()
-        .text_color(can ? (first ? t.foreground : t.muted) : `${t.dim}80`).when(can, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)))
-        .map(tipOn(t, spot, can ? (first ? `${tip} (default)` : tip) : "No terminal here"))
-        .on_click((_e, cx) => { cx.stop_propagation(); if (can) openAt(place); cx.notify(); }).child(svg(`${ICON}/${glyph}.svg`).size(ICON_PX));
-    }));
-    return h_flex().id("docs-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
-      .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
-      .child(narrow
-        ? row.w(RAIL_W).justify_center().relative().map(tipOn(t, "docs-row-part", tip)).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))
-        : row.flex_1().min_w(0).px(8).gap(8).child(glyph).child(div().flex_1().min_w(0).truncate().child("Docs"))
-          .on_hover(this.hovering("row"))
-          .when(this.over === "row", (e) => e.child(places()))
-          .when(fresh > 0 && this.over !== "row", (e) => e.child(div().flex_none().text_color(t.dim).child(`${fresh} unread`))));
+    return div().id("pages-part").size_full().on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); fitPages(this.narrow()); cx.notify(); })
+      .when(this.width > 0, (e) => e.child(pagesRow(t, { width: this.width, narrow: this.narrow(), unread })));
   }
 
   // ---- the list
@@ -1374,16 +1407,15 @@ export default class Docs extends View {
       return on ? toggleButton(id, icon, on, tip, t, act) : iconButton(id, icon, enabled, t, act, tip);
     };
     // "Aa" in the font being read.
-    const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), place = otherPlace();
+    const aa = div().text_size(14).line_height(1).font_family(pageFont()).child("Aa"), docs = this.pageId() === "docs";
     const { sections, widens } = this.across(doc);
     return h_flex().h(TABS).px(12).gap(4).flex_none().items_center().border_b(1).border_color(t.border)
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx), this.ahead("back") >= 0))
       .when(this.width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
-      .child(tight ? tool("all-docs", "file-text", "All docs", this.here() === null, (cx) => this.show(null, cx)) : tab("all-docs", "All docs", !this.active, (cx) => this.show(null, cx)).flex_none())
-      .child(tight ? tool("activity", "history", "Activity", this.here() === ACTIVITY, (cx) => this.show(ACTIVITY, cx)) : tab("activity", "Activity", this.here() === ACTIVITY, (cx) => this.show(ACTIVITY, cx)).flex_none())
-      .when(!tight && this.tabbed().length > 0, (e) => e.child(line()))
+      // Back to the list, which a press on the sidebar's Docs doesn't do while a doc is open beside a terminal.
+      .when(docs && this.tabbed().length > 0, (e) => e.child(tool("all-docs", "file-text", "All docs", this.here() === null, (cx) => this.show(null, cx))).when(!tight, (e) => e.child(line())))
       .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
-        .children((doc && this.width < BARE ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
+        .children((!docs || (doc && this.width < BARE) ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
           // The doc being read keeps a readable tab when the others have to shrink.
           .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight ? e.max_w_full() : e).flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
@@ -1396,7 +1428,14 @@ export default class Docs extends View {
       .when(sections, (e) => { const beside = this.outlineShows(doc); return e.child(tool("contents", "list", beside ? "On this page is beside the text" : "On this page", this.contents && !beside, () => { this.contents = !this.contents; }, !beside)); })
       .when(Boolean(doc) && widens, (e) => e.child(widthButton(t, this.isWide(doc), (wide, cx) => { this.setWide(doc, wide); cx.notify(); })))
       .when(Boolean(doc && layoutOptions().docs_font), (e) => e.child(tool("font", aa, serif() ? "Switch to sans" : "Switch to serif", serif(), () => this.switchFont())))
-      .when(Boolean(place), (e) => e.child(tool("move", PLACES[place][0], PLACES[place][1], false, () => this.move(place))));
+      .children([this.placeMenu(t)].filter(Boolean));
+  }
+  // Where the page is, and the other places it could be. In a space with no terminal there's only the one.
+  canMove() { return canOpen("beside"); }
+  placeMenu(t) {
+    if (!this.canMove()) return null;
+    const at = shownPlace() ?? (this.width > this.height ? "below" : "beside"); // One split off by hand never said, but its shape does.
+    return this.places.render(t, svg(`${ICON}/${PLACES[at][0]}.svg`).size(ICON_PX), Object.entries(PLACES).map(([place, [icon, label]], i) => ({ id: `place-${place}`, label, lead: svg(`${ICON}/${icon}.svg`).size(ICON_PX), checked: place === at, title: i === 0 ? "Where pages open" : null, action: (cx) => this.moveTo(place, cx) })), { width: 210, tip: "Where pages open", align: "right", icon: true });
   }
 
   header(t, doc, width) {
@@ -1570,7 +1609,7 @@ export default class Docs extends View {
   // The same sections from a button, in a pane too narrow to keep them beside the text.
   contentsMenu(t, doc) {
     // It ends under its own button while there's room to its left: 32 for each tool after that one.
-    const after = 12 + 32 * [this.across(doc).widens, layoutOptions().docs_font, otherPlace()].filter(Boolean).length;
+    const after = 12 + 32 * [this.across(doc).widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length;
     return this.layer("contents-back", () => { this.contents = false; })
       .child(v_flex().id("contents-menu").absolute().top(48).right(Math.max(12, Math.min(after, this.width - 292))).w(Math.min(280, this.width - 24)).max_h(Math.max(60, this.height - 72)).p(6).gap(2).overflow_y_scroll()
         .rounded(10).border_1().border_color(t.border).bg(t.popover).shadow_lg()
@@ -1773,6 +1812,8 @@ export default class Docs extends View {
     if (this.sender) return this.sender.render(t);
     t = dress(t);
     if (this.row) return this.sidebarRow(t);
+    const want = shared(HANDOFF);
+    if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
@@ -1798,8 +1839,11 @@ export default class Docs extends View {
       .on_mouse_move((_e, cx) => { if (this.glance) this.glance.idle = 0; this.drawWhole(cx); })
       // The scrollbar keeps its presses to itself, and a press outside an empty piece is seen all the same.
       .child(div().id("press").absolute().size(0).on_mouse_down_out((_e, cx) => this.drawWhole(cx)))
-      .when(this.here() === ACTIVITY || this.activity.any() || this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
-      .when(this.width > 0, (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
+      // Home has only the button, over its top right corner.
+      .when(this.here() !== HOME, (e) => e.child(this.tabs(t)))
+      .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(div().flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height - (this.here() === HOME ? 0 : TABS), top: this.top(), motion: this.motion, show: (id, cx) => this.show(id, cx) }, cx)))
+        .when(this.here() === HOME, (e) => e.children([this.placeMenu(t)].filter(Boolean).map((menu) => div().absolute().top((TABS - ROW) / 2).right(12).child(menu)))))
+      .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.outlineShows(doc), (e) => e.child(this.contentsMenu(t, doc)))

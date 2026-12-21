@@ -5,8 +5,8 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels, tc-tabs for the row of tabs over the sheet, tc-menu for a right-click in a terminal, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-home and tc-docs are ours alone: their
-// rows go under the sidebar's search box, and tc-docs answers clicks on its docs in terminals.
+// panels, tc-tabs for the row of tabs over the sheet, tc-menu for a right-click in a terminal, and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
+// line of page buttons goes under the sidebar's search box, and it answers clicks on its docs in terminals.
 // The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
@@ -35,11 +35,9 @@ const OURS = {
   "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
 };
 
-// The Home page's row, first under the search box. 32: 2 over its row and the 2 between it and the Docs row's own.
-const HOME_ROW = { id: "home", type: "block", size: { px: 32 }, content: { mod: "tc-home", props: { part: "row" } } };
-
-// 36: its row's 28, then 8 over the line under it, near the 11 over the search box and the 7 between the two.
-const DOCS_ROW = { id: "docs", type: "block", size: { px: 36 }, content: { mod: "tc-docs", props: { part: "row" } } };
+// The buttons for Home, Agents, Docs and Activity, right under the search box: one line, or a column with the sidebar
+// folded. tc-docs gives it the height that takes (pages-row.js); this is the open one's.
+const PAGES = { id: "pages", type: "block", size: { px: 36 }, min: 1, content: { mod: "tc-docs", props: { part: "row" } } };
 
 // Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
 const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };
@@ -49,11 +47,11 @@ const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: {
 // need would stop that fit short, which reads as a drag and caps the part there.
 const SPACES_MIN = 42;
 
-// Where the row opens the page, under Settings > Look. tc-docs reads it.
+// Where those buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
 const DOCS_OPEN = {
   kind: "choice",
-  label: "Docs open",
-  description: "Where a click on the sidebar's Docs row opens the page. Point at the row to pick another place just this time.",
+  label: "Pages open",
+  description: "Where Home, Agents, Docs and Activity open. The button at a page's top right moves it, and changes this too.",
   default: "tab",
   choices: [{ value: "tab", label: "Own tab" }, { value: "below", label: "Below" }, { value: "beside", label: "Beside" }],
 };
@@ -85,7 +83,7 @@ export function tcLayout(main, version) {
       ...node,
       ...(content ? { content } : {}),
       ...(node.id === "spaces" ? { min: SPACES_MIN } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), HOME_ROW, DOCS_ROW, INBOX] : [swap(child)])) } : {}),
+      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES, INBOX] : [swap(child)])) } : {}),
     };
   };
   return { ...swap(main), ui_font: UI_FONT, terminal_menu: "tc-menu", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN, docs_font: DOCS_FONT, docs_serif: DOCS_SERIF }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };

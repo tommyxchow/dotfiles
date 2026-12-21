@@ -1,0 +1,39 @@
+// Home or Agents as Docs draws it, with nothing real behind it. The clock stands still, so how long a computer takes over
+// a test never counts as time gone by.
+import { host, find, loadMod } from "./fake-host.mjs";
+
+export const TERMINAL = { pane: "p1", tab: "t1", terminal: "k1" }, PAGE = { pane: "p2", tab: "t1", mod: "tc-docs" };
+const real = Date.now;
+let began = real();
+
+// Runs `fn` as if `ms` had gone by since the page was made.
+export function later(ms, fn) {
+  const before = Date.now, at = began + ms, back = () => { Date.now = before; };
+  Date.now = () => at;
+  let ran;
+  try { ran = fn(); } catch (error) { back(); throw error; }
+  if (typeof ran?.then === "function") return ran.finally(back);
+  back(); return ran;
+}
+
+// `state` is the window's: its panes, sessions and what the sidebar shared.
+export async function homePage({ page = "home", width = 1490, height = 1000, ...state } = {}) {
+  const at = began = Math.max(real(), began), every = [], opened = [], counts = { drew: 0 };
+  Date.now = () => at;
+  host.reset({ focused: { tab: "t1", pane: "p1" }, panes: [TERMINAL, PAGE], spaces: [{ id: "s1", active: true, folder: "/code", tabs: [{ id: "t1" }] }], ...state });
+  localStorage.setItem("active", page);
+  const cx = {
+    timer: { every: (ms, fn) => every.push([ms, fn]), after() {} }, notify() { counts.drew++; }, stop_propagation() {}, open_url: (url) => opened.push(url), focus_handle: () => ({ focus() {} }),
+    theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), sleep: () => new Promise(() => {}), spawn: (fn) => { fn(cx); },
+  };
+  const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
+  docs.init(null, cx);
+  Object.assign(docs, { width, height, at: host.state.panes.find(({ mod }) => mod === "tc-docs").tab });
+  const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve)); }, draw = () => docs.render(cx);
+  await settle(); host.ran = [];
+  return {
+    docs, it: docs.home, cx, opened, settle, draw, drew: () => counts.drew,
+    at: (id) => find(draw(), id), click: (id) => find(draw(), id).handlers.on_click({}, cx), show: (id) => docs.showPage(id, cx),
+    tick: () => every.filter(([ms]) => ms === 1000).forEach(([, fn]) => fn(cx)),
+  };
+}

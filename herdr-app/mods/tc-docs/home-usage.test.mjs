@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } from "./usage.js";
+import { budgetIn, dollars, mondayOf, readWindows, until, windowsNow } from "./home-usage.js";
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(), HOUR = 3_600_000; // A Sunday.
 const limits = (id, used, inHours) => `${id}:${used}:${(NOW + inHours * HOUR) / 1000}`;

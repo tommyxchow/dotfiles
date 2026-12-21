@@ -16,7 +16,8 @@ test("a tab says what is open in it", () => {
   assert.equal(face([pane({ program: shell, cwd: "C:\\Users\\sam\\shop\\" })]).name, "shop", "a resting shell by its folder");
   assert.equal(face([pane({ program: shell, cwd: "c:/users/sam" })]).name, "~");
   assert.equal(face([pane({ program: vim, cwd: "C:\\Users\\sam\\shop" })]).name, "vim", "anything else by its program");
-  assert.equal(face([pane({ program: null, mod: "tc-home" })]).name, "Home");
+  const page = [pane({ program: null, mod: "tc-docs" })], shows = (id) => ({ panes: page, shared: { "tc.docs.shows": { t: id } } });
+  assert.deepEqual(["home", "agents", "docs", "activity"].map((id) => face(page, shows(id)).name), ["Home", "Agents", "Docs", "Activity"], "one of our pages by which it is");
   assert.equal(face([]).name, "Terminal", "one with nothing in it yet");
 });
 

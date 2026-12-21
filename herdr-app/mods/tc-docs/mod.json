@@ -2,7 +2,10 @@
   "place": "none",
   "title": "Docs",
   "palette": [
-    { "title": "Docs", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Docs" }, "words": "plans reports briefing read" }
+    { "title": "Home", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Home" }, "words": "overview dashboard today usage commits needs you" },
+    { "title": "Agents", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Agents" }, "words": "pipeline steps cards sessions" },
+    { "title": "Docs", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Docs" }, "words": "plans reports briefing read" },
+    { "title": "Activity", "command": "tab.new", "args": { "mod": "tc-docs", "name": "Activity" }, "words": "log timeline shipped decided went wrong" }
   ],
   "link_handlers": [{ "kind": "file", "pattern": "(?i)\\.md$" }]
 }

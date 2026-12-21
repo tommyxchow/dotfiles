@@ -1,127 +1,35 @@
-// The Home page and its sidebar row, drawn whole.
+// Home and Agents, drawn whole through Docs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
-import { mondayOf } from "./usage.js";
+import { PAGE, TERMINAL, homePage, later } from "../../test/home-pages.mjs";
+import { mondayOf } from "./home-usage.js";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
-const { firstMonday } = await loadMod("tc-home/grid.js");
+const { firstMonday } = await loadMod("tc-docs/home-grid.js");
 const claude = { icon: "claude.svg", tint: false };
 const agent = (name, state, more = {}) => ({ address: name, name, app: claude, state, since: null, says: null, task: null, steps: stepsOf({ now: "build", done: ["plan"] }), wrong: state === "wrong", ...more });
 const work = (agents = [], loose = []) => ({ agents, loose });
 const CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] };
 const asks = (items, more = {}) => ({ open: items.length, older: 0, quiet: null, items, ...more });
 const doc = (n) => ({ id: `doc ${n}`, kind: "doc", title: `Pick ${n}`, doc: `Doc ${n}`, at: Date.now(), path: `/docs/${n}.md` });
-const TERMINAL = { pane: "p1", tab: "t1", terminal: "k1" };
-const space = (...tabs) => [{ id: "s1", active: true, folder: "/code", tabs: tabs.map((id) => ({ id })) }];
-
-// A copy of the mod: the row with `part`, or a page `width` wide.
-async function mod({ part, width = 1490, height = 1000, entries = [], execs = {}, ...state } = {}) {
-  const every = [], asked = [], opened = [], tasks = [];
-  host.reset({
-    props: part ? { part } : {}, focused: { tab: "t1", pane: "p1" }, panes: [TERMINAL], spaces: space("t1"),
-    exec: async (_node, args) => { const name = args[0].split("/").at(-1); asked.push([name, ...args.slice(1)]); return { code: execs[name] ? 0 : 1, stdout: JSON.stringify(execs[name] ?? null), stderr: "no" }; }, ...state,
-  });
-  const cx = { timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() {}, stop_propagation() {}, open_url: (url) => opened.push(url), focus_handle: () => ({}), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
-  const { default: Home } = await loadMod("tc-home/main.js"), it = new Home();
-  it.init(null, cx);
-  it.width = part ? 300 : width; it.height = height;
-  if (it.data) Object.defineProperty(it.data.log, "entries", { get: () => entries, set() {} });
-  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)); };
-  return { it, cx, asked, opened, settle, tick: () => every.forEach((fn) => fn(cx)), draw: () => it.render(cx), at: (id) => find(it.render(cx), id), click: (id) => find(it.render(cx), id).handlers.on_click({}, cx) };
+// `execs` is what each script answers, and `entries` the activity log.
+async function mod({ entries = [], execs = {}, ...state } = {}) {
+  const asked = [], page = await homePage({ exec: async (_node, args) => { const name = args[0].split("/").at(-1); if (args[0].endsWith(".mjs") || execs[name]) asked.push([name, ...args.slice(1)]); return { code: execs[name] ? 0 : 1, stdout: JSON.stringify(execs[name] ?? null), stderr: "no" }; }, ...state });
+  Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
+  return { ...page, asked };
 }
 const shared = (needs, its, more = {}) => ({ shared: { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its }, ...more } });
 const said = () => host.ran.map(([command, args]) => [command, args].filter(Boolean));
 
-test("the row opens Home in a tab first, and goes back to the one this space has instead of opening another", async () => {
-  const { click } = await mod({ part: "row" });
-  click("home-row");
-  assert.deepEqual(said(), [["tab.new", { mod: "tc-home", name: "Home" }]]);
-
-  host.ran = []; host.state.panes = [TERMINAL, { pane: "p2", tab: "t2", mod: "tc-home" }]; host.state.spaces = space("t1", "t2");
-  click("home-row");
-  assert.deepEqual(said(), [["tab.select", { id: "t2" }]]);
-});
-
-test("put beside the terminal it takes a pane there, leaves the keyboard, opens there from then on, and a click puts it away", async () => {
-  const { it, cx, click } = await mod({ part: "row" });
-  it.over = true;
-  click("home-beside");
-  assert.deepEqual(said(), [["pane.split", { direction: "right", mod: "tc-home", pane: "p1" }], ["pane.focus", { pane: "p1" }]]);
-
-  host.ran = []; host.state.panes = [TERMINAL, { pane: "p2", tab: "t1", mod: "tc-home" }];
-  click("home-row");
-  assert.deepEqual(said(), [["pane.close", { pane: "p2" }]]);
-
-  host.ran = []; host.state.panes = [TERMINAL];
-  click("home-row");
-  assert.equal(host.ran[0][0], "pane.split");
-  assert.ok(cx);
-});
-
-test("moved from a half to below or to its own tab, the old one closes", async () => {
-  const { it, click } = await mod({ part: "row", panes: [TERMINAL, { pane: "p2", tab: "t1", mod: "tc-home" }], shared: { "tc.home.place": "beside" } });
-  it.over = true;
-  click("home-below");
-  assert.deepEqual(said().map(([command, args]) => [command, args.direction ?? args.pane]), [["pane.split", "down"], ["pane.focus", "p1"], ["pane.close", "p2"]]);
-  host.ran = [];
-  click("home-tab");
-  assert.deepEqual(said().map(([command]) => command), ["tab.new", "pane.close"]);
-  host.ran = []; host.state.panes = [{ ...TERMINAL }, { pane: "p3", tab: "t2", mod: "tc-home" }]; host.state.spaces = space("t1", "t2"); host.state.focused = { tab: "t2", pane: "p3" };
-  click("home-beside");
-  assert.deepEqual(said().map(([command, args]) => [command, args.id ?? args.pane]), [["tab.select", "t1"], ["pane.split", "p1"], ["pane.focus", "p1"], ["tab.close", "t2"]]);
-});
-
-test("where Home sits is known for each tab, whatever another space did last", async () => {
-  const { it, click } = await mod({ part: "row", panes: [TERMINAL, { pane: "p2", tab: "t1", mod: "tc-home" }], shared: { "tc.home.place": "below", "tc.home.placed": { t1: "beside", gone: "below" } } });
-  it.over = true;
-  click("home-beside");
-  assert.deepEqual(said(), [], "it's there already");
-  click("home-below");
-  assert.deepEqual(said().map(([command, args]) => [command, args.direction ?? args.pane]), [["pane.split", "down"], ["pane.focus", "p1"], ["pane.close", "p2"]]);
-  assert.deepEqual(host.state.shared["tc.home.placed"], { t1: "below" });
-});
-
-test("a tab opened by the command palette gives way to the Home its space has", async () => {
-  const { oneHome } = await loadMod("tc-home/open.js"), page = (pane, tab) => ({ pane, tab, mod: "tc-home" });
-  host.reset({ focused: { tab: "t1" }, spaces: space("t1", "t2", "t3"), panes: [TERMINAL, page("p2", "t2"), page("p3", "t3"), page("p4", "other-space")] });
-  assert.equal(oneHome(), false, "its tab isn't the shown one yet");
-  host.state.panes.push(page("p5", "t1"));
-  assert.equal(oneHome(), false, "nor is it with one on a half here");
-  host.state.panes.pop();
-  host.state.focused = { tab: "t3" };
-  assert.equal(oneHome(), true);
-  assert.deepEqual(said(), [["tab.select", { id: "t2" }], ["tab.close", { id: "t3" }]]);
-  host.ran = []; host.state.panes = [TERMINAL, page("p3", "t3"), page("p4", "other-space")];
-  assert.equal(oneHome(), false);
-  assert.deepEqual(said(), []);
-});
-
-test("a pane is named once it has stayed a second", async () => {
-  const { tick } = await mod({ part: "row", panes: [TERMINAL, { pane: "p2", tab: "t2", mod: "tc-home" }] });
-  tick();
-  assert.deepEqual(said(), []);
-  tick();
-  assert.deepEqual(said(), [["pane.rename", { pane: "p2", name: "Home" }]]);
-});
-
-test("with no terminal in the space only a tab of its own can be picked", async () => {
-  const { it, click } = await mod({ part: "row", panes: [] });
-  it.over = true;
-  click("home-beside");
-  assert.deepEqual(said(), []);
-  click("home-tab");
-  assert.equal(host.ran[0][0], "tab.new");
-});
-
 test("the headline counts what waits by its kind, and says so when nothing can be known", async () => {
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   assert.match(text(page.at("section-needs")), /^2docs need you/);
-  const { headlineOf } = await loadMod("tc-home/needs.js");
+  const { headlineOf } = await loadMod("tc-docs/home-needs.js");
   assert.deepEqual(headlineOf(asks([doc(1), { kind: "agent" }])).says, "things need you");
   assert.deepEqual([headlineOf(CLEAR).clear, headlineOf(CLEAR).says], [true, "Nothing needs you"]);
   assert.equal(headlineOf({ ...CLEAR, quiet: { kind: "unknown", says: "Can't read HQ's questions" } }).clear, false);
@@ -129,14 +37,10 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   assert.equal(headlineOf(null).says, "");
 });
 
-const HOME = [TERMINAL, { pane: "p2", tab: "t1", mod: "tc-home" }];
-// Runs `fn` as if `ms` had gone by.
-function later(ms, fn) { const real = Date.now, at = real() + ms; Date.now = () => at; try { return fn(); } finally { Date.now = real; } }
-
 test("a sidebar that stopped is said to be hidden, soon after, and its last facts are gone", async () => {
   const old = { at: Date.now() - 10 * 60_000 };
   for (const facts of [shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }), { shared: {} }]) {
-    const page = await mod({ ...facts, panes: HOME }); let drew = 0;
+    const page = await mod({ ...facts }); let drew = 0;
     page.cx.notify = () => drew++;
     page.tick(); page.draw(); await page.settle(); drew = 0;
     later(2000, () => { page.it.minute = Math.floor(Date.now() / 60_000); page.tick(); });
@@ -145,21 +49,24 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
     assert.equal(drew, 1, "without waiting for the next minute");
     later(4000, () => {
       assert.equal(text(page.at("section-needs")), "Can't tell what needs youThe sidebar checks that, and it's hidden. Show it to see.");
-      assert.equal(page.at("section-pipeline"), null);
-      page.click("tab-pipeline");
-      assert.equal(text(page.at("section-pipeline")), "PipelineThe sidebar checks that, and it's hidden. Show it to see.");
+      assert.equal(page.at("section-agents"), null);
+      page.show("agents");
+      assert.equal(text(page.at("page-agents")), "AgentsThe sidebar checks that, and it's hidden. Show it to see.");
+      assert.equal(page.at("agents-view"), null, "nothing to switch");
+      page.show("home");
     });
   }
 });
 
-test("the Pipeline tab says nothing is under way only once that's known", async () => {
-  const page = await mod({ panes: HOME });
-  page.click("tab-pipeline");
-  assert.equal(text(page.at("section-pipeline")), "Pipeline");
+test("Agents says there are none only once that's known", async () => {
+  assert.equal(text((await mod({ page: "agents" })).at("page-agents")), "Agents");
+  const none = await mod({ page: "agents", ...shared(CLEAR, work()) });
+  assert.equal(text(none.at("page-agents")), "AgentsNo agents are running. Each one you start shows here.");
+  assert.equal(none.at("agents-view"), null);
 });
 
 test("back from minimized, the last facts stay up too, though the page was drawn meanwhile", async () => {
-  const page = await mod({ ...shared(asks([doc(1)]), work()), panes: HOME });
+  const page = await mod({ ...shared(asks([doc(1)]), work()) });
   page.tick(); page.draw();
   host.state.window = { ...host.state.window, visible: false };
   for (let s = 1; s <= 300; s++) later(s * 1000, page.draw);
@@ -168,12 +75,12 @@ test("back from minimized, the last facts stay up too, though the page was drawn
 });
 
 test("back on Home after a while, the last facts stay up until the sidebar says them again, and no card plays as done", async () => {
-  const page = await mod({ ...shared(asks([doc(1)]), work([agent("docs", "working")])), panes: HOME });
+  const page = await mod({ ...shared(asks([doc(1)]), work([agent("docs", "working")])) });
   page.tick(); page.draw();
   later(10 * 60_000, () => {
     assert.match(text(page.at("section-needs")), /^1doc needs you/);
     assert.equal(style(page.at("needs-doc 1-acts"), "opacity"), 1);
-    assert.ok(page.at("section-pipeline"));
+    assert.ok(page.at("section-agents"));
   });
 });
 
@@ -195,30 +102,65 @@ test("past four cards the rest wait behind a button, but never just one", async 
   assert.equal(cards(await mod(shared(asks([1, 2, 3, 4, 5].map(doc)), work()))), 5);
 });
 
-test("Pipeline has a row for each agent with work, says how it stands, and leaves the rest to its tab", async () => {
-  const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), ...[1, 2, 3, 4, 5, 6].map((n) => agent(`w${n}`, "working")), agent("scratch", "idle", { steps: null })];
-  const page = await mod(shared(CLEAR, work(agents, [{ ...agent("Fix uploads", "idle"), id: "pr", address: null, url: "https://x/pull/3", says: "#3 in review" }])));
-  assert.equal(text(page.at("now-docs")), "Pick a red");
+const PR = { ...agent("Fix uploads", "idle"), app: null, id: "pr", address: null, icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", says: "#3 in review" };
+
+test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
+  const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
+  const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) }, page = await mod(facts);
+  assert.match(text(page.at("agents-stand")), /^1 needs you, 1 went wrong, 1 shipped, 1 idle$/);
+  assert.ok(page.at("agent-scratch-card"));
+  page.click("agents-view-steps");
+  for (const [id, says] of [["docs", "Pick a red"], ["nav", "CI failed"], ["scratch", "Idle"]]) assert.equal(text(page.at(`now-${id}`)), says);
   assert.equal(style(page.at("now-docs"), "text_color"), stateColor(t, "blocked"));
-  assert.equal(text(page.at("now-nav")), "CI failed");
-  const { nowOf } = await loadMod("tc-home/pipeline.js"), { agentsLine } = await loadMod("tc-home/needs.js");
+  assert.match(text(page.at("work-scratch")), /A look around/);
+  assert.match(text(page.at("work-pr")), /Fix uploads.*No agent on it.*#3 in review/);
+  page.click("work-pr");
+  assert.deepEqual(page.opened, ["https://x/pull/3"]);
+
+  const kept = localStorage.getItem("agents.view"), again = await mod(facts);
+  localStorage.setItem("agents.view", kept);
+  assert.ok(again.at("work-docs"));
+  const half = await mod({ ...facts, width: 480 });
+  localStorage.setItem("agents.view", "steps");
+  assert.match(text(half.at("work-pr")), /No agent on it, #3 in review/, "with no column for how it stands");
+});
+
+test("a step has the same sign as in HQ's status, and the one it's at that of its state", async () => {
+  const page = await mod({ page: "agents", ...shared(CLEAR, work([agent("a", "blocked", { steps: stepsOf({ now: "ci", done: ["build"] }) }), agent("b", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) })])) });
+  localStorage.setItem("agents.view", "steps");
+  const t = theme(), drawn = page.draw(), sign = (id, step) => { const at = kids(find(drawn, `step-${id}-${step}`))[0], it = kids(at)[0]; return /check/.test(JSON.stringify(it)) ? `✓ ${style(it, "text_color")}` : /minus/.test(JSON.stringify(it)) ? "–" : style(it, "border_1") ? "○" : `● ${style(it, "bg")}`; };
+  assert.deepEqual(["plan", "build", "ci", "review", "shipped"].map((step) => sign("a", step)), ["–", `✓ ${t.muted}`, `● ${stateColor(t, "blocked")}`, "–", "○"]);
+  assert.equal(sign("b", "shipped"), `✓ ${t.ansi2}`);
+});
+
+test("work a helper has, or agents that share a folder, never says no agent is on it", async () => {
+  const helped = { ...PR, taken: true }, page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [helped])) });
+  assert.equal(text(page.at("section-loose")), "Fix uploads#3 in review");
+  const half = await mod({ page: "agents", ...shared(CLEAR, work([agent("nav", "working")], [helped])), width: 480 });
+  localStorage.setItem("agents.view", "steps");
+  assert.doesNotMatch(text(half.at("work-pr")), /No agent/);
+});
+
+test("work no agent has is a line under the cards, on Home and on Agents, and opens where it is", async () => {
+  for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
+    const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
+    assert.equal(text(page.at("section-loose")), "Fix uploads#3 in review, no agent on it", name);
+    page.click("loose-pr");
+    assert.deepEqual(page.opened, ["https://x/pull/3"]);
+  }
+});
+
+test("how an agent stands is in words of its own, or its state's", async () => {
+  const t = theme(), { nowOf } = await loadMod("tc-docs/home-steps.js"), { agentsLine } = await loadMod("tc-docs/home-needs.js");
   assert.equal(nowOf(t, { state: "done", says: "2 commits to push" })[0], "2 commits to push");
   assert.equal(nowOf(t, { state: "done" })[0], "Finished");
   assert.equal(agentsLine(work([agent("a", "done"), agent("b", "shipped")])), "1 agent shipped, 1 finished");
-  assert.equal(page.at("work-scratch"), null);
-  assert.equal(page.at("work-pr"), null, "past the first six");
-  page.click("pipeline-more");
-  assert.ok(page.at("work-pr"));
-  page.click("work-pr");
-  assert.deepEqual(page.opened, ["https://x/pull/3"]);
 });
 
-test("with nothing to show a section isn't there at all, and the Pipeline tab says what would be", async () => {
-  const page = await mod(shared(CLEAR, work([agent("one", "working", { steps: null })])));
-  for (const id of ["pipeline", "today", "commits", "usage"]) assert.equal(page.at(`section-${id}`), null, id);
-  assert.match(text(page.at("section-needs")), /Nothing needs you1 agent working/);
-  page.click("tab-pipeline");
-  assert.match(text(page.at("section-pipeline")), /Nothing is under way/);
+test("with nothing to show a section isn't there at all", async () => {
+  const page = await mod(shared(CLEAR, work([agent("one", "idle", { steps: null })])));
+  for (const id of ["agents", "loose", "today", "commits", "usage"]) assert.equal(page.at(`section-${id}`), null, id);
+  assert.match(text(page.at("section-needs")), /Nothing needs you1 agent idle/);
 });
 
 test("the usage bars come from the sessions' labels, and with none from the week's dollars once there's a budget", async () => {
@@ -227,13 +169,12 @@ test("the usage bars come from the sessions' labels, and with none from the week
   assert.match(text(both.at("limit-5h")), /5 hours81%resets in 2h 30m/);
   assert.ok(both.at("limit-7d"));
 
-  const home = [{ pane: "p2", tab: "t1", mod: "tc-home" }];
-  const none = await mod({ ...shared(CLEAR, work()), terminals: [live({ model: "Opus" })], panes: home });
+  const none = await mod({ ...shared(CLEAR, work()), terminals: [live({ model: "Opus" })] });
   none.tick(); await none.settle();
   assert.equal(none.at("section-usage"), null);
   assert.ok(!none.asked.some(([name]) => name === "token-spend"), "no budget, so nothing is read");
 
-  const budget = await mod({ ...shared(CLEAR, work(), { "tc.home.budget": 250 }), terminals: [live({ model: "Opus" })], panes: home, execs: { "token-spend": { dollars: 200 } } });
+  const budget = await mod({ ...shared(CLEAR, work(), { "tc.home.budget": 250 }), terminals: [live({ model: "Opus" })], execs: { "token-spend": { dollars: 200 } } });
   budget.tick(); await budget.settle();
   assert.match(text(budget.at("section-usage")), /This week80%\$200 of \$250/);
 });
@@ -248,7 +189,7 @@ test("the older label counts only where a session still runs, and where none has
 const DAY = 86_400_000;
 // Home with these commits already kept, as it opens, on a `width` wide page.
 async function withCommits(days, { now = Date.now(), ...more } = {}) {
-  const page = await mod({ ...shared(CLEAR, work()), panes: HOME, ...more });
+  const page = await mod({ ...shared(CLEAR, work()), ...more });
   localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(now), repos: 2, days }));
   page.it.data.reload();
   return page;
@@ -307,7 +248,7 @@ test("resting on a day says what was made in it, by repo", async () => {
 
 test("every spot on the grid belongs to a day, the gaps too, so no card is about a day the pointer isn't on", async () => {
   const page = await withCommits({ [dayOf(Date.now())]: { site: 1 } }), days = findAll(page.at("section-commits"), (n) => /^day-/.test(n.elementId ?? ""));
-  const { gridOf, layoutOf } = await loadMod("tc-home/style.js"), at = gridOf(layoutOf(1490, 1000).side, 16), columns = findAll(page.at("section-commits"), (n) => kids(n).some((one) => /^day-/.test(one?.elementId ?? "")));
+  const { gridOf, layoutOf } = await loadMod("tc-docs/home-style.js"), at = gridOf(layoutOf(1490, 1000).side, 16), columns = findAll(page.at("section-commits"), (n) => kids(n).some((one) => /^day-/.test(one?.elementId ?? "")));
   assert.equal(columns.reduce((sum, one) => sum + style(one, "w"), 0), at.wide - at.left(0));
   assert.equal(days.slice(0, 7).reduce((sum, one) => sum + style(one, "h"), 0), at.tall + 4);
 });
@@ -326,7 +267,7 @@ test("with no commits this week it says so, and with none in sixteen weeks there
 });
 
 test("the grid stays inside its column at every width, with room for the names of its days", async () => {
-  const { gridOf, layoutOf } = await loadMod("tc-home/style.js");
+  const { gridOf, layoutOf } = await loadMod("tc-docs/home-style.js");
   for (let width = 320; width <= 3840; width += 4) {
     const { side } = layoutOf(width, 900), { left, size, wide } = gridOf(side, 16);
     assert.ok(left(0) >= 30 && left(15) + size === wide && wide <= side && size >= 12, `${width}: ${left(0)}, ${size}, ${wide} of ${side}`);
@@ -334,8 +275,8 @@ test("the grid stays inside its column at every width, with room for the names o
 });
 
 test("two Homes ask once between them, and each has the answer", async () => {
-  const home = [{ pane: "p2", tab: "t1", mod: "tc-home" }], page = await mod({ ...shared(CLEAR, work()), panes: home, execs: { "commits.mjs": { repos: 1, days: { [dayOf(Date.now())]: { one: 1 } } } } });
-  const { HomeData } = await loadMod("tc-home/data.js"), other = new HomeData();
+  const page = await mod({ ...shared(CLEAR, work()), execs: { "commits.mjs": { repos: 1, days: { [dayOf(Date.now())]: { one: 1 } } } } });
+  const { HomeData } = await loadMod("tc-docs/home-facts.js"), other = new HomeData();
   page.tick(); await page.settle();
   assert.ok(page.at("section-commits"));
   let drew = 0;
@@ -345,7 +286,7 @@ test("two Homes ask once between them, and each has the answer", async () => {
 });
 
 test("a Home closed before its answer came doesn't keep the next one from asking", async () => {
-  const page = await mod({ ...shared(CLEAR, work()), panes: HOME, exec: () => new Promise(() => {}) }), { HomeData } = await loadMod("tc-home/data.js");
+  const page = await mod({ ...shared(CLEAR, work()), exec: () => new Promise(() => {}) }), { HomeData } = await loadMod("tc-docs/home-facts.js");
   page.tick();
   const asks = () => { let n = 0; new HomeData().tick({ notify() {}, spawn: () => n++ }); return n; };
   assert.equal(asks(), 0, "the first may still be at it");
@@ -353,7 +294,7 @@ test("a Home closed before its answer came doesn't keep the next one from asking
 });
 
 test("nothing is asked for while the page isn't on screen", async () => {
-  const away = await mod({ ...shared(CLEAR, work()), panes: [TERMINAL, { pane: "p2", tab: "t2", mod: "tc-home" }] });
+  const away = await mod({ ...shared(CLEAR, work()), panes: [TERMINAL, { ...PAGE, tab: "t2" }] });
   away.tick(); await away.settle();
   assert.deepEqual(away.asked, []);
   host.state.focused = { tab: "t2", pane: "p2" };
@@ -362,7 +303,7 @@ test("nothing is asked for while the page isn't on screen", async () => {
 });
 
 test("today's dots sit in the hours they happened, one on another where they share a spot", async () => {
-  const { dotsOf, hoursOf } = await loadMod("tc-home/side.js"), day = (h, m = 0) => new Date(2026, 11, 20, h, m).getTime();
+  const { dotsOf, hoursOf } = await loadMod("tc-docs/home-side.js"), day = (h, m = 0) => new Date(2026, 11, 20, h, m).getTime();
   const entries = [{ id: "a", at: day(9) }, { id: "b", at: day(13, 1) }, { id: "c", at: day(13, 2) }], hours = hoursOf(entries, day(16, 30));
   assert.deepEqual([hours.from, hours.to], [day(9), day(17)]);
   const { dots, tallest } = dotsOf(entries, hours, 360);
@@ -372,7 +313,7 @@ test("today's dots sit in the hours they happened, one on another where they sha
 });
 
 test("every width puts its columns inside the page, and two of them only where both fit", async () => {
-  const { layoutOf, columnsOf, TABLE_AT } = await loadMod("tc-home/style.js");
+  const { layoutOf, columnsOf, TABLE_AT } = await loadMod("tc-docs/home-style.js");
   for (let width = 320; width <= 3840; width += 20) {
     const at = layoutOf(width, 900), across = at.two ? at.main + at.gap + at.side : Math.max(at.main, at.abreast ? at.side * 2 + at.gap : at.side);
     assert.ok(at.left + across <= width, `${width}: ${at.left + across}`);
@@ -394,18 +335,17 @@ test("every color on the page is one Herdr can read, on each day of the week, in
     return false;
   });
   for (const look of ["flexoki-dark", "flexoki-light"].map(realTheme)) {
-    const page = await mod({ ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))), panes: HOME, theme: look, terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }] });
+    const page = await mod({ ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))), theme: look, height: 2000, terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }] });
     for (let day = 0; day < 7; day++) later(day * 86_400_000, () => {
       localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, days: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [dayOf(Date.now() - (n - 1) * DAY), { one: n }])) }));
       page.it.data.reload();
       const drawn = page.draw();
-      for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "work-done"]) assert.ok(find(drawn, id), id);
+      for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "agent-done-card"]) assert.ok(find(drawn, id), id);
       check(drawn);
     });
-    page.it.width = 420; check(page.draw());
-    page.click("tab-pipeline"); check(page.draw());
-    const row = await mod({ part: "row", panes: [], theme: look });
-    row.it.over = true; check(row.draw());
+    page.docs.width = 420; check(page.draw());
+    page.show("agents"); check(page.draw());
+    page.docs.width = 1490; page.it.pick("steps"); check(page.draw()); page.it.pick("cards");
   }
   assert.deepEqual([...wrong], []);
 });

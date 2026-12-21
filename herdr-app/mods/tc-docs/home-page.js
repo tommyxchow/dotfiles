@@ -1,0 +1,112 @@
+// Home and Agents, two of the pages that take turns in one place (shared/pages.js). Home is what needs you, what your
+// agents are on and how the day went, and Agents is every agent, as cards or as a table of their steps. Both work with
+// one session as they do under HQ. main.js makes one of these and draws with it in place of a doc.
+//
+// To change it: SECTIONS is what Home shows and in which order, VIEWS what Agents switches between, and home-style.js
+// every size. What the agents are doing comes from the sidebar (shared/home-data.js), so both say the same.
+
+import { div } from "gpui-kit";
+import { ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { shared, window } from "herdr";
+import { cards, agents } from "./home-cards.js";
+import { HomeData } from "./home-facts.js";
+import { Looks } from "./home-looks.js";
+import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
+import { HIDDEN } from "./home-parts.js";
+import { steps } from "./home-steps.js";
+import { commits, today, usage } from "./home-side.js";
+import { LEAD, SECTION, WASH, layoutOf } from "./home-style.js";
+import { switchPx, switcher } from "./shared/buttons.js";
+import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
+import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
+import { textPx } from "./shared/lines.js";
+import { TEXT } from "./shared/look.js";
+import { HoverCards } from "./shared/hover-card.js";
+import { DRIFT } from "./shared/motion.js";
+import { needsHue, wash } from "./shared/wash.js";
+
+export const HOME = "home", AGENTS = "agents";
+// Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
+// the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
+// both fit, which are about as tall as each other.
+const SECTIONS = { main: [needs, agents], side: [today, commits, usage], halves: [[today, usage], [commits]] };
+const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];
+const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
+// How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
+// last said counts as old.
+const AWAKE_MS = 3000;
+
+export class HomePage {
+  // `log` is the activity log, which the Activity page reads too.
+  constructor(log) {
+    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards();
+    this.allNeeds = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.awake = this.ticked = Date.now();
+  }
+
+  // Once a second while `id` is the page on screen.
+  tick(cx, id) {
+    this.look();
+    this.data.tick(cx);
+    this.looks.tick(cx);
+    // Times to go and the day's strip move on by the minute.
+    const minute = Math.floor(Date.now() / 60_000);
+    if (minute !== this.minute || this.edges(id) !== this.fadesDrawn || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
+  }
+  leave() { this.cards.reset(); }
+  pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
+
+  // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
+  look(now = Date.now()) {
+    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.cards.reset(); } // The pointer left while it was away.
+    this.ticked = now;
+  }
+  // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
+  // sidebar has had its moment to say it again.
+  fresh(key, now = Date.now()) {
+    const it = shared(key) ?? null;
+    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [] };
+  }
+  isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
+  edges(id) { return fadeEdges(this.scrolls.get(id)); }
+
+  home(t, view, cx) {
+    const { at } = view, draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
+    const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? 24 : SECTION).children(parts);
+    const main = draw(SECTIONS.main), side = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length).map((parts) => column(parts, at.side));
+    if (at.two) return h_flex().items_start().gap(at.gap).child(column(main, at.main)).children(side.map((one) => one.pt(4)));
+    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : [])], at.main);
+  }
+
+  // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the
+  // sidebar has shared there's nothing said at all, since that would read as an answer.
+  agents(t, view, cx) {
+    const { at, work } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = Boolean(work?.agents.length || work?.loose.length);
+    const stands = !work ? "" : work.stale ? HIDDEN : agentsLine(work, true) || "No agents are running. Each one you start shows here.";
+    const beside = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, line = stands && div().id("agents-stand").min_w(0).text_size(LEAD).text_color(t.muted).child(stands);
+    return v_flex().w(room).gap(at.short ? 12 : 20)
+      .child(h_flex().gap(24).items_center().justify_between()
+        .child((beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4)).min_w(0).child(div().flex_none().text_size(at.headline).line_height(1.2).font_semibold().text_color(t.foreground).child("Agents")).when(Boolean(line), (e) => e.child(line)))
+        .when(any, (e) => e.child(switcher("agents-view", VIEWS, shown.id, t, (id, cx) => { this.pick(id); cx.notify(); }))))
+      .when(any, (e) => e.child(shown.draw(t, { ...view, at: { ...at, main: room } }, cx)));
+  }
+
+  // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, show(id) }, where `top` is
+  // how far under the bar a page starts, which Home hasn't got.
+  draw(t, id, { width, height, top, motion, show }, cx) {
+    if (window()?.visible) this.look();
+    this.staleDrawn = this.isStale();
+    const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
+    this.looks.want([]); this.looks.cx = cx; // For this draw only.
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: this.log, commits: data.commits, cards: this.cards, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
+    // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
+    if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
+    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
+      .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.edges(id) !== this.fadesDrawn) cx.notify(); }))
+      .child(div().relative().w_full().flex_none()
+        .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
+        .child(div().pl(at.left).pt(id === HOME ? at.top : top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
+      .children(fades(t.background, this.fadesDrawn = this.edges(id)));
+  }
+}

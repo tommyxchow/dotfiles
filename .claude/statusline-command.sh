@@ -338,7 +338,7 @@ for w in "$(win_seg 5h "$five_used" "$five_over" "$five_in")" "$(win_seg 7d "$se
   if [ -n "$usage" ]; then usage="${usage} ${dot} ${w}"; else usage="$w"; fi
 done
 
-# The same windows for the Home page's usage chart (tc-home), as "5h:82:<reset> 7d:40:<reset>" with
+# The same windows for the Home page's usage chart (tc-docs), as "5h:82:<reset> 7d:40:<reset>" with
 # the reset in epoch seconds: the words above leave it out until a window is nearly spent.
 limits=""
 for w in "5h:$five_used:$five_reset" "7d:$seven_used:$seven_reset"; do

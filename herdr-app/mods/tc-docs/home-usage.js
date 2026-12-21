@@ -1,7 +1,7 @@
 // What the usage chart says: the plan's windows, or this week's dollars against a budget where a plan has none.
 // No Herdr imports, so Node can test it.
 
-export const WINDOWS = [{ id: "5h", name: "5 hours" }, { id: "7d", name: "7 days" }];
+const WINDOWS = [{ id: "5h", name: "5 hours" }, { id: "7d", name: "7 days" }];
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
 

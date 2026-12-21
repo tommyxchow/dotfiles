@@ -1,10 +1,11 @@
-// Opens the Docs page in a tab of its own, or next to the session in the shown tab so it can be
-// read while the session works, as Settings > Look says. What to show travels through
+// Opens the page that Home, Agents, Docs and Activity share (pages.js), in a tab of its own or next to the session in
+// the shown tab so it can be read while the session works, as Settings > Look says. What to show travels through
 // shared state, since a command only reaches a page on screen.
 
 import { panes, spaces, machines, focused, run, shared, setShared, layoutOptions, home, notify } from "herdr";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending, sendUnderWay } from "./doc-answers.js";
+import { HANDOFF, MOD, PAGES, askedFor, pageIn, pageOf, sayPage, shownPage, stillOpen } from "./pages.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -13,21 +14,23 @@ const fold = (p) => (/^[a-z]:/i.test(p) ? p.toLowerCase() : p);
 // Whether a file is one the page lists, and so can open there.
 export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 
-export const HANDOFF = "tc.docs.open";
 // The doc on screen, or last there, as { path, title, section, at }, so a session can look up what
 // "this doc" means. Herdr keeps its shared state in shared.json, which any program can read.
 export const HERE = "tc.docs.here";
 
 // The page in the shown tab, as one pane of it or its only one.
 export function shownDocs() {
-  const here = panes().filter((p) => p.tab === focused()?.tab), page = here.find((p) => p.mod === "tc-docs");
+  const here = panes().filter((p) => p.tab === focused()?.tab), page = here.find((p) => p.mod === MOD);
   return page ? { pane: page.pane, alone: here.length === 1 } : null;
 }
 
-// The places Settings > Look offers, as the sidebar row's buttons and the page's own name them.
-export const PLACES = { tab: ["app-window", "Open in its own tab"], below: ["panel-bottom", "Open below the terminal"], beside: ["panel-right", "Open beside the terminal"] };
+// The places Settings > Look offers, as the menu at the page's top right names them.
+export const PLACES = { tab: ["app-window", "In its own tab"], below: ["panel-bottom", "Below the terminal"], beside: ["panel-right", "Beside the terminal"] };
 export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
+// Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
+// button lights with the press.
+const ask = (want, tab = null) => { setShared(HANDOFF, { ...want, tab, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) }); if (tab) sayPage(tab, askedFor(want)); };
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
 const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
@@ -37,8 +40,7 @@ const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab
 const PLACED = "tc.docs.placed";
 const placed = () => shared(PLACED)?.[focused()?.tab] ?? null;
 function keepPlaced(tab, at) {
-  const open = new Set(allTabs().map((t) => t.id)), kept = Object.entries(shared(PLACED) ?? {}).filter(([id]) => open.has(id));
-  setShared(PLACED, { ...Object.fromEntries(kept), [tab]: at });
+  setShared(PLACED, { ...stillOpen(shared(PLACED)), [tab]: at });
 }
 // Whether it could say yet: Herdr draws a new tab's page a moment before that tab counts as shown.
 export function cameFrom(from) {
@@ -54,16 +56,10 @@ function terminalNear(anywhere) {
 }
 
 // Where the page in the shown tab is, or null with none there or one put there some other way.
-function shownPlace() {
+export function shownPlace() {
   const shown = shownDocs(), at = placed();
   if (shown?.alone) return "tab";
   return shown && within(focused()?.tab).some((p) => p.pane === at?.session) ? at.place : null;
-}
-// Where the page's own button would take it, or null in a space with no terminal to go back to.
-export function otherPlace() {
-  const shown = shownDocs();
-  if (!shown) return null;
-  return shown.alone ? terminalNear(true) && (placed()?.place ?? pane()) : "tab";
 }
 export function canOpen(place) {
   const shown = shownDocs();
@@ -71,9 +67,9 @@ export function canOpen(place) {
 }
 
 function split(place, tab, session, beside = {}) {
-  run("pane.split", { direction: place === "beside" ? "right" : "down", mod: "tc-docs", ...beside });
+  run("pane.split", { direction: place === "beside" ? "right" : "down", mod: MOD, ...beside });
   if (session) run("pane.focus", { pane: session });
-  keepPlaced(tab, { place, session });
+  keepPlaced(tab, { place, session: session ?? beside.pane ?? null });
 }
 
 // The terminal a tab of its own is opened from.
@@ -83,23 +79,48 @@ function openedFrom() {
 }
 
 // Beside a session the page takes a pane and the session keeps the keyboard. A tab with only the
-// page in it is reused when this space has one. `want` is what to show, or the page stays as it was left.
-function open(place = usual(), want = { asLeft: true }) {
-  const from = place === "tab" ? openedFrom() : null;
-  if (from || !want.asLeft) setShared(HANDOFF, { from, ...want, at: Date.now() });
-  if (place === "tab") {
-    const tabs = here();
-    const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
-    const tab = panes().find((p) => p.mod === "tc-docs" && tabs.has(p.tab) && !waits.has(p.tab) && p.tab !== focused()?.tab && within(p.tab).length === 1)?.tab;
-    if (tab) run("tab.select", { id: tab });
-    else run("tab.new", { mod: "tc-docs", name: LIST });
-    return;
-  }
-  split(place, focused()?.tab, focused()?.pane);
+// page in it is reused when this space has one. `want` is what to show.
+function open(place, want) {
+  if (place !== "tab") { ask({ from: null, ...want }, focused()?.tab); split(place, focused()?.tab, focused()?.pane); return; }
+  const tab = ownTab();
+  ask({ from: openedFrom(), ...want }, tab);
+  if (tab) run("tab.select", { id: tab });
+  else run("tab.new", { mod: MOD, name: pageOf(askedFor(want)).name });
+}
+// A tab the command palette just made for `page` goes to the one this space has already, so there's never a second.
+export function giveWay(page) {
+  const tab = focused()?.tab, other = ownTab();
+  if (!other) return;
+  ask({ page }, other);
+  run("tab.select", { id: other }); run("tab.close", { id: tab });
 }
 
-// Moves the page on screen, for this time only: the setting stays. Herdr can't move a mod's pane, so
-// another page opens and this one closes. `left` says which doc was open and where in it.
+// Home was a mod of its own until 12/2026, and Herdr keeps its panes after the mod is gone. Each gives its place to this
+// page, once. This can go when every computer has had an install since.
+const retired = new Set(); // Each is tried once, since one Herdr asks about before closing is still there a second later.
+export function retireHome() {
+  for (const { pane: old, tab } of panes().filter((p) => p.mod === "tc-home" && !retired.has(p.pane))) {
+    retired.add(old);
+    try { replace(old, tab); } catch (e) { console.log(`tc-docs: the old Home in ${tab} stays: ${e?.message ?? e}`); } // Its computer can be out of reach.
+  }
+}
+// The new page knows it's Home by its tab: from the name of one of its own, and from what's noted for a half.
+function replace(old, tab) {
+  const held = within(tab), beside = held.find((p) => p.terminal), here = tab === focused()?.tab;
+  if (held.length === 1) { run("tab.new", { mod: MOD, name: "Home", space: spaces().find((s) => s.tabs.some((one) => one.id === tab))?.id, focus: here }); run("tab.close", { id: tab }); return; }
+  run("pane.close", { pane: old }); // First, so the new one gets as much room as it had.
+  if (!beside || held.some((p) => p.mod === MOD)) return;
+  sayPage(tab, "home");
+  split(shared("tc.home.placed")?.[tab] === "below" ? "below" : "beside", tab, here ? beside.pane : null, { pane: beside.pane });
+}
+// A tab of this space with only the page in it, other than the shown one, or null. One that waits with a doc is that doc's.
+function ownTab() {
+  const tabs = here(), waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
+  return panes().find((p) => p.mod === MOD && tabs.has(p.tab) && !waits.has(p.tab) && p.tab !== focused()?.tab && within(p.tab).length === 1)?.tab ?? null;
+}
+
+// Moves the page on screen. Herdr can't move a mod's pane, so another page opens and this one closes. `left` says what
+// it showed, and for a doc where in it.
 export function moveDocs(place, left) {
   const shown = shownDocs(), tab = focused()?.tab, at = shownPlace();
   if (!shown || place === at) return;
@@ -108,27 +129,22 @@ export function moveDocs(place, left) {
   const want = { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null };
   if (place === "tab") open("tab", want);
   else {
-    setShared(HANDOFF, { ...want, at: Date.now() });
+    ask(want, beside.tab);
     if (shown.alone) run("tab.select", { id: beside.tab });
     // A page already beside it takes over, since two in one tab would both answer a command.
-    if (!shown.alone || !within(beside.tab).some((p) => p.mod === "tc-docs")) split(place, beside.tab, beside.pane, { pane: beside.pane });
+    if (!shown.alone || !within(beside.tab).some((p) => p.mod === MOD)) split(place, beside.tab, beside.pane, { pane: beside.pane });
   }
   if (shown.alone) run("tab.close", { id: tab });
   else run("pane.close", { pane: shown.pane });
 }
 
-// One of the sidebar row's places. A page already on screen moves itself there, since only it
-// knows where it's being read, and its own place puts it away as the row does.
-export function openAt(place) {
-  const at = shownPlace();
-  if (!shownDocs()) open(place);
-  else if (at === place) toggleDocs();
-  else run(`tc-docs.move=${place}`);
-}
-
-// A pane's header says the mod's own name until the pane has one.
+// A pane's header says the mod's own name until the pane has one, and then the page in it, unless someone named it.
 export function namePanes() {
-  for (const { mod, name, pane } of panes()) if (mod === "tc-docs" && !name) run("pane.rename", { pane, name: "Docs" });
+  const ours = new Set(PAGES.map((page) => page.name));
+  for (const { mod, name, pane, tab } of panes()) if (mod === MOD && (!name || ours.has(name))) {
+    const says = pageOf(pageIn(tab))?.name ?? LIST;
+    if (name !== says) try { run("pane.rename", { pane, name: says }); } catch { /* As for a tab's, below: asked again until it's named. */ }
+  }
 }
 
 // What a tab says while a doc is read in it. A tab bar cuts a name at its end, so what tells one doc from
@@ -141,50 +157,50 @@ export function tabName(title) {
 }
 
 // For each tab the page has named, that name, and until Herdr says it the one before it too. `first` is
-// what a tab not named yet was opened as. Any other name is someone's own and stays, "Docs" too.
+// what a tab not named yet can have been opened as. Any other name is someone's own and stays, "Docs" too.
 const NAMED = "tc.docs.named";
-const gave = (tab, first) => (shared(NAMED)?.[tab.id] ?? [first]).includes(tab.name);
+const gave = (tab, first) => (shared(NAMED)?.[tab.id] ?? first).includes(tab.name);
 const loadingTabs = () => machines().some((m) => m.layout === "loading");
-function keepNamed(tabs, id, names) {
-  // One not listed is gone only when its computer is there to list it. Another computer's name leads its tabs' ids.
-  const open = new Set(tabs.map((one) => one.id)), away = machines().filter((m) => m.layout !== "ready").map((m) => (m.name ? `${m.name}/` : ""));
-  const isAway = (one) => away.some((lead) => (lead ? one.startsWith(lead) : !one.includes("/"))), kept = Object.entries(shared(NAMED) ?? {}).filter(([one]) => open.has(one) || isAway(one));
-  setShared(NAMED, { ...Object.fromEntries(kept), [id]: names });
-}
+const keepNamed = (id, names) => setShared(NAMED, { ...stillOpen(shared(NAMED)), [id]: names });
 
-// Names the tab `id`, which the page is in, for the doc it shows, or "Docs" with none. False once the page
+// Names the tab `id`, which the page is in, for the doc it shows, or else for the page. False once the page
 // isn't in that tab any more. A tab of terminals that a page was put beside keeps its own name.
-export function nameTab(id, title) {
+export function nameTab(id, title, page = "docs") {
   const tabs = allTabs(), tab = tabs.find((one) => one.id === id), held = within(id);
-  if (!tab || !held.some((p) => p.mod === "tc-docs")) return false;
-  const name = title ? tabName(title) : LIST, waits = (shared(WAITING) ?? []).find((wait) => wait.tab === id);
+  if (!tab || !held.some((p) => p.mod === MOD)) return false;
+  const name = title ? tabName(title) : pageOf(page).name, waits = (shared(WAITING) ?? []).find((wait) => wait.tab === id);
   const said = shared(NAMED)?.[id];
-  if (said?.length > 1 && tab.name === said[0]) keepNamed(tabs, id, [tab.name]);
-  if (tab.name === name || !(gave(tab, waits?.name ?? LIST) || (!tab.named && held.length === 1))) return true;
+  if (said?.length > 1 && tab.name === said[0]) keepNamed(id, [tab.name]);
+  if (tab.name === name || !(gave(tab, waits ? [waits.name] : PAGES.map((one) => one.name)) || (!tab.named && held.length === 1))) return true;
   // Herdr refuses while it can't reach the tab's computer. The page asks again until it's named.
   try { run("tab.rename", { id, name }); } catch { return true; }
-  keepNamed(tabs, id, [name, tab.name]);
+  keepNamed(id, [name, tab.name]);
   return true;
 }
 
-const askForList = () => setShared(HANDOFF, { path: null, at: Date.now() });
-// The page at its list, whatever it was left on: what needs you leads it.
+const askForList = () => ask({ path: null }, focused()?.tab);
+// The page at Docs' list, whatever it was left on: what needs you leads it.
 export function openList() { if (shownDocs()) askForList(); else open(usual(), { path: null }); }
 
 // The page at the activity log, with one entry open when `id` names it, and its whole report too.
 export function openActivity(id = null, report = false) {
   const want = { activity: { id, report } };
-  if (shownDocs()) setShared(HANDOFF, { ...want, at: Date.now() }); else open(usual(), want);
+  if (shownDocs()) ask(want, focused().tab); else open(usual(), want);
 }
 
-// The sidebar row opens the page as it was left and closes it again. In a tab of its own,
-// where closing would close the tab, it goes to the list.
-export function toggleDocs() {
+// One of the four pages, in place of what the page on screen shows. Docs comes back on the doc it was left on.
+export function openPage(page) {
+  if (shownDocs()) ask({ page }, focused().tab); else open(usual(), { page });
+}
+
+// A button's press. On the page that is up already it puts one beside a terminal away again. In a tab of its own, where
+// closing it would close the tab, Docs goes to its list.
+export function pressPage(page) {
   const shown = shownDocs();
-  if (!shown) open();
-  else if (shown.alone) askForList();
+  if (!shown || shownPage() !== page) return openPage(page);
+  if (shown.alone) { if (page === "docs") askForList(); return; }
   // Closing it stops its script before it notes that the answers went, so they could go again.
-  else if (pageSending()) notify({ title: "Docs is still sending your answers", body: "Close it once they've gone.", level: "info" });
+  if (pageSending()) notify({ title: "Docs is still sending your answers", body: "Close it once they've gone.", level: "info" });
   else run("pane.close", { pane: shown.pane });
 }
 
@@ -197,9 +213,9 @@ const MAKING_MS = 5000;
 // Herdr doesn't say which tab a command made, so it is the new one with the name and a page.
 function found(wait) {
   if (wait.tab) return wait;
-  const tabs = allTabs(), made = tabs.find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === "tc-docs"));
+  const tabs = allTabs(), made = tabs.find((tab) => tab.name === wait.name && !wait.before.includes(tab.id) && within(tab.id).some((p) => p.mod === MOD));
   // The wait can end while the tab stays, and its name is still one Docs gave.
-  if (made) keepNamed(tabs, made.id, [wait.name]);
+  if (made) keepNamed(made.id, [wait.name]);
   return made ? { key: wait.key, name: wait.name, tab: made.id } : wait;
 }
 
@@ -214,7 +230,7 @@ export function tidyWaiting(over) {
     if (!wait.tab) return Date.now() - wait.at < MAKING_MS;
     const held = within(wait.tab);
     const tab = tabs.find((one) => one.id === wait.tab);
-    if (!tab || !gave(tab, wait.name) || held.some((p) => p.mod !== "tc-docs")) return false;
+    if (!tab || !gave(tab, [wait.name]) || held.some((p) => p.mod !== MOD)) return false;
     if (!held.length || wait.tab === focused()?.tab || sendUnderWay(wait) || !over(wait.key)) return true;
     run("tab.close", { id: wait.tab });
     return false;
@@ -235,7 +251,7 @@ export function waitWith(doc) {
   if (all.some((wait) => wait.key === doc.key)) return;
   const before = allTabs().map((tab) => tab.id);
   // The time gives each waiting tab a storage of its own, since Herdr keeps one per props.
-  run("tab.new", { mod: "tc-docs", name, props: { waiting: doc.path, at }, focus: false });
+  run("tab.new", { mod: MOD, name, props: { waiting: doc.path, at }, focus: false });
   setShared(WAITING, [...all, { key: doc.key, name, at, before }]);
 }
 
@@ -244,6 +260,6 @@ export function openDoc(path, question = null) {
   const file = fold(slash(path)), tabs = allTabs();
   const waits = (shared(WAITING) ?? []).map(found).find((wait) => fold(wait.key.replace(/^~/, slash(home()))) === file && tabs.some((tab) => tab.id === wait.tab));
   if (!waits && !shownDocs()) return open(usual(), { path, question });
-  setShared(HANDOFF, { path, question, from: waits ? openedFrom() : null, at: Date.now() });
+  ask({ path, question, from: waits ? openedFrom() : null }, waits?.tab ?? focused()?.tab);
   if (waits) run("tab.select", { id: waits.tab });
 }

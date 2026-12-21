@@ -1,14 +1,15 @@
-// What the tab bar needs of the sidebar, at the end, and before it what the Home page shows of it, put in Herdr's shared state for it (shared/home-data.js) while a Home is
-// on screen. Once a second at most, and only when something in it changed or a minute has gone by, since each
+// What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it, put in
+// Herdr's shared state for them (shared/home-data.js) while either is on screen. Once a second at most, and only when something in it changed or a minute has gone by, since each
 // change there redraws every mod.
 
-import { focused, panes, setShared, shared } from "herdr";
+import { setShared, shared } from "herdr";
+import { shownPage } from "./shared/pages.js";
 import { MARKS } from "./shared/work-states.js";
 
 const EVERY_MS = 1000;
 // Often enough that Home never takes a running sidebar for one that stopped (STALE_MS there).
 const AGAIN_MS = 60_000;
-const homeShown = () => { const tab = focused()?.tab; return panes().some((p) => p.mod === "tc-home" && p.tab === tab); };
+const homeShown = () => ["home", "agents"].includes(shownPage());
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there.

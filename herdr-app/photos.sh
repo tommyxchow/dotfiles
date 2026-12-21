@@ -219,6 +219,7 @@ open_window() {
   half="" docs=""
 }
 
+home_mod() { if [ -d "$tree/herdr-app/mods/tc-home" ]; then echo tc-home; else echo tc-docs; fi; }
 # Puts Home on a half of HQ's tab, the bottom of a tall window and the right of a
 # wide one, or takes it away. HQ keeps the focus, as when Home's row opens it.
 home_half() {
@@ -229,9 +230,11 @@ home_half() {
     half=""
   elif [ -z "$half" ]; then
     [ "${2#*x}" -le "${2%x*}" ] || side=down
-    app pane.split --direction "$side" --mod tc-home --pane "$hq_pane"
+    app pane.split --direction "$side" --mod "$(home_mod)" --pane "$hq_pane"
     half="$(printf '%s' "$said" | jq -r .pane)"
     app pane.focus --pane "$hq_pane"
+    # A set from before Home was one of the pages in tc-docs has it in a mod of its own.
+    [ "$(home_mod)" = tc-home ] || app tc-docs.page=home
     pause 1.2 # Home names its pane and reads the sidebar's lists once a second.
   fi
 }

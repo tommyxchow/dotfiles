@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { WEEKS, cardOf, countOf, firstMonday, strengths, weeksOf } = await loadMod("tc-home/grid.js");
+const { WEEKS, cardOf, countOf, firstMonday, strengths, weeksOf } = await loadMod("tc-docs/home-grid.js");
 const NOW = new Date(2026, 11, 23, 15, 0).getTime(); // A Wednesday.
 const at = (y, m, d) => new Date(y, m - 1, d).getTime();
 const weeksWith = (counts) => weeksOf(Object.fromEntries(counts.map((n, i) => [`2026-12-${String(i + 1).padStart(2, "0")}`, { one: n }])), NOW);

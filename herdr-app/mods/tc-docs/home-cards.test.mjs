@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, loadMod, style, text } from "../../test/fake-host.mjs";
+import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
@@ -12,22 +13,15 @@ const RUN = "https://github.com/o/r/actions/runs/7", run = { url: RUN, name: "CI
 
 // What looks.js knows of an agent outlives a page, so each test that looks at one names its own.
 // A page with these agents. `found` is what look.mjs answers, and `words` what each terminal says.
-async function home(agents, { found = {}, words = {}, width = 1490, height = 1000, ...state } = {}) {
-  const every = [], asked = [], tasks = [];
-  host.reset({
-    focused: { tab: "t1", pane: "p1" }, panes: [{ pane: "p2", tab: "t1", mod: "tc-home" }], agents: agents.map(({ address }) => ({ address, pane: `pane-${address}` })), terminals: agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 })),
-    shared: { [NEEDS]: { at: Date.now(), open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] }, [WORK]: { at: Date.now(), agents, loose: [] } },
+async function home(agents, { found = {}, words = {}, ...state } = {}) {
+  const asked = [], page = await homePage({
+    panes: [PAGE], agents: agents.map(({ address }) => ({ address, pane: `pane-${address}` })), terminals: agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 })),
+    shared: { [NEEDS]: { at: Date.now() + 1000, open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] }, [WORK]: { at: Date.now() + 1000, agents, loose: [] } },
     exec: async (_node, args) => { if (!args[0].endsWith("/look.mjs")) return { code: 1, stdout: "", stderr: "no" }; const all = JSON.parse(args[1]); asked.push(all); return { code: 0, stdout: JSON.stringify(typeof found === "function" ? found(all) : found), stderr: "" }; },
     hc: async ([, address]) => ({ code: 0, stdout: words[address] ?? "", stderr: "" }), ...state,
   });
-  let drew = 0;
-  const cx = { timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() { drew++; }, stop_propagation() {}, focus_handle: () => ({}), sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
-  const { default: Home } = await loadMod("tc-home/main.js"), it = new Home();
-  it.init(null, cx); it.width = width; it.height = height;
-  const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve)); }, draw = () => it.render(cx);
-  return { it, cx, asked, draw, at: (id) => find(draw(), id), click: (id) => find(draw(), id).handlers.on_click({}, cx), drew: () => drew, tick: async () => { draw(); every.forEach((fn) => fn(cx)); await settle(); } };
+  return { ...page, asked, tick: async () => { page.draw(); page.tick(); await page.settle(); } };
 }
-async function later(ms, fn) { const real = Date.now, at = real() + ms; Date.now = () => at; try { return await fn(); } finally { Date.now = real; } }
 const cards = (page) => findAll(page.draw(), (n) => /^foot-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 const many = (n) => Array.from({ length: n }, (_, i) => agent(`w${i}`));
 
@@ -170,7 +164,7 @@ test("an agent at rest is looked at again once another joins or leaves, or moves
   const its = agent("alone", "idle"), other = agent("joins", "idle", { folder: "/code/alone/deep" }), shares = (all) => all.filter(({ folder }) => folder.startsWith("/code/alone")).length > 1;
   const page = await home([its], { found: (all) => Object.fromEntries(all.map(({ id }) => [id, { seen: shares(all) ? null : change, run: null }])) });
   const turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
-  page.click("tab-agents");
+  page.show("agents");
   await page.tick();
   assert.match(text(page.at("look-alone")), /nav\.js/);
   turn(its, other);
@@ -194,7 +188,7 @@ test("what another agent changed in a shared checkout isn't put down to one at r
   const theirs = { ...change, key: "g", at: 9, name: "guest.js", path: "src/guest.js" };
   let answer = { mine: { seen: change }, late: { seen: null } };
   const page = await home([mine, late], { found: () => answer }), turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
-  page.click("tab-agents");
+  page.show("agents");
   await page.tick();
   turn(mine, late, guest); answer = { mine: { seen: null }, late: { seen: null }, guest: { seen: null } };
   await later(3000, page.tick);
@@ -214,7 +208,7 @@ test("a look owed, a run turning up, or its tab being read leaves an agent at re
     const its = agent(name, "done"), guest = agent("guest", "working", { folder: `/code/${name}` });
     let answer = { [name]: { seen: change, run: null } };
     const page = await home([its], { found: () => answer, sizes: {} }), turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
-    page.click("tab-agents");
+    page.show("agents");
     await page.tick();
     turn(its, guest); answer = { [name]: { seen: null, run: null }, guest: { seen: null } };
     await later(3000, page.tick);
@@ -231,7 +225,7 @@ test("a picture that lands in an agent's own folder at rest is its own, and is b
   let answer = { poses: { seen: change } };
   const page = await home([its], { found: () => answer }), turn = (...agents) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } }; };
   page.it.looks.picture = async (seen) => ({ ...seen, image: seen.path, size: null });
-  page.click("tab-agents");
+  page.show("agents");
   await page.tick();
   turn(its, guest); answer = { poses: { seen: shot }, guest: { seen: null } };
   await later(3000, page.tick);
@@ -244,7 +238,7 @@ test("a picture that lands in an agent's own folder at rest is its own, and is b
 test("an agent that worked again while no Home was on screen shows its new change, though the sidebar never says since when", async () => {
   const its = agent("hidden", "idle", { since: null }), page = await home([its], { found: () => answer }), turn = (more) => { host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents: [{ ...its, ...more }] } }; };
   let answer = { hidden: { seen: change, run: null } };
-  page.click("tab-agents");
+  page.show("agents");
   await page.tick();
   host.state.terminals = [{ address: "hidden", state: "live", labels: {}, turn: 2 }];
   turn({ plan: "/x/plan.md", state: "done" }); answer = { hidden: { seen: { ...change, key: "2", name: "second.js" }, run: null } };
@@ -275,14 +269,14 @@ test("a Home opened again reads an agent's last words again", async () => {
   assert.equal(await says(), "Second.");
 });
 
-test("a card open when Home goes away, or its tab changes, isn't still open on the way back", async () => {
+test("a card open when Home goes away, or another page takes its place, isn't still open on the way back", async () => {
   const page = await home([agent("left")]);
   await page.tick();
   page.it.cards.on = "home-left";
   await later(60_000, page.draw);
   assert.equal(page.it.cards.on, null);
   page.it.cards.on = "home-left";
-  page.click("tab-agents");
+  page.show("agents");
   assert.equal(page.it.cards.on, null);
 });
 
@@ -296,7 +290,7 @@ test("once its CI run is over with, the card goes back to the agent's own change
 });
 
 test("nothing is looked at with no Home on screen, or for another computer's agents", async () => {
-  const away = await home([agent("far")], { panes: [{ pane: "p2", tab: "t2", mod: "tc-home" }] });
+  const away = await home([agent("far")], { panes: [{ pane: "p2", tab: "t2", mod: "tc-docs" }] });
   await away.tick();
   assert.equal(away.asked.length, 0);
   const far = await home([agent("box/t1")], { words: { "box/t1": "● Hi from the box.\n" } });
@@ -305,14 +299,14 @@ test("nothing is looked at with no Home on screen, or for another computer's age
   assert.match(text(far.at("look-box/t1")), /Hi from the box/);
 });
 
-test("an agent on another tab of Home isn't looked at while its cards aren't drawn", async () => {
-  const page = await home([agent("nav")]);
-  page.click("tab-pipeline");
+test("an agent isn't looked at while the page shows its steps and not its card", async () => {
+  const page = await home([agent("nav")], { page: "agents" });
+  page.it.pick("steps");
   await page.tick();
   assert.equal(page.asked.length, 0);
 });
 
-test("Home shows what fits, one row on a short page and three on a tall one, and the Agents tab has them all", async () => {
+test("Home shows what fits, one row on a short page and three on a tall one, and Agents has them all", async () => {
   assert.equal(cards(await home(many(12))).length, 4);
   assert.equal(cards(await home(many(12), { height: 500 })).length, 2);
   assert.equal(cards(await home(many(12), { height: 2000 })).length, 6);
@@ -320,18 +314,19 @@ test("Home shows what fits, one row on a short page and three on a tall one, and
   assert.equal(cards(await home(many(12), { width: 420 })).length, 3);
   const page = await home(many(12));
   page.click("agents-more");
+  assert.equal(page.docs.pageId(), "agents");
   assert.equal(cards(page).length, 12);
 });
 
-test("an agent that only sits there is left to its tab, and with none under way the section isn't there", async () => {
+test("an agent that only sits there is left to Agents, and with none under way the section isn't there", async () => {
   const page = await home([agent("nav"), agent("idle", "idle", { steps: null })]);
   assert.deepEqual(cards(page), ["nav"]);
-  page.click("tab-agents");
+  page.show("agents");
   assert.deepEqual(cards(page), ["nav", "idle"]);
   const none = await home([]);
   assert.equal(none.at("section-agents"), null);
-  none.click("tab-agents");
-  assert.match(text(none.at("section-agents")), /No agents are running/);
+  none.show("agents");
+  assert.match(text(none.at("page-agents")), /No agents are running/);
 });
 
 test("it stands on the step under way, at the end once shipped, and on no step while nothing is known of its work", async () => {
@@ -378,7 +373,7 @@ test("the card that opens on its name has the state in a word, and the rest", as
 });
 
 test("a job that hasn't run a minute, one that did, and one that never began each read right", async () => {
-  const { jobSays, took } = await loadMod("tc-home/cards.js");
+  const { jobSays, took } = await loadMod("tc-docs/home-cards.js");
   assert.equal(took(59_000), "under 1m");
   assert.equal(took(3_900_000), "1h 5m");
   assert.equal(jobSays({ state: "running", from: 0 }, 180_000), "3m so far");
@@ -405,7 +400,7 @@ test("every color on the cards is one Herdr can read, in the real themes", async
 });
 
 test("an agent's pictures are looked for beside its plan and in the folder with its name", async () => {
-  const { foldersOf } = await loadMod("tc-home/looks.js");
+  const { foldersOf } = await loadMod("tc-docs/home-looks.js");
   assert.deepEqual(foldersOf({ name: "nav", plan: "C:\\Users\\me\\docs\\menu\\plan.md" }, "C:\\Users\\me"), ["C:/Users/me/docs/menu", "C:/Users/me/docs/nav"]);
   assert.deepEqual(foldersOf({ name: "nav", plan: "/home/me/code/plan.md" }, "/home/me"), ["/home/me/docs/nav"]);
   assert.deepEqual(foldersOf({ name: "fix the menu/now", plan: null }, "/home/me"), []);

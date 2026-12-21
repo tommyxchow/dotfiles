@@ -4,12 +4,13 @@
 import { image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./shared/look.js";
+import { MOD, PAGES, pageIn, pageOf } from "./shared/pages.js";
 import { ownTitle } from "./shared/titles.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { MARKS, urgency, workState } from "./shared/work-states.js";
 
-// Our pages, which have no program to take a name or a picture from. A page can name its own tab.
-const PAGES = { "tc-home": { name: "Home", icon: "mods/tc-home/house.svg" }, "tc-docs": { name: "Docs", icon: "mods/tc-docs/file-text.svg" } };
+// Our page, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
+const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
 
 // A terminal's folder as a name: "~" at home, else its last part.
 export function folderName(cwd) {
@@ -21,7 +22,7 @@ export function folderName(cwd) {
 // running is called by where it is, since they're all the same shell.
 export function paneName(pane, k) {
   if (!pane) return "Terminal";
-  if (pane.mod) return pane.name ?? PAGES[pane.mod]?.name ?? pane.title ?? pane.mod;
+  if (pane.mod) { const page = pageOn(pane); return page && (!pane.name || PAGES.some(({ name }) => name === pane.name)) ? page.name : pane.name ?? pane.title ?? pane.mod; }
   const { program } = pane;
   if (program?.agent) return k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal) || program.name;
   return pane.name || (program?.shell && folderName(pane.cwd)) || program?.name || "Terminal";
@@ -59,7 +60,7 @@ export function tabFace(tab, panes, live) {
   const states = own.map((pane) => paneState(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
   const doing = stateWords(state) && `${stateWords(state)}${report(state, live.get(own[states.indexOf(state)].terminal))}`;
   return {
-    name, state, others, icon: program?.icon ?? PAGES[lead?.mod]?.icon ?? null, tint: program ? Boolean(program.tint) : true,
+    name, state, others, icon: program?.icon ?? pageOn(lead)?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),
   };
 }

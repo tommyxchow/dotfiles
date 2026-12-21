@@ -27,7 +27,7 @@ async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", n
   const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
-  docs.init(null, cx);
+  docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
   await settle();
   docs.width = 1400;
   docs.show(KEY, cx);
@@ -639,15 +639,15 @@ test("a doc moved during its send is marked sent where it went, and can't be sen
   assert.equal(kept.sending, null);
 });
 
-test("the sidebar row doesn't close a Docs page while its answers are going", async () => {
+test("a press on Docs doesn't close its page while its answers are going", async () => {
   const send = slow(), page = await open({ hc: send.hc, panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }, { pane: "p2", terminal: "t14", tab: "tab1" }], focused: { tab: "tab1", pane: "p1" } });
   await page.click(page.choice(0, "b")); await page.click("answers-send");
-  const { toggleDocs } = await loadMod("../shared/docs-open.js");
+  const { pressPage } = await loadMod("../shared/docs-open.js");
   host.ran.length = 0;
-  toggleDocs();
+  pressPage("docs");
   assert.ok(!host.ran.some(([name]) => name === "pane.close"));
   await send.arrive();
-  toggleDocs();
+  pressPage("docs");
   assert.ok(host.ran.some(([name]) => name === "pane.close"), "and does once they've gone");
 });
 
@@ -687,7 +687,7 @@ test("a tab opened to wait with one doc doesn't take a request for another from 
   const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard() {}, focus_handle: () => ({ focus() {} }), timer: { every() {}, after() {} } };
   cx.spawn = (fn) => { fn(cx); };
   const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
-  docs.init(null, cx);
+  docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
   for (let i = 0; i < 4; i++) await settle();
 
   docs.takeHandoff(cx);

@@ -1,15 +1,14 @@
-// What Home shows that isn't the sidebar's to tell: today's activity log, the last weeks' commits, and the plan's limits.
+// What Home shows that isn't the sidebar's to tell: the last weeks' commits and the plan's limits.
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
 import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr";
-import { ActivityLog } from "./shared/activity-view.js";
-import { firstMonday } from "./grid.js";
-import { dayIndex, mondayOf, readWindows, windowsNow } from "./usage.js";
+import { firstMonday } from "./home-grid.js";
+import { dayIndex, mondayOf, readWindows, windowsNow } from "./home-usage.js";
 
 const COMMITS_MS = 3 * 60_000, SPEND_MS = 30 * 60_000;
 // Reading a week of sessions takes about ten seconds, and longer on a slower computer.
 const COMMITS_LIMIT = 60_000, SPEND_LIMIT = 180_000;
-// The dollars a week has on a plan with no windows, set with `herdr-app do "tc-home.budget=250"` and kept on this computer.
+// The dollars a week has on a plan with no windows, set with `herdr-app do "tc-docs.budget=250"` and kept on this computer.
 const BUDGET = "tc.home.budget";
 export const setBudget = (amount) => setShared(BUDGET, amount || null);
 
@@ -22,7 +21,7 @@ const due = (name, limit, now) => { const next = read(`${name}-next`) ?? 0; if (
 const local = (k) => !k.address.includes("/"); // Another computer can be on another account.
 
 export class HomeData {
-  constructor() { this.log = new ActivityLog(1); this.warned = new Set(); this.kept = {}; this.reload(); }
+  constructor() { this.warned = new Set(); this.kept = {}; this.reload(); }
 
   // Whether another Home has kept something newer.
   reload() {
@@ -56,7 +55,7 @@ export class HomeData {
 
   async count(cx) {
     const now = Date.now(), folders = new Set([...terminals().filter((k) => k.cwd && local(k)).map((k) => k.cwd), ...spaces().filter((s) => s.folder && !s.machine).map((s) => s.folder)]);
-    const found = await this.ask("commits", [`${appHome()}/mods/tc-home/commits.mjs`, String(firstMonday(now)), ...folders], COMMITS_LIMIT);
+    const found = await this.ask("commits", [`${appHome()}/mods/tc-docs/commits.mjs`, String(firstMonday(now)), ...folders], COMMITS_LIMIT);
     keep("commits-next", Date.now() + COMMITS_MS);
     if (found) this.keepNew("commits", { monday: mondayOf(now), ...found }, cx);
   }
@@ -82,7 +81,7 @@ export class HomeData {
       if (code === 0) return JSON.parse(stdout);
       why = String(stderr).trim().split("\n")[0];
     } catch (err) { why = String(err?.message ?? err); }
-    if (!this.warned.has(why)) console.log(`tc-home: ${name}: ${why}`);
+    if (!this.warned.has(why)) console.log(`tc-docs: home: ${name}: ${why}`);
     this.warned.add(why);
     return null;
   }

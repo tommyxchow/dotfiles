@@ -171,10 +171,19 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ![Home with what needs me on top and four agent cards](design-picks/home.webp)
 
-- **Won:** 168a, a bit of each section, with a tab for the whole of it. 178a, an agent's card shows what it's looking at and one line on what it's doing. 179a, Activity is one line a row with the rest on hover.
+- **Won:** 168a, a bit of each section, with a page for the whole of it. 178a, an agent's card shows what it's looking at and one line on what it's doing. 179a, Activity is one line a row with the rest on hover.
 - **Lost:** one long page, a wall of agents, cards full of an agent's last words, and two lines a row.
 - **Why:** the first card "feels a bit too cluttered". I wanted a "kinda cool interface that lets u basically see what each agent is doing". The mockups: "loving the dashboard mockups it's looking so freakin awesome".
-- **Source:** 12/20, `home-page`. The page is live, and its agent cards come next.
+- **Source:** 12/20, `home-page`. Live, agent cards included.
+
+### Four pages, one line of buttons
+
+![Two rows, a row of tabs and a Pipeline page that lost, and one line of four buttons that won](design-picks/one-page.webp)
+
+- **Won:** 271a, Home, Agents, Docs and Activity in one line at the sidebar's top left. 270a, one page that changes in place. 272a, the steps are a view of Agents, with a switch beside the title. 273a, no tabs on the page.
+- **Lost:** a grid of four, one Home row, a page of its own for each, Pipeline as a page, and a row of tabs that said the same words as the sidebar right beside it.
+- **Why:** each page is one press away, in half the rows, and nothing says the same thing twice.
+- **Source:** 12/21, `home-layout`. Live.
 
 ## Character and motion
 

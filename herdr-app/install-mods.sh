@@ -227,4 +227,10 @@ write_herdr_app_layout() {
     rm -rf "$dir"
     printf "  PRUNE %s (replaced by tc-side)\n" "$dir"
   done
+  # Home is a page of tc-docs. A pane still showing the old one gives its place to it (shared/docs-open.js).
+  dir="$HERDR_APP_DIR/mods/tc-home"
+  if [ -d "$dir" ]; then
+    rm -rf "$dir"
+    printf "  PRUNE %s (part of tc-docs now)\n" "$dir"
+  fi
 }

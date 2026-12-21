@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
+import { kids, host, loadMod, find, style, text, theme, focus_handle } from "../../test/fake-host.mjs";
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -203,11 +203,12 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
-test("the card lights the step a row is at in its state's color, and leaves the skipped ones hollow", async () => {
+test("the card has a check for a step that's done, its state's color on the one it's at, and a dash for a skipped one", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
   const dot = (step) => find(card, `dot-${id}-${step}`);
-  assert.deepEqual(["build", "ci", "shipped"].map((step) => style(dot(step), "bg")), [t.dim, stateColor(t, "wrong"), `${t.dim}59`]);
-  for (const step of ["plan", "review", "uat"]) assert.deepEqual([style(dot(step), "bg"), Boolean(style(dot(step), "border_color"))], [undefined, true], step);
+  const sign = (step) => { const [one] = kids(dot(step)); return /(check|minus)\.svg/.exec(JSON.stringify(one))?.[1] ?? style(one, "bg") ?? "ring"; };
+  assert.deepEqual(["build", "ci", "shipped"].map(sign), ["check", stateColor(t, "wrong"), "ring"]);
+  assert.deepEqual(["plan", "review", "uat"].map(sign), ["minus", "minus", "minus"]);
   assert.match(text(card), /Plan skipped: no plan file/);
 });
 

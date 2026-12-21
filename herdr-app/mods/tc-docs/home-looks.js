@@ -124,11 +124,11 @@ export class Looks {
   async ask(agents) {
     let why;
     try {
-      const { code, stdout, stderr } = await exec("node", [`${appHome()}/mods/tc-home/look.mjs`, JSON.stringify(agents)], { timeout: LIMIT_MS });
+      const { code, stdout, stderr } = await exec("node", [`${appHome()}/mods/tc-docs/look.mjs`, JSON.stringify(agents)], { timeout: LIMIT_MS });
       if (code === 0) return JSON.parse(stdout);
       why = String(stderr).trim().split("\n")[0];
     } catch (err) { why = String(err?.message ?? err); }
-    if (!this.warned) console.log(`tc-home: looks: ${why}`);
+    if (!this.warned) console.log(`tc-docs: home: looks: ${why}`);
     this.warned = true;
     return {};
   }
