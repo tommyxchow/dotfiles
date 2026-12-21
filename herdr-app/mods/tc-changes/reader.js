@@ -293,7 +293,7 @@ const RULE = /^(?:[|:*_ -]+|(?:```|~~~).*)$/; // A divider, the line under a tab
 const words = (text) => plain(text.split("\n").map((line) => line.trim()).filter((line) => !RULE.test(line))
   .map((line) => line.replace(/^(?:#{1,6}|[-*+]|\d+[.)])\s+/, "").split("|").map((cell) => cell.trim()).filter(Boolean).join("  ")).join("\n")).replace(/\n{2,}/g, "\n").trim();
 // What a removed piece said, or what it was when it had no words.
-const lostWords = (block) => words(block.kind === "text" ? flowed(said(block)) : said(block)) || (block.kind === "image" ? "Picture" : "Divider");
+const lostWords = (block) => words(block.kind === "text" ? flowed(said(block)) : said(block)) || (block.kind === "image" ? "Image" : "Divider");
 
 // A long table as its head and the rows around its new words, with their marks moved to fit, or null
 // when that leaves out too little to matter or nothing in it is marked.
@@ -545,7 +545,7 @@ export function fileNote(file, { sections = [], rewritten = false, noText = "" }
   const one = oneLine(file);
   if (one) return one;
   if (file.status === "U") return "Has merge conflicts";
-  const moved = file.oldPath && file.status !== "A" ? `Moved from ${file.oldPath}` : "", said = noText ? (/\.(?:png|jpe?g|gif|webp|bmp|ico)$/i.test(file.path) ? "Picture" : file.binary ? "Not text" : moved && noText === NO_TEXT ? "" : noText) : rewritten ? "Mostly rewritten" : file.status === "A" ? "New" : listed(sections);
+  const moved = file.oldPath && file.status !== "A" ? `Moved from ${file.oldPath}` : "", said = noText ? (/\.(?:png|jpe?g|gif|webp|bmp|ico)$/i.test(file.path) ? "Image" : file.binary ? "Binary file" : moved && noText === NO_TEXT ? "" : noText) : rewritten ? "Mostly rewritten" : file.status === "A" ? "New" : listed(sections);
   return [moved, said].filter(Boolean).join(". ");
 }
 
@@ -652,7 +652,7 @@ const PAGE_MOST = 200000; // A longer Markdown file is a data dump, shown as its
 export const readSection = (file, hunks, text) => toEnd(readSteps(file, hunks, text));
 export function* readSteps(file, hunks, text) {
   const now = text === null || text.includes("\0") ? null : splitLines(text), isNew = hunks === null || file.status === "A";
-  if (hunks === null && now === null) return { note: fileNote(file, { noText: text === null ? UNREAD : "Not text" }) };
+  if (hunks === null && now === null) return { note: fileNote(file, { noText: text === null ? UNREAD : "Binary file" }) };
   if (isNew && text === "") return { note: fileNote(file, { noText: "Empty" }) };
   if (hunks !== null && !hunks.length) return { note: fileNote(file, { noText: NO_TEXT }) };
   if (isMarkdown(file.path) && now && text.length <= PAGE_MOST) {

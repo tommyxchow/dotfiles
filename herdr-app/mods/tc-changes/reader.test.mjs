@@ -274,7 +274,7 @@ test("a file's line says where its changes are, or the one thing there is to say
   assert.equal(fileNote(file({ status: "D" })), "Deleted");
   assert.equal(fileNote(file({ path: "pnpm-lock.yaml" })), "Lockfile");
   assert.equal(fileNote(file({ status: "R", oldPath: "old/a.js" }), { noText: "No text changed" }), "Moved from old/a.js");
-  assert.equal(fileNote(file({ status: "A", path: "shot.png", binary: true }), { noText: "Not text" }), "Picture");
+  assert.equal(fileNote(file({ status: "A", path: "shot.png", binary: true }), { noText: "Binary file" }), "Image");
 });
 
 test("files with one name keep as much folder as tells them apart", () => {
@@ -292,7 +292,7 @@ test("a huge change shows the files that fit and leaves deleted and generated on
 });
 
 test("a file with nothing to read as text says so and shows nothing", () => {
-  assert.deepEqual(readSection({ path: "a.bin", status: "A", add: 0, del: 0, binary: true }, null, "a\0b"), { note: "Not text" });
+  assert.deepEqual(readSection({ path: "a.bin", status: "A", add: 0, del: 0, binary: true }, null, "a\0b"), { note: "Binary file" });
   assert.deepEqual(readSection({ path: "run.sh", status: "M", add: 0, del: 0 }, [], "x"), { note: "No text changed" });
   assert.equal(readSection({ path: "empty.md", status: "A", add: 0, del: 0 }, null, "").note, "Empty");
 });
@@ -320,7 +320,7 @@ test("a doc whose change its page can't show says so, and what was removed witho
   const read = (was, now) => readSection({ path: "a.md", status: "M", add: 1, del: 1 }, hunksOf(was, now), now), gone = (was, now) => pageItems(read(was, now).page).find((item) => item.kind === "gone").text;
 
   assert.equal(read("# A\n\n<!-- one -->\n\nText.\n", "# A\n\n<!-- two -->\n\nText.\n").note, "No visible text changed");
-  assert.equal(gone("# A\n\nText.\n\n![](a.png)\n\nMore.\n", "# A\n\nText.\n\nMore.\n"), "Picture");
+  assert.equal(gone("# A\n\nText.\n\n![](a.png)\n\nMore.\n", "# A\n\nText.\n\nMore.\n"), "Image");
   assert.equal(gone("# A\n\nText.\n\n---\n\nMore.\n", "# A\n\nText.\n\nMore.\n"), "Divider");
 });
 
@@ -347,7 +347,7 @@ test("a change to tests alone just says so, since a test's name is a sentence", 
 
 test("a file that can't be read isn't said to be unchanged", () => {
   assert.equal(readSection({ path: "a.csv", status: "A", fresh: true }, null, null).note, "Couldn't be read");
-  assert.equal(readSection({ path: "a.zip", status: "A", fresh: true }, null, "PK\0").note, "Not text");
+  assert.equal(readSection({ path: "a.zip", status: "A", fresh: true }, null, "PK\0").note, "Binary file");
 });
 
 // Herdr's script engine ignores these options, so a date made with them would differ there.
