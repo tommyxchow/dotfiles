@@ -1,4 +1,4 @@
-// The session picker tc-files and tc-changes start their header with: "Follow focus" first, then
+// The session picker tc-files and tc-changes start their header with: "Follow the active pane" first, then
 // every live agent whose folder is a git checkout, so a worker's worktree is two clicks away.
 // Each panel keeps its own `roots` cache and `pinned` session; this file finds the checkouts,
 // lists the sessions and draws the button and its menu.
@@ -93,8 +93,8 @@ export const PICKER_FLOOR = 120;
 // Wide enough for a 25-character title beside its folder's name, so the usual row cuts neither.
 const MENU_WIDTH = 360;
 
-// The button both panels' headers start with: the session the panel shows, and a menu of "Follow
-// focus" and every live agent whose folder is a checkout. A panel makes one in init().
+// The button both panels' headers start with: the session the panel shows, and a menu of "Follow the
+// active pane" and every live agent whose folder is a checkout. A panel makes one in init().
 export class SessionPicker {
   constructor(cx) { this.menu = new Menu("session-menu", cx); }
 
@@ -112,7 +112,7 @@ export class SessionPicker {
 
   // `here` is what following focus shows: its agent's address and its folder. `room` is the most
   // the button may take and `width` the panel's, which the menu stays inside. `onPin` gets the
-  // picked session's address, or null for Follow focus; `countOf` gives a session's row its number.
+  // picked session's address, or null for Follow the active pane; `countOf` gives a session's row its number.
   render(t, sessions, pinned, here, { room = PICKER_MAX, width = 0, onPin, countOf = () => 0 }) {
     const { session, name } = this.shown(sessions, pinned, here);
     // In a narrow header the icon gives way before the name is cut.
@@ -124,7 +124,7 @@ export class SessionPicker {
       .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(statusMark(session.status, t))))
       .when(Boolean(pinned), (e) => e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)));
     const rows = [
-      { id: "session-follow", label: "Follow focus", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
+      { id: "session-follow", label: "Follow the active pane", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
       ...sessions.map((s) => ({
         id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: statusMark(s.status, t), checked: pinned === s.address,
         note: basename(s.root) === s.label ? "" : basename(s.root), count: countOf(s) ? figures(countOf(s), TEXT) : null,
@@ -132,7 +132,7 @@ export class SessionPicker {
       })),
     ];
     const where = folderTip(name, session ? session.root : here.folder);
-    return this.menu.render(t, face, rows, { width: width ? Math.min(MENU_WIDTH, width - 12) : MENU_WIDTH, tip: pinned ? `Stays on ${where}` : `Following focus: ${where}` });
+    return this.menu.render(t, face, rows, { width: width ? Math.min(MENU_WIDTH, width - 12) : MENU_WIDTH, tip: pinned ? `Stays on ${where}` : `Following the active pane: ${where}` });
   }
 }
 

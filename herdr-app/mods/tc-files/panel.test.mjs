@@ -63,7 +63,7 @@ async function panelWith(state) {
 const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
 const rowIds = (root, menu) => kids(find(root, `${menu}-rows`)).map((row) => kids(row).find((n) => n.elementId).elementId);
 
-test("the session menu lists Follow focus, then each session in the order it started, not by name or address", async () => {
+test("the session menu lists Follow the active pane, then each session in the order it started, not by name or address", async () => {
   const panel = await panelWith(agentsIn(
     { address: "t5", title: "✳ Alpha", started: 1796515058000 },
     { address: "t2", title: "✳ Zeta", started: 1796515050000 },
@@ -77,7 +77,7 @@ test("the session menu lists Follow focus, then each session in the order it sta
   assert.equal(find(panel.render(cx), "session-menu-list"), null, "closed, only the button draws");
 });
 
-test("picking a session shows it with a pin and closes the menu, and Follow focus lets go", async () => {
+test("picking a session shows it with a pin and closes the menu, and Follow the active pane lets go", async () => {
   const panel = await panelWith({ ...agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }), focused: { terminal: "t1", cwd: "C:/repos/t1" } });
   const checked = () => { const root = openMenu(panel, panel.picker.menu); return rowIds(root, "session-menu").filter((id) => findAll(find(root, id), (n) => n.kind === "svg" && n.arg.endsWith("/check.svg")).length); };
   const button = () => find(panel.render(cx), "session-menu-button"), pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin.svg")).length === 1;

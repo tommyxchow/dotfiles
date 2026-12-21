@@ -50,7 +50,7 @@ test("a new copy of the panel names the focused session on its first frame", asy
   });
 
   assert.equal(text(find(root, "session-menu-button")), "nav-flicker", "before git answers");
-  assert.equal(find(root, "session-menu-button").tip, "Following focus: nav-flicker, in api");
+  assert.equal(find(root, "session-menu-button").tip, "Following the active pane: nav-flicker, in api");
 });
 
 test("the header names the folder when the focused pane has no agent", async () => {

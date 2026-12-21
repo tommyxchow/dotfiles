@@ -3,7 +3,7 @@
 // Modified by tc from Herdr's shipped `changes` mod (version in mod.json), under
 // the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo). Changes:
 // - One header row, the same in both panels: the session picker, the compare choices, the
-//   counts, the plan, View and the tab button. The picker's menu has "Follow focus" first and
+//   counts, the plan, View and the tab button. The picker's menu has "Follow the active pane" first and
 //   then every live agent whose folder is a git checkout, in the order they started, labelled by
 //   its name, else its tc.agent label, else its title (an OpenCode one without its "OC | "), else
 //   its folder, as tc-side's agents list names a row, with Herdr's agent status mark (tc's still
@@ -1155,7 +1155,7 @@ export default class Changes extends View {
     if (this.root) this.restoreTyped(); // The same checkout, which no load brings back.
   }
 
-  // Moves through "Follow focus" and then each session, wrapping.
+  // Moves through "Follow the active pane" and then each session, wrapping.
   step(by, cx) {
     const order = [null, ...this.sessions().map(s => s.address)];
     const at = Math.max(0, order.indexOf(this.pinned));
