@@ -54,6 +54,7 @@ export class EditorState {
 }
 export const Editor = { new: (state) => element("editor", state) };
 export const TextView = { markdown: (id, text) => element("text_view", { id, text }) };
+export const Button = { new: (id) => element("button").id(id) };
 // A popover keeps its button and its open content as children, so a test finds both.
 export const Popover = { new: (id) => element("popover").id(id) };
 // A hover card is closed until a pointer rests on it, so its content isn't on screen: a test reads

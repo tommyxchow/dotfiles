@@ -21,6 +21,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-home.budget=250"` sets the week's dollars, `tc-home.budget=0` clears it,
   and the spending comes from `token-spend --json`.
+- **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `tab.js` says what a tab is called
+  and which mark it has, `strip.js` works out where a dragged one lands, and `hidden.js` lists the ones scrolled out of
+  view. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
+  knows, like a failed CI run, under `MARKS` in `shared/work-states.js`.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, a hover that
   carries more than a line from `hover-card.js`, a list's rows from `row.js`, a text box from `field.js`,
@@ -33,7 +37,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `t.selected` don't cover from `lookOf(t)`. The shared pieces already read it, and draw a panel
   that isn't dressed as before. Changing `LOOK` there to `original` or `today` takes every dressed panel back.
 - Build a mod so changing it is cheap: each panel stands alone on the shared code, and a list a person might change, like kinds, steps, sections and their order, or colors, is data in one place with its default in code, read from the machine's settings where one exists, never scattered through the drawing code. That is structure, not options: don't add a setting nobody asked for, and don't split a list into its own file until another mod needs it.
-- A `tooltip` is a plain string that names an icon button or gives a value's full form; when a hover has to carry more, like a reason, several fields, or a link, use a `HoverCard`, and a `Popover` when it holds controls.
+- A few words that name an icon button or give a value's full form are a tooltip: `Tips` in `shared/hover-card.js`, one per view, with `tips.hide(cx)` in each control's press. Herdr's own `.tooltip()` can't be given our look, so it stays only on rows inside `v_virtual_list` and in panels not moved over yet. When a hover has to carry more, like a reason, several fields, or a link, use a hover card, and a `Popover` when it holds controls. One can't open inside another, so a control within a control with a tooltip changes the outer one's words.
+- `on_window_mouse_up` runs before the same release reaches the control under the pointer, so clear a remembered press there from a 1ms timer, or no click arrives. The Node tests can't show the order: click it in a private window.
 - Herdr can animate opacity, width, height, left and top, and a `.hover()` style never fades, so a hover that should fade is `lit` or `lights` from `shared/motion.js`. Give everything that moves its own `.id()`, since Herdr otherwise tells parts apart by place and a removed row hands its motion to the next. A row inside `v_virtual_list` takes no handlers: one makes the whole list draw blank with no error, so those rows keep `.hover()`. Keyboard picks, row selection, tab switches and diff lines stay instant.
 - **Herdr stops a draw that runs too long.** The page then shows "This view could not be
   re-rendered", while `herdr-app status` still lists no errors, so read the photo. Herdr's

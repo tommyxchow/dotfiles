@@ -65,11 +65,9 @@ import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard, fullBar } from "./shared/agent-card.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { STEP_BAR_PX, isShipped, stepBar } from "./shared/steps-view.js";
-import { stateColor, stateMark } from "./shared/work-states.js";
+import { stateColor, stateMark, urgency } from "./shared/work-states.js";
 import { wordsOf } from "./pipeline.js";
 
-const rank = { blocked: 4, wrong: 3.5, done: 3, shipped: 0.5, working: 2, waiting: 1.5, idle: 1 };
-const urgency = status => rank[status] ?? 0;
 // A status's color as text: the brighter red and the darker amber, which read at this size.
 const statusText = (t, status) => ({ blocked: t.ansi9, wrong: stateColor(t, "wrong"), working: amberText(t), done: greenText(t) })[status] ?? t[status];
 const sections = { blocked: "Needs you", wrong: "Went wrong", done: "Finished", working: "Working", waiting: "Waiting", idle: "Idle" };
@@ -554,6 +552,12 @@ export class AgentList {
         folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: work.row?.state === "running",
         model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0));
+  }
+
+  // For the tab bar (home.js): the marks it can't work out from what Herdr knows.
+  tabMarks() {
+    const { list } = this.current(terminals());
+    return Object.fromEntries(list.filter(a => a.pane).map(a => [a.address, this.marked(this.byAddr.get(a.address), a.status)]).filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state)));
   }
 
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.

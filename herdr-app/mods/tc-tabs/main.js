@@ -1,0 +1,536 @@
+// Modified by tc from Herdr's sheet-tabs (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in
+// the dotfiles repo). This copy draws the row over the sheet in the `tc` layout. Changes here:
+// - Dragging a tab shows where it lands before the drop: it lifts and follows the pointer, and the others step aside
+//   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
+//   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
+// - The middle button closes a tab, in the row and in the list of hidden ones (hidden.js).
+// - A tab's name, picture and mark come from tab.js: an agent is called and marked as its row in the sidebar is, a shell
+//   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
+// - A closed tab under the pointer lights up as a row does, and only the open one is joined to the sheet.
+// - Every tooltip is ours (shared/hover-card.js), and a tab's says its full name and its state in words, on each tab
+//   whose name is cut or that has a mark (Herdr's is the open tab's name).
+// - The new tab menu and the list of hidden tabs hang under their button (Herdr's open over it, at the pointer).
+// - A count of hidden tabs has the red dot when one of them needs you, and the orange mark when its work went wrong.
+// - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
+//   icon, which is Lucide's (ISC).
+
+import { View, div, svg, PathBuilder, Background } from "gpui-kit";
+import { Button, h_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, checking, run, openOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
+import { aside, landing, reordered, starts, total } from "./strip.js";
+import { liveTerminals, markOf, picture, tabFace, worst } from "./tab.js";
+import { Tips } from "./shared/hover-card.js";
+import { textPx } from "./shared/lines.js";
+import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
+import { Motion, NEXT, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
+import { stateMark } from "./shared/work-states.js";
+
+const TAB_HEIGHT = 35;
+// The open tab's corners, and the two curves at its feet that join it to the sheet.
+const FOOT = 9;
+const NAME_MOST = 170;
+// The measure is an estimate, so a name close to the edge counts as cut.
+const isCut = (name, room) => textPx(name, TEXT) > Math.min(NAME_MOST, room) - 8;
+// How far a press moves before it's a drag, so a click with a shaky hand still opens the tab, and how far under the
+// row the pointer has to be to call one off.
+const DRAG_FROM = 4, CALL_OFF = 60;
+// How long it's held at an end between one hidden tab and the next, so each can be seen as it comes.
+const PULL_MS = 260;
+// How long a drop is shown before Herdr has it, and then taken back.
+const SENT_MS = 1500;
+// The fade over tabs cut off at an end of the strip.
+const FADE = 36;
+// Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
+// put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
+const SLIDE = { duration: 160, easing: "ease-out" }, AT_ONCE = { duration: 1 };
+// The room at a tab's sides: its two feet, or for a closed one what keeps it off its neighbors when it's lit.
+const edge = ({ open, compact }) => (open ? (compact ? 0 : FOOT) : 2);
+const moreTabs = count => `${count} more ${count === 1 ? "tab" : "tabs"}`;
+
+// Black or white text, whichever reads better on a program's background.
+function inkOn(hex) {
+  const lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const [r, g, b] = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16)));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000000" : "#ffffff";
+}
+
+function shownPanel(panel, body) {
+  return panel && !panel.hidden ? body?.active ?? null : null;
+}
+
+function savedPanels() {
+  try {
+    const panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    if (panels && typeof panels === "object" && !Array.isArray(panels)) return panels;
+  } catch {}
+  return {};
+}
+
+export default class Tabs extends View {
+  init(_props, cx) {
+    this.motion = new Motion();
+    // Opened as the popup listing tabs scrolled out of view.
+    if (props()?.hidden) { this.menu = new HiddenTabs(props().hidden, cx); return; }
+    this.tips = new Tips();
+    this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
+    this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
+    this.last = null; // The tab the last press was on.
+    this.overClose = false; // Whether the pointer is on the open tab's ×.
+    this.middle = null; // The tab the middle button went down on.
+    this.scroll = ScrollHandle.new();
+    this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    this.shown = [];
+    this.widths = new Map();
+    this.edges = { left: [], right: [] };
+    // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
+    this.order = ""; this.drawnAt = new Map(); this.slides = null; this.turn = 0;
+    this.sent = null; // The order a drop asked for, until Herdr has it.
+  }
+
+  // The scroll position only settles after layout: look once things have moved.
+  measure(cx) {
+    if (!this.shown.length || this.measuring) return;
+    this.measuring = cx.timer.after(30, cx => {
+      this.measuring = null;
+      // Size observers schedule a fresh measurement when the strip gets space.
+      const next = this.hidden(), key = e => `${e.left}|${e.right}`;
+      if (key(next) !== key(this.edges)) { this.edges = next; cx.notify(); }
+    });
+  }
+
+  // Tabs at least partly scrolled out of view on each side, nearest first.
+  hidden() {
+    const off = this.scroll.offset().x, view = this.scroll.viewport_size().width;
+    const left = [], right = [];
+    if (view <= 0) return { left, right };
+    let x = 0;
+    for (const { id } of this.shown) {
+      const w = this.widths.get(id);
+      if (w === undefined) return this.edges;
+      if (x < off - 1) left.unshift(id);
+      else if (x + w > off + view + 1) right.push(id);
+      x += w;
+    }
+    return { left, right };
+  }
+
+  // ---- Dragging a tab
+
+  dragging() { return this.press?.place !== undefined; }
+  // Keeps the open tab in view, except around a drag, when the one that moves is.
+  showOpen(index) { if (index >= 0 && !this.dragging() && !this.rest) this.scroll.scroll_to_item(index); }
+
+  pressed(e, id) { this.press = { id, x: e.position.x / settings().zoom, scroll: this.scroll.offset().x }; }
+
+  // Every move in the window, since a drag goes on past the row's edge.
+  moved(e, cx) {
+    const press = this.press;
+    if (!press) return;
+    if (e.pressed_button !== "left") { this.press = null; cx.notify(); return; } // Let go where nothing said so.
+    const zoom = settings().zoom, by = e.position.x / zoom - press.x;
+    if (this.shown.length < 2 || (!this.dragging() && Math.abs(by) < DRAG_FROM)) return;
+    this.follow(by, e.local_position.y / zoom > TAB_HEIGHT + CALL_OFF, cx);
+  }
+
+  // Puts the dragged tab `by` from where it was pressed, inside what shows of the strip, and works out where it lands.
+  follow(by, off, cx) {
+    const press = this.press, ids = this.shown.map(tab => tab.id), wide = this.widths.get(press.id) ?? 0;
+    if (!ids.includes(press.id)) return;
+    const from = starts(ids, this.widths).get(press.id), all = total(ids, this.widths), start = this.scroll.offset().x, end = start + this.scroll.viewport_size().width;
+    const more = { left: start > 1, right: end < all - 1 }, fade = end - start >= wide + 2 * FADE ? FADE : 0, want = from + by + start - press.scroll;
+    // Short of the fades, which would cover it, but never moved off where it was picked up.
+    let least = more.left ? start + fade : 0, most = Math.max(least, (more.right ? end - fade : all) - wide);
+    if (start === press.scroll) { least = Math.min(least, from); most = Math.max(most, from); }
+    // Called off, it goes back to its slot at once, which says that letting go there moves nothing.
+    const left = off ? from : Math.max(least, Math.min(most, want)), place = off ? ids.indexOf(press.id) : landing(ids, this.widths, press.id, left);
+    const pull = off ? 0 : want < least && more.left ? -1 : want > most && more.right ? 1 : 0, same = left === press.left && place === press.place && off === press.off;
+    Object.assign(press, { by, left, place, off, pull });
+    if (pull) this.pull(cx);
+    if (!same) cx.notify();
+  }
+
+  // Held against an end of a strip that goes on there, it brings the next tab into view, and the one after, until it's
+  // let go or drawn back.
+  pull(cx) {
+    if (this.pulling) return;
+    this.pulling = cx.timer.after(PULL_MS, cx => {
+      const press = this.press, start = this.scroll.offset().x, end = start + this.scroll.viewport_size().width;
+      const next = press?.pull > 0 ? this.shown.findIndex(({ id }) => id !== press.id && this.drawnAt.get(id) + this.widths.get(id) > end + 1)
+        : press?.pull < 0 ? this.shown.findLastIndex(({ id }) => id !== press.id && this.drawnAt.get(id) < start - 1) : -1;
+      if (next < 0) { this.pulling = null; return; }
+      this.scroll.scroll_to_item(next);
+      this.measure(cx);
+      cx.notify();
+      // The strip has moved under it by then.
+      cx.timer.after(NEXT, cx => { this.pulling = null; if (this.dragging()) this.follow(this.press.by, this.press.off, cx); });
+    });
+  }
+
+  // Let go, wherever that is. It comes to rest from there, still lifted over the tabs it passes, which are already
+  // where they'll be.
+  dropped(cx) {
+    const press = this.press;
+    // A click is the tab's to answer, and Herdr tells the row first.
+    if (press && press.place === undefined) { cx.timer.after(1, () => { if (this.press === press) this.press = null; }); return; }
+    this.press = null;
+    if (!press) return;
+    const still = isStill(), rest = this.rest = { id: press.id, left: press.left, home: still };
+    if (!still) cx.timer.after(NEXT, cx => { rest.home = true; cx.notify(); });
+    cx.timer.after(2 * NEXT + SLIDE.duration, cx => {
+      if (this.rest !== rest) return;
+      this.rest = null;
+      this.showOpen(this.shown.findIndex(tab => tab.id === rest.id)); // Gone, or the next one picked up, it stays put.
+      this.measure(cx);
+      cx.notify();
+    });
+    const ids = this.shown.map(tab => tab.id);
+    if (ids.indexOf(press.id) !== press.place) {
+      run("tab.move", { id: press.id, index: press.place + 1 });
+      // Drawn moved at once, since a space on another machine takes a moment to say so.
+      const sent = this.sent = reordered(ids, press.id, press.place);
+      cx.timer.after(SENT_MS, cx => { if (this.sent === sent) { this.sent = null; cx.notify(); } });
+    }
+    cx.notify();
+  }
+
+  // The tabs as a drop just left them, until Herdr has them so too, or has others.
+  inOrder(tabs) {
+    const { sent } = this;
+    if (!sent) return tabs;
+    if (tabs.length !== sent.length || !tabs.every(tab => sent.includes(tab.id)) || tabs.every((tab, i) => tab.id === sent[i])) { this.sent = null; return tabs; }
+    return sent.map(id => tabs.find(tab => tab.id === id));
+  }
+
+  // Finds the tabs that were drawn somewhere else a moment ago, which start from there and slide to their place. None
+  // does on a first draw, in another space, or where the computer asks for less motion.
+  settle(ids, cx) {
+    const order = ids.join("|");
+    if (order === this.order) return;
+    this.order = order;
+    // Each is named anew, or Herdr would take the step from the old place to the new one for a move of its own.
+    this.turn++;
+    // Nor would it say that the pointer left one. It says so again for the one it's on now.
+    for (const id of ids) for (const part of ["tab", "close"]) this.motion.over.delete(`${part}-${id}`);
+    this.overClose = false;
+    if (this.tips.on?.startsWith("tab-")) this.tips.reset();
+    const at = starts(ids, this.widths), by = new Map(ids.map(id => [id, (this.drawnAt.get(id) ?? at.get(id)) - at.get(id)]).filter(([, px]) => Math.abs(px) > 1));
+    const slides = this.slides = by.size && !isStill() ? { by, home: false } : null;
+    if (slides) cx.timer.after(NEXT, cx => { slides.home = true; cx.notify(); });
+  }
+
+  // ---- What Herdr's own row does
+
+  savePanel(space, value) {
+    const panels = savedPanels();
+    if (checking() || panels[space] === value) return;
+    localStorage.setItem("panels", JSON.stringify({ ...panels, [space]: value }));
+  }
+
+  showPanel(value, cx) {
+    const pending = { want: value };
+    this.pending = pending;
+    // The commands and a reset can both land before the next paint.
+    cx.timer.after(1000, cx => {
+      if (this.pending !== pending) return;
+      this.pending = null;
+      cx.notify();
+    });
+    if (value) {
+      run("layout.select", { stack: "panel-body", child: value });
+      run("layout.show", { id: "panel" });
+    } else {
+      run("layout.hide", { id: "panel" });
+    }
+  }
+
+  choosePanel(space, value, cx) {
+    if (space) this.savePanel(space.id, value);
+    this.showPanel(value, cx);
+  }
+
+  syncSidebar(sidebar) {
+    const previous = this.sidebarMode;
+    const mode = this.sidebarMode = sidebarMode();
+    if (!sidebar) return;
+
+    const width = sidebar.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
+    // Only on a switch from rail, or while hidden: a visible sidebar being dragged narrow is the user's.
+    if (mode === "hide" && !expanded(width) && (previous === "rail" || sidebar.hidden)) {
+      if (previous === "rail" && !sidebar.hidden) hideSidebar();
+      const remembered = shared(sidebarWidthKey());
+      resizeSidebar(expanded(remembered) ? remembered : DEFAULT_SIDEBAR_WIDTH);
+    } else if (mode === "rail" && previous === "hide" && sidebar.hidden) {
+      if (expanded(width)) setShared(sidebarWidthKey(), width);
+      resizeSidebar(railWidth());
+      showSidebar();
+    }
+  }
+
+  // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
+  // small events per gesture: a short swipe or one smoothed notch (about
+  // 25 px) switches one tab, a longer swipe keeps going a tab per 60 px, at
+  // most one every 100 ms so each shows.
+  wheel(e) {
+    if (e.delta_lines) {
+      if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
+      return;
+    }
+    const s = this.swipe, now = Date.now();
+    // Phases often arrive only as moves (a macOS touchpad included): a pause
+    // or a turn starts a new gesture.
+    if (e.touch_phase === "started" || now - s.at > 250 || e.delta.y * s.acc < 0) Object.assign(s, { acc: 0, steps: 0 });
+    s.at = now;
+    s.acc += e.delta.y;
+    const need = s.steps ? 60 : 20;
+    if (Math.abs(s.acc) < need || now - s.last < 100) return;
+    s.acc -= Math.sign(s.acc) * need;
+    s.steps++;
+    s.last = now;
+    run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+  }
+
+  // The first space follows the saved layout clicks. Only a space switch
+  // restores a panel from the tab row's own store.
+  syncPanel(space, panel, body, enabled, cx) {
+    if (!space || !panel) return;
+    const now = shownPanel(panel, body);
+    const stored = savedPanels()[space.id];
+    if (space.id !== this.space) {
+      const switching = this.space !== undefined;
+      this.space = space.id;
+      this.pending = null;
+      const want = enabled.includes(stored) ? stored : null;
+      if (switching && want !== now) {
+        this.showPanel(want, cx);
+        return;
+      }
+    }
+    if (this.pending && this.pending.want !== now) return;
+    this.pending = null;
+    // Keep choices for panels available in a different composition.
+    if (now !== null || typeof stored !== "string" || enabled.includes(stored)) {
+      this.savePanel(space.id, now);
+    }
+  }
+
+  // ---- Drawing
+
+  // Any press takes the tooltip away, and doesn't start moving the window as one on the bare row does.
+  down(cx) { cx.stop_propagation(); this.last = null; this.tips.hide(cx); }
+
+  // A menu, hung under the button that was pressed, whose box is `under`, rather than over it at the pointer.
+  opens(spec) {
+    const box = this.under;
+    openOverlay({ kind: "popup", ...(box && { at: { x: box.x, y: box.y + box.height + 4 * settings().zoom } }), ...spec });
+  }
+
+  button(t, id, icon, label, action, { size = ROW, round = false, anchor } = {}) {
+    const el = lit(t, id, div(), { radius: round ? size / 2 : lookOf(t).corner }).size(size).flex_none().flex().items_center().justify_center()
+      .when(round, el => el.bg(t.raised)).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
+      .accessibility_label(label).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; }).on_click(action).child(icon);
+    return this.tips.tip(id, t, el, label, anchor);
+  }
+
+  // A tab with its feet or its margin, as the row has it and, `lifted`, as it is under the pointer.
+  tab(t, tab, face, { open, sheet, squeeze, compact, most }, lifted = false) {
+    const { corner, faint, line, tab: { tall, icon } } = lookOf(t), ink = open ? sheet?.ink ?? t.foreground : lifted ? t.foreground : t.muted;
+    const mark = squeeze ? null : stateMark(t, markOf(face.state)), pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
+    return h_flex().id(`tab-${tab.id}`).relative().items_center().flex_none().text_size(TEXT).text_color(ink).h(open ? TAB_HEIGHT : tall).px(open ? (squeeze ? 4 : 13) : 11)
+      .when(full, el => el.rounded_t(FOOT)).when(!full, el => el.rounded(corner))
+      .when(open, el => el.bg(sheet?.color ?? t.background).font_medium().when(Number.isFinite(most), el => el.max_w(most)))
+      .when(!open && !lifted && !this.dragging(), el => el.map(lights(t, `tab-${tab.id}`, { radius: corner })).hover(s => s.text_color(t.foreground)))
+      // Off the row, it has the surface and the edge of everything that floats.
+      .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
+      .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : 7).opacity(open || lifted ? 1 : icon).child(pic)))
+      // Cut in the middle, since sessions on one task often start with the same words.
+      .child(div().min_w(0).max_w(NAME_MOST).truncate().text_ellipsis_middle().child(face.name))
+      .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(7).flex_none().text_color(t.accent)))
+      // The mark's room opens and closes, so an agent that starts or stops doesn't make the tabs after it jump.
+      .child(h_flex().id(`mark-${tab.id}`).w(mark ? 7 + ICON : 0).h(ICON).flex_none().justify_end().overflow_hidden().when(!isStill(), el => el.transition("width", SLIDE))
+        .when(Boolean(mark), el => el.child(h_flex().w(ICON).flex_none().justify_center().child(mark))))
+      // Its box reaches past its glyph on every side, and the glyph keeps the place it would have alone.
+      .when(open && !squeeze, el => el.child(div().flex_none().ml(2).mr(-5).child(lit(t, `close-${tab.id}`, div(), { radius: corner - 3 }).size(22).flex().items_center().justify_center().cursor_pointer()
+        .text_color(sheet ? mix(sheet.color, sheet.ink, 0.78) : faint).hover(s => s.text_color(ink)).accessibility_label("Close tab")
+        .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
+        // One tooltip can't open inside another's, so the tab's own says this while the pointer is here.
+        .on_hover((on, cx) => { this.overClose = on; cx.notify(); }).child(svg("mods/pane/close.svg").size(12)))));
+  }
+
+  // A tab in its room, the open one with its feet.
+  slot(t, el, { open, sheet, compact }) {
+    const foot = side => svg(`mods/tc-tabs/foot-${side}.svg`).size(FOOT).absolute().bottom(0).text_color(sheet?.color ?? t.background);
+    return h_flex().relative().h(TAB_HEIGHT).items_center().flex_none().px(edge({ open, compact })).child(el)
+      .when(open && !compact, el => el.child(foot("left").left(0)).child(foot("right").right(0)));
+  }
+
+  render(cx) {
+    const t = dress(this.motion.on(theme(), cx));
+    if (this.menu) return this.menu.render(t);
+    const space = spaces().find(p => p.active);
+    const shown = this.inOrder(space?.tabs ?? []);
+    const active = shown.findIndex(tab => tab.active);
+    const selected = shown[active]?.id;
+    const allPanes = panes(), live = liveTerminals();
+    const root = layout(), sidebar = findNode(root, SIDEBAR.id), w = window(), zoom = settings().zoom;
+    rememberWidth(root, sidebar);
+    this.syncSidebar(sidebar);
+    // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
+    const leftMargin = findNode(root, "sheet-left-margin");
+    if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))
+      run(sidebar?.hidden ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
+    // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
+    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
+      ? Math.max(0, (root.traffic_lights[0] + 64) / zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+      : 0;
+    if (selected !== this.selected || active !== this.selectedIndex) {
+      this.selected = selected;
+      this.selectedIndex = active;
+      this.showOpen(active);
+    }
+    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const windows = w?.platform === "windows";
+    const rowWidth = (this.rowWidth ?? Infinity) / zoom;
+    const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
+    const restore = sidebar?.hidden ? 28 : 0;
+    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
+    const left = Math.max(compact ? 4 : 11, lightsPadding);
+    const right = compact ? 4 : 12;
+    const apart = compact ? 0 : 10; // Between + and the panels, when tabs take all the room there is.
+    const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
+    const tabRoom = rowWidth - left - right - restore - captionWidth - 28 - apart;
+    // Keep room for the active tab before giving any of it to the panels.
+    const panelWidths = (enabled.includes("files") ? 66 : 0) + (enabled.includes("changes") ? 92 : 0);
+    const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 34;
+    const panelLabels = tabRoom >= 110 + panelWidths;
+    const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
+    const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
+    const narrowTab = tabWidth < 145;
+
+    // A full-screen program that paints its own background (black, say) fills the sheet under the
+    // active tab: the tab takes that color too, so it still reads as part of the sheet.
+    const onSheet = allPanes.filter(p => p.tab === selected);
+    const sheetColor = (onSheet.find(p => p.zoomed) ?? (onSheet.length === 1 ? onSheet[0] : null))?.program_background ?? null;
+    const sheet = sheetColor && { color: sheetColor, ink: inkOn(sheetColor) };
+    const faces = new Map(shown.map(tab => [tab.id, tabFace(tab, allPanes, live)]));
+    const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: open && narrowTab, compact, most: Math.max(0, tabWidth - (compact ? 0 : 2 * FOOT)) });
+
+    this.shown = shown;
+    const ids = shown.map(tab => tab.id), here = new Set(ids);
+    // It closed, or another space came up, mid-drag.
+    if (this.press && !here.has(this.press.id)) this.press = null;
+    if (this.rest && !here.has(this.rest.id)) this.rest = null;
+    for (const id of this.widths.keys()) if (!here.has(id)) this.widths.delete(id);
+    if (this.selected !== this.closeOf) { this.closeOf = this.selected; this.overClose = false; } // Herdr never says the pointer left one that's gone.
+    this.settle(ids, cx);
+    const drag = this.dragging() ? this.press : null, at = starts(ids, this.widths), step = drag && aside(ids, this.widths, drag.id, drag.place);
+    this.drawnAt = new Map(ids.map(id => [id, at.get(id) + (step?.get(id) ?? 0)]));
+    const up = drag ? { id: drag.id, left: drag.left, policy: drag.off ? SLIDE : AT_ONCE } : this.rest ? { id: this.rest.id, left: this.rest.home ? at.get(this.rest.id) : this.rest.left, policy: SLIDE } : null;
+
+    const item = (tab, i) => {
+      const look = lookFor(tab), face = faces.get(tab.id), id = tab.id, coming = this.slides && !this.slides.home;
+      // A name that fits and has nothing to add needs no tooltip.
+      const says = drag ? null : look.open && this.overClose ? "Close tab" : look.squeeze || isCut(face.name, look.open ? look.most - 2 * 13 - 7 - ICON - (face.state ? 7 + ICON : 0) - 19 : Infinity) || face.state || face.others.length ? face.says : null;
+      const el = this.tab(t, tab, face, look)
+        .on_mouse_down("left", (e, cx) => {
+          // Both on this one, not the first on the × of one that has closed.
+          const twice = e.click_count === 2 && this.last === id;
+          this.down(cx); this.last = id; this.pressed(e, id);
+          if (twice) run("tab.rename", { id });
+        })
+        .on_mouse_up("left", () => { if (this.press?.id === id && !this.dragging()) run("tab.select", { id }); })
+        // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.
+        .on_mouse_down("middle", (_e, cx) => { this.down(cx); this.middle = id; })
+        .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle === id) run("tab.close", { id }); this.middle = null; })
+        .on_mouse_down("right", (_e, cx) => { this.down(cx); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id, space: space.id } } }); });
+      const inside = this.slot(t, this.tips.tip(`tab-${id}`, t, el, says), look);
+      return div().id(`tab-slot-${this.turn}-${id}`).relative().flex_none().left(step?.get(id) ?? (coming ? this.slides.by.get(id) : null) ?? 0).when(!isStill(), el => el.transition("left", coming ? AT_ONCE : SLIDE))
+        // A rename or status mark on this or an earlier tab can push the active one out.
+        .on_size_change((size, cx) => {
+          const wide = size.width / zoom;
+          if (this.widths.get(id) === wide) return; // Only drawn under a new name (settle).
+          this.widths.set(id, wide);
+          if (i <= active) { this.showOpen(active); cx.notify(); }
+          this.measure(cx);
+        })
+        // The dragged one leaves its room behind, which is the gap it would fill, with a soft slot to say so.
+        .child(up?.id === id ? div().relative().child(inside.opacity(0)).child(div().absolute().top((TAB_HEIGHT - ROW) / 2).left(edge(look)).right(edge(look)).h(ROW).rounded(lookOf(t).corner).bg(t.selected)) : inside);
+    };
+    // Last in the strip, so it's over the ones it passes.
+    const lifted = tab => div().id("tab-lifted").absolute().bottom(0).left(up.left).when(!isStill(), el => el.transition("left", up.policy)).child(this.slot(t, this.tab(t, tab, faces.get(tab.id), lookFor(tab), true), lookFor(tab)));
+
+    if (!shown.length) {
+      this.measuring?.cancel();
+      this.measuring = null;
+      this.edges = { left: [], right: [] };
+    }
+    const shape = `${ids}|${selected}|${this.rowWidth}`;
+    if (shape !== this.shape) { this.shape = shape; this.measure(cx); }
+    const hiddenLeft = this.edges.left.filter(id => here.has(id)), hiddenRight = this.edges.right.filter(id => here.has(id));
+    // How many tabs are off that side; a click lists them.
+    const more = (side, hidden) => {
+      const state = worst(hidden.map(id => faces.get(id).state));
+      const el = lit(t, `more-${side}`, h_flex()).h(ROW).px(8).gap(6).items_center().text_size(TEXT).font_medium().text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
+        .accessibility_label(moreTabs(hidden.length)).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; })
+        .on_click(() => this.opens({ mod: "tc-tabs", frame: "none", width: HIDDEN_WIDTH, height: hiddenHeight(hidden.length), props: { hidden } }))
+        .when(state === "blocked" || state === "wrong", el => el.child(stateMark(t, state))).child(side === "left" ? `‹ ${hidden.length}` : `${hidden.length} ›`);
+      return div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center().when(side === "left", el => el.mr(4)).when(side === "right", el => el.ml(4).mr(4))
+        .child(this.tips.tip(`more-${side}`, t, el, moreTabs(hidden.length)));
+    };
+    const rect = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
+    const fade = side => div().absolute().top(0).h_full().w(FADE).when(side === "left", el => el.left(0)).when(side === "right", el => el.right(0))
+      .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
+    const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+    this.syncPanel(space, panel, body, enabled, cx);
+    const panelButton = (id, label, icon) => {
+      const on = panel && !panel.hidden && body?.active === id;
+      const el = lit(t, `panel-${id}`, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(9).gap(6).flex_none().items_center().cursor_pointer()
+        .accessibility_label(label).text_size(TEXT).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover(s => s.text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => this.down(cx)).on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
+        .child(svg(icon).size(ICON)).when(panelLabels, el => el.child(label));
+      return this.tips.tip(`panel-${id}`, t, el, panelLabels ? null : label);
+    };
+    const windowIcon = name => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
+    const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
+    return h_flex().id("sheet-tab-row").relative().size_full().min_w(0).pl(left).pr(right).when(Boolean(drag), el => el.cursor_grabbing())
+      .on_size_change(({ width }, cx) => {
+        if (width === this.rowWidth) return;
+        this.rowWidth = width;
+        cx.notify();
+      })
+      .on_window_mouse_move((e, cx) => this.moved(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.dropped(cx))
+      // Let go somewhere else. A tab under the pointer is told after this.
+      .on_window_mouse_up("middle", (_e, cx) => { cx.timer.after(1, () => { this.middle = null; }); })
+      .on_scroll_wheel((e, cx) => { if (this.press) return; this.wheel(e); this.measure(cx); })
+      .when(Boolean(sidebar?.hidden), el => el.child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
+        .child(this.tips.tip("restore-sidebar", t, Button.new("restore-sidebar").size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner)
+          .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).focus(s => s.bg(t.selected))
+          .accessibility_label("Show sidebar").on_mouse_down("left", (_e, cx) => this.down(cx))
+          .on_click(toggleSidebar).child(svg("mods/workspace-chrome/sidebar.svg").size(ICON)), "Show sidebar", "top_left"))))
+      .when(hiddenLeft.length > 0, el => el.child(more("left", hiddenLeft)))
+      .child(div().relative().flex_initial().min_w(0).h_full()
+        .child(h_flex().id("tab-scroll").h_full().items_end().overflow_x_scroll().track_scroll(this.scroll)
+          // A second press on a × can land between tabs that are sliding over, which Herdr would take for its title bar's.
+          // The band above the tabs is the title bar's still.
+          .on_mouse_down("left", (e, cx) => { if (e.local_position.y >= e.bounds.height - TAB_HEIGHT * zoom) cx.stop_propagation(); })
+          .on_size_change((_size, cx) => { if (active >= 0) { this.showOpen(active); cx.notify(); } this.measure(cx); })
+          .children([...shown.map(item), ...shown.filter(tab => tab.id === up?.id).map(lifted)]))
+        // With room for little more than the open tab, they would fade that.
+        .when(hiddenLeft.length > 0 && !narrowTab, el => el.child(fade("left")))
+        .when(hiddenRight.length > 0 && !narrowTab, el => el.child(fade("right"))))
+      .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
+      .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
+        .child(this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () => this.opens({ mod: "new-menu", width: 250, height: 512 }))))
+      .child(div().flex_1().min_w(apart))
+      .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center().gap(2)
+        .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+        .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/tc-tabs/git-branch.svg")))
+        .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 14).gap(compact ? 4 : 8).flex_none()
+          .child(this.button(t, "minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), caption))
+          .child(this.button(t, "maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), caption))
+          .child(this.button(t, "close-window", windowIcon("close"), "Close window", () => run("window.close"), { ...caption, anchor: "top_right" })))));
+  }
+}

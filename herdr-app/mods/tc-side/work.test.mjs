@@ -71,6 +71,16 @@ test("work that's live keeps a green check and a green bar once its agent rests"
   assert.match(text(find(rest("nav"), "card-head-nav")), /Shipped/);
 });
 
+test("the tab bar is given the marks only the sidebar knows, and none for an agent whose turn says enough", async () => {
+  const marks = async (state) => { const { side, row } = await sidebar(state); row("nav"); return side.agents.tabMarks(); };
+  // One with a tab, as a session I start myself has.
+  const agents = (status) => [{ address: "nav", status, pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", program: claude, seq: 2, pinned: false, focused: false }];
+  assert.deepEqual(await marks({ workers: [worker("nav")], agents: agents("idle"), pushes: [push("nav", "failed")] }), { nav: "wrong" });
+  assert.deepEqual(await marks({ workers: [worker("nav")], agents: agents("idle"), pushes: [push("nav", "running")] }), { nav: "waiting" });
+  assert.deepEqual(await marks({ workers: [worker("nav")], agents: agents("idle"), pushes: [push("nav", "passed")] }), { nav: "shipped" });
+  assert.deepEqual(await marks({ workers: [worker("nav", { status: "working" })], agents: agents("working"), pushes: [push("nav", "failed")] }), {});
+});
+
 test("a plan Docs found is the first step, and a session's own label moves it on", async () => {
   const t = theme(), shared = { "tc.docs.plans": [{ address: "nav", path: "/docs/nav/plan.md", title: "A calmer nav" }] };
   const planned = await sidebar({ workers: [worker("nav")], shared });
@@ -188,4 +198,14 @@ test("while Herdr is loading, no agent's work shows as nobody's", async () => {
 test("an agent on a failed run has the working color, since it's on it", async () => {
   const { slots } = await sidebar({ workers: [worker("nav", { status: "working" })], pushes: [push("nav", "failed")] });
   assert.equal(slots("nav")[2], stateColor(theme(), "working"));
+});
+
+test("the marks for the tabs are shared once a second at most, and only when one changed", async () => {
+  const { MarkShare } = await loadMod("tc-side/home.js"), marks = [{ a: "wrong" }, { a: "wrong" }, null, {}], heard = [];
+  let reads = 0;
+  const share = new MarkShare(() => (reads++, marks.shift()));
+  host.reset({ shared: new Proxy({}, { set: (to, key, value) => { heard.push(value); to[key] = value; return true; } }) });
+  for (const now of [1000, 1500, 2000, 3000, 4000]) share.tick(now);
+  assert.equal(reads, 4);
+  assert.deepEqual(heard, [{ a: "wrong" }, {}], "and an unknown one leaves the last there");
 });

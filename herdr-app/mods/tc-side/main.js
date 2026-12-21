@@ -30,7 +30,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { searchBox, topRow } from "./top.js";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
-import { HomeShare } from "./home.js";
+import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, SidebarMenu, icon } from "./menus.js";
 import { LIST_FADE, loading } from "./parts.js";
@@ -76,9 +76,11 @@ export default class SheetSide extends View {
       // A fade comes or goes when rows or the list's height change, which the
       // list's own events don't all report.
       const home = this.agents && new HomeShare(WORK, () => (loading() ? null : { agents: this.agents.forHome(), loose: this.sections.forHome() }));
+      const marks = this.agents && new MarkShare(() => (loading() ? null : this.agents.tabMarks()));
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         home?.tick();
+        marks?.tick();
         if (this.part === "spaces") this.fitSpaces();
         if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify();
         this.sections?.moved(cx);

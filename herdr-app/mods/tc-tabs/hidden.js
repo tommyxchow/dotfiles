@@ -1,0 +1,56 @@
+// The popup that lists the tabs scrolled out of view, opened by the count at either end of the strip.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { closeOverlay, panes, props, run, spaces } from "herdr";
+import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
+import { NO_FILL, lights } from "./shared/motion.js";
+import { stateMark } from "./shared/work-states.js";
+import { liveTerminals, markOf, picture, tabFace } from "./tab.js";
+
+export const HIDDEN_WIDTH = 240;
+const MOST = 9; // Rows before it scrolls. Half of the next one shows, which says there's more.
+export const hiddenHeight = (count) => 2 * (FLOAT_PAD + 1) + ROW * (count > MOST ? MOST + 0.5 : count);
+
+export class HiddenTabs {
+  constructor(ids, cx) {
+    this.ids = ids; this.at = 0; this.middle = null; // The tab the middle button went down on.
+    this.focus = cx.focus_handle(); this.scroll = ScrollHandle.new();
+    this.focus.focus();
+  }
+
+  render(t) {
+    const close = () => closeOverlay(props().overlay), all = panes(), live = liveTerminals();
+    const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.ids.includes(tab.id)), long = tabs.length > MOST;
+    this.at = Math.max(0, Math.min(this.at, tabs.length - 1)); // The one it was on can have closed.
+    const pick = (tab) => { close(); run("tab.select", { id: tab.id }); };
+    // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own. It has no shadow,
+    // which Herdr would cut off square at the popup's edge.
+    const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1;
+    return v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
+      .when(long, (el) => el.h(hiddenHeight(tabs.length)).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") close();
+        else if ((e.key === "up" || e.key === "down") && tabs.length) {
+          this.at = (this.at + (e.key === "down" ? 1 : tabs.length - 1)) % tabs.length;
+          if (long) this.scroll.scroll_to_item(this.at);
+        }
+        else if (e.key === "enter") { if (tabs[this.at]) pick(tabs[this.at]); }
+        else return;
+        cx.stop_propagation();
+        cx.notify();
+      })
+      .children(tabs.map((tab, i) => {
+        const face = tabFace(tab, all, live), on = i === this.at, id = `hidden-tab-${tab.id}`;
+        return h_flex().id(id).h(ROW).px(8).gap(8).rounded(corner).items_center().flex_none().text_color(t.foreground).cursor_pointer()
+          .when(on, (el) => el.bg(t.selected)).map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
+          .on_click(() => pick(tab))
+          // The middle button closes a tab here as it does in the strip, and the list stays for the next one.
+          .on_mouse_down("middle", () => { this.middle = tab.id; })
+          .on_mouse_up("middle", (_e, cx) => { cx.stop_propagation(); if (this.middle !== tab.id) return; this.middle = null; if (tabs.length === 1) close(); run("tab.close", { id: tab.id }); })
+          .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
+          .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(face.name))
+          .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, markOf(face.state))].filter(Boolean)));
+      }));
+  }
+}

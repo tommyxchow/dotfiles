@@ -79,6 +79,8 @@ const approved = (t) => {
     apart: 1, drop: 4,
     // The six steps: one is `w` by `h`, and the one it's on is `nowW` by `nowH`.
     steps: { w: 7, h: 4, nowW: 18, nowH: 6, gap: 3 },
+    // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
+    tab: { tall: ROW, icon: 1 },
   };
 };
 
@@ -89,12 +91,13 @@ const today = (t) => ({
   over: t.hover, on: t.selected, picked: t.raised, faint: t.dim, line: t.border, rule: t.border, card: t.hover, cardOver: t.selected,
   key: NONE, keyOver: t.hover, keySide: null, solidSide: null, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
   corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { w: 10, h: 4, nowW: 10, nowH: 4, gap: 2 },
+  tab: { tall: 35, icon: 0.6 },
 });
 
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
 const original = (t) => {
   const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
-  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border };
+  return { ...today(t), over, on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), key: over, keyOver: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
 };
 
 // The one word to change to go back: `original`, or `today`.

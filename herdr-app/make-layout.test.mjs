@@ -108,13 +108,16 @@ test("the panels move to tc-files and tc-changes and stay bare", () => {
   assert.deepEqual(at(tc, 1, 2, 1).content, { mod: "tc-changes", props: { bare: true } });
 });
 
+test("the row of tabs moves to tc-tabs", () => {
+  assert.deepEqual(at(tcLayout(main(), "0.1.20"), 1, 0), { id: "tabs", content: { mod: "tc-tabs" } });
+});
+
 test("everything else is main's own, so saved sizes and Look choices keep applying", () => {
   const tc = tcLayout(main(), "0.1.20");
 
   assert.equal(tc.id, "root");
   assert.equal(at(tc, 0).size, 268);
   assert.deepEqual(tc.options.space_marks, { kind: "choice", default: "dot" });
-  assert.deepEqual(at(tc, 1, 0).content, { mod: "sheet-tabs" });
   assert.deepEqual(at(tc, 1, 1).content, { kind: "workspace" });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
 });
