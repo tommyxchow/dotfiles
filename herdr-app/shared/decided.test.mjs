@@ -106,8 +106,8 @@ test("an entry's answers read back with what each beat, and one whose story says
 
 test("a question's number stays on one line at a page's bigger size", () => {
   assert.ok(idPx("44", 14) > idPx("44"));
-  const entry = decision([menu], { m: { pick: "a" } });
-  const [number] = findAll(answersStory(theme(), { ...entry, answers: recorded([menu], { m: { pick: "a" } }, {}) }, { size: 14 }), (el) => text(el) === "41" && style(el, "whitespace_nowrap") !== undefined);
+  const said = { m: { pick: "a" }, t: { pick: "a" } }, entry = decision([menu, tax], said);
+  const [number] = findAll(answersStory(theme(), { ...entry, answers: recorded([menu, tax], said, {}) }, { size: 14 }), (el) => text(el) === "41" && style(el, "whitespace_nowrap") !== undefined);
   assert.ok(number);
 });
 
@@ -116,6 +116,13 @@ test("a choice whose words the log never got is never a letter alone: it says it
   assert.match(text(answersStory(theme(), entry("b", "for now"))), /Picked bYour note: for nowOver a and c$/);
   assert.deepEqual(choicesOf({ pick: "b", says: "two", over: [{ letter: "a", says: "" }, { letter: "c", says: "three" }] }).map((one) => [one.letter, one.words]), [["b", "Two"], ["c", "Three"], ["", "Over a"]]);
   assert.equal(text(lostRow(theme(), [{ letter: "", words: "Over a and c" }], { wide: 16, high: 19, gap: 6 }, 300, (words) => div().child(words))), "Over a and c");
+});
+
+test("one answer's question isn't said again under a title that has it, and is where the title was cut or has several", () => {
+  const long = { ...menu, title: `Should the menu stay open ${"for a while ".repeat(12)}after a pick?` }, drawn = (asks) => { const said = Object.fromEntries(asks.map((ask) => [ask.key, { pick: "a" }])); return text(answersStory(theme(), { ...decision(asks, said), answers: recorded(asks, said, {}) })); };
+  assert.equal(drawn([menu]), "aStay openbClose at once");
+  assert.match(drawn([long]), /^41Should the menu stay open/);
+  assert.match(drawn([menu, tax]), /^41Should the menu.*42Which tax line/);
 });
 
 test("the check is beside its letter and level with it, whatever room the number has", () => {

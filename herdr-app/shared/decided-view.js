@@ -50,12 +50,12 @@ export function choiceRows(t, one, at) {
   return [...choicesOf(one).flatMap((choice) => [choiceRow(t, choice, at, words), ...(choice.won && one.pick && one.note ? [note(choice.letter)] : [])]), ...(one.back && one.note ? [note()] : [])];
 }
 
-// An Activity entry's answers, whole, or null for one that isn't a list of them, whose own words are shown then.
+// An Activity entry's answers, whole, but for a question its title has already asked, or null for one that isn't a list of them, whose own words are shown then.
 export function answersStory(t, entry, { size = TEXT, high = Math.round(size * 1.45), gap = 6 } = {}) {
   const answers = toldIn(entry);
   if (!answers) return null;
-  const wide = Math.max(...answers.map((one) => idPx(one.id, size))), words = (text) => div().line_height(`${high}px`).child(text);
+  const said = answers.length === 1 && entry.title.endsWith(answers[0].title), wide = said ? ICON : Math.max(...answers.map((one) => idPx(one.id, size))), words = (text) => div().line_height(`${high}px`).child(text);
   return v_flex().gap(12).children(answers.map((one) => v_flex().gap(2)
-    .child(h_flex().gap(gap).items_start().text_color(t.muted).child(words(one.id ?? "").w(wide).flex_none().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint)).child(words(one.title).flex_1().min_w(0)))
+    .when(!said, (el) => el.child(h_flex().gap(gap).items_start().text_color(t.muted).child(words(one.id ?? "").w(wide).flex_none().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint)).child(words(one.title).flex_1().min_w(0))))
     .children(choiceRows(t, one, { wide, high, gap, size }))));
 }
