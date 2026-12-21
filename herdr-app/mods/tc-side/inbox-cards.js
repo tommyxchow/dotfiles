@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { cardWords } from "./shared/agent-card.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { choicesOf, idPx } from "./shared/decided-view.js";
+import { choiceRows, idPx } from "./shared/decided-view.js";
 import { capital } from "./shared/decision.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
@@ -45,7 +45,11 @@ export const cardTop = (t, lead, title, under, column = COLUMN) => h_flex().item
 // An icon in that column, level with the first line.
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 
-const tick = (t, high = LINE) => h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).text_color(t.ansi2));
+// Where a question's words start on its card, past its number.
+export const columnOf = (id) => idPx(id) + 6;
+
+// What was answered, with its check right after it, since one at the far end would stand alone. A pixel down is the middle of the words.
+const checked = (t, el, high = LINE) => [el.min_w(0), h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).relative().top(1).text_color(t.ansi2))];
 
 // What a choice says beside its letter, on a card and where you pick it (inbox.js): its name with what it is at the end,
 // its reason, and what it gives up. `on` is the one that counts, your pick or else the recommended one, `room` how
@@ -53,11 +57,10 @@ const tick = (t, high = LINE) => h_flex().h(high).flex_none().items_center().chi
 export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE }) {
   const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
   // Beside a long name the tag would squeeze it, so it goes over it.
-  const over = Boolean(tag) && twoLines(name, TEXT, room - TAG).cut, tagged = () => div().flex_none().text_color(faint).child(tag);
+  const named = div().text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name), over = Boolean(tag) && twoLines(name, TEXT, room - TAG).cut, tagged = () => div().flex_none().text_color(faint).child(tag);
   return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
-    .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name))
-      .when(Boolean(tag) && !over, (el) => el.child(tagged()))
-      .when(sent && on, (el) => el.child(tick(t, high))))
+    .child(h_flex().gap(GAP).items_start().children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
+      .when(Boolean(tag) && !over, (el) => el.child(tagged())))
     .when(Boolean(label && why), (el) => el.child(div().text_color(sent && !on ? faint : t.muted).child(why)))
     .when(Boolean(drops), (el) => el.child(h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(`Drops ${drops}`))))
     // With what it came with.
@@ -67,7 +70,7 @@ export function choiceWords(t, { label, why: whole, recommended }, { on, picked,
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
 // round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is.
 export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null }) {
-  const { faint, corner } = lookOf(t), sent = Boolean(answer.sent), column = idPx(ask.id) + 6, note = answer.note?.trim();
+  const { faint, corner } = lookOf(t), sent = Boolean(answer.sent), column = columnOf(ask.id), note = answer.note?.trim();
   // What went in your own words, or as a note alone, picks none of them.
   const own = answer.own?.words ?? (!answer.pick && answer.words ? `\u201c${answer.words}\u201d` : ""), counts = answer.pick ?? (sent || own ? null : ask.options.find((option) => option.recommended)?.letter);
   const surface = (el, on) => el.when(on, (box) => box.mx(-REACH).px(REACH).py(7).rounded(corner).bg(t.selected));
@@ -79,15 +82,17 @@ export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when =
   };
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.ansi9).child(ask.id ? String(ask.id) : svg(DOC).size(ICON).mt(2)), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
     .children(ask.options.map(row))
-    .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(div().flex_1().min_w(0).font_medium().child(own)).when(sent, (box) => box.child(tick(t)))))
+    .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(h_flex().flex_1().min_w(0).gap(GAP).items_start().children(sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)]))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
     .when(Boolean(last), (el) => el.child(div().pl(column).text_color(t.muted).child(last)));
 }
 
-// The same for one you answered, as the log has it (shared/decision.js).
-export function answeredCard(t, one, more) {
-  const choices = choicesOf(one), won = choices.find((choice) => choice.won), options = choices.filter((choice) => choice.letter).map(({ letter, words }) => ({ letter, label: words, why: "" }));
-  return questionCard(t, { ask: { id: one.id, title: one.title, options }, answer: { pick: one.pick, note: one.note, sent: true, own: won?.letter ? null : won }, ...more });
+// One you answered, as the log has it (shared/decision.js), drawn as the list and Activity draw it. Nothing on it is
+// left to pick, so no choice has the filled surface of one that can be. `titled` draws its title.
+export function answeredCard(t, one, { owner = {}, doc = "", when = "", under = null, titled = (words) => words } = {}) {
+  const column = columnOf(one.id), number = div().whitespace_nowrap().font_semibold().text_color(lookOf(t).faint).child(one.id ? String(one.id) : svg(DOC).size(ICON).mt(2));
+  return v_flex().gap(8).child(cardTop(t, number, titled(one.title), under ?? from(t, owner, { doc, when }, ROOM - column), column))
+    .child(v_flex().gap(2).children(choiceRows(t, one, { wide: idPx(one.id), high: LINE, gap: column - idPx(one.id) })));
 }
 
 // Whether an ask has words that aren't its questions'.

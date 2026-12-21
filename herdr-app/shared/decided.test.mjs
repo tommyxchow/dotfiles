@@ -6,7 +6,7 @@ import { findAll, host, kids, loadMod, style, text, theme } from "../test/fake-h
 
 const { logDecision } = await loadMod("../shared/decided.js");
 const { div } = await import("../test/fake-modules/gpui-kit.mjs");
-const { answersStory, idPx, lostRow } = await loadMod("../shared/decided-view.js");
+const { answersStory, checkMark, choiceRow, choicesOf, idPx, lostRow } = await loadMod("../shared/decided-view.js");
 const menu = { id: 41, key: "m", title: "Should the menu stay open after a pick?", options: [{ letter: "a", label: "stay open", why: "Less clicking." }, { letter: "b", label: "close at once" }] };
 // As Docs reads one from a doc, its words with Markdown in them.
 const tax = { id: "42", key: "t", title: "Which tax line goes **first**", options: [{ letter: "a", label: { text: "" }, body: { text: "The state's, as `now`." } }, { letter: "b", label: { text: "The county's." }, body: { text: "It changes more often." } }] };
@@ -109,6 +109,19 @@ test("a question's number stays on one line at a page's bigger size", () => {
   const entry = decision([menu], { m: { pick: "a" } });
   const [number] = findAll(answersStory(theme(), { ...entry, answers: recorded([menu], { m: { pick: "a" } }, {}) }, { size: 14 }), (el) => text(el) === "41" && style(el, "whitespace_nowrap") !== undefined);
   assert.ok(number);
+});
+
+test("a choice whose words the log never got is never a letter alone: it says it was picked, and what lost with it goes on one line", () => {
+  const bare = { ...menu, options: ["a", "b", "c"].map((letter) => ({ letter, label: "" })) }, entry = (pick, note) => ({ ...decision([bare], { m: { pick, note } }), answers: recorded([bare], { m: { pick, note } }, {}) });
+  assert.match(text(answersStory(theme(), entry("b", "for now"))), /Picked bYour note: for nowOver a and c$/);
+  assert.deepEqual(choicesOf({ pick: "b", says: "two", over: [{ letter: "a", says: "" }, { letter: "c", says: "three" }] }).map((one) => [one.letter, one.words]), [["b", "Two"], ["c", "Three"], ["", "Over a"]]);
+  assert.equal(text(lostRow(theme(), [{ letter: "", words: "Over a and c" }], { wide: 16, high: 19, gap: 6 }, 300, (words) => div().child(words))), "Over a and c");
+});
+
+test("the check is beside its letter and level with it, whatever room the number has", () => {
+  const check = (choice) => findAll(choiceRow(theme(), choice, { wide: 26, high: 20, gap: 6 }, (words) => div().child(words)), (el) => el.kind === "svg")[0], marks = findAll(checkMark(theme(), true, 26, 20, "a"), (el) => style(el, "w") === 26);
+  assert.notEqual(style(marks[0], "justify_end"), undefined);
+  assert.ok(style(check({ letter: "a", words: "Yes", won: true }), "top") > style(check({ letter: "", words: "Picked a", won: true }), "top"), "a small letter sits lower than a capital");
 });
 
 test("of the ones that lost, a short one keeps its words beside a long one", () => {

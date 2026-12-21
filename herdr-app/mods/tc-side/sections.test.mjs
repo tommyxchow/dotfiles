@@ -2346,7 +2346,7 @@ test("an answer you gave yesterday says so in Decided and on its card", async ()
 test("a question with no number, or choices with no words, opens and shows whole like any other", async () => {
   const one = (doc) => ({ id: "e", kind: "decided", more: "Which? Picked a. Over b; c.", answers: [{ key: "k1", title: "Which?", pick: "a", note: "", back: false, doc, to: "t1" }] });
   const { doc, row, rest, cx } = await inbox({ ...OPENED, entries: (doc) => [one(doc)] }), id = `decided-${doc}#k1`;
-  assert.match(text(rest(id)), /^Which\?.*abc$/);
+  assert.match(text(rest(id)), /^Which\?.*Picked aOver b and c$/);
   click(row(id), cx);
   await until(() => host.ran.length);
   assert.deepEqual(host.ran, [[`tc-docs.read=${doc}#k1`, undefined]]);

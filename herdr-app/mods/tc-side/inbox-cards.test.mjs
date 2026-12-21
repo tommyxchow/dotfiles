@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { docCard, questionCard, reasonOf } = await loadMod("tc-side/inbox-cards.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+const { answeredCard, docCard, questionCard, reasonOf } = await loadMod("tc-side/inbox-cards.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
 const options = [{ letter: "a", label: "One list", why: "It's quick; drops the preview.", recommended: true }, { letter: "b", label: "two lists", why: "More room." }];
 const draw = (answer) => questionCard(t, { ask: { id: "7", title: "Which one?", options }, answer }), filled = (card) => ["a", "b"].filter((letter) => style(find(card, `card-choice-${letter}`), "bg"));
 const checks = (el) => findAll(el, (n) => n.kind === "svg" && n.arg === "mods/tc-docs/check.svg").length;
@@ -41,6 +41,12 @@ test("a question sent back has no choice filled or checked, and an answer kept o
   const words = draw({ pick: null, words: "a third thing", sent: 1 });
   assert.deepEqual([filled(words), checks(words)], [[], 1]);
   assert.match(text(words), /\u201ca third thing\u201d$/);
+});
+
+test("an answered card whose choice has no words says which was picked, its note and what it beat", () => {
+  const card = answeredCard(t, { id: "7", title: "Which one?", pick: "b", says: "", over: [{ letter: "a", says: "" }, { letter: "c", says: "" }], note: "for now" });
+  assert.equal(checks(card), 1);
+  assert.match(text(card), /Which one\?Picked bYour note: for nowOver a and c$/);
 });
 
 test("a choice with only a reason is named by all of it", () => {

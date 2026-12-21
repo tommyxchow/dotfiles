@@ -16,7 +16,7 @@ export const named = (option) => (flat(option?.label?.text ?? option?.label) || 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.
 export const isSentBack = (ask, answer) => Boolean(ask.options?.length && !answer?.pick && !answer?.words && answer?.note?.trim());
-const listOf = (tags) => (tags.length > 1 ? `${tags.slice(0, -1).join(", ")} and ${tags.at(-1)}` : tags[0]);
+export const listOf = (tags) => (tags.length > 1 ? `${tags.slice(0, -1).join(", ")} and ${tags.at(-1)}` : tags[0]);
 
 // One answer as its line of the story, which `wordsOf` reads back.
 const lineOf = ({ id, title, pick, says, over, note }) => [`${id ? `${id}. ` : ""}${ended(flat(title))}`, pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`), over.length > 0 && ended(`Over ${over.join("; ")}`), note && ended(`Your note: ${note}`)].filter(Boolean).join(" ");
