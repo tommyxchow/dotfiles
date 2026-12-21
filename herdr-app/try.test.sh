@@ -123,10 +123,17 @@ fi
 
 session="$(cat "$dir/core")"
 if [ "$(cat "$tmp/app-core")" = "$session|" ] && grep -q "^$session||run .*herdr.space=try" "$tmp/hc.log" &&
-  printf '%s' "$out" | grep -q "HC_SESSION=$session hc run"; then
+  printf '%s' "$out" | grep -qF "try.sh hc $dir run"; then
   pass "up opens the window on a private space in a core of its own, and prints how to reach it"
 else
   fail "up's core: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
+fi
+
+if [ "$(try hc "$dir" ls --json | tr -d '\r')" = '{"terminals":[{"address":"t1"}]}' ] && [ "$(tail -n 1 "$tmp/hc.log")" = "$session||ls --json" ] &&
+  ! try hc "$tmp/nowhere" ls >/dev/null 2>&1; then
+  pass "hc reaches the private core, and nothing when there is none"
+else
+  fail "hc: $(cat "$tmp/hc.log")"
 fi
 
 printf 'edited\n' > "$repo/mods/tc-changes/main.js"
@@ -194,6 +201,17 @@ else
   fail "down's core: $(ls -R "$tmp/cores" "$tmp/state" | tr '\n' ' '), hc got $(cat "$tmp/hc.log")"
 fi
 
+# photos.sh sets XDG_STATE_HOME, and hc keeps its state there on Windows too.
+mkdir -p "$tmp/xdg/herdr-core/try-7-1" "$tmp/state/herdr-core/try-7-1"
+printf 'try-7-1\n' > "$dir/core"
+XDG_STATE_HOME="$tmp/xdg" LOCALAPPDATA="${LOCALAPPDATA:-}" try down "$dir" >/dev/null 2>&1
+if [ ! -e "$tmp/xdg/herdr-core/try-7-1" ] && [ -d "$tmp/state/herdr-core/try-7-1" ]; then
+  pass "down deletes the private core's state from XDG_STATE_HOME when that is set"
+else
+  fail "down with XDG_STATE_HOME: $(ls "$tmp/xdg/herdr-core" "$tmp/state/herdr-core" | tr '\n' ' ')"
+fi
+rm -rf "$tmp/state/herdr-core/try-7-1"
+
 # A core file that names no private core would aim down's stop at the person's.
 : > "$tmp/hc.log"
 for name in "" default; do
@@ -215,6 +233,22 @@ else
   fail "up on the real spaces: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
 fi
 try down "$dir" >/dev/null 2>&1
+
+TRY_SIZE=1920x2160 try up "$dir" >/dev/null 2>&1
+try down "$dir" >/dev/null 2>&1
+try up "$dir" >/dev/null 2>&1
+if grep -q '1920.0,2160.0' "$home/window.json"; then
+  pass "TRY_SIZE sets the window's size, which it keeps until the next one"
+else
+  fail "TRY_SIZE: $(cat "$home/window.json")"
+fi
+try down "$dir" >/dev/null 2>&1
+opened="$(wc -l < "$tmp/opened")"
+if out="$(TRY_SIZE='1920 by 2160' try up "$dir" 2>&1)" || [ "$(wc -l < "$tmp/opened")" != "$opened" ]; then
+  fail "a TRY_SIZE that isn't one: $out"
+else
+  pass "a TRY_SIZE that isn't one opens no window"
+fi
 
 mkdir -p "$tmp/demo"
 TRY_FOLDER="$tmp/demo" try up "$dir" >/dev/null 2>&1

@@ -16,12 +16,17 @@
 #                                     its timers pause, and the sidebar's
 #                                     Spaces list can stay on "Loading...":
 #                                     `down`, then TRY_SHOW=1 `up`, opens the
-#                                     window normally to check those.
+#                                     window normally to check those, and
+#                                     TRY_SHOW=away opens it past the edge of
+#                                     the screens, so they run while it still
+#                                     covers nothing.
 #                                     It opens on one private space, whose
 #                                     terminal starts in TRY_FOLDER (default:
 #                                     an empty <dir>/space). `down`, then
 #                                     TRY_REAL_SPACES=1 `up`, opens it on the
 #                                     person's real spaces instead.
+#                                     It is 1920 by 1080 at first; `down`, then
+#                                     TRY_SIZE=1920x2160 `up`, changes that.
 #   try.sh wait <dir> [seconds]       wait until the window answers, then fail
 #                                     if any mod reports an error (default 30)
 #   try.sh shot <dir> <file> [seconds]
@@ -29,13 +34,17 @@
 #                                     for 300ms, apart from the agents' rings,
 #                                     so a redraw in flight isn't what you look
 #                                     at (default 10; settle.mjs does this)
+#   try.sh hc <dir> <hc arguments...>
+#                                     run hc against the window's private core,
+#                                     like `run --bg --no-parent --label
+#                                     herdr.space=try ...` for one more terminal
 #   try.sh down <dir>                 close the window, wait until it's gone,
 #                                     and stop the app process and the private
 #                                     core up started, with its terminals
 #
 # Every other window command goes to the private window through
-# `HERDR_APP_HOME=<dir>/home herdr-app ...`, and every terminal for it starts with
-# `HC_SESSION=<name> hc run ...`; `up` prints both. Delete <dir>/home for a fresh copy.
+# `HERDR_APP_HOME=<dir>/home herdr-app ...`, which `up` prints. Delete <dir>/home
+# for a fresh copy.
 #
 # The private space lives in a herdr-core of its own (an HC_SESSION), because a
 # window opening on the shared core attaches the terminals of every space there
@@ -52,7 +61,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,44p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,53p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -150,7 +159,10 @@ end_core() {
       return 1
     fi
   fi
-  if [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"; else state="${XDG_STATE_HOME:-$HOME/.local/state}"; fi
+  # In the order hc looks, on Windows too.
+  if [ -n "${XDG_STATE_HOME:-}" ]; then state="$XDG_STATE_HOME"
+  elif [ -n "${LOCALAPPDATA:-}" ]; then state="$(cygpath -u "$LOCALAPPDATA")"
+  else state="$HOME/.local/state"; fi
   rm -rf "${state:?}/herdr-core/$session"
   rm -f "$1/core" "$1/core.id" "$1/core.log"
   printf 'private space ended\n'
@@ -159,7 +171,7 @@ end_core() {
 window_up() { HERDR_APP_HOME="$1" "$app" status >/dev/null 2>&1; }
 
 # Copies what the window reads from the person's home, never their sessions'
-# state, and sizes it to a quarter of the 4K screen ui.md asks about first.
+# state.
 build_home() {
   local home="$1" item
   mkdir -p "$home"
@@ -175,7 +187,19 @@ build_home() {
     tr -d '\r' < "$source_home/shared.json" |
       jq 'with_entries(select(.key | (startswith("comments::") or . == "tc.docs.waiting") | not))' > "$home/shared.json"
   fi
-  printf '{"state":"windowed","bounds":[0.0,0.0,1920.0,1080.0]}\n' > "$home/window.json"
+}
+
+# The window first opens at a quarter of the 4K screen ui.md asks about first,
+# then at the size it was left at, unless TRY_SIZE says otherwise.
+set_size() {
+  local size="${TRY_SIZE:-}"
+  [ -n "$size" ] || [ ! -f "$1/window.json" ] || return 0
+  size="${size:-1920x1080}"
+  if ! printf '%s\n' "$size" | grep -Eqx '[0-9]+x[0-9]+'; then
+    printf 'try.sh: TRY_SIZE is a width and a height, like 1920x2160, not %s\n' "$size" >&2
+    return 1
+  fi
+  printf '{"state":"windowed","bounds":[0.0,0.0,%s.0,%s.0]}\n' "${size%x*}" "${size#*x}" > "$1/window.json"
 }
 
 # Copies one repo mod folder over the private copy the way install.sh does,
@@ -236,7 +260,8 @@ cmd_up() {
   done
   if window_up "$home"; then
     printf 'window already open, mods reload from the copy\n'
-    [ -z "${TRY_SHOW:-}" ] || printf 'it stays as it was opened: run down first to open it with TRY_SHOW=1\n'
+    [ -z "${TRY_SIZE:-}" ] || printf 'it keeps its size: run down first to open it at TRY_SIZE\n'
+    [ -z "${TRY_SHOW:-}" ] || printf 'it stays as it was opened: run down first to open it with TRY_SHOW=%s\n' "$TRY_SHOW"
     [ -z "${TRY_REAL_SPACES:-}" ] || ! core_of "$dir" >/dev/null ||
       printf 'it stays on its private space: run down first to open it with TRY_REAL_SPACES=1\n'
   else
@@ -244,6 +269,7 @@ cmd_up() {
     stop_app "$dir"
     end_core "$dir" || return 1
     rm -f "$home/herdr-app.sock"
+    set_size "$home" || return 1
     if [ -z "${TRY_REAL_SPACES:-}" ]; then
       start_core "$dir" || return 1
       # The app finds its core the way hc does.
@@ -252,7 +278,7 @@ cmd_up() {
       HC_SESSION="$(core_of "$dir")" || return 1
       export HC_SESSION
     fi
-    if [ -z "${TRY_SHOW:-}" ] && exe="$(windows_exe)"; then
+    if [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
       start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
     else
       # Detached with every stream redirected, so the calling tool doesn't wait on it.
@@ -266,7 +292,7 @@ cmd_up() {
   fi
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
   if session="$(core_of "$dir")"; then
-    printf 'its terminals: HC_SESSION=%s hc run --bg --no-parent --label herdr.space=try ...\n' "$session"
+    printf 'its terminals: try.sh hc %s run --bg --no-parent --label herdr.space=try ...\n' "$dir"
   else
     printf 'this window is on the real spaces and resizes their terminals: run down as soon as you have the frame\n'
   fi
@@ -296,6 +322,17 @@ cmd_wait() {
 cmd_shot() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || usage
   HERDR_APP_HOME="$1/home" HERDR_APP="$app" node "$here/settle.mjs" "$2" "${3:-10}"
+}
+
+cmd_hc() {
+  [ -n "${2:-}" ] || usage
+  local session
+  if ! session="$(core_of "$1")"; then
+    printf 'try.sh: no private core at %s; run up first\n' "$1" >&2
+    return 1
+  fi
+  shift
+  private_hc "$session" "$@"
 }
 
 cmd_down() {
@@ -350,6 +387,14 @@ start_minimized() {
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern bool CreateProcessW(string exe, string args, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref Startup s, out Info i);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int show);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
+        // Restored without focus (SW_SHOWNOACTIVATE), then put behind everything
+        // and past the left edge, since Windows moves a window restored out there back.
+        public static void Away(IntPtr h) {
+          ShowWindow(h, 4);
+          SetWindowPos(h, new IntPtr(1), -20000, 0, 0, 0, 0x11); // SWP_NOSIZE and SWP_NOACTIVATE
+        }
         [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
         public static int Start(string exe, string log) {
           using (var file = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable)) {
@@ -369,7 +414,11 @@ start_minimized() {
       }
 "@
     $p = Get-Process -Id ([Quiet]::Start($env:TRY_EXE, "$env:TRY_DIR\app.log"))
-    [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")' </dev/null >/dev/null 2>"$3/start.log"
+    [IO.File]::WriteAllText("$env:TRY_DIR\app.pid", "win $($p.Id) $($p.StartTime.Ticks)`n")
+    if ($env:TRY_SHOW -eq "away") {
+      for ($i = 0; $i -lt 100 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 50; $p.Refresh() }
+      [Quiet]::Away($p.MainWindowHandle)
+    }' </dev/null >/dev/null 2>"$3/start.log"
   grep -q '^win [0-9][0-9]* [0-9][0-9]*$' "$3/app.pid" 2>/dev/null && return 0
   printf 'try.sh: the app did not start:\n%s\n' "$(cat "$3/start.log" "$3/app.log" 2>/dev/null)" >&2
   rm -f "$3/app.pid"
@@ -419,6 +468,7 @@ case "$command" in
   up) cmd_up "$@" ;;
   wait) cmd_wait "$@" ;;
   shot) cmd_shot "$@" ;;
+  hc) cmd_hc "$@" ;;
   down) cmd_down "$@" ;;
   *) usage ;;
 esac
