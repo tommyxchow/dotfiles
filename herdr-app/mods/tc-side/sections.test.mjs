@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, kids, style, text as drawn, theme } from "../../test/fake-host.mjs";
@@ -435,6 +435,31 @@ test("a board that can't be read for a moment keeps its questions, and is read a
   assert.equal(text(failed.row("section-answer")), "InboxCan't read HQ's questions", "not known yet");
 });
 
+test("while HQ holds new work back, Inbox's last line says until when, and it goes with the file or with HQ", async () => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks", [`${HOME}/.local/state/hq/holding`]: "until 3:40pm\nmore" };
+  const page = await open({ files });
+  assert.equal(page.ids().filter((id) => !id.startsWith("rule-activity")).at(-1), "holding");
+  assert.equal(text(page.row("holding")), "Holding new work until 3:40pm");
+  assert.equal(page.row("holding").handlers?.on_click, undefined, "nothing here is asked of you");
+  const counted = text(page.row("section-answer")), narrow = (width) => text(find({ children: page.sections.rows(theme(), width) }, "holding"));
+  assert.deepEqual([narrow(240), narrow(160)], ["Holding until 3:40pm", "until 3:40pm"], "the time is the last to go");
+  delete files[`${HOME}/.local/state/hq/holding`];
+  await page.sections.load(page.cx);
+  assert.equal(page.row("holding"), null);
+  assert.equal(text(page.row("section-answer")), counted, "and it was never in the count");
+  const without = await open({ files: { [`${HOME}/.local/state/hq/holding`]: "until Monday" }, terminals: [], shared: {} });
+  assert.equal(without.row("holding"), null, "left behind by an HQ that closed");
+});
+
+test("the search box and the Docs row share the rows' inset, icon column and corners", async () => {
+  host.reset({ props: { part: "top" }, sidebarWidth: 362 });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), cx = { timer: { every() {}, after() {} }, notify() {}, spawn() {} };
+  side.init(null, cx);
+  const top = side.render(cx), search = find(top, "sheet-search");
+  assert.deepEqual(["px", "gap", "rounded", "h"].map((name) => style(search, name)), [8, 8, 7, 28]);
+  assert.equal(style(top, "px"), 8);
+});
+
 test("the tint behind Inbox is red while something waits, green when all is clear, and gone until that's known", async () => {
   const hues = (el) => findAll(el, (n) => n.kind === "paint_path").map((n) => n.arg.stops[0].color.slice(0, -2));
   const none = { terminals: [], agents: [], shared: {}, files: {} };
@@ -444,7 +469,7 @@ test("the tint behind Inbox is red while something waits, green when all is clea
   assert.deepEqual(hues(clear.row("rule-answer")), [theme().ansi2]);
   const starting = await open({ ...none, machines: [{ name: null, layout: "loading" }] });
   assert.deepEqual(hues(starting.row("rule-answer")), []);
-  assert.deepEqual(hues((await open({ ...UNDER })).row("rule-pipeline")), [], "no other section has one");
+  assert.deepEqual(hues((await open({ ...UNDER })).row("rule-activity")), [], "no other section has one");
 });
 
 test("with nothing to answer, one line says so, in green only when nothing anywhere needs you", async () => {
@@ -476,7 +501,7 @@ test("with nothing to answer and an agent stopped on you, Inbox says which, in r
   // More than one have a row each, as everything else in Inbox does.
   const two = await at({ ...agent("t8", "csv"), report: { msg: "Which name?" } }, agent("t9", "nav-menu"));
   assert.equal(text(two.row("section-answer")), "Inbox2");
-  assert.deepEqual([text(two.row("stopped-t8")), text(two.row("stopped-t9"))], ["!csvWhich name?", "!nav-menuNeeds you"]);
+  assert.deepEqual([text(two.row("stopped-t8")), text(two.row("stopped-t9"))], ["csvWhich name?", "nav-menuNeeds you"]);
   assert.ok(findAll(two.row("stopped-t8"), (el) => text(el) === "Which name?" && style(el, "text_color") === theme().ansi9).length, "in red");
   click(two.row("stopped-t8"), two.cx);
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p-t8" }]);
@@ -798,11 +823,6 @@ const UNDER = {
 };
 const only = (key) => ({ ...UNDER, ...(key === "pipeline" ? { home: undefined } : { localStorage: {} }) });
 
-test("a Pipeline row with only added lines says just those", async () => {
-  const { draw } = await sidebar(362, only("pipeline"));
-  assert.equal(text(find(draw(), "work-lines-/code/nav")), "nav+3");
-});
-
 // Lays the Agents part out: every row of the list as tall as `tall` (28 unless it says), under
 // `above` px of agents, in a list `room` px high scrolled to `y`.
 async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) {
@@ -822,33 +842,26 @@ async function short(room, { above = 300, y = 0, tall = 28, ...state } = UNDER) 
 
 test("a heading below the edge stays at the bottom with its count, and goes once its own place is in sight", async () => {
   // Agents end at 300, then a line and the heading: 10 + 1 + 8 + 28 + 2 = 349. A pixel off is in sight.
-  const { lay, below } = await short(347, only("pipeline"));
-  assert.deepEqual(below(lay()), ["section-pipeline"]);
-  assert.equal(text(find(lay(), "sections-below")), "Pipeline1");
+  const { lay, below } = await short(347, only("activity"));
+  assert.deepEqual(below(lay()), ["section-activity"]);
+  assert.equal(text(find(lay(), "sections-below")), "Activity1 today");
   assert.deepEqual(below(lay({ y: 1 })), []);
   assert.deepEqual(below(lay({ y: 0, room: 348 })), []);
 });
 
-test("two headings stack in order, and one is only let go when the one after it leaves it room", async () => {
-  const { lay, below } = await short(300);
-  assert.deepEqual(below(lay()), ["section-pipeline", "section-activity"]);
-  assert.deepEqual(below(lay({ y: 75 })), ["section-pipeline", "section-activity"], "349 is past 300 + 75 less Activity's 28, and a pixel");
-  assert.deepEqual(below(lay({ y: 76 })), ["section-activity"]);
-});
-
 test("a click on a heading kept at the bottom opens its section and scrolls there", async () => {
-  const { side, cx, lay, draw } = await short(300, { ...UNDER, localStorage: { ...UNDER.localStorage, "pipeline.folded": "true" } });
-  click(find(find(lay(), "sections-below"), "section-pipeline"), cx);
-  const list = kids(find(draw(), "sheet-agents")), went = () => side.scroll.scrolledTo.map((at) => list[at].elementId);
-  assert.deepEqual(went(), ["work-row-lines-/code/nav"], "its end first, and open again");
+  const { side, cx, lay, draw } = await short(300, { ...UNDER, localStorage: { "activity.folded": "true" } });
+  click(find(find(lay(), "sections-below"), "section-activity"), cx);
+  const list = kids(find(draw(), "sheet-agents")), went = () => side.scroll.scrolledTo.map((at) => list[at].elementId ?? kids(list[at])[0].elementId);
+  assert.deepEqual(went(), ["activity-row-a"], "its end first, and open again");
   cx.after.forEach((fn) => fn(cx));
-  assert.deepEqual(went(), ["work-row-lines-/code/nav", "section-pipeline"], "then its heading, in case it's taller than the list");
+  assert.deepEqual(went(), ["activity-row-a", "section-activity"], "then its heading, in case it's taller than the list");
   draw();
   assert.equal(side.scroll.scrolledTo.length, 2, "once, so the list can be scrolled after");
 });
 
 test("the list draws again when scrolling changes what is kept at the bottom, not on every step", async () => {
-  const { side, cx, lay, draw } = await short(340, only("pipeline"));
+  const { side, cx, lay, draw } = await short(340, only("activity"));
   lay();
   side.fadesDrawn = "bottom"; side.scroll.content = 9999;
   // As GPUI does, the handler runs before the list moves.
@@ -882,12 +895,12 @@ test("one turn of the wheel fades Inbox's cut edge, though its handler runs befo
 });
 
 test("at 200% zoom the same list keeps the same headings", async () => {
-  const { lay, below } = await short(120, { ...UNDER, above: 0 });
-  assert.deepEqual(below(lay()), ["section-activity"], "49, a row of 28 and 49 more end at 126");
+  const { lay, below } = await short(47, { ...only("activity"), above: 0 });
+  assert.deepEqual(below(lay()), ["section-activity"], "the line and its heading end at 49");
   // Sizes come in window pixels, twice the script's: 56 is a 28px row, and the line is half a pixel.
-  const big = await short(246, { ...UNDER, above: 0, settings: { zoom: 2 }, tall: 56 });
+  const big = await short(94, { ...only("activity"), above: 0, settings: { zoom: 2 }, tall: 56 });
   assert.deepEqual(big.below(big.lay()), ["section-activity"]);
-  assert.deepEqual(big.below(big.lay({ y: 0, room: 248 })), []);
+  assert.deepEqual(big.below(big.lay({ y: 0, room: 96 })), []);
 });
 
 test("folded with a heading kept at the bottom, nothing there asks for another draw", async () => {
@@ -1393,15 +1406,35 @@ test("an answer changed after it was sent stays with its question when the doc i
 const HOUR = 60;
 const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () => {
   const page = await sidebar(width, { terminals: [], agents: [], shared: {}, ...logged(entries), ...state });
-  return { ...page, row: (id) => atNoonNow(() => find(page.draw(), id)), ids: () => atNoonNow(() => kids(find(page.draw(), "sheet-agents")).slice(1).map((el) => el.elementId ?? kids(el)[0].elementId)) }; // The last row is inside the 6px it holds.
+  const row = (id) => atNoonNow(() => find(page.draw(), id));
+  // The card that resting on a row opens, whose words are only there while the pointer is.
+  const rest = (id) => { row(`row-${id}`).handlers.on_hover(true, page.cx); return find(row(`${id}-card`).card, `${id}-inside`); };
+  return { ...page, rest, row, ids: () => atNoonNow(() => kids(find(page.draw(), "sheet-agents")).slice(1).map((el) => el.elementId ?? kids(el)[0].elementId)) }; // The last row is inside the 6px it holds.
 });
 const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
 
-test("Activity has the newest eight, each with its session, its time and what happened, under how many are today's", async () => {
-  const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...[...Array(9)].map((_, i) => ({ id: `e${i}`, minutes: 100 - i })), { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }]);
-  assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2].map((i) => `activity-row-e${i}`)]);
-  assert.equal(text(row("section-activity")), "Activity8 of 10 todaySee all");
-  assert.equal(text(row("activity-top")), "The nav waits for the sessionnav11:59am");
+test("Activity has all of today with a row for each session, which says how much more it did, and only then", async () => {
+  const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
+  const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);
+  assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2, 1, 0].map((i) => `activity-row-e${i}`)]);
+  assert.equal(text(row("section-activity")), "Activity11 todaySee all");
+  assert.equal(text(row("activity-top")), "The nav waits for the session+1nav11:59am");
+  assert.equal(text(row("activity-e8")), "Work e8agent-810:28am");
+});
+
+test("two entries with no session known stay apart, and before today has anything the last three show", async () => {
+  const { ids } = await activity([{ id: "a" }, { id: "b" }]);
+  assert.equal(ids().length, 4);
+  const early = await activity([1, 2, 3, 4].map((n) => ({ id: `e${n}`, by: "nav", minutes: (30 + n) * HOUR })));
+  assert.deepEqual(early.ids(), ["rule-activity", "section-activity", "activity-row-e1", "activity-row-e2", "activity-row-e3"]);
+  assert.equal(text(early.row("section-activity")), "ActivitySee all");
+});
+
+test("a session's card lists what else it did today, and a click there opens that one", async () => {
+  const page = await activity([...Array(9)].map((_, i) => ({ id: `e${i}`, by: "nav", title: `Step ${i}`, minutes: i + 1 }))), card = page.rest("activity-e0");
+  assert.match(text(card), /Earlier todayStep 111:58am.*Step 611:53amand 2 more in Activity$/);
+  click(find(card, "card-e0-e3"), page.cx);
+  assert.deepEqual(host.ran.at(-1), ["tc-docs.activity=e3", undefined]);
 });
 
 test("with nothing in the log there is no section, and its first entry brings one without a click", async () => {
@@ -1436,13 +1469,15 @@ test("a click opens the entry on the Docs page, one on the name goes to its sess
 test("the card has the whole title, who and when, the story in paragraphs, its links, and a line to paste to a session", async () => {
   const title = "A long title that runs well past the two lines a row of the sidebar has for it, so only the card can say all of it", home = mkdtempSync(join(tmpdir(), "side-test-"));
   const entry = { id: "a", title, by: "nav", more: "First part.\nSecond part.", report: "2026-12-19-a.md", links: ["https://github.com/me/app/pull/12", "https://github.com/me/app/commit/abc1234def", "https://github.com/me/app/actions/runs/9", `${home.replaceAll("\\", "/")}/docs/nav/plan.md`, "https://five.test/x"] };
-  const { row, cx } = await activity([], logged([{ id: "b", title: "Short", minutes: 30 * HOUR, more: "Why.", links: ["https://www.a.test/x"] }, entry], home));
-  const card = (id) => row(`activity-${id}-card`).card;
-  assert.equal(text(card("a")), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runplanCopy for chat`);
-  assert.match(text(card("b")), /^ShortShipped yesterday at 6:00amWhy\.a\.testCopy for chat$/);
+  // From before today, with nothing today.
+  const yesterday = await activity([{ id: "b", title: "Short", minutes: 30 * HOUR, more: "Why.", links: ["https://www.a.test/x"] }]), old = yesterday.rest("activity-b");
+  const { rest, cx } = await activity([], logged([entry], home));
+  const card = () => rest("activity-a");
+  assert.equal(text(card()), `${title}Shipped 11:59am by navFirst part.Second part.Open the report#12abc1234CI runplanCopy for chat`);
+  assert.match(text(old), /^ShortShipped yesterday at 6:00amWhy\.a\.testCopy for chat$/);
   const copied = []; cx.open_url = (url) => copied.push(["open", url]); cx.write_to_clipboard = (words) => copied.push(["copy", words]);
-  for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card("a"), id), cx);
-  click(find(card("b"), "card-b-copy"), cx);
+  for (const id of ["card-a-link-0", "card-a-link-3", "card-a-report", "card-a-copy"]) click(find(card(), id), cx);
+  click(find(old, "card-b-copy"), cx);
   const day = new Date(NOW), before = new Date(NOW - 30 * 3600_000), short = (d) => `${d.getMonth() + 1}/${d.getDate()}`, base = home.replaceAll("\\", "/");
   assert.deepEqual(copied, [["open", entry.links[0]], ["copy", `About "${title}" (${short(day)}, 11:59am), full report: ${base}/.local/state/activity/reports/2026-12-19-a.md.`], ["copy", `About "Short" (${short(before)}, 6:00am): Why. https://www.a.test/x`]]);
   assert.deepEqual(host.ran, [[`tc-docs.read=${entry.links[3]}`, undefined], ["tc-docs.report=a", undefined]]);
@@ -1526,7 +1561,7 @@ test("answers sent from Docs or here aren't taken a second time from the log", a
 
 test("a question sent back to HQ is off the count, on its worker's row, and back once that worker stops with the same choices", async () => {
   const at = Date.now(), real = Date.now, menu = { address: "t2", state: "live", name: "nav-menu", parent: "t1", program: claude, status: "working", report: { msg: "Drawing three more" } };
-  const { sections, row } = await answerHQ({ terminals: [{ ...hq, status: "working" }, menu], agents: [{ address: "t1", pane: "p1", status: "working", program: claude }] }), groups = () => sections.inbox.answers().groups, open = sections.inbox.answers().open;
+  const { sections, row } = await answerHQ({ terminals: [{ ...hq, status: "working" }, menu], agents: [{ address: "t1", pane: "p1", status: "working", program: claude }], localStorage: { "idle.open": "true" } }), groups = () => sections.inbox.answers().groups, open = sections.inbox.answers().open;
   sections.answering.hear([typedAt(at, { pick: "", note: "Show more", back: true })], groups());
   assert.equal(sections.inbox.answers().open, open - 1);
   const { AgentList } = await loadMod("tc-side/agents.js"), list = new AgentList({ timer: { every() {} } }, false), status = () => text(find({ children: list.rows(theme(), false) }, "status-t2"));

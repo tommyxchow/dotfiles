@@ -5,9 +5,9 @@
 // Prints the layout; install.sh compares it with layouts/tc.json and writes it on a
 // change. It starts from the app's main.json, so every change Herdr makes to its
 // layout arrives on the next install, and swaps in tc-files and tc-changes for the
-// panels and tc-side for the sidebar's Inbox, spaces and agents. tc-docs is ours alone: its
+// panels and tc-side for the sidebar's top, Inbox, spaces and agents. tc-docs is ours alone: its
 // row goes under the sidebar's search box, and it answers clicks on its docs in terminals.
-// The top and foot of the sidebar stay on Herdr's sheet-side, so they keep following
+// The foot of the sidebar stays on Herdr's sheet-side, so it keeps following
 // Herdr's updates. Node ids and the layout's options stay the same, so the sizes Herdr saved for `tc` in
 // layouts/.state and the Look choices in settings.json keep applying. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
@@ -25,10 +25,11 @@ export const UI_FONT = "Allo TT";
 const OURS = {
   files: () => "tc-files",
   changes: () => "tc-changes",
-  "sheet-side": (props) => (props?.part === "spaces" || props?.part === "agents" ? "tc-side" : "sheet-side"),
+  "sheet-side": (props) => (props?.part === "foot" ? "sheet-side" : "tc-side"),
 };
 
-const DOCS_ROW = { id: "docs", type: "block", size: { px: 32 }, content: { mod: "tc-docs", props: { part: "row" } } };
+// 36: its row's 28, then 8 over the line under it, near the 11 over the search box and the 7 between the two.
+const DOCS_ROW = { id: "docs", type: "block", size: { px: 36 }, content: { mod: "tc-docs", props: { part: "row" } } };
 
 // Under it, what waits on you. tc-side gives it the height its rows need; this is an empty one's.
 const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: { mod: "tc-side", props: { part: "inbox" } } };

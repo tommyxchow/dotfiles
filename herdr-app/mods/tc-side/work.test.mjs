@@ -1,0 +1,190 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod, find, kids, style, text, theme } from "../../test/fake-host.mjs";
+
+const { entriesIn } = await loadMod("../shared/activity.js");
+const { stateColor } = await loadMod("../shared/work-states.js");
+const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true };
+const push = (sha, state, more = {}) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now(), ...more });
+// HQ with a pane, and workers under it, each in a checkout of its own where it made the commit named after it.
+const hq = { address: "hq", name: "hq", state: "live", status: "idle", program: claude, cwd: "/code/hq", labels: { "tc.agent": "hq" }, created_ms: 1 };
+const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
+
+// The Agents part with that work found. `log` goes in as the activity log's entries, newest first.
+async function sidebar({ workers = [], pushes = [], prs = [], folders = {}, log = [], width = 362, reads = {}, localStorageMore = {}, ...state } = {}) {
+  const asked = [], tasks = [], timers = [], all = [hq, ...workers], found = {
+    folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, added: null, removed: null, ahead: 0, made: [[k.name, Date.now() / 1000]], ...folders[k.cwd.split("/").at(-1)] }])), repos: { [REPO]: { pushes, prs } },
+  };
+  host.reset({
+    props: { part: "agents" }, sidebarWidth: width, terminals: all, localStorage: { pipeline: JSON.stringify(found), "idle.open": "true", ...localStorageMore },
+    agents: [{ address: "hq", status: "idle", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }],
+    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
+    hc: async (args) => { asked.push(args); return reads[args[1]] ?? { code: 1, stdout: "" }; }, ...state,
+  });
+  const cx = { redraws: 0, timer: { every() {}, after: (_ms, fn) => { timers.push(fn); } }, notify() { cx.redraws++; }, stop_propagation() {}, open_url() {}, sleep: () => new Promise(() => {}), spawn: (fn) => { tasks.push(fn(cx)); } };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
+  side.init(null, cx);
+  Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
+  const row = (id) => find(side.render(cx), id), settle = () => new Promise((resolve) => setImmediate(resolve));
+  // Resting there long enough for every timer it starts to go off, as one does before a card opens.
+  const rest = (id) => { timers.length = 0; row(`row-agent-${id}`).handlers.on_hover(true, cx); for (const fn of timers.splice(0)) fn(cx); return find(row(`agent-${id}-card`).card, `agent-${id}-inside`); };
+  const slots = (id) => ["plan", "build", "ci", "review", "uat", "shipped"].map((step) => { const slot = row(`step-${id}-${step}`); return slot && (style(slot, "bg") ?? "hollow"); });
+  const markOf = (id) => { const [mark] = kids(row(`mark-${id}`)); return mark && [mark.arg ?? "dot", style(mark, "text_color")]; };
+  const away = (id) => { row(`row-agent-${id}`).handlers.on_hover(false, cx); for (const fn of timers.splice(0)) fn(cx); };
+  return { side, cx, asked, row, rest, away, settle, slots, markOf };
+}
+
+test("work shows on its own agent's row, as the six steps and what went wrong, and isn't listed again", async () => {
+  const t = theme(), { row, slots, markOf } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] });
+  assert.deepEqual(slots("nav"), ["hollow", t.dim, stateColor(t, "wrong"), "hollow", "hollow", `${t.dim}59`]);
+  assert.match(text(row("status-nav")), /^CI failed/);
+  assert.deepEqual(markOf("nav"), ["mods/tc-side/triangle-alert.svg", stateColor(t, "wrong")]);
+  assert.equal(row(`work-push-${REPO}-main-nav`), null);
+  assert.equal(row("steps-hq"), null, "HQ has no task of its own");
+});
+
+test("work in a checkout two agents share is neither's, and has a row that names both", async () => {
+  const { row } = await sidebar({ workers: [worker("nav"), worker("menu", { cwd: "/code/nav" })], folders: { nav: { made: [["shared", Date.now() / 1000]] } }, pushes: [push("shared", "failed")] });
+  assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
+  assert.match(text(row(`work-push-${REPO}-main-shared`)), /^(nav, menu|menu, nav)CI failed/);
+});
+
+test("a helper in its parent's checkout is on the parent's work", async () => {
+  const helper = { ...worker("tests"), parent: "nav", cwd: "/code/nav" }, { row } = await sidebar({ workers: [worker("nav"), helper], folders: { nav: { added: "+3" } } });
+  assert.ok(row("steps-nav"));
+  assert.equal(row("steps-tests"), null);
+});
+
+test("an agent at rest whose CI still runs waits on it, and one still working keeps its spinner whatever CI says", async () => {
+  const waiting = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "running")] });
+  assert.equal(waiting.markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
+  assert.match(text(waiting.row("status-nav")), /^Waiting on CI/);
+  const working = await sidebar({ workers: [worker("nav", { status: "working", report: { msg: "Fixing the test" } })], pushes: [push("nav", "failed")] });
+  assert.notEqual(working.markOf("nav")?.[0], "mods/tc-side/triangle-alert.svg");
+  assert.match(text(working.row("status-nav")), /^Fixing the test/);
+});
+
+test("work that's live keeps a green check and a green bar once its agent rests", async () => {
+  const t = theme(), { slots, markOf, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "passed")] });
+  assert.deepEqual(slots("nav"), ["hollow", t.ansi2, t.ansi2, "hollow", "hollow", t.ansi2]);
+  assert.deepEqual(markOf("nav"), ["mods/tc-docs/check.svg", t.ansi2]);
+  assert.match(text(find(rest("nav"), "card-head-nav")), /Shipped/);
+});
+
+test("a plan Docs found is the first step, and a session's own label moves it on", async () => {
+  const t = theme(), shared = { "tc.docs.plans": [{ address: "nav", path: "/docs/nav/plan.md", title: "A calmer nav" }] };
+  const planned = await sidebar({ workers: [worker("nav")], shared });
+  assert.deepEqual(planned.slots("nav"), [t.foreground, `${t.dim}59`, `${t.dim}59`, "hollow", "hollow", `${t.dim}59`]);
+  const said = await sidebar({ workers: [worker("nav", { labels: { "tc.step": "build,review" } })], shared });
+  assert.deepEqual(said.slots("nav"), [t.dim, t.dim, "hollow", t.foreground, "hollow", `${t.dim}59`]);
+});
+
+test("resting on an agent shows its task, steps, last words, what it did today and how full it is", async () => {
+  const screen = { code: 0, stdout: "● Bash(ls)\n  ⎿  a\n\n● The nav waits now.\n  Next is its test.\n\n> \n" }, at = Date.now();
+  const log = [{ id: "e1", at, kind: "shipped", title: "The nav has a test", by: "nav", links: [] }, { id: "e2", at, kind: "decided", title: "Someone else's", by: "menu", links: [] }];
+  const page = await sidebar({ workers: [worker("nav", { status: "working", report: { msg: "Writing the nav's test" }, labels: { ctx: "39% 156K/400K", model: "Opus 5.5", effort: "high" } })], log, reads: { nav: screen }, shared: { "tc.docs.plans": [{ address: "nav", path: "/p.md", title: "A calmer nav" }] }, folders: { nav: { added: "+3" } } });
+  assert.deepEqual(page.asked.filter(([verb]) => verb === "read"), [], "no terminal is read until someone looks");
+  page.rest("nav"); await page.settle();
+  const words = text(page.rest("nav"));
+  for (const says of ["A calmer nav", "3 lines added", "NowWriting the nav's test", "Last saidThe nav waits now. Next is its test.", "LatelyThe nav has a test", "39% of 400K", "Opus · high"]) assert.ok(words.includes(says), `${says} in ${words}`);
+  assert.ok(!words.includes("Someone else's"));
+  page.rest("nav");
+  assert.equal(page.asked.filter(([verb]) => verb === "read").length, 1, "read once while it's up");
+});
+
+test("a terminal that can't be read leaves its last words out of the card", async () => {
+  const page = await sidebar({ workers: [worker("nav")], reads: {} });
+  page.rest("nav"); await page.settle();
+  assert.ok(!text(page.rest("nav")).includes("Last said"));
+});
+
+test("HQ's row is a card with how full it is and what shipped today, and without HQ nothing is", async () => {
+  const at = Date.now(), shipped = (id, more = {}) => ({ id, at, kind: "shipped", title: id, by: "nav", links: [], ...more });
+  const log = [shipped("a"), shipped("b"), shipped("c", { kind: "decided" }), shipped("d", { at: at - 48 * 3600_000 })];
+  const ctx = { labels: { "tc.agent": "hq", ctx: "20% 80K/400K" } }, t = theme();
+  const { row } = await sidebar({ workers: [worker("nav", { labels: { ctx: "20% 80K/400K" } })], log, terminals: [{ ...hq, ...ctx }, worker("nav", { labels: { ctx: "20% 80K/400K" } })] });
+  assert.equal(text(row("hq-shipped")), "2 shipped today");
+  assert.equal(text(row("ctx-hq")), "20%");
+  assert.equal(row("ctx-nav"), null, "the rest wait until it's worth acting on");
+  assert.deepEqual([style(row("agent-hq"), "bg"), style(row("agent-nav"), "bg")], [t.hover, undefined]);
+
+  const alone = await sidebar({ log, terminals: [{ ...hq, labels: {} }] });
+  assert.deepEqual([alone.row("hq-shipped"), style(alone.row("agent-hq"), "bg")], [null, undefined]);
+});
+
+test("the folded sidebar draws a parent whose folded-away helper went wrong, with the helper's mark and its own words", async () => {
+  const parent = worker("nav", { parent: null, labels: { "helpers.x": "" }, report: { msg: "Nav is done" } }), kid = worker("tests", { parent: "nav" });
+  const { row, side } = await sidebar({ workers: [parent, kid], pushes: [push("tests", "failed")], width: 44, layoutOptions: { helpers: "folded" }, agents: [{ address: "nav", status: "idle", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }] });
+  side.agents.idleOpen = false;
+  assert.ok(row("agent-nav"));
+});
+
+test("an agent at rest with work under way is never hidden with the idle ones", async () => {
+  const workers = ["asked", "lines", "ahead", "side", "plain", "live"].map((name) => worker(name));
+  const pr = (branch, review) => ({ number: 41, title: "feat: x", url: "https://pr/41", branch, review, ci: "passed", at: Date.now() });
+  const { row } = await sidebar({ workers, prs: [pr("asked", "approved")], pushes: [push("live", "passed"), push("side", "passed", { main: false, branch: "side" })], folders: { lines: { added: "+9" }, ahead: { ahead: 3 } }, localStorageMore: { "idle.open": "false" } });
+  for (const name of ["asked", "lines", "ahead", "side"]) assert.ok(row(`agent-${name}`) ?? row(`helper-hq-${name}`), name);
+  for (const name of ["plain", "live"]) assert.equal(row(`agent-${name}`) ?? row(`helper-hq-${name}`), null, name);
+  assert.match(text(row("status-asked")), /approved/);
+});
+
+test("folding the agents keeps the work no agent has", async () => {
+  const { row } = await sidebar({ workers: [worker("nav")], pushes: [push("gone", "failed")], localStorageMore: { "agents.folded": "true" } });
+  assert.equal(row("agent-nav"), null);
+  assert.ok(row(`work-push-${REPO}-main-gone`));
+});
+
+test("an agent's card opens its run on GitHub", async () => {
+  const { cx, rest } = await sidebar({ workers: [worker("nav")], pushes: [push("nav", "failed")] }), opened = [];
+  cx.open_url = (url) => opened.push(url);
+  find(rest("nav"), "fact-nav-0").handlers.on_click({}, cx);
+  assert.deepEqual(opened, ["https://ci/nav"]);
+});
+
+test("each opening of a card reads the agent's words again, and keeps the old ones until they're there", async () => {
+  const reads = { nav: { code: 0, stdout: "● First thing." } }, { row, rest, away, settle, asked } = await sidebar({ workers: [worker("nav", { status: "working" })], reads });
+  const looks = () => asked.filter(([verb]) => verb === "read").length;
+  rest("nav"); await settle();
+  assert.match(text(find(row("agent-nav-card").card, "agent-nav-inside")), /First thing/);
+  const once = looks();
+  away("nav");
+  reads.nav = { code: 0, stdout: "● Second thing." };
+  assert.match(text(rest("nav")), /First thing/);
+  await settle();
+  assert.equal(looks(), once + 1);
+  assert.match(text(find(row("agent-nav-card").card, "agent-nav-inside")), /Second thing/);
+});
+
+test("a step an agent moved past is done, and one it starts on after shipping isn't still shipped", async () => {
+  const t = theme(), at = Date.now() - 60_000, nav = worker("nav", { labels: { "tc.step": "plan,build,review,uat" } });
+  const log = entriesIn([[{ id: "a", closed: true, at: at - 5000, session: "s", sha: "abc", branch: "main", ahead: 0, title: "Nav is live", by: "nav", repo: "app" }, { id: "push-abc", push: "passed", at, since: at - 9000, session: "s", sha: "abc", branch: "main", by: "nav", repo: "app" }].map((one) => JSON.stringify({ ...one, at: new Date(one.at).toISOString(), ...(one.since && { since: new Date(one.since).toISOString() }) })).join("\n")]), { slots, row, side, cx } = await sidebar({ workers: [nav], log });
+  assert.deepEqual(slots("nav"), Array(6).fill(t.ansi2));
+  nav.labels["tc.step"] = "plan"; // The next task.
+  side.render(cx);
+  assert.equal(slots("nav")[0] === t.ansi2, false);
+  assert.ok(row("steps-nav"));
+  // And still, once the sidebar is loaded again.
+  const kept = JSON.stringify([...side.sections.work.labels]), again = await sidebar({ workers: [nav], log, localStorageMore: { "work.labels": kept } });
+  assert.equal(again.slots("nav")[0] === t.ansi2, false);
+});
+
+test("a pointer passing over rows reads no terminal, and one going between a row and its card reads once", async () => {
+  const { row, rest, asked, cx } = await sidebar({ workers: [worker("nav"), worker("menu"), worker("tabs")] }), looks = () => asked.filter(([verb]) => verb === "read").length;
+  for (const id of ["tabs", "menu", "tabs"]) { row(`row-agent-${id}`).handlers.on_hover(true, cx); row(`agent-${id}`); row(`row-agent-${id}`).handlers.on_hover(false, cx); }
+  assert.equal(looks(), 0);
+  const card = rest("nav");
+  assert.equal(looks(), 1);
+  row("row-agent-nav").handlers.on_hover(false, cx); card.handlers.on_hover(true, cx); row("agent-nav");
+  card.handlers.on_hover(false, cx); row("row-agent-nav").handlers.on_hover(true, cx); row("agent-nav");
+  assert.equal(looks(), 1);
+});
+
+test("while Herdr is loading, no agent's work shows as nobody's", async () => {
+  const { row } = await sidebar({ workers: [worker("nav")], pushes: [push("gone", "failed")], machines: [{ name: null, layout: "loading" }] });
+  assert.equal(row(`work-push-${REPO}-main-gone`), null);
+});
+
+test("an agent on a failed run has the working color, since it's on it", async () => {
+  const { slots } = await sidebar({ workers: [worker("nav", { status: "working" })], pushes: [push("nav", "failed")] });
+  assert.equal(slots("nav")[2], stateColor(theme(), "working"));
+});

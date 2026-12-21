@@ -9,7 +9,7 @@ export const badgeScript = () => `${appHome()}/mods/tc-side/badge.mjs`;
 
 // Amber as words: the theme's brighter amber, which is its darker one in light mode, where
 // the plain amber has 3:1 contrast on the sidebar and this has 4.3:1. Marks keep the plain one.
-export const amberText = (t) => t.ansi11;
+export { amberText } from "./shared/status.js";
 
 // A badge's colors: red for a failed or cancelled check or requested changes, orange while
 // checks run, green once approved.

@@ -1,11 +1,12 @@
 // Modified by tc from Herdr's sheet-side (version in mod.json), under the Apache
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
-// and agents parts of the `tc` layout; the top and foot stay on Herdr's own
-// sheet-side. Changes here: both lists' scroll edges fade into the sidebar while
+// and agents parts of the `tc` layout and its top; the foot stays on Herdr's own
+// sheet-side. Changes here: the search box takes the rows' inset, corners, text size and icon
+// column, with a magnifier in place of Herdr's picture (which sits 2 to 5px off them); both lists' scroll edges fade into the sidebar while
 // more of the list sits past them, as overlays that take no room (Herdr's lists
 // have none); the agents list gets the sidebar's width and the view's cx, for its
-// status lines and its workers' git, and has two sections under it, Pipeline and Activity
-// (sections.js), whose worst state stays on the folded sidebar; a part of its own above Spaces,
+// status lines and its workers' git, and has under it the work that is no agent's here, whose worst state stays on the folded
+// sidebar, and Activity (sections.js); a part of its own above Spaces,
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
@@ -24,7 +25,7 @@
 // centered where the header's text is. The lists' own changes are listed in spaces.js and
 // agents.js.
 
-import { View, div, image } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { checking, keys, layout, openOverlay, props, run, setShared, settings, shared, spaces, terminals, theme, updates, window } from "herdr";
 import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
@@ -95,11 +96,11 @@ export default class SheetSide extends View {
 
   search(t, mac, width) {
     const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
-    return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
-      .bg(t.hover).text_color(t.dim).map(lights(t, "sheet-search", { radius: 7, ...more(t) })).hover(s => s.text_color(t.foreground)).cursor_pointer()
+    return h_flex().id("sheet-search").h(ROW).flex_1().min_w(0).items_center().px(8).gap(8).rounded(RADIUS)
+      .bg(t.hover).text_color(t.dim).map(lights(t, "sheet-search", more(t))).hover(s => s.text_color(t.foreground)).cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
-      .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
+      .child(icon("mods/tc-side/search.svg", ICON).flex_none())
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT).child("Search or run"))
       .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).child(hint)));
   }
 
@@ -117,7 +118,7 @@ export default class SheetSide extends View {
     // The window buttons take this row's left side, so the search field sits under them.
     // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
     if (hasLights) return h_flex().size_full().pt(11).pr(8).items_center().justify_end().child(toggle);
-    return h_flex().size_full().pt(11).pl(10).pr(8).gap(3).items_center().child(this.search(t, mac, width)).child(toggle);
+    return h_flex().size_full().pt(11).px(8).gap(4).items_center().child(this.search(t, mac, width)).child(toggle);
   }
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
@@ -128,7 +129,7 @@ export default class SheetSide extends View {
     const list = listedAgents(all);
     const total = agentCount(list, all);
     const needs = closed || groupedBySpace() ? needsYouCount(list, all) : 0;
-    return h_flex().gap(6).items_center().child("Agents")
+    return h_flex().gap(6).items_center().child(div().text_color(t.muted).child("Agents"))
       .when(total > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
       .when(needs > 0, el => el.child(div().text_color(t.ansi9).child(figures(`${needs} ${needs === 1 ? "needs" : "need"} you`, TEXT))));
   }
@@ -242,7 +243,7 @@ export default class SheetSide extends View {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow, h_flex().gap(6).child("Spaces").when(folded, el => el.child(figures(allSpaces.length, TEXT))),
+      .child(this.heading(t, narrow, h_flex().gap(6).child(div().text_color(t.muted).child("Spaces")).when(folded, el => el.child(figures(allSpaces.length, TEXT))),
         this.headingButton(t, narrow, "sheet-new-space", "plus", "New space", () => run("space.new"))).mt(narrow ? 1 : LIST_END).mx(narrow ? 0 : 8))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("sheet-spaces").size_full().px(narrow ? 0 : 8)
@@ -278,10 +279,11 @@ export default class SheetSide extends View {
     // The agents' rows show the git the pipeline looked up, so one lookup serves both.
     this.sections.pipeline.due(cx);
     this.agents.git = this.sections.pipeline.folders;
-    const rows = this.agents.rows(t, narrow);
+    this.agents.work = this.sections.work;
+    const rows = this.agents.rows(t, narrow, cx), loose = narrow ? [] : this.sections.loose(t, width);
     // Folded, nothing is kept at the bottom, so nothing there can change.
     if (narrow) this.sections.look = null;
-    const rail = narrow ? this.sections.rail(t, (section) => { this.sections.reveal = section; toggleSidebar(); }) : null;
+    const rail = narrow ? this.sections.rail(t, () => toggleSidebar()) : null;
     const sectionRows = narrow ? [] : this.sections.rows(t, width);
     if (!narrow) this.sections.scrollTo(this.scroll, 1, cx);
     const folded = !narrow && this.folded();
@@ -315,7 +317,8 @@ export default class SheetSide extends View {
             .when(empty && !folded, block => block.child(div().mt(4).py(5).px(8).line_height("18px").text_color(t.dim)
               .tooltip("Older versions and agents inside tmux may not report it.")
               .child("No agents are reporting their status yet.")))
-            .children(folded ? [] : rows)
+            // What no agent has stays when they're folded away, since their count doesn't say it.
+            .children(folded ? loose : [...rows, ...loose])
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
             .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row))))))
         .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))

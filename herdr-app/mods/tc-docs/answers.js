@@ -13,7 +13,7 @@ import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { ANSWERS, answersTo, isChanged, keepAnswers, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
 import { inDoc } from "./shared/answer-text.js";
-import { DOC_QUESTIONS } from "./shared/docs-page.js";
+import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import { cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, went as sentNow } from "./shared/sent-back.js";
 import { sendFailure } from "./shared/send.js";
@@ -94,6 +94,18 @@ export function publishQuestions(docs) {
       questions: questions.map(({ key, id, title, options }) => ({ key, id, title: plain(title), options: choices({ options }) })) };
   }).filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
+}
+
+// Whose plan each doc is, the newest where a session has two.
+const isPlan = ({ path }) => /\/(?:docs\/[^/]+\/plan|\.claude\/plans\/[^/]+)\.md$/i.test(path);
+export function publishPlans(docs) {
+  const found = new Map(), sessions = sessionFinder();
+  for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
+    const { address } = sessions.of(doc, taskName(doc)) ?? {};
+    if (address && !found.has(address)) found.set(address, { address, path: doc.path, title: doc.title });
+  }
+  const plans = [...found.values()];
+  if (JSON.stringify(plans) !== JSON.stringify(shared(PLANS) ?? [])) setShared(PLANS, plans);
 }
 
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });

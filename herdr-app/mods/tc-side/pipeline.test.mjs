@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, style, text, theme } from "../../test/fake-host.mjs";
 
 const NOW = Date.parse("2026-12-19T12:00:00Z"), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const REPO = "/code/app/.git";
@@ -10,7 +10,7 @@ const made = (...shas) => shas.map((sha) => [sha, (NOW - HOUR) / 1000]);
 const push = (sha, state, minutes, more = {}) => ({ sha, branch: "main", title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: NOW - minutes * MIN, at: NOW - minutes * MIN, ...more });
 const pr = (number, review, more = {}) => ({ number, title: `Title ${number}`, branch: `pr-${number}`, review, ci: "passed", url: `https://pr/${number}`, at: NOW - number * MIN, ...more });
 
-const { STATES, newsOf, pipelineRows, stagesOf, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
+const { STATES, newsOf, pipelineRows, stepsFor, wordsOf, spelled } = await loadMod("tc-side/pipeline.js");
 // Each row as "name: words". With no folders given, one session sits in the repo with nothing to show.
 const told = ({ folders = { "/code/idle": folder("/code/idle") }, sessions = Object.keys(folders).map((f) => session(f.split("/").at(-1), f)), pushes = [], prs = [], repos = { [REPO]: { pushes, prs } } }) =>
   pipelineRows({ folders, repos }, sessions, NOW);
@@ -127,9 +127,8 @@ test("a title or a name that starts with a dash reaches the log as words", () =>
   assert.equal(news.length, 2);
 });
 
-test("the section sits under Inbox with its count, and a click opens the run, or the session while the work is only here", async () => {
+test("work of a session with no row of its own has one after the agents, and a click opens the run, or the session while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
-  assert.equal(text(row("section-pipeline")), "Pipeline1");
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
   row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
   assert.deepEqual(cx.opened, ["https://ci/a"]);
@@ -159,56 +158,70 @@ test("with no agents, dropping what an earlier run found doesn't ask for a redra
   assert.deepEqual([errors, asked > 0], [[], true]);
 });
 
-test("folded, the worst state keeps a mark while it's one to act on or wait for, and a click opens the section", async () => {
+test("folded, the worst of the work with no agent's row keeps a mark while it's one to act on or wait for", async () => {
   for (const [state, shows] of [["failed", true], ["running", true], ["passed", false]]) {
     const { row } = await sidebar(() => answer([fresh("a", state)]), { width: 44 });
     assert.equal(Boolean(row("pipeline-mark")), shows, state);
   }
-  const { row, cx, side } = await sidebar(() => answer([fresh("a", "failed")]), { width: 44, localStorage: { "pipeline.folded": "true" } });
-  assert.equal(row("pipeline-mark").tip, "Pipeline: nav CI failed");
+  const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]), { width: 44 });
+  assert.equal(row("pipeline-mark").tip, "nav CI failed");
   row("pipeline-mark").handlers.on_click({}, cx);
-  host.state.sidebarWidth = 362;
-  assert.ok(row("work-push-/code/app/.git-main-a"));
-  assert.equal(side.scroll.scrolledTo.length, 1);
+  assert.deepEqual([host.ran.at(-1)[0], host.ran.at(-1)[1].id], ["layout.resize", "sidebar"]);
 });
 
-test("resting on a row shows whose work it is, its whole title, and every state it is in", async () => {
-  const { row } = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" })), el = row("work-push-/code/app/.git-main-a");
-  assert.equal(el.tip, undefined, "a tooltip would open over the card");
-  assert.equal(text(row("work-push-/code/app/.git-main-a-card").card), "navfeat(app): add aCI failed3 lines added, not committedEditCommitCI");
+const STEPS_SAY = "PlanBuildCIReviewUATShippedPlan skipped: no plan fileNo review or UAT planned";
+// The words of the card that resting on a row opens, which are only there while the pointer is.
+const rest = ({ row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); return find(row(`${id}-card`).card, `${id}-inside`); };
+const { stateColor } = await loadMod("../shared/work-states.js");
+test("resting on a row shows whose work it is, its whole title, its steps, and every state it is in", async () => {
+  const page = await sidebar(() => answer([fresh("a", "failed")], { added: "+3" }));
+  assert.equal(page.row("work-push-/code/app/.git-main-a").tip, undefined, "a tooltip would open over the card");
+  assert.equal(text(rest(page, "work-push-/code/app/.git-main-a")), `navfeat(app): add a${STEPS_SAY}CI failed3 lines added, not committed`);
 
   // Named after its own title, which the card then says once.
   const other = await sidebar(() => answer([fresh("b", "failed")]));
-  assert.equal(text(other.row("work-push-/code/app/.git-main-b-card").card), "Add bCI failedEditCommitCI");
+  assert.equal(text(rest(other, "work-push-/code/app/.git-main-b")), `Add b${STEPS_SAY}CI failed`);
 });
 
-test("a row's stages fill up to the one it's at, and only a pull request goes on to review and merge", () => {
-  // Filled, lit, and still to come.
-  const drawn = (row) => stagesOf(row).map(({ at }) => ({ done: "●", now: "◉", next: "○" })[at]).join("");
-  const at = (state, number, ci = "passed") => drawn({ state, number, ci });
-  assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["◉○○", "●◉○", "●●◉", "●●◉", "●●◉", "●●◉"]);
-  assert.deepEqual(["running", "failed", "draft", "open", "changes", "approved"].map((state) => at(state, 7)), ["●●◉○○", "●●◉○○", "●●●◉○", "●●●◉○", "●●●◉○", "●●●◉○"]);
-  assert.deepEqual([at("changes", 7, "running"), at("open", 7, null)], ["●●○◉○", "●●○◉○"], "CI that hasn't passed isn't behind it");
-  const [row] = told({ prs: [pr(1, "changes", { ci: "running" })] });
-  assert.equal(drawn(row), "●●○◉○");
-  for (const { id } of STATES) assert.equal(stagesOf({ state: id, number: 7 }).filter((stage) => stage.at === "now").length, 1, id);
+test("a row's steps fill up to the one it's at, and none is done that nothing says is", () => {
+  const drawn = (row, more) => stepsFor(row, more).map(({ at }) => ({ done: "✓", now: "●", next: "○", skipped: "–" })[at]).join("");
+  const at = (state, more = {}, known) => drawn({ state, ...more }, known);
+  assert.deepEqual(["lines", "push", "running", "failed", "stopped", "passed"].map((state) => at(state)), ["–●○––○", "–●○––○", "–✓●––○", "–✓●––○", "–✓●––○", "–✓✓––●"]);
+  assert.equal(at("passed", { main: true }), "–✓✓––✓", "live");
+  const pr = (state, ci = "passed") => at(state, { number: 7, ci });
+  assert.deepEqual(["running", "failed", "draft", "open", "changes", "approved"].map((state) => pr(state, state === "running" || state === "failed" ? state : "passed")), ["–✓●○–○", "–✓●○–○", "–✓✓●–○", "–✓✓●–○", "–✓✓●–○", "–✓✓✓–●"]);
+  assert.deepEqual([pr("changes", "running"), pr("open", null)], ["–✓–●–○", "–✓–●–○"], "CI that hasn't passed isn't behind it");
+  assert.equal(at("running", {}, { plan: true }), "✓✓●––○");
 });
 
-test("the card lights the stage a row is at in its state's color", async () => {
-  const { row } = await sidebar(() => answer([fresh("a", "failed")])), stages = find(row("work-push-/code/app/.git-main-a-card").card, "stages-push-/code/app/.git-main-a");
-  const t = theme(), dots = findAll(stages, (el) => style(el, "rounded_full"));
-  assert.deepEqual(dots.map((dot) => style(dot, "bg")), [t.muted, t.muted, t.ansi9]);
-  const names = findAll(stages, (el) => kids(el).length === 1 && typeof kids(el)[0] === "string");
-  assert.deepEqual(names.map((el) => [text(el), style(el, "text_color")]), [["Edit", t.dim], ["Commit", t.dim], ["CI", t.foreground]]);
+test("what a session says of itself counts unless GitHub says something worse, or later", () => {
+  const drawn = (row, more) => stepsFor(row, more)?.map(({ at }) => ({ done: "✓", now: "●", next: "○", skipped: "–" })[at]).join("");
+  assert.equal(drawn({ state: "lines" }, { label: "build,review" }), "–✓–●–○", "reviewed before any CI ran");
+  assert.equal(drawn({ state: "failed" }, { label: "build,ci,review" }), "–✓●––○", "a failed run is where it stands");
+  assert.equal(drawn({ state: "running" }, { label: "plan" }), "✓✓●––○", "it named that step and is past it");
+  assert.equal(drawn(null, { plan: true }), "●○○––○");
+  assert.equal(drawn(null, { plan: true, shipped: { live: "passed" } }), "✓✓✓––✓");
+  assert.equal(drawn(null, { shipped: { live: "merged" } }), "–✓–––✓", "a merge says nothing of CI");
+  assert.equal(drawn(null, { shipped: {} }), "–––––✓", "and one written by hand only that it shipped");
+  assert.equal(drawn(null, { label: "plan,build,review,uat", shipped: { live: "passed" } }), "✓✓✓✓✓✓");
+  assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
+});
+
+test("the card lights the step a row is at in its state's color, and leaves the skipped ones hollow", async () => {
+  const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
+  const dot = (step) => find(card, `dot-${id}-${step}`);
+  assert.deepEqual(["build", "ci", "shipped"].map((step) => style(dot(step), "bg")), [t.dim, stateColor(t, "wrong"), `${t.dim}59`]);
+  for (const step of ["plan", "review", "uat"]) assert.deepEqual([style(dot(step), "bg"), Boolean(style(dot(step), "border_color"))], [undefined, true], step);
+  assert.match(text(card), /Plan skipped: no plan file/);
 });
 
 test("while GitHub can't be asked, what it said last stays beside the new counts", async () => {
   let says = answer([fresh("a", "failed")]);
-  const { row, minute, settle } = await sidebar(() => says);
+  const page = await sidebar(() => says), { row, minute, settle } = page;
   says = answer(null, { added: "+9" });
   minute(); await settle();
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
-  assert.match(text(row("work-push-/code/app/.git-main-a-card").card), /9 lines added/);
+  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /9 lines added/);
 });
 
 test("it looks again when a session stops or starts waiting on CI, and at a new folder, but not on every draw", async () => {
@@ -242,11 +255,9 @@ test("a new copy of the sidebar draws what was last found at once", async () => 
   assert.equal(text(row("work-push-/code/app/.git-main-a")), "navCI failed");
 });
 
-test("where a state's words would squeeze the name, the number or the icon says it", async () => {
-  const { row } = await sidebar(() => answer([fresh("a", "failed")], { ahead: 1 }), { width: 160 });
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "nav");
-  const wide = await sidebar(() => answer([fresh("a", "failed")]), { width: 268 });
-  assert.equal(text(wide.row("work-push-/code/app/.git-main-a")), "navCI failed");
+test("the six steps sit at the end of a row's second line, and wait for the card where the words need all of it", async () => {
+  const bar = async (width) => Boolean((await sidebar(() => answer([fresh("a", "failed")]), { width })).row("steps-push-/code/app/.git-main-a"));
+  assert.deepEqual([await bar(160), await bar(268)], [false, true]);
 });
 
 test("a hidden window looks nothing up, and neither does an agent on another machine", async () => {
@@ -283,8 +294,8 @@ test("a look while Herdr is still loading its terminals keeps what was known, an
 
 test("a folder git can't read this time keeps its counts and its repo's rows", async () => {
   let says = answer([fresh("a", "failed")], { added: "+3" });
-  const { row, minute, settle } = await sidebar(() => says);
+  const page = await sidebar(() => says), { minute, settle } = page;
   says = { code: 0, stderr: "", stdout: JSON.stringify({ folders: { "/code/nav": { error: "index.lock" } }, repos: {} }) };
   minute(); await settle();
-  assert.match(text(row("work-push-/code/app/.git-main-a-card").card), /3 lines added/);
+  assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /3 lines added/);
 });

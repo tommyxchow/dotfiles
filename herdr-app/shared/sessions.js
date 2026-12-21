@@ -11,7 +11,8 @@ import { figures } from "./figures.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { Menu, MENU_BUTTON_PX } from "./menu.js";
-import { shownStatus, waitingMark } from "./waiting.js";
+import { shownStatus } from "./waiting.js";
+import { stateMark } from "./work-states.js";
 
 export const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
 export const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
@@ -78,15 +79,8 @@ export function sessionList(roots) {
   return list;
 }
 
-// Herdr's agents list draws status the same way, in compact form; the still clock for a
-// session that only waits is tc's (waiting.js).
-function statusMark(status, t) {
-  if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
-  if (status === "waiting") return waitingMark(t);
-  if (status === "blocked") return h_flex().h(18).px(4).flex_none().items_center().justify_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("!");
-  if (status === "idle") return div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
-  return div().size(7).flex_none().rounded_full().when(status === "done", (e) => e.bg(t.done ?? t.dim));
-}
+// The marks the agents list has (work-states.js), and a hollow ring for one at rest, which has none there.
+const statusMark = (status, t) => stateMark(t, status === "done" ? "shipped" : status) ?? div().size(7).flex_none().rounded_full().border(1.5).border_color(t.idle ?? t.dim);
 
 // The picker's button: 8px of padding each side, the status slot and its gap, the name, a pin
 // while it stays on one session, and the chevron. At most 200px, which fits a 16-character agent

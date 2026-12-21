@@ -10,3 +10,5 @@ export const greenText = (t) => (lightness(t.ansi10) < lightness(t.ansi2) ? t.an
 // so a modified file never reads as a deleted one.
 export const statusColor = (status, t) =>
   status === "A" ? greenText(t) : status === "D" || status === "U" ? t.ansi1 : status === "R" || status === "C" ? t.ansi4 : t.ansi3;
+// Amber words take the brighter of the theme's two, which reads at this size.
+export const amberText = (t) => t.ansi11;

@@ -12,7 +12,8 @@ const WIDTH = 340;
 const BESIDE = 12;
 
 // How long a pointer rests on a row before its card opens, and how long the card outlasts it.
-const OPEN = 600, CLOSE = 300;
+// `SOON` into the rest it's likely to open, which is when to fetch what it says, so it's there by then.
+const OPEN = 600, SOON = 200, CLOSE = 300;
 
 // The cards of one view's rows. The first waits for the pointer to rest. From then on moving to
 // another row swaps the card at once, and once the pointer has left the rows the next one waits again.
@@ -21,7 +22,11 @@ const OPEN = 600, CLOSE = 300;
 // The first card fades in and rises out of its row, and the last one fades as it goes. One that takes
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
-  constructor() { this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; }
+  constructor() { this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.opening = { id: null, count: 0 }; }
+
+  // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
+  openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
+  opens(id) { this.opening = { id, count: this.opening.count + 1 }; }
 
   // `trigger` keeps its own clicks, and takes no tooltip, which would open as well. The card opens
   // above it, or with `beside` to its right, where a sidebar's card covers none of the rows around it.
@@ -47,11 +52,13 @@ export class HoverCards {
       if (this.on) this.closed.set(this.on, turn);
       this.on = id;
       this.over.clear();
+      if (this.warm) this.opens(id);
       cx.notify();
     }
     this.over.add(part);
     if (this.warm && !this.up) { this.up = true; cx.notify(); } // Caught on its way out.
     // Once the kit has it up, since what it opens already in place has nothing to rise from.
+    if (!this.warm) cx.timer.after(SOON, (cx) => { if (turn === this.turn) { this.opens(id); cx.notify(); } });
     if (!this.warm) cx.timer.after(OPEN, (cx) => {
       if (turn !== this.turn) return;
       this.warm = true; cx.notify();

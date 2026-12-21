@@ -20,6 +20,8 @@ export const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
 export const LINE_PX = 18;
 // The space around a heading, which a row's measured height leaves out.
 export const HEADING_TOP = 8, HEADING_BOTTOM = 2;
+// A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
+export const GROUP_TOP = 10, GROUP_H = 24;
 // How far Inbox's and Agents' fades reach: about a tall row's two status lines, so a cut that
 // falls between rows still fades text and shows that more sits past it (16px fell on a row's
 // empty padding).
@@ -28,6 +30,8 @@ export const CHROME = "mods/workspace-chrome";
 
 export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
+// HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
+export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? msg : null; };

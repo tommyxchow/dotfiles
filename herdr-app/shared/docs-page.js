@@ -22,6 +22,8 @@ export function taskOf(path, home) {
 // Herdr's shared state under this key lists the docs that need the person, newest first, as
 // { path, title, ask, at }. The Docs sidebar row keeps it current.
 export const NEEDS_DOCS = "tc.docs.needs";
+// The plans of sessions running now, for the sidebar's agents: { address, path, title } each.
+export const PLANS = "tc.docs.plans";
 
 // And under this one, what those docs ask, for the sidebar to answer: { key, path, title, at,
 // needs, whole, to, questions }. `needs` is false for one just answered, `whole` says every choice in

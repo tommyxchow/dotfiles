@@ -51,10 +51,10 @@ function main() {
 
 const at = (layout, ...path) => path.reduce((node, i) => node.children[i], layout);
 
-test("the sidebar's spaces and agents parts move to tc-side, top and foot stay on Herdr's", () => {
+test("the sidebar's top, spaces and agents parts move to tc-side, and its foot stays on Herdr's", () => {
   const tc = tcLayout(main(), "0.1.20");
 
-  assert.deepEqual(at(tc, 0, 0).content, { mod: "sheet-side", props: { part: "top" } });
+  assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
   assert.deepEqual(at(tc, 0, 3, 0).content, { mod: "tc-side", props: { part: "spaces" } });
   assert.deepEqual(at(tc, 0, 3, 1).content, { mod: "tc-side", props: { part: "agents" } });
   assert.deepEqual(at(tc, 0, 4).content, { mod: "sheet-side", props: { part: "foot" } });

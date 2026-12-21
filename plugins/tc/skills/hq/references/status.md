@@ -6,12 +6,14 @@ Open with the one thing that matters most right now. Then show the PR pipeline i
 
 ```
 frosty
-                           plan  build  checks  review  uat  merge  who has it
-#41 channel search         ✓     ✓      ✓       ✓       ✓    ○      You: mark ready
-└─ #44 search filters      ✓     ●      ○       ○       ○    ○      search-filters: building
+                       Plan  Build  CI  Review  UAT  Shipped  who has it
+#41 channel search     ✓     ✓      ✓   ✓       ✓    ●        You: mark ready
+└─ #44 search filters  –     ●      ○   ○       ○    ○        search-filters: building
 
 ✓ done  ● now  ✗ failed  ○ not yet  – skipped
 ```
+
+The six steps are the sidebar's own. A step you can't show happened is `–`, never `✓`: a small change with no plan file, or a push nobody reviewed. When you know a step the sidebar can't see, like a review that ran before the push or a try by hand, set it on the worker, with the ones behind it first: `hc label <t> tc.step=plan,build,review,uat`.
 
 Each row is one PR, or one piece of work with no PR yet, like a ticket in prep or a plan waiting on me, which fills its columns only as far as it has got. The last column says who has it and the next step, with what waits on me first in each group. Use these plain marks, never emoji. Teammates' PRs you reviewed get one line each under the block.
 

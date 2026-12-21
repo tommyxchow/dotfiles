@@ -283,28 +283,29 @@ in it need the window open.
 The installer copies `tc-side`, our copy of Herdr's `sheet-side`, from
 `herdr-app/mods` into `~/.config/herdr-app/mods` and links `herdr-app/badge.mjs`
 into it. Its spaces list shows each space's branch, PR or CI badge, and
-uncommitted lines. Its agents list gives each agent a name line, with its
-context and mark, and two lines for what it is doing (from Claude Code's own
-status report) or where it runs, or else its model and effort (from the status
-line's `model` and `effort` labels), plus the branch and line counts on a paneless
-`hq` worker with nothing to report, which has no space row of its own. Inbox, at the top
+uncommitted lines. Its agents list groups the agents by state, with a running
+`hq` session on top. Each has its name and mark, its context once that is
+nearly full, and one line for what it is doing (from Claude Code's own status
+report), or what went wrong, or where it runs, with the six steps of its work at
+the end. Resting on a row opens its card. Inbox, at the top
 under the Docs row, lists the agents stopped on a prompt, the numbered
 questions on a running `hq` session's board, and the docs from today or yesterday
 that need me, with older ones counted in one line. Each row names the session or
 task it belongs to, and a click on a live session's name goes there. A question opens there to its choices and a button that sends my
 pick. Without `hq`, Inbox has only the docs, and one whose session is still
-running shows its questions the same way. Under the agents, Pipeline lists work
-on its way out, a row each: uncommitted lines, commits to push, my pushes with
-their CI, and my open pull requests. Activity has the newest of what shipped, what I
+running shows its questions the same way. Work on its way out, like uncommitted lines,
+commits to push, my pushes with their CI, and my open pull requests, shows on its
+own agent's row, and under "No agent on it" when it could be several agents' or
+no one's. Activity has today's, a row for each session: what shipped, what I
 decided, what went wrong and what is ready to read, from the log `bin/activity.mjs` keeps,
 and opens the whole log as a page in Docs.
 The spaces list reruns the badge when a checkout
-changes, at most every 10 seconds, and Pipeline looks every minute and when an
+changes, at most every 10 seconds, and the work's state is looked up every minute and when an
 agent's turn ends. When a badge or count looks wrong, run
 `node herdr-app/badge.mjs <folder>` by hand, or
-`node herdr-app/badge.mjs --pipeline <folder>...` for a Pipeline row: each prints
+`node herdr-app/badge.mjs --pipeline <folder>...` for an agent's work: each prints
 the same JSON the sidebar reads, with the reason in `error` when the GitHub
-lookup failed. Pipeline's states, their order and words, and how long a push
+lookup failed. The work's states, their order and words, and how long a push
 stays are at the top of `herdr-app/mods/tc-side/pipeline.js`, the one place a
 work fork tunes them.
 The installer also copies `tc-changes`, Herdr's Changes panel with a session picker

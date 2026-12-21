@@ -9,7 +9,7 @@ import { machines, readTextFile, run, settings, shared, terminals, watchFolder }
 import { questionsOn, shortDay, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, LINE_PX, LIST_FADE, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, LINE_PX, LIST_FADE, RETRY_MS, SIDES_PX, TICK_MS, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { splitPx, toggleSidebar } from "./sidebar.js";
 import { openList } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -23,6 +23,7 @@ import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
+import { stateMark } from "./shared/work-states.js";
 
 const TITLE = "Inbox", FOLDED = "answer.folded";
 // As the Docs homepage says it.
@@ -44,12 +45,9 @@ const RAIL_PX = 32;
 const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
 const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_PX = 22; // A button's sides.
 const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP, LINK_SIDES = 16 + LETTER_PX + GAP;
-// Over the first doc under the questions, which a row's measured height leaves out.
+// Over the first doc under the questions and the line that says HQ holds, which a row's measured height leaves out.
 const APART = 6;
 
-// HQ's terminal while an agent runs in it. The label outlives the session, so a shell left
-// behind in that terminal doesn't count.
-const isHq = (k) => k.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
 const isRemote = (k) => k.address.includes("/");
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
@@ -63,6 +61,7 @@ export class Inbox {
     this.scroll = ScrollHandle.new();
     this.fadesDrawn = "";
     this.answering = new Answering();
+    this.holding = null; // Until when HQ starts nothing new, in its words.
     if (!persist) return;
     cx.timer.every(TICK_MS, () => { this.answering.renew(); const { groups } = this.answers(); this.answering.link(groups); this.answering.follow(groups); });
     cx.spawn((cx) => this.watch(cx));
@@ -85,6 +84,9 @@ export class Inbox {
       return cx.notify();
     }
     const questions = questionsOn(board, userHome());
+    const holding = heldFor(await readTextFile(`${hqDir()}/holding`).catch(() => null));
+    if (stale()) return;
+    if (holding !== this.holding) { this.holding = holding; cx.notify(); }
     // A question opens its doc only when the Docs page has it.
     for (const q of questions) if (q.doc && !(await this.onDocsPage(q.doc))) q.doc = null;
     if (stale()) return;
@@ -266,6 +268,7 @@ export class Inbox {
       ...groups.flatMap((group) => [...group.asks.map((ask) => row(idOf(group, ask), this.question(t, group, ask, room))), row(`send ${group.id}`, this.sendBar(t, group, room), { group })]).filter(Boolean),
       ...docs.map((doc, i) => { const apart = i === 0 && groups.length + stopped.length > 0; return row(`doc ${doc.path}`, this.doc(t, doc, now, apart, room), { margin: apart ? APART : 0 }); }),
       ...(older ? [row("older", this.older(t, older))] : []),
+      ...(this.holding && hqTerminal() ? [row("holding", this.held(t, room), { margin: APART })] : []),
     ];
   }
 
@@ -315,7 +318,7 @@ export class Inbox {
   stoppedRow(t, { address, name, says }) {
     return h_flex().id(`stopped-${address}`).px(8).py(6).gap(6).flex_none().items_start().rounded(RADIUS).cursor_pointer()
       .map(lights(t, `stopped-${address}`)).tooltip(`${says ? `${says} ` : ""}Go to ${name}`).on_click(() => goTo(address))
-      .child(asIcon(number(t, "!"), "!"))
+      .child(h_flex().w(ICON + 2).h(LINE_PX).flex_none().items_center().justify_center().child(stateMark(t, "blocked")))
       .child(v_flex().flex_1().min_w(0).child(line(name)).child(line(says ?? "Needs you").mt(2).text_color(t.ansi9)));
   }
 
@@ -475,6 +478,15 @@ export class Inbox {
         .child(this.says(t, doc.path, owner, ask, room, { most: 1 })));
   }
 
+  // HQ holding new work back, like for a usage limit. Quiet, since nothing here asks for anything.
+  held(t, room) {
+    // Until when is the part that matters, so on a narrow sidebar the words before it go first.
+    const says = [`Holding new work ${this.holding}`, `Holding ${this.holding}`].find((words) => textPx(words, TEXT) <= room) ?? this.holding;
+    return h_flex().id("holding").mt(APART).h(ROW).px(8).gap(GAP).flex_none().items_center().text_color(t.dim)
+      .child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none()).child(div().flex_1().min_w(0).truncate().child(says))
+      .tooltip(`HQ starts nothing new ${this.holding}. What's running carries on.`);
+  }
+
   // Docs that asked before yesterday, in one quiet line the red count leaves out: a reminder, and
   // the way to them.
   older(t, count) {
@@ -484,6 +496,8 @@ export class Inbox {
   }
 }
 
+// What HQ says in its `holding` file while it starts nothing new, like "until 3:40pm". Null without one.
+export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || null;
 // Whether it has rows to fold.
 const listed = ({ stopped, groups, docs, older }) => stopped.length + groups.length + docs.length + older > 0;
 const idOf = (group, ask) => `${group.id}|${ask.boardKey ?? ask.key}`;

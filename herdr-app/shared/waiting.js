@@ -6,7 +6,6 @@
 // like "1 shell still running". Either counts as waiting when every background record
 // still working is a shell command. A background subagent is model work, so it keeps
 // the spinner, and so does anything these checks don't recognize, like a new wording.
-import { svg } from "gpui-kit";
 
 // Claude Code's task ids lead with their kind: b for a shell command, a for a subagent.
 const isShell = ([id, record]) => id.startsWith("b") && record?.app === "claude-code";
@@ -34,8 +33,3 @@ export function waitingOn(k) {
   if (msg && !SHELLS_ONLY.test(msg)) return msg;
   return running(k)[0]?.[1]?.title || null;
 }
-
-// A still clock in the muted gray, the spinner's size: nothing moves and nothing is the
-// working color, so a waiting row can't be read as busy (a ring in the spinner's color
-// looked like the spinner in a still frame).
-export const waitingMark = (t) => svg("mods/workspace-chrome/clock.svg").size(12).flex_none().text_color(t.muted);

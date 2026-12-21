@@ -53,7 +53,7 @@ import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { choose } from "./setting.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
-import { Answers, askNow, askedBy, asker, follow, publishQuestions, settle } from "./answers.js";
+import { Answers, askNow, askedBy, asker, follow, publishPlans, publishQuestions, settle } from "./answers.js";
 import { answersTo, isChanged } from "./shared/doc-answers.js";
 import { questionsIn, splitAsk, isAnswered, startOf, breaksIn } from "./questions.js";
 import { searchBox } from "./search-box.js";
@@ -193,7 +193,7 @@ export default class Docs extends View {
   // The row is always on screen, so it opens and closes the tabs that wait.
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
-    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); publishQuestions(this.docs); } });
+    cx.timer.every(1000, () => { if (this.docs) { tidyWaiting(finished); follow(this.docs); publishQuestions(this.docs); publishPlans(this.docs); } });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -843,7 +843,7 @@ export default class Docs extends View {
         .tooltip(can ? (first ? `${tip} (default)` : tip) : "No terminal here")
         .on_click((_e, cx) => { cx.stop_propagation(); if (can) openAt(place); cx.notify(); }).child(svg(`${ICON}/${glyph}.svg`).size(ICON_PX));
     }));
-    return h_flex().id("docs-row-part").size_full().items_center().px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
+    return h_flex().id("docs-row-part").size_full().items_start().pt(2).px(narrow ? 0 : 8).when(narrow, (e) => e.justify_center())
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); })
       .child(narrow
         ? row.w(ROW).justify_center().relative().tooltip(tip).child(glyph).when(fresh > 0, (e) => e.child(mark.absolute().top(4).right(4)))

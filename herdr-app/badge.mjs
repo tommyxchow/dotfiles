@@ -323,7 +323,9 @@ async function printPipeline(folders) {
     if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [], merged: [] }; return; }
     try {
       const [pushed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
-      out.repos[repo] = { pushes: pushed, prs, merged };
+      // A push that passed on the main branch is live; on any other it still has to get there.
+      const main = new Set(["main", "master", defaultBranch(checkout)]);
+      out.repos[repo] = { pushes: pushed.map((push) => ({ ...push, main: main.has(push.branch) })), prs, merged };
       // Only the pushed ones matter, and the sidebar goes through the list on every draw.
       const sent = new Set(pushed.map((push) => push.sha));
       for (const at of Object.values(out.folders)) if (at?.repo === repo) at.made = at.made.filter(([sha]) => sent.has(sha));
