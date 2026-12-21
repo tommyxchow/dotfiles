@@ -477,6 +477,15 @@ test("the same session in another repo is other work, and one on a new commit ke
   assert.deepEqual(list(), ["wrong: CI failed on a push to main in app", "shipped: The nav is live"]);
 });
 
+test("a push has its commit's whole subject, since GitHub's title for a run is cut", () => {
+  const { pushed, said, commit, push } = project(), title = "fix(nav): keep the menu open while a row in it is dragged to another list";
+  const sha = commit(title), gone = "f".repeat(40);
+  push();
+  pushed("passed", "--branch", "main", "--commit", sha, "--by", "nav", "--title", `${title.slice(0, 60)}…`);
+  pushed("passed", "--branch", "main", "--commit", gone, "--by", "nav", "--title", "feat: made elsewhere");
+  assert.deepEqual(said().map((line) => line.title), [title, "feat: made elsewhere"], "one that isn't fetched here has only what GitHub calls it");
+});
+
 test("a session's push in another repo doesn't hide what it shipped in this one", () => {
   assert.deepEqual(told(push("1", "passed", 9, 10), push("2", "passed", 9, 12, { repo: "docs" }), closed("a", 9, 20)), ["shipped: Work a"]);
 });

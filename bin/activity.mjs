@@ -245,7 +245,8 @@ function pushed(args) {
   const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) || (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
   const since = Number(values.since) * 1000 || at;
-  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: values.title ?? git(cwd, "log", "-1", "--format=%s", sha), links: values.link ?? [] }, at);
+  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
+    links: values.link ?? [] }, at);
 }
 
 // The work in a merged pull request is told best by the last message of a session on its branch, since
