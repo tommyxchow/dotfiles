@@ -21,7 +21,7 @@ Leave out a section with nothing to say, and add one the doc needs.
 - **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first.
 - **Research:** the answer by question. What this rests on. Sources.
 - **Report:** a verdict line, what works now, what is not tried, Built this way, Turned down, Checks.
-- **Retro:** Picks. What went wrong, with counts. Spend. Already handled.
+- **Retro:** Picks. What went wrong, with counts. Could be simpler. Spend. Already handled. This retro.
 
 ## Markdown
 
