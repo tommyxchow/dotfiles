@@ -82,14 +82,14 @@ function openedFrom() {
 // page in it is reused when this space has one. `want` is what to show.
 function open(place, want) {
   if (place !== "tab") { ask({ from: null, ...want }, focused()?.tab); split(place, focused()?.tab, focused()?.pane); return; }
-  const tab = ownTab();
+  const tab = ownTab(askedFor(want));
   ask({ from: openedFrom(), ...want }, tab);
   if (tab) run("tab.select", { id: tab });
   else run("tab.new", { mod: MOD, name: pageOf(askedFor(want)).name });
 }
 // A tab the command palette just made for `page` goes to the one this space has already, so there's never a second.
 export function giveWay(page) {
-  const tab = focused()?.tab, other = ownTab();
+  const tab = focused()?.tab, other = ownTab(page);
   if (!other) return;
   ask({ page }, other);
   run("tab.select", { id: other }); run("tab.close", { id: tab });
@@ -109,7 +109,10 @@ export function retireHome() {
 // The new page knows it's Home by its tab: from the name of one of its own, and from what's noted for a half.
 function replace(old, tab) {
   const held = within(tab), beside = held.find((p) => p.terminal), here = tab === focused()?.tab;
-  if (held.length === 1) { run("tab.new", { mod: MOD, name: "Home", space: spaces().find((s) => s.tabs.some((one) => one.id === tab))?.id, focus: here }); retired.add(old); run("tab.close", { id: tab }); return; }
+  // A space with the page in a tab already has a Home: another would be a second one, with nothing to say which is which.
+  const space = spaces().find((s) => s.tabs.some((one) => one.id === tab)), other = held.length === 1 && pageTabs(space).find((one) => one !== tab);
+  if (other) { if (here) { ask({ page: "home" }, other); run("tab.select", { id: other }); } retired.add(old); run("tab.close", { id: tab }); return; }
+  if (held.length === 1) { run("tab.new", { mod: MOD, name: "Home", space: space?.id, focus: here }); retired.add(old); run("tab.close", { id: tab }); return; }
   if (held.some((p) => p.mod === MOD)) { retired.add(old); run("pane.close", { pane: old }); return; }
   // Made first, since Herdr can refuse, and out of the old one's place. Split across the way that one was put there, it has
   // the place to itself once the old one closes: split the same way, it would share that room with the terminal.
@@ -120,10 +123,32 @@ function replace(old, tab) {
   run("pane.close", { pane: old });
   if (here && beside) run("pane.focus", { pane: beside.pane });
 }
-// A tab of this space with only the page in it, other than the shown one, or null. One that waits with a doc is that doc's.
-function ownTab() {
-  const tabs = here(), waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab));
-  return panes().find((p) => p.mod === MOD && tabs.has(p.tab) && !waits.has(p.tab) && p.tab !== focused()?.tab && within(p.tab).length === 1)?.tab ?? null;
+// The tabs of `space` with only the page in them. One that waits with a doc is that doc's.
+function pageTabs(space) {
+  const waits = new Set((shared(WAITING) ?? []).map((wait) => wait.tab)), all = panes();
+  return (space?.tabs ?? []).map((tab) => tab.id).filter((id) => { const held = all.filter((p) => p.tab === id); return !waits.has(id) && held.length === 1 && held[0].mod === MOD; });
+}
+// The one a press for `page` goes to from another tab of this space, or null: one on that page already, so it never
+// makes a second, or else the first.
+function ownTab(page) {
+  const others = pageTabs(spaces().find((s) => s.active)).filter((id) => id !== focused()?.tab);
+  return others.find((id) => pageIn(id) === page) ?? others[0] ?? null;
+}
+
+// Home and Agents say the same wherever they are, so a space's second one is only a tab to get lost in: a press on Home
+// in the Docs tab makes one. It closes once it's out of sight, never the one on screen, one someone named, or any while
+// an answer goes. Docs and Activity stay, since two of those can be two things being read.
+const ONE_OF = ["home", "agents"], stuck = new Set();
+export function tidyTwins() {
+  if (pageSending() || loadingTabs()) return;
+  for (const space of spaces()) for (const page of ONE_OF) {
+    const twins = pageTabs(space).filter((id) => pageIn(id) === page), keep = twins.find((id) => id === focused()?.tab) ?? twins[0];
+    for (const id of twins) if (id !== keep && !stuck.has(id) && gave(space.tabs.find((tab) => tab.id === id), [pageOf(page).name])) {
+      // Asked once: Herdr can refuse, or ask before it closes one.
+      stuck.add(id);
+      try { run("tab.close", { id }); } catch { /* It stays, and is only one tab too many. */ }
+    }
+  }
 }
 
 // Moves the page on screen. Herdr can't move a mod's pane, so another page opens and this one closes. `left` says what

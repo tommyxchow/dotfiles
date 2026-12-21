@@ -77,7 +77,7 @@ import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
-import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsWith, openedSince, waitsOffScreen, tidyWaiting } from "./shared/docs-open.js";
+import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
 import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
@@ -265,7 +265,7 @@ export default class Docs extends View {
   keepWaiting(cx) {
     const finished = (key) => { const doc = this.doc(key); return !doc || !needsYou(doc, state()); };
     const holds = this.holds = (key) => { const doc = this.doc(key); return Boolean(doc) && holdsWords(doc); };
-    cx.timer.every(1000, () => { saveNext(); retireHome(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); this.openAsked(); });
+    cx.timer.every(1000, () => { saveNext(); retireHome(); tidyTwins(); if (this.width) fitPages(this.narrow()); if (this.docs) oneRead(() => { tidyWaiting(finished, false, holds); follow(this.docs); settleNamed(this.docs); publishQuestions(this.docs); publishPlans(this.docs); }); this.openAsked(); });
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");

@@ -1017,6 +1017,46 @@ test("an old Home stays while Herdr won't make the page that takes its place", a
   assert.deepEqual([only("pane.close"), host.state.shared["tc.docs.shows"].tab1], [1, "home"], "and it's tried again");
 });
 
+test("an old Home whose space has the page in a tab already gives way to that one, with no second Home", async () => {
+  const { retireHome } = await loadMod("../shared/docs-open.js"), spaces = [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }];
+  const panes = [{ pane: "p1", tab: "tab1", terminal: "t1" }, { pane: "p2", tab: "tab2", mod: "tc-docs" }, { pane: "p3", tab: "tab3", mod: "tc-home" }];
+  await open(DOCS, { ...SESSION, spaces, panes, shared: {} });
+  retireHome();
+  assert.deepEqual(host.ran, [["tab.close", { id: "tab3" }]]);
+  await open(DOCS, { focused: { tab: "tab3", pane: "p5" }, spaces, panes: [...panes.slice(0, 2), { ...panes[2], pane: "p5" }], shared: {} });
+  retireHome();
+  assert.deepEqual([host.ran, host.state.shared["tc.docs.open"].page], [[["tab.select", { id: "tab2" }], ["tab.close", { id: "tab3" }]], "home"], "and one on screen leaves you at Home");
+});
+
+test("a page's button goes to the tab that's on that page already", async () => {
+  const { draw, cx } = await open(DOCS, { props: ROW, focused: SESSION.focused, panes: [SESSION.panes[0], { pane: "p2", tab: "tab2", mod: "tc-docs" }, { pane: "p3", tab: "tab3", mod: "tc-docs" }],
+    spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "tab2" }, { id: "tab3" }] }], shared: { "tc.docs.shows": { tab2: "docs", tab3: "home" } } });
+  const goes = (page) => { host.ran = []; click(button(draw(), page), cx); return host.ran; };
+  assert.deepEqual(goes("home"), [["tab.select", { id: "tab3" }]]);
+  assert.deepEqual(goes("docs"), [["tab.select", { id: "tab2" }]]);
+  assert.deepEqual(goes("agents"), [["tab.select", { id: "tab2" }]], "one no tab is on turns the first");
+});
+
+test("a second Home closes once it's out of sight, and nothing someone could be reading does", async () => {
+  const { tidyTwins } = await loadMod("../shared/docs-open.js"), page = (tab, more) => ({ pane: `p-${tab}`, tab, mod: "tc-docs", ...more });
+  // Fresh ids each time, since each tab is asked to close once.
+  let n = 0;
+  const closed = async (shows, { front = 0, names = [], extra = [], shared = {} } = {}) => {
+    const ids = shows.map((_, i) => `twin${n}-${i}`); n++;
+    await open(DOCS, { focused: { tab: ids[front], pane: `p-${ids[front]}` }, panes: [...ids.map((id) => page(id)), ...extra.map((i) => ({ pane: "side", tab: ids[i], terminal: "t1" }))], spaces: [{ id: "s1", active: true, tabs: ids.map((id, i) => ({ id, name: names[i] ?? { home: "Home", agents: "Agents", docs: "Docs", activity: "Activity" }[shows[i]] })) }],
+      shared: { "tc.docs.shows": Object.fromEntries(ids.map((id, i) => [id, shows[i]])), ...shared } });
+    tidyTwins(); tidyTwins();
+    return host.ran.filter(([ran]) => ran === "tab.close").map(([, { id }]) => ids.indexOf(id));
+  };
+  assert.deepEqual(await closed(["home", "docs", "home"], { front: 2 }), [0], "the one on screen stays");
+  assert.deepEqual(await closed(["docs", "agents", "agents"]), [2], "or the first, with none of them on screen");
+  assert.deepEqual(await closed(["home", "agents", "docs"]), []);
+  assert.deepEqual(await closed(["docs", "docs", "activity", "activity"]), [], "two of these can be two things being read");
+  assert.deepEqual(await closed(["home", "home"], { names: [undefined, "My morning"] }), [], "a name someone gave it is theirs");
+  assert.deepEqual(await closed(["home", "home"], { extra: [1] }), [], "nor one beside a terminal");
+  assert.deepEqual(await closed(["home", "home"], { shared: { "tc.docs.answers": { a: { sendId: "page-1", sending: Date.now() } } } }), [], "nor any while an answer goes");
+});
+
 test("the Pages open setting puts the page beside the session, or in one tab of its own per space", async () => {
   const { draw, cx } = await open(DOCS, { props: ROW, ...SESSION, spaces: [{ active: true, tabs: [{ id: "tab1" }, { id: "tab2" }] }] });
   host.state.layoutOptions = { docs_open: "beside" };
