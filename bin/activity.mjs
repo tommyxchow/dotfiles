@@ -304,11 +304,16 @@ const heardOf = (asks, me) => asks.filter(heardBy(me)).filter((ask, _, heard) =>
 // same words again, and one answered another way since `typedAt` stays, by when that was typed, since both can be read
 // late. The sidebar takes an answer a moment later.
 const TAKEN_MS = 60_000;
+// Whether a logged answer was to the question `ask` is now, and gave the choice it has now. Docs logs all a choice without a
+// name says, and the questions here have its first sentence.
+function isTo(one, ask) {
+  const [now] = recorded([ask], { [ask.key]: { pick: one.pick, note: one.note } }, {}), [was, is] = [one.says, now.says ?? ""].map(alike);
+  return !(ask.board && one.who && one.who !== ask.who) && sameQuestion(one.title, now.title) && (was === is || (Boolean(is) && was.startsWith(`${is}. `)));
+}
 function unsaid(found, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    const [now] = recorded([ask], { [ask.key]: { pick, note } }, {}), again = last && !(ask.board && last.who && last.who !== ask.who) && sameQuestion(last.title, now.title) && alike(last.says) === alike(now.says ?? "");
-    return last && ((last.typedAt ?? last.at) > typedAt || (again && (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
+    return last && ((last.typedAt ?? last.at) > typedAt || (isTo(last, ask) && (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
   return found.filter((one) => !same(one));
 }
@@ -378,7 +383,7 @@ function answersNamed(title, now = Date.now()) {
   let open;
   try { open = questionsNow(); } catch { return null; } // The decision is still logged, and its question stays asked.
   const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/g)];
-  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.corrects || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS)));
+  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.corrects || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS && isTo(one, ask))));
   const found = named.flatMap(([, id, pick]) => {
     const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);
     if (asks.length !== 1 || !option || !says(words, optionWords(option)) || answered(ask) || isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)) return [];

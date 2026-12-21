@@ -898,6 +898,18 @@ test("HQ's line that asks something else than its doc is answered as the line, a
   assert.deepEqual(answersOf(own), [], "one being changed is still to be answered by hand");
 });
 
+test("a repeat is known by a choice's first sentence, and a decision's title answers a question that took over the number", () => {
+  const where = asked([questionAt("/d/a.md", "20")]), dir = join(where.home, ".local/state/activity"), day = dayOf(Date.now()), file = join(where.home, ".config/herdr-app/shared.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `${day}.jsonl`), `${JSON.stringify({ id: "x", at: new Date().toISOString(), kind: "decided", title: "20a: One", answers: [{ id: "20", key: "k20", title: "Question 20?", pick: "a", says: "One. It has more to say", doc: "/d/a.md", to: "t7" }] })}\n`);
+  type(where, "20a");
+  assert.equal(answersOf(where).length, 1, "Docs logs all a choice says, and the question here has its first sentence");
+  const doc = questionAt("/d/a.md", "20"); doc.questions[0].title = "Delete the menu?";
+  writeFileSync(file, JSON.stringify({ "tc.docs.questions": [doc] }));
+  cli(["add", "decided", "20a: One"], where);
+  assert.deepEqual(answersOf(where).map((one) => one.title), ["Question 20?", "Delete the menu?"]);
+});
+
 test("a message read late doesn't undo what was answered after it was typed", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   type(where, "20b");
