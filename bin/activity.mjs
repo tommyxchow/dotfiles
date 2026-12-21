@@ -4,14 +4,20 @@
 //   activity                      today's entries, newest first
 //   activity 2026-12-19           that day's
 //   activity --json [day]         the same, one JSON object a line
-//   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
+//   activity add <kind> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>] [--answers <json>]
 //
-// `add` prints the entry's id, and adding with that id again changes the entry: only what is named
+// `--answers` is what was said to a session's questions, for programs: see activity.js. `add` prints the entry's id, and adding with that id again changes the entry: only what is named
 // changes, and it moves to the top. `--more -` reads the text from stdin, which spares it the
 // shell's quoting. Git Bash rewrites text that starts with a /, like a slash command, into a path, so
 // such a title is refused: put a word before it.
 //
-// Three more are run by programs, and write nothing they aren't sure of:
+//   activity answer <20c | 170>... [--note "<their words>"]
+//                                 marks a question answered that the person answered in chat in words no
+//                                 program can match to it. With a note and no letter it's sent back.
+//
+// Four more are run by programs, and write nothing they aren't sure of:
+//   activity said                 a message the person typed, as a Claude Code hook gets it on stdin. What
+//                                 it answers of the questions open now (chat-answers.js) is written down.
 //   activity close                the end of a turn, as a Claude Code hook gets it on stdin. A closing
 //                                 message counts when it has the `Checks:` line every finished task ends with.
 //   activity pushed <passed|failed> --branch <name> [--commit <sha>] [--since <seconds>] [--link <url>]
@@ -30,7 +36,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { ACTIVITY_DIR, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, clock, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine } from "../herdr-app/shared/activity.js";
+import { answersTyped, isTyped } from "../herdr-app/shared/chat-answers.js";
+import { decision, recorded } from "../herdr-app/shared/decision.js";
+import { questionsOn } from "../herdr-app/mods/tc-side/asks.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { titleIn, transcriptTail } from "./transcript.mjs";
 
@@ -83,16 +92,18 @@ export const newId = (now = Date.now()) => `${now.toString(36)}-${randomBytes(3)
 // Who is writing: in Herdr the session's name there, as its lists say it. Elsewhere only a hook knows
 // its session, by its title.
 function whoami() {
+  const me = myTerminal();
+  return (me && (me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address))) || "";
+}
+function myTerminal() {
   const terminal = process.env.HC_TERMINAL_ID;
-  if (!terminal) return "";
-  try {
-    const me = JSON.parse(execFileSync("hc", ["get", terminal, "--json"], { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }));
-    return me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address) || "";
-  } catch { return ""; }
+  if (!terminal) return null;
+  try { return JSON.parse(execFileSync("hc", ["get", terminal, "--json"], { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; }
 }
 
 const USAGE = `usage: activity [--json] [YYYY-MM-DD]
-       activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]`;
+       activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
+       activity answer <20c | 170>... [--note "<their words>"]`;
 
 class Misuse extends Error {}
 
@@ -111,7 +122,7 @@ function typed(value, what) {
 }
 
 function add(args) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { more: { type: "string" }, link: { type: "string", multiple: true }, by: { type: "string" }, id: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { more: { type: "string" }, link: { type: "string", multiple: true }, by: { type: "string" }, id: { type: "string" }, answers: { type: "string" } } });
   const [kind, words, ...rest] = positionals, title = oneLine(typed(words, "the title"));
   if (!kindOf(kind)) throw new Misuse(`${kind === undefined ? "a kind is missing" : `"${kind}" isn't a kind`}, use ${KINDS.map((k) => k.id).join(", ")}`);
   if (!title) throw new Misuse("a title is missing");
@@ -119,9 +130,11 @@ function add(args) {
   if (title.length > TITLE_MAX) throw new Misuse(`the title has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence and put the rest in --more`);
   const more = values.more === "-" ? fs.readFileSync(0, "utf8") : typed(values.more, "--more"), links = values.link?.map(linkFrom);
   if (more?.trim() === "") throw new Misuse("--more is empty");
+  let answers;
+  try { answers = values.answers && JSON.parse(values.answers); } catch { throw new Misuse("--answers isn't JSON"); }
   // Changing an entry doesn't change whose it is.
   const id = oneLine(values.id) || newId(), by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
-  append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }) });
+  append({ id, kind, title, ...(more && { more }), ...(by && { by }), ...(links && { links }), ...(answers && { answers }) });
   console.log(id);
 }
 
@@ -239,6 +252,64 @@ function merged(args) {
   append({ id, kind: "shipped", merged: url, title, more, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
 }
 
+// ---- answers typed in chat
+
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".config", "herdr-app");
+
+// The questions open now: those in docs, which Docs keeps in the app's shared state, and those on HQ's
+// board. One on both is the doc's. Each is { id, key, title, options, path, to, who, board }.
+export function openQuestions(shared, board, home = os.homedir()) {
+  const docs = (shared?.["tc.docs.questions"] ?? []).filter((doc) => doc.needs)
+    .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "" })));
+  const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
+  return [...docs, ...listed.filter((q) => !docs.some((doc) => doc.path === q.doc && doc.id === q.number)).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true }))];
+}
+const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
+// Whose questions a session hears the answers to: HQ all of them, and any other its own.
+const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && ask.to === me.address);
+
+// Writes down `found`, each { ask, pick, note }, unless it was said before.
+function writeAnswers(found, me, now) {
+  const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
+    const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
+    return last && last.pick === (pick ?? "") && last.note === (note ?? "").trim();
+  };
+  const fresh = found.filter((one) => !same(one)), asks = fresh.map(({ ask }) => ask);
+  if (!asks.length) return [];
+  const said = Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }])), paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))], who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
+  const answers = recorded(asks, said, {}).map((answer, i) => ({ ...answer, ...(asks[i].to && { to: asks[i].to }), typed: me.address }));
+  append({ id: newId(now), kind: "decided", ...decision(asks, said), by: who.length === 1 ? who[0] : "", links: paths.filter((file) => fs.existsSync(file)), answers }, now);
+  return asks;
+}
+
+function said(input, now = Date.now()) {
+  const message = JSON.parse(input).prompt;
+  if (typeof message !== "string" || !process.env.HC_TERMINAL_ID || !isTyped(message)) return;
+  const open = questionsNow();
+  // Asking who this is takes a program of its own, so only for a message that may answer one. A number two
+  // docs share is one question again among the session's own.
+  if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
+  const me = myTerminal();
+  if (me) writeAnswers(answersTyped(message, open.filter(heardBy(me))), me, now);
+}
+
+function answer(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { note: { type: "string" } } }), note = typed(values.note, "--note")?.trim() ?? "";
+  if (!positionals.length) throw new Misuse("which question? like 20c, or 170 with a --note");
+  const me = myTerminal();
+  if (!me) throw new Misuse("answer needs the Herdr desktop app, whose sidebar the questions are in");
+  const open = questionsNow().filter(heardBy(me)), found = positionals.map((tag) => {
+    const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [], asks = open.filter((ask) => id && String(ask.id).toLowerCase() === id.toLowerCase()), [ask] = asks;
+    if (asks.length !== 1) throw new Misuse(asks.length ? `two open questions are number ${id}` : `${tag} isn't an open question here${open.length ? `, those are ${open.map((one) => one.id).filter(Boolean).join(", ")}` : ", and none is open"}`);
+    if (pick && !ask.options.some((option) => option.letter === pick.toLowerCase())) throw new Misuse(`${ask.id} has no choice ${pick}`);
+    if (!pick && !note) throw new Misuse(`${tag} needs a letter, or their words in --note`);
+    return { ask, pick: pick?.toLowerCase() ?? null, note };
+  });
+  const wrote = writeAnswers(found, me, now);
+  console.log(wrote.length ? `Marked ${wrote.map((ask) => ask.id).join(", ")} answered.` : "Already marked.");
+}
+
 function list(args) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   if (values.help) return console.log(USAGE);
@@ -253,8 +324,10 @@ function list(args) {
 function main(argv) {
   try {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
-    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "close", "pushed", "merged"].includes(argv[0])) return 0;
+    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
     if (argv[0] === "add") add(argv.slice(1));
+    else if (argv[0] === "answer") answer(argv.slice(1));
+    else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "pushed") pushed(argv.slice(1));
     else if (argv[0] === "merged") merged(argv.slice(1));

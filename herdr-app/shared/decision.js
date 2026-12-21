@@ -1,0 +1,47 @@
+// What was answered, as one Decided entry of the activity log: what was picked, and what it was picked
+// over. decided.js writes the ones sent from Docs or the sidebar, and bin/activity.mjs the ones typed
+// in chat, so this imports nothing of Herdr's.
+
+import { plain } from "./markdown.js";
+
+// As bin/activity.mjs allows.
+const TITLE_MAX = 140;
+const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
+const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
+const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+// A doc's choice has its words as { text } and a sidebar's as a string.
+const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why)).replace(/\.$/, "");
+
+// An answer with a note and no pick, to a question that had choices, asks for another round of it. The
+// question waits on its agent then, and nothing was decided.
+export const isSentBack = (ask, answer) => Boolean(ask.options?.length && !answer?.pick && !answer?.words && answer?.note?.trim());
+const listOf = (tags) => (tags.length > 1 ? `${tags.slice(0, -1).join(", ")} and ${tags.at(-1)}` : tags[0]);
+
+// `asks` are the questions answered, each { id, key, title, options }, and `answers` what was said to
+// each by its key, as { pick, note }.
+export function decision(asks, answers) {
+  const all = asks.map((ask) => {
+    const { pick, note } = answers[ask.key], option = ask.options.find((o) => o.letter === pick), over = ask.options.filter((o) => option && o !== option);
+    return { ask, back: isSentBack(ask, answers[ask.key]), pick: option ? pick : "", says: named(option), note: flat(note), over: over.map((o) => [o.letter, named(o)].filter(Boolean).join(", ")) };
+  });
+  const back = all.filter((one) => one.back), rest = all.filter((one) => !one.back);
+  const tags = rest.map(({ ask, pick }) => `${ask.id ?? ""}${ask.id ? pick : ""}`).filter(Boolean), picked = rest.map(({ says, note }) => says || note).filter(Boolean);
+  // One answer has room for its question too.
+  const words = rest.length === 1 && all.length === 1 ? `${ended(capital(picked[0] ?? ""))} ${flat(asks[0].title)}` : capital(picked.join("; "));
+  const went = back.length ? `${rest.length ? "sent" : "Sent"} back ${listOf(back.map(({ ask }) => ask.id).filter(Boolean)) ?? (back.length > 1 ? `${back.length} questions` : "a question")}` : "";
+  const decided = [listOf(tags), words].filter(Boolean).join(": ");
+  const title = !back.length ? cut(decided, TITLE_MAX) : rest.length ? `${cut(decided, TITLE_MAX - went.length - 2)}, ${went}`
+    : cut(`${went}: ${back.length === 1 ? back[0].note : back.map(({ ask }) => flat(ask.title)).join("; ")}`, TITLE_MAX);
+  return {
+    title,
+    more: all.map(({ ask, pick, says, note, over }) => [`${ask.id ? `${ask.id}. ` : ""}${ended(flat(ask.title))}`, pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`), over.length > 0 && ended(`Over ${over.join("; ")}`), note && ended(`Your note: ${note}`)].filter(Boolean).join(" ")).join("\n"),
+  };
+}
+
+// The same answers for a program, word for word: see `answers` in activity.js. `to` is the terminal of
+// the session that asked, and `doc` the file a question is in.
+export const recorded = (asks, answers, { to = null, path = null }) => asks.map((ask) => {
+  const { pick, note } = answers[ask.key], doc = ask.path ?? path;
+  return { ...(ask.id && { id: String(ask.id) }), key: ask.key, title: flat(ask.title), ...(pick && { pick }), ...(note?.trim() && { note: note.trim() }), ...(isSentBack(ask, answers[ask.key]) && { back: true }), ...(doc && { doc }), ...(to && { to }) };
+});

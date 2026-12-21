@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for hq-wait.sh. Run: bash plugins/tc/skills/hq/hq-wait.test.sh
+# With `answers` or `rest` it runs only that part, so the two can run at once.
 # The wrapper runs beside a fake hc that waits for $STUB/news to appear,
 # prints it, and exits with $STUB/code. Every wait for
 # something to happen has a deadline of its own, well past what an idle
@@ -51,10 +52,11 @@ EOF
 chmod +x "$stub/bin/hc"
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
 handoff="$HOME/.local/state/hq/wait-children"
-mkdir -p "${handoff%/*}"
+log="$HOME/.local/state/activity"
+mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/idle "$stub"/news-once "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -78,14 +80,6 @@ check() { # <what the case shows> <expected exit> <expected output pattern> <exi
   printf '%s\n' "$5" | grep -qE "$3" || { echo "FAIL  $1: wanted output matching $3, got: $5"; failed=1; }
 }
 
-reset
-(sleep 1; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &
-out=$(bash "$hq/hq-wait.sh"); code=$?
-check "a worker's news returns the wait's own output" 0 "^t3 nav-flicker$" "$code" "$out"
-grep -q -- "wait --children any --timeout 300" "$stub/hc.args" ||
-  { echo "FAIL  it should run one short children wait at a time, ran: hc $(cat "$stub/hc.args")"; failed=1; }
-printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  news shouldn't also say idle: $out"; failed=1; }
-
 # HQ's children as hc ls lists them: <address> <name> <turn> <status>, with
 # HQ itself and another HQ's worker beside them.
 children() {
@@ -97,6 +91,71 @@ children() {
   done
   echo ']}'
 }
+
+quiet_for() {
+  bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
+  wrapper=$!
+  within 30 started
+  sleep "$1"
+  alive "$wrapper" || { echo "FAIL  $2: $(cat "$stub/quiet.out")"; failed=1; }
+  kill "$wrapper" 2>/dev/null
+  wait "$wrapper" 2>/dev/null
+}
+
+if [ "${1:-}" != rest ]; then
+# answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
+# writes it, given now.
+answer() {
+  jq -nc --arg at "$(date -u +%Y-%m-%dT%H:%M:%S.999Z)" --arg to "$1" --argjson more "$2" --arg typed "${3:-}" \
+    '{id: "x", kind: "decided", title: "Said", answers: [$more + {to: $to} + (if $typed == "" then {} else {typed: $typed} end)], at: $at}' >>"$log/$(date +%Y-%m-%d).jsonl"
+}
+asks() { jq -nc --arg to "$1" '{"tc.docs.questions": [{path: "/d/a.md", needs: true, to: {address: $to}}]}' >"$HOME/.config/herdr-app/shared.json"; }
+
+# My answer to a worker reaches HQ in my words, though the worker still works.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+(within 30 started; answer t7g '{"id":"12","pick":"b","title":"Which one?","note":"the\nsecond","doc":"/d/a.md"}') &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer to a child ends the wait" 0 "^reason: answered$" "$code" "$out"
+check "with whose it is" 0 "^t7g stuck-watch$" "$code" "$out"
+check "with the number, the pick and the question" 0 "^  12b: Which one\?$" "$code" "$out"
+check "with the note, line for line" 0 "^      second$" "$code" "$out"
+check "with its doc" 0 "^    in /d/a.md$" "$code" "$out"
+quiet_for 3 "an answer HQ was told of came back again"
+answer t7g '{"id":"13","title":"And this?","note":"why","back":true}'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer given between two runs comes back at the next" 0 "^  13 sent back with a note, no pick: And this" "$code" "$out"
+
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+(within 30 started; answer t9 '{"id":"1","pick":"a"}'; answer t7g '{"id":"2","pick":"a"}' t4r; echo 'not json' >>"$log/$(date +%Y-%m-%d).jsonl") &
+quiet_for 5 "an answer to someone else's agent, or one typed to HQ, ended the wait"
+
+# A worker that asked and stopped has nothing running, and my answer is still
+# to come.
+reset
+children t7g stuck-watch 1 done >"$stub/ls"
+asks t7g
+export HQ_WAIT_INNER=1 HQ_WAIT_TOTAL=2
+quiet_for 6 "a wait on a worker's open question ended as idle or timed out"
+unset HQ_WAIT_INNER HQ_WAIT_TOTAL
+asks t9
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "someone else's open question doesn't hold the wait" 0 "^reason: idle$" "$code" "$out"
+fi
+if [ "${1:-}" = answers ]; then
+  [ "$failed" = 0 ] && echo "hq-wait.sh answers: all passed"
+  exit "$failed"
+fi
+
+reset
+(sleep 1; printf 'reason: done\nt3 nav-flicker\n' >"$stub/news") &
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a worker's news returns the wait's own output" 0 "^t3 nav-flicker$" "$code" "$out"
+grep -q -- "wait --children any --timeout 300" "$stub/hc.args" ||
+  { echo "FAIL  it should run one short children wait at a time, ran: hc $(cat "$stub/hc.args")"; failed=1; }
+printf '%s\n' "$out" | grep -q "^reason: idle$" && { echo "FAIL  news shouldn't also say idle: $out"; failed=1; }
+
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
@@ -307,15 +366,6 @@ within 30 gone "$wrapper" || { echo "FAIL  stopping the wrapper in a quiet spell
 # Each run hands its list of children to the next, so a child that moves
 # while no wait runs, or while a ghost takes its news, is still reported.
 # quiet_for <seconds> <what the case shows>: the wrapper is still waiting.
-quiet_for() {
-  bash "$hq/hq-wait.sh" >"$stub/quiet.out" &
-  wrapper=$!
-  within 30 started
-  sleep "$1"
-  alive "$wrapper" || { echo "FAIL  $2: $(cat "$stub/quiet.out")"; failed=1; }
-  kill "$wrapper" 2>/dev/null
-  wait "$wrapper" 2>/dev/null
-}
 
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"

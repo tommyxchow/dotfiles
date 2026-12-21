@@ -1,0 +1,53 @@
+// Reads an answer out of a message typed in chat, like "20c 21a" or "170: show all of it", so a question
+// answered there leaves the sidebar's Inbox as one answered in Docs does. bin/activity.mjs runs it on
+// each message through a hook. It imports nothing, so Node tests it directly.
+//
+// It only reads what is written as an answer, since taking a question away that is still open is worse
+// than leaving one that isn't: a number counts only for a question open now, a letter only when that
+// question has that choice, and both only where a line starts with them, past a word or two like "ok go
+// with". Anything looser is for the session to mark, with `activity answer`.
+
+// What can come before the first pick on a line.
+const LEAD = /^(?:(?:ok|okay|k|yes|yeah|yep|ya|yea|sure|go|do|lets|let's|let|with|i|i'll|ill|pick|picks|choose|for|then|and|so|answers?|my|the|just|take|going)[\s,:.!-]+)*/i;
+const PICK = /^\**([A-Z]{0,2}\d{1,4})([a-z])\**(?![\w'])/i;
+const NOTE = /^\**([A-Z]{0,2}\d{1,4})\**(?:\s*(?::|[-–—]\s)\s*|(?=\?))/i;
+// Between two picks.
+const BETWEEN = /^(?:[\s,;.&+/]|and\b|then\b)+/i;
+// Words after a pick that ask about it, so the question is still open.
+const ASKS = /^\s*(?:\?|[,;:.–—-]?\s*(?:but|tho|though|what|why|how|does|would|or|hm+|wait|not sure|unless)\b[^\n]*\?)/i;
+// Where Docs and the sidebar end the message they send, which is recorded as it goes.
+const SENT = /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*$/;
+// Another session's words, or the harness's own, which come in as a message does.
+const NOT_TYPED = /<(?:cross-session-message|task-notification|system-reminder|command-name|local-command|bash-(?:input|stdout))\b/;
+
+export const isTyped = (message) => !SENT.test(message.replace(/\r/g, "")) && !NOT_TYPED.test(message);
+
+// `open` is the questions open now, each { id, options: [{ letter }] }. Gives { ask, pick, note } for each
+// one answered, in the order they were, with the last word on a question said twice. A question asked
+// about its pick comes with the note alone, which sends it back.
+export function answersTyped(message, open) {
+  const found = new Map(), asked = (id) => { const same = open.filter((ask) => String(ask.id ?? "").toLowerCase() === id.toLowerCase()); return same.length === 1 ? same[0] : null; };
+  if (!isTyped(message)) return [];
+  for (const line of message.replace(/\r/g, "").split("\n")) {
+    const words = line.trim().replace(/^[-*>]\s+/, "");
+    let rest = words.slice(LEAD.exec(words)[0].length), last = null;
+    for (;;) {
+      const picked = PICK.exec(rest), ask = picked && asked(picked[1]), pick = picked?.[2].toLowerCase();
+      if (!ask || !ask.options.some((option) => option.letter === pick)) break;
+      last = { ask, pick, note: "", from: rest };
+      found.delete(ask); found.set(ask, last);
+      rest = rest.slice(picked[0].length);
+      const gap = BETWEEN.exec(rest)?.[0].length ?? 0;
+      if (!PICK.test(rest.slice(gap))) break;
+      rest = rest.slice(gap);
+    }
+    if (last) {
+      if (ASKS.test(rest)) Object.assign(last, { pick: null, note: last.from });
+      else last.note = rest.replace(/^[\s,;:.–—-]+/, "").trim();
+      continue;
+    }
+    const noted = NOTE.exec(words), ask = noted && asked(noted[1]), note = noted && words.slice(noted[0].length).trim();
+    if (ask && note) { found.delete(ask); found.set(ask, { ask, pick: null, note }); }
+  }
+  return [...found.values()].map(({ ask, pick, note }) => ({ ask, pick, note }));
+}

@@ -209,7 +209,7 @@ export class Answers {
       let now = null;
       for (const key of places) now = (await this.latest(key, cx)) ?? now;
       settle(now);
-      await logDecision(list, went, { by: to.name ?? "", path: now?.path ?? doc.path });
+      await logDecision(list, went, { by: to.name ?? "", to: to.address, path: now?.path ?? doc.path });
     } catch (e) { console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`); }
     this.busy--;
     cx.notify();

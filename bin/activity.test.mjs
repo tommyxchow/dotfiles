@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, entriesOn, leaves, storyIn } from "./activity.mjs";
-import { KEEP_DAYS, dayIn, dayOf, entriesIn, firstDay } from "../herdr-app/shared/activity.js";
+import { KEEP_DAYS, answersIn, dayIn, dayOf, entriesIn, firstDay } from "../herdr-app/shared/activity.js";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
 const temp = () => mkdtempSync(join(tmpdir(), "activity-"));
@@ -604,4 +604,49 @@ test("OpenCode's add-on writes down a finished task, and not a question or a sto
   assert.equal(new Set(said().map((one) => one.id)).size, 2);
   cli(["pushed", "passed", "--branch", "main"], { home, cwd: folder, env: { ...env, CLAUDE_CODE_SESSION_ID: "", HC_TERMINAL_ID: "", OPENCODE_SESSION_ID: "done" } });
   assert.equal(said().at(-1).session, "done");
+});
+
+// ---- answers typed in chat
+
+const questionAt = (path, id, to = "t7", more = {}) => ({ key: path, path, title: "Picks", needs: true, whole: true, to: { address: to, name: "nav" }, questions: [{ key: `k${id}`, id, title: `Question ${id}?`, options: [{ letter: "a", label: "One" }, { letter: "b", label: "Two" }], ...more }] });
+// A home with these questions open, and an `hc` that says who runs the command.
+function asked(docs, { board, me = { address: "t7", name: "nav" } } = {}) {
+  const { home, env } = inHerdr(me);
+  mkdirSync(join(home, ".config/herdr-app"), { recursive: true });
+  writeFileSync(join(home, ".config/herdr-app/shared.json"), JSON.stringify({ "tc.docs.questions": docs }));
+  if (board) { mkdirSync(join(home, ".local/state/hq"), { recursive: true }); writeFileSync(join(home, ".local/state/hq/board.md"), board); }
+  return { home, cwd: home, env: { ...env, HERDR_APP_HOME: "", HC_SESSION: "" } };
+}
+const answersOf = ({ home }) => { const dir = join(home, ".local/state/activity"); return existsSync(dir) ? answersIn(readdirSync(dir).filter((name) => name.endsWith(".jsonl")).map((name) => readFileSync(join(dir, name), "utf8"))) : []; };
+const type = (where, prompt) => { const r = cli(["said"], { ...where, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt }) }); assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]); };
+const brief = (all) => all.map((one) => [one.id, one.pick, one.note, one.back, one.to, one.typed]);
+
+test("a pick typed to the session that asked is written down once, with its question", () => {
+  const where = asked([questionAt("/d/a.md", "20"), questionAt("/d/b.md", "21", "t9")]);
+  type(where, "20b but smaller, 21a");
+  type(where, "20b but smaller, 21a");
+  assert.deepEqual(brief(answersOf(where)), [["20", "b", "but smaller, 21a", false, "t7", "t7"]], "21 is another session's");
+  const [entry] = entriesOn(dayOf(Date.now()), join(where.home, ".local/state/activity"));
+  assert.deepEqual([entry.kind, entry.title, entry.by], ["decided", "20b: Two. Question 20?", "nav"]);
+  type(where, "20: neither");
+  assert.deepEqual(brief(answersOf(where)).at(-1), ["20", "", "neither", true, "t7", "t7"]);
+});
+
+test("HQ hears an answer to any agent's question and to its board's, and a plain message writes nothing", () => {
+  const where = asked([questionAt("/d/a.md", "20")], { board: "## Needs you\n\n- 30. nav: menu look (a, pick: one / b: two)\n", me: { address: "t4", labels: { "tc.agent": "hq" } } });
+  type(where, "why is 20 still open?");
+  assert.deepEqual(answersOf(where), []);
+  type(where, "20a 30b");
+  assert.deepEqual(brief(answersOf(where)), [["20", "a", "", false, "t7", "t4"], ["30", "b", "", false, "", "t4"]]);
+});
+
+test("a session can mark what was answered in words, and is told when there's no such question", () => {
+  const where = asked([questionAt("/d/a.md", "20")]);
+  assert.equal(cli(["answer", "20", "--note", "the second one, but blue"], where).stdout, "Marked 20 answered.\n");
+  assert.deepEqual(brief(answersOf(where)), [["20", "", "the second one, but blue", true, "t7", "t7"]]);
+  for (const [args, says] of [[["answer", "22a"], /22a isn't an open question here, those are 20/], [["answer", "20z"], /20 has no choice z/], [["answer", "20"], /needs a letter/], [["answer"], /which question/]]) {
+    const r = cli(args, where);
+    assert.equal(r.status, 64);
+    assert.match(r.stderr, says);
+  }
 });

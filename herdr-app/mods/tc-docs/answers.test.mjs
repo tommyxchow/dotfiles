@@ -86,7 +86,7 @@ test("a doc opened at a question starts at the picture above it, or above the fi
 
 test("answers sent from the doc go in the activity log as one decision", async () => {
   const page = await open(), list = host.state.exec, logged = [];
-  host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.slice(3)); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };
+  host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers="))); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };
   await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send"); await settle();
   assert.deepEqual(logged, [["--more=20. Which direction? Picked b, The reader. Over a, The list.\n21. Answer here? Picked a, Yes. Over b, No.", "--by=hq", `--link=${PLANS}/picks.md`, "--", "20b and 21a: The reader; Yes"]]);
 });

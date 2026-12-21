@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { answersTyped, isTyped } from "./chat-answers.js";
+import { answerText } from "./answer-text.js";
+
+const ask = (id, letters = "abc") => ({ id, options: [...letters].map((letter) => ({ letter })) });
+const open = [ask("20"), ask("21"), ask("170"), ask("R1", "ab"), ask("5", "")];
+const read = (message, asks = open) => answersTyped(message, asks).map(({ ask, pick, note }) => `${ask.id}${pick ?? ""}${note ? ` | ${note}` : ""}`);
+
+test("picks at the start of a line count, with what is said after them as the note", () => {
+  assert.deepEqual(read("20c 21a"), ["20c", "21a"]);
+  assert.deepEqual(read("20C, 21a and r1b"), ["20c", "21a", "R1b"]);
+  assert.deepEqual(read("ok go with 20c"), ["20c"]);
+  assert.deepEqual(read("**20c** but make it blue\n21a"), ["20c | but make it blue", "21a"]);
+  assert.deepEqual(read("looks good!\n\n- 170b: only on the wide one"), ["170b | only on the wide one"]);
+  assert.deepEqual(read("20a\n20b actually"), ["20b | actually"]);
+  assert.deepEqual(read("20c 21a and can you also fix the footer?"), ["20c", "21a | and can you also fix the footer?"]);
+});
+
+test("a number with words and no letter sends the question back, and so does a pick that is asked about", () => {
+  assert.deepEqual(read("170: i feel like it should show all"), ["170 | i feel like it should show all"]);
+  assert.deepEqual(read("170 - why not both"), ["170 | why not both"]);
+  assert.deepEqual(read("170? what is that"), ["170 | ? what is that"]);
+  assert.deepEqual(read("20c? what does it cost"), ["20 | 20c? what does it cost"]);
+  assert.deepEqual(read("20c but what about the phone?"), ["20 | 20c but what about the phone?"]);
+  assert.deepEqual(read("5: call it Home"), ["5 | call it Home"]);
+});
+
+test("nothing else is taken for an answer", () => {
+  for (const message of ["why 20c", "is it 20c or 21a?", "20", "20 files changed", "20z", "22a", "at 5pm", "v20c.1", "1. do this\n2. do that", "20cm wide", "", "/clear", "see 170 below", "g", "20's fine"]) assert.deepEqual(read(message), [], message);
+  assert.deepEqual(read("20c", [ask("20"), ask("20")]), [], "two questions share the number");
+});
+
+test("what Docs and the sidebar send, and what other sessions say, isn't typed", () => {
+  const said = { a: { pick: "c", note: "yes" } }, asks = [{ id: "20", key: "a", title: "Which?" }];
+  for (const where of ["in Docs", "in the sidebar"]) for (const title of ["A \"plan\"", null]) assert.equal(isTyped(answerText(title, asks, said, where)), false);
+  assert.equal(isTyped('<cross-session-message from="x">20c</cross-session-message>'), false);
+  assert.deepEqual(read("<task-notification>\n20c"), []);
+  assert.equal(isTyped("20c. Answered in Docs before."), true);
+});

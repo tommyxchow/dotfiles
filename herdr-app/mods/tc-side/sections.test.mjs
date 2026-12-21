@@ -200,7 +200,7 @@ test("picks go to HQ as one message, then the questions say what was sent and st
 });
 
 test("sent answers go in the activity log as one decision, and answers that didn't go don't", async () => {
-  const logged = [], exec = async (_command, args) => { if (args[2] === "decided") logged.push(args.slice(3)); return { code: 0, stdout: "{}", stderr: "" }; };
+  const logged = [], exec = async (_command, args) => { if (args[2] === "decided") logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers="))); return { code: 0, stdout: "{}", stderr: "" }; };
   const { row, cx } = await answerHQ({ exec });
   for (const id of ["question-row-10", "choice-10-b", "send-hq"]) click(row(id), cx);
   await settle();

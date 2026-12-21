@@ -35,6 +35,13 @@ export const SAME_WORK_MS = 30 * 60_000;
 // main branch has `push` ("passed" or "failed", as CI said), its `session`, if that is known, and
 // `sha`, the `branch`, and `since`, when its wait for CI began. Reading joins them: see `shipped`.
 //
+// `answers` is what the person said to a session's questions, however they said it, word for word:
+//   { id, key, title, pick, note, back, doc, to, typed }
+// `id` is the question's number and `key` the one the Docs page knows it by, `back` marks a note with no
+// pick, which asks for another round, `to` is the terminal of the session that asked, and `typed` the
+// terminal it was typed in, for one that was. HQ's wait (hq-wait.sh) wakes on a new one for a session it
+// started, and the sidebar's Inbox takes those that were typed.
+//
 // A merged pull request is one whole line, with its address in `merged`: its last closing message
 // can be weeks older, in a day's file the sidebar doesn't read.
 export const ACTIVITY_DIR = ".local/state/activity";
@@ -64,6 +71,13 @@ export function firstDay(now) {
 const text = (value) => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[^\P{C}\n\u200d]/gu, "").trim() : "");
 export const oneLine = (value) => text(value).replace(/\s+/g, " ");
 
+// A note keeps its lines, since it is read as it was written.
+function answer(said) {
+  if (!said || typeof said !== "object") return null;
+  const [id, key, title, pick, doc, to, typed] = ["id", "key", "title", "pick", "doc", "to", "typed"].map((name) => oneLine(said[name])), note = text(said.note);
+  return (id || key) && (pick || note) ? { id, key, title, pick, note, back: said.back === true, doc, to, typed } : null;
+}
+
 const FIELDS = {
   kind: (v) => (kinds.has(v) ? v : ""),
   title: oneLine,
@@ -81,6 +95,7 @@ const FIELDS = {
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
   doc: (v) => (typeof v === "boolean" ? { is: v } : null),
+  answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
 };
 
 // A line as its id, its time, and the fields it names, or null for one that can't be read, like one
@@ -96,6 +111,9 @@ function read(line) {
 
 // Every line of some day files that can be read, in the order it was written.
 export const linesIn = (files) => files.flatMap((file) => file.split("\n")).map(read).filter(Boolean);
+
+// Every answer in the text of some day files, the oldest first, each with when it was given.
+export const answersIn = (files) => linesIn(files).flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
 
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.

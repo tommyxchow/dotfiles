@@ -4,8 +4,10 @@
 # `hc wait --children any` prints for a child's news or a message typed to HQ,
 # "reason: moved" when a child's turn or status, checked every two minutes,
 # changed while the wait stayed silent, which a real wait once did for
-# 52 minutes, "reason: idle" when no child is working, blocked, or starting,
-# or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
+# 52 minutes, "reason: answered" with my words when I answered a child's
+# question in Docs, in the sidebar, or in its own terminal, "reason: idle"
+# when no child is working, blocked, or starting and none has a question open
+# in Docs, or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
 # idle, at the start after a short grace and at any check after. The checks
@@ -55,8 +57,11 @@ moved=$(mktemp) || no_temp
 step=$(mktemp) || no_temp # the pid of the loop's running hc wait or pause
 halt=$(mktemp -u) || no_temp
 idle=$(mktemp -u) || no_temp # made when no child is working, blocked, or starting
+answers=$(mktemp) || no_temp # what I answered, as HQ is told it
+looked=$(mktemp) || no_temp # its time is when the activity log was last read
+touch -t 200001010000 "$looked"
 gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$gone" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
+cleanup() { rm -f "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
@@ -92,9 +97,68 @@ children() {
           else "-" end)"' | tr -d '\r'
   )
 }
-# busy <list>: whether any child in a children list can still bring news.
+# What I answered. bin/activity.mjs writes each answer into the activity log
+# with the terminal of the session that asked. $answers_told keeps when HQ was
+# last told of one, so an answer given between two runs still comes back.
+log="$HOME/.local/state/activity"
+answers_told="$HOME/.local/state/hq/answers-told"
+since=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+if read -r last_at last_time last_since 2>/dev/null <"$answers_told" &&
+  [ "$last_at" = "$HC_TERMINAL_ID" ] && [ $(($(date +%s) - last_time)) -lt 7200 ] 2>/dev/null; then
+  since="$last_since"
+fi
+# answered: whether I answered a child since then, leaving the words in
+# $answers. A look with nothing new only compares the files' times. An answer
+# typed to HQ itself is no news to it. A file as old as the last look is read
+# again, since bash 3.2 compares whole seconds.
+answered() {
+  local file day before="" fresh=""
+  [ -s "$answers" ] && return 0
+  for file in "$log"/*.jsonl; do
+    [ -f "$file" ] || continue
+    [ "$looked" -nt "$file" ] || fresh=1
+    before="$day"
+    day="$file"
+  done
+  [ -n "$fresh" ] || return 1
+  touch "$looked"
+  # The two newest days, since midnight can fall between an answer and this.
+  tr -d '\r' <"$day" | cat ${before:+"$before"} - |
+    jq -cR --arg since "$since" --arg me "$HC_TERMINAL_ID" 'fromjson?
+      | select(type == "object" and (.answers | type) == "array" and .at > $since) | .at as $at
+      | .answers[] | select(type == "object" and (.to // "") != "" and .typed != $me) | . + {at: $at}' 2>/dev/null >"$answers.new"
+  [ -s "$answers.new" ] || return 1
+  children >"$answers.to" || { touch -t 200001010000 "$looked"; return 1; }
+  jq -rs --rawfile children "$answers.to" '
+    ($children | split("\n") | map(split(" ") | select(length > 1) | {key: .[0], value: .[1]}) | from_entries) as $names
+    | map(select($names[.to] != null)) | select(. != [])
+    | (map(.at) | max), (group_by(.to)[] | "\(.[0].to) \($names[.[0].to])", (.[]
+      | "  \(.id // "")\(.pick // "")\(if .back then " sent back with a note, no pick" else "" end): \(.title // "")",
+        (select((.note // "") != "") | "    my note: \(.note | gsub("\n"; "\n      "))"),
+        (select((.doc // "") != "") | "    in \(.doc)")))' "$answers.new" 2>/dev/null | tr -d '\r' >"$answers.said"
+  [ -s "$answers.said" ] || return 1
+  head -n 1 "$answers.said" >"$answers.at"
+  tail -n +2 "$answers.said" >"$answers"
+}
+# asking <list>: whether a child in a children list has a question open in
+# Docs, which keeps that list in the app's shared state. My answer is news, so
+# a wait holds for it though the child itself is done.
+shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
+asking() {
+  [ -f "$shared" ] || return 1
+  jq -e --rawfile children "$1" '
+    ($children | split("\n") | map(split(" ") | select(length > 3 and .[3] != "ended") | .[0])) as $mine
+    | any(."tc.docs.questions"[]?; .needs and (.to.address as $to | $mine | index([$to]) != null))' "$shared" >/dev/null 2>&1
+}
+
+# works <list>: whether any child in a children list can still bring news.
 # busy.jq holds the same rule for the hooks.
-busy() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
+works() { awk '$4 == "working" || $4 == "blocked" || $4 == "starting" { found = 1 } END { exit !found }' "$1"; }
+# busy also counts one with a question I haven't answered.
+busy() { works "$1" || asking "$1"; }
+# only_asking: whether my answer is all that is left to hear. Waking HQ every
+# two hours for that would cost a turn and tell it nothing.
+only_asking() { children >"$moved.main" && ! works "$moved.main" && asking "$moved.main"; }
 # quiet_twice <list>: whether no child in the list is busy, and none still is
 # when the children are listed again a few seconds later, into the same file.
 quiet_twice() {
@@ -188,11 +252,22 @@ hand_off() {
       { print }' "$1" "$moved.now" "$before"
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
 }
+# keep_since: leaves the next run the time of the last answer HQ was told of,
+# or of this run's start when there was none.
+keep_since() {
+  [ -d "${answers_told%/*}" ] || return 0
+  [ -s "$answers.at" ] && since=$(cat "$answers.at")
+  printf '%s %s %s\n' "$HC_TERMINAL_ID" "$(date +%s)" "$since" >"$answers_told.$$" && mv "$answers_told.$$" "$answers_told"
+}
 
 # When HQ stops this task, stop the wait too, though hc 0.1.23 keeps it
 # running in the core until its inner timeout. Before the checker starts,
 # $watch_pid is empty, and the kill skips it.
-trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/null; cleanup; exit 143' TERM INT HUP
+trap 'kill "$(cat "$step" 2>/dev/null)" "$watch_pid" 2>/dev/null; hand_off /dev/null; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
+
+# An answer from between two runs needs no wait. A child that moved then too is
+# told beside it below.
+[ ! -e "$halt" ] && answered && touch "$halt"
 
 # A wait started with nothing working looks again for a while, then returns
 # idle. A child that moved between runs, or news hc still held for one, is
@@ -203,6 +278,11 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
   while [ "$SECONDS" -lt "$quiet_until" ]; do
     sleep 2 >/dev/null 2>&1 &
     wait $!
+    if answered; then
+      rm -f "$idle"
+      touch "$halt"
+      break
+    fi
     if children >"$moved.now" && busy "$moved.now"; then
       rm -f "$idle"
       break
@@ -210,6 +290,7 @@ if [ ! -e "$halt" ] && [ ! -s "$moved" ] && [ -e "$before.ok" ] && ! busy "$move
   done
   if [ -e "$idle" ]; then
     hand_off /dev/null
+    keep_since
     echo "reason: idle"
     cleanup
     exit 0
@@ -234,6 +315,10 @@ fi
       wait $!
       [ -e "$stop" ] && exit 0
       kill -0 $$ 2>/dev/null || { end_loop; exit 0; }
+      if answered; then
+        end_loop
+        exit 0
+      fi
       waited=$((waited + chunk))
     done
     now=$(foreground)
@@ -280,6 +365,10 @@ run() {
 deadline=$((SECONDS + total))
 while [ ! -e "$halt" ]; do
   left=$((deadline - SECONDS))
+  if [ "$left" -le 0 ] && only_asking; then
+    deadline=$((SECONDS + total))
+    continue
+  fi
   if [ "$left" -le 0 ]; then
     # The deadline fell in a pause after an idle return, so it is reported
     # the way a wait that timed out reports it.
@@ -297,7 +386,7 @@ while [ ! -e "$halt" ]; do
     break
   fi
   case "$what" in
-    timeout) [ "$SECONDS" -ge "$deadline" ] && { news=1; break; } ;;
+    timeout) [ "$SECONDS" -ge "$deadline" ] && ! only_asking && { news=1; break; } ;;
     ended) ;;
     idle)
       # hc says nothing works; a child that moved is still told as moved,
@@ -333,16 +422,23 @@ wait "$watch_pid"
 {
   [ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r'
   awk '{ print $1 }' "$moved"
+  awk '/^[^ ]/ { print $1 }' "$answers"
 } >"$moved.told"
 hand_off "$moved.told"
+keep_since
 
 [ -n "$news" ] && cat "$out"
+if [ -s "$answers" ]; then
+  echo "reason: answered"
+  cat "$answers"
+  code=0
+fi
 if [ -s "$moved" ]; then
   echo "reason: moved"
   cat "$moved"
   code=0
 fi
-if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ]; then
+if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then
   echo "reason: idle"
   code=0
 fi
