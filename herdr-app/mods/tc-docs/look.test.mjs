@@ -157,6 +157,25 @@ test("a key in a file with an ordinary name hides it, pending or committed", asy
   assert.equal((await one({ folder })).name, "b.js");
 });
 
+test("a private key hides its file when only the lines after its first one would show", async () => {
+  const folder = repo("cut"), body = Array.from({ length: 14 }, (_, i) => `FAKE${i}`), kind = "PRIVATE", key = [`-----BEGIN ${kind} KEY-----`, ...body].join("\n");
+  put(join(folder, "b.js"), "one\n", 90);
+  put(join(folder, "notes.txt"), `${body.join("\n")}\n${key}\n`, 100);
+  assert.equal((await one({ folder })).name, "b.js", "a new file, with it past what's drawn");
+  put(join(folder, "notes.txt"), "start\n", 100); git(folder, "add", "."); git(folder, "commit", "-q", "-m", "feat: notes");
+  put(join(folder, "b.js"), "two\n", 160); put(join(folder, "notes.txt"), `${key}\nstart\n${body.slice(0, 2).join("\n")}\n`, 170);
+  assert.equal((await one({ folder })).name, "b.js", "a changed one");
+  git(folder, "add", "."); git(folder, "commit", "-q", "-m", "feat: key");
+  assert.equal((await one({ folder })).name, "b.js", "a committed one");
+});
+
+test("the tokens and logins of more services hide a file", () => {
+  const x = "X".repeat(24);
+  for (const text of [`xapp-${x}`, `hf_${x}`, `GOCSPX-${x}`, `ya29.${x}`, `whsec_${x}`, `ASIA${"X".repeat(16)}`, "postgres://me:fake@db.example.test/app", `AWS_SECRET_ACCESS_KEY=${x}`]) assert.equal(drawable({ lines: [["+", `const a = "${text}"`]] }), false, text);
+  for (const text of ["http://localhost:5173/@fs/app.js", "git@github.com:me/app.git", "process.env.AWS_SECRET_ACCESS_KEY", "half_open", "https://example.test/a:b"]) assert.equal(drawable({ lines: [["+", text]] }), true, text);
+  assert.deepEqual(["vault.yml", "group_vars/vault.yaml", "config/keys.json"].filter((path) => !dull(path)), []);
+});
+
 test("every kind of private key hides its file", () => {
   for (const kind of ["", "RSA ", "OPENSSH ", "PGP "]) assert.equal(drawable({ lines: [["+", `-----BEGIN ${kind}PRIVATE KEY${kind === "PGP " ? " BLOCK" : ""}-----`]] }), false, kind);
   assert.equal(drawable({ lines: [["+", "the private key goes in the vault"]] }), true);

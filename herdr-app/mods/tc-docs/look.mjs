@@ -21,13 +21,14 @@ const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const DULL = [
   /(\.lock(\.hcl)?|-lock\.(json|ya?ml)|\.lockb|\.map|\.min\.(js|css)|\.snap)$/i,
   /credential|secret|passw|service[-_]?account|adminsdk|(api|private)[-_]?key|(^|\/)\.(aws|ssh|gnupg|docker|kube)\/|\.envs?([./_-]|$)|[-_.](rsa|dsa|ecdsa|ed25519)\b/i,
-  /(^|\/)(\.envrc|env\.(prod\w*|dev\w*|local|staging|test)|local\.settings\.json|auth\.json|\.dev\.vars[^/]*|[._]netrc|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.pgpass|\.my\.cnf|\.s3cfg|\.htpasswd|kubeconfig|[^/]*[._-]?tokens?(\.(json|txt|ya?ml))?)$/i,
+  /(^|\/)(\.envrc|env\.(prod\w*|dev\w*|local|staging|test)|local\.settings\.json|auth\.json|\.dev\.vars[^/]*|[._]netrc|vault\.ya?ml|keys\.json|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.pgpass|\.my\.cnf|\.s3cfg|\.htpasswd|kubeconfig|[^/]*[._-]?tokens?(\.(json|txt|ya?ml))?)$/i,
   /\.(pem|key|p12|pfx|p8|jks|keystore|ppk|kdbx|gpg|asc|tfvars(\.json)?|tfstate|mobileprovision)(\.(bak|backup|old|local|enc))?$/i,
 ];
 export const dull = (path) => DULL.some((one) => one.test(path));
-// Names miss some, so a private key or a well-known kind of token in the lines themselves hides them too.
-const KEYED = /PRIVATE KEY( BLOCK)?-----|\b(gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|(sk|rk)[-_][\w-]{16}|npm_\w{20}|AKIA[A-Z\d]{12}|AIza[\w-]{20}|eyJ[\w-]{10,}\.eyJ)/;
-export const drawable = (hunk) => Boolean(hunk?.lines.length) && !hunk.lines.some(([, text]) => KEYED.test(text));
+// Names miss some, so a private key, a login in an address or a well-known kind of token in the change itself hides it too.
+const KEYED = /PRIVATE KEY( BLOCK)?-----|\b(:\/\/[^\s:/@]+:[^\s:/@]+@|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|xapp-|hf_\w{20}|GOCSPX-|ya29\.|whsec_|AWS_SECRET_ACCESS_KEY\s*[=:]|ASIA[A-Z\d]{12}|(sk|rk)[-_][\w-]{16}|npm_\w{20}|AKIA[A-Z\d]{12}|AIza[\w-]{20}|eyJ[\w-]{10,}\.eyJ)/;
+// `whole` is all of the change, since the line that says what a key is can be past the ones a card has room for.
+export const drawable = (hunk, whole = "") => Boolean(hunk?.lines.length) && !KEYED.test(whole) && !hunk.lines.some(([, text]) => KEYED.test(text));
 
 const run = (command, args, timeout, env = {}) => new Promise((done, fail) => execFile(command, args, { encoding: "utf8", timeout, maxBuffer: 32e6, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", ...env } }, (error, out) => (error ? fail(Object.assign(error, { out: out ?? "" })) : done(out))));
 // A name with brackets in it, like a Next.js route, is that name and not a pattern.
@@ -115,9 +116,9 @@ const called = (path) => path.split("/").slice(-2).join("/");
 function fresh(path) {
   const { size } = statSync(path);
   if (!size || size > READ) return null;
-  const all = readFileSync(path);
-  if (all.includes(0)) return null;
-  const lines = all.toString("utf8").replace(/\n$/, "").split("\n"), from = Math.max(0, lines.findIndex((line) => line.trim()));
+  const all = readFileSync(path), words = all.toString("utf8");
+  if (all.includes(0) || KEYED.test(words)) return null;
+  const lines = words.replace(/\n$/, "").split("\n"), from = Math.max(0, lines.findIndex((line) => line.trim()));
   return { lines: shown(lines.slice(from).map((text) => ["+", text])), added: lines.length, removed: 0 };
 }
 
@@ -138,8 +139,8 @@ const ASIDE = /(^|\/)(tests?|docs)\/|\.(test|spec)\.|\.md$/i;
 async function commitLook(root, { sha, at }) {
   const files = (await git(root, "show", "--format=", "--numstat", "--no-renames", sha)).split("\n").map((line) => line.split("\t")).filter(([added, , path]) => path && added !== "-" && !dull(path)).map(([added, removed, path]) => ({ path, size: Number(added) + Number(removed) }));
   for (const { path } of files.sort((a, b) => ASIDE.test(a.path) - ASIDE.test(b.path) || b.size - a.size).slice(0, 3)) {
-    const hunk = hunkOf(await git(root, "show", "--format=", "--no-color", "--no-ext-diff", "-U1", sha, "--", path));
-    if (drawable(hunk)) return { kind: "change", key: sha, at, name: called(path), path, ...hunk };
+    const diff = await git(root, "show", "--format=", "--no-color", "--no-ext-diff", "-U1", sha, "--", path), hunk = hunkOf(diff);
+    if (drawable(hunk, diff)) return { kind: "change", key: sha, at, name: called(path), path, ...hunk };
   }
   return null;
 }
@@ -156,7 +157,7 @@ async function changeIn(root, since, before, known) {
     const diff = await git(root, "diff", "HEAD", "--no-color", "--no-ext-diff", "-U1", "--", name).catch((err) => { if (/unknown revision|bad revision/.test(err.message)) return ""; throw err; }); // No commit yet.
     let hunk = null;
     try { hunk = diff ? hunkOf(diff) : fresh(path); } catch { /* Gone since. */ }
-    if (drawable(hunk)) return { kind: "change", key, at, name: called(name), path: name, ...hunk };
+    if (drawable(hunk, diff)) return { kind: "change", key, at, name: called(name), path: name, ...hunk };
   }
   if (!commit || commit.at < before) return null;
   return commit.sha === known ? { same: true } : commitLook(root, commit);
