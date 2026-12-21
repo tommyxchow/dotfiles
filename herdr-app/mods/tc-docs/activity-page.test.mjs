@@ -50,7 +50,7 @@ const report = (page) => findAll(page.at("entry-c-box"), (n) => n.arg?.text && !
 const lines = (page) => kids(page.at("activity-list")).slice(1, -1).map((line) => text(line).trim());
 
 test("Activity has each day's entries under its date, the newest first", async () => {
-  const page = await open(), day = (days) => (days === 1 ? "Yesterday, " : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const page = await open(), day = (days) => (days === 1 ? "Yesterday" : "") + noon(days).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).replace(", ", days === 1 ? ", " : "");
   page.docs.showPage("activity", page.cx);
   assert.deepEqual(lines(page), [day(1), "12:02pmWork cin app", "12:01pmWork b", day(2), "12:00pmWork anav"]);
   assert.equal(text(kids(page.at("activity-list"))[0]), "ActivityAll3Shipped2Decided1", "a kind with nothing in it has no chip");

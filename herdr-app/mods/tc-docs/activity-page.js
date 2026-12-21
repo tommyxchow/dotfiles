@@ -15,7 +15,7 @@ import { pageOf } from "./shared/markdown.js";
 import { drawPiece, pageFont } from "./shared/page.js";
 import { textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
-import { NO_FILL, lit } from "./shared/motion.js";
+import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
@@ -184,21 +184,22 @@ export class ActivityPage {
   }
 
   chip(t, kind, label, count, on) {
-    return h_flex().id(`activity-kind-${kind ?? "all"}`).h(ROW).px(10).gap(6).flex_none().items_center().rounded(RADIUS).border_1().border_color(on ? t.selected : t.border).cursor_pointer().text_size(TEXT).font_medium()
-      .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground)).active((s) => s.bg(t.selected)) // A pointed-at one only brightens, since two filled ones read as two picks.
+    return lit(t, `activity-kind-${kind ?? "all"}`, h_flex(), on ? { color: NO_FILL } : more(t)).h(ROW).px(10).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT).font_medium()
+      .bg(on ? t.selected : t.hover).text_color(on ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)) // Filled, as Docs' are, and the picked one more.
       .on_click((_e, cx) => { this.pick(on ? null : kind); cx.notify(); })
       .when(Boolean(kind), (el) => el.child(kindIcon(t, kind))).child(label).child(div().text_color(on ? t.muted : t.dim).child(figures(count, TEXT)));
   }
 
   day(t, at, column) {
-    return div().w(column).pt(26).pb(8).child(div().pb(7).border_b(1).border_color(t.border).text_size(TEXT).font_medium().text_color(t.dim).child(`${["Today, ", "Yesterday, "][daysAgo(at, Date.now())] ?? ""}${longDay(at)}`));
+    const near = ["Today", "Yesterday"][daysAgo(at, Date.now())], [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
+    return h_flex().w(column).pt(26).pb(8).gap(8).items_baseline().text_size(14).child(div().font_semibold().text_color(t.foreground).child(name)).child(div().text_color(t.dim).child(date));
   }
 
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
   entry(t, entry, ends, layout, docs, cx) {
     const { column, tight } = layout, open = this.opened === entry.id, name = whose(entry), id = `entry-${entry.id}`, text = tight ? ICON + GAP : TIME + GAP + ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim), icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by));
-    const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().child(name));
+    const by = () => h_flex().gap(NAME_GAP).items_center().children(icon.length || tight ? icon : [div().w(ICON).flex_none()]).child(div().id(`${id}-by`).max_w(NAME_MAX).when(!tight, (el) => el.w(this.namesPx)).truncate().text_ellipsis_middle().when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name))).child(name)); // Cut in the middle, since names from one job start alike.
     const time = () => h_flex().id(`${id}-time`).flex_none().map(tipOn(t, `${id}-time`, moment(entry.at))).child(figures(clock(entry.at), TEXT));
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected }).w(column + 2 * PAD).px(PAD).py(ROW_PAD).gap(GAP).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.open(open ? null : entry.id); cx.notify(); })
