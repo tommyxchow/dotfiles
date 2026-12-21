@@ -18,9 +18,20 @@ copy_herdr_file() {
     printf "  COPY  %s -> %s\n" "$2" "$3"
   fi
 }
+# The files named after folder $1, one per line, each after those of them it imports, since
+# Herdr can reload between two copies and would miss a file or an export not there yet. In a
+# loop of files that import each other one still comes too soon.
+herdr_imports_first() {
+  local dir="$1"
+  shift
+  (cd "$dir" && {
+    printf '%s\n' "$@" | sed 's/.*/& &/'
+    grep -HoE '"\./[^"/]+\.m?js"' "$@" | sed 's|^\([^:]*\):"\./\(.*\)"$|\2 \1|'
+  } | tsort 2>/dev/null | grep -Fx "$(printf '%s\n' "$@")")
+}
 # The herdr-app/shared files the mod folder $1 imports, directly or through
-# another shared file, one name per line. One grep per round rather than one per
-# file, since starting a process is slow on Windows: that took 3s a mod.
+# another shared file, one name per line, in the order to copy them. One grep per round
+# rather than one per file, since starting a process is slow on Windows: that took 3s a mod.
 herdr_shared_imports() {
   local dir="$DOTFILES/herdr-app/shared" file found new wanted=""
   new="$(grep -ohE '"\./shared/[^"/]+\.js"' "$1"/*.js)"
@@ -37,21 +48,22 @@ herdr_shared_imports() {
     [ -n "$found" ] || break
     new="$(cd "$dir" && grep -ohE '"\./[^"/]+\.js"' $found)"
   done
-  printf '%s\n' $wanted
+  [ -z "$wanted" ] || herdr_imports_first "$dir" $wanted
 }
 # The files of the mod folder $1 that get installed, one name per line: its Node tests
 # stay in the repo, and the editor typings are left to the check, which writes them
 # for the installed Herdr. mod.json leads, since Herdr docks a folder it meets without
 # one at the side of the shown layout, and main.js comes last, after what it imports.
 herdr_mod_files() {
-  local src file
+  local src file files=""
   echo mod.json
   for src in "${1%/}"/*; do
     file="${src##*/}"
     [ -f "$src" ] || continue
     case "$file" in mod.json | main.js | *.test.* | gpui-kit.d.ts | jsconfig.json) continue ;; esac
-    printf '%s\n' "$file"
+    files="$files $file"
   done
+  [ -z "$files" ] || herdr_imports_first "$1" $files
   [ -f "${1%/}/main.js" ] && echo main.js
   return 0
 }

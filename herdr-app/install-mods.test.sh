@@ -115,6 +115,35 @@ if [ "$unshared" != "COPY PRUNE " ] || [ -e "$installed/shared/one.js" ]; then
   failed=1
 fi
 
+# Herdr can reload between any two copies, so a file is copied after what it imports: here a new one that sorts after
+# its importer, a new export in one that was there, and the same two among the shared files.
+side_repo() { printf '%s\n' "$2" > "$DOTFILES/herdr-app/$1"; }
+side_repo shared/a-top.js 'export const top = 1;'
+side_repo mods/tc-side/about.js 'export const about = 1;'
+side_repo mods/tc-side/store.js 'export const store = 1;'
+side_repo mods/tc-side/main.js 'import "./shared/a-top.js"; import "./about.js"; import "./store.js";'
+run >/dev/null
+side_repo shared/z-new.js 'export const fresh = 1;'
+side_repo shared/a-top.js 'import { fresh } from "./z-new.js"; export const top = 2;'
+side_repo mods/tc-side/tldr.js 'export const tldr = 1;'
+side_repo mods/tc-side/store.js 'export const store = 2, more = 3;'
+side_repo mods/tc-side/about.js 'import { tldr } from "./tldr.js"; import { more } from "./store.js"; export const about = 2;'
+side_repo mods/tc-side/main.js 'import "./shared/a-top.js"; import "./about.js"; import "./store.js"; // 2'
+upgrade="$(run | sed -n 's|^  COPY  .*/mods/tc-side/\([^ ]*\) .*|\1|p' | tr '\n' ' ')"
+for pair in "shared/z-new.js shared/a-top.js" "shared/a-top.js main.js" "tldr.js about.js" "store.js about.js" "about.js main.js"; do
+  case " ${upgrade// /  }" in
+    *" ${pair% *} "*" ${pair#* } "*) ;;
+    *) echo "FAIL  an upgrade copies ${pair% *} before ${pair#* }, which imports it; got: $upgrade"; failed=1 ;;
+  esac
+done
+# Two files that import each other can't both come first, and neither is left out or said twice.
+side_repo mods/tc-side/tldr.js 'import { about } from "./about.js"; export const tldr = 2;'
+loop="$(herdr_mod_files "$side" 2>&1 | sort | tr '\n' ' ')"
+if [ "$loop" != "about.js back.js main.js mod.json now.js store.js tldr.js " ]; then
+  echo "FAIL  files that import each other are listed once each; got: $loop"
+  failed=1
+fi
+
 if ! printf '%s\n' "$first" | grep -qF "COPY  $HERDR_APP_DIR/mods/demo/main.js"; then
   echo "FAIL  the first run copies the mod's own files; got:"
   printf '%s\n' "$first" | sed 's/^/        /'
