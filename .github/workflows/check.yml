@@ -16,7 +16,8 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # A Windows run with the four slow hq suites takes about 25.
+    timeout-minutes: 35
     defaults:
       run:
         # Git Bash on Windows, the shell every machine runs these suites in.
@@ -49,7 +50,7 @@ jobs:
           # Empty on a run started by hand, which always runs everything.
           BEFORE: ${{ github.event.before }}
         run: |
-          # These four take about 12 of Windows's 15 minutes and read nothing
+          # These four take about 12 of Windows's 25 minutes and read nothing
           # outside the hq folder, so there they run only when a push changes
           # it, this file, which could break them, or shell-words.jq, the parser
           # the guard hooks share, as a precaution. Any error in the diff, like

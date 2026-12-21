@@ -21,12 +21,13 @@ suite on a macOS and a Windows runner on each push to `main`, and on demand
 from the Actions tab. It is where a change first meets bash 3.2 and zsh, so
 it stands in for my work Mac. It doesn't run the installer, so the check
 above still gates a change. A push here is watched like any other, as the
-global push rule says. A job takes about four minutes on
-macOS and three on Windows (measured 2026-12-18). Windows takes about fifteen
+global push rule says. A job takes about eight minutes on
+macOS and 13 on Windows (measured 2026-12-21). Windows takes about 25
 when the push changes `plugins/tc/skills/hq/`, `check.yml`, or
 `shell-words.jq`, since only then do four slow `hq` suites, `finished-workers`,
 `hq-wait`, `save-close`, and `hooks`, run there. `push-watch main` pushes and
-watches in one go, and its default 25-minute deadline covers that. CI runs only
+watches in one go. Its default 25-minute deadline is too short for those pushes,
+so give them `push-watch main 2400`. CI runs only
 on `main`, so a push to any other branch here ends in `NO RESULT`. A run started
 by hand runs everything on both.
 
