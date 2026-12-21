@@ -901,6 +901,38 @@ test("a page whose file goes away, or turns into something else, says so, and is
   assert.equal(panel.codeText, files[path], "too long for a page now, so it's code");
 });
 
+test("a doc with more pieces than a draw has time for opens as code, and follows its file over that and back", async () => {
+  const path = "C:/repos/api/LIST.md", list = (n) => Array.from({ length: n }, (_, i) => `- item ${i}`).join("\n"), files = { [path]: list(800) };
+  const { panel, run, draw } = await docPanel(files);
+  await run((cx) => panel.show({ path: "LIST.md" }, cx));
+  assert.equal(panel.page?.blocks.length, 800);
+
+  files[path] = list(801);
+  await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  assert.deepEqual([panel.page, panel.codeText], [null, files[path]]);
+  assert.equal(find(draw(), "as-page").tip, "Too long to show as a page");
+  const { code } = panel;
+  files[path] = list(900);
+  await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  assert.equal(panel.code, code, "still too long, so the code keeps its place");
+
+  files[path] = list(10);
+  await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  assert.equal(panel.page?.blocks.length, 10);
+  assert.equal(find(draw(), "as-page").tip, undefined);
+});
+
+test("a doc kept as code has Page greyed out once it's too long for one", async () => {
+  const path = "C:/repos/api/LIST.md", list = (n) => Array.from({ length: n }, (_, i) => `- item ${i}`).join("\n"), files = { [path]: list(800) };
+  const { panel, run, draw } = await docPanel(files);
+  await run((cx) => panel.show({ path: "LIST.md" }, cx));
+  await run((cx) => panel.showAs("code", cx));
+  assert.equal(find(draw(), "as-page").tip, undefined);
+  files[path] = list(801);
+  await run((cx) => panel.show({ path: "LIST.md" }, cx));
+  assert.equal(find(draw(), "as-page").tip, "Too long to show as a page");
+});
+
 test("a file that isn't text any more says so in a read that throws, and one that wasn't there opens once it is", async () => {
   const files = { "C:/repos/api/README.md": README }, { panel, run, draw } = await docPanel(files);
   await run((cx) => panel.show({ path: "README.md" }, cx));

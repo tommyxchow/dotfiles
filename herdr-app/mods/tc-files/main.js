@@ -34,7 +34,7 @@
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
 //   tinted on the page, or opens as code when the page leaves its words out, like ones in a comment.
 //   A page follows its file as it changes, and says so when the file goes away. Pictures on the web are links,
-//   so opening a file fetches nothing. A file over PAGE_LIMIT characters opens as Code.
+//   so opening a file fetches nothing. A file over PAGE_LIMIT characters or PAGE_BLOCKS pieces opens as Code.
 // - Wrap lines: a switch in View wraps lines too long for the preview instead of
 //   scrolling sideways, through the editor's own soft wrap, so line numbers and selection follow
 //   it. One setting with tc-changes' diff and every copy of either panel, kept in Herdr's shared
@@ -177,6 +177,8 @@ const HIGHLIGHT_LIMIT = 100000;
 const syntaxColors = (t) => ({ keyword: t.ansi5, string: t.ansi2, "string.escape": t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, boolean: t.ansi6, operator: t.foreground, punctuation: t.foreground });
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
 const PAGE_LIMIT = 200000;
+// Each draw has the whole page, which takes up to 36ms at this many pieces, and Herdr stops one past about 50ms.
+const PAGE_BLOCKS = 800;
 const copyImage = imageCopier("files-images"); // Apart from Docs' copies, since each starts by emptying its folder.
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
@@ -682,14 +684,13 @@ export default class Files extends View {
         if (this.file !== file || !this.current(context)) return;
         this.fileError = whyNot(text);
         if (this.fileError) return;
-        const page = this.pageFits(file, text) ? pageOf(text) : null;
+        const page = this.pageFrom(file, text);
         if (page && !(file.mark && leavesOut(file, page))) {
           this.showPage(file, text, page);
           if (target.section) await this.goToPiece(sectionAt(this.page.blocks, target.section), cx);
           else if (file.line && !target.scroll) await this.goToPiece(this.pieceOf(file.line), cx);
           return;
         }
-        file.long = text.length > PAGE_LIMIT;
         const t = theme(), name = basename(file.path), ext = name.includes(".") ? name.split(".").pop() : "txt";
         // Past the highlight limit the whole file shows as plain text (readTextFile stops at 1 MiB).
         const value = text, language = text.length > HIGHLIGHT_LIMIT ? "txt" : LANG[ext] ?? ext;
@@ -739,9 +740,16 @@ export default class Files extends View {
 
   // ---- a Markdown file as a page
 
-  pageFits(file, text) { return isMarkdown(file.path) && text.length <= PAGE_LIMIT && !this.asCode.has(file.abs); }
+  // The page a file's text makes, or null when it opens as code.
+  pageFrom(file, text) {
+    file.long = text.length > PAGE_LIMIT;
+    if (file.long || !isMarkdown(file.path)) return null;
+    const page = pageOf(text);
+    file.long = page.blocks.length > PAGE_BLOCKS;
+    return file.long || this.asCode.has(file.abs) ? null : page;
+  }
 
-  showPage(file, text, { title, titleLine, blocks, body, above } = pageOf(text)) {
+  showPage(file, text, { title, titleLine, blocks, body, above }) {
     // Herdr makes scroll handles only outside a render. One a link was followed from still has its place.
     file.scroll ??= ScrollHandle.new();
     // Its pictures stay with it too, so coming back isn't to a page that's still short. Each is looked at again.
@@ -753,17 +761,20 @@ export default class Files extends View {
   }
 
   // A page open while its file changes follows it, and stays where it was scrolled to. A file that couldn't be
-  // shown is tried again, and one that can't be any more says why.
+  // shown is tried again, and one that can't be any more says why. One too long for a page is one again once it fits.
   async followPage(cx) {
     const { file, page, context, fileError } = this;
-    if (!page && !fileError) return;
+    const long = !page && !fileError && isMarkdown(file?.path ?? "") && file.long;
+    if (!page && !fileError && !long) return;
     let text = null, error;
     try { text = await readTextFile(file.abs, { on: this.on }); error = whyNot(text); } catch { error = UNREADABLE; }
     if (this.file !== file || this.page !== page || this.fileError !== fileError || !this.current(context)) return;
-    if (error ? error === fileError : text === page?.text) return;
+    if (error ? long || error === fileError : text === (long ? this.codeText : page?.text)) return;
     file.mark = false; // The line a search found may be another one now.
+    const next = error ? null : this.pageFrom(file, text);
+    if (long && !next) { cx.notify(); return; }
     if (error) { this.page = null; this.fileError = error; }
-    else if (this.pageFits(file, text)) { this.fileError = null; this.showPage(file, text); }
+    else if (next && !long) { this.fileError = null; this.showPage(file, text, next); }
     else this.show({ ...file, line: page ? null : file.line, scroll: null }, cx);
     cx.notify();
   }
