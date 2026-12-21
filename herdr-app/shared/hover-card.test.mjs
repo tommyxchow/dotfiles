@@ -70,3 +70,8 @@ test("a page that goes away under the pointer starts over when it's back", () =>
   r.to("a"); r.pass(600); r.cards.reset();
   assert.equal(r.wait("a"), 600); assert.equal(r.says("a"), "");
 });
+
+test("a card opens over its row, beside it, or under one whose own picture is above", () => {
+  const cards = new HoverCards(), anchor = (more) => findAll(cards.card("a", t, "row", "words", more), (n) => n.kind === "hover_card")[0].calls.find(([call]) => call === "anchor")[1][0];
+  assert.deepEqual([anchor(), anchor({ beside: true }), anchor({ below: true })], ["bottom_left", "left_center", "top_left"]);
+});

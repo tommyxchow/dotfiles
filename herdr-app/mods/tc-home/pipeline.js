@@ -22,7 +22,7 @@ export const rowsOf = (work) => [...(work?.agents ?? []).filter((agent) => agent
 // How it stands now, in words, and the color they take.
 export function nowOf(t, { state, says, since }) {
   const at = since && dayOf(since) === dayOf(Date.now()) ? ` ${clock(since)}` : "";
-  if (state === "blocked") return [`You: ${says || "it needs an answer"}`, stateColor(t, "blocked")];
+  if (state === "blocked") return [says || "Needs an answer", stateColor(t, "blocked")];
   if (state === "wrong") return [says || "Went wrong", stateColor(t, "wrong")];
   if (state === "shipped") return [`Shipped${at}`, t.muted];
   return [says || { working: "Working", waiting: "Waiting", done: `Finished${at}` }[state] || "Idle", t.muted];

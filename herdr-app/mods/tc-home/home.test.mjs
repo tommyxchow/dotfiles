@@ -198,7 +198,7 @@ test("past four cards the rest wait behind a button, but never just one", async 
 test("Pipeline has a row for each agent with work, says how it stands, and leaves the rest to its tab", async () => {
   const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), ...[1, 2, 3, 4, 5, 6].map((n) => agent(`w${n}`, "working")), agent("scratch", "idle", { steps: null })];
   const page = await mod(shared(CLEAR, work(agents, [{ ...agent("Fix uploads", "idle"), id: "pr", address: null, url: "https://x/pull/3", says: "#3 in review" }])));
-  assert.equal(text(page.at("now-docs")), "You: Pick a red");
+  assert.equal(text(page.at("now-docs")), "Pick a red");
   assert.equal(style(page.at("now-docs"), "text_color"), stateColor(t, "blocked"));
   assert.equal(text(page.at("now-nav")), "CI failed");
   const { nowOf } = await loadMod("tc-home/pipeline.js"), { agentsLine } = await loadMod("tc-home/needs.js");

@@ -7,7 +7,9 @@
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, nextCommand, props, settings, shared, theme, window } from "herdr";
+import { agents } from "./cards.js";
 import { HomeData, setBudget } from "./data.js";
+import { Looks } from "./looks.js";
 import { needs, headlineOf } from "./needs.js";
 import { PLACES, canOpen, nameHome, oneHome, openAt, openHome, shownHome, toggleHome, usual, wanted } from "./open.js";
 import { leaves } from "./parts.js";
@@ -26,10 +28,11 @@ import { needsHue, wash } from "./shared/wash.js";
 // The Home tab's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
 // both fit, which are about as tall as each other.
-const SECTIONS = { main: [needs, pipeline], side: [today, commits, usage], halves: [[today, usage], [commits]] };
+const SECTIONS = { main: [needs, agents, pipeline], side: [today, commits, usage], halves: [[today, usage], [commits]] };
 // The strip. A tab with `go` opens a page of its own, and says so with an arrow.
 const TABS = [
   { id: "home", name: "Home" },
+  { id: "agents", name: "Agents", draw: (t, view, cx) => agents(t, view, cx, true) },
   { id: "pipeline", name: "Pipeline", draw: (t, view, cx) => pipeline(t, view, cx, true) },
   { id: "docs", name: "Docs", go: () => openList() },
   { id: "activity", name: "Activity", go: () => openActivity() },
@@ -46,7 +49,7 @@ export default class Home extends View {
     this.motion = new Motion();
     this.width = 0; this.height = 0;
     if (!this.row) {
-      this.data = new HomeData(); this.cards = new HoverCards();
+      this.data = new HomeData(); this.looks = new Looks(); this.cards = new HoverCards();
       this.view = viewOf(localStorage.getItem(VIEW));
       this.taken = 0; this.allNeeds = false;
       this.scrolls = new Map(TABS.filter((tab) => !tab.go).map((tab) => [tab.id, ScrollHandle.new()]));
@@ -69,6 +72,7 @@ export default class Home extends View {
       if (!window()?.visible || !shownHome()) return;
       this.look();
       this.data.tick(cx);
+      this.looks.tick(cx);
       // Times to go and the day's strip move on by the minute.
       const minute = Math.floor(Date.now() / 60_000);
       if (minute !== this.minute || this.edges() !== this.fadesDrawn || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
@@ -84,7 +88,7 @@ export default class Home extends View {
     else if (words !== undefined) console.log(`tc-home: a week's budget is a number of dollars, like budget=250, and not "${words}"`);
   }
 
-  show(id) { this.view = viewOf(id); localStorage.setItem(VIEW, this.view); }
+  show(id) { this.view = viewOf(id); this.cards.reset(); localStorage.setItem(VIEW, this.view); }
 
   // ---- the sidebar's row
 
@@ -113,7 +117,7 @@ export default class Home extends View {
   // Notes that the page is on screen, and since when: its timer skips while it isn't, and it can be drawn meanwhile.
   look(now = Date.now()) {
     if (!window()?.visible || !shownHome()) return;
-    if (now - this.ticked > AWAKE_MS) this.awake = now;
+    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.cards?.reset(); } // The pointer left while it was away.
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
@@ -153,7 +157,8 @@ export default class Home extends View {
     this.look();
     this.staleDrawn = this.isStale();
     const at = layoutOf(this.width, this.height), now = Date.now(), { data, motion } = this, tight = this.height > 0 && this.height < 200;
-    const view = { at, motion, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: data.log, commits: data.commits, cards: this.cards, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show: (id) => this.show(id), allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget("needs"); } };
+    this.looks.want([]); this.looks.cx = cx; // For this draw only.
+    const view = { at, motion, looks: this.looks, needs: this.fresh(NEEDS, now), work: this.fresh(WORK, now), log: data.log, commits: data.commits, cards: this.cards, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show: (id) => this.show(id), allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget("needs"); } };
     const said = headlineOf(view.needs), tinted = this.view === "home" && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (this.view !== "home" || !view.needs || view.needs.stale) motion.forget("needs");

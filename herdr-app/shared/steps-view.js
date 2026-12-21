@@ -16,12 +16,16 @@ const DOT = 8;
 const fillOf = (t, steps, at, color) => (at === "now" ? color : at === "done" ? (isShipped(steps) ? t.ansi2 : t.dim) : `${t.dim}59`);
 export const isShipped = (steps) => steps.at(-1).at === "done";
 
-export function stepBar(t, id, steps, color) {
-  return h_flex().id(`steps-${id}`).w(STEP_BAR_PX).flex_none().gap(SLOT_GAP).items_center().children(steps.map(({ id: step, at }) => {
-    const slot = div().id(`step-${id}-${step}`).w(SLOT_PX).h(SLOT_H).flex_none().rounded(SLOT_H / 2);
+// The six slots, each `width` wide.
+export function stepBar(t, id, steps, color, width = SLOT_PX) {
+  return h_flex().id(`steps-${id}`).w(6 * width + 5 * SLOT_GAP).flex_none().gap(SLOT_GAP).items_center().children(steps.map(({ id: step, at }) => {
+    const slot = div().id(`step-${id}-${step}`).w(width).h(SLOT_H).flex_none().rounded(SLOT_H / 2);
     return at === "skipped" ? slot.border_1().border_color(`${t.dim}66`) : slot.bg(fillOf(t, steps, at, color));
   }));
 }
+// How wide a slot is in a bar that fills `room`, and where the slot of step `i` starts.
+export const slotIn = (room) => Math.floor((room - 5 * SLOT_GAP) / 6);
+export const slotLeft = (i, width) => i * (width + SLOT_GAP);
 
 // A dot for each step joined by a line, with its name under it, then why each hollow one is.
 export function stepTimeline(t, id, steps, color) {

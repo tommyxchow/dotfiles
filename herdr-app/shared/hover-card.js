@@ -29,17 +29,18 @@ export class HoverCards {
   opens(id) { this.opening = { id, count: this.opening.count + 1 }; }
 
   // `trigger` keeps its own clicks, and takes no tooltip, which would open as well. The card opens
-  // above it, or with `beside` to its right, where a sidebar's card covers none of the rows around it.
+  // above it, with `beside` to its right, where a sidebar's card covers none of the rows around it, or with `below` under it,
+  // for a row whose own picture is above it.
   // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
-  card(id, t, trigger, content, { width = WIDTH, beside = false } = {}) {
+  card(id, t, trigger, content, { width = WIDTH, beside = false, below = false } = {}) {
     const inside = typeof content !== "function" ? content : this.on === id ? content() : null;
     // A card whose row the pointer left for another is drawn under a new name, which the kit takes for
     // one that never opened. Left to close by itself it would stay up over the next one.
     const turn = this.closed.get(id), name = turn ? `${id}-card-${turn}` : `${id}-card`, over = (part) => (on, cx) => (on ? this.enter(id, part, cx) : this.leave(id, part, cx));
     return div().id(`row-${id}`).flex_none().on_hover(over("row"))
-      .child(HoverCard.new(name).anchor(beside ? "left_center" : "bottom_left").open_delay(this.warm ? 0 : OPEN).close_delay(CLOSE).trigger(trigger)
+      .child(HoverCard.new(name).anchor(beside ? "left_center" : below ? "top_left" : "bottom_left").open_delay(this.warm ? 0 : OPEN).close_delay(CLOSE).trigger(trigger)
         // With nothing to say yet it has no edge or padding either, so it can never show as an empty bar.
-        .content(!inside ? div() : pop(v_flex(), this.up, beside ? { left: -6 } : { top: 6 }).id(`${id}-inside`).on_hover(over("card")).w(width).when(beside, (el) => el.ml(BESIDE)).when(!beside, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
+        .content(!inside ? div() : pop(v_flex(), this.up, beside ? { left: -6 } : { top: below ? -6 : 6 }).id(`${id}-inside`).on_hover(over("card")).w(width).when(beside, (el) => el.ml(BESIDE)).when(below, (el) => el.mt(4)).when(!beside && !below, (el) => el.mb(4)).px(14).py(12).gap(8).rounded(CARD_RADIUS).border_1().border_color(t.border).bg(t.popover).shadow_lg()
           .text_size(TEXT).line_height(1.45).text_color(t.foreground).child(inside)));
   }
 

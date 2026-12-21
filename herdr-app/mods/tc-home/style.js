@@ -18,20 +18,23 @@ const MAIN_MOST = 884, SIDE_MOST = 360, SIDE_LEAST = 280;
 const TWO_AT = 900, ABREAST_AT = 600;
 // A page shorter than this closes up its top, so what needs you stays in sight on a bottom half.
 const SHORT = 560;
+// From this height on, like a window as tall as my screen, a third row of agents still leaves the pipeline and the
+// charts in sight.
+const TALL = 1400;
 // Between two sections.
 export const SECTION = 32;
 // The table of steps: a step's column, the one that says how it stands now, and from how much room each fits.
 const STEP = 64, STEP_LEAST = 48, WHO = 210, NAME_LEAST = 240, NAME_MOST = 320;
 export const TABLE_AT = NAME_LEAST + 6 * STEP_LEAST;
 
-// Where everything goes at one size: { left, main, side, two, abreast, top, short, headline, gap }. `side` is one chart's width.
+// Where everything goes at one size: { left, main, side, two, abreast, top, short, tall, headline, gap }. `side` is one chart's width.
 export function layoutOf(width, height) {
   const two = width >= TWO_AT, short = height > 0 && height < SHORT, edge = width >= 1200 ? 76 : width >= 700 ? 36 : 20;
   const all = Math.min(width - 2 * edge, two ? MAIN_MOST + 52 + SIDE_MOST : MAIN_MOST), left = Math.max(edge, Math.floor((width - all) / 2));
   const gap = width >= 1200 ? 52 : 40, abreast = !two && all >= ABREAST_AT;
   const side = two ? Math.min(SIDE_MOST, Math.max(SIDE_LEAST, Math.round(all * 0.29))) : abreast ? Math.floor((all - gap) / 2) : all;
   const main = two ? all - side - gap : all;
-  return { left, main, side, two, abreast, gap, short, top: short ? 20 : 38, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
+  return { left, main, side, two, abreast, gap, short, tall: height >= TALL, top: short ? 20 : 38, headline: short || main < 480 ? HEADLINE_SMALL : HEADLINE };
 }
 
 // The table's columns in `room`: each step's, how it stands now (0 where the row says that under its name), and the name's.
@@ -46,6 +49,20 @@ export function columnsOf(room) {
 export const TABLE_ROW = 50, REACH = 8;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;
+// The agents' cards: how wide one is at least, which gives three across on all of my screen, and the least one of two
+// abreast, since half a screen has room for two beside the charts. Then the gap between them, and what the agent has in
+// front of it, lower on a short page, with its name under it in a strip.
+export const AGENT_LEAST = 320, AGENT_LEAST_TWO = 255, AGENT_GAP = 12, LOOK = 126, LOOK_SHORT = 72, LOOK_NAME = 26;
+// The room beside a picture too low to fill that, on a mat of its own.
+export const MAT = 12;
+// Around that, then between its edge and the words in it, and between the card's edge and the words under it, which
+// puts both on one line, past the box's border.
+export const AGENT_PAD = 6, LOOK_X = 9, AGENT_X = 16;
+// A line of code in it, small so about 50 letters fit.
+export const CODE = 12, CODE_LINE = 18;
+// The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
+// square's bottom, so it stands on the line. Claude's is a low, wide one in the middle of its square; the rest fill theirs.
+export const WALK_ROOM = 25, WALKERS = { "icons/claude.svg": { size: 24, under: 4 }, "icons/opencode.svg": { size: 20, under: 2 } }, WALKER = { size: 18, under: 0 };
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6, STACK = 8, STACKS = 34, STACKS_MOST = 58;
 // How thick a limit's bar is.
@@ -70,6 +87,13 @@ export const askFill = (t) => mix(t.background, t.blocked, 0.13);
 export const askEdge = (t) => mix(t.background, t.blocked, 0.3);
 export const askOver = (t) => mix(t.background, t.blocked, 0.17);
 export const askPress = (t) => mix(t.background, t.blocked, 0.21);
+// An agent's card: a step off the page, and what it has in front of it back on the page's own color.
+export const agentFill = (t) => mix(t.background, t.foreground, 0.05);
+export const agentOver = (t) => mix(t.background, t.foreground, 0.08);
+export const agentPress = (t) => mix(t.background, t.foreground, 0.11);
+export const matFill = (t) => mix(t.background, t.foreground, 0.1);
+export const addedLine = (t) => `${t.ansi2}1f`;
+export const removedLine = (t) => `${t.ansi1}1f`;
 // The solid button under the pointer, and pressed.
 export const solidOver = (t) => `${t.background}24`;
 export const solidPress = (t) => `${t.background}3d`;

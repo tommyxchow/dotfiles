@@ -13,8 +13,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `~/docs` is one task.
 - **`tc-home` is ours from scratch too.** It is the Home page and its sidebar row. `main.js`
   lists the tabs and the sections of each column, `style.js` holds its colors and the sizes
-  that shape a section, and `needs.js`, `pipeline.js`, and `side.js` draw the sections. `commits.mjs` reads
-  your commits by day and repo, and `grid.js` turns them into the weeks of squares. It works out no agent
+  that shape a section, and `needs.js`, `cards.js`, `pipeline.js`, and `side.js` draw the sections. `commits.mjs` reads
+  your commits by day and repo, and `grid.js` turns them into the weeks of squares. `looks.js` keeps
+  what each agent on screen last had in front of it, which `look.mjs` finds with Git and GitHub every 20 seconds. It works out no agent
   or Inbox facts itself: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. The usage bars read each
   session's `limits` label. On a plan with no such windows,

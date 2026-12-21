@@ -1,0 +1,131 @@
+// What each agent on the page last had in front of it, for its card (cards.js): a picture, a change, the CI run it
+// waits on, or its last words. look.mjs finds the first three. Only agents on screen are looked at, and one at
+// rest only once, since nothing of it changes until it works again.
+
+import { appHome, exec, hc, home } from "herdr";
+import { imageCopier } from "./shared/doc-images.js";
+import { DOC_FOLDERS } from "./shared/docs-page.js";
+import { lastWords } from "./shared/last-words.js";
+
+// A working agent's newest file changes every minute or so, and each look starts Git once for each of them.
+const EVERY_MS = 20_000;
+// A CI run's jobs take minutes, and each look is a call to GitHub.
+const RUN_MS = 30_000;
+// Two changes of state in a row are one look.
+const SOON_MS = 2000;
+const LIMIT_MS = 30_000;
+// One that keeps failing is asked for twice as rarely each time, up to this.
+const FAILING_MS = 300_000;
+const LIVE = new Set(["working", "waiting", "blocked"]);
+
+// Shared by every Home, so one opened later draws whole at once: address -> { stamp, at, fails, unseen, seen, run, runAt, runOf, runFailed, words }.
+const known = new Map();
+const copy = imageCopier("home-images");
+let busy = 0;
+
+const local = (agent) => !agent.address.includes("/"); // Another computer's files aren't here.
+const slashed = (path) => path.replace(/\\/g, "/");
+// The folders an agent's pictures land in: its plan's, and the one with its name.
+export function foldersOf({ name, plan }, base) {
+  const docs = `${slashed(base)}/${DOC_FOLDERS[0]}`, own = plan && slashed(plan).replace(/\/[^/]*$/, "");
+  return [...new Set([own?.startsWith(`${docs}/`) && own, /^[\w.-]+$/.test(name) && `${docs}/${name}`].filter(Boolean))];
+}
+
+export class Looks {
+  constructor() { this.wanted = []; this.all = []; this.opened = new Map(); this.warned = false; }
+
+  // What's on screen now, out of all the sidebar shares.
+  want(agents, all = agents) { this.wanted = agents; this.all = all; }
+
+  // What to draw for one: what it waits on or what stopped it, and otherwise the newest it has. Null until it's known.
+  of({ address, state }) {
+    const it = known.get(address);
+    if (!it) return null;
+    const { seen, run, words } = it, began = run && Math.max(0, ...run.jobs.map((job) => job.from ?? 0));
+    if (run && (state === "waiting" || state === "wrong" || !seen || began > seen.at)) return { kind: "run", ...run };
+    if (seen) return seen;
+    return words ? { kind: "words", words } : it.read ? { kind: "none" } : null;
+  }
+  // Its last words for the card that opens on its name, read again each time one does, which `opened` counts.
+  said({ address }, opened) {
+    const it = known.get(address);
+    if (opened != null && this.cx && this.opened.get(address) !== opened) {
+      this.opened.set(address, opened);
+      this.cx.spawn(async (cx) => { if (await this.read(address)) cx.notify(); });
+    }
+    return it?.words ?? "";
+  }
+
+  due(agent, now) {
+    const it = known.get(agent.address), stamp = stampOf(agent);
+    if (!it?.stamp) return true; // Its card may have opened before it was ever looked at.
+    if (it.stamp !== stamp) return now - it.at >= SOON_MS;
+    if (LIVE.has(agent.state) && !it.unseen) return now - it.at >= EVERY_MS;
+    if (it.fails) return now - it.at >= Math.min(FAILING_MS, EVERY_MS * 2 ** (it.fails - 1)); // It's owed another.
+    return Boolean(agent.run && it.run && !ended(it, agent)) && now - it.at >= EVERY_MS; // Failed, while its other jobs run on.
+  }
+
+  tick(cx, now = Date.now()) {
+    if (busy > now) return;
+    const due = this.wanted.filter((agent) => this.due(agent, now));
+    if (!due.length) return;
+    busy = now + LIMIT_MS; // A page closed meanwhile never hears the answer.
+    cx.spawn(async (cx) => { try { await this.look(cx, due, now); } finally { busy = 0; } });
+  }
+
+  async look(cx, due, now) {
+    // The rest are named too, on screen or not, since whose a change is depends on who else is in the checkout.
+    const asked = new Set(due.map((agent) => agent.address)), runs = new Map();
+    const ask = this.all.filter(local).map((agent) => {
+      const it = known.get(agent.address), run = asked.has(agent.address) && agent.run && (it?.runOf !== agent.run || (now - it.runAt >= RUN_MS && !ended(it, agent))) ? agent.run : null;
+      if (run) runs.set(agent.address, run);
+      return { id: agent.address, folder: agent.folder, docs: foldersOf(agent, home()), since: agent.born, known: it?.seen?.key, run, skip: !asked.has(agent.address) };
+    });
+    const found = ask.some((one) => !one.skip) ? await this.ask(ask) : {};
+    let changed = false;
+    for (const agent of due) {
+      const { address } = agent, was = known.get(address), said = found[address], asks = runs.has(address), next = { ...was, at: now, stamp: stampOf(agent) };
+      // With no answer, or a picture that can't be read, like one still being written, what it had stands.
+      if (said?.seen !== undefined && !said.seen?.same) next.seen = said.seen?.kind === "image" ? (await this.picture(said.seen, cx)) ?? was?.seen : said.seen;
+      if (asks) Object.assign(next, { runOf: agent.run, runAt: now, runFailed: said?.run === undefined, runStamp: next.stamp });
+      if (asks && said?.run !== undefined) next.run = said.run;
+      if (next.run?.url !== agent.run) next.run = null;
+      next.unseen = local(agent) && said?.seen === undefined;
+      next.fails = next.unseen || (agent.run && next.runFailed) ? (was?.stamp === next.stamp ? was.fails ?? 0 : 0) + 1 : 0;
+      known.set(address, next);
+      if (!next.seen && !next.run) await this.read(address);
+      changed ||= JSON.stringify({ ...was, at: 0, stamp: "" }) !== JSON.stringify({ ...known.get(address), at: 0, stamp: "" });
+    }
+    if (changed) cx.notify();
+  }
+
+  // Its last words, out of its terminal. True when they're new.
+  async read(address) {
+    const r = await hc(["read", address]).catch(() => null), it = known.get(address) ?? {}, words = (r?.code === 0 && lastWords(r.stdout)) || it.words || "", changed = words !== it.words || !it.read;
+    known.set(address, { ...it, words, read: true });
+    return changed;
+  }
+
+  // Herdr draws pictures only from its own folder.
+  async picture(seen, cx) {
+    const { path, size } = (await copy(seen.path, null, (ms) => cx.sleep(ms)).catch(() => null)) ?? {};
+    return path ? { ...seen, image: path, size: size ?? null } : null;
+  }
+
+  async ask(agents) {
+    let why;
+    try {
+      const { code, stdout, stderr } = await exec("node", [`${appHome()}/mods/tc-home/look.mjs`, JSON.stringify(agents)], { timeout: LIMIT_MS });
+      if (code === 0) return JSON.parse(stdout);
+      why = String(stderr).trim().split("\n")[0];
+    } catch (err) { why = String(err?.message ?? err); }
+    if (!this.warned) console.log(`tc-home: looks: ${why}`);
+    this.warned = true;
+    return {};
+  }
+}
+const stampOf = (agent) => [agent.state, agent.since, agent.run, agent.going].join("|");
+// A run whose answer is final. A pull request keeps its address when more is pushed, and a run when it's started again, so
+// that holds only while the sidebar says nothing new of it.
+const ended = (it, agent) => over(it.run, agent.run) && !agent.going && it.runStamp === stampOf(agent);
+const over = (run, url) => run?.url === url && run.jobs.length > 0 && run.jobs.every((job) => job.to || job.state === "skipped");
