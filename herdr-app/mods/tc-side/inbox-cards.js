@@ -90,13 +90,17 @@ export function answeredCard(t, one, more) {
   return questionCard(t, { ask: { id: one.id, title: one.title, options }, answer: { pick: one.pick, note: one.note, sent: true, own: won?.letter ? null : won }, ...more });
 }
 
+// Whether an ask has words that aren't its questions'.
+const saysMore = (ask, questions) => /[\p{L}\p{N}]/u.test(questions.reduce((left, { id, title }) => left.replace(`${id}. ${title}`, "").replace(title, ""), ask));
+
 // A doc that needs you: what it asks, its questions with what each recommends, or else its first points.
 const ASKED = 3;
 export function docCard(t, { title, owner = {}, when, ask, questions = [], points = [] }) {
   const { faint } = lookOf(t), more = questions.length - ASKED, dot = () => cardIcon(div().size(4).ml((ICON - 4) / 2).rounded(2).bg(faint));
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
   return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.ansi9)), title, from(t, owner, { when })))
-    .child(inset(cardWords(t, "Needs", ask)))
+    // Not when that's only its questions, which say it again with what each recommends.
+    .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs", ask))))
     .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(questions.slice(0, ASKED).map(({ id, title: words, options }) => {
       const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.ansi9).child(String(id));
       return line(number || dot(), Math.max(COLUMN, idPx(id) + 6), [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
