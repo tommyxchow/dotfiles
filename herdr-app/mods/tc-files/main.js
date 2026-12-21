@@ -769,11 +769,13 @@ export default class Files extends View {
     let text = null, error;
     try { text = await readTextFile(file.abs, { on: this.on }); error = whyNot(text); } catch { error = UNREADABLE; }
     if (this.file !== file || this.page !== page || this.fileError !== fileError || !this.current(context)) return;
-    if (error ? long || error === fileError : text === (long ? this.codeText : page?.text)) return;
+    if (error ? error === fileError : text === (long ? this.codeText : page?.text)) return;
     file.mark = false; // The line a search found may be another one now.
     const next = error ? null : this.pageFrom(file, text);
-    if (long && !next) { cx.notify(); return; }
-    if (error) { this.page = null; this.fileError = error; }
+    // Still too long, it keeps the words it has: new ones would put the editor back at its top, and its scroll can't be read.
+    if (long && !error && !next) { cx.notify(); return; }
+    if (long && error) file.line = this.selectedLine() ?? file.line; // For when it can be read again.
+    if (error) { this.code?.release(); this.code = null; this.page = null; this.fileError = error; }
     else if (next && !long) { this.fileError = null; this.showPage(file, text, next); }
     else this.show({ ...file, line: page ? null : file.line, scroll: null }, cx);
     cx.notify();

@@ -936,6 +936,16 @@ test("a doc with more pieces than a draw has time for opens as code, and follows
   await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   assert.equal(panel.code, code, "still too long, so the code keeps its place");
 
+  const long = files[path], follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  for (const [gone, says] of [["a\0b", "Binary file, no text preview"], [null, "This file is no longer available"]]) {
+    panel.code.set_selected_range({ start: long.indexOf("- item 700"), end: long.indexOf("- item 700") });
+    files[path] = gone; await follow();
+    assert.deepEqual([panel.code, panel.fileError], [null, says]);
+    files[path] = long; await follow();
+    assert.equal(panel.selectedLine(), 701, "on the line that was selected");
+    assert.deepEqual([Boolean(panel.code), panel.codeText, panel.fileError], [true, long, null], "and back once it can be read");
+  }
+
   files[path] = list(10);
   await run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   assert.equal(panel.page?.blocks.length, 10);
