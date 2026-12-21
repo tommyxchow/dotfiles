@@ -1756,7 +1756,7 @@ export default class Docs extends View {
       .when(sections.length > 0, (e) => e.child(v_flex().mx(-8).children(sections.slice(0, LISTED).map(({ stop, i }) => lit(t, `since-${i}`, h_flex()).px(8).py(3).cursor_pointer().on_click(go(i))
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(stop.name ?? "The start"))))
         .when(sections.length > LISTED, (e) => e.child(div().px(8).py(3).text_color(t.dim).child(`and ${sections.length - LISTED} more`)))))
-      .child(div().text_color(t.dim).child(`Press to ${showTip(shows).toLowerCase()}`));
+      .child(div().text_color(t.dim).child(`Click to ${showTip(shows).toLowerCase()}`));
   }
 
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on, ...sized }, tip, { below }); }

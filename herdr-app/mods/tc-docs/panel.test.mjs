@@ -371,7 +371,7 @@ test("the words that say what's new are the switch for showing it, and say what 
   const name = "quiet.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page);
   files[name] = files[name].replace("Second line.", "Third line."); await docs.load(cx);
-  const look = () => { const control = find(draw(), "highlights"); return [text(control), text(sinceCard(draw, name, cx)).match(/Press to (.+)$/)[1], findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
+  const look = () => { const control = find(draw(), "highlights"); return [text(control), text(sinceCard(draw, name, cx)).match(/Click to (.+)$/)[1], findAll(control, (n) => style(n, "bg") === theme().accent).length]; };
   assert.deepEqual(look(), ["1 change since you read it", "hide what changed", 1]);
   click(find(draw(), "highlights"), cx);
   assert.deepEqual(look(), ["1 change since you read it", "show what changed", 0], "the square empties, and the words stay to bring it back");
@@ -523,8 +523,8 @@ test("a save that rewrites the doc leaves the bar there, and one read before tha
 
 test("resting on the count says when the doc was read and lists the sections that changed, each a way there", async () => {
   const { docs, draw, cx, bar, press, lands } = await reread("long.md", LONG, LONGER), card = () => sinceCard(draw, "long.md", cx);
-  assert.match(text(card()), /^Changed since \d+:\d\d[ap]m, when you read itOneTwoThreePress to hide what changed$/);
-  press("changes-close"); assert.match(text(card()), /Press to show what changed$/);
+  assert.match(text(card()), /^Changed since \d+:\d\d[ap]m, when you read itOneTwoThreeClick to hide what changed$/);
+  press("changes-close"); assert.match(text(card()), /Click to show what changed$/);
   click(find(card(), "since-1"), cx);
   docs.motion.asides.clear(); assert.deepEqual([bar(), lands()], ["2 of 3Two", 976], "from hidden, it shows them and goes there");
   assert.equal(docs.cards.on, null, "and the card is down");
