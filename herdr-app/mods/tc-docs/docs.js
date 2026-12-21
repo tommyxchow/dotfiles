@@ -2,6 +2,8 @@
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
 import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, resolvePath } from "./shared/markdown.js";
+import { aboutOf } from "./about.js";
+import { DOC_FOLDERS } from "./shared/docs-page.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -291,12 +293,23 @@ export function changedLines(body, before) {
 // The report HQ's script files when a worker ends: report-<name>.md, titled "Report: <name>".
 export const isReport = (doc) => /(?:^|\/)report-[^/]+\.md$/.test(doc.key) && doc.title.startsWith("Report: ");
 
+// A file in a repo's own docs folder, which is there for the agents that work on it.
+const GUIDES = `~/${DOC_FOLDERS.at(-1)}/`.toLowerCase();
+export const isGuide = (doc) => doc.key.toLowerCase().startsWith(GUIDES);
+
+// A doc that says it has nothing for the person: shipped, answered, parked, or written for agents.
+// One with no verdict says no such thing, so a doc from any session still counts as news.
+const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
+export const isFinished = (doc) => isGuide(doc) || ["good", "paused"].includes(doc.verdict?.kind) || (doc.verdict?.kind === "other" && NOTHING.test(plain(doc.verdict.text)));
+
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
-// A worker's report counts as read until it's opened, since HQ already passed on what it says.
+// A worker's report counts as read until it's opened, since HQ already passed on what it says, and a
+// finished doc always does, unless it's marked unread by hand.
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
   if (seen === null) return "unread";
+  if (isFinished(doc)) return "read";
   if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
@@ -330,7 +343,6 @@ export const faceOf = (docs, state) => docs.find((d) => needsYou(d, state)) ?? d
 // What a row says under a doc's title. A doc that needs you has a red dot, so a "Nothing for you" that
 // says no more than that is left out, down every row of the list. One with a comma after it, or a word
 // that turns it, like "nothing for you; but CI is red", says more and keeps its words.
-const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
 const ALONE = /(^|[.!?] )nothing (?:is )?(?:left )?for you(?: now| here)?\s*(?:[.:;]+(?!\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\b)\s*|$)(.?)/gi;
 // Kept for each doc, since the list draws often and a doc saved again is a new one.
 const gists = new WeakMap();
@@ -368,10 +380,10 @@ export function byDay(docs, now = Date.now()) {
 }
 
 // What the bar under the search box draws, from groupDocs: every doc that needs you and every
-// unread one, as the list has them, and the docs saved today that are read. Null when that's all
+// unread one, as the list has them, and the rest of the docs saved today. Null when that's all
 // one kind, which the title already says.
 export function tally({ needs, updated, rest }, now = Date.now()) {
-  const counts = { needs: needs.length, unread: updated.length, read: rest.filter((doc) => daysAgo(doc.at, now) <= 0).length };
+  const counts = { needs: needs.length, unread: updated.length, more: rest.filter((doc) => daysAgo(doc.at, now) <= 0).length };
   return Object.values(counts).filter(Boolean).length > 1 ? counts : null;
 }
 
@@ -393,7 +405,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
     const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
+    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
       .filter(Boolean).join(" ").toLowerCase();
     const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
     if (!weakest) return null;

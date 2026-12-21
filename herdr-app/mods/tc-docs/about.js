@@ -1,0 +1,75 @@
+// What a doc is for and what it's about, read from the doc itself so nobody has to tag one: its
+// kind, one plain line, and the first points of its summary. No host calls, so Node tests it directly.
+
+import { brief, gist, isGuide, isReport } from "./docs.js";
+import { plain } from "./shared/markdown.js";
+
+// In the order the grouped list has them: what's there to read, then what's there to look up. The
+// colors are the theme's names, and two of them mixed for one it has no name for: the plain one behind
+// the word and the bright one for the word, which reads better as text. None is the red of what needs
+// you or the blue of what's unread.
+export const KINDS = [
+  { id: "research", one: "Research", many: "Research", color: ["accent", "ansi5"], ink: ["ansi12", "ansi13"] },
+  { id: "review", one: "Review", many: "Reviews", color: "ansi5", ink: "ansi13" },
+  { id: "plan", one: "Plan", many: "Plans", color: "ansi6", ink: "ansi14" },
+  { id: "report", one: "Report", many: "Reports", color: "ansi2", ink: "ansi10" },
+  { id: "guide", one: "Guide", many: "Guides", color: "ansi3", ink: "ansi11" },
+  // One that none of the rest fits says so, since a wrong label is worse than a vague one.
+  { id: "note", one: "Note", many: "Notes", color: "muted", ink: "muted" },
+];
+
+const RESEARCH = /\b(?:research|survey|rankings?|toolkit|vet|second look|references?$)/i, ASKS = /^(?:what|which|how|why)\b/i;
+const REVIEW = /\b(?:reviews?|audits?|retro|checks?|triage|bugs|sweep|drive|calls|trials?|probe|findings)\b/i;
+const PLAN = /\bplan\b/i, PLAN_PARTS = /^(?:where it stands|done when|out of scope|what gets built|what is left|acceptance|for the next session)\b/i;
+// A doc that links to this many pages on the web looked things up. Of 118 docs on 12/20, those with
+// as many that no word named were all research, and plans link to a few.
+const LOOKED_UP = 8;
+const links = (body) => new Set([...body.matchAll(/\]\((https?:\/\/[^)\s]+)/g)].map((m) => m[1])).size;
+
+function sorted(doc) {
+  if (isGuide(doc)) return "guide";
+  const parts = doc.key.split("/"), file = parts.at(-1).replace(/\.md$/i, "").replace(/[-_ ]*\d{4}-\d{2}-\d{2}$/, ""), words = [file, doc.task].map((s) => (s ?? "").replace(/[-_]/g, " "));
+  if (isReport(doc) || /^report\b/i.test(doc.title)) return "report";
+  if (ASKS.test(doc.title) || [...words, doc.title].some((s) => RESEARCH.test(s))) return "research";
+  if ([...words, doc.title].some((s) => REVIEW.test(s))) return "review";
+  if (links(doc.body) >= LOOKED_UP) return "research";
+  if (PLAN.test(file) || PLAN.test(doc.title) || doc.key.includes("/.claude/plans/") || doc.blocks.some((b) => /^h[23]$/.test(b.kind) && PLAN_PARTS.test(b.text))) return "plan";
+  return "note";
+}
+
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, SUMMARY = /^\W*tl;?dr\b\W*/i;
+const asText = (source) => plain(source.replace(/\s+/g, " ").trim());
+
+// The items of a doc's TL;DR, whole. The list can follow its heading, or be in the same piece.
+function summary({ blocks }) {
+  const at = blocks.findIndex((b) => b.text && SUMMARY.test(b.text));
+  if (at < 0) return [];
+  const rest = blocks.slice(at + 1), end = rest.findIndex((b) => b.kind !== "text");
+  const lines = [blocks[at].text.replace(SUMMARY, ""), ...rest.slice(0, end < 0 ? undefined : end).map((b) => b.text)].join("\n").split("\n"), items = [];
+  for (const line of lines) {
+    if (ITEM.test(line)) items.push(line.replace(ITEM, ""));
+    else if (items.length && /^\s+\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`; // A wrapped item.
+    else if (items.length && line.trim()) break; // What comes after the list.
+  }
+  return items.map(asText);
+}
+
+// The first paragraph that isn't a list, like a report's opening sentence.
+const opening = ({ blocks }) => asText(blocks.find((b) => b.kind === "text" && !ITEM.test(b.text) && !SUMMARY.test(b.text))?.text ?? "");
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// A verdict of good says where the work stands, which the summary's first point doesn't, so that
+// leads. Any other verdict is the answer itself.
+function lineOf(doc, points) {
+  const says = gist(doc), kind = doc.verdict?.kind;
+  if (kind === "other" && says) return capital(brief(says));
+  return capital(brief(points[0] || (kind === "needs" ? "" : opening(doc)) || (kind === "needs" ? "" : says)));
+}
+
+// { kind, line, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
+// kept for each version of a doc, and the page asks for all of them as they load.
+const known = new WeakMap();
+export function aboutOf(doc) {
+  if (!known.has(doc)) { const points = summary(doc); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line: lineOf(doc, points), points }); }
+  return known.get(doc);
+}

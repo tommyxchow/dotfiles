@@ -159,7 +159,7 @@ test("a folder named with a session's id isn't a task's name", () => {
 });
 
 test("search finds every doc in a ticket's folder by its id", () => {
-  const doc = (key, task) => D(key, { task, body: "Text.", path: `/docs/${task}/${key}.md` });
+  const doc = (key, task) => D(key, { task, body: "Text.", path: `/docs/${task}/${key}.md`, blocks: [] });
   const found = searchDocs([doc("plan", "ABC-123"), doc("picks", "ABC-123"), doc("other", "ABC-124")], "abc-123", { since: 0, seen: {}, done: {} });
   assert.deepEqual(found.map((hit) => hit.doc.key), ["plan", "picks"]);
 });
@@ -394,13 +394,13 @@ const MIDDAY = new Date(2026, 11, 19, 16, 30).getTime(), hours = (h) => MIDDAY +
 const saved = (name, h, kind = "good") => ({ key: name, hash: name, title: name, path: name, at: hours(h), verdict: { kind, text: name } });
 const BEFORE = { since: 0, seen: {}, opened: {}, done: {} };
 
-test("the bar counts every ask and unread doc but only today's read ones, and is gone when it's all one kind", () => {
+test("the bar counts every ask and unread doc but only the rest of today's, and is gone when it's all one kind", () => {
   const now = new Date(2026, 11, 20, 15).getTime(), today = D("a", { at: now - 3600000 }), before = D("b", { at: now - 2 * 86400000 });
   const of = (needs, updated, rest) => tally({ needs, updated, rest }, now);
-  assert.deepEqual(of([before], [today, before], [today, before, before]), { needs: 1, unread: 2, read: 1 });
-  assert.deepEqual(of([before], [], [today]), { needs: 1, unread: 0, read: 1 });
+  assert.deepEqual(of([before], [today, before], [today, before, before]), { needs: 1, unread: 2, more: 1 });
+  assert.deepEqual(of([before], [], [today]), { needs: 1, unread: 0, more: 1 });
   const midnight = new Date(2026, 11, 20).getTime();
-  assert.equal(of([before], [], [D("c", { at: midnight }), D("d", { at: midnight - 1 })]).read, 1, "today starts at midnight");
+  assert.equal(of([before], [], [D("c", { at: midnight }), D("d", { at: midnight - 1 })]).more, 1, "today starts at midnight");
   for (const one of [[[], [], [today, before]], [[], [today], [before]], [[today], [], []], [[], [], []]]) assert.equal(of(...one), null);
 });
 
