@@ -21,6 +21,6 @@ When I ask for a fresh HQ, hand off, since a fresh one that reads the board foll
 
 In Claude Code, the fresh HQ is this same session after `/clear`, which keeps the terminal, its name, its label, and your workers as your children. Bring the board up to date, write a note of about 15 lines at its top, under a heading that starts `## Handoff`, saying what is mid-flight and what you'd do next. Stop your background wait, since the cleared session can't see it, and tell me to type `/clear` and then `/hq`.
 
-Hand off this way unasked before you go quiet for over an hour, like at the 95% stop, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the first message after that re-reads the whole conversation at full price, while a fresh start from the board costs a small fraction of that.
+Hand off this way unasked before you go quiet for over an hour, like when the 5-hour window is nearly spent, when your context label, `ctx` or `ctxhigh`, shows past 100K tokens. The prompt cache lasts an hour, so the first message after that re-reads the whole conversation at full price, while a fresh start from the board costs a small fraction of that.
 
 The fallback, and the path in OpenCode, is a successor session: relabel yourself `tc.agent=hq-retired`, start it in a split of your pane with `--name hq`, on your own model and effort, with `/hq` and the board's path as its first prompt (from Git Bash, set `MSYS_NO_PATHCONV=1`, or `/hq` becomes a Windows path), and stop acting on workers.
