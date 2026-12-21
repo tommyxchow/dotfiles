@@ -3270,6 +3270,19 @@ test("a doc read and left alone for two days closes its tab, and one that needs 
   assert.deepEqual(docs.open, [key("asks.md")]);
 });
 
+test("the search hears of every doc, newest first, one that's done too", async () => {
+  // The listing comes in any order, here oldest first.
+  const exec = async () => ({ code: 0, stdout: Object.entries(DOCS).map(([name, body], i) => `${NOW - i * 1000} ${body.length} ${PLANS}/${name}`).reverse().join("\n"), stderr: "" });
+  const { draw, cx } = await open(DOCS, { exec }), names = Object.keys(DOCS).map((name) => `${PLANS}/${name}`);
+  const listed = () => host.state.shared["tc.docs.list"];
+  assert.deepEqual(listed().map((d) => d.path), names);
+  assert.ok(listed().every((d) => d.title && d.at > 0));
+
+  click(find(draw(), `done-${key("asks.md")}`), cx);
+
+  assert.deepEqual(listed().map((d) => d.path), names);
+});
+
 test("the sidebar hears which docs need you, newest first, and one marked done leaves at once", async () => {
   const files = { "later.md": "# A later question\n\nVerdict: needs you: yes or no.\n", ...DOCS };
   // The listing comes in any order, here oldest first.

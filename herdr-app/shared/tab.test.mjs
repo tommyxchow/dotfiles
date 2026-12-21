@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../../test/fake-host.mjs";
+import { host, loadMod } from "../test/fake-host.mjs";
 
-const { tabFace, folderName, liveTerminals } = await loadMod("tc-tabs/tab.js");
+const { tabFace, folderName, liveTerminals } = await loadMod("../shared/tab.js");
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" }, shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true }, vim = { name: "vim", icon: "vim.svg" };
 const pane = (over) => ({ tab: "t", terminal: "k1", program: claude, ...over });
 const face = (panes, { tab = {}, live = [], ...state } = {}) => {

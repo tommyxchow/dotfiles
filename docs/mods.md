@@ -25,11 +25,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=250"` sets the week's dollars, `tc-docs.budget=0` clears it,
   and the spending comes from `token-spend --json`.
-- **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `tab.js` says what a tab is called
-  and which mark it has, `strip.js` works out where a dragged one lands, and `hidden.js` lists the ones scrolled out of
+- **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `shared/tab.js` says what a tab is called
+  and which mark it has, there and in the search, `strip.js` works out where a dragged one lands, and `hidden.js` lists the ones scrolled out of
   view. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
   knows, like a failed CI run, under `MARKS` in `shared/work-states.js`.
 - **`tc-menu` is every small menu Herdr would draw itself**: a right-click on a terminal, a tab or a space, and the + beside the tabs. `items.js` lists what each one holds, copied from Herdr's `menu`, `new-menu` and `sheet-side`, so look there for new items after an update. A menu inside one of our panels is `shared/menu.js`. One a mod opens over the window goes through `shared/open-menu.js`, which leaves room for its shadow.
+- **`tc-search` is the search over the whole window**, which the box at the sidebar's top and `ctrl-shift-p` open: pages, agents, docs, spaces, tabs and commands. It's our copy of Herdr's command list, which isn't one of its mods but a file it writes again at each start, `frame/palette/main.js`. `commands.js` is the table of commands with their names, groups and icons, `places.js` lists everything else, and `find.js` ranks what you type. A command Herdr adds shows up by itself, under a plain name until it gets a line in the table. The docs in it come from `store.js` in `tc-docs`, as `DOC_LIST` in `shared/docs-page.js`. To go back to Herdr's list, change `SEARCH` in `shared/search.js` and run the installer.
 - **A session's name has its harness's icon before it.** `harnessIcon` in `shared/app-icon.js` draws it, faded once the
   session has closed. A running session's comes from Herdr, and a closed one's from the activity log, through `shared/harness.js`.
 - **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where the lines for each part of the day are one list. It says nothing while an agent's work has gone wrong.

@@ -7,7 +7,7 @@ import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
-import { liveTerminals, markOf, picture, tabFace } from "./tab.js";
+import { liveTerminals, markOf, picture, tabFace } from "./shared/tab.js";
 
 export const HIDDEN_WIDTH = 240;
 const MOST = 9; // Rows before it scrolls. Half of the next one shows, which says there's more.

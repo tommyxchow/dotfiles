@@ -4,7 +4,7 @@
 //   (Herdr shows nothing until the drop, which takes the place of the tab under it). Let go well below the row and
 //   nothing moves. Tabs slide to a new place, after a drop or when one closes (Herdr's jump).
 // - The middle button closes a tab, in the row and in the list of hidden ones (hidden.js).
-// - A tab's name, picture and mark come from tab.js: an agent is called and marked as its row in the sidebar is, a shell
+// - A tab's name, picture and mark come from shared/tab.js: an agent is called and marked as its row in the sidebar is, a shell
 //   by its folder, and Home and Docs have their icons. Every icon keeps its color (Herdr fades those of closed tabs).
 // - A closed tab under the pointer lights up as a row does, and only the open one is joined to the sheet.
 // - Every tooltip is ours (shared/tip.js), and a tab's says its full name and its state in words, on each tab
@@ -20,7 +20,7 @@ import { Button, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
-import { liveTerminals, markOf, picture, tabFace, worst } from "./tab.js";
+import { liveTerminals, markOf, picture, tabFace, worst } from "./shared/tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";

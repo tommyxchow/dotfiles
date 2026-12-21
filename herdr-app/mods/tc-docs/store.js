@@ -7,7 +7,7 @@ import { brief, parseDoc, parseListing, lineKeys, changedLines, changedPieces, n
 import { askOf, questionsIn } from "./questions.js";
 import { ANSWERS, answersTo, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
-import { NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
+import { DOC_LIST, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
 import { read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
@@ -66,7 +66,7 @@ export async function loadDocs() {
     }
   }));
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); publishNeeds(); }
+  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); publishNeeds(); publishList(); }
   return latest;
 }
 
@@ -148,6 +148,12 @@ function publishNeeds() {
   const needs = (latest ?? []).filter((d) => needsYou(d, state())).sort((a, b) => b.at - a.at)
     .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), at: doc.at, points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) }));
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
+}
+
+// The search over the whole window finds docs by name without reading them all again.
+function publishList() {
+  const list = [...latest].sort((a, b) => b.at - a.at).map(({ path, title, at }) => ({ path, title, at }));
+  if (JSON.stringify(list) !== JSON.stringify(shared(DOC_LIST) ?? [])) setShared(DOC_LIST, list);
 }
 
 // Asked again with Undo: what was picked stays, and can be changed and sent again. An answer that went to a question's
