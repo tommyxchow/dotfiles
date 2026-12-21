@@ -373,7 +373,7 @@ test("the card that opens on its name has the state in a word, and the rest", as
   page.it.cards.on = "home-nav";
   const card = findAll(page.draw(), (n) => n.kind === "hover_card")[0].card;
   assert.match(text(find(card, "card-head-nav")), /^navWorking, .+A calmer menu$/);
-  assert.match(text(card), /2 commits to push.*Moving the menu to the left.*45% of 400K.*Opus/s);
+  assert.match(text(card), /Moving the menu to the left.*2 commits to push.*45% of 400K.*Opus/s);
 });
 
 test("a job that hasn't run a minute, one that did, and one that never began each read right", async () => {

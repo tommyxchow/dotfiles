@@ -182,6 +182,13 @@ test("resting on an agent shows its task, steps, last words, what it did today a
   assert.equal(page.asked.filter(([verb]) => verb === "read").length, 1, "read once while it's up");
 });
 
+test("a card leads with what the agent is for: its label, else its plan, and its own name where neither says", async () => {
+  const plans = { shared: { "tc.docs.plans": [{ address: "nav", path: "/p.md", title: "A calmer nav" }] } }, head = async (labels, more = {}) => text(find((await sidebar({ workers: [worker("nav", { labels })], ...more })).rest("nav"), "card-head-nav"));
+  assert.equal(await head({ "tc.goal": "The nav holds still\nwhile you scroll" }, plans), "navIdle, under a minuteThe nav holds still while you scroll");
+  assert.equal(await head({}, plans), "navIdle, under a minuteA calmer nav");
+  assert.equal(await head({}), "navIdle, under a minute");
+});
+
 test("a terminal that can't be read leaves its last words out of the card", async () => {
   const page = await sidebar({ workers: [worker("nav")], reads: {} });
   page.rest("nav"); await page.settle();

@@ -1627,7 +1627,7 @@ test("a doc saved yesterday says so, as the Docs page does, and its card says wh
 
 test("resting on a doc shows what it asks whole, then the questions it holds, or else what it says first", async () => {
   const doc = { ...needs[0], ask: "Read the six that failed, and say which customers to write to.", points: ["6 of 1,204 failed."] }, card = async (shared) => text((await open({ terminals: [], shared })).rest(`needs-${PICKS}`));
-  assert.match(await card({ "tc.docs.needs": [doc] }), /^Picks.*NeedsRead the six that failed, and say which customers to write to\..*6 of 1,204 failed\.$/);
+  assert.match(await card({ "tc.docs.needs": [doc] }), /^Picks.*Needs youRead the six that failed, and say which customers to write to\..*6 of 1,204 failed\.$/);
   const closed = asking({ to: { address: null, name: "gone" } }), asks = await card({ "tc.docs.needs": [doc], "tc.docs.questions": [closed] });
   assert.match(asks, /1Where does sign-in go\?Recommended a: /);
   assert.doesNotMatch(asks, /1,204/);
@@ -1638,9 +1638,9 @@ test("resting on an agent that's stopped shows the agents list's card, and what 
   const steps = ["plan", "build", "ci", "review", "uat", "shipped"].map((id) => ({ id, name: id, at: id === "ci" ? "now" : "next" })), told = { address: "t9", name: "csv", state: "blocked", task: "Fewer columns", steps, since: Date.now() - 5 * 60000 };
   const card = async (shared) => (await open({ terminals: [hq, stopped], agents: [{ address: "t1", pane: "p1" }, stopped], shared })).rest("stopped-t9");
   const full = await card({ "tc.side.stopped": [told] });
-  assert.match(text(full), /^csvNeeds you, 5 minutesFewer columns.*NeedsWhich name\?/);
+  assert.match(text(full), /^csvNeeds you, 5 minutesFewer columnsWhich name\?/);
   assert.ok(find(full, "steps-t9"));
-  assert.equal(text(await card({})), "csvNeeds youNeedsWhich name?");
+  assert.equal(text(await card({})), "csvNeeds youWhich name?");
 });
 
 test("docs that asked before yesterday are one quiet line the count leaves out, and it opens the Docs list", async () => {

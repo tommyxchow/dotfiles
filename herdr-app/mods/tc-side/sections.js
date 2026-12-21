@@ -116,7 +116,7 @@ export class Sections {
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), task: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowHue(t, row),
+    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowHue(t, row),
       work: linesOf(t, row) });
   }
 

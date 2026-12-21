@@ -4,7 +4,7 @@
 import { hc, shared, terminals } from "herdr";
 import { isHq, loading, nameOf, sayOf } from "./parts.js";
 import { spelled, stateOf, stepsFor } from "./pipeline.js";
-import { dayOf } from "./shared/activity.js";
+import { dayOf, oneLine } from "./shared/activity.js";
 import { day } from "./shared/format.js";
 import { drawn, hueIn } from "./shared/agent-card.js";
 import { PLANS } from "./shared/docs-page.js";
@@ -25,6 +25,11 @@ const plainLines = (row) => [row, ...row.also].map((one) => ({ icon: stateOf(one
 export const linesOf = (t, row) => drawn(t, { work: plainLines(row) }).work;
 
 const LATELY = 3;
+// The terminal label that says what a session's work is for, in a sentence. HQ gives its workers one, and a session can
+// set its own.
+const GOAL_LABEL = "tc.goal";
+// What counts as something it finished, of what the log has.
+const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
 const LABELS = "work.labels", LABELS_MOST = 100;
 
@@ -85,12 +90,12 @@ export class Work {
     const last = this.went.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today)), label = k.labels?.[STEP_LABEL];
     // Back at the start since then, it's on the next thing.
     const anew = ["plan", "build"].includes(labelled(label)?.now) && this.labels.get(k.address)?.at > last?.at;
-    return { row, plan, did, wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    return { row, plan, did, goal: oneLine(k.labels?.[GOAL_LABEL]), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(row, { plan: Boolean(plan), label, shipped: last?.kind === "shipped" && !anew ? last : null }) };
   }
 
   color(t, status, { wrong }) { return workColor(t, status, wrong); }
-  // What it's on, by its plan's title, or else its change's.
-  task({ plan, row }) { return plan?.title ?? (row?.title ? bare(row.title) : null); }
+  // What it's for, by its label, else its plan's title, else its change's.
+  task({ goal, plan, row }) { return goal || (plan?.title ?? (row?.title ? bare(row.title) : null)); }
 
   // Its last words, read from its terminal each time its card opens, which `opened` counts (null until it's
   // about to), and again when it moves on meanwhile. The old ones stay until the new ones are there.

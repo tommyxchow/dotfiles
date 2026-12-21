@@ -100,7 +100,7 @@ export function docCard(t, { title, owner = {}, when, ask, questions = [], point
   const line = (lead, column, words) => h_flex().items_start().child(div().w(column).flex_none().child(lead)).child(v_flex().flex_1().min_w(0).children(words)), inset = (el) => div().pl(COLUMN).child(el);
   return v_flex().gap(10).child(cardTop(t, cardIcon(svg(DOC).size(ICON).text_color(t.ansi9)), title, from(t, owner, { when })))
     // Not when that's only its questions, which say it again with what each recommends.
-    .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs", ask))))
+    .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "Needs you", ask))))
     .when(questions.length > 0, (el) => el.child(v_flex().gap(6).children(questions.slice(0, ASKED).map(({ id, title: words, options }) => {
       const pick = options.find((option) => option.recommended), number = id && div().whitespace_nowrap().font_semibold().text_color(t.ansi9).child(String(id));
       return line(number || dot(), Math.max(COLUMN, idPx(id) + 6), [div().child(words), pick?.label && div().text_color(t.muted).child(`Recommended ${pick.letter}: ${pick.label}`)].filter(Boolean));
