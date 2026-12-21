@@ -119,7 +119,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
 // A row's state in words, like "#37 changes asked", "CI failed" or "2 to push".
 export function wordsOf(row) {
   if (row.state === "lines") return [row.added, row.removed].filter(Boolean).join(" ");
-  if (row.state === "push") return `${row.count} ${stateOf("push").says}`;
+  if (row.state === "push") return `${thousands(row.count)} ${stateOf("push").says}`;
   return row.number ? `#${row.number} ${stateOf(row.state).says}` : stateOf(row.state).says;
 }
 // "12,345 lines added, 40 removed", from what the badge script said of a checkout. The short counts have to do for

@@ -69,6 +69,7 @@ test("a checkout's lines read in full where there's room, and short in its row",
   assert.deepEqual(says({ added: "+1", lines: [1, 0] }), ["+1", "1 line added, not committed"]);
   assert.deepEqual(says({ removed: "−1.2K", lines: [0, 1204] }), ["−1.2K", "1,204 lines removed, not committed"]);
   assert.deepEqual(says({ added: "+12.3k", removed: "−1" }), ["+12.3k −1", "12.3k lines added, 1 removed, not committed"], "one kept from before the exact counts");
+  assert.deepEqual(says({ ahead: 1204 }), ["1,204 to push", "1,204 commits to push"]);
 });
 
 test("a session's own fix takes the place of the push that failed", () => {
