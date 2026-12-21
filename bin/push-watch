@@ -329,7 +329,8 @@ errors=0 others= before= pending= missing= past=true tries=6
 [ -n "$has_ci" ] || tries=2  # a repo with no workflow may have nothing to read
 while :; do
   if now=$(list_others "$past"); then
-    errors=0 others=$(grep '^now' <<<"$now")
+    # Now that there is something to read, a look that fails is worth more tries.
+    errors=0 tries=6 others=$(grep '^now' <<<"$now")
     pending=$(awk -F '\t' '$1 == "now" && $3 == "pending" { print $2 }' <<<"$now")
     [ "$past" = false ] || before=$(grep '^before' <<<"$now")
     past=false
@@ -346,8 +347,11 @@ while :; do
   [ -z "$stuck" ] && ((SECONDS < deadline)) || break
   sleep "$poll"
 done
-# `past` turns false once a look has worked, and at the deadline that one stands.
+list() { tr '\n' ',' <<<"$1" | sed 's/,$//; s/,/, /g'; }
+# `past` turns false once a look has worked, and at the deadline that one stands. Looking
+# went on after it only for a check still to come, so that one has no result.
 if [ -z "$stuck" ] && { ((errors >= tries)) || [ "$past" = true ]; }; then
+  [ "$past" = true ] || finish 3 "NO RESULT: $ci, but gh couldn't read whether $(list "$(grep . <<<"$pending"$'\n'"$missing")") finished, see above.$urls"
   [ -n "$has_ci" ] || no_ci "Checks from other services couldn't be read, see above."
   finish 3 "NO RESULT: $ci, but gh couldn't read the checks other apps post on it, see above.$urls"
 fi
@@ -364,7 +368,6 @@ while IFS=$'\t' read -r _ name state url; do
     *) red="$red, $name $state" ;;
   esac
 done <<<"$others"
-list() { tr '\n' ',' <<<"$1" | sed 's/,$//; s/,/, /g'; }
 
 [ -z "$red" ] || note failed
 [ -z "$red" ] || finish 1 "RED: $ci, but another check on it did not pass: ${red#, }$(aside)$urls"

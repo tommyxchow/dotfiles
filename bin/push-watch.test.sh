@@ -325,6 +325,12 @@ expect 0 "NO CI: *couldn't be read*" "with no workflow, unreadable checks still 
 ci_passes no-ci; others 1 "$(on "$(posted NEUTRAL)")"
 expect 0 "NO CI: *(Cloudflare / site neutral)*" "a neutral check with no workflow tested nothing"
 
+ci_passes no-ci; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 fail
+expect 3 "NO RESULT: *couldn't read whether Cloudflare / site finished*" "a deploy seen going isn't passed when the next looks fail"
+noted ''
+ci_passes no-ci; others 1 "$(on)" "$(on "$(posted SUCCESS)")"; others 2 fail
+expect 3 "NO RESULT: *couldn't read whether Cloudflare / site finished*" "nor is one an earlier push had"
+
 # Pushes that don't land, or can't be confirmed.
 fresh
 printf '#!/bin/sh\necho "leak found" >&2\nexit 1\n' >.git/hooks/pre-push; chmod +x .git/hooks/pre-push
