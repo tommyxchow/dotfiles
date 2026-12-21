@@ -3912,7 +3912,7 @@ test("a step for a running session is the solid button on its card and under its
   assert.ok(find(draw(), "copy-words") && find(draw(), "mark-done"));
   host.state.terminals = [];
   assert.equal(text(find(draw(), id)), "Copy");
-  assert.match(text(draw()), /nav isn't running\./);
+  assert.match(text(draw()), /nav has closed\./);
 });
 
 test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async () => {

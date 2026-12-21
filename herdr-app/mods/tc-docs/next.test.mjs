@@ -14,7 +14,7 @@ function next(body, { running = [NAV], own = null, to = NAV, left } = {}) {
 
 test("words for a running session are typed there, and copied once it has closed", () => {
   assert.equal(next("Type `yes` in the `nav` session.").does, "Types “yes” in nav, unsent");
-  assert.deepEqual(next("Type `yes` in the `nav` session.", { running: [] }), { kind: "copy", words: "yes", does: "Copies “yes”, since nav isn't running", closed: "nav" });
+  assert.deepEqual(next("Type `yes` in the `nav` session.", { running: [] }), { kind: "copy", words: "yes", does: "Copies “yes”, since nav has closed", closed: "nav" });
   assert.equal(next("Type `yes` in this session.", { own: NAV }).to, NAV);
   assert.equal(next("Type `the whole long prompt with every word in it` in `nav`.").does, "Types “the whole long prompt with every word in it” in nav, unsent");
 });

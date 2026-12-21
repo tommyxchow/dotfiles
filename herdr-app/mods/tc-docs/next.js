@@ -38,7 +38,7 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
     const { words } = step, found = step.session === null ? own : sessions.named(step.session), name = found?.name ?? step.session;
     if (found?.address) return { kind: "type", words, to: found, does: `Types ${said(words)} in ${name}, unsent` };
     const closed = step.sure && name;
-    return { kind: "copy", words, does: `Copies ${said(words)}${closed ? `, since ${name} isn't running` : ""}`, ...(closed && { closed }) };
+    return { kind: "copy", words, does: `Copies ${said(words)}${closed ? `, since ${name} has closed` : ""}`, ...(closed && { closed }) };
   }
   const questions = questionsIn(doc);
   if (!questions.length || !to?.address || !left.length || missedSome(doc) || questions.some((q) => !q.options.some((o) => o.recommended))) return null;

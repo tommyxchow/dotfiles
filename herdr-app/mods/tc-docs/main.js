@@ -1656,7 +1656,7 @@ export default class Docs extends View {
       if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
         .child(this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true))
-        .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
+        .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} has closed.`)))));
       // A narrow pane gives the words the whole width, under the label and the button. With no button they fit beside the label.
       if (narrow && v.kind === "needs") return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
       return own.child(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(v.kind === "needs", (e) => e.child(act())));
