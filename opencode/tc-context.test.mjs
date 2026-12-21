@@ -181,4 +181,5 @@ test("another window's session, looked at here for a moment, isn't recorded, and
   assert.deepEqual(records(t, [["a", text, "a"], [undefined, succeeded, "a"]]), { docs: [], log: [], close: undefined });
   assert.deepEqual(records(t, [["b", text, "b"], ["a", text, "a"], ["b", succeeded, "a"]], "-s", "b").log, []);
   assert.deepEqual(records(t, [["a", started, "a"], ["sub", started, "sub"], ["a", succeeded, "sub"], ["a", succeeded, "a"]]), { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
+  assert.deepEqual(records(t, [["a", started, "a"], ["a", succeeded, "a"], ["sub", started, "sub"], ["sub", succeeded, "sub"]]), { docs: ["a in /moved/a", "sub in /moved/sub"], log: ["a in /moved/a"], close: "a is done." }, "opened on screen, its docs still count");
 });

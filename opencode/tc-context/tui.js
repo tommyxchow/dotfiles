@@ -208,12 +208,14 @@ function setup(api) {
     const sessionID = event.data?.sessionID, shown = routeSession(), started = event.type === "session.execution.started";
     if (shown && ((startedFor && !own.size) || (started && sessionID === shown)) && !api.data.session.get(shown)?.parentID) own.add(shown);
     if (!sessionID || (sessionID !== shown && !own.has(sessionID))) return;
-    if (terminal && started) logSaid(sessionID);
+    // One can be opened on screen, where what it says is still for its session and not for you.
+    const isSubagent = Boolean(api.data.session.get(sessionID)?.parentID);
+    if (terminal && started && !isSubagent) logSaid(sessionID);
     if (!settled.has(event.type)) return;
     saveDocs(sessionID).catch(() => {});
     // Only a turn that finished leaves a close; an interrupted or failed one
     // may end mid-sentence.
-    if (event.type === "session.execution.succeeded") lastReply(sessionID).then((text) => {
+    if (event.type === "session.execution.succeeded" && !isSubagent) lastReply(sessionID).then((text) => {
       logClose(sessionID, text);
       return terminal && saveClose(terminal, sessionID, text);
     }).catch(() => {});
