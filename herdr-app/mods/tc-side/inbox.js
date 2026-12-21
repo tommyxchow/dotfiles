@@ -11,7 +11,7 @@ import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, LIST_FADE, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
-import { answeredCard, docCard, questionCard } from "./inbox-cards.js";
+import { answeredCard, choiceWords, docCard, questionCard } from "./inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
@@ -70,7 +70,7 @@ const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.ke
 const NOT_YET = ["Pick one to send", "Pick another"];
 const OWN_WORDS = ["Open the doc to write your own", "Write your own"], BUTTON_PX = 22; // A button's sides.
 const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
-const LETTER_PX = ICON, TAG_PX = textPx("Recommended", TEXT) + GAP, LINK_SIDES = 16 + LETTER_PX + GAP;
+const LETTER_PX = ICON, LINK_SIDES = 16 + LETTER_PX + GAP;
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6, SENT_APART = 18;
 
@@ -585,28 +585,20 @@ export class Inbox {
   // What the Docs page calls it, or its folder and file for one it hasn't told us of.
   docTitle(path) { return path ? [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].find((doc) => doc.path === path)?.title ?? path.split("/").slice(-2).join("/") : ""; }
 
-  choice(t, group, ask, option, name, on, room, { sent, note }) {
-    const only = option.label || option.why, locked = this.answering.sending(group), picked = Boolean(sent) && on, beside = option.recommended && !picked && !twoLines(only, TEXT, room - TAG_PX).rest, first = option.why || only;
-    // Shortened where the whole word would be left on a line by itself.
-    const lead = !option.recommended || beside || picked ? "" : twoLines(`Recommended: ${first}`, TEXT, room).first.length > "Recommended:".length ? "Recommended: " : "Rec: ";
-    // This is where you choose, so nothing here is cut.
-    const wrapped = (text) => div().min_w(0).line_height(`${LINE_PX}px`).child(text), why = option.label && option.why ? lead + option.why : "";
-    return h_flex().id(`choice-${name}-${option.letter}`).px(7).py(4).gap(GAP).items_start().rounded(lookOf(t).corner)
-      // A pick is outlined as Docs outlines it, since the fill alone is what any selected row has.
-      .border_1().border_color(`${t.foreground}00`)
-      .when(!locked, (el) => el.map(lights(t, `choice-${name}-${option.letter}`, { radius: lookOf(t).corner - 1, color: on ? NO_FILL : t.hover })))
-      .relative().child(div().id(`choice-${name}-${option.letter}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(lookOf(t).corner).border_1().border_color(`${t.foreground}90`).bg(t.selected).opacity(on ? 1 : 0).transition("opacity", PICK))
-      .when(Boolean(sent) && !on, (el) => el.opacity(0.6)) // As Docs quiets what wasn't picked.
-      .when(Boolean(option.more), (el) => el.map(tipOn(t, `choice-${name}-${option.letter}-picked`, option.more)))
+  // One of an open question's choices, saying what its card says (inbox-cards.js), and nothing in it cut, since this is
+  // where you choose. The recommended one has the fill until you pick, and your pick is outlined too, as Docs outlines it.
+  choice(t, group, ask, option, name, picked, room, answer) {
+    const { corner, faint } = lookOf(t), sent = Boolean(answer.sent), locked = this.answering.sending(group), id = `choice-${name}-${option.letter}`;
+    const counts = picked || Boolean(option.recommended && !answer.pick && !answer.words && !sent);
+    return h_flex().id(id).px(7).py(4).gap(GAP).items_start().rounded(corner).border_1().border_color(`${t.foreground}00`)
+      .when(!locked, (el) => el.map(lights(t, id, { radius: corner - 1, color: counts ? NO_FILL : t.hover })))
+      .relative().child(div().id(`${id}-counts`).absolute().inset_0().rounded(corner - 1).bg(t.selected).opacity(counts ? 1 : 0).transition("opacity", PICK))
+      .child(div().id(`${id}-picked`).absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(corner).border_1().border_color(`${t.foreground}90`).opacity(picked ? 1 : 0).transition("opacity", PICK))
+      .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
       .when(!locked, (el) => el.cursor_pointer().on_click((_e, cx) => { this.answering.pick(group, ask, option.letter); cx.notify(); }))
       // On the line its words start, so it shares their baseline. A ring around it drew soft at this size.
-      .child(line(option.letter).w(LETTER_PX).flex_none().text_color(on ? t.foreground : lookOf(t).faint).when(on, (el) => el.font_semibold()))
-      .child(v_flex().flex_1().min_w(0)
-        // A choice can be a whole sentence with no name, which would be a lot of bold.
-        .child(h_flex().gap(GAP).items_start().child(wrapped(why ? only : lead + only).flex_1().when(Boolean(option.label), (el) => el.font_medium())).when(beside, (el) => el.child(line("Recommended").flex_none().text_color(lookOf(t).faint)))
-          .when(picked, (el) => el.child(h_flex().h(LINE_PX).flex_none().gap(4).items_center().child(svg(`${CHROME}/check.svg`).size(ICON).text_color(t.ansi2)).child(line("Picked").font_medium()))))
-        .when(Boolean(why), (el) => el.child(wrapped(why).text_color(t.muted)))
-        .when(picked && Boolean(note?.trim()), (el) => el.child(wrapped(`Your note: ${note.trim()}`).id(`note-${name}`).mt(4))));
+      .child(line(option.letter).w(LETTER_PX).flex_none().text_color(counts ? t.foreground : faint).when(counts, (el) => el.font_medium()))
+      .child(choiceWords(t, option, { on: counts, picked, sent, note: sent ? answer.note : "", room, high: LINE_PX }).id(`${id}-words`).line_height(`${LINE_PX}px`));
   }
 
   // What the button under a group's questions says, the longest of these its line has room for, and all of it for resting on it.

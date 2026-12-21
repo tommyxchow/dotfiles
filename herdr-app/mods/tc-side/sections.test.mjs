@@ -126,22 +126,33 @@ test("while one session's answers are on their way, one press takes the picks of
   assert.equal(row("recommend-all").tip, "Pick 1a. Nothing goes out until you press Send.");
 });
 
-test("the tag leads the reason when it doesn't fit beside the name, shortened where it would break", async () => {
+test("the recommended choice has the fill until you pick another, and what a choice gives up has a line of its own", async () => {
+  const doc = asking({ questions: [{ ...asking().questions[0], options: [{ letter: "a", label: "One list", why: "It keeps one place to look; drops the tabs.", recommended: true }, { letter: "b", label: "Two", why: "More room.", recommended: false }] }] });
+  const { row, cx } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }), id = `${PICKS}-k1`;
+  click(row(`question-row-${id}`), cx);
+  const drawn = () => ["a", "b"].map((letter) => ["counts", "picked"].map((part) => style(row(`choice-${id}-${letter}-${part}`), "opacity")));
+  assert.equal(text(row(`choice-${id}-a`)), "aOne listRecommendedIt keeps one place to look.Drops the tabs");
+  assert.deepEqual(drawn(), [[1, 0], [0, 0]]);
+  click(row(`choice-${id}-b`), cx);
+  assert.deepEqual(drawn(), [[0, 0], [1, 1]]);
+  assert.equal(text(row(`choice-${id}-b`)), "bTwoYour pickMore room.");
+});
+
+test("the tag goes over a name it would squeeze, and is never shortened", async () => {
   const doc = asking(), { sections, row, cx } = await open({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } });
   click(row(`question-row-${PICKS}-k1`), cx);
   const at = (width) => text(find({ children: sections.rows(theme(), width) }, `choice-${PICKS}-k1-a`));
   assert.match(at(362), /came fromRecommendedIt's/);
-  assert.match(at(234), /came fromRecommended: It's/);
-  assert.match(at(160), /came fromRec: It's/);
+  for (const width of [234, 160]) assert.match(at(width), /^aRecommendedThe page you came fromIt's/);
 
-  // HQ's board gives no reasons, so there the tag leads the name, and never has a line to itself.
+  // The same for a choice on HQ's board, which gives no reasons.
   const drawn = async (name, width) => {
     const { sections, row, cx } = await open({ files: { [BOARD]: board.replace("three sections", name) } });
     click(row("question-row-10"), cx);
     return text(find({ children: sections.rows(theme(), width) }, "choice-10-a"));
   };
-  assert.equal(await drawn("a page of its own in Docs", 234), "aRecommended: a page of its own in Docs");
-  assert.equal(await drawn("documentation for every separate panel", 234), "aRec: documentation for every separate panel");
+  assert.equal(await drawn("a page of its own in Docs", 234), "aRecommendedA page of its own in Docs");
+  assert.equal(await drawn("documentation for every separate panel", 234), "aRecommendedDocumentation for every separate panel");
 });
 
 test("a question with a pick goes quiet, so red marks only what is left", async () => {
@@ -169,8 +180,8 @@ test("a question opens in place to its choices, one question at a time, and its 
   assert.equal(row("choice-10-a"), null);
 
   click(row("question-row-10"), cx);
-  assert.equal(text(row("choice-10-a")), "athree sectionsRecommended");
-  assert.equal(text(row("choice-10-b")), "bone list");
+  assert.equal(text(row("choice-10-a")), "aThree sectionsRecommended");
+  assert.equal(text(row("choice-10-b")), "bOne list");
   click(row("question-doc-10"), cx);
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#10`, undefined]]);
 
@@ -392,7 +403,7 @@ test("a board question its doc also asks has the doc's choices and the note writ
   const page = await answerHQ({ shared: state });
   const { row, cx, sent } = page;
   click(row("question-row-10"), cx);
-  assert.equal(text(row("choice-10-b")), "bHome");
+  assert.equal(text(row("choice-10-b")), "bHomeYour pick");
   assert.equal(text(row("note-10")), "Your note: for now");
   click(row("send-hq"), cx);
   await settle();
@@ -403,7 +414,7 @@ test("a board question its doc also asks has the doc's choices and the note writ
   host.state.shared["tc.docs.questions"] = [];
   assert.ok(row("choice-10-b"), "it stays open as the doc changes");
   assert.match(text(row("question-row-10")), /looknav-menu · Sent \d+:\d\d[ap]m$/, "open, its choices show which");
-  assert.equal(text(row("note-10")), "Your note: for now");
+  assert.equal(text(row("choice-10-b")), "bHomeYour note: for now");
   click(row("question-row-10"), cx);
   assert.match(text(row("question-row-10")), /looknav-menu · Sent 10b: Home. for now$/);
 });

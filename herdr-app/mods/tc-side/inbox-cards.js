@@ -45,33 +45,41 @@ export const cardTop = (t, lead, title, under, column = COLUMN) => h_flex().item
 // An icon in that column, level with the first line.
 export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 
+const tick = (t, high = LINE) => h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).text_color(t.ansi2));
+
+// What a choice says beside its letter, on a card and where you pick it (inbox.js): its name with what it is at the end,
+// its reason, and what it gives up. `on` is the one that counts, your pick or else the recommended one, `room` how
+// wide its words can be and `high` how tall a line of them is.
+export function choiceWords(t, { label, why: whole, recommended }, { on, picked, sent, note = "", room, high = LINE }) {
+  const { faint } = lookOf(t), { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", name = capital(label || why);
+  // Beside a long name the tag would squeeze it, so it goes over it.
+  const over = Boolean(tag) && twoLines(name, TEXT, room - TAG).cut, tagged = () => div().flex_none().text_color(faint).child(tag);
+  return v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
+    .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name))
+      .when(Boolean(tag) && !over, (el) => el.child(tagged()))
+      .when(sent && on, (el) => el.child(tick(t, high))))
+    .when(Boolean(label && why), (el) => el.child(div().text_color(sent && !on ? faint : t.muted).child(why)))
+    .when(Boolean(drops), (el) => el.child(h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(`Drops ${drops}`))))
+    // With what it came with.
+    .when(on && picked && Boolean(note?.trim()), (el) => el.child(div().mt(4).text_color(t.foreground).child(`Your note: ${note.trim()}`)));
+}
+
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
 // round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is.
 export function questionCard(t, { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null }) {
   const { faint, corner } = lookOf(t), sent = Boolean(answer.sent), column = idPx(ask.id) + 6, note = answer.note?.trim();
   // What went in your own words, or as a note alone, picks none of them.
   const own = answer.own?.words ?? (!answer.pick && answer.words ? `\u201c${answer.words}\u201d` : ""), counts = answer.pick ?? (sent || own ? null : ask.options.find((option) => option.recommended)?.letter);
-  const tick = () => h_flex().h(LINE).flex_none().items_center().child(svg(CHECK).size(ICON).text_color(t.ansi2));
-  const beside = (words) => h_flex().gap(5).items_start().text_color(faint).child(h_flex().h(LINE).flex_none().items_center().child(svg(MINUS).size(ICON))).child(div().flex_1().min_w(0).child(words));
   const surface = (el, on) => el.when(on, (box) => box.mx(-REACH).px(REACH).py(7).rounded(corner).bg(t.selected));
   const row = (option) => {
-    const { letter, label, recommended } = option, on = letter === counts, whole = option.more ?? option.why, { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" }, tag = answer.pick === letter ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "", words = sent && !on ? faint : t.muted, name = capital(label || why);
-    // Beside a long name the tag would squeeze it, so it goes over it.
-    const over = Boolean(tag) && twoLines(name, TEXT, ROOM - column - TAG).cut, tagged = () => div().flex_none().text_color(faint).child(tag);
+    const { letter } = option, on = letter === counts;
     return surface(h_flex(), on).id(`card-choice-${letter}`).items_start()
       .child(div().w(column).flex_none().text_color(on ? t.foreground : faint).when(on, (el) => el.font_medium()).child(letter))
-      .child(v_flex().flex_1().min_w(0).children(over ? [tagged()] : [])
-        .child(h_flex().gap(GAP).items_start().child(div().flex_1().min_w(0).text_color(on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium()).child(name))
-          .when(Boolean(tag) && !over, (el) => el.child(tagged()))
-          .when(sent && on, (el) => el.child(tick())))
-        .when(Boolean(label && why), (el) => el.child(div().text_color(words).child(why)))
-        .when(Boolean(drops), (el) => el.child(beside(`Drops ${drops}`)))
-        // With what it came with.
-        .when(on && Boolean(note) && Boolean(answer.pick), (el) => el.child(div().mt(4).text_color(t.foreground).child(`Your note: ${note}`))));
+      .child(choiceWords(t, { ...option, why: option.more ?? option.why }, { on, picked: answer.pick === letter, sent, note, room: ROOM - column }));
   };
   return v_flex().gap(8).child(cardTop(t, div().whitespace_nowrap().font_semibold().text_color(sent ? faint : t.ansi9).child(ask.id ? String(ask.id) : svg(DOC).size(ICON).mt(2)), ask.title, under ?? from(t, owner, { doc, when }, ROOM - column), column))
     .children(ask.options.map(row))
-    .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(div().flex_1().min_w(0).font_medium().child(own)).when(sent, (box) => box.child(tick()))))
+    .when(Boolean(own), (el) => el.child(surface(h_flex(), true).id("card-own").items_start().child(div().w(column).flex_none()).child(div().flex_1().min_w(0).font_medium().child(own)).when(sent, (box) => box.child(tick(t)))))
     .when(Boolean(note) && !answer.own && !answer.pick, (el) => el.child(div().pl(column).text_color(t.muted).child(`Your note: ${note}`)))
     .when(Boolean(last), (el) => el.child(div().pl(column).text_color(t.muted).child(last)));
 }
