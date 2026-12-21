@@ -1813,6 +1813,26 @@ test("what was heard before the names were kept isn't heard again", async () => 
   assert.deepEqual(host.state.shared["tc.docs.answers"] ?? {}, {});
 });
 
+test("the newest answer stands here too: one sent from Docs for the question in new words, and one read late", async () => {
+  const start = async () => {
+    const page = await answerHQ({ shared: worded("three sections", "one list") });
+    for (const id of ["question-row-10", "choice-10-a", "send-hq"]) click(page.row(id), page.cx);
+    await settle(); page.tick();
+    return [page, host.state.shared["tc.docs.answers"][asking().key].said.k1, host.state.shared["tc.docs.questions"][0]];
+  };
+  let [page, was, doc] = await start();
+  host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
+  host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { ...was, pick: "b", sent: was.sent + 500 } } } };
+  page.tick(); page.tick();
+  assert.match(text(page.row("question-row-10")), /Sent 10b/);
+
+  [page, was, doc] = await start();
+  host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: { pick: "b", note: "", corrects: { sent: was.sent, note: "" }, asked: was.asked } } } };
+  page.sections.answering.hear([typedAt(was.sent - 5000, { pick: "a", title: "Menu look", says: "three sections" })], page.sections.inbox.answers().groups);
+  const now = host.state.shared["tc.docs.answers"][doc.key].said.k1;
+  assert.deepEqual([now.pick, now.sent ?? null], ["b", null], "a correction begun in Docs since");
+});
+
 test("an answer that waited for HQ leaves a newer one alone, though that was changed since", async () => {
   const { sections, row, tick } = await answerHQ({ terminals: [] });
   sections.inbox.heard = [typedAt(5000), typedAt(6000, { id: "1", key: "k1", pick: "a", says: "", title: "Where does sign-in go?", doc: PICKS, to: "t5", typed: "t5" })];

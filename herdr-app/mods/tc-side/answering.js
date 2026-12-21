@@ -67,8 +67,8 @@ export class Answering {
       const early = found && said[boardKey], isOther = Boolean(early && (isAnswered(early) || isChanged(early)) && !sameQuestion(q.text, found.title));
       const there = found && !isOld && !isOther ? { ...found, doc: doc.key } : null;
       // Once its answer went, it stays the question that was answered, whatever the doc asks since, unless that asks the
-      // same in other words and has a correction of it still to send.
-      const isCorrected = there && went?.sent && correctsAt(answersTo(doc).said[found.key]) >= went.sent && isReworded(went.asked, found);
+      // same in other words and has a correction of it, still to send or sent.
+      const newer = there && answersTo(doc).said[found.key], isCorrected = there && went?.sent && (newer?.sent > went.sent || correctsAt(newer) >= went.sent) && isReworded(went.asked, found);
       const use = there && (isCorrected || !(went?.sent || isChanged(went))) ? there : link, from = there?.key === use?.key ? there : use;
       return { id: q.number, who: q.who, title: q.text, inDoc: from?.title, options: from?.options || q.options, board: q.options, doc: use ? { key: use.doc } : null, path: q.doc, key: use?.key ?? boardKey, boardKey, apart: (Boolean(known?.apart) || isOther) && !use };
     });
@@ -178,7 +178,7 @@ export class Answering {
       // HQ's board asked it, or else the doc did, whether or not HQ's board asks it too.
       const ask = onBoard ? board.find((ask) => isStill(ask, one)) : path && { doc: { key: keyOf(path) }, key, path, id: id || null, title, options: docs.find((one) => one.path === path)?.questions.find((q) => q.key === key)?.options ?? [] };
       if (!ask && onBoard && (!there || Date.now() - at < BOARD_READ_MS)) waiting.push(nameOf(one));
-      if (!ask || Math.max(this.answer(ask).sent ?? 0, this.answer(ask).was?.sent ?? 0) >= at) continue;
+      if (!ask || Math.max(this.answer(ask).sent ?? 0, correctsAt(this.answer(ask))) >= at) continue;
       // Its letter is the board's, which can be another choice in the doc. HQ has the answer, so it stays as its words.
       const said = { pick: pick || null, note, sent: at };
       const heard = { words: null, ...sentNow(asAsked(ask), onBoard && ask.doc ? inDoc(said, ask.board, ask.options) : said, { at, to: to || typed, who: ask.boardKey ? ask.who : null, via: ask.boardKey ? true : Boolean(to) && to !== typed }) };

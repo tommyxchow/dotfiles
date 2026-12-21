@@ -41,7 +41,7 @@ export function takeEarly(doc, ids) {
 // sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
 // was changed since, and a note written in the doc meanwhile still has to go.
 export function merged(there, early) {
-  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied ? 0 : answer?.sent || answer?.was?.sent || 0);
+  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied ? 0 : answer?.sent || correctsAt(answer));
   if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: words(there?.note) ? there.note : early.note };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
   // One it was changed from went with that answer.
