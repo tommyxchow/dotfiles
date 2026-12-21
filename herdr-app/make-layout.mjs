@@ -48,8 +48,8 @@ const INBOX = { id: "inbox", type: "block", size: { px: 48 }, min: 1, content: {
 const SPACES_MIN = 42;
 
 // How far down macOS's own close, minimize and expand buttons sit. The search box and the tab labels share a line 28.5 from
-// the top (tc-side/top.js), and Herdr's 16 left the buttons over it. They're 16 tall on macOS 15 and 14 on 26, so 21 puts
-// their middle within half a pixel of that line on both.
+// the top (tc-side/top.js), and Herdr's 16 left the buttons over it. They're 16 tall, and 14 in an app built for macOS 26, which
+// Herdr isn't yet, so 21 puts their middle within half a pixel of that line either way.
 const LIGHTS_Y = 21;
 
 // Where the page buttons open a page, under Settings > Look. tc-docs reads it, and the menu on the page writes it.
