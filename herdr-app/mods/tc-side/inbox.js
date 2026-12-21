@@ -6,7 +6,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder } from "herdr";
+import { focused, machines, readTextFile, run, setShared, settings, shared, terminals, watchFolder } from "herdr";
 import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
@@ -40,7 +40,7 @@ import { stateMark } from "./shared/work-states.js";
 const TITLE = "Inbox", FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: whether it's open, how many it lists, from how
 // many days, as Activity's page looks back, and the room its button takes in the heading.
-const DECIDED = "Decided", LOOKING = "answer.decided", LATELY = 7, LATELY_DAYS = 7, DECIDED_PX = GAP + textPx(DECIDED, TEXT) + 4 + ICON;
+const DECIDED = "Decided", LATELY = 7, LATELY_DAYS = 7, DECIDED_PX = GAP + textPx(DECIDED, TEXT) + 4 + ICON;
 // What a harness's icon takes of a line, before the name.
 const APP_PX = ICON + NAME_GAP;
 // From this much room on, a line has room for a time at its end.
@@ -89,6 +89,8 @@ export class Inbox {
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
     this.fadesDrawn = "";
+    this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
+    this.over = false; // Whether the pointer is on this.
     this.answering = new Answering();
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
@@ -322,7 +324,7 @@ export class Inbox {
 
   render(t, narrow, width, cx) {
     this.narrow = narrow;
-    const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT);
+    const part = v_flex().id("sheet-inbox-part").size_full().min_h(0).text_size(TEXT).on_hover((over) => { this.over = over; });
     if (narrow) return part.border_b(1).border_color(t.border).child(this.rail(t, cx));
     if (this.card.open) this.shut();
     const rows = this.rows(t, width);
@@ -342,7 +344,7 @@ export class Inbox {
   rail(t, cx) {
     const answers = this.answers(), names = [...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`), ...answers.waiting.map((ask) => ask.title), ...answers.docs.map((doc) => doc.title)];
     const { card } = this, clear = this.quiet(answers)?.kind === "clear", lately = this.decided(answers).length > 0, big = (n) => div().text_size(16).font_semibold().text_color(t.ansi9).child(figures(n, 16));
-    if (card.open && !names.length && !lately && !this.sentNow(answers)) this.shut();
+    if (card.open && !names.length && !(card.asked && lately) && !this.sentNow(answers)) this.shut();
     if (!card.open) this.reveal = null;
     const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).when(card.open, (el) => el.bg(`${needsHue(t, true)}33`))
       : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(t.ansi2)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
@@ -357,7 +359,9 @@ export class Inbox {
     const { card, answering } = this;
     if (!open) this.shut();
     else {
-      Object.assign(card, { open, up: false, held: false });
+      const now = this.answers();
+      // What you decided is what it's opened for with nothing waiting. Opened to answer, it doesn't fill up with that once you have.
+      Object.assign(card, { open, up: false, held: false, asked: !now.open && !now.only && !now.stopped.length });
       cx.timer.after(NEXT, (cx) => { card.up = true; cx.notify(); });
       // The first question left is open from the start, since answering it is what the card is for.
       const { groups } = this.answers(), left = new Map(groups.flatMap((group) => group.asks.filter((ask) => ask.options.length && !answering.answer(ask).sent).map((ask) => [idOf(group, ask), rowOf(group, ask)])));
@@ -375,6 +379,7 @@ export class Inbox {
   // From the part's timer, as an open menu is (shared/menu.js): one that lost the keyboard was left behind, like by a
   // switch to another tab.
   closeIfLeft(cx) {
+    this.tidy(cx);
     const { card } = this;
     if (!card.open) return;
     if (card.handle.is_focused()) card.held = true;
@@ -404,7 +409,7 @@ export class Inbox {
     // This computer's first, then the newest, so a name two sessions share goes to the likelier one.
     this.sessions = this.agents();
     if (!all && this.folded()) return [];
-    const answers = this.answers(), { stopped: many, only, groups, docs, older } = answers, lately = all || this.looking() ? this.decided(answers) : [], stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
+    const answers = this.answers(), { stopped: many, only, groups, docs, older } = answers, lately = (all ? this.card.asked : this.looking()) ? this.decided(answers) : [], stopped = all && only ? [only] : many; // The card's heading has no words of its own to press.
     // The widest number sets where every row's words start.
     this.lead = Math.max(ICON + 2, ...groups.flatMap((group) => group.asks.map((ask) => idPx(ask.id))), ...lately.map((one) => idPx(one.id)));
     const now = Date.now(), room = width - SIDES_PX - INDENT_PX, row = (id, el, more) => el && this.lay(id, el, more);
@@ -419,7 +424,16 @@ export class Inbox {
       ...(lately.length ? [row("decided-all", this.quietRow(t, "decided-all", "See all", null, () => run("tc-docs.activity=decided")))] : []),
     ];
   }
-  looking() { return localStorage.getItem(LOOKING) === "true"; }
+  looking() { return this.look !== null; }
+  // What you last answered is worth a look, not a place in the sidebar for good. So it closes by itself once something needs
+  // you, or once you've gone to another tab or session and the pointer is off it. While you read it the pointer is on
+  // it or its card, which stays up while the pointer crosses to it, or you're still where you opened it.
+  tidy(cx) {
+    if (this.look === null) return;
+    this.look ||= place();
+    const answers = this.answers(), needs = answers.open > 0 || this.quiet(answers)?.kind === "agent";
+    if (needs || !(this.over || this.cards.warm || this.look === place())) { this.look = null; cx.notify(); }
+  }
 
   // The line over it carries a tint down behind its heading, as the Docs homepage has behind its
   // own: red while something needs you, green when all is clear, and none while neither is known. `under` is how far down.
@@ -432,7 +446,7 @@ export class Inbox {
   // In the card it only names it, with no fold.
   heading(t, width, inCard = false) {
     const answers = this.answers(), { groups, open } = answers, quiet = inCard && answers.only ? null : this.quiet(answers), closed = !inCard && this.folded();
-    const lately = inCard || closed ? [] : this.decided(answers), look = (cx) => { localStorage.setItem(LOOKING, String(!this.looking())); cx.notify(); }, rows = listed(answers), room = width - SIDES_PX;
+    const lately = inCard || closed ? [] : this.decided(answers), look = (cx) => { this.look = this.looking() ? null : ""; cx.notify(); }, rows = listed(answers), room = width - SIDES_PX;
     const fold = rows ? (cx) => { localStorage.setItem(FOLDED, String(!closed)); cx.notify(); } : null;
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light.
     const el = heading(t, "answer", TITLE, { label: t.muted, count: quiet ? 0 : open, color: t.ansi9, closed, onClick: inCard ? null : fold ?? (quiet?.go ? () => goTo(quiet.go) : lately.length ? look : null), extra: quiet && this.quietLine(t, quiet, lately.length ? room - DECIDED_PX : room), end: [closed ? null : this.recommendAll(t, groups, open, room), lately.length ? this.decidedButton(t, quiet, room, rows ? look : null) : null] });
@@ -661,6 +675,9 @@ export class Inbox {
       .child(div().w(this.lead).flex_none()).child(words);
   }
 }
+
+// Where you are, to tell once you've gone elsewhere.
+const place = () => { const { space, tab, pane, terminal } = focused() ?? {}; return JSON.stringify([space, tab, pane, terminal]); };
 
 // What HQ says in its `holding` file while it starts nothing new, like "until 3:40pm". Null without one.
 export const heldFor = (file) => file?.split("\n")[0].trim().slice(0, 80) || null;

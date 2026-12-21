@@ -2241,18 +2241,19 @@ const answers = (doc) => {
 };
 async function until(there) { for (let i = 0; i < 500 && !there(); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(there(), String(there)); }
 // Inbox over a log of those answers, with their doc still there unless it says `gone`, `none` where nothing was answered, and HQ's board as `board` has it.
-const inbox = ({ entries, none, gone, board: said, ...state } = {}) => atNoon(async () => {
+const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) => atNoon(async () => {
   const home = mkdtempSync(join(tmpdir(), "side-test-")).replaceAll("\\", "/"), doc = `${home}/docs/checkout/plan.md`;
   const { readTextFile } = logged(entries?.(doc) ?? answers(doc), home), files = { ...(gone ? {} : { [doc]: "# Checkout" }), ...(said ? { [`${home}/.local/state/hq/board.md`]: said } : {}) };
   const page = await sidebar(362, { terminals: [], agents: [], shared: {}, home, ...state, files, readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? readTextFile(path) }, "inbox");
   await until(() => page.side.inbox.lately.length || none);
+  if (opened) page.side.inbox.look = "";
   const row = (id) => atNoonNow(() => find(page.draw(), id)), rows = () => atNoonNow(() => findAll(page.draw(), (el) => /^decided-row-/.test(el.elementId ?? "")).map((el) => el.elementId.slice(12)));
   const rest = (id) => { row(`row-${id}`).handlers.on_hover(true, page.cx); rested(page.side.inbox); return row(`${id}-inside`); };
   return { ...page, doc, files, row, rows, rest };
 });
-const OPENED = { localStorage: { "answer.decided": "true" } };
+const OPENED = { opened: true };
 
-test("with nothing waiting, Decided opens what you last answered, with what you picked checked and what it beat under it, and stays as you left it", async () => {
+test("with nothing waiting, Decided opens what you last answered, with what you picked checked and what it beat under it", async () => {
   const { doc, row, rows, cx } = await inbox();
   assert.deepEqual(rows(), [], "closed until you ask");
   click(row("section-answer"), cx);
@@ -2262,9 +2263,29 @@ test("with nothing waiting, Decided opens what you last answered, with what you 
   assert.equal(findAll(ten, (el) => el.kind === "svg" && el.arg === "mods/tc-docs/check.svg").length, 1);
   assert.equal(text(row(`decided-${doc}#11`)), "11Question 11aBluebRed", "sent along with the one above, which has the time for both");
   assert.match(text(row("decided-#7")), /^7Question 7\d+:\d\d[ap]m/);
-  assert.equal(localStorage.getItem("answer.decided"), "true");
   click(row("section-answer"), cx);
   assert.deepEqual([rows(), host.ran], [[], []]);
+});
+
+test("Decided closes by itself once you've gone elsewhere and the pointer has left, never while you read it, and starts closed again after a question", async () => {
+  const page = await inbox(), { row, rows, cx } = page, open = () => click(row("section-answer"), cx), go = (tab) => { host.state.focused = { space: "s", tab, pane: "p", terminal: null }; }, over = (on) => find(page.draw(), "sheet-inbox-part").handlers.on_hover(on, cx), tick = () => page.side.inbox.closeIfLeft(cx);
+  go("one"); over(true); open(); tick();
+  over(false); tick();
+  assert.equal(rows().length, 3, "read with the pointer elsewhere, on the tab you were on");
+  over(true); go("two"); tick();
+  assert.equal(rows().length, 3, "one opened from the list, with the pointer still on it");
+  over(false); page.side.inbox.cards.warm = true; tick();
+  assert.equal(rows().length, 3, "on its way to a row's card");
+  page.side.inbox.cards.warm = false; tick();
+  assert.deepEqual(rows(), []);
+  open();
+  assert.equal(rows().length, 3);
+  page.files[`${page.home}/.local/state/hq/board.md`] = "## Needs you\n- 9. hq: save the rule (pick a: yes).\n";
+  page.side.inbox.board = page.files[`${page.home}/.local/state/hq/board.md`]; page.side.inbox.questions = [{ number: "9", who: "hq", text: "Save the rule", pick: "9a: yes", options: [{ letter: "a", label: "yes", why: "", recommended: true }], doc: null }];
+  host.state.terminals = [hq]; host.state.agents = [{ address: "t1", pane: "p1" }]; tick();
+  assert.deepEqual(rows(), []);
+  page.side.inbox.questions = []; host.state.terminals = []; tick();
+  assert.deepEqual(rows(), [], "closed when the question is gone, too");
 });
 
 test("a decided question opens its doc there, one asked in no doc or in one that's gone opens its Activity entry, and See all opens every one", async () => {
@@ -2302,6 +2323,19 @@ test("the folded sidebar's check opens the same answers in a card, open there wh
   host.state.sidebarWidth = 44;
   assert.equal(never.row("answer-card"), null);
   assert.ok(never.row("answer-clear").handlers.on_click, "with none, it unfolds the sidebar as before");
+});
+
+test("the folded sidebar's card, opened to answer a question, doesn't fill up with what you decided once you have", async () => {
+  const page = await inbox({ board: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n", terminals: [hq], agents: [{ address: "t1", pane: "p1" }] }), { inbox: side } = page.side;
+  await until(() => side.questions.length);
+  host.state.sidebarWidth = 44;
+  page.row("answer-card").handlers.on_open_change(true, page.cx);
+  assert.ok(side.card.open);
+  side.questions = [];
+  page.draw();
+  assert.equal(side.card.open, false);
+  page.row("answer-card").handlers.on_open_change(true, page.cx);
+  assert.match(text(page.row("answer-card-inside")), /Decided.*Question 10/, "and has them when that's what you open");
 });
 
 test("an answer in your own words is the one that's checked, in quotes, and a note is under the choice it came with", async () => {
