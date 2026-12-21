@@ -1665,7 +1665,7 @@ test("only the row last pointed at has a filled card, which has the next three p
   const { docs, draw, cx } = await open(KINDS_OF, { ...here, shared: readAll }), folder = `folder-${PLANS}/nav`, card = () => text(find(draw(), `${folder}-card`).card);
   assert.equal(card(), "");
   find(draw(), `row-${folder}`).handlers.on_hover(true, cx);
-  assert.match(card(), /^Plan1 min readIt opens on hover\.It closes on Esc\.It has icons\.It's live\.[A-Z][a-z]+day, .*, just now$/, "past the one the row says, and then where it stands");
+  assert.match(card(), /^Plan1 min readIt's live\.It opens on hover\.It closes on Esc\.It has icons\.[A-Z][a-z]+day, .*, just now$/, "where it stands, then the points past the one the row says");
   find(draw(), `row-${folder}`).handlers.on_hover(false, cx);
   assert.notEqual(card(), "", "the pointer may be on the card by now");
   for (const doc of docs.docs) if (doc.title === "Menus") doc.title = "Menus and more menus ".repeat(8).trim();
@@ -1676,7 +1676,7 @@ test("a row's card has a very long verdict whole, and says it once", async () =>
   const long = `${"keep them all ".repeat(20).trim()} the end.`, points = "\n\n**TL;DR**\n\n- One menu, not two.\n- It closes on Esc.\n";
   const { docs, draw, cx } = await open({ "long.md": `# Long\n\nVerdict: ${long}\n`, "both.md": `# Both\n\nVerdict: ${long}${points}`, "short.md": `# Short\n\nVerdict: keep the old menu.${points}` }, { ...here, shared: readAll });
   const card = (name) => { find(draw(), `row-doc-${key(name)}`).handlers.on_hover(true, cx); return text(find(draw(), `doc-${key(name)}-card`).card); };
-  assert.match(card("long.md"), /the end\.[A-Z]/); assert.match(card("both.md"), /Esc\..*the end\.[A-Z]/);
+  assert.match(card("long.md"), /the end\.[A-Z]/); assert.match(card("both.md"), /the end\.One menu.*Esc\.[A-Z]/);
   assert.doesNotMatch(card("short.md"), /old menu/, "its row has it all");
   docs.show(key("short.md"), cx); docs.show(null, cx);
   assert.equal(text(find(draw(), `doc-${key("short.md")}-card`).card), "", "back from a doc, no row is pointed at");
@@ -3195,4 +3195,83 @@ test("a draw of the page that was cut off is tried again", async () => {
   docs.motion.looking = false; docs.draw = () => { throw new Error("interrupted"); };
   assert.throws(() => docs.render(own)); waits.shift()(own);
   assert.equal(redrawn, 1);
+});
+
+// ---- the TL;DR in the top card
+
+const SUMMED = "\n\n**TL;DR**\n\n- One menu, not two. See [the report](report.md).\n- It closes on Esc.\n\n## How\n\nEsc is the only key.\n";
+const cardOf = (draw) => find(draw(), "top-card"), pointsOf = (draw) => findAll(find(draw(), "tldr") ?? {}, (n) => n.arg?.text !== undefined).map((n) => n.arg.text);
+// The words marked in the card.
+const markedIn = (draw) => findAll(find(draw(), "tldr"), (n) => n.calls?.some(([name]) => name === "highlight_range")).map((n) => n.arg.text.slice(...n.calls.find(([name]) => name === "highlight_range")[1].slice(0, 2)));
+const pieceText = (draw, name, i) => text(find(draw(), `piece-${key(name)}|${i}`));
+
+test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again on the page", async () => {
+  const { docs, draw, cx } = await open({ "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}`, "none.md": "# None\n\nVerdict: good, nothing for you\n\nText.\n", "bare.md": `# Bare${SUMMED}`, "plain.md": "# Plain\n\nText.\n" });
+  docs.show(key("a.md"), cx);
+  assert.match(text(cardOf(draw)), /^GoodNothing for you.*One menu, not two\..*It closes on Esc\.$/s);
+  assert.doesNotMatch(text(cardOf(draw)), /TL;DR/, "under a verdict it needs no name");
+  assert.deepEqual([1, 2, 3].map((i) => pieceText(draw, "a.md", i)), ["", "", ""]);
+  assert.match(pieceText(draw, "a.md", 4), /How/);
+  docs.show(key("bare.md"), cx);
+  assert.match(text(cardOf(draw)), /^TL;DR.*One menu/s, "with no verdict it says what it is");
+  docs.show(key("none.md"), cx);
+  assert.equal(text(cardOf(draw)), "GoodNothing for you"); assert.equal(find(draw(), "tldr"), null);
+  docs.show(key("plain.md"), cx);
+  assert.equal(cardOf(draw), null, "with neither there's no card");
+});
+
+test("a TL;DR on its label's line reads as a sentence, and one all in bold stays bold", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\n**TL;DR:** it closes on Esc.\n\nText.\n", "b.md": "# B\n\n**TL;DR: it closes on Esc.**\n\nText.\n", "c.md": "# C\n\n**TL;DR:** iOS closes it.\n\nText.\n" });
+  const shown = (name) => { docs.show(key(name), cx); return pointsOf(draw); };
+  assert.deepEqual([shown("a.md"), shown("b.md"), shown("c.md")], [["It closes on Esc."], ["**It closes on Esc.**"], ["iOS closes it."]]);
+});
+
+test("find lands on a match in the card, and marks the words there and not the label", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: good\n\n**TL;DR: it closes on Esc.**\n\n- A second point.\n\n## How\n\nEsc is the only key.\n" });
+  docs.show(key("a.md"), cx); docs.openFind(); draw();
+  const doc = docs.doc(), marked = () => markedIn(draw);
+  docs.search.words = "esc";
+  assert.deepEqual([docs.hits(doc).map((h) => h.piece), marked()], [[1, 4], ["Esc"]]);
+  assert.equal(docs.search.at, 0, "the first match is first, even before the page is measured");
+  // The header is 300 tall, and its card ends with two points of 27.
+  [[0, 300], [1, 0], [2, 0], [3, 60], [4, 40], ["tldr|0", 27], ["tldr|1", 27]].forEach(([i, height]) => docs.heights.set(`${doc.key}|${i}`, height));
+  const at = docs.place(doc, docs.hits(doc)[0]);
+  assert.ok(at >= 300 - 26 - 54 && at <= 300 - 26 - 27, `${at} is in the first point`);
+});
+
+test("a link to a doc's own TL;DR goes to the top, where its card is", async () => {
+  const { docs, cx } = await open({ "a.md": "# A\n\n## TL;DR\n\n- One.\n\n## How\n\n[Back](#tldr)\n", "b.md": "# B\n\n## How\n\n[Back](#tldr)\n" });
+  const went = [];
+  docs.glide.to = (scroll, place) => { went.push(place().at); };
+  docs.jump = () => went.push("a section");
+  docs.show(key("a.md"), cx); docs.openLink("#tldr", docs.doc())(cx);
+  docs.openLink("#how", docs.doc())(cx);
+  docs.show(key("b.md"), cx); docs.openLink("#tldr", docs.doc())(cx);
+  assert.deepEqual(went, [0, "a section"], "and a doc without one goes nowhere");
+});
+
+test("what's new in the TL;DR has its bar and its tint in the card", async () => {
+  const files = { "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}` }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key("a.md"), cx); pass(31, page);
+  files["a.md"] = files["a.md"].replace("on Esc.", "on Esc. A click outside closes it too.");
+  await docs.load(cx);
+  const card = find(draw(), "tldr");
+  assert.deepEqual([barred(card).length, tinted(card)], [1, ["A click outside closes it too."]]);
+});
+
+test("a question right under a TL;DR's heading can still be answered", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: needs you: pick one\n\n## TL;DR\n\n- It works.\n\n**1. Which color?**\n\n- **1a. Red.** Recommended: it's warm.\n- **1b. Blue.** Cold.\n" });
+  docs.show(key("a.md"), cx);
+  assert.deepEqual(pointsOf(draw), ["- It works."]);
+  const [q] = docs.asks;
+  assert.ok(find(draw(), `choice-${q.key}-a`) && find(draw(), `choice-${q.key}-b`));
+});
+
+test("a bar beside the first new words under the card starts there, not at the TL;DR's old place", async () => {
+  const files = { "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}` }, page = await open(files, here), { docs, draw, cx } = page;
+  docs.show(key("a.md"), cx); pass(31, page);
+  files["a.md"] = files["a.md"].replace("on Esc.", "on Esc and on a click outside.").replace("## How", "## How it closes");
+  await docs.load(cx);
+  const bar = findAll(find(draw(), `piece-${key("a.md")}|4`), isBar)[0];
+  assert.deepEqual([barred(find(draw(), "tldr")).length, style(bar, "top")], [1, 36]);
 });

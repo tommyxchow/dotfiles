@@ -2,6 +2,7 @@
 // kind, one plain line, and the first points of its summary. No host calls, so Node tests it directly.
 
 import { brief, gist, isGuide, isReport } from "./docs.js";
+import { pointsIn } from "./tldr.js";
 import { plain } from "./shared/markdown.js";
 
 // In the order the grouped list has them: what's there to read, then what's there to look up. The
@@ -37,29 +38,19 @@ function sorted(doc) {
   return "note";
 }
 
-const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/, SUMMARY = /^\W*tl;?dr\b(?:[*\s]*\([^)]*\))?\W*/i; // With a note after it, like "(30 seconds)".
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const asText = (source) => plain(source.replace(/\s+/g, " ").trim());
 
-// A doc's TL;DR: its opening sentence, if it has one, and its items, whole. Either can follow its
-// heading, or be in the same piece.
-function summary({ blocks }) {
-  const at = blocks.findIndex((b) => b.text && SUMMARY.test(b.text));
-  if (at < 0) return [];
-  const rest = blocks.slice(at + 1), end = rest.findIndex((b) => b.kind !== "text");
-  const lines = [blocks[at].text.replace(SUMMARY, ""), ...rest.slice(0, end < 0 ? undefined : end).map((b) => b.text)].join("\n\n").split("\n"), items = [];
-  for (const line of lines) {
-    if (ITEM.test(line)) items.push(line.replace(ITEM, ""));
-    else if (items.length && /^\s+\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`; // A wrapped item.
-    else if (items.length && line.trim()) break; // What comes after the list.
-  }
-  const first = lines.findIndex((line) => ITEM.test(line)), [words = ""] = lines.slice(0, first < 0 ? undefined : first).join("\n").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-  // "**TL;DR: all of it bold.**" loses the first stars with its label.
-  const said = asText((words.match(/\*\*/g)?.length ?? 0) % 2 ? words.replace(/\*\*(?!.*\*\*)/s, "") : words);
-  return [...(said && !(items.length && said.endsWith(":")) ? [said] : []), ...items.map(asText)]; // "In short:" only leads into the list.
+// A doc's TL;DR as plain words: its opening sentence, if it has one, and its items, whole.
+function summary({ blocks, tldr }) {
+  if (!tldr) return [];
+  const { said, items } = pointsIn(blocks, tldr), first = asText(said);
+  return [...(first && !(items.length && first.endsWith(":")) ? [first] : []), ...items.map(asText)]; // "In short:" only leads into the list.
 }
 
-// The first paragraph that isn't a list, like a report's opening sentence.
-const opening = ({ blocks }) => asText(blocks.find((b) => b.kind === "text" && !ITEM.test(b.text) && !SUMMARY.test(b.text))?.text ?? "");
+// The first paragraph that isn't a list, like a report's opening sentence. A TL;DR label with nothing under it isn't one.
+const BARE = /^\W*tl;?dr\W*$/i;
+const opening = ({ blocks, tldr }) => asText(blocks.find((b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text))?.text ?? "");
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // A verdict of good says where the work stands, which the summary's first point doesn't, so that

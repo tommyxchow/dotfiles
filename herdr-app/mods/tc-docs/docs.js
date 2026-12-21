@@ -3,6 +3,7 @@
 
 import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, resolvePath } from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
+import { tldrOf } from "./tldr.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -86,11 +87,13 @@ export function parseDoc(file, text, year) {
       lines.fill("", i, end);
     }
   }
-  const body = lines.join("\n"), blocks = [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)];
+  const body = lines.join("\n"), blocks = [...frontBlock(front, ["wide", "cssclasses"]), ...splitBlocks(body)], tldr = tldrOf(blocks);
+  // It's drawn in the card at the top, so its heading is no section of the page.
+  if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {
     title: title || titleFromFile(file, year), verdict, step: verdict?.kind === "needs" ? stepOf(blocks) : null, body, hash: hash(source),
     minutes: Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 230)),
-    blocks,
+    blocks, tldr,
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };
@@ -176,8 +179,16 @@ function partsOf(doc) {
   if (searched.has(doc)) return searched.get(doc);
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: doc.verdict.text, kind: "text" });
-  doc.blocks.forEach((b, i) => { if (b.kind !== "image" && b.kind !== "front") parts.push({ piece: i + 1, in: "block", text: b.text, kind: b.kind }); });
-  for (const part of parts) part.shown = shown(part.text, part.kind);
+  const page = doc.blocks.map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind })).filter(({ kind }) => kind !== "image" && kind !== "front");
+  // The TL;DR is in the card at the top, so it comes before a line written over it.
+  const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
+  parts.push(...page.filter(inCard), ...page.filter((part) => !inCard(part)));
+  for (const part of parts) {
+    part.shown = shown(part.text, part.kind);
+    if (part.piece !== doc.tldr?.at + 1) continue; // The card at the top leaves out its label.
+    const { text, at } = part.shown, from = at.findIndex((i) => i >= doc.tldr.skip);
+    part.shown = from < 0 ? { text: "", at: [] } : { text: text.slice(from), at: at.slice(from) };
+  }
   searched.set(doc, parts);
   return parts;
 }

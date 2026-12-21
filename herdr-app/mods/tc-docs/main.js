@@ -10,6 +10,7 @@
 // - docs.js holds what a doc says and where it goes, tested in docs.test.mjs.
 // - Herdr's markdown text can't draw images or jump to a heading, so a doc is drawn in
 //   pieces, each a direct child of one scroll area (shared/markdown.js and shared/page.js).
+// - A doc's verdict and its TL;DR share one card under its title (tldr.js finds the TL;DR).
 // - A doc that needs you leads with the one thing it asks for, as a button (next.js). A step for a
 //   session opens it with the words typed in and a bar to send them with (typing.js, `{ part: "send" }`).
 // - The session a doc is from ends its row's line and leads its page as a link to it.
@@ -105,6 +106,7 @@ export function pictureAfter(before, after, index) {
 }
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const READING_LINE = 90;
+const CARD_FOOT = 12, HEAD_FOOT = 14; // Under the last line of the TL;DR, in its card and then under that.
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
@@ -112,6 +114,8 @@ const HANDOFF_MS = 10000;
 
 // How far the verdict's color runs behind a page's title. It ends above the reading text.
 const WASH = 170;
+
+const TINT = 0.11; // How much of a verdict's color is behind it. It's mixed into the page, since over the card's gray red turns brown.
 
 // The editor's yellow behind a match, stronger for the one being looked at. Herdr can't recolor
 // the words on it, so both stay light enough to read through.
@@ -125,7 +129,7 @@ const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the do
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
 const opensFirst = (key) => /^(?:waiting|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
-const HEAD = { title: -2, label: -1, verdict: 0, updated: 0.3, length: 0.6 };
+const HEAD = { title: -4, updated: -3, length: -2, label: -1, verdict: 0, tldr: (index) => (index + 1) / 1e4 };
 // How many rows a section shows before it folds the rest. Every row is built again on each draw, on the
 // screen or not, and Herdr stops a draw of about 90 while the computer is busy with other work.
 const IN_DAY = 20, IN_KIND = 8;
@@ -775,6 +779,12 @@ export default class Docs extends View {
   // About how far down the page a match is drawn. Herdr says how tall a piece is, not where
   // its lines are.
   place(doc, hit) {
+    if (hit.piece > doc.tldr?.at && hit.piece <= doc.tldr.to) { // In the card, which ends the header.
+      const tall = (i) => this.heights.get(`${doc.key}|tldr|${i}`) ?? 0, from = hit.piece - 1;
+      const below = Array.from({ length: doc.tldr.to - from }, (_, i) => tall(from + i)).reduce((sum, px) => sum + px, 0);
+      // Never above the page: a doc that just opened isn't measured yet, and Find would skip the match.
+      return Math.max(0, (this.heights.get(`${doc.key}|0`) ?? 0) - HEAD_FOOT - CARD_FOOT - below + tall(from) * shareAbove(doc.blocks[from], hit.from));
+    }
     const height = this.heights.get(`${doc.key}|${hit.piece}`) ?? 0, block = doc.blocks[hit.piece - 1];
     const share = !block ? (hit.in === "title" ? 0.4 : 0.7) : block.kind === "h2" || block.kind === "h3" ? 0.6 : shareAbove(block, hit.from);
     return this.tops(doc)[hit.piece] + height * share;
@@ -831,8 +841,20 @@ export default class Docs extends View {
     cx.stop_propagation(); cx.notify();
   }
 
+  toTop(doc, cx) {
+    this.jumpedTo = null; this.held = null; this.search.anchor = null;
+    const place = () => { const now = this.doc(doc.key); return now && { item: now.blocks.length + 2, tops: this.tops(now), at: 0 }; };
+    cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
+  }
+
   openLink(url, doc) {
-    if (url.startsWith("#")) return (cx) => { const at = sectionAt(doc.blocks, url); if (at >= 0) this.jump(doc, at, cx); cx.notify(); };
+    if (url.startsWith("#")) return (cx) => {
+      // The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
+      const at = sectionAt(doc.blocks.map((b, i) => (i === doc.tldr?.at ? { ...b, kind: "h2" } : b)), url);
+      if (at >= 0 && at === doc.tldr?.at) this.toTop(doc, cx);
+      else if (at >= 0) this.jump(doc, at, cx);
+      cx.notify();
+    };
     const path = docLink(url, doc.path, (this.docs ?? []).map((d) => d.path));
     return (cx) => {
       if (path) this.show(this.docs.find((d) => d.path === path).key, cx);
@@ -1098,8 +1120,8 @@ export default class Docs extends View {
   // A worker's report is titled "Report: nav", and beside its chip or under its kind the word would be said twice.
   titled(doc, said) { return said && isReport(doc) ? doc.title.slice("Report: ".length) : doc.title; }
 
-  // Resting on a row shows whatever its line couldn't: the start of the doc's summary or its opening,
-  // then where it stands, then when it changed in full. `room` is what the line had for its words.
+  // Resting on a row shows whatever its line couldn't: where the doc stands, the start of its summary or its
+  // opening, then when it changed in full. `room` is what the line had for its words.
   carded(t, id, doc, row, says, { at = doc.at, room, titleRoom }) {
     const card = () => {
       const { points, about } = aboutOf(doc), tight = this.tight(), { column } = this.across(), title = this.titled(doc, true), cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > titleRoom;
@@ -1109,8 +1131,9 @@ export default class Docs extends View {
       const stands = doc.verdict?.kind === "needs" ? "" : gist(doc);
       return v_flex().gap(8).when(cutTitle, (e) => e.child(div().font_semibold().child(title)))
         .child(h_flex().gap(8).items_center().child(this.chip(t, doc)).child(div().text_color(t.dim).child(`${this.lasts(doc)}${statusOf(doc, state()) === "changed" ? ", changed since you read it" : ""}`)))
+        // The top of the doc in short: where it stands, then its first points.
+        .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.font_medium()).child(stands)))
         .children(words.map((point) => h_flex().items_start().gap(10).when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))).child(div().flex_1().min_w(0).child(listed ? brief(point) : point))))
-        .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.text_color(t.muted)).child(stands)))
         .child(div().text_color(t.dim).child(inFull(at)));
     };
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
@@ -1348,26 +1371,48 @@ export default class Docs extends View {
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(18).line_height(1.4).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
     const act = () => (v.kind !== "needs" ? div() : done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
-    const block = () => {
-      const box = div().px(18).py(14).rounded(10).bg(`${color}17`), next = asks && this.nextOf(doc);
+    const { box, card } = lookOf(t);
+    // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
+    const verdict = () => {
+      const own = div().px(18).py(14).rounded_t(box).when(!doc.tldr, (e) => e.rounded_b(box)).bg(mix(t.background, color, TINT)), next = asks && this.nextOf(doc);
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
-      if (next?.words) return box.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.nextButton(t, doc, next))
+      if (next?.words) return own.child(v_flex().gap(8).child(label()).child(text()).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.nextButton(t, doc, next))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
         .child(this.button(t, "mark-done", "Mark done", () => setDone(doc, true), null, true))
         .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
       // A narrow pane gives the words the whole width, under the label and the button.
-      if (narrow) return box.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
-      return box.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
+      if (narrow) return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
+      return own.child(h_flex().gap(14).items_start().child(label().pt(5)).child(text().flex_1()).child(act()));
     };
-    return v_flex().gap(short ? 12 : 18).pb(14)
+    // When it changed and what is new in it are one thing to know, so they sit together. The line is over
+    // the card, so it stays by the title however long the TL;DR is.
+    const about = h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
+      .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
+        .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
+      .child(this.readMark(t, doc));
+    return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
       .child(v_flex().gap(short ? 2 : 6).when(Boolean(this.sessionOf(doc)), (e) => e.child(h_flex().child(this.sessionLink(t, doc))))
         .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title) }, this.copyDoc(t, doc, "title")))))
-      .when(Boolean(v), (e) => e.child(block()))
-      .child(h_flex().items_start().gap(16).text_size(13).font_medium().text_color(t.dim)
-        // When it changed and what is new in it are one thing to know, so they sit together.
-        .child(h_flex().flex_1().min_w(0).flex_wrap().items_center().gap_x(16).gap_y(10).child(this.timed(div().min_w(0), "updated", doc.at).child(copyable(`updated-${doc.key}`, `${updatedAt(doc)}${parts ? `, ${rewritten ? "mostly" : count(parts, "part", "parts")} new to you` : ""}`, t.dim, this.selects(doc, HEAD.updated))))
-          .children(parts ? [this.changes(t, doc)] : []).child(copyable(`length-${doc.key}`, `${doc.minutes} min read`, t.dim, this.selects(doc, HEAD.length))))
-        .child(this.readMark(t, doc)));
+      .child(about)
+      .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(verdict())).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v)))));
+  }
+  // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
+  // the bar and the tint of what changed. With no verdict over it, it says what it is.
+  tldr(t, doc, named) {
+    const { at, to, skip, lead: open } = doc.tldr;
+    const row = (i) => {
+      const source = doc.blocks[i].text, id = `${doc.key}|${i + 1}`, words = i === at ? source.slice(skip) : source;
+      if (!words.trim()) return []; // A label with its words under it.
+      // On its label's line it starts small, and it gets back the stars its label opened.
+      const lead = i === at ? open : "", text = lead + (i === at ? words.replace(/^[a-z](?=[a-z']*(?:\s|$))/, (c) => c.toUpperCase()) : words), moved = i === at ? skip - lead.length : 0;
+      const parts = this.tinted[i], fresh = parts ? { above: i > at && Boolean(this.tinted[i - 1]), below: i + 1 < to && Boolean(this.tinted[i + 1]) } : null;
+      const marks = [...(parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]), ...this.found(t, doc, i + 1)].map(([from, to, color]) => [Math.max(lead.length, from - moved), to - moved, color]).filter(([from, to]) => from < to);
+      return [div().id(`tldr-${id}`).py(3).when(Boolean(fresh), (e) => changeBar(t, fresh, 3, 3)(e)).on_size_change((size) => { this.heights.set(`${doc.key}|tldr|${i}`, size.height / (settings().zoom ?? 1)); })
+        .child(marks.reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.tldr(i)))))];
+    };
+    return v_flex().id("tldr").px(18).pt(10).pb(CARD_FOOT).text_size(14).line_height(1.5).text_color(t.foreground)
+      .when(named, (e) => e.child(div().pb(3).text_size(13).font_semibold().text_color(t.muted).child("TL;DR")))
+      .children(Array.from({ length: to - at }, (_, n) => row(at + n)).flat());
   }
   sessionOf(doc) { return this.sessions.of(doc, taskName(doc)); }
   // The session "this session" means in it, for words typed there: the one that asked, even once it has
@@ -1402,8 +1447,10 @@ export default class Docs extends View {
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key } = {}) { return copyButton(t, `copy-${at}-${id}`, { ...this.copies.at(`${at}-${id}`, pageLink(doc.title, doc.path)), on }, tip); }
 
   piece(t, doc, block, index, across, cx) { // A bar says it changed; only new words among old ones get a tint.
+    const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
+    if (inCard(index)) return div(); // At the top, with the verdict.
     const id = `${doc.key}|${index + 1}`, width = across.column, pieces = this.tinted, parts = pieces[index];
-    const fresh = parts ? { above: Boolean(pieces[index - 1]), below: Boolean(pieces[index + 1]) } : null;
+    const beside = (i) => Boolean(pieces[i]) && !inCard(i), fresh = parts ? { above: beside(index - 1), below: beside(index + 1) } : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, `${t.working}${CHANGED}`]);
     const found = this.found(t, doc, index + 1), onLink = (url, cx) => this.openLink(url, doc)(cx);
     const asked = this.answers.at(doc, index, this.asks), within = asked ? null : this.asks.find((q) => index > q.options[0].at && index < q.options.at(-1).at);
