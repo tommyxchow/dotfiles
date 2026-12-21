@@ -64,9 +64,9 @@ function card(t, item, room, tight, done, one, actionOn) {
   // What the button does names the session, and in a narrow pane it has the time's room.
   const under = room < BESIDE_AT;
   const facts = [item.doc ?? (item.kind === "agent" ? (item.title === `${item.from} needs you` ? null : item.from) : null), item.kind === "doc" ? null : item.kind === "question" && !action.does ? item.from : null, item.at && !(under && action.does) && day(item.at)].filter(Boolean), icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
-  const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
+  const over = t.motion?.has(`${name}-lift`), mark = item.kind === "doc" && textButton(`${name}-done`, "Mark as done", t, (cx) => { if (!over) go(cx); else if (!done) run(`tc-docs.mark-done=${item.path}`); }, null, true).opacity(over ? 1 : 0).transition("opacity", PICK); // Under the pointer only, as in Docs, and until then a tap there is one on the card.
   const buttons = (row) => row.id(`${name}-acts`).flex_none().gap(6).items_center().opacity(done ? 0 : 1).transition("opacity", PICK);
-  const marking = textPx("Mark done", TEXT) + 26, besides = ACTION_WIDTH + 14 + marking; // The buttons' room, Mark done's own even where a card has none, so words end at one edge.
+  const marking = textPx("Mark as done", TEXT) + 26, besides = ACTION_WIDTH + 14 + marking; // The buttons' room, Mark as done's own even where a card has none, so words end at one edge.
   const words = room - 28 - 8 - 12 - (under ? 0 : besides + 12), asks = item.number ? `${item.number}. ${item.title}` : item.title;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const { lines, tip } = askIn(t, asks, words, one && item.kind === "doc" && SEVERAL.test(asks));

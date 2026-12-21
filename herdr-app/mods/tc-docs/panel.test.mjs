@@ -53,7 +53,7 @@ const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0
 const oneNew = (tree) => /^1 change since you read it/.test(text(find(tree, "since-read") ?? {}));
 const click = (node, cx) => node.handlers.on_click({}, cx);
 const key = (name) => `~/.claude/plans/${name}`;
-// Presses Mark done on a red card, which is there for a press only once the pointer is on the card.
+// Presses Mark as done on a red card, which is there for a press only once the pointer is on the card.
 function markDone(draw, id, cx) {
   find(draw(), `card-${id}-lift`).handlers.on_hover(true, cx);
   click(find(draw(), `done-${id}`), cx);
@@ -2179,7 +2179,7 @@ test("every row says one line under its title, and one that waits on you says wh
   const body = "# Menus\n\nVerdict: keep the old menu.\n\n**TL;DR**\n\n- Ten menus were tried.\n- Two were close.\n", files = { "nav/plan.md": body, "bar/ask.md": body.replace("keep the old menu", "needs you: pick a menu") }, { docs, draw, cx } = await open(files, here), row = (name) => text(find(draw(), `doc-${key(name)}`));
   for (const doc of docs.docs) doc.at = Date.now();
   assert.match(row("nav/plan.md"), /^MenusPlan1 min read, [^ ]+mKeep the old menu\.nav$/);
-  assert.match(row("bar/ask.md"), /^Pick a menu\.Menus1 min read, [^ ]+mMark doneOpen$/, "and a card that before its title");
+  assert.match(row("bar/ask.md"), /^Pick a menu\.Menus1 min read, [^ ]+mMark as doneOpen$/, "and a card that before its title");
   docs.toggleRead(docs.doc(key("nav/plan.md")));
   assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "once read it no longer says how long it is");
 });
@@ -2397,14 +2397,14 @@ test("the heading over unread docs always has their count, so it still says it f
   docs.width = 420; assert.deepEqual(said(), ["", "1"]);
 });
 
-test("the large doc that needs you shows Mark done in words only under the pointer, at every width, and its session on the title's tooltip", async () => {
+test("the large doc that needs you shows Mark as done in words only under the pointer, at every width, and its session on the title's tooltip", async () => {
   const name = "a-very-long-task-name-that-goes-on-and-on", file = `${name}/plan.md`, { docs, draw, cx } = await open({ [file]: "# Menus\n\nVerdict: needs you: pick one.\n" }, here), card = () => find(draw(), `doc-${key(file)}`);
   const mark = () => find(draw(), `done-${key(file)}`), point = (over) => find(draw(), `card-${key(file)}-lift`).handlers.on_hover(over, cx);
   for (const doc of docs.docs) doc.at = Date.now();
   for (const width of [1400, 700, 420]) {
     docs.width = width;
     assert.equal(style(mark(), "opacity"), 0, `${width}`);
-    point(true); assert.deepEqual([text(mark()).trim(), style(mark(), "opacity")], ["Mark done", 1]); point(false);
+    point(true); assert.deepEqual([text(mark()).trim(), style(mark(), "opacity")], ["Mark as done", 1]); point(false);
   }
   click(mark(), cx);
   assert.deepEqual([docs.here(), host.state.shared["tc.docs.needs"].length], [key(file), 1], "a tap where it will be opens the doc, as one anywhere on the card does");
@@ -2558,26 +2558,26 @@ async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick on
   return { ...page, row, point, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
 }
 
-test("Mark all done clears what still waits into one line, whose Undo brings back just those", async () => {
+test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n", "oldest.md": "# Oldest\n\nVerdict: needs you: pick three.\n", "new.md": "# New\n\nVerdict: needs you: pick now.\n" };
   const { docs, draw, cx, point, button, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title).sort();
   docs.doc(key("new.md")).at = Date.now();
   point("old.md"); click(button("old.md"), cx);
-  assert.equal(text(find(draw(), "waiting-all")).trim(), "Mark all done");
+  assert.equal(text(find(draw(), "waiting-all")).trim(), "Mark all as done");
 
   click(find(draw(), "waiting-all"), cx);
   assert.deepEqual(needs(), ["New"], "what was asked today isn't one of them");
-  assert.match(list(), /2 docs marked done ?Undo/);
+  assert.match(list(), /2 docs marked as done ?Undo/);
   assert.ok(!list().includes("Still waiting"));
   click(find(draw(), "waiting-undo"), cx);
   assert.deepEqual(needs(), ["New", "Older", "Oldest"], "the one marked done before that stays done");
   assert.match(list(), /Still waiting2/);
 
   click(find(draw(), "waiting-all"), cx); docs.show(key("new.md"), cx); draw(); docs.show(null, cx);
-  assert.ok(!list().includes("marked done"), "the line goes once the list is left");
+  assert.ok(!list().includes("marked as done"), "the line goes once the list is left");
 });
 
-test("undoing Mark all done leaves a doc alone that asked something else since and was settled again", async () => {
+test("undoing Mark all as done leaves a doc alone that asked something else since and was settled again", async () => {
   const files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n" };
   const { docs, draw, cx, list } = await waiting(files), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
   click(find(draw(), "waiting-all"), cx);
@@ -2592,7 +2592,7 @@ test("undoing Mark all done leaves a doc alone that asked something else since a
   assert.ok(list().includes("Pick two."), "the second press of a double click on Undo doesn't fold what it brought back");
 });
 
-test("Still waiting offers no Mark all done over a single doc, or while it's folded", async () => {
+test("Still waiting offers no Mark all as done over a single doc, or while it's folded", async () => {
   const { docs, draw, cx, point, button } = await waiting(), all = () => find(draw(), "waiting-all");
   assert.ok(all());
   docs.fold("waiting"); assert.ok(!all());
@@ -2603,9 +2603,9 @@ test("an older ask reads like any other row until the pointer is on it, at every
   const { docs, row, point, button } = await waiting();
   for (const width of [1400, 420]) {
     docs.width = width; docs.over = null;
-    assert.ok(!button("old.md") && !text(row("old.md")).includes("Mark done"), `${width}`);
+    assert.ok(!button("old.md") && !text(row("old.md")).includes("Mark as done"), `${width}`);
     point("old.md");
-    assert.deepEqual([text(button("old.md")).trim(), button("old.md").tip], ["", "Mark done"]);
+    assert.deepEqual([text(button("old.md")).trim(), button("old.md").tip], ["", "Mark as done"]);
     assert.ok(!button("older.md"), "only the row it's on");
   }
 });
@@ -2653,12 +2653,12 @@ test("a right click on a doc offers what its hover does, and takes back one mark
   const press = (name) => { row(name).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, cx); draw(); docs.pane = { x: 0, y: 0, width: 1400, height: 900 }; docs.height = 900; };
   const labels = () => ["row-done", "row-read", "row-link"].map((id) => find(draw(), id)).filter(Boolean).map((item) => text(item).trim());
 
-  press("old.md"); assert.deepEqual(labels(), ["Mark done", "Copy link"]);
+  press("old.md"); assert.deepEqual(labels(), ["Mark as done", "Copy link"]);
   click(find(draw(), "row-done"), cx);
   assert.deepEqual([needs(), labels(), docs.here()], [[], [], null], "the menu closes and the doc stays shut");
   docs.show(key("plain.md"), cx); draw(); docs.show(null, cx);
   docs.unfolded.add("day:Last 7 days");
-  press("old.md"); assert.deepEqual(labels(), ["Mark not done", "Copy link"]);
+  press("old.md"); assert.deepEqual(labels(), ["Mark as not done", "Copy link"]);
   click(find(draw(), "row-done"), cx);
   assert.deepEqual(needs(), ["Old"]);
 
@@ -3773,7 +3773,7 @@ test("a doc's title, its row on the list and words selected in it each copy wher
 test("a red dot says why it isn't a button, and goes blue or gray with one that is", async () => {
   const { draw, cx } = await open();
   const mark = () => find(draw(), `mark-${key("asks.md")}`);
-  assert.equal(mark().tip, "Needs you until you answer it or mark it done");
+  assert.equal(mark().tip, "Needs you until you answer it or mark it as done");
   assert.equal(mark().handlers.on_click, undefined);
   hurry(cx); markDone(draw, key("asks.md"), cx);
   assert.ok(mark().handlers.on_click);

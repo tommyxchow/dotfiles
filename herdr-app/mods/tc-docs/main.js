@@ -1126,7 +1126,7 @@ export default class Docs extends View {
     // Larger than the dot, so it's easy to hit, without moving the row.
     const spot = (asks ? div().id(`mark-${id}`) : lit(t, `mark-${id}`, div(), { radius: 7, color: t.selected, press: t.selected })).size(24).m(-8).flex_none().flex().items_center().justify_center();
     // One that needs you stays red until then, so its mark isn't a button, and a click on it opens the doc.
-    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked done" : "Needs you until you answer it or mark it done")).child(checkOver(t, `mark-${id}`, dot(t.blocked), done, `${ICON}/check.svg`)); }
+    if (asks) { const done = !needsYou(doc, state()); return spot.map(tipOn(t, `mark-${id}`, done ? "Marked as done" : "Needs you until you answer it or mark it as done")).child(checkOver(t, `mark-${id}`, dot(t.blocked), done, `${ICON}/check.svg`)); }
     const read = status === "read";
     return spot.cursor_pointer()
       .map(tipOn(t, `mark-${id}`, markTip(status)))
@@ -1144,20 +1144,20 @@ export default class Docs extends View {
     const open = (cx) => { this.show(doc.key, cx); cx.notify(); }, red = (part) => mix(t.background, t.blocked, part), { box } = lookOf(t);
     // In words, since a check beside "Push it to main?" reads as a yes, and only under the pointer, since the solid button is what the card is for.
     // Until it shows, a tap there is one on the card.
-    const over = this.motion.has(`card-${doc.key}-lift`), mark = this.button(t, `done-${doc.key}`, "Mark done", over ? () => setDone(doc, true) : open, null, true).opacity(over ? 1 : 0).transition("opacity", PICK);
+    const over = this.motion.has(`card-${doc.key}-lift`), mark = this.button(t, `done-${doc.key}`, "Mark as done", over ? () => setDone(doc, true) : open, null, true).opacity(over ? 1 : 0).transition("opacity", PICK);
     const action = this.actionOf(doc), go = this.mainButton(t, doc, action, done);
     // Marked done, it has nothing left to press while it folds away.
     const acts = (row) => row.id(`acts-${doc.key}`).opacity(done ? 0 : 1).transition("opacity", PICK);
     // Under the words in a narrow pane, where beside them they'd wrap every word or two. One too narrow for both has the
-    // main one, and Mark done in its menu and its doc.
-    const buttons = textPx("Mark done", TEXT_PX) + 20 + 6 + ACTION_WIDTH, under = tight || column - buttons - gap < ASK;
+    // main one, and Mark as done in its menu and its doc.
+    const buttons = textPx("Mark as done", TEXT_PX) + 20 + 6 + ACTION_WIDTH, under = tight || column - buttons - gap < ASK;
     const room = column - gap - (under ? 2 : buttons), { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(t, `card-${doc.key}`, lit(t, `doc-${doc.key}`, h_flex().bg(t.background), { radius: box - 1, color: red(0.06), press: red(0.1), layer: `card-${doc.key}` }).py(this.short() ? 6 : 10).gap(gap).items_start().rounded(box).cursor_pointer().border_1().border_color(edgeRed(t))
       // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
       .when(!tight, (e) => e.px(pad - 1)).when(tight, (e) => e.ml(text - 14).px(13))
       .on_click((_e, cx) => open(cx)).map(tipOn(t, `doc-${doc.key}`, tip)).when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
       .child(glow(t, box - 1))
-      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it done")))))
+      .child(h_flex().h(22).flex_none().items_center().child(checkOver(t, `mark-${doc.key}`, div().size(8).rounded(4).bg(t.blocked), done, `${ICON}/check.svg`).mx(-3).id(`mark-${doc.key}`).when(!done, (e) => e.map(tipOn(t, `mark-${doc.key}`, "Needs you until you answer it or mark it as done")))))
       .child(v_flex().flex_1().min_w(0)
         .children(lines)
         .child(h_flex().h(20).gap(10).items_center()
@@ -1371,7 +1371,7 @@ export default class Docs extends View {
   // The way out for a doc settled somewhere else, like in chat, since one answered or saved again leaves by itself. The row
   // stays until the list is left, so the next one doesn't slide under the pointer and Undo is where the check was.
   doneButton(t, doc, done) {
-    const words = done ? "Undo" : "Mark done";
+    const words = done ? "Undo" : "Mark as done";
     return iconButton(`done-${doc.key}`, `${ICON}/${done ? "undo" : "check"}.svg`, true, t, (cx) => {
       cx.stop_propagation();
       if (this.lastMark.key !== doc.key || Date.now() - this.lastMark.at > TWICE) { this.markHere(doc, !done); this.lastMark = { key: doc.key, at: Date.now() }; }
@@ -1389,7 +1389,7 @@ export default class Docs extends View {
     const asking = needsYou(doc, state()), done = doc.verdict?.kind === "needs";
     this.cards.reset();
     this.rowMenu.ask([
-      asking || done ? { id: "row-done", label: asking ? "Mark done" : "Mark not done", action: () => this.markHere(doc, asking) }
+      asking || done ? { id: "row-done", label: asking ? "Mark as done" : "Mark as not done", action: () => this.markHere(doc, asking) }
         : { id: "row-read", label: statusOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read", action: () => this.toggleRead(doc) },
       { id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(pageLink(doc.title, doc.path)) }], e, cx);
   }
@@ -1419,7 +1419,7 @@ export default class Docs extends View {
   clearedLine(t) {
     const { pad, gap } = this.rowEdge(), check = svg(`${ICON}/check.svg`).size(ICON_PX).flex_none().text_color(t.ansi2);
     return h_flex().id("waiting-cleared").py(6).gap(gap).px(pad).items_center().child(div().w(8).h(20).flex_none().flex().items_center().justify_center().child(check))
-      .child(h_flex().h(20).gap(4).items_center().text_size(14).font_medium().text_color(t.muted).child(`${count(this.cleared.asks.size, "doc", "docs")} marked done`)
+      .child(h_flex().h(20).gap(4).items_center().text_size(14).font_medium().text_color(t.muted).child(`${count(this.cleared.asks.size, "doc", "docs")} marked as done`)
         .child(div().relative().top(1).child(this.button(t, "waiting-undo", "Undo", (cx) => this.unmarkWaiting(cx), null, true).text_color(t.foreground))));
   }
 
@@ -1550,7 +1550,7 @@ export default class Docs extends View {
     // All of them just marked done at once, until the list is left or another one has waited too long.
     const gone = () => [{ key: "waiting", body: v_flex().pt(space).child(this.clearedLine(t)).children(this.motion.folded("waiting", false, () => lines(newest(this.cleared.rows, IN_DAY)[0], true), 2)) }];
     // From two up, since one alone has its own check.
-    const clearAll = older.length > 1 ? this.button(t, "waiting-all", "Mark all done", (cx) => this.markWaiting(waiting, cx), null, true).text_color(t.dim) : null;
+    const clearAll = older.length > 1 ? this.button(t, "waiting-all", "Mark all as done", (cx) => this.markWaiting(waiting, cx), null, true).text_color(t.dim) : null;
     // The switch sits on the heading of what it changes, so what comes first stays put.
     const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
     const everything = rest.length ? [{ key: "everything", body: under(v_flex().pt(space).pb(6).gap(8).child(titled([holds.size || folding.size ? "Everything else" : "All docs", rest.length], switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); })))
@@ -1647,7 +1647,7 @@ export default class Docs extends View {
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
       TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
     const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
-    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark done", () => setDone(doc, true), "check"));
+    const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), "check"));
     const { box, card } = lookOf(t);
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
     const verdict = () => {
@@ -1655,7 +1655,7 @@ export default class Docs extends View {
       // The step sits under what it asks, with the rest quieter beside it. Answers have the bar below the page.
       if (next?.words) return own.child(v_flex().gap(narrow ? 6 : 8).child(narrow ? v_flex().gap(2).child(label()).child(text()) : h_flex().gap(10).items_start().child(label()).child(text().flex_1())).child(h_flex().flex_wrap().pt(4).gap_x(6).gap_y(6).items_center().child(this.mainButton(t, doc, this.actionOf(doc)))
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
-        .child(this.button(t, "mark-done", "Mark done", () => setDone(doc, true), null, true))
+        .child(this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true))
         .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} isn't running.`)))));
       // A narrow pane gives the words the whole width, under the label and the button. With no button they fit beside the label.
       if (narrow && v.kind === "needs") return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
