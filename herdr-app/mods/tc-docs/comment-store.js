@@ -1,7 +1,7 @@
 // The comments on the parts of a doc: where each one is kept, which part it's on after the doc was saved again,
 // and the message they go in. comments.js draws them. No drawing here, so Node tests it directly.
 
-import { when } from "./docs.js";
+import { whenIn } from "./docs.js";
 import { hash, plain } from "./shared/markdown.js";
 import { commentItem } from "./shared/comments.js";
 import { read, write } from "./shared/one-read.js";
@@ -132,7 +132,7 @@ export function commentsText(doc, list, beside = false) {
   const inOrder = list.map((comment) => ({ ...comment, ...placeOf(doc, comment.on) })).sort((a, b) => a.index - b.index);
   const items = inOrder.map(({ on, text, was, changed }, i) => {
     const place = on.section ? `in "${on.section}"` : null;
-    const head = [`Comment ${i + 1}${was ? `, sent before (${when(was).replace(/^Y/, "y")}) and edited since` : ""}: on the ${nameOf(on)}`, on.kind === "verdict" ? null : place].filter(Boolean).join(" ");
+    const head = [`Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on the ${nameOf(on)}`, on.kind === "verdict" ? null : place].filter(Boolean).join(" ");
     return commentItem(`${head}${changed ? ", which has changed since I wrote this" : ""}`, on.text.split("\n"), text);
   });
   return [beside ? `Apart from those answers, my comments on parts of that doc (${doc.path}):` : `My comments on "${doc.title}", from Docs (${doc.path}):`, ...items].join("\n\n");

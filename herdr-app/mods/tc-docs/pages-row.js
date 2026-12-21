@@ -11,6 +11,7 @@ import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { PAGES, shownPage } from "./shared/pages.js";
 import { figures } from "./shared/figures.js";
+import { count } from "./shared/format.js";
 import { findNode } from "./shared/sidebar.js";
 import { tipOn } from "./shared/tip.js";
 
@@ -35,7 +36,7 @@ export function pagesRow(t, { width, narrow, unread }) {
   const on = shownPage(), note = unread ? String(unread) : "", noteOf = (page) => (page.id === "docs" ? note : ""), { corner } = lookOf(t);
   const each = Math.floor((width - 2 * EDGE - (PAGES.length - 1) * GAP) / PAGES.length), roomy = PAGES.every((page) => wideOf(page, noteOf(page)) <= each);
   const button = (page) => {
-    const lit = page.id === on, words = !narrow && (roomy || lit), says = noteOf(page) ? `${unread} unread ${unread === 1 ? "doc" : "docs"}` : null;
+    const lit = page.id === on, words = !narrow && (roomy || lit), says = noteOf(page) ? count(unread, "unread doc") : null;
     const icon = svg(page.icon).size(ICON).flex_none(), dot = says && !words;
     return h_flex().id(`page-${page.id}`).relative().h(narrow ? CELL_H : ROW).items_center().justify_center().gap(INSIDE).rounded(corner).cursor_pointer().text_size(TEXT).font_medium()
       .map(lights(t, `page-${page.id}`, { color: lit ? NO_FILL : t.hover })).when(lit, (e) => e.bg(t.selected)).text_color(lit ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground))

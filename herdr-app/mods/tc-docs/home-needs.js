@@ -13,7 +13,8 @@ import { TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { CHECK, HIDDEN, count, goTo } from "./home-parts.js";
+import { count } from "./shared/format.js";
+import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD } from "./home-style.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.

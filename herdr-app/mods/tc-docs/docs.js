@@ -5,10 +5,10 @@ import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComment
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
+import { count, day, daysAgo, moment } from "./shared/format.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // "Retro 2026-12-16" reads "Retro, December 16".
@@ -399,8 +399,7 @@ export function brief(text, max = 150) {
   return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:]+$/, "")}…`;
 }
 
-const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-export const daysAgo = (at, now) => Math.round((midnight(new Date(now)) - midnight(new Date(at))) / 86400000);
+export { daysAgo };
 
 // Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
 const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 days", 30], ["Older", Infinity]];
@@ -500,21 +499,15 @@ function placeOf(body, low, words) {
   return null;
 }
 
-export function when(at, now = Date.now()) {
-  const d = new Date(at), n = new Date(now), hour = d.getHours();
-  const time = `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
-  const days = daysAgo(at, now);
-  if (days <= 0) return time;
-  if (days === 1) return `Yesterday ${time}`;
-  if (days < 7) return `${DAYS[d.getDay()]} ${time}`;
-  return `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}${d.getFullYear() === n.getFullYear() ? "" : `, ${d.getFullYear()}`}`;
-}
+// When a doc was saved, with its time, and the same mid-sentence, as in "Updated yesterday 3:40pm".
+export const when = (at, now = Date.now()) => day(at, { now, time: true });
+export const whenIn = (at) => day(at, { time: true, within: true });
 
 // A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
 export function inFull(at, now = Date.now()) {
-  const d = new Date(at), days = daysAgo(at, now), minutes = Math.floor((now - at) / 60000), hours = Math.floor(minutes / 60), said = (many, unit) => `${many} ${unit}${many === 1 ? "" : "s"} ago`;
-  const ago = minutes < 1 ? "just now" : hours < 1 ? said(minutes, "minute") : hours < 24 ? said(hours, "hour") : said(days, "day");
-  return `${LONG_DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${when(at, at)}, ${ago}`;
+  const minutes = Math.floor((now - at) / 60000), hours = Math.floor(minutes / 60);
+  const ago = minutes < 1 ? "just now" : `${hours < 1 ? count(minutes, "minute") : hours < 24 ? count(hours, "hour") : count(daysAgo(at, now), "day")} ago`;
+  return `${moment(at)}, ${ago}`;
 }
 
 // One "<ms since the epoch> <bytes> <path>" line per file.

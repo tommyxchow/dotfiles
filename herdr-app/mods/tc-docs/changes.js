@@ -9,7 +9,8 @@ import { figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { FLOAT_PAD, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
-import { when } from "./docs.js";
+import { whenIn } from "./docs.js";
+import { count, thousands } from "./shared/format.js";
 
 const headed = (block) => block?.kind === "h2" || block?.kind === "h3";
 
@@ -58,8 +59,8 @@ export function barAt(stops, at, y, tall) {
 export const landing = ({ from, bottom }, tall) => Math.round(Math.max(Math.min(24, tall / 4), Math.min(tall / 4, tall - (bottom - from) - COVERED - 24)));
 
 // "10:49pm", or "yesterday 10:49pm" in the middle of a line.
-const since = (at) => (at ? when(at).replace(/^Y/, "y") : "you read it");
-export const counted = (n) => `${n} ${n === 1 ? "change" : "changes"}`;
+const since = (at) => (at ? whenIn(at) : "you read it");
+export const counted = (n) => count(n, "change");
 
 // The longest a section's name gets, the least of one worth showing, and all of the bar but its words.
 const NAME = 220, LEAST_NAME = 60, GAP = 8, PAD = 10, AROUND = 3 * ROW + 2 * 2 + 2 * PAD + 2 * FLOAT_PAD + 2;
@@ -104,11 +105,11 @@ export class ChangesBar {
   render(theme, now, { left, column, read, put, go }) {
     const t = dress(theme), { box, line } = lookOf(t), { stops, at, next, back } = now, stop = stops[at], n = stops.length;
     // As wide as the widest thing it can say, so the arrows hold still under the pointer.
-    const all = `${counted(n)} since ${since(read)}`, place = figuresPx(`${n} of ${n}`, TEXT), most = Math.max(...stops.map((one) => (one.name ? GAP + Math.min(NAME, textPx(one.name, TEXT)) : 0)));
+    const all = `${counted(n)} since ${since(read)}`, place = figuresPx(`${thousands(n)} of ${thousands(n)}`, TEXT), most = Math.max(...stops.map((one) => (one.name ? GAP + Math.min(NAME, textPx(one.name, TEXT)) : 0)));
     const wide = Math.min(column - AROUND, Math.max(textPx(all, TEXT), place + most)), room = wide - place - GAP;
     const button = (id, icon, on, tip, press) => iconButton(id, `mods/tc-docs/${icon}.svg`, on, t, (cx) => { press(cx); cx.notify(); }, tip, box - FLOAT_PAD - 1);
     const step = (to) => (cx) => this.step(stops, to, (one) => go(one, cx));
-    const words = stop ? h_flex().gap(GAP).child(div().w(place).flex_none().child(`${at + 1} of ${n}`))
+    const words = stop ? h_flex().gap(GAP).child(div().w(place).flex_none().child(`${thousands(at + 1)} of ${thousands(n)}`))
       .when(Boolean(stop.name) && room >= LEAST_NAME, (e) => e.child(div().id("changes-name").max_w(room).truncate().text_color(t.muted).child(stop.name).map(tipOn(t, "changes-name", textPx(stop.name, TEXT) > room ? stop.name : null))))
       : div().child(textPx(all, TEXT) > wide ? counted(n) : all);
     return div().id("changes-at").absolute().bottom(UP).left(left).w(column).flex().justify_center()

@@ -10,7 +10,6 @@ import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
 export const HIDDEN = "The sidebar checks that, and it's hidden. Show it to see.";
-export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const CHECK = "mods/tc-docs/check.svg";
 export const icon = (path, color, size = ICON) => svg(path).size(size).flex_none().text_color(color);
 

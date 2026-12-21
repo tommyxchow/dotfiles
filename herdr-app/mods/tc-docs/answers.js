@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { hc, run, shared, setShared, terminals } from "herdr";
-import { needsYou, taskName, when } from "./docs.js";
+import { needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
 import { state, setDone, askAgain } from "./store.js";
@@ -422,7 +422,7 @@ export class Answers {
   // Green, as a sent answer is in the Inbox: it's done, which a pick still to send isn't.
   went(t, answer, says) {
     return h_flex().gap(6).items_center().text_size(13).font_medium().text_color(t.foreground).child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)).child(says)
-      .child(div().text_color(t.muted).child(`${answer.copied ? "Copied" : "Sent"} ${when(answer.sent).replace(/^Y/, "y")}`));
+      .child(div().text_color(t.muted).child(`${answer.copied ? "Copied" : "Sent"} ${whenIn(answer.sent)}`));
   }
 
   // On the same line as the choice's words, at their size, so the two share a baseline. A ring

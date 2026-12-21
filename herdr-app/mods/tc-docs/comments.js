@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
-import { when } from "./docs.js";
+import { whenIn } from "./docs.js";
 import { anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
 import { keyNow } from "./store.js";
 import { commentBox, commentCard, commentId, removedWords } from "./shared/comments.js";
@@ -204,7 +204,7 @@ export class Comments {
   }
   card(t, doc, { c, changed }, width) {
     const lines = c.text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(wide(line, WORDS) / (width - 22))), 0), long = lines > LINES + 2, all = this.whole.has(c.id);
-    const says = c.sent ? h_flex().gap(6).items_center().text_color(t.muted).child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)).child(`${c.copied ? "Copied" : "Sent"} ${when(c.sent).replace(/^Y/, "y")}`) : div().text_color(t.foreground).child(c.was ? "Edited, not sent again yet" : "Not sent yet");
+    const says = c.sent ? h_flex().gap(6).items_center().text_color(t.muted).child(svg(CHECK).size(ICON).flex_none().text_color(t.ansi2)).child(`${c.copied ? "Copied" : "Sent"} ${whenIn(c.sent)}`) : div().text_color(t.foreground).child(c.was ? "Edited, not sent again yet" : "Not sent yet");
     return commentCard(t, Boolean(c.sent)).id(`comment-card-${c.id}`)
       .child(h_flex().h(24).gap(6).items_center().font_medium().child(div().flex_1().min_w(0).child(says))
         .child(h_flex().mr(-6).flex_none().gap(2).child(this.square(t, `edit-${c.id}`, PENCIL, "Edit this comment", () => this.edit(doc, c.id))).child(this.square(t, `remove-${c.id}`, CLOSE, "Remove this comment", () => this.remove(doc, c.id)))))
