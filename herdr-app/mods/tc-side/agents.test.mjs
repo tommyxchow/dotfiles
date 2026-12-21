@@ -789,3 +789,13 @@ test("the state headings are quiet, and only a count that's yours to act on has 
   const rows = new AgentList(context().cx, false).rows(t), colors = (row) => [style(row, "text_color"), style(kids(row)[1], "text_color")];
   assert.deepEqual([colors(rows[0]), colors(rows[2])], [[t.dim, t.ansi9], [t.dim, t.dim]]);
 });
+
+test("a folded group is still folded after a restart, except the two not to miss", async () => {
+  const state = { agents: [agent("t1", "blocked"), agent("t2", "waiting")], terminals: ["t1", "t2"].map((address) => ({ address, state: "live" })), spaces: space(["tab-t1", "tab-t2"]) };
+  reset(state);
+  const { AgentList } = await loadMod("tc-side/agents.js"), { cx } = context(), list = new AgentList(cx, true), ids = (from) => from.rows(theme()).map((r) => r.elementId.replace(/^row-/, ""));
+  assert.deepEqual(ids(list), ["agent-section-status-blocked", "agent-t1", "agent-section-status-waiting", "agent-t2"]);
+  for (const id of ["blocked", "waiting"]) find({ children: list.rows(theme()) }, `agent-section-status-${id}`).handlers.on_click(null, cx);
+  assert.deepEqual(ids(list), ["agent-section-status-blocked", "agent-section-status-waiting"]);
+  assert.deepEqual(ids(new AgentList(cx, true)), ["agent-section-status-blocked", "agent-t1", "agent-section-status-waiting"]);
+});

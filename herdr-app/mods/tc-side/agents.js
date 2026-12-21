@@ -200,6 +200,13 @@ function helperChoices() {
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch { return {}; }
 }
+// The other groups folded, as Idle and Working are kept. What needs you or went wrong opens again with the
+// window, since those are the two not to miss.
+const REOPENS = new Set(["status-blocked", "status-wrong"]);
+const foldedGroups = () => {
+  try { const kept = JSON.parse(localStorage.getItem("groups.folded") ?? "[]"); return new Set(Array.isArray(kept) ? kept : []); }
+  catch { return new Set(); }
+};
 const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
 // Until the person chooses, the layout's option decides; a helper that needs you always shows.
@@ -235,7 +242,7 @@ export class AgentList {
     this.idleOpen = localStorage.getItem("idle.open") === "true";
     // With nothing but idle ones Idle starts open, since closed it would be all there is, like for one plain session between turns.
     this.onlyIdleOpen = true;
-    this.folded = new Set();
+    this.folded = foldedGroups();
     this.pendingPins = new Map();
     this.writingPins = new Set();
     this.restoringPins = new Set();
@@ -632,8 +639,10 @@ export class AgentList {
         } else if (working) {
           this.workingOpen = !open;
           if (this.persist) localStorage.setItem("working.open", String(this.workingOpen));
-        } else if (open) this.folded.add(id);
-        else this.folded.delete(id);
+        } else {
+          if (open) this.folded.add(id); else this.folded.delete(id);
+          if (this.persist) localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
+        }
         cx.notify();
       };
       const top = members.reduce((top, { state: worst }) => urgency(worst) > urgency(top) ? worst : top, null);
