@@ -67,9 +67,13 @@ export class Reader {
   async load(context, cx) {
     const { panel } = this, { files, options } = panel, turn = ++this.turn;
     const still = () => panel.current(context) && panel.files === files && panel.options === options && this.turn === turn;
-    let page = this.page;
-    const summary = await this.readSummary(page === null, cx);
-    if (!still()) return;
+    let page = this.page, summary;
+    // Focus can move to another session here while this one's words are read, so then they're read again.
+    do {
+      this.askedOf = panel.location().target;
+      summary = await this.readSummary(page === null, cx);
+      if (!still()) return;
+    } while (this.quotesAnother(summary));
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
     if (!page) page = this.page = { id: pagesMade++, scroll: ScrollHandle.new(), heights: new Map(), measured: new Set(), opened: new Set(), sections: new Map(), images: new Map(), items: [] };
     for (const picture of page.images.values()) picture.old = true;
@@ -86,10 +90,19 @@ export class Reader {
     this.compose();
   }
 
+  // Whether what a summary was read for, one session's last words, is about another than the one shown.
+  quotesAnother(summary) { return summary?.of !== undefined && summary.of !== this.panel.location().target; }
+  // Whether to read it again for the session shown now, asked at each draw and true once for each move.
+  outdated() {
+    if (!this.quotesAnother(this.page?.summary) || this.askedOf === this.panel.location().target) return false;
+    this.askedOf = this.panel.location().target;
+    return true;
+  }
+
   async readSections(files, before, options, still, cx) {
     const { root, on, hasHead, base } = this.panel, out = new Map(), listed = shownHere(files);
     const plainNew = (file) => file.fresh || (!hasHead && file.status === "A");
-    const chunks = [[]], diffs = new Map(), unread = new Set();
+    const chunks = [[]], diffs = new Map(), versions = new Map(), unread = new Set();
     let length = 0;
     for (const file of listed.filter((file) => !plainNew(file))) {
       length += file.path.length + (file.oldPath?.length ?? 0);
@@ -110,25 +123,26 @@ export class Reader {
     if (!still()) return null;
     for (const [chunk, output] of answers) {
       if (output === null) for (const file of chunk) unread.add(file.path);
-      else for (const [path, lines] of splitDiff(output, chunk)) diffs.set(path, lines);
+      else for (const [path, lines] of splitDiff(output, chunk, versions)) diffs.set(path, lines);
     }
+    const signed = (path) => `${versions.get(path) ?? ""}\n${diffs.get(path).join("\n")}`;
     // Herdr cuts off a script that runs too long at once, so a long read pauses to let it draw.
     let began = Date.now();
     const pause = async () => { if (Date.now() - began > SLICE) { await cx.sleep(0); began = Date.now(); } return still(); };
     for (let i = 0; i < listed.length; i += 8) {
       const some = listed.slice(i, i + 8);
       const texts = await Promise.all(some.map((file) => {
-        const sig = diffs.get(file.path)?.join("\n");
-        return sig !== undefined && before.get(file.path)?.sig === sig ? undefined : readTextFile(under(root, file.path), { on }).catch(() => null);
+        return diffs.has(file.path) && before.get(file.path)?.sig === signed(file.path) ? undefined : readTextFile(under(root, file.path), { on }).catch(() => null);
       }));
       if (!still()) return null;
       for (const [k, file] of some.entries()) {
         const known = before.get(file.path);
         if (unread.has(file.path)) { out.set(file.path, known ?? { note: UNREAD }); continue; }
         const lines = plainNew(file) ? null : diffs.get(file.path) ?? [], text = texts[k] ?? null;
-        const sig = lines ? lines.join("\n") : text ?? "";
+        // A file that couldn't be read has none, so the next refresh tries it again.
+        const sig = texts[k] === null ? null : lines ? diffs.has(file.path) ? signed(file.path) : "" : text;
         if (lines === null && text !== null && !text.includes("\0")) file.add = text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
-        if (known?.sig === sig) { out.set(file.path, known); continue; }
+        if (known && sig !== null && known.sig === sig) { out.set(file.path, known); continue; }
         // An untracked file's size is only known once it's read.
         if (oneLine(file)) { out.set(file.path, { sig }); continue; }
         const steps = readSteps(file, lines, text);
@@ -148,8 +162,8 @@ export class Reader {
     const log = hasHead ? await exec("git", ["--no-optional-locks", "log", `--format=${COMMIT_FORMAT}`, ...(ahead ? [`${base.sha}..HEAD`] : ["-1"])], { cwd: root, on }).catch(() => null) : null;
     const all = log?.code === 0 ? parseCommits(log.stdout) : [], commits = ahead || compare === "last" ? all : [];
     const pull = ahead && !on ? await this.readPull(root, branch, first, cx) : null;
-    const said = commits.length ? null : await this.readSaid(all[0]?.at ?? 0);
-    return summaryOf({ compare, branch, commits, pull, said: said?.said, session: said?.session, loose: panel.loose ?? 0 });
+    const { target } = panel.location(), said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
+    return { ...summaryOf({ compare, branch, commits, pull, said: said?.said, session: said?.session, loose: panel.loose ?? 0 }), of: commits.length || pull ? undefined : target };
   }
 
   // The branch's pull request, or null. Only a branch pushed somewhere can have one. The first page
@@ -174,8 +188,8 @@ export class Reader {
 
   // What the shown session said when it finished, if that's newer than the last commit. Claude Code
   // keeps which session each of its processes runs, and each session's messages, in files.
-  async readSaid(since) {
-    const { target, on } = this.panel.location(), t = target && !on ? terminals().find((each) => each.address === target) : null;
+  async readSaid(target, since) {
+    const { on } = this.panel.location(), t = target && !on ? terminals().find((each) => each.address === target) : null;
     if (!t || (t.agent && t.agent !== "claude-code")) return null;
     try {
       const got = await hc(["get", target, "--json"]);
@@ -301,6 +315,8 @@ export class Reader {
 
   // To a file, or the item nearest a line of it. Asked for before its changes are there, it waits.
   goTo(path, line = null) { this.want = { path, line }; }
+  // To the page's top.
+  goToTop() { this.want = null; if (this.page?.items.length) this.jump(0); }
   goToWanted() {
     const { path, line } = this.want, { sections, files } = this.page;
     if (line !== null && !sections.has(path) && shownHere(files).some((file) => file.path === path)) return;
@@ -361,6 +377,8 @@ export class Reader {
     const path = this.place()?.path, file = this.page?.files.find((each) => each.path === path);
     if (!file) return;
     const was = file.viewed, on = () => {
+      // A new file is ticked a moment later, when you may have gone on by yourself.
+      if (!was && (this.want || this.place()?.path !== path)) { cx.notify(); return; }
       const { files, shown } = this.page, next = nextUnviewed(shown, shown.findIndex((each) => each.path === path));
       if (next >= 0) this.goTo(shown[next].path);
       else if (file.viewed && was) this.panel.toList(files.find((each) => !each.viewed)?.path ?? null, null, cx);
@@ -411,13 +429,19 @@ export class Reader {
     if (!url) return;
     if (url.startsWith("#")) {
       const pieces = this.page.sections.get(path)?.page?.pieces.filter((piece) => piece.block) ?? [], at = sectionAt(pieces.map((piece) => piece.block), url);
-      if (at >= 0) { this.goTo(path, pieces[at].line); cx.notify(); }
+      if (at >= 0) { this.unfold(path, pieces[at].line); this.goTo(path, pieces[at].line); cx.notify(); }
       return;
     }
     if (/^https?:/i.test(url)) { cx.open_url(url); return; }
     if (!path || /^[a-z][a-z0-9+.-]+:/i.test(url)) return;
     const { root } = this.panel, top = under(root, ""), abs = resolvePath(url.replace(/#.*$/, ""), under(root, path));
     if (abs?.toLowerCase().startsWith(top.toLowerCase())) this.panel.showInFiles(root, abs.slice(top.length));
+  }
+
+  // Opens the fold a line of a file is in, if any.
+  unfold(path, line) {
+    const fold = this.page.items.find((item) => item.kind === "fold" && !item.open && item.path === path && item.line <= line && line < item.line + item.count);
+    if (fold) { this.page.opened.add(fold.foldKey); this.compose(); }
   }
 
   // What's left of the panel inside the page's margins, which a page at full width takes all of.

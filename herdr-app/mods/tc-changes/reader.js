@@ -498,12 +498,14 @@ const ESCAPED = { '"': '\\"', "\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r
 const quoted = (name) => (/["\\\x00-\x1f\x7f]/.test(name) ? `"${name.replace(/["\\\x00-\x1f\x7f]/g, (c) => ESCAPED[c] ?? `\\${c.charCodeAt(0).toString(8).padStart(3, "0")}`)}"` : name);
 const header = (file) => `diff --git ${quoted(`a/${file.status === "A" ? file.path : file.oldPath ?? file.path}`)} ${quoted(`b/${file.path}`)}`;
 // Each file's hunks, as lines by path, from a `git diff` of many. One with no text to show has none. Inside a hunk every line starts with a sign, so a header line can't be code.
-export function splitDiff(output, files) {
+// `versions` gets git's names for a file's text before and after, since the same hunks can sit in other text.
+export function splitDiff(output, files, versions = new Map()) {
   const named = new Map(files.map((file) => [header(file), file.path])), out = new Map();
   let path = null, lines = null;
   const close = () => { if (path !== null) out.set(path, lines); };
   for (const line of output.split("\n")) {
     if (line.startsWith("diff --git ")) { close(); path = named.get(line) ?? null; lines = []; continue; }
+    if (path !== null && !lines.length && line.startsWith("index ")) versions.set(path, line);
     if (path === null || (!lines.length && !line.startsWith("@@"))) continue;
     lines.push(line);
   }

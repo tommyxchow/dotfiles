@@ -5,7 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { host, loadMod, find, findAll, style, text, theme } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style, text, theme } from "../../test/fake-host.mjs";
 const { textPx } = await loadMod("../shared/lines.js");
 
 let root, home;
@@ -223,6 +223,84 @@ test("uncommitted work is told by what its session last said, and by its files a
   assert.match(text((await shown()).draw()), /Uncommitted changesNo commit or pull request describes this yet1 file/);
 });
 
+test("focus moving to another session in the folder tells what that one said, though the first one's answer comes late", async () => {
+  const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
+  mkdirSync(`${home}/.claude/sessions`, { recursive: true }); mkdirSync(folder, { recursive: true });
+  for (const [pid, id, words] of [[1, "one", "The first is in."], [2, "two", "The second is in."]]) {
+    writeFileSync(`${home}/.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: id, cwd: root }));
+    writeFileSync(`${folder}/${id}.jsonl`, JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { stop_reason: "end_turn", content: [{ type: "text", text: words }] } }) + "\n");
+  }
+  let slow = null;
+  const { panel, cx, draw, settle, pieces } = await open({
+    localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+    terminals: ["t1", "t2"].map((address) => ({ address, state: "live", agent: "claude-code", cwd: root, name: address, status: "idle" })),
+    hc: async ([, address]) => { if (address === "t1") await slow; return { code: 0, stdout: JSON.stringify({ foreground: { pid: Number(address.slice(1)) } }), stderr: "" }; },
+  });
+  const focus = async (terminal) => { host.state.focused = { terminal, cwd: root }; draw(); await settle(); draw(); };
+  assert.equal(pieces()[0], "The first is in.");
+  await focus("t2");
+  assert.equal(pieces()[0], "The second is in.");
+  assert.match(text(find(draw(), "summary-source")), /^From what t2 last said/);
+
+  let letGo;
+  slow = new Promise((resolve) => { letGo = resolve; });
+  await focus("t1"); panel.refresh(cx, true);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  host.state.focused = { terminal: "t2", cwd: root }; draw();
+  letGo(); await settle(); draw(); await settle();
+  assert.equal(pieces()[0], "The second is in.", "the first one's late answer is dropped");
+});
+
+test("with every change taken back, Reader says so though a filter is left over from List, and List does too", async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `n${i}.txt`), notes = readFileSync(join(root, "notes.md"), "utf8");
+  for (const name of names) write(name, "x\n");
+  try {
+    const { panel, cx, settle, draw } = await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) } });
+    panel.filter = "n1";
+    for (const name of [...names, "notes.md"]) unlinkSync(join(root, name));
+    panel.refresh(cx, true); await settle();
+    assert.match(text(draw()), /No uncommitted changes/);
+    assert.doesNotMatch(text(draw()), /Loading changes/);
+    panel.setView("list");
+    assert.match(text(draw()), /No uncommitted changes/);
+  } finally { write("notes.md", notes); for (const name of names) rmSync(join(root, name), { force: true }); }
+});
+
+test("a page that couldn't be made says what went wrong rather than loading forever", async () => {
+  const { panel, cx, settle, draw } = await open();
+  panel.reader.clear(); panel.reader.load = async () => { throw new Error("out of memory"); };
+  panel.loadReader(panel.context, cx); await settle();
+  assert.match(text(draw()), /out of memory/);
+});
+
+test("Reader is at its top again after List was put on the first file's first line", async () => {
+  const { panel, cx, settle, draw, measure } = await open(), { reader } = panel;
+  measure();
+  reader.goTo("save.js"); draw();
+  panel.showView("list", cx); await settle();
+  panel.pick("guide.md", cx); await settle();
+  panel.showView("reader", cx); await settle(); draw();
+  assert.equal(reader.reading(), 0);
+  assert.equal(reader.place(), null, "in the summary, not still at the file read before");
+});
+
+test("a look at List and back leaves Reader where it was in the first file, unless List went to that file's top", async () => {
+  const { panel, cx, settle, draw, measure } = await open(), { reader } = panel;
+  measure();
+  reader.goTo("guide.md", 7); draw();
+  const at = reader.reading();
+  assert.ok(at > 0);
+  for (const wait of [settle, () => {}]) {
+    panel.showView("list", cx); await wait();
+    panel.showView("reader", cx); await settle(); draw();
+    assert.equal(reader.reading(), at);
+  }
+  panel.showView("list", cx); await settle();
+  panel.visibleRows = () => [0, 1]; // Scrolled up from that line.
+  panel.showView("reader", cx); await settle(); draw();
+  assert.equal(reader.reading(), 0);
+});
+
 test("List opens the file being read at that line, and Reader comes back to it", async () => {
   const { panel, cx, click, settle, measure, items, draw } = await open();
   measure();
@@ -274,6 +352,39 @@ test("the floating bar counts the changes, and ticking one off goes to the next 
   assert.equal(style(find(draw(), "viewed-next"), "w"), wide, "its arrows stay where they were");
 });
 
+// A panel whose first hash of a new file waits until it's let go.
+async function openHashing(state) {
+  let letGo;
+  const held = new Promise((resolve) => { letGo = resolve; });
+  const exec = async (cmd, args, options) => { if (cmd !== "git") return { code: 1, stdout: "", stderr: "" }; if (args.includes("hash-object")) await held; return real(cmd, args, options); };
+  return { ...await open({ exec, ...state }), letGo };
+}
+const markedIn = (compare) => Object.keys(JSON.parse(host.state.localStorage?.[`viewed::${root}:${compare}`] ?? localStorage.getItem(`viewed::${root}:${compare}`) ?? "{}"));
+
+test("ticking off a new file doesn't pull back a reader who has gone on since", async () => {
+  const { panel, cx, draw, click, measure, settle, letGo } = await openHashing(), { reader } = panel;
+  measure();
+  reader.goTo("notes.md"); draw(); click("viewed-next");
+  reader.goTo("guide.md"); draw();
+  letGo(); await settle(); draw();
+  assert.equal(panel.files.find((file) => file.path === "notes.md").viewed, true);
+  assert.equal(reader.place().path, "guide.md");
+
+  panel.toggleViewed(cx, panel.files.find((file) => file.path === "notes.md"));
+  reader.goTo("notes.md"); draw(); click("viewed-next"); await settle(); draw();
+  assert.equal(reader.place().path, "old.js", "one who stayed goes on to the next");
+});
+
+test("a file ticked off just before a switch of what's compared is viewed in the comparison it was ticked in", async () => {
+  const { panel, cx, draw, click, measure, settle, letGo } = await openHashing(), { reader } = panel;
+  measure();
+  reader.goTo("notes.md"); draw(); click("viewed-next");
+  panel.setOption("compare", "uncommitted", cx);
+  letGo(); await settle();
+  assert.deepEqual([markedIn("branch"), markedIn("uncommitted")], [["notes.md"], []]);
+  assert.equal(panel.files.find((file) => file.path === "notes.md").viewed, false);
+});
+
 test("the count on a file's bar is that file's first change, the last file's included", async () => {
   const { panel, draw, measure, items } = await open(), { reader } = panel, counts = [];
   measure();
@@ -316,6 +427,36 @@ test("a refresh that finds the same changes draws the same page", async () => {
   assert.equal(panel.reader.page.sections.get("guide.md"), before);
 });
 
+test("a commit that changes only the words around what's left uncommitted shows them on the page", async () => {
+  const start = git("rev-parse", "HEAD").trim(), was = readFileSync(join(root, "guide.md"), "utf8"), edited = (text) => text.replace("Paragraph 5 stays", "Paragraph 5 now stays");
+  write("guide.md", edited(was));
+  try {
+    const { panel, cx, settle, pieces } = await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) } });
+    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey); panel.reader.compose();
+    assert.ok(pieces().includes("Setup"));
+    const renamed = was.replace("## Setup", "## Installing");
+    write("guide.md", renamed); git("commit", "-qam", "docs: rename a heading"); write("guide.md", edited(renamed));
+    panel.refresh(cx, true); await settle();
+    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey); panel.reader.compose();
+    assert.ok(pieces().includes("Installing"), pieces().slice(0, 4).join(" | "));
+  } finally { git("reset", "-q", "--hard", start); }
+});
+
+test("a file that couldn't be read is read again at the next refresh, an empty one too", async () => {
+  let locked = true;
+  write("empty.txt", "");
+  try {
+    const { panel, cx, settle, draw } = await open({ readTextFile: async (path) => { if (locked && /guide\.md$|empty\.txt$/.test(path)) return null; try { return readFileSync(path, "utf8"); } catch { return null; } } });
+    const line = (name) => lines(draw()).find((each) => each.includes(name));
+    assert.equal(panel.reader.page.sections.get("guide.md").page, undefined, "its changed lines stand in for the page");
+    assert.match(line("empty.txt"), /Couldn't be read/);
+    locked = false;
+    panel.refresh(cx, true); await settle();
+    assert.ok(panel.reader.page.sections.get("guide.md").page);
+    assert.match(line("empty.txt"), /Empty/);
+  } finally { unlinkSync(join(root, "empty.txt")); }
+});
+
 test("a comment opens in List, where its card is", async () => {
   const { panel, cx, settle } = await open();
   panel.openComment({ id: "c1", path: "save.js", lines: "46", marks: ["+46"], quote: ["+  step(45, now);"], text: "Why?" }, cx);
@@ -331,6 +472,10 @@ test("only what's near the view is drawn once every item has been measured", asy
   const drawn = findAll(draw(), (n) => String(n.elementId ?? "").startsWith("item-"));
 
   assert.ok(drawn.length > 0 && drawn.length <= 3, `${drawn.length} drawn`);
+
+  const children = kids(find(draw(), `reader-${panel.reader.page.id}`)), empty = children.filter((n) => !n.elementId);
+  assert.ok(children.length <= drawn.length + 4, `${children.length} children: the rest share an empty one on either side`);
+  assert.equal(empty.reduce((sum, n) => sum + (style(n, "h") ?? 0), 0) - 96, (panel.reader.page.items.length - drawn.length) * 1000, "as tall as they were");
 });
 
 test("another serif picked in Settings measures the whole page again", async () => {
@@ -449,6 +594,20 @@ test("a link to a heading of the same doc goes there, and stays in Changes", asy
   assert.deepEqual(reader.want, { path: "guide.md", line: 5 });
   reader.openLink("#nowhere", "guide.md", cx);
   assert.equal(left, false);
+});
+
+test("a link to a heading in what's folded opens the fold it's in, and only that one", async () => {
+  write("long.md", ["# Long", ...Array.from({ length: 30 }, (_, i) => `Words ${i}.`), "## Finish", "End."].join("\n\n") + "\n");
+  try {
+    const { panel, cx, draw, measure, items } = await open(), { reader } = panel;
+    measure();
+    const folds = () => items().filter((item) => item.kind === "fold").map((item) => [item.path, item.open]);
+    const before = folds();
+    reader.openLink("#finish", "long.md", cx); draw();
+    const at = items()[reader.reading()];
+    assert.equal(at.blocks?.[at.index].text, "Finish");
+    assert.deepEqual(folds(), before.map(([path, open]) => [path, path === "long.md" || open]));
+  } finally { unlinkSync(join(root, "long.md")); }
 });
 
 test("lines opened in List are still open after a look at Reader that refreshed", async () => {

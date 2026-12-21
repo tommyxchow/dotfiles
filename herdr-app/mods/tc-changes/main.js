@@ -627,7 +627,8 @@ export default class Changes extends View {
       cx.notify();
     });
   }
-  // Focus moved to another session in this folder, whose view has nothing loaded or an old diff.
+  // Focus moved to another session in this folder, whose view has nothing loaded or an old diff, or
+  // whose own words Reader's summary has yet to quote.
   followView(cx) {
     this.shownView = this.view();
     cx.spawn(async (cx) => {
@@ -657,12 +658,15 @@ export default class Changes extends View {
     if (at >= 0) this.scrollToRow(at, "center");
   }
 
-  // Reader, at the lines List shows. At the top of the first file that's the page's own top.
+  // Reader, at the lines List shows. At the top of the first file that's the page's own top, unless what was
+  // being read in that file shows there too, as it does after only a look at List.
   toReader(cx) {
     if (this.view() === "reader") return;
-    const [first] = this.visibleRows(), line = first > 0 ? this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null : null;
+    const [first, last] = this.visibleRows(), line = first > 0 ? this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null : null;
+    const read = this.reader.place(), at = read?.line ? this.rows.findIndex((row) => row.kind !== "-" && row.number >= read.line) : -1;
     this.setView("reader");
     if (this.open && (line !== null || this.open !== this.files[0]?.path)) this.reader.goTo(this.open, line);
+    else if (read?.path !== this.open || at > last) this.reader.goToTop();
     this.sel = null; this.dropStashedSelection(); this.comment.blur(); // Words typed for a comment stay.
     this.loadReader(this.context, cx);
     cx.notify();
@@ -1191,21 +1195,22 @@ export default class Changes extends View {
     if (row) this.revealSpan(match.row, drawnOffset(row, match.from), drawnOffset(row, match.to));
   }
 
-  viewedKey(root = this.root, on = this.on) { return `viewed:${on ?? ""}:${root}:${this.options.compare}`; }
+  viewedKey(root = this.root, on = this.on, compare = this.options.compare) { return `viewed:${on ?? ""}:${root}:${compare}`; }
 
-  viewedStore(root = this.root, on = this.on) {
-    try { return JSON.parse(localStorage.getItem(this.viewedKey(root, on)) ?? "{}") ?? {}; }
+  viewedStore(root = this.root, on = this.on, compare = this.options.compare) {
+    try { return JSON.parse(localStorage.getItem(this.viewedKey(root, on, compare)) ?? "{}") ?? {}; }
     catch { return {}; }
   }
 
-  setViewedStore(store, root = this.root, on = this.on) {
-    if (Object.keys(store).length) localStorage.setItem(this.viewedKey(root, on), JSON.stringify(store));
-    else localStorage.removeItem(this.viewedKey(root, on));
+  setViewedStore(store, root = this.root, on = this.on, compare = this.options.compare) {
+    const key = this.viewedKey(root, on, compare);
+    if (Object.keys(store).length) localStorage.setItem(key, JSON.stringify(store));
+    else localStorage.removeItem(key);
   }
 
   // `next` runs once it's ticked, for a view with its own way on.
   toggleViewed(cx, file = this.files.find(f => f.path === this.open), next = null) {
-    const root = this.root, on = this.on, context = this.context;
+    const root = this.root, on = this.on, context = this.context, { compare } = this.options;
     if (!file || !root) return;
     if (file.viewed) {
       const store = this.viewedStore(root, on);
@@ -1216,9 +1221,10 @@ export default class Changes extends View {
       return;
     }
     const mark = (sig) => {
-      const store = this.viewedStore(root, on);
+      const store = this.viewedStore(root, on, compare);
       store[file.path] = sig;
-      this.setViewedStore(store, root, on);
+      this.setViewedStore(store, root, on, compare);
+      if (this.options.compare !== compare) return; // The file is another change there, with a tick of its own.
       file.sig = sig; file.viewed = true;
       if (next) { next(); return; }
       // Ticking Viewed moves on to the next file not viewed yet, unless another file opened meanwhile.
@@ -2551,7 +2557,7 @@ export default class Changes extends View {
   draw(cx) {
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
-    else if (this.shownView && this.view() !== this.shownView && !this.loading && this.files.length) this.followView(cx);
+    else if (this.shownView && !this.loading && this.files.length && (this.view() !== this.shownView || (this.shownView === "reader" && this.reader.outdated()))) this.followView(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
     const split = this.splitOverride ?? this.autoSplit();
@@ -2674,7 +2680,8 @@ export default class Changes extends View {
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.
-    const stateLine = !shown.length && !this.filter.trim() && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText() : "No folder"), this.error ? t.ansi1 : t.dim);
+    // A filter that leaves none of them out says so in its box instead.
+    const stateLine = !this.files.length && notice(this.error || (this.loading ? "Loading changes…" : this.root ? this.emptyText() : "No folder"), this.error ? t.ansi1 : t.dim);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
     const columned = this.columned() && !reading, slots = this.countSlots(shown);
@@ -2708,7 +2715,7 @@ export default class Changes extends View {
         .when(Boolean(this.sent), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(greenText(t)).child(this.sent)))
         .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.ansi1).child(this.sendError))),
     ].filter(Boolean);
-    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice("Loading changes…", t.dim)), ...sendBar]);
+    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || notice(this.error || "Loading changes…", this.error ? t.ansi1 : t.dim)), ...sendBar]);
     const listSide = [
       // Like Files' Go to file and search boxes: the count, or "No files match" in red, inside at the right,
       // its icon and count 14px in, on the rows' inset.
