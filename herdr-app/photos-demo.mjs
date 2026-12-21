@@ -57,7 +57,9 @@ const DOCS = { "nav-flicker/plan.md": plan, "invoice-export/report-failed-invoic
 const lines = (n, of) => Array.from({ length: n }, (_, i) => of(i + 1)).join("\n") + "\n";
 const invoice = (total) => lines(60, (i) => (i === 30 ? `  return ${total};` : `  // line ${i} of the invoice total`));
 const LONG = "src/components/invoices/customer-email-address-verification-banner.test.tsx";
-const COMMITTED = { "src/nav.js": "export const links = [];\n", "src/invoice.js": invoice("sum(rows)"), "src/old-export.js": lines(8, (i) => `export const step${i} = ${i};`), [LONG]: "test.todo('shows the banner');\n", "README.md": "# Shop\n" };
+// One file of each other kind, so a photo of Files shows its icons.
+const KINDS = { ".gitignore": "dist\n", "index.html": "<main></main>\n", "package.json": "{}\n", "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "release.sh": "git push\n", "src/logo.svg": "<svg/>\n", "src/seed.sql": "select 1;\n", "src/shop.css": "main {}\n", "src/totals.py": "print(1)\n", "src/worker.go": "package main\n" };
+const COMMITTED = { "src/nav.js": "export const links = [];\n", "src/invoice.js": invoice("sum(rows)"), "src/old-export.js": lines(8, (i) => `export const step${i} = ${i};`), [LONG]: "test.todo('shows the banner');\n", "README.md": "# Shop\n", ...KINDS };
 const CHANGED = { "src/nav.js": "export const links = null; // until the session loads\nexport const waiting = () => links === null;\n", "src/invoice.js": invoice("sum(rows) - discount"), [LONG]: lines(12, (i) => `test('shows the banner for case ${i}', () => {});`), "src/skeleton.js": lines(5, (i) => `export const bar${i} = "gray";`) };
 
 function build(home) {

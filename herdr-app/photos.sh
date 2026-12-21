@@ -232,7 +232,7 @@ arrange() {
     docs) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.home ;;
     doc) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on; app tc-docs.open=nav-flicker/plan.md ;;
     changes) docs_tab off; home_half off; sidebar "$OPEN"; side_panel changes ;;
-    files) docs_tab off; home_half off; sidebar "$OPEN"; side_panel files ;;
+    files) docs_tab off; home_half off; sidebar "$OPEN"; side_panel files; app tc-files.open=src/nav.js; pause 1.2 ;; # The tree opens to it once it has listed src.
   esac
 }
 

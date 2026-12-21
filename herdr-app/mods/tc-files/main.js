@@ -66,7 +66,9 @@
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
-//   The external-link icon is Lucide's (ISC), like Herdr's own.
+//   The external-link icon and the file kinds' are Lucide's (ISC), like Herdr's own.
+// - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
+//   open folder's is drawn open.
 // - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
 //   the middle and a folder at its start, so siblings with a long
 //   shared start keep the ends that tell them apart. The list's clipped edges fade, as there. Go to file cuts a name too long for its
@@ -78,7 +80,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, LIMITS } from "./files.js";
+import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx, overflows } from "./shared/lines.js";
@@ -89,7 +91,7 @@ import { amberText, statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
+import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { Motion, lights } from "./shared/motion.js";
@@ -141,6 +143,12 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${thousands(n)} ${many}`;
+// The mark before a file's name, by what kind of file it is (KINDS in files.js). On the picked or open
+// row its gray is the look's stronger one, as in the row's other details.
+const fileIcon = (name, t, on = false) => {
+  const { icon, color, gray } = kindOf(name), quiet = on ? lookOf(t).faint : t.dim;
+  return svg(`mods/tc-files/${icon}.svg`).size(ICON).flex_none().text_color(gray ? mix(t[color], quiet, gray) : color ? t[color] : quiet);
+};
 // A path under a root, without doubling the slash a root like "C:/" or "/" already ends in.
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 // What sits before a file's name: its folder, with a trailing slash.
@@ -899,7 +907,7 @@ export default class Files extends View {
       .child(row.dir ? svg(`mods/tc-files/chevron-${open ? "down" : "right"}.svg`).size(ICON).flex_none().text_color(t.dim)
         : div().w(ICON).flex_none().text_size(TEXT).when(Boolean(mark), el => el.text_color(here && mark === "M" ? amberText(t) : statusColor(mark, t)).child(mark)))
       // Blue marks what opens further in place, as Changes' "Show 16 lines" does.
-      .child(svg(`mods/tc-files/${row.dir ? "folder" : "file"}.svg`).size(ICON).flex_none().text_color(row.dir ? t.accent : here ? lookOf(t).faint : t.dim))
+      .child(row.dir ? svg(`mods/tc-files/${open ? "folder-open" : "folder"}.svg`).size(ICON).flex_none().text_color(t.accent) : fileIcon(row.name, t, here))
       .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(row.name));
   }
 
@@ -957,7 +965,7 @@ export default class Files extends View {
     // The theme's stronger blue on the picked row, whose fill leaves the plain one too close to it.
     const bold = (el) => el.text_color(on ? t.ansi12 : t.accent).font_medium();
     return listRow(t, on)
-      .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(dim))
+      .child(fileIcon(name, t, on))
       .child(div().flex_none().max_w(220).min_w(0).child(this.marked(name, Files.runs(m.hits, folder.length, m.path.length), t.foreground, bold, nameCut)))
       // A folder squeezed under FOLDER_MIN would show only a stray "…", so it drops instead, as in Changes.
       .when(!this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT)), (el) => el.child(div().flex_1().min_w(0).text_size(TEXT).child(this.marked(folder, Files.runs(m.hits, 0, folder.length), dim, bold, overflows(folder, folderRoom, TEXT)))));
@@ -970,7 +978,7 @@ export default class Files extends View {
       const folderRoom = this.listWidth() - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
       const showFolder = !this.width || folderRoom >= Math.min(FOLDER_MIN, textPx(folder, TEXT));
       return h_flex().h(ROW).flex_none().px(8).gap(7).items_center()
-        .child(svg("mods/tc-files/file.svg").size(ICON).flex_none().text_color(t.dim))
+        .child(fileIcon(name, t))
         .child(div().flex_none().max_w(220).truncate().text_ellipsis_middle().font_medium().child(name))
         // Without its folder the row keeps the space, so the count stays at the right edge.
         .child(showFolder ? div().flex_1().min_w(0).truncate().text_ellipsis_start().text_size(TEXT).text_color(t.dim).child(folder) : div().flex_1())

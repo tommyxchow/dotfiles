@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
-import { ROW, BAR, BESIDE_AT, dress } from "../../shared/look.js";
+import { ROW, BAR, BESIDE_AT, dress, mix } from "../../shared/look.js";
 
 const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
@@ -534,6 +534,28 @@ test("a changed file's letter goes before its icon, 14px in like Changes' letter
   assert.equal(style(kids(row("old.js"))[0], "text_color"), theme().ansi1);
   assert.equal(kids(row("app.js")).length, 3, "letter, icon and name, with nothing at the right edge");
   assert.equal(text(kids(row("readme.md"))[0]), "", "an unchanged file keeps the slot empty, so names line up");
+});
+
+test("a file wears its kind's icon in the tree, Go to file and Search alike, and a folder is drawn open once it is", async () => {
+  const panel = await panelWith({});
+  const t = dress(Object.assign(Object.create(theme()), { ansi5: "#ce5d97", dim: "#878580", muted: "#b7b5ac" })), marks = (row) => findAll(row, (n) => n.kind === "svg").map((n) => [n.arg.split("/").pop(), style(n, "text_color")]);
+  panel.quickAt = 1;
+  panel.folders.add("open");
+  const file = (name) => panel.treeRow({ path: name, name, dir: false, depth: 0 }, t), folder = (name) => panel.treeRow({ path: name, name, dir: true, depth: 0 }, t);
+
+  assert.deepEqual(marks(file("nav.js")), [["code.svg", t.ansi6]]);
+  assert.deepEqual(marks(panel.matchRow({ path: "src/nav.js", hits: [] }, 0, t)), [["code.svg", t.ansi6]]);
+  assert.deepEqual(marks(panel.searchRow({ group: { path: "src/nav.js", hits: [] } }, t, 12)), [["code.svg", t.ansi6]]);
+  assert.deepEqual([marks(folder("shut"))[1], marks(folder("open"))[1]], [["folder.svg", t.accent], ["folder-open.svg", t.accent]]);
+
+  assert.deepEqual(marks(file("logo.svg")), [["image.svg", mix(t.ansi5, t.dim, 0.5)]], "a picture's color is half gray");
+  assert.deepEqual(marks(file("README.md")), [["file-text.svg", t.dim]]);
+
+  // On the picked or open row the gray is stronger, since its fill hides the plain one.
+  const picked = (path) => marks(panel.matchRow({ path, hits: [] }, 1, t));
+  assert.deepEqual([picked("README.md"), picked("logo.svg"), picked("nav.js")], [[["file-text.svg", t.look.faint]], [["image.svg", mix(t.ansi5, t.look.faint, 0.5)]], [["code.svg", t.ansi6]]]);
+  panel.fileShown = () => ({ path: "README.md" });
+  assert.deepEqual(marks(file("README.md")), [["file-text.svg", t.look.faint]]);
 });
 
 // Opens src/app.min.js in the preview, running the read that show() starts.

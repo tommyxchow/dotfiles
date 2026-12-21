@@ -1,7 +1,8 @@
 // node --test herdr-app/mods/tc-files/files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand } from "./files.js";
+import { existsSync } from "node:fs";
+import { KINDS, kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineRange, editorCommand } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -136,4 +137,24 @@ test("a search hit's line is cut to its row with the match whole and an ellipsis
   assert.equal(hitText("漢字".repeat(10) + "panel" + "漢字".repeat(10), "panel", 16), "…漢字panel漢字…", "a wide character takes two columns");
   assert.equal(hitText("😀😀😀😀😀", "", 6), "😀😀…", "never half a surrogate pair");
   assert.equal(hitText("the panel opens wide", "panel", 0), "the panel opens wide", "before the row is measured, nothing is cut");
+});
+
+test("a file's kind comes from its whole name first, then its longest ending", () => {
+  const icon = (name) => kindOf(name).icon;
+  assert.deepEqual(["nav.js", "nav.test.tsx", "total.py", "main.dart", "deploy.sh", "index.html", "shop.css", "logo.svg", "seed.sql"].map(icon),
+    ["code", "code", "parentheses", "box", "terminal", "globe", "palette", "image", "database"]);
+  assert.deepEqual([icon("package.json"), icon("package-lock.json")], ["braces", "lock"], "a lock before it's JSON");
+  assert.deepEqual([icon("shop.min.css"), icon("user.g.dart"), icon("pnpm-lock.yaml")], ["lock", "lock", "lock"], "made by a tool before it's a language");
+  assert.deepEqual([icon("README.MD"), icon("LICENSE"), icon("Dockerfile"), icon("Makefile")], ["file-text", "file-text", "settings", "terminal"], "whatever the case, and with no ending");
+  assert.deepEqual([icon("requirements.txt"), icon("CMakeLists.txt"), icon("notes.txt")], ["settings", "settings", "file-text"], "a .txt a tool reads is its settings");
+  assert.deepEqual([icon(".gitignore"), icon(".env.local"), icon(".eslintrc.js")], ["settings", "settings", "code"], "a dot at the start is a tool's settings, unless its ending says more");
+  assert.deepEqual(["Allo.ttf", "notes.", "js", "", "constructor", "x.constructor", "__proto__"].map(icon), Array(7).fill("file"), "anything else keeps the plain page");
+});
+
+test("each kind has its icon in this folder, and no name or ending is in two kinds", () => {
+  for (const { icon } of [...KINDS, kindOf("x")]) assert.ok(existsSync(new URL(`${icon}.svg`, import.meta.url)), icon);
+  for (const list of ["names", "ends"]) {
+    const all = KINDS.flatMap((kind) => kind[list]?.split(" ") ?? []);
+    assert.deepEqual(all.filter((one, i) => all.indexOf(one) !== i), []);
+  }
 });

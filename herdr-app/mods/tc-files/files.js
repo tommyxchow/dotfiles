@@ -3,6 +3,53 @@
 
 export const LIMITS = { matches: 50, searchHits: 2000, searchPerFile: 20, searchText: 300 };
 
+// What a file is, for its icon: the shape says the kind and the color says the group. What runs is teal,
+// what gets looked at is magenta, and the rest is gray, with no `color` here, so a long list stays calm.
+// Blue is the folders', and amber, green and red are the git letters' beside them. `gray` is how far a
+// color is mixed toward it: a picture's icon has twice the ink of <>, so at one strength a folder of
+// pictures outweighed the code around it.
+const RUNS = { color: "ansi6" }, LOOKED_AT = { color: "ansi5", gray: 0.5 };
+// A file takes the kind with its whole name in `names`, else the one with its longest ending in
+// `ends`, so package-lock.json is a lock before it's JSON, and shop.min.css is made before it's CSS.
+// Adding a kind is a line here and its Lucide icon in this folder. The shapes stand alone, not inside
+// a page or a box as Lucide's file-code does, since at 14px what's inside one is a smudge.
+export const KINDS = [
+  // Made by a tool, so not for editing by hand.
+  { icon: "lock", names: "package-lock.json npm-shrinkwrap.json pnpm-lock.yaml go.sum next-env.d.ts", ends: "lock lockb lockfile resolved min.js min.css map snap tsbuildinfo g.dart freezed.dart pb.go" },
+  // JavaScript, TypeScript and what's written in them.
+  { ...RUNS, icon: "code", ends: "js mjs cjs jsx ts mts cts tsx vue svelte astro" },
+  // Languages that run as they are.
+  { ...RUNS, icon: "parentheses", names: "podfile gemfile rakefile fastfile", ends: "py pyi ipynb rb php lua r jl pl ex exs erl clj jq" },
+  // Languages that build into a program.
+  { ...RUNS, icon: "box", ends: "go rs zig swift dart java kt kts gradle groovy scala cs fs vb m mm c h cc cpp cxx hh hpp hs ml metal glsl frag vert comp hlsl wgsl" },
+  // Run from a terminal.
+  { ...RUNS, icon: "terminal", names: "makefile justfile gradlew pre-commit pre-push pre-rebase commit-msg post-checkout post-merge", ends: "sh bash zsh fish ps1 psm1 bat cmd mk" },
+  { ...LOOKED_AT, icon: "globe", ends: "html htm" },
+  { ...LOOKED_AT, icon: "palette", ends: "css scss sass less styl" },
+  { ...LOOKED_AT, icon: "image", ends: "png jpg jpeg gif webp avif svg ico icns bmp tif tiff heic psd" },
+  { icon: "file-text", names: "readme license licence copying notice notices authors changelog", ends: "md mdx markdown txt rst adoc pdf doc docx rtf" },
+  { icon: "braces", ends: "json jsonc json5 jsonl ndjson arb proto graphql gql" },
+  { icon: "database", ends: "sql db sqlite sqlite3 csv tsv parquet prisma" },
+  { icon: "settings", names: "dockerfile codeowners config ignore dockerfile.dev requirements.txt requirements-dev.txt cmakelists.txt go.mod go.work pipfile", ends: "yaml yml toml ini cfg conf config env properties tf tfvars hcl xml plist xib storyboard xcconfig entitlements" },
+];
+const byName = new Map(), byEnd = new Map();
+for (const kind of KINDS) {
+  for (const name of kind.names?.split(" ") ?? []) byName.set(name, kind);
+  for (const end of kind.ends.split(" ")) byEnd.set(end, kind);
+}
+const SETTINGS = KINDS.find((kind) => kind.icon === "settings"), OTHER = { icon: "file" };
+
+export function kindOf(name) {
+  const lower = name.toLowerCase(), named = byName.get(lower);
+  if (named) return named;
+  for (let dot = lower.indexOf("."); dot >= 0; dot = lower.indexOf(".", dot + 1)) {
+    const kind = byEnd.get(lower.slice(dot + 1));
+    if (kind) return kind;
+  }
+  // .gitignore, .npmrc, .env.local: a name that starts with a dot is a tool's settings.
+  return lower.startsWith(".") ? SETTINGS : OTHER;
+}
+
 // What can come right before a word: a separator, or whitespace of any script.
 const SEPARATORS = "\\/._-";
 const wordStart = (ch) => SEPARATORS.includes(ch) || ((ch <= " " || ch > "\x7f") && /\s/.test(ch));
