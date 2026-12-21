@@ -25,6 +25,8 @@ import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { bare } from "./shared/titles.js";
 
+// From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
+const COUNT_GAP = 5;
 // The space over a section's line, which its measured height leaves out.
 const RULE_TOP = 10;
 const TITLES = { activity: "Activity" };
@@ -206,9 +208,10 @@ export class Sections {
     const id = `activity-${entry.id}`;
     const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joints(t, { first, last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
-      // The count goes right after the title, whose it is, and not beside the time.
-      .child(h_flex().flex_1().min_w(0).gap(GAP).items_center().child(line(entry.title).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
-      .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).flex_none().text_right().text_color(lookOf(t).faint)));
+      // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
+      // the two gaps say which of them it belongs to.
+      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(entry.title).min_w(0)).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
+      .when(times > 0, (el) => el.child(line(day(entry.at, { now })).w(times).ml(GAP).flex_none().text_right().text_color(lookOf(t).faint)));
     return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, now, address, app), { beside: true, width: CARD }));
   }
 
