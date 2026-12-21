@@ -141,7 +141,7 @@ export default class Docs extends View {
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
-      this.sections = []; this.listed = new Map(); this.only = null; // The list's parts, how tall each is, and the one kind a search keeps.
+      this.sections = []; this.listed = new Map(); this.only = null; this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Map(); this.images = new Map();
       this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.noted = new Map(); this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
@@ -150,7 +150,7 @@ export default class Docs extends View {
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, ACTIVITY, or null for the list.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; });
       this.find = InputState.new({ placeholder: "Search docs" });
-      this.find.on("change", (_e, cx) => { this.query = this.find.value(); if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
+      this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
       this.find.on("submit", (_e, cx) => { const [first] = this.foundDocs().shown; if (first) this.openFound(first, cx); cx.notify(); });
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
@@ -764,6 +764,7 @@ export default class Docs extends View {
     else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
+    else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);
     else if (this.zoomed?.key(e, cx)) { /* it moved */ }
     else return;
     cx.stop_propagation(); cx.notify();
@@ -933,7 +934,7 @@ export default class Docs extends View {
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
     return { all, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
   }
-  clearSearch() { this.find.set_value(""); this.query = ""; this.only = null; this.cards.reset(); }
+  clearSearch() { this.find.set_value(""); this.query = ""; this.only = null; this.allFound = false; this.cards.reset(); }
 
   // A doc found by words that stand together in its text opens with them found.
   openFound({ doc, inText }, cx) {
@@ -1080,12 +1081,14 @@ export default class Docs extends View {
   arrow(t, id, open, tall) { return div().w(8).h(tall).flex_none().flex().items_center().justify_center().text_color(t.dim).child(swap(id, open, `${ICON}/chevron-right.svg`, `${ICON}/chevron-down.svg`, ICON_PX)); }
 
   // A heading that folds what's under it, with how many that is. `tint` colors its name and `lit` its count.
-  foldable(t, key, name, many, rows, { strong = false, tint = t.muted, count = t.dim } = {}) {
+  foldable(t, key, name, many, rows, { strong = true, tint = t.foreground, count = t.dim } = {}) {
     const open = this.isOpen(key), { pad, gap } = this.rowEdge();
     return [v_flex().child(lit(t, `more-${key}`, h_flex(), { radius: 8 }).py(6).gap(gap).px(pad).items_center().cursor_pointer().on_click((_e, cx) => { this.fold(key, cx); cx.notify(); })
-      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(14).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(String(many)))))
+      .child(this.arrow(t, `arrow-${key}`, open, 20)).child(h_flex().h(20).gap(8).items_center().text_size(strong ? 14 : 13).when(strong, (e) => e.font_semibold()).when(!strong, (e) => e.font_medium()).text_color(tint).child(div().child(name)).child(div().text_color(count).child(String(many)))))
       .children(this.motion.folded(key, open, rows, 2))];
   }
+  // The rest of a long section, folded, quieter than a section's own heading.
+  rest(t, key, name, many, rows) { return many ? this.foldable(t, key, name, many, rows, { strong: false, tint: t.dim }) : []; }
   isOpen(key) { return opensFirst(key) ? !this.unfolded.has(`shut:${key}`) : this.unfolded.has(key); }
 
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
@@ -1095,7 +1098,7 @@ export default class Docs extends View {
     return byDay(byTask(docs)).map(([name, rows]) => {
       const key = `day:${name}`, docsIn = (rows) => rows.reduce((sum, row) => sum + row.docs.length, 0), many = docsIn(rows), draw = (row) => (row.folder ? this.folder(t, row, name) : this.line(t, row.docs[0], { day: name }));
       const [first, rest] = newest(rows, IN_DAY);
-      return { key, name, many, body: this.foldable(t, key, name, many, () => [...first.map(draw), ...(rest.length ? this.foldable(t, `rest:${name}`, "Earlier", docsIn(rest), () => rest.map(draw)) : [])]) };
+      return { key, name, many, body: this.foldable(t, key, name, many, () => [...first.map(draw), ...this.rest(t, `rest:${name}`, "Earlier", docsIn(rest), () => rest.map(draw))]) };
     });
   }
   dayHead(t, name, many) { return h_flex().pl(this.rowEdge().text).pb(4).gap(8).text_size(13).font_medium().text_color(t.dim).child(div().child(name)).child(div().child(String(many))); }
@@ -1104,7 +1107,7 @@ export default class Docs extends View {
     return KINDS.map((kind) => [kind, sorted.filter((d) => aboutOf(d).kind === kind)]).filter(([, of]) => of.length).map(([kind, of]) => {
       const recent = byDay(of).filter(([name]) => RECENT.includes(name)).flatMap(([, some]) => some), [first] = newest(recent, IN_KIND), rest = of.slice(first.length), key = `kind:${kind.id}`;
       return { key, name: kind.many, many: of.length, kind, body: this.foldable(t, key, kind.many, of.length, () => [...first.map(line),
-        ...(rest.length ? this.foldable(t, `older:${kind.id}`, "Older", rest.length, () => byDay(rest).flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name, some.length)), ...some.map(line)])) : [])], { strong: true, tint: inkOf(t, kind) }) };
+        ...this.rest(t, `older:${kind.id}`, "Older", rest.length, () => byDay(rest).flatMap(([name, some]) => [v_flex().pt(10).child(this.dayHead(t, name, some.length)), ...some.map(line)]))], { tint: inkOf(t, kind) }) };
     });
   }
 
@@ -1113,8 +1116,8 @@ export default class Docs extends View {
   chips(t, name, all, onPick, picked = null) {
     return h_flex().id(name).flex_wrap().gap(6).children(all.map(({ id, label, many, kind }) => {
       const on = picked === id, back = picked !== null && !on, hue = kind && hueOf(t, kind.color);
-      return lit(t, `${name}-${id}`, h_flex(), { radius: 6, color: kind ? `${hue}24` : t.hover, press: t.selected }).h(24).px(8).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
-        .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.background).text_color(kind ? inkOf(t, kind, back) : on ? t.foreground : t.muted)
+      return lit(t, `${name}-${id}`, h_flex(), { radius: 6, color: kind ? `${hue}24` : t.selected, press: t.selected }).h(24).px(8).gap(6).flex_none().items_center().cursor_pointer().text_size(TEXT_PX).font_medium()
+        .bg(kind ? `${hue}${on ? "38" : "14"}` : on ? t.selected : t.hover).text_color(kind ? inkOf(t, kind, back) : on ? t.foreground : t.muted)
         .on_click((_e, cx) => { onPick(id, cx); cx.notify(); }).child(label).child(div().text_color(on ? t.muted : t.dim).child(String(many)));
     }));
   }
@@ -1188,15 +1191,17 @@ export default class Docs extends View {
     const holds = new Set([...needs, ...updated]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
+    const [best, others] = newest(found, IN_DAY);
     const search = () => searchBox(t, "find", this.find, this.finding, { found: searching ? found.length : null, clear: (cx) => this.clearSearch(cx) });
-    const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => lines(docs, asks), { strong: true, tint: t.foreground, count })) }] : [];
+    const above = (key, name, docs, asks, count) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, docs.length, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count })) }] : [];
     // The switch sits on the heading of what it changes, so what comes first stays put.
-    const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).child(div().flex_1()).children(tool ? [tool] : []);
+    const sections = days ? this.byDays(t, rest) : this.byKinds(t, rest), under = (el) => v_flex().pl(edge).pr(pad).child(el), titled = (name, tool = null) => h_flex().h(ROW).gap(8).items_center().text_size(14).font_semibold().child(div().text_color(t.foreground).child(name[0])).child(div().text_color(t.dim).child(String(name[1]))).children(tool ? [div().ml_auto().child(tool)] : []);
     const everything = rest.length ? [{ key: "everything", body: under(v_flex().pt(space).pb(6).gap(8).child(titled([holds.size || folding.size ? "Everything else" : "All docs", rest.length], switcher("view", views, this.view, t, (id, cx) => { this.group(id); cx.notify(); })))
-      .when(sections.length > 2, (e) => e.child(this.chips(t, "to", sections.map(({ key, name, many, kind }) => ({ id: key, label: name, many, kind })), (key, cx) => this.goTo(key, cx)).ml(sections[0].kind ? 0 : -8)))) },
-      ...sections.map(({ key, body }, i) => ({ key, body: v_flex().when(i > 0, (e) => e.pt(14)).children(body) }))] : [];
-    const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(8).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; }, only ?? "") : titled(["Found", matched.length]))))
-      .child(v_flex().gap(2).children(found.map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()), hit })))) }] : [];
+      .when(sections.length > 2, (e) => e.child(this.chips(t, "to", sections.map(({ key, name, many, kind }) => ({ id: key, label: name, many, kind })), (key, cx) => this.goTo(key, cx))))) },
+      ...sections.map(({ key, body }, i) => ({ key, body: v_flex().pt(i ? 20 : 8).children(body) }))] : [];
+    const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
+      .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()), hit, chip: !only }))))
+      .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
     const parts = [...above("waiting", "Still waiting", waiting, true, t.ansi9), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));

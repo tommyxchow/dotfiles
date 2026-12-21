@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const { questionsIn, breaksIn, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
+const { questionsIn, breaksIn, startOf, missedSome, answerText, splitAsk } = await loadMod("tc-docs/questions.js");
 
 const doc = (text) => parseDoc("x.md", `# Picks\n\nVerdict: needs you: pick.\n\n${text}`, 2026);
 const asked = (text) => questionsIn(doc(text)).map((q) => [q.id, q.title, q.options.map((o) => `${o.letter}${o.recommended ? "*" : ""}`).join(" ")]);
@@ -183,4 +183,8 @@ test("each question after the first is set off where it begins: at its picture, 
   assert.deepEqual(at(`${pic}${ask(1)}${pic}${ask(2)}`), ["image"]);
   assert.deepEqual(at(`${pic}${ask(1)}${ask(2)}`), ["text: **2. Whi"], "two that share a picture");
   assert.deepEqual(at(`${ask(1)}## Later\n\n${pic}${ask(2)}`), ["h2: Later"]);
+  const two = (n) => `- **${n}a. One.** Yes.\n- **${n}b. Two.** No.\n\n`, shared = `## Picks\n\n${two(1)}${pic}${two(2)}`, d = doc(shared);
+  assert.deepEqual(at(`## Picks\n\n${two(1)}Now the next.\n\n${two(2)}`), ["text: - **2a. "], "one heading over both");
+  assert.deepEqual(at(shared), ["image"]);
+  assert.equal(d.blocks[startOf(d, questionsIn(d)[1])].kind, "image", "and a jump lands there too");
 });

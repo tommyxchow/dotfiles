@@ -1665,6 +1665,13 @@ test("a long section shows its newest rows and folds the rest, in both views", a
   click(find(draw(), "more-rest:Today"), cx); assert.equal(rows(), 30);
   docs.runCommand("view=kind", cx);
   assert.deepEqual([rows(), text(find(draw(), "more-older:plan"))], [8, "Older22"]);
+  docs.runCommand("search=task", cx);
+  assert.deepEqual([rows(), text(find(draw(), "all-found")), text(find(draw(), "find-count"))], [20, "Show 10 more", "30"]);
+  click(find(draw(), "all-found"), cx); assert.equal(rows(), 30);
+  docs.runCommand("search=", cx);
+  host.state.shared["tc.docs"].since = 0; host.state.shared["tc.docs"].seen = {};
+  assert.deepEqual([rows(), text(find(draw(), "more-rest:reading"))], [20, "More10"]);
+  host.state.shared["tc.docs"].since = NOW * 2;
   docs.docs.splice(10); assert.equal(rows(), 10, "never a fold over one or two");
 });
 

@@ -209,6 +209,10 @@ test("search looks in every day kept, at the title, the story, the name, the kin
   assert.equal((await type("work")).length, 12, "what it finds isn't held to a week");
   const real = Date.now; Date.now = () => real() + 86400_000;
   try { assert.deepEqual(await type("decided yesterday"), [], "a page left open past midnight"); } finally { Date.now = real; }
+  for (const clear of [() => page.click("activity-find-clear"), () => page.docs.key({ key: "escape", keystroke: "escape" }, page.cx)]) {
+    await type("work"); assert.equal(text(page.at("activity-find-count")), "12");
+    await clear(); assert.deepEqual([page.docs.activity.query, page.docs.activity.hits, page.at("activity-find-count")], ["", null, null]);
+  }
   assert.deepEqual(await type("nothing like it"), []);
   assert.match(text(page.at("activity-list")), /Nothing matches "nothing like it"\./);
   assert.deepEqual(await type("brand new"), []);

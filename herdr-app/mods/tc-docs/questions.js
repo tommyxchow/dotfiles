@@ -107,15 +107,18 @@ function read(doc) {
   return result;
 }
 export const questionsIn = (doc) => read(doc).found;
+// Where a question's own words are: at its title, or at its first choice where the title is over the
+// question before it too, as one "## Picks" is over 1a, 1b, 2a and 2b.
+const wordsAt = (all, q) => (q.at <= (all[all.indexOf(q) - 1]?.options.at(-1).at ?? -1) ? q.options[0].at : q.at);
 // Where to start reading a question: at the pictures and tables right above it, which are what it's
 // about, or above the first of a run of questions that share them. With none there, at its own words.
 export function startOf(doc, question) {
-  const all = questionsIn(doc), shows = (i) => ["image", "table"].includes(doc.blocks[i]?.kind);
+  const all = questionsIn(doc), own = (q) => wordsAt(all, q), shows = (i) => ["image", "table"].includes(doc.blocks[i]?.kind);
   let first = question;
-  for (let i = all.indexOf(question) - 1; i >= 0 && all[i].options.at(-1).at + 1 === first.at; i--) first = all[i];
-  let at = first.at;
+  for (let i = all.indexOf(question) - 1; i >= 0 && all[i].options.at(-1).at + 1 === own(first); i--) first = all[i];
+  let at = own(first);
   while (shows(at - 1)) at--;
-  return at < first.at ? at : question.at;
+  return at < own(first) ? at : own(question);
 }
 // Where a question after the first begins, as block indexes, for the line that sets it off from the one
 // before: at what it's about, or at its own words where that's shared, and above a heading right over it.
@@ -123,7 +126,7 @@ const begins = new WeakMap();
 export function breaksIn(doc) {
   if (begins.has(doc)) return begins.get(doc);
   const at = questionsIn(doc).slice(1).map((question, i) => {
-    const after = questionsIn(doc)[i].options.at(-1).at, start = startOf(doc, question), own = start > after ? start : question.at;
+    const after = questionsIn(doc)[i].options.at(-1).at, start = startOf(doc, question), own = start > after ? start : wordsAt(questionsIn(doc), question);
     return own - 1 > after && /^h\d$/.test(doc.blocks[own - 1].kind) ? own - 1 : own;
   });
   begins.set(doc, new Set(at));
