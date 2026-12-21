@@ -2162,8 +2162,9 @@ export default class Changes extends View {
       .when(numbered, (e) => e.cursor_pointer()
         .child(div().absolute().inset_0().when(selected, (e) => e.bg(t.foreground + "1f")).hover((s) => s.bg(selected ? t.foreground + "2b" : t.foreground + "14"))))
       .child(div().w(3).h_full().flex_none().when(commented, (e) => e.bg(t.accent)))
+      // A picked line's number is a gray up, since the dim one falls to 3:1 over the tint and the pick.
       // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
-      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : t.dim).child(number === undefined ? "" : String(number))))
+      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().text_color(commented ? t.accent : selected ? t.muted : t.dim).child(number === undefined ? "" : String(number))))
       // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
       // sits midway between the numbers and the code.
       .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? greenText(t) : t.ansi1).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
