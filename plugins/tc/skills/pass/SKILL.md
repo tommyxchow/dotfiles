@@ -21,7 +21,7 @@ If a review this session found nothing on this tree and nothing changed since th
 - A pass is not a code review; that is `review`. Don't look for bugs or examine the design or the meaning of the code unless it blocks a pass step, such as a stale API, a leftover, a polish finding, or the gate. Step 1 applies findings a review already confirmed, which is not bug hunting.
 - Don't add tests to prove the slice is correct. The only new tests are step 1's.
 - Don't push.
-- Commit only after the report says `✅ Ready to commit.`, following the git rules. A `❌ Not yet.` slice stays uncommitted.
+- Commit only after the report says `✅ Ready to commit.`, following the git rules. A `❌ Not yet.` slice stays uncommitted. The commit message ends with one line that starts `Checked:` and names each check that ran, then each one skipped with its reason, like `Checked: local check, fresh review, uat skipped: no screen`.
 - A correctness bug that a pass notices on its way through, like price math that breaks the repo's own rule, holds the verdict at `❌ Not yet.` even though the pass didn't go looking for it. The report offers the fix through `tdd` with the pick you'd make, like rounding half-cents to the nearest cent, so a yes is all it takes; a rule inside the product is a pick to recommend, not a question for the user.
 - Stay within this slice. Here, "Ready to commit" means the slice is clean enough to commit. It is not a claim that the whole task is correct and complete.
 - Don't add your own size tiers. Polish decides how much to review by size. Vet decides by what could have gone stale, not by how many files changed. `quick` and step 4's small-slice skip are the only tiers this skill sets, and `quick` hands the same word to polish.
