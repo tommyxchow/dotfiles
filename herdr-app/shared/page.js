@@ -11,10 +11,11 @@ import { textPx } from "./lines.js";
 import { lit, checkOver } from "./motion.js";
 import { TEXT, ROW, FLOAT_PAD } from "./look.js";
 
-// Where a full line of docs holds 71 characters in Allo and 68 in Libron. 45 to 75 is the
-// usual advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8). Text is 16 to
+// Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
+// advice for reading at length (Bringhurst), and 80 the most (WCAG 1.4.8), but docs are mostly short
+// bullets to skim, and 560, at 71, felt narrow (question 264, December 2026). Text is 16 to
 // read, 14 in tables and code, 18 and 22 in headings, and 30 in a title, 24 in a narrow pane.
-export const TEXT_WIDTH = 560;
+export const TEXT_WIDTH = 640;
 export const titleSize = (width) => (width < 560 ? 24 : 30);
 
 // The font a page is set in, title to tables. Settings > Look offers two (make-layout.mjs): Serif,
