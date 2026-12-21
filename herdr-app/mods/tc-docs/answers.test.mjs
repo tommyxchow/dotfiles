@@ -1024,6 +1024,25 @@ test("a note being typed as its question is worded another way goes on in the sa
   assert.equal(kept()[first].note, "Make it small.");
 });
 
+test("a note being typed as its doc moves is kept where the doc went, in the same box", async () => {
+  for (const how of ["blur", "rest"]) {
+    const page = await open(), moved = "~/.claude/plans/moved.md", { answers } = page.docs, input = page.type(0, "Only after tests");
+    input.listeners.focus({}, page.cx);
+    page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
+    await page.docs.load(page.cx);
+    if (how === "blur") input.listeners.blur({}, page.cx);
+    const doc = page.docs.docs.find((one) => one.key === moved);
+    answers.notes.forEach((note) => { if (note.typed) note.typed = 1; });
+    answers.tick(doc);
+    const all = host.state.shared["tc.docs.answers"];
+    assert.equal(all[moved].said[page.q[0]]?.note, "Only after tests", how);
+    assert.equal(all[KEY]?.said[page.q[0]]?.note, undefined, "and not where it was");
+    assert.equal(answers.notes.get(`${moved}|${page.q[0]}`).input, input);
+    input.set_value("Only after tests pass"); input.listeners.change({}, page.cx); input.listeners.blur({}, page.cx);
+    assert.equal(host.state.shared["tc.docs.answers"][moved].said[page.q[0]].note, "Only after tests pass");
+  }
+});
+
 test("an answer that was on its way when its session took the verdict out is still logged", async () => {
   const page = await open(), list = host.state.exec, logged = [];
   host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.at(-1)); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };

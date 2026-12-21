@@ -8,7 +8,7 @@ import { hc, run, shared, setShared, terminals } from "herdr";
 import { needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, isAnswered, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
-import { state, setDone, askAgain } from "./store.js";
+import { state, setDone, askAgain, keyNow } from "./store.js";
 import { plain } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
@@ -321,7 +321,7 @@ export class Answers {
       input.on("change", (_e, cx) => {
         const value = input.value(), filled = Boolean(value.trim());
         if (!note.typed) { // What's kept can have changed since the last key.
-          const kept = answersTo(doc).said[note.q.key]?.note ?? "";
+          const kept = answersTo(note.doc).said[note.q.key]?.note ?? "";
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
         }
@@ -334,11 +334,22 @@ export class Answers {
         cx.notify();
       });
       input.on("focus", (_e, cx) => { note.focused = true; cx.notify(); });
-      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.keepNotes(note.doc); cx.notify(); });
+      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.move(); this.keepNotes(note.doc); cx.notify(); });
       this.notes.set(key, note);
     }
   }
 
+  // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now.
+  move() {
+    for (const [from, note] of this.notes) {
+      const { doc, q } = note, now = keyNow(doc.key);
+      if (now === doc.key) continue;
+      note.doc = { ...doc, key: now }; note.key = this.noteKey(note.doc, q);
+      this.notes.delete(from);
+      if (note.typed || !this.notes.get(note.key)?.typed) this.notes.set(note.key, note);
+      if (this.writing?.key === from) this.writing = { key: note.key, question: q.key };
+    }
+  }
   // Takes what isn't sent along to a question its session just worded another way, with the box you may be typing in.
   catchUp(doc) {
     if (!sendUnderWay(doc)) reword(doc);
@@ -379,7 +390,7 @@ export class Answers {
   }
   // Who was told of its last round stays with it.
   about(doc, q) { return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) }; }
-  tick(doc) { adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
+  tick(doc) { this.move(); adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc); }
 
   pick(doc, q, letter) {
     if (this.sending(doc) || answersTo(doc).said[q.key]?.sent) return;
