@@ -168,7 +168,7 @@ export class ImageView {
       .when(Boolean(inside), (e) => (this.drag ? e.cursor_grabbing() : e.cursor_grab())).when(!inside, (e) => e.cursor_pointer());
     return stage.child(shade(div().id("zoomed-behind").absolute().top(0).left(0).size_full().bg(t.background)))
       .child(size
-        ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().when(phase !== "open", (e) => e.rounded(7)))
+        ? faded(moving(div().id("zoomed-picture").absolute().left(place.x).top(place.y).w(place.width).h(place.height)), home && !this.from).child(image(path).size_full().rounded(7))
         : div().w_full().h(this.room.height).flex().items_center().justify_center().child(path ? image(path).max_w(room.width - 48).max_h(this.room.height - 48) : div().max_w(Math.min(CAPTION, room.width - 48)).text_size(16).text_color(t.muted).child(noPicture(this.alt, this.src, this.loading))))
       .when(Boolean(caption.words && (path || this.loading)), (e) => e.child(under(shade(div().id("zoomed-caption")).absolute()).left(0).right(0).flex().justify_center()
         // Zoomed in, it would lie over the picture.

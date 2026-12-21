@@ -46,7 +46,7 @@
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, TextView, ScrollHandle, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, window } from "herdr";
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
@@ -922,8 +922,7 @@ export default class Docs extends View {
     // Its buttons sit right under the tab bar's, which are 28 wide, 4 apart and 12 from the edge.
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
-      .child(div().id("find-text").flex_1().min_w(0).h(28).px(9).flex().items_center().rounded(7).border_1().border_color(focused ? t.accent : `${t.dim}cc`)
-        .child(Input.new(input).h_full().w_full().text_size(13).text_color(t.foreground)))
+      .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
       // Its slot fits the widest place among these matches, or a two-digit one, and it ends at the right, so "of 17" holds still.
       .child(h_flex().id("find-count").flex_none().min_w(figuresPx(`${most} of ${most}`, 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.ansi9 : t.muted).child(figures(says, 13)))
       .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
@@ -1425,7 +1424,7 @@ export default class Docs extends View {
       .child(h_flex().id("open-docs").flex_1().min_w(0).gap(4).overflow_x_scroll().track_scroll(this.strip)
         .children((!docs || (doc && this.width < BARE) ? [] : this.tabbed()).map((doc) => tab(`tab-${doc.key}`, doc.title, doc.key === this.active, (cx) => this.show(doc.key, cx))
           // The doc being read keeps a readable tab when the others have to shrink.
-          .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight ? e.max_w_full() : e).flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
+          .max_w(roomy ? 336 : 232).min_w(tight ? 120 : 90).when(doc.key === this.active, (e) => (tight || this.tabbed().length === 1 ? e.max_w_full() : e).flex_none()).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
           .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); })
           .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
             .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); })
