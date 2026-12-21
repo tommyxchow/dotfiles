@@ -988,6 +988,7 @@ export default class Docs extends View {
     if (this.glide.goal !== null) { this.jumpedTo = null; this.held = null; this.glide.stop(); }
     if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
     else if (e.key === "escape" && this.zoomed) this.closeImage(cx);
+    else if (e.key === "escape" && this.contents) this.contents = false;
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
     else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);

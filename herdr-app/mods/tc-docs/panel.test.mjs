@@ -1435,6 +1435,8 @@ test("the toolbar's button for the list stays put, and opens the list only while
   assert.deepEqual([menu(1500), menu(800)], [false, true]);
   docs.width = 1500; draw(); docs.width = 800;
   assert.equal(find(draw(), "contents-menu"), null, "it doesn't open again by itself after the list was there");
+  menu(600); docs.key({ key: "escape" }, context());
+  assert.equal(find(draw(), "contents-menu"), null, "Escape closes it, like any menu");
 });
 
 test("a question's cards end at the text's edge too", async () => {
