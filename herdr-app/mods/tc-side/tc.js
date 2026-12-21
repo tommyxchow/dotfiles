@@ -2,6 +2,7 @@
 // Not part of Herdr's sheet-side.
 
 import { appHome } from "herdr";
+import { amberText } from "./shared/status.js";
 
 // The dotfiles badge script, linked into this folder by the dotfiles installer, so the
 // spaces list and the pipeline count lines the same way.
@@ -9,7 +10,7 @@ export const badgeScript = () => `${appHome()}/mods/tc-side/badge.mjs`;
 
 // Amber as words: the theme's brighter amber, which is its darker one in light mode, where
 // the plain amber has 3:1 contrast on the sidebar and this has 4.3:1. Marks keep the plain one.
-export { amberText } from "./shared/status.js";
+export { amberText };
 
 // A badge's colors: red for a failed or cancelled check or requested changes, orange while
 // checks run, green once approved.
