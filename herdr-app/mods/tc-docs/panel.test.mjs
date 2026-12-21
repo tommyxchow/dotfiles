@@ -4089,14 +4089,14 @@ const pieceText = (draw, name, i) => text(find(draw(), `piece-${key(name)}|${i}`
 test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again on the page", async () => {
   const { docs, draw, cx } = await open({ "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}`, "none.md": "# None\n\nVerdict: good, nothing for you\n\nText.\n", "bare.md": `# Bare${SUMMED}`, "plain.md": "# Plain\n\nText.\n" });
   docs.show(key("a.md"), cx);
-  assert.match(text(cardOf(draw)), /^GoodNothing for you.*One menu, not two\..*It closes on Esc\.$/s);
+  assert.match(text(cardOf(draw)), /^Nothing needs you- One menu, not two\..*It closes on Esc\.$/s);
   assert.doesNotMatch(text(cardOf(draw)), /TL;DR/, "under a verdict it needs no name");
   assert.deepEqual([1, 2, 3].map((i) => pieceText(draw, "a.md", i)), ["", "", ""]);
   assert.match(pieceText(draw, "a.md", 4), /How/);
   docs.show(key("bare.md"), cx);
   assert.match(text(cardOf(draw)), /^TL;DR.*One menu/s, "with no verdict it says what it is");
   docs.show(key("none.md"), cx);
-  assert.equal(text(cardOf(draw)), "GoodNothing for you"); assert.equal(find(draw(), "tldr"), null);
+  assert.equal(text(cardOf(draw)), "Nothing needs you"); assert.equal(find(draw(), "tldr"), null);
   docs.show(key("plain.md"), cx);
   assert.equal(cardOf(draw), null, "with neither there's no card");
 });

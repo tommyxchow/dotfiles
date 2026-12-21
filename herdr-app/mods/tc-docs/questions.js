@@ -4,6 +4,7 @@
 // calls, so Node tests it directly.
 
 import { hash, plain } from "./shared/markdown.js";
+import { BARE_ASK, numbered } from "./docs.js";
 
 export { isAnswered, answerText } from "./shared/answer-text.js";
 
@@ -164,10 +165,9 @@ export const missedSome = (doc) => read(doc).missed;
 
 // What a doc asks, for a list that shows it away from the doc: its verdict's words, or where those are only numbers, as in
 // "needs you: 41 and 42" or "answer question 41", the questions themselves.
-const BARE = /^(?:(?:please )?answer )?(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/i;
 export function askOf(doc) {
   const words = doc.verdict.text, said = plain(words);
-  if (!BARE.test(said)) return words;
+  if (!BARE_ASK.test(said)) return words;
   const asked = questionsIn(doc), spelled = ({ id, title }) => `${id}. ${title}${/[.?!…:][)"”’]*$/.test(title) ? "" : "."}`;
   // One the doc doesn't have, like one only on HQ's board, keeps its number. Between a range's two ends only the doc's own count.
   const all = [...said.matchAll(/(\d+)(?:(?: to |-|–)(\d+))?/g)].map(([, from, to]) => {
@@ -176,8 +176,7 @@ export function askOf(doc) {
     const lost = (id) => (!id || some.some((q) => q.id === id) ? [] : [`Question ${id}.`]);
     return { named, words: [...lost(from), ...some.map(spelled), ...lost(to)].join(" ") };
   });
-  const bare = said.replace(/^(?:please )?(?:answer )?(?:questions? )?|\.$/gi, "");
-  return all.some(({ named }) => named) ? all.map(({ words }) => words).join(" ") : `${/^\d+$/.test(bare) ? "Question" : "Questions"} ${bare}`;
+  return all.some(({ named }) => named) ? all.map(({ words }) => words).join(" ") : numbered(said);
 }
 
 // "wait=<path> from t14k": the doc, and the terminal whose session asks.

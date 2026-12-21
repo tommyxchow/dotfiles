@@ -64,7 +64,7 @@ test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all 
   for (const i of all) { page.hover(i); await page.click(`comment-${i}`); page.type(`on ${i}`); await page.click("comment-add"); }
   assert.deepEqual(kept().list.map((c) => c.on.kind), ["text", "h2", "table", "text", "verdict"]);
   assert.match(text(page.at("tldr")), /Short one\.on \d.*Not sent yet/s, "in the card, under its point");
-  assert.match(text(page.at("top-card")), /nothing for you.*on -1/is);
+  assert.match(text(page.at("top-card")), /nothing needs you.*on -1/is);
   assert.match(text(page.at("answer-bar")), /^5 unsent comments/);
 });
 

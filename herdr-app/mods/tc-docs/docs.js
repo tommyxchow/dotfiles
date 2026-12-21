@@ -187,7 +187,7 @@ const searched = new WeakMap();
 function partsOf(doc) {
   if (searched.has(doc)) return searched.get(doc);
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
-  if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: doc.verdict.text, kind: "text" });
+  if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
   const page = doc.blocks.map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind })).filter(({ kind }) => kind !== "image" && kind !== "front");
   // The TL;DR is in the card at the top, so it comes before a line written over it.
   const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
@@ -394,10 +394,32 @@ export const taskName = (doc) => (doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0
 // worker's report only repeats the folder's name.
 export const faceOf = (docs, state) => docs.find((d) => needsYou(d, state)) ?? docs.find((d) => !isReport(d)) ?? docs[0];
 
+// A verdict as its page says it, { label, text }. "Good" grades the doc and leaves open what it means for you, so it reads as
+// Home's own words for that, without a "nothing for you" after them that says it twice. One that asks only by number says it's a question.
+export const BARE_ASK = /^(?:(?:please )?answer )?(?:questions? )?\d+(?:(?:,? (?:and|or) |, ?| to |-|–)\d+)*\.?$/i;
+export function verdictIn(verdict) {
+  const { kind, label, text } = verdict;
+  if (label === "Good" || asksNothing(verdict)) return { label: "Nothing needs you", text: withoutNothing(text) };
+  const said = plain(text);
+  return { label, text: kind === "needs" && BARE_ASK.test(said) ? numbered(said) : text };
+}
+// The phrase goes whole, with bold that's only around it, or the words stay as written. Bold that ends in it closes after its last word.
+function withoutNothing(text) {
+  const bare = text.replace(/(\*\*|__)(nothing (?:needs you|(?:is )?(?:left )?for you)(?: now| here)?[.:;]?)\1/gi, "$2");
+  const cut = bare.replace(TWICE, (match, before, next) => (/\S[*_]$/.test(match) ? before.trimEnd() + next : before + next.toUpperCase()));
+  return cut === bare ? text : cut.trim();
+}
+// "21" as "Question 21", and "41 and 42" as "Questions 41 and 42".
+export function numbered(text) {
+  const bare = text.replace(/^(?:please )?(?:answer )?(?:questions? )?|\.$/gi, "");
+  return `${/^\d+$/.test(bare) ? "Question" : "Questions"} ${bare}`;
+}
+
 // What a row says under a doc's title. A doc that needs you has a red dot, so a "Nothing for you" that
 // says no more than that is left out, down every row of the list. One with a comma after it, or a word
 // that turns it, like "nothing for you; but CI is red", says more and keeps its words.
-const ALONE = /(^|[.!?] )nothing (?:is )?(?:left )?for you(?: now| here)?\s*(?:[.:;]+(?!\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\b)\s*|$)(.?)/gi;
+const saysNothing = (phrase) => new RegExp(`(^|[.!?] )nothing (?:${phrase})(?: now| here)?\\s*(?:[.:;]+(?!\\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\\b)\\s*|$)(.?)`, "gi"), FOR_YOU = "(?:is )?(?:left )?for you", ALONE = saysNothing(FOR_YOU);
+const TWICE = saysNothing(`needs you|${FOR_YOU}`); // Under "Nothing needs you", either says it again.
 // Kept for each doc, since the list draws often and a doc saved again is a new one.
 const gists = new WeakMap();
 export function gist(doc) {
@@ -456,7 +478,7 @@ export function searchDocs(docs, query, state, now = Date.now()) {
   return docs.map((doc) => {
     if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
     const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict?.kind !== "needs" && verdict?.label, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
+    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, verdict && verdict.kind !== "needs" && `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
       .filter(Boolean).join(" ").toLowerCase();
     const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
     if (!weakest) return null;

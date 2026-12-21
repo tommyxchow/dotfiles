@@ -48,7 +48,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, home, window } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
@@ -1640,13 +1640,14 @@ export default class Docs extends View {
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);
     const { parts, rewritten } = marks(doc), stops = this.changesIn(doc), size = short ? 24 : titleSize(width);
+    const read = v && verdictIn(v);
     // The theme's stronger red and green, since the plain ones are hard to read on their own tint.
     const ink = asks ? t.ansi9 : v?.kind === "good" ? t.ansi10 : color;
     // One size for the label and its sentence, so they read as one line. Color and weight tell them apart.
-    const label = () => div().flex_none().text_size(16).line_height(1.5).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : v.label, ink, this.selects(doc, HEAD.label)));
+    const label = () => div().flex_none().text_size(16).line_height(1.5).font_semibold().child(copyable(`label-${doc.key}`, done ? "Done" : read.label, ink, this.selects(doc, HEAD.label)));
     const says = () => this.found(t, doc, 0, "verdict").reduce((el, hit) => el.highlight_range(...hit),
-      TextView.markdown(`verdict-${doc.key}`, v.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
-    const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(v.text), (e) => e.child(says()));
+      TextView.markdown(`verdict-${doc.key}`, read.text).selectable(true).on_link_click((url, cx) => this.openLink(url, doc)(cx)).on_selection_change(this.selects(doc, HEAD.verdict)));
+    const text = () => div().min_w(0).text_size(16).line_height(1.5).font_medium().text_color(t.foreground).when(Boolean(read.text), (e) => e.child(says()));
     const act = () => (done ? this.button(t, "undo-done", "Undo", () => setDone(doc, false), null, true) : this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), "check"));
     const { box, card } = lookOf(t);
     // Only the verdict has its color, so a long TL;DR under it stays as easy to read as the page.
@@ -1657,8 +1658,9 @@ export default class Docs extends View {
         .when(next.kind === "type" && doc.step.at === undefined, (e) => { const copy = this.copies.at(`words-${doc.key}`, next.words); return e.child(this.button(t, "copy-words", copy.done ? "Copied" : "Copy", (cx) => copy.click(cx), null, true)); })
         .child(this.button(t, "mark-done", "Mark as done", () => setDone(doc, true), null, true))
         .when(Boolean(next.closed), (e) => e.child(div().px(4).text_size(13).text_color(t.muted).child(`${next.closed} has closed.`)))));
-      // A narrow pane gives the words the whole width, under the label and the button. With no button they fit beside the label.
+      // A narrow pane gives the words the whole width, under the label and the button.
       if (narrow && v.kind === "needs") return own.child(v_flex().gap(8).child(h_flex().items_center().justify_between().gap(10).child(label()).child(act())).child(text()));
+      if (narrow) return own.child(v_flex().gap(2).child(label()).child(text()));
       return own.child(h_flex().gap(10).items_start().child(label()).child(text().flex_1()).when(v.kind === "needs", (e) => e.child(act())));
     };
     const news = !parts ? null : rewritten ? "Mostly new to you" : `${stops ? counted(stops) : "Changed"} since you read it`;

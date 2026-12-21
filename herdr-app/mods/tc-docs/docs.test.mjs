@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { splitBlocks, columnsOf, plain, imageSize, literal } from "../../shared/markdown.js";
 
-const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo } = await loadMod("tc-docs/docs.js");
+const { parseDoc, brief, when, inFull, byDay, searchDocs, searchWords, spotsOf, lineKeys, changedLines, changedPieces, groupDocs, byTask, taskName, tally, statusOf, findRepeats, isFinished, needsYou, parseListing, docLink, titleFromFile, findIn, shareAbove, gist, faceOf, beside, handsTo, verdictIn } = await loadMod("tc-docs/docs.js");
 
 const doc = (text, file = "x.md") => parseDoc(file, text, 2026);
 
@@ -24,6 +24,41 @@ test("a verdict keeps its own words when they carry more than the label", () => 
   assert.equal(doc("# T\n\nVerdict: paused for the night.\n").verdict.kind, "paused");
   assert.deepEqual(doc("# T\n\nVerdict: nothing for you; this records why.\n").verdict, { kind: "other", label: "Verdict", text: "Nothing for you; this records why." });
   assert.deepEqual(doc("# T\n\nVerdict: good\n").verdict, { kind: "good", label: "Good", text: "" });
+});
+
+test("a page says a good verdict as what it means for you, and a bare number as a question", () => {
+  const page = (verdict) => Object.values(verdictIn(doc(`# T\n\nVerdict: ${verdict}\n`).verdict));
+  assert.deepEqual(page("good"), ["Nothing needs you", ""]);
+  assert.deepEqual(page("good, nothing for you: live on **this PC**."), ["Nothing needs you", "Live on **this PC**."]);
+  assert.deepEqual(page("good, one look open to a veto"), ["Nothing needs you", "One look open to a veto"]);
+  assert.deepEqual(page("good, nothing for you until CI passes"), ["Nothing needs you", "Nothing for you until CI passes"], "a condition stays");
+  assert.deepEqual(page("nothing for you; this records why."), ["Nothing needs you", "This records why."]);
+  assert.deepEqual(page("good, nothing needs you. It's live."), ["Nothing needs you", "It's live."], "never the same words twice");
+  assert.deepEqual(page("good. **Nothing for you.** It's live."), ["Nothing needs you", "It's live."], "its bold goes with it");
+  assert.deepEqual(page("good, **live now. Nothing for you.**"), ["Nothing needs you", "**live now.**"], "and bold around more still closes");
+  for (const kept of ["Live on this PC, and nothing needs you.", "It says \"nothing needs you.\" on Home", "Nothing needs you: but CI is red", "`2 ** 3` and `4 ** 5` both work", "**Nothing for you** until CI passes"]) assert.equal(page(`good, ${kept}`)[1], kept, "left as written");
+  assert.deepEqual(page("shipped: live on this PC"), ["Shipped", "Live on this PC"], "a word that says what happened stays");
+  assert.deepEqual(page("it depends on the font."), ["Verdict", "It depends on the font."]);
+  assert.deepEqual([page("needs you: 21"), page("needs you: questions 41 and 42."), page("needs you: pick 21")], [["Needs you", "Question 21"], ["Needs you", "Questions 41 and 42"], ["Needs you", "Pick 21"]]);
+});
+
+test("a number in bold or code is a question too", () => {
+  const page = (verdict) => verdictIn(doc(`# T\n\nVerdict: ${verdict}\n`).verdict).text;
+  assert.deepEqual([page("needs you: **21**"), page("needs you: **questions 21 and 22**"), page("needs you: answer `21`")], ["Question 21", "Questions 21 and 22", "Question 21"]);
+});
+
+test("a search for what needs you leaves out docs that say nothing does, unless it says nothing", () => {
+  const made = (name, verdict) => ({ ...doc(`# ${name}\n\nVerdict: ${verdict}\n`), key: name, path: `/docs/${name}.md`, at: 0, hash: name });
+  const docs = [made("Asks", "needs you: pick a menu"), made("Live", "good, nothing for you: live"), made("Bare", "good")];
+  const found = (query) => searchDocs(docs, query, { since: 0, seen: {}, done: {} }, 0).map((hit) => hit.doc.key).sort();
+  assert.deepEqual([found("needs you"), found("needs")], [["Asks"], ["Asks"]]);
+  assert.deepEqual([found("nothing needs you"), found("good")], [["Bare", "Live"], ["Bare", "Live"]]);
+});
+
+test("words in the verdict are found as the page says them", () => {
+  const d = doc("# T\n\nVerdict: good, nothing for you: live now.\n\nText.\n");
+  assert.deepEqual(findIn(d, "live").map(({ text, from, to }) => text.slice(from, to)), ["Live"]);
+  assert.deepEqual(findIn(d, "nothing for you"), [], "words the page leaves out");
 });
 
 test("a bold verdict, one that wraps, and one that says needs you without a colon all read", () => {
