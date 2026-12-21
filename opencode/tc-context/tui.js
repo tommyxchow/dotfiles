@@ -21,21 +21,22 @@ const CTX_HIGH_MIN_WINDOW = 1_000_000;
 
 function run(command, args) {
   return new Promise((resolve) =>
-    execFile(command, args, { windowsHide: true, timeout: 20_000 }, (error, stdout) =>
+    execFile(command, args, { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
       resolve(error ? null : stdout)));
 }
 
 // The TUI process is the opencode binary itself, so this reaches the same
 // server without depending on PATH.
-async function server(...args) {
+async function reply(...args) {
   const stdout = await run(process.execPath, ["api", ...args]);
   if (!stdout) return null;
   try {
-    return JSON.parse(stdout).data;
+    return JSON.parse(stdout);
   } catch {
     return null; // A reply cut off mid-write; the next turn publishes again.
   }
 }
+const server = async (...args) => (await reply(...args))?.data ?? null;
 
 // The statusline's format: tokens in K, or M with one decimal from a million up.
 function tok(n) {
@@ -61,7 +62,7 @@ const CLEARED = ["model=", "effort=", "ctx=", "ctxhigh="];
 async function labelsFor(sessionID) {
   // The newest two entries are a finished turn's idle record and its last
   // reply, whose token counts are the prompt's size. Anything more pulls in
-  // whole tool outputs and can pass execFile's output limit.
+  // whole tool outputs.
   const messages = await server(
     "session.message.list", "--param", `sessionID=${sessionID}`, "--param", "order=desc", "--param", "limit=2");
   if (!messages) return null;
@@ -117,25 +118,43 @@ async function logClose(sessionID, text) {
   child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: process.cwd(), name: session?.title, last_assistant_message: text }));
 }
 
-// The messages typed since the last look, the oldest first, each told once.
+// The last message of each session the log has taken, by its id and time. Until there is one, only what is
+// typed after this window opened counts.
 const heard = new Map();
-async function logSaid(sessionID) {
-  const last = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
-    "--param", "order=desc", "--param", "type=user", "--param", "limit=5")) ?? [];
-  const before = heard.get(sessionID), at = last.findIndex((m) => m.id === before);
-  if (!last.length || at === 0) return;
-  heard.set(sessionID, last[0].id);
-  // The first look at a session takes only the message that started this turn.
-  for (const { text, time } of last.slice(0, before && at > 0 ? at : 1).reverse()) {
-    // One with no digit answers nothing by number.
-    if (!/\d/.test(text ?? "")) continue;
-    await new Promise((resolve) => {
-      const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "said"], { windowsHide: true, timeout: 20_000 }, resolve);
-      child.stdin?.on("error", () => {}); // No node, or no log on this machine.
-      child.stdin?.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: sessionID, prompt: text, typed_at: time?.created }));
-    });
+let opened = 0;
+
+// The messages typed since then, the oldest first. A page is five, since most turns have one, and more
+// are read until the last one taken, or an older one, turns up.
+async function typedSince(sessionID) {
+  const list = (...params) => reply("session.message.list", ...[`sessionID=${sessionID}`, "type=user", ...params].flatMap((one) => ["--param", one]));
+  const last = heard.get(sessionID) ?? { at: opened }, since = [];
+  let page = await list("order=desc", "limit=5");
+  while (page?.data) {
+    // The last one isn't there once it was undone, and what is older was read before it.
+    const at = page.data.findIndex((m) => m.id === last.id || m.time.created < last.at);
+    since.push(...(at < 0 ? page.data : page.data.slice(0, at)));
+    if (at >= 0 || !page.data.length || !page.cursor?.next) return since.reverse();
+    page = await list(`cursor=${page.cursor.next}`, "limit=50");
   }
+  return []; // A page that can't be read now is read at the next turn.
 }
+
+// Whether the log took a message. It says no when it couldn't be reached or written.
+const taken = ({ text, time }, sessionID) => new Promise((resolve) => {
+  const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "said"], { windowsHide: true, timeout: 20_000 }, (error) => resolve(!error));
+  child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+  child.stdin?.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: sessionID, prompt: text, typed_at: time.created }));
+});
+
+// Each is told until the log takes it, one look at a time so none is told twice.
+let saying = Promise.resolve();
+const logSaid = (sessionID) => (saying = saying.then(async () => {
+  for (const message of await typedSince(sessionID)) {
+    // One with no digit answers nothing by number.
+    if (/\d/.test(message.text ?? "") && !(await taken(message, sessionID))) return;
+    heard.set(sessionID, { id: message.id, at: message.time.created });
+  }
+}).catch(() => {}));
 
 async function saveClose(terminal, text) {
   // A session in a private test window (herdr-app/try.sh) is nobody's worker, whatever its name.
@@ -170,6 +189,7 @@ async function saveDocs(sessionID) {
 
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
 function setup(api) {
+  opened = Date.now();
   const terminal = process.env.HC_TERMINAL_ID;
   const routeSession = () => {
     const route = api.ui.router.current();
@@ -178,7 +198,7 @@ function setup(api) {
   const settled = new Set(["session.execution.succeeded", "session.execution.interrupted", "session.execution.failed"]);
   const stopSaving = api.data.listen(({ details: event }) => {
     if (event.data?.sessionID !== routeSession()) return;
-    if (terminal && event.type === "session.execution.started") logSaid(event.data.sessionID).catch(() => {});
+    if (terminal && event.type === "session.execution.started") logSaid(event.data.sessionID);
     if (!settled.has(event.type)) return;
     const { sessionID } = event.data;
     saveDocs(sessionID).catch(() => {});

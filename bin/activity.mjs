@@ -272,22 +272,23 @@ const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.j
 const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && ask.to === me.address);
 
 // Writes down `found`, each { ask, pick, note }, unless that is what stands. One that came back can be answered in the
-// same words again, and one answered another way since `typedAt` stays. The sidebar takes an answer a moment later.
+// same words again, and one answered another way since `typedAt` stays, by when that was typed, since both can be read
+// late. The sidebar takes an answer a moment later.
 const TAKEN_MS = 60_000;
 function unsaid(found, now, typedAt = now) {
   const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
     const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    return last && (last.at > typedAt || ((ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
+    return last && ((last.typedAt ?? last.at) > typedAt || ((ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
   };
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address }));
+const asAnswers = (fresh, me, typedAt) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address, ...(typedAt && { typedAt }) }));
 function writeAnswers(found, me, now, typedAt) {
   const fresh = unsaid(found, now, typedAt), asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];
   const said = saidIn(fresh), paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))], who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
-  const answers = asAnswers(fresh, me);
+  const answers = asAnswers(fresh, me, typedAt);
   append({ id: newId(now), kind: "decided", ...decision(asks, said), by: who.length === 1 ? who[0] : "", links: paths.filter((file) => fs.existsSync(file)), answers }, now);
   return asks;
 }
@@ -301,7 +302,7 @@ function said(input, now = Date.now()) {
   // docs share is one question again among the session's own.
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
-  if (!me) return;
+  if (!me) throw new Error("hc didn't say which terminal this is, so what this message answers wasn't written down");
   const before = lately(), found = answersTyped(message, open.filter(heardBy(me)));
   writeAnswers(found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)), me, now, Number.isFinite(typedAt) ? typedAt : now);
 }

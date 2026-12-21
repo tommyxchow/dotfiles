@@ -757,6 +757,24 @@ test("an answer typed to HQ is written down when the same number was answered el
   }
 });
 
+test("a correction typed before the first answer was read still counts, and one read out of order doesn't", () => {
+  const where = asked([questionAt("/d/a.md", "20")]), at = Date.now() - 60_000;
+  type(where, "20a", { typed_at: at });
+  type(where, "20b", { typed_at: at + 1000 });
+  assert.deepEqual(answersOf(where).map((one) => one.pick), ["a", "b"]);
+  type(where, "20a", { typed_at: at + 500 });
+  assert.deepEqual(answersOf(where).map((one) => one.pick), ["a", "b"]);
+});
+
+test("a message whose session can't be told isn't taken as read", () => {
+  const where = asked([questionAt("/d/a.md", "20")]);
+  writeFileSync(join(where.home, "get"), "process.exit(1)");
+  if (process.platform !== "win32") writeFileSync(join(where.home, "bin/hc"), "#!/bin/sh\nexit 1\n");
+  const r = cli(["said"], { ...where, input: JSON.stringify({ prompt: "20a" }) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /hc didn't say which terminal/);
+});
+
 test("a number a live session asks too takes the doc, and one answered elsewhere earlier doesn't get in the way", () => {
   const where = asked([questionAt("/d/live.md", "7", "t9"), questionAt("/d/old.md", "7", null)]);
   assert.match(cli(["answer", "7b"], where).stderr, /more than one doc has a question 7/);
