@@ -5,7 +5,7 @@ import { read, write } from "./one-read.js";
 
 // By doc, and the session that asked, if it said:
 // { [doc's key]: { from: { address, name }, said: { [question's key]: { pick, note, sent, copied } } } }.
-// `sent` is when it went, `was` is the answer that went before one changed since, `corrects` when it went for one opened again in Docs, and `sending` beside `from` is when a send still under way began,
+// `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
 // with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs.
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
@@ -44,7 +44,8 @@ export function merged(there, early) {
   const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied ? 0 : answer?.sent || answer?.was?.sent || 0);
   if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: words(there?.note) ? there.note : early.note };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
-  if (!words(there?.note) || words(there.note) === words(early.note) || there.sent) return early;
+  // One it was changed from went with that answer.
+  if (!words(there?.note) || [early, there.was, there.corrects].some((one) => one && words(there.note) === words(one.note)) || there.sent) return early;
   const { pick, note, words: said, sent } = early;
   return { ...early, note: there.note, words: null, sent: null, was: sent ? { pick, note, words: said, sent } : early.was };
 }
@@ -52,7 +53,7 @@ export function merged(there, early) {
 // Changed after it was sent, and not sent again yet.
 export const isChanged = (answer) => Boolean(answer?.was && !answer.sent);
 // When the answer went that one still to send corrects, or 0.
-export const correctsAt = (answer) => (!answer || answer.sent ? 0 : answer.was?.sent ?? answer.corrects ?? 0);
+export const correctsAt = (answer) => (!answer || answer.sent ? 0 : answer.was?.sent ?? answer.corrects?.sent ?? 0);
 
 // hc holds a message while the session's box has a draft in it, so a send can take minutes. One
 // not renewed for this long belongs to a page that closed during it.

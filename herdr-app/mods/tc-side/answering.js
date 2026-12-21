@@ -176,8 +176,8 @@ export class Answering {
       // Its letter is the board's, which can be another choice in the doc. HQ has the answer, so it stays as its words.
       const said = { pick: pick || null, note, sent: at };
       const heard = { words: null, ...sentNow(asAsked(ask), onBoard && ask.doc ? inDoc(said, ask.board, ask.options) : said, { at, to: to || typed, who: ask.boardKey ? ask.who : null, via: ask.boardKey ? true : Boolean(to) && to !== typed }) };
-      // A note written while it waited still has to go.
-      this.keep(ask, before.includes(nameOf(one)) ? merged(this.answer(ask), heard) : heard);
+      // A note written meanwhile still has to go.
+      this.keep(ask, merged(this.answer(ask), heard));
       if (ask.doc && ask.path) told.add(ask.path);
     }
     if (fresh.at(-1).at > last) setShared(HEARD, fresh.at(-1).at);

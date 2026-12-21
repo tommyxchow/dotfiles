@@ -1819,6 +1819,20 @@ test("an answer that waited for HQ keeps a note written meanwhile, which still h
   assert.deepEqual([docsAnswer().pick, docsAnswer().note, docsAnswer().sent, docsAnswer().was.sent], ["b", "only on weekdays", null, 5000]);
 });
 
+test("an answer typed in chat leaves a note still to send in Docs, unless it says the same or that note went before", async () => {
+  const doc = asking(), hear = async (kept, more = {}) => {
+    const { sections } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: { k1: kept } } } } });
+    sections.answering.hear([typedAt(9000, { id: "1", key: "k1", pick: "a", doc: PICKS, to: "t5", typed: "t5", ...more })], []);
+    const { pick, note, sent, was } = host.state.shared["tc.docs.answers"][doc.key].said.k1;
+    return [pick, note, sent, was?.sent ?? null];
+  };
+  assert.deepEqual(await hear({ pick: null, note: "Keep until March" }), ["a", "Keep until March", null, 9000], "the pick went, and the note still has to");
+  assert.deepEqual(await hear({ pick: "b", note: "" }), ["a", "", 9000, null], "a pick gives way to the later one");
+  assert.deepEqual(await hear({ pick: null, note: "Keep until March" }, { note: "Keep until March" }), ["a", "Keep until March", 9000, null]);
+  assert.deepEqual(await hear({ pick: "b", note: "Until March", was: { pick: "a", note: "Until March", sent: 5000 } }, { pick: "b" }), ["b", "", 9000, null], "told already, with the answer it corrects");
+  assert.deepEqual(await hear({ pick: "b", note: "Until March", corrects: { sent: 5000, note: "Until March" } }, { pick: "b" }), ["b", "", 9000, null], "or with the one opened again in Docs");
+});
+
 test("a second answer typed in chat leaves no words of the first beside it", async () => {
   const wait = board.replace("a, pick: three sections / b: one list", "a, pick: wait / b: deploy"), { sections } = await answerHQ({ files: { [BOARD]: wait, [PICKS]: "# Picks" }, shared: worded("Hold", "Deploy") });
   const hear = (...said) => sections.answering.hear(said, sections.inbox.answers().groups);
@@ -1960,8 +1974,8 @@ test("a correction started on the Docs page shows here, though the doc has worde
   const was = docsAnswer();
   host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [{ ...doc.questions[0], key: "k9", title: "The menu look?" }] }];
   const now = (more) => { host.state.shared["tc.docs.answers"] = { [doc.key]: { said: { k1: was, k9: { pick: "b", note: "", asked: was.asked, ...more } } } }; tick(); return text(row("question-row-10")); };
-  assert.match(now({ corrects: was.sent - 1 }), /Sent 10a/, "one from before that answer is no correction of it");
-  assert.match(now({ corrects: was.sent }), /Your pick 10b/);
+  assert.match(now({ corrects: { sent: was.sent - 1 } }), /Sent 10a/, "one from before that answer is no correction of it");
+  assert.match(now({ corrects: { sent: was.sent } }), /Your pick 10b/);
 });
 
 test("a pick on a question that was sent back, taken back, leaves it sent back", async () => {

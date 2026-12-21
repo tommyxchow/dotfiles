@@ -449,7 +449,7 @@ export class Answers {
   change(doc, q) {
     const { pick, note, sent } = answersTo(doc).said[q.key];
     this.unfolded.delete(this.noteKey(doc, q));
-    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: sent } } });
+    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note } } } });
   }
 
   // ---- drawing
