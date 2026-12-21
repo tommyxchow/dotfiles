@@ -4,7 +4,7 @@
 
 import { div, svg, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
-import { layoutOptions } from "herdr";
+import { layoutOptions, settings } from "herdr";
 import { listOf, columnsIn, manyColumns, literal, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { textPx } from "./lines.js";
@@ -202,6 +202,29 @@ export class SectionLinks {
         cx.spawn(async (cx) => { await cx.sleep(COPIED_MS); if (this.copied === id) this.copied = null; cx.notify(); });
       },
     };
+  }
+}
+
+// The buttons on a page's code blocks: Copy, and one that stops a block's long lines from wrapping, which
+// is kept for each block by its text. `copies` is a SectionLinks of plain words, and `hold` is what keeps
+// the reader's place as a block changes height.
+const RULER = "0".repeat(50), CHAR = 7.8; // Near enough for the first frame.
+const readUnwrapped = () => JSON.parse(localStorage.getItem("unwrapped") ?? "[]");
+export class CodeButtons {
+  constructor(copies, hold = () => {}) { this.copies = copies; this.hold = hold; this.char = CHAR; this.unwrapped = readUnwrapped(); }
+  at(key, block) {
+    const { code, id: text } = codeOf(block), id = `${key}|${text}`, on = !this.unwrapped.includes(id);
+    return {
+      char: this.char, copy: this.copies.at(id, code),
+      // The newest hundred are kept, far more than anyone would set by hand.
+      wrap: { on, click: () => { this.hold(); const kept = readUnwrapped(); this.unwrapped = on ? [...kept, id].slice(-100) : kept.filter((l) => l !== id); localStorage.setItem("unwrapped", JSON.stringify(this.unwrapped)); } },
+    };
+  }
+  // How wide a letter of code is, which only drawing some says. It's out of sight.
+  ruler(cx) {
+    const { mono, mono_md } = cx.theme().typography;
+    return div().absolute().top(0).left(0).opacity(0).whitespace_nowrap().font_family(mono).text_size(mono_md.size)
+      .on_size_change((size, cx) => { const char = size.width / (settings().zoom ?? 1) / RULER.length; if (Math.abs(char - this.char) > 0.01) { this.char = char; cx.notify(); } }).child(RULER);
   }
 }
 

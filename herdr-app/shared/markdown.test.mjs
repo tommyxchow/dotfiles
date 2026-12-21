@@ -25,6 +25,16 @@ test("a file's first heading is its title, and one after other text stays where 
   assert.equal(pageOf("```sh\n# not a title\n```\n").title, null);
 });
 
+test("code set in under a list item is a piece of its own, however deep, and the item goes on after it", () => {
+  const read = (text) => pageOf(text).blocks.map((b) => [b.kind, b.text]);
+  assert.deepEqual(read("1. One\n   - Two\n\n     ```sh\n     pnpm dev\n       --open\n     ```\n     Then this.\n   - Three\n"),
+    [["text", "1. One\n   - Two"], ["code", "```sh\npnpm dev\n  --open\n```"], ["text", "Then this."], ["text", "   - Three"]]);
+  assert.deepEqual(read("10. Ten\n\n    ~~~\n    a\n\n  b\n    ~~~\n    ```\n    c\n    ```\n").map(([kind]) => kind), ["text", "code", "code"], "one after another, and code that sits further out");
+  assert.deepEqual(read("1. One\n   ```\n   a\n   ```\n   Then this.\n2. Two\n").slice(2), [["text", "   Then this."], ["text", "2. Two"]], "the next item isn't part of the words before it");
+  assert.deepEqual(read("Text.\n\n    ```\n    shown as it is\n    ```\n").map(([kind]) => kind), ["text"], "with no list over it, it's an example of a fence");
+  assert.deepEqual(read("- One\n\nText.\n\n      ```\n      x\n      ```\n").map(([kind]) => kind).includes("code"), false, "nor once the list has ended");
+});
+
 test("a picture on the web is a link, since opening a file fetches nothing, and a local one is drawn", () => {
   const { blocks } = pageOf("[![CI](https://example.com/ci.svg)](https://example.com) ![](https://example.com/a.png)\n\n[![Shot](shot.png)](https://example.com)\n\n`![x](https://example.com/b.png)`\n");
   assert.deepEqual(blocks.map((b) => [b.kind, b.src ?? b.text]), [

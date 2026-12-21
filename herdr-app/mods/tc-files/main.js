@@ -84,7 +84,7 @@ import { iconButton, switcher, switchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, titleSize, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { TEXT, ROW, BAR, RADIUS, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, edge } from "./shared/look.js";
 import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
@@ -223,6 +223,7 @@ export default class Files extends View {
     this.query = ""; this.results = null;
     this.page = null; this.pagesOpened = 0; this.asCode = new Set();
     this.links = new SectionLinks((block) => sectionLink(this.page?.title ?? basename(this.file.path), block.text, this.file.abs));
+    this.codeButtons = new CodeButtons(new SectionLinks((words) => words));
     this.quickInput = InputState.new({ placeholder: "Go to file" });
     this.quickInput.on("change", (_e, cx) => { this.setQuick(this.quickInput.value(), cx); cx.notify(); });
     this.quickInput.on("submit", (_e, cx) => { const m = this.matches()[this.quickAt]; if (m) this.show({ path: m.path }, cx); cx.notify(); });
@@ -810,8 +811,9 @@ export default class Files extends View {
       .child(v_flex().id(`page-${file.abs}`).size_full().font_family(pageFont()).overflow_y_scrollbar().mode("hover").track_scroll(file.scroll)
         .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
         .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
-          onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block) }))))
-        .child(div().h(64).flex_none()));
+          onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null }))))
+        .child(div().h(64).flex_none()))
+      .child(this.codeButtons.ruler(cx));
   }
 
   selectedLine() {

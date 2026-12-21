@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { ROW, BAR, BESIDE_AT } from "../../shared/look.js";
 
-const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
+const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
 
 async function render(props, state = {}) {
   host.reset({ props, ...state });
@@ -740,6 +740,15 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
 
   await run((cx) => find(draw(), "as-page").handlers.on_click({}, cx));
   assert.ok(panel.page);
+});
+
+test("a page's block of code copies without its fences", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": "# Api\n\nRun:\n\n```bash\npnpm dev\n```\n" }); let copied = null;
+  await run((cx) => panel.show({ path: "README.md" }, cx));
+  const button = () => findAll(draw(), (n) => String(n.elementId).startsWith("copy-") && text(n).trim() === "Copy")[0];
+  await run((cx) => button().handlers.on_click({}, { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }));
+  assert.equal(copied, "pnpm dev");
+  assert.equal(button(), undefined, "it says Copied");
 });
 
 test("a page's table too narrow for its columns scrolls sideways", async () => {

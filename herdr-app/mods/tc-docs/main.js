@@ -58,7 +58,7 @@ import { searchBox } from "./search-box.js";
 import { scaledTo } from "./zoom.js";
 import { HANDOFF, HERE, PLACES, folders, slash, shownDocs, usual, otherPlace, canOpen, cameFrom, toggleDocs, moveDocs, openAt, namePanes, openActivity, openDoc, waitWith, tidyWaiting } from "./shared/docs-open.js";
 import { codeOf, plain, resolvePath, sectionAt, sectionLink } from "./shared/markdown.js";
-import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks } from "./shared/page.js";
+import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, changeBar, CHANGED, drawPiece, markedWords, topsOf, scrollToTop, SectionLinks, CodeButtons } from "./shared/page.js";
 import { iconButton, toggleButton, textButton, switcher } from "./shared/buttons.js";
 import { hoverCard } from "./shared/hover-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -90,8 +90,6 @@ const OUTLINE_FROM = 3;
 const READING_LINE = 90;
 const AFTER = 96; // The space after a doc's last piece.
 const HOLD = 1000; // How long a resize's new heights have to come in.
-const RULER = "0".repeat(50), CHAR = 7.8; // Near enough for the first frame.
-const readUnwrapped = () => JSON.parse(localStorage.getItem("unwrapped") ?? "[]"); // The blocks whose long lines don't wrap.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
 
@@ -127,7 +125,7 @@ export default class Docs extends View {
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.strip = ScrollHandle.new(); // The tabs.
       this.heights = new Map(); this.images = new Map();
-      this.char = CHAR; this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
+      this.width = 0; this.height = 0; this.entering = false; this.zoomed = null; this.leaving = null; this.pane = null; this.pressed = null; this.contents = false; this.outlineTall = 0; this.taken = 0; this.from = null; this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
@@ -140,7 +138,7 @@ export default class Docs extends View {
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
       this.copies = new SectionLinks((words) => words);
-      this.unwrapped = readUnwrapped();
+      this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
@@ -855,13 +853,11 @@ export default class Docs extends View {
 
   // What its strip's buttons do. A block stays as it was set, wrapped or not, while its code does.
   codeAt(doc, index) {
-    const { code, id: text } = codeOf(doc.blocks[index]), id = `${doc.key}|${text}`, on = !this.unwrapped.includes(id);
+    const { code } = codeOf(doc.blocks[index]);
     const before = doc.blocks[index - 1], hands = before?.kind === "text" ? handsTo(before.text) : null;
     const to = hands && (hands.session === null ? this.sessionOf(doc) : this.sessions.named(hands.session));
     return {
-      char: this.char, copy: this.copies.at(id, code),
-      // The newest hundred are kept, far more than anyone would set by hand.
-      wrap: { on, click: () => { this.holdPlace(); const kept = readUnwrapped(); this.unwrapped = on ? [...kept, id].slice(-100) : kept.filter((l) => l !== id); localStorage.setItem("unwrapped", JSON.stringify(this.unwrapped)); } },
+      ...this.code.at(doc.key, doc.blocks[index]),
       act: to?.address && code.trim() ? { label: `Open ${to.name} with this typed`, short: `Type into ${to.name}`, tip: "Types this in there, and you send it", click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)) } : null,
     };
   }
@@ -1286,13 +1282,6 @@ export default class Docs extends View {
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
-  // How wide a letter of code is, which only drawing some says. It's out of sight.
-  ruler(cx) {
-    const { mono, mono_md } = cx.theme().typography;
-    return div().absolute().top(0).left(0).opacity(0).whitespace_nowrap().font_family(mono).text_size(mono_md.size)
-      .on_size_change((size, cx) => { const char = size.width / (settings().zoom ?? 1) / RULER.length; if (Math.abs(char - this.char) > 0.01) { this.char = char; cx.notify(); } }).child(RULER);
-  }
-
   // With `cx`, from a click, it flies out of its place in the doc. A command just shows it.
   openImage(found, cx = null) {
     const flies = Boolean(cx && found.size);
@@ -1354,7 +1343,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       .when(this.here() === ACTIVITY || this.activity.any() || this.open.some((key) => this.doc(key)) || this.ahead("back") >= 0 || this.ahead("forward") >= 0, (e) => e.child(this.tabs(t)))
       .when(this.width > 0, (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : div().flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t))))
-      .child(this.ruler(cx))
+      .child(this.code.ruler(cx))
       .when(Boolean(bar), (e) => e.child(bar))
       .when(this.contents && Boolean(doc) && !this.across(doc).outlined, (e) => e.child(this.contentsMenu(t, doc)))
       .when(Boolean(shown), (e) => e.child(shown.draw(t, { width: this.width, height: this.height }, ICON, (cx) => this.closeImage(cx))));

@@ -334,20 +334,33 @@ function paragraphs(text) {
 // The doc in pieces the page can lay out on its own: headings (so the outline can jump to
 // them), tables (one of many columns goes past the text), code, images (which markdown text can't draw), and
 // the text between them. A piece's text is the doc's own, so a changed line can be found in it.
+// A code block under a list item can be set in by more than a fence outside one may be, by what its item is
+// and up to 3 more. Its lines, and the item's lines after it, lose that, or alone they'd read as plain code.
+const DEEP = /^( {4,})(`{3,}|~{3,})/, LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
+const lead = (line) => /^ */.exec(line)[0].length;
 export function splitBlocks(body) {
   const blocks = [];
-  let buf = [], kind = "text", fence = null;
+  let buf = [], kind = "text", fence = null, items = [], inset = 0, resumed = false;
   const push = () => {
     const text = buf.join("\n").replace(/^(?:[ \t]*\n)+/, "").trimEnd();
     if (text && kind === "text") for (const part of paragraphs(text)) blocks.push({ kind, text: part });
     else if (text) blocks.push({ kind, text });
     buf = []; kind = "text";
   };
-  for (const line of body.split("\n")) {
-    const mark = FENCE.exec(line)?.[1];
+  for (const whole of body.split("\n")) {
+    const deep = !fence && DEEP.exec(whole), under = deep && items.findLast((at) => at <= deep[1].length);
+    if (!fence && whole.trim()) {
+      if (deep && deep[1].length - under <= 3) inset = deep[1].length;
+      else if (lead(whole) < inset) inset = 0;
+      const item = LIST_ITEM.exec(whole)?.[1].length;
+      // Past a code block in it, a list goes on with words, and "2." right after words isn't an item.
+      if (item && resumed && items.length && kind === "text") { push(); resumed = false; }
+      items = items.filter((at) => at <= lead(whole)); if (item) items.push(item);
+    }
+    const line = inset ? whole.slice(Math.min(inset, lead(whole))) : whole, mark = FENCE.exec(line)?.[1];
     if (fence) {
       buf.push(line);
-      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) { fence = null; push(); }
+      if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) { fence = null; push(); resumed = items.length > 0; }
       continue;
     }
     if (mark) { push(); kind = "code"; fence = mark; buf.push(line); continue; }
