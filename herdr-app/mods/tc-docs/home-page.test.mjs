@@ -142,7 +142,7 @@ test("a step has the same sign as in HQ's status, and the one it's at that of it
 
 test("work a helper has, or agents that share a folder, never says no agent is on it", async () => {
   const helped = { ...PR, taken: true }, page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [helped])) });
-  assert.equal(text(page.at("section-loose")), "Other work1Fix uploads#3 in review");
+  assert.equal(text(page.at("section-loose")), "Other workFix uploads#3 in review");
   const half = await mod({ page: "agents", ...shared(CLEAR, work([agent("nav", "working")], [helped])), width: 480 });
   localStorage.setItem("agents.view", "steps");
   assert.doesNotMatch(text(half.at("work-pr")), /No agent/);
@@ -151,10 +151,33 @@ test("work a helper has, or agents that share a folder, never says no agent is o
 test("work no agent has is a line under the cards, on Home and on Agents, and opens where it is", async () => {
   for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
     const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-    assert.equal(text(page.at("section-loose")), "Other work1Fix uploads#3 in review, no agent on it", name);
+    assert.equal(text(page.at("section-loose")), "Other workFix uploads#3 in review, no agent on it", name);
     page.click("loose-pr");
     assert.deepEqual(page.opened, ["https://x/pull/3"]);
   }
+});
+
+test("one row of other work has its heading beside it, and more or a narrow page put the heading over them", async () => {
+  const heads = async (rows, width) => kids((await mod({ page: "home", width, ...shared(CLEAR, work([agent("nav", "working")], rows)) })).at("section-loose")).length;
+  assert.equal(await heads([PR], 740), 1);
+  assert.equal(await heads([PR, { ...PR, id: "pr2" }], 740), 2);
+  assert.equal(await heads([PR], 480), 2);
+});
+
+test("a card with several questions takes one line when Today would leave a half page, and two where there's room", async () => {
+  const several = { ...doc(1), title: "41. When does the digest go out? 42. What still goes out at once, and to whom of the team?" };
+  const long = { ...doc(2), title: "Pick the direction for the files panel, and say whether the old one stays for a week or two" };
+  const lines = async (items, width, height, id = "doc 1") => {
+    const card = (await mod({ ...shared(asks(items), work()), width, height })).at(`needs-${id}-card`);
+    return { of: findAll(card, (n) => style(n, "line_height") === "22px").length, tip: card.tip ?? find(card, `needs-${id}-card`)?.tip };
+  };
+
+  const half = await lines([several, long], 740, 990);
+  assert.equal(half.of, 1);
+  assert.equal(half.tip, several.title, "the rest is on hover");
+  assert.equal((await lines([several, long], 740, 990, "doc 2")).of, 2, "one question or a verdict's own words stay whole");
+  assert.equal((await lines([several], 740, 990)).of, 2, "alone");
+  assert.equal((await lines([several, long], 740, 2000)).of, 2, "a tall window");
 });
 
 test("how an agent stands is in words of its own, or its state's", async () => {

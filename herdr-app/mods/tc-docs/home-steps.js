@@ -62,12 +62,15 @@ export function steps(t, { work, at }) {
 }
 
 // "Retry failed uploads  #37 in review, no agent on it": what it is, how it stands, and that nobody has it, unless someone does.
-export function loose(t, { work }) {
+// Only one has its heading beside it, where that fits, so Home's Today stays in sight under it.
+export function loose(t, { work, at }) {
   if (!work?.loose?.length) return null;
-  return section("loose", heading(t, "loose", "Other work", work.loose.length), v_flex().children(work.loose.map((row) => {
+  const rows = work.loose.map((row) => {
     const [who, color] = nowOf(t, row);
     return pressable(t, `loose-${row.id}`, h_flex(), (cx) => { if (row.url) cx.open_url(row.url); else goTo(row.address); }).h(ROW).gap(8).items_center()
       .child(icon(row.icon, t.dim)).child(div().id(`loose-name-${row.id}`).min_w(0).truncate().when(!row.name.includes(", "), (e) => e.text_ellipsis_middle()).map(tipOn(t, `loose-name-${row.id}`, row.name)).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
       .child(div().flex_none().text_color(color === t.muted ? t.dim : color).child(row.taken ? who : `${who}, ${NO_AGENT.toLowerCase()}`)).when(Boolean(row.url), (e) => e.child(leaves(t)));
-  })));
+  });
+  if (rows.length === 1 && (at.two || at.abreast)) return section("loose", h_flex().gap(20).items_center().child(heading(t, "loose", "Other work")).child(rows[0].flex_1().min_w(0)));
+  return section("loose", heading(t, "loose", "Other work", rows.length), v_flex().children(rows));
 }
