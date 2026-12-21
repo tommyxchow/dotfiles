@@ -1414,7 +1414,7 @@ const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () =>
 const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
 
 test("Activity has all of today with a row for each session, which says how much more it did, and only then", async () => {
-  const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
+  const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "Nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
   const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);
   assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2, 1, 0].map((i) => `activity-row-e${i}`)]);
   assert.equal(text(row("section-activity")), "Activity11 todaySee all");

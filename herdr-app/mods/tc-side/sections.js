@@ -104,7 +104,7 @@ export class Sections {
   // anything, the last few from before it.
   inActivity(t, width) {
     const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX, today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
-    const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
+    const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
     // The newest terminal of a name, since a session started again keeps it.
     const live = new Map(terminals().filter((k) => k.state === "live" && k.program?.agent).sort((a, b) => (a.created_ms ?? 0) - (b.created_ms ?? 0)).map((k) => [nameOf(k), k.address]));
     this.width = width;
@@ -190,7 +190,8 @@ export class Sections {
   entry(t, entry, more, now, room, address) {
     const name = whose(entry), id = `activity-${entry.id}`, at = shortDay(entry.at, now), both = room >= NAME_AND_TIME || textPx(`${name}${at}`, TEXT) + GAP <= room;
     const row = v_flex().id(id).px(8).pt(6).pb(7).gap(1).rounded(RADIUS).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
-      .child(h_flex().gap(GAP).items_center().child(kindIcon(t, entry.kind)).child(line(entry.title).flex_1().min_w(0))
+      // A height of its own, or the digits' taller line would push the rows that have them apart.
+      .child(h_flex().h(LINE_PX).gap(GAP).items_center().child(kindIcon(t, entry.kind)).child(line(entry.title).flex_1().min_w(0))
         .when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(t.dim).child(figures(`+${more.length}`, TEXT)))))
       .child(h_flex().pl(INDENT_PX).gap(GAP).text_color(t.dim).child(h_flex().flex_1().min_w(0).when(Boolean(name), (el) => el.child(line(name).id(`${id}-by`).min_w(0)
         .when(Boolean(address), (by) => by.hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); goTo(address); })))))
