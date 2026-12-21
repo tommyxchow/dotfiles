@@ -204,6 +204,7 @@ test("a push whose only trouble is a job GitHub found no machine for is cancelle
   assert.deepEqual(said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0], ["failed"], "one with more bad jobs than it read may hide a real failure");
   assert.deepEqual(said("unknown", [one], answer(null))[0], ["failed"]);
   assert.deepEqual(said("silent", [one], "")[0], ["failed"], "with no answer the run's own word stands");
+  assert.deepEqual(said("folder", [failed("/kept/in/a/folder/actions/runs/1")], "")[0], ["failed"], "nor does an address with no server stop the look");
   assert.deepEqual(said("fine", [{ ...one, conclusion: "success" }], "")[2], [], "asked only about a failed run");
 });
 

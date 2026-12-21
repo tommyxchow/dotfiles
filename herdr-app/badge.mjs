@@ -262,7 +262,7 @@ async function excused(checkout, runs) {
   if (!failed.length) return runs;
   const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { conclusion annotations(first: 20) { nodes { message } } } }`;
   const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { ${jobsOf} } } }`).join(" ")} }`;
-  const answer = await ask(["api", "graphql", "--hostname", new URL(failed[0].url).host, "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
+  const answer = await ask(["api", "graphql", "--hostname", placeOf(failed[0].url).split("/")[0], "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
   const lost = new Set(failed.filter((_, i) => {
     const { totalCount, nodes: jobs } = answer?.data?.[`r${i}`]?.checkSuite?.checkRuns ?? {};
     return totalCount > 0 && totalCount === jobs.length && jobs.every((job) => job.conclusion === "CANCELLED" && job.annotations.nodes.some((note) => note.message.includes(NO_RUNNER)));
