@@ -248,3 +248,14 @@ test("the list of hidden tabs closes one with the middle button and stays for th
   find(list.render(cx), "hidden-tabs").handlers.on_key_down({ key: "enter" }, cx);
   assert.deepEqual(host.ran.at(-1), ["tab.select", { id: "two" }], "the last row was closed, so it's on the one before");
 });
+
+test("with the sidebar hidden or folded, the tabs start clear of macOS's own buttons", async () => {
+  const start = async (sidebar, zoom = 1) => style(await open({
+    window: { platform: "macos", titlebar: "none", fullscreen: false, visible: true }, settings: { zoom },
+    layout: { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", ...sidebar }] },
+  }).then((r) => r.draw()), "pl");
+  assert.equal(await start({ hidden: true, size: { px: 268 } }), 80, "they end at 68, and 12 after that");
+  const usual = await start({ size: { px: 268 } });
+  assert.equal(await start({ size: { px: 84 } }), usual, "folded, they're all over the sidebar");
+  assert.ok(await start({ size: { px: 84 } }, 0.5) > usual, "zoomed out, they reach past it");
+});

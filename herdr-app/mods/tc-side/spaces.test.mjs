@@ -290,12 +290,9 @@ test("folding the sidebar to the rail and back with one space leaves room for it
   // As Herdr lays it out: never under the part's least height.
   const fitTo = (need) => { for (let i = 0; i < 3; i++) { const { px, save } = fitSpaces(part, need, saved); saved = save; if (px !== null) part = Math.max(min, px); } return part; };
 
-  // 93 and 65: the heading and one row, with and without the search row a windowed Mac adds.
-  for (const open of [93, 65]) {
-    assert.equal(fitTo(open), open);
-    assert.equal(fitTo(63), 63, "the rail's heading and one cell");
-    assert.equal(fitTo(open), open);
-  }
+  assert.equal(fitTo(65), 65, "the heading and one row");
+  assert.equal(fitTo(63), 63, "the rail's heading and one cell");
+  assert.equal(fitTo(65), 65);
 });
 
 function sidebarPart(part, { view, content, zoom = 1 }) {

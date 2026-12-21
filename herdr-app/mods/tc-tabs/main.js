@@ -27,7 +27,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, isStill, lights, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
+import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, lightsRoom, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
 import { stateMark } from "./shared/work-states.js";
 
 const TAB_HEIGHT = 35;
@@ -382,9 +382,7 @@ export default class Tabs extends View {
     if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))
       run(sidebar?.hidden ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
-    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
-      ? Math.max(0, (root.traffic_lights[0] + 64) / zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
-      : 0;
+    const lightsPadding = Math.max(0, lightsRoom(root) - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0));
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;

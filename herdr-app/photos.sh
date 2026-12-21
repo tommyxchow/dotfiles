@@ -271,7 +271,7 @@ open_search() {
 # Sets a scene up from whatever the last one left, so it looks the same alone.
 arrange() {
   local rail=48
-  [ "$(uname -s)" != Darwin ] || rail=76
+  [ "$(uname -s)" != Darwin ] || rail=84
   case "$1" in
     rail-home) docs_tab off; side_panel off; sidebar "$rail"; home_half on "$2" ;;
     open-home) docs_tab off; side_panel off; sidebar "$OPEN"; home_half on "$2" ;;
