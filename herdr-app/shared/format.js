@@ -1,0 +1,50 @@
+// How the mods write a time, a date, a duration and a count, so each reads the same everywhere. Which form goes where is
+// "Numbers, times, and dates" in .claude/references/ui.md. By hand, since Herdr's engine has no Intl, and with nothing
+// imported, so it runs in Node too. The status line (bash), badge.mjs and the hq, retro and token-spend scripts can't
+// load it and keep a few lines of their own. test/formats.json holds what they all have to print.
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// "3:40pm"
+export function clock(at) {
+  const d = new Date(at), hour = d.getHours();
+  return `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
+}
+
+// Whole days between two times by the calendar, so 11pm to 1am is one. Rounded, since a day the clocks change isn't 24 hours.
+export const daysAgo = (at, now) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+
+// When something happened, in fewer words the longer ago it was: "3:40pm" today, "Yesterday", "Fri" up to six days back,
+// then "Dec 5", with its year when that isn't this one. `time` puts the clock after a day, where there's room for it.
+// `within` is for the middle of a sentence, "yesterday", and `spelled` for one that has room, "yesterday", "Friday", "December 5".
+export function day(at, { now = Date.now(), time = false, within = false, spelled = false } = {}) {
+  const d = new Date(at), days = daysAgo(at, now), cut = (name) => (spelled ? name : name.slice(0, 3));
+  if (days <= 0) return clock(at);
+  if (days >= 7) return `${cut(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === new Date(now).getFullYear() ? "" : `, ${d.getFullYear()}`}`;
+  const name = days > 1 ? cut(DAYS[d.getDay()]) : within || spelled ? "yesterday" : "Yesterday";
+  return time ? `${name} ${clock(at)}` : name;
+}
+
+// "Friday, December 5", and the exact moment for a tooltip, "Friday, December 5, 2026 at 3:40pm".
+export const longDay = (at) => { const d = new Date(at); return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+export const moment = (at) => `${longDay(at)}, ${new Date(at).getFullYear()} at ${clock(at)}`;
+
+// "1h 48m" where it's tight, its two largest units. A sentence or a tooltip has `words`, one unit spelled out: "3 minutes".
+export function duration(ms, { words = false } = {}) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+  if (words) return days ? count(days, "day") : hours ? count(hours, "hour") : minutes ? count(minutes, "minute") : "under a minute";
+  const two = (n, unit, rest, less) => `${n}${unit}${rest ? ` ${rest}${less}` : ""}`;
+  return days ? two(days, "d", hours % 24, "h") : hours ? two(hours, "h", minutes % 60, "m") : `${minutes}m`;
+}
+
+// "1,204", "1 file" and "1,204 files".
+export const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+export const count = (n, one, many = `${one}s`) => `${thousands(n)} ${n === 1 ? one : many}`;
+
+// "950", "1.2K", "12K", "1.2M", at most four characters, for a slot too tight for the number. Its tooltip has the whole one.
+export function compact(n) {
+  if (n < 1000) return String(n);
+  const [of, unit] = n < 999_500 ? [n / 1000, "K"] : [n / 1_000_000, "M"];
+  return `${of < 9.95 ? Math.round(of * 10) / 10 : Math.round(of)}${unit}`;
+}
