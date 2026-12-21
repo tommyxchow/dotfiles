@@ -43,8 +43,6 @@ export const PUBLIC_HOSTS = [
   "creativecommons.org", "doi.org", "fightforthehuman.com",
   // The licence link in the fonts' OFL.txt files, and Allo's author in its copyright line.
   "scripts.sil.org", "joshpuckett.me",
-  // Herdr, the public desktop app the mods are for: its official release downloads.
-  "herdr.dev",
   // RFC 2606 names reserved for examples.
   "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
 ];
