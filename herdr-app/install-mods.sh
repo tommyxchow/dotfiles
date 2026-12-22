@@ -213,6 +213,10 @@ copy_herdr_app_mods() {
       fi
     done
   done
+  # The two serifs dropped in December 2026: the four files of each that were ours, not a weight someone added.
+  for font in IBMPlexSerif Platypi; do
+    for style in Regular Italic Bold BoldItalic; do rm -f "$HERDR_APP_DIR/fonts/$font-$style.ttf" 2>/dev/null || true; done
+  done
   # Under set -e an unguarded node failure would end the whole install here.
   if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then
     printf "  WARN  herdr-app themes not checked: check-themes.mjs failed\n"
