@@ -59,9 +59,7 @@ export function columnsOf(room) {
 // A row of the table, the same with or without a second line, so the marks keep one rhythm, and how far a pressed
 // row's highlight reaches past the words it lines up.
 export const TABLE_ROW = 50, REACH = 8;
-// From how much room a list says whose each row is.
-export const WHOSE_AT = 560;
-// And from how much a doc's row has its kind beside its title.
+// From how much room a doc's row has its kind beside its title.
 export const KIND_AT = 480;
 // A card's padding, tighter on a short page, and from how much room its buttons sit beside the words.
 export const CARD_X = 13, CARD_Y = 10, CARD_Y_SHORT = 7, BESIDE_AT = 480;

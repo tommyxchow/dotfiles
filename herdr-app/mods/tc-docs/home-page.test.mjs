@@ -206,7 +206,7 @@ test("an area keeps the capitals of its name", async () => {
 
 test("what shipped reads as the change and not as its CI run, once each, and opens in Activity", async () => {
   const noon = at(0, 0), page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu"), ship("b", noon + 2, "feat(nav): add a menu"), ship("c", noon + 1, null, { title: "The banner is live" })] });
-  assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menunav-menu.*SiteThe banner is livenav-menu/);
+  assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/);
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
   page.click("shipped-a");
   assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "a", report: false });

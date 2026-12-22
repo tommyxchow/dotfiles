@@ -13,7 +13,6 @@ import { textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { LINE_PAD, heading, line, pressable, rows, section } from "./home-parts.js";
-import { WHOSE_AT } from "./home-style.js";
 
 // "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
 // session closed with is often only "CI passed for 8331a6ef".
@@ -39,15 +38,14 @@ export function shippedIn(entries, most) {
 // "Yesterday", or a day by its name and date.
 const dayName = (at, now) => (daysAgo(at, now) === 1 ? "Yesterday" : longDay(at));
 
-const AREA_MOST = 92, WHO = 116, TIME = 62;
+const AREA_MOST = 92, TIME = 62;
 export function shipped(t, view) {
   const now = Date.now(), days = shippedIn(view.log.entries, view.at.rows.shipped), room = view.at.main;
   if (!days.length) return null;
-  const today = daysAgo(days[0].at, now) <= 0, whose = room >= WHOSE_AT;
-  const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10 - (whose ? WHO + 10 : 0) - TIME - 10;
+  const today = daysAgo(days[0].at, now) <= 0;
+  const area = Math.min(AREA_MOST, Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2)))), left = room - area - 10 - TIME - 10;
   const row = ({ entry, area: about, words }) => { const id = `shipped-${entry.id}`; return line(t, id, () => openActivity(entry.id)).map(tipOn(t, id, wide(words, TEXT) > left ? words : null))
     .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about)).child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(words))
-    .when(whose, (e) => e.child(div().w(WHO).flex_none().flex().justify_end().text_color(t.dim).child(div().min_w(0).truncate().child(entry.by))))
     .child(div().w(TIME).flex_none().flex().justify_end().text_color(t.dim).child(clock(entry.at))); };
   // No count: Today's is of closing messages, and two of those can be one change.
   return section("shipped", heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), { says: "See all", go: () => openActivity("shipped") }),
