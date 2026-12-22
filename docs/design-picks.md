@@ -219,6 +219,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Worth a try:** on Home, each agent's icon walks along its steps, which "looks pretty cool too". It gets drawn at real size first, and built if it holds up (216a).
 - **Source:** 12/20, my words on `style-sheet/before-after.md`.
 
+### What's new since you read it is one solid blue
+
+![The same edited doc before, with a thin bar beside what is new, and after, with each new part in solid blue](design-picks/whats-new.webp)
+
+- **Won:** 58a: one blue behind everything new in a doc, joined into a block where new things touch, a small "New" beside a new section's heading, and a line at the top that says why I have the doc, or what changed since I read it.
+- **Lost:** the thin blue bar down the side, and a calmer version of the fill.
+- **Why:** "that new diff thing looks awesome cool" (12/21).
+- **Source:** 12/21, questions 50 and 58, and my words.
+
 ### Small motion, so it feels alive
 
 ![A card marked done gets a check, folds away, and the page turns green](design-picks/motion.webp)
