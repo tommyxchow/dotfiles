@@ -27,6 +27,7 @@ import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/m
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
+import { keeps } from "./keeps.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
@@ -351,6 +352,7 @@ export class Answers {
       if (known) { if (!known.typed && (!known.focused || known.input.value().trim() === said[q.key]?.told?.text) && known.input.value() !== kept) known.input.set_value(kept); continue; }
       const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, doc, q, key, focused: false, typed: 0, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
+      const typing = () => keeps.on(input, () => { this.keepNote(note.doc, note.q, note); return { page: note.doc.key, box: "note", key: note.q.key, words: input.value(), held: this.stands?.() }; });
       input.on("change", (_e, cx) => {
         const value = input.value(), filled = Boolean(value.trim());
         if (!note.typed) { // What's kept can have changed since the last key.
@@ -366,10 +368,19 @@ export class Answers {
         if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
-      input.on("focus", (_e, cx) => { note.focused = true; this.grew?.(cx); cx.notify(); });
-      input.on("blur", (_e, cx) => { note.focused = false; this.writing = null; this.move(); this.keepNotes(note.doc); cx.notify(); });
+      input.on("focus", (_e, cx) => { note.focused = true; typing(); this.grew?.(cx); cx.notify(); });
+      input.on("blur", (_e, cx) => { note.focused = false; keeps.off(input); this.writing = null; this.move(); this.keepNotes(note.doc); cx.notify(); });
       this.notes.set(key, note);
     }
+  }
+
+  // The note typed in as Docs was reloaded goes on. For a question that's gone meanwhile, what was kept stays with it.
+  typeOn(doc, typed) {
+    this.ready(doc);
+    const { key, words: had } = typed.was, note = this.notes.get(this.noteKey(doc, { key })), kept = answersTo(doc).said[key]?.note ?? "";
+    if (typed.input.value() === had && kept !== had) typed.input.set_value(kept); // It went, or was reworded elsewhere, meanwhile.
+    if (note) { this.writing = { key: note.key, question: key }; note.focused = keeps.has(typed); } // A box out of view is drawn only with the keyboard in it.
+    keeps.give(typed, note?.input, (words) => { if (words !== (answersTo(note.doc).said[key]?.note ?? "")) Object.assign(note, { typed: Date.now(), filled: Boolean(words.trim()) }); }, () => { note.focused = false; this.writing = null; this.keepNotes(note.doc); });
   }
 
   // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now.

@@ -17,6 +17,7 @@ function context(copied) {
 }
 // The page open on the doc, whose session is HQ unless `from` says it isn't known.
 async function open({ body = PLAN, terminals = [HQ], from = { address: "t14", name: "hq" }, hc } = {}) {
+  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; // What the test before was typing.
   const files = { "plan.md": body }, sent = [], copied = [];
   let saves = 0;
   host.reset({
@@ -207,6 +208,7 @@ test("a save while the box is open keeps its words and the keyboard", async () =
 
 test("two pages on one doc show the same comments, one opened later has the box too, and neither writes over the other", async () => {
   const one = await open(), i = one.part("Second"), early = await one.page();
+  host.state.panes = ["p1", "p2", "p3"].map((pane) => ({ pane, mod: "tc-docs", tab: pane }));
   await one.write("First", "From one.");
   assert.match(under(early, i - 1), /From one\./);
   one.hover(i); await one.click(`comment-${i}`); one.type("Half"); one.docs.comments.keep();

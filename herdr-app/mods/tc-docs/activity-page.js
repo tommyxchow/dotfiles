@@ -23,6 +23,7 @@ import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { keeps } from "./keeps.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
@@ -57,8 +58,9 @@ export class ActivityPage {
     // where each row stood in the last draw.
     this.pieces = new Pieces(); this.heights = new Counted(); this.drawnAs = new Map(); this.anchor = null; this.stood = null; this.list = null;
     this.box = InputState.new({ placeholder: "Search activity" });
+    const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
-    for (const [event, on] of [["focus", true], ["blur", false]]) this.box.on(event, (_e, cx) => { this.finding = on; cx.notify(); });
+    for (const [event, on] of [["focus", true], ["blur", false]]) this.box.on(event, (_e, cx) => { this.finding = on; if (on) typing(); else keeps.off(this.box); cx.notify(); });
   }
 
   any() { return this.log.entries.length > 0; }

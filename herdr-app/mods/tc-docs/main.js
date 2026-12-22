@@ -104,6 +104,7 @@ import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, counted, landing } from "./changes.js";
+import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { FLOAT_TALL, FLOAT_UP, floatBar, floatRule } from "./shared/float-bar.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
@@ -235,11 +236,13 @@ export default class Docs extends View {
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
       this.answers.wentBy = (doc, list, cx) => this.toNext(doc, list.at(-1), cx);
       this.answers.grew = (cx) => this.keepClear(cx, (doc) => this.answers.typingAt(doc)); this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
+      this.answers.stands = this.comments.stands = () => this.stands();
       this.find = InputState.new({ placeholder: "Search docs" });
+      const finding = () => keeps.on(this.find, () => ({ page: null, box: "docs" }));
       this.find.on("change", (_e, cx) => { this.query = this.find.value(); this.allFound = false; if (!this.query.trim()) this.only = null; this.cards.reset(); cx.notify(); });
       this.find.on("submit", (_e, cx) => { const [first] = this.foundDocs().shown; if (first) this.openFound(first, cx); cx.notify(); });
-      this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
-      this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
+      this.find.on("focus", (_e, cx) => { this.finding = true; finding(); cx.notify(); });
+      this.find.on("blur", (_e, cx) => { this.finding = false; keeps.off(this.find); cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
       this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
@@ -248,21 +251,23 @@ export default class Docs extends View {
       this.pictures = new Pictures(cx, () => this.handle.focus()); this.rowMenu = new RightMenu("row-menu", cx, () => this.handle.focus());
       const input = InputState.new({ placeholder: "Find in this doc" });
       this.search = { input, open: false, focused: false, words: "", hits: [], at: 0 };
+      const typing = () => keeps.on(input, () => ({ page: this.active, box: "doc", held: this.stands(), words: this.search.words, at: this.search.at, arrived: this.search.arrived }));
       input.on("change", (_e, cx) => { this.look(input.value(), cx); cx.notify(); });
       input.on("submit", (e, cx) => { this.step(e?.shift ? -1 : 1, cx); cx.notify(); });
-      input.on("focus", (_e, cx) => { this.search.focused = true; cx.notify(); });
-      input.on("blur", (_e, cx) => { this.search.focused = false; cx.notify(); });
+      input.on("focus", (_e, cx) => { this.search.focused = true; typing(); cx.notify(); });
+      input.on("blur", (_e, cx) => { this.search.focused = false; keeps.off(input); cx.notify(); });
     }
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
     firstRun();
+    this.wasTyping = this.row ? null : keeps.back();
     cx.spawn((cx) => this.load(cx));
     if (!this.row && !this.docs) cx.timer.after(SLOW, (cx) => { this.slow = true; cx.notify(); });
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) { this.keepUp(cx); cx.timer.every(1000, (cx) => this.loadAgain(cx)); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
+    cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); if (this.wasTyping) this.typeOn(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.spawn(async (cx) => {
@@ -365,12 +370,37 @@ export default class Docs extends View {
       if (up && this.doc()) this.keepShown(this.doc());
       this.error = null; read = true;
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
-      if (!this.row) this.tidyOpen(cx);
+      if (!this.row) { this.tidyOpen(cx); this.typeOn(cx); }
       if (!this.row) cx.spawn(async (cx) => { const sessions = sessionFinder(); await this.harnesses.learn(this.docs, (doc) => sessions.of(doc, taskName(doc))); cx.notify(); });
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) { this.error = String(e?.message ?? e); }
     cx.notify();
     return read;
+  }
+
+  // What was being typed as Docs was reloaded goes on in its box, once the docs are here.
+  typeOn(cx) {
+    const typed = this.wasTyping;
+    if (typed && !keeps.mine(typed) && this.drew && !keeps.claim(typed)) { this.wasTyping = null; cx.notify(); return; } // It was in another tab.
+    if (!typed || !keeps.mine(typed) || typed.to) return;
+    const { page, box, held } = typed.was, overdue = keeps.overdue(typed);
+    if (!this.docs) { if (overdue) { keeps.give(typed); cx.notify(); } return; }
+    if (!typed.shown) {
+      typed.shown = true;
+      // It's in the tab in front, so it needn't find that out, nor turn to the page it had.
+      if (focused()?.pane === typed.left.pane) { this.at = focused()?.tab ?? null; this.settled = true; }
+      if (this.here() !== page && keeps.has(typed)) this.show(page, cx, true); // Without the keyboard, someone went there since.
+    }
+    const there = this.here() === page, doc = this.doc(page);
+    if (page === ACTIVITY && there && !this.activity.any() && !overdue) return; // Its box comes with the log.
+    if (there && held && held.hash === doc?.hash) this.held = held; // The box stays where it was in the view.
+    if (box === "note" && doc) this.answers.typeOn(doc, typed);
+    else if (box === "comment" && doc) this.comments.typeOn(doc, typed);
+    else if (box === "doc" && doc && there) { this.search.open = true; keeps.give(typed, this.search.input, (words) => { const same = words === typed.was.words; Object.assign(this.search, { words, arrived: !same || typed.was.arrived, waits: false, goesOn: same && this.search.lookedFor !== words ? typed.was.at : null }); }); }
+    else if (box === "docs" && there) keeps.give(typed, this.find, (words) => { this.query = words; });
+    else if (box === "activity" && there && this.activity.any()) keeps.give(typed, this.activity.box, (words) => this.activity.search(words, cx));
+    else keeps.give(typed);
+    cx.notify();
   }
 
   // Watching starts again before the reload, so a save during one isn't missed.
@@ -857,6 +887,11 @@ export default class Docs extends View {
     const line = this.inCard(doc, at), tops = this.tops(doc), top = line?.top ?? tops[at + 1], bottom = line ? line.top + line.tall : tops[at + 2];
     return bottom > y && top < y + scroll.viewport_size().height ? { piece: line ? 0 : at + 1, card: line ? at : -1, share: 0, down: top - y, box: comment >= 0 } : null;
   }
+  // The same as the page is reloaded, or where someone is in the doc.
+  stands() {
+    const doc = this.doc(), place = doc && this.measured(doc) ? this.typedAt(doc) || this.readAt(doc) : null;
+    return place && { ...place, hash: doc.hash, moved: false, anchor: null, until: Infinity, resuming: true };
+  }
   // `place` in what was saved, or null when there's no such place. A comment's box goes where its part went, and
   // anything else is held by the nearest part that still says the same, which keeps still what was reworded beside it.
   placeAfter(was, now, place) {
@@ -1090,7 +1125,8 @@ export default class Docs extends View {
     const top = this.scrolls.get(doc.key).offset().y;
     let from = 0, to = s.hits.length;
     while (from < to) { const half = (from + to) >> 1; if (this.place(doc, s.hits[half]) < top) from = half + 1; else to = half; }
-    s.at = from < s.hits.length ? from : 0;
+    s.at = s.goesOn != null && s.goesOn < s.hits.length ? s.goesOn : from < s.hits.length ? from : 0; // After a reload, the match it was on.
+    s.goesOn = null;
     return s.hits;
   }
 
@@ -2421,6 +2457,7 @@ export default class Docs extends View {
     if (this.row) return this.sidebarRow(t, cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && (!this.at || this.at === want.tab)) cx.timer.after(0, (cx) => this.takeHandoff(cx)); // At once, and not up to a tick later.
+    if (this.wasTyping && !keeps.mine(this.wasTyping)) cx.timer.after(0, (cx) => this.typeOn(cx));
     this.sessions = sessionFinder(); this.harnesses.look();
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
@@ -2448,6 +2485,7 @@ export default class Docs extends View {
       .on_mouse_move(() => { if (this.glance) this.glance.idle = 0; })
       // Heard wherever it's let go of, over another pane too.
       .child(div().id("press").absolute().size(0).on_window_mouse_up("left", () => { this.sweeping = null; }))
+      .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
       .when(this.width > 0 && [HOME, AGENTS].includes(this.here()), (e) => e.child(this.comes(div()).flex_1().min_h(0).w_full().child(this.home.draw(t, this.here(), { width: this.width, height: this.height, top: this.top(), motion: this.motion, docs: this.docs, chip: (t, doc) => this.chip(t, doc), show: (id, cx) => this.show(id, cx), actionOn: (path) => { const doc = this.docs?.find((doc) => doc.path === path); return doc && this.actionOf(doc); }, follow: (link, cx) => this.openLink(link, NOWHERE)(cx) }, cx))))
       .when(this.width > 0 && ![HOME, AGENTS].includes(this.here()), (e) => e.child(doc ? (covered ? div() : this.page(t, doc, cx)) : this.comes(div()).flex_1().min_h(0).w_full().child(this.here() === ACTIVITY ? this.logPage(t, cx) : this.list(t, cx))))
       .child(this.code.ruler(cx))

@@ -13,6 +13,7 @@ import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
 import { Motion, lit } from "./shared/motion.js";
+import { keeps } from "./keeps.js";
 
 export const BUTTON = 24, BESIDE = 14; // The button in the margin, and how far it is from the text, past the fill behind that.
 const THIN = 12; // How wide it is in a narrow pane, whose margin has the scrollbar too.
@@ -38,6 +39,7 @@ export class Comments {
     this.input = TextareaState.new({ placeholder: "Add a comment" });
     this.input.set_auto_grow(1, 8);
     this.box = null; this.focused = false; this.writing = false; this.over = null; this.removed = []; this.whole = new Set(); this.seen = null; this.now = new Map();
+    const typing = () => keeps.on(this.input, () => { this.keep(); return { page: this.box?.key ?? null, box: "comment", comment: this.box, held: this.stands?.() }; });
     this.input.on("change", (_e, cx) => {
       const text = this.input.value(), box = this.box;
       if (!box || text === box.text) return;
@@ -49,8 +51,8 @@ export class Comments {
       this.writing = true;
       cx.notify();
     });
-    this.input.on("focus", (_e, cx) => { this.focused = true; cx.notify(); });
-    this.input.on("blur", (_e, cx) => { this.focused = this.writing = false; this.keep(); cx.notify(); });
+    this.input.on("focus", (_e, cx) => { this.focused = true; typing(); cx.notify(); });
+    this.input.on("blur", (_e, cx) => { this.focused = this.writing = false; keeps.off(this.input); this.keep(); cx.notify(); });
   }
 
   // ---- keeping them
@@ -98,6 +100,15 @@ export class Comments {
     this.box = { key: doc.key, kept: false, typed: 0, fresh: true, ...box };
     this.input.set_value(box.text);
     this.goOn();
+  }
+  // The one typed in as Docs was reloaded goes on, an empty one too.
+  typeOn(doc, typed) {
+    this.ready(doc);
+    const { comment } = typed.was;
+    if (!comment) return keeps.give(typed);
+    if (this.box?.id !== comment.id) this.box = followed(doc, { ...comment, key: doc.key });
+    this.writing = true; this.focused = keeps.has(typed); // Out of view, it's drawn only with the keyboard in it.
+    keeps.give(typed, this.input, (words) => { if (this.box && words !== this.box.text) Object.assign(this.box, { text: words, typed: Date.now() }); }, () => { this.focused = this.writing = false; this.keep(); });
   }
   // Gives the box the keyboard, after the last word in it.
   goOn() { const end = this.box.text.length; this.input.set_selected_range({ start: end, end }); this.input.focus(); }

@@ -1098,7 +1098,7 @@ test("a note being typed as its doc moves is kept where the doc went, in the sam
     const page = await open(), moved = "~/.claude/plans/moved.md", { answers } = page.docs, input = page.type(0, "Only after tests");
     input.listeners.focus({}, page.cx);
     page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
-    if (how === "window" || how === "gap") { const row = new (await loadMod("tc-docs/main.js")).default(); row.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } }); await settle(); }
+    if (how === "window" || how === "gap") { for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; const row = new (await loadMod("tc-docs/main.js")).default(); row.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } }); await settle(); }
     if (how === "gap") { const was = page.docs.doc(); answers.tick(was); assert.equal(answers.notes.get(`${KEY}|${page.q[0]}`)?.input ?? input, input, "no blank box in its place"); }
     await page.docs.load(page.cx);
     if (how === "blur") input.listeners.blur({}, page.cx);

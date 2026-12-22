@@ -5,6 +5,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, fontOf, text, style, storage, theme, kids } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
@@ -506,7 +507,7 @@ async function reread(name, was, now) {
   return { ...page, files, scroll, measure, bar, lands, press: (id) => click(find(draw(), id), cx), wheel: () => find(draw(), `scroll-${key(name)}`).handlers.on_scroll_wheel({}, cx) };
 }
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
-const { anchorOf } = await loadMod("tc-docs/comment-store.js");
+const { anchorOf, placeOf } = await loadMod("tc-docs/comment-store.js");
 // Herdr says how tall a title or heading came out up to each place it can break: `lines(words)` is how many lines that is.
 function laysOut(page, words, cx, lines = () => 1) {
   for (const n of findAll(page, (n) => n.elementId?.includes?.(`|${words}|`) && n.handlers.on_size_change)) n.handlers.on_size_change({ width: 600, height: 30 * lines(text(n)) }, cx);
@@ -5067,4 +5068,87 @@ test("two sections of one name are told apart, and words with no full stop get o
 test("the blue behind a new TL;DR is closed on both sides", async () => {
   const more = [..."abcdefgh"].map((c) => `Words that were here before, ${c}.`).join("\n\n"), page = await reread("card.md", `# Card\n\nVerdict: good, done.\n\n${more}\n`, `# Card\n\nVerdict: good, done.\n\nNew here.\n\n**TL;DR**\n\n- One.\n- Two.\n\n${more}\n`);
   assert.deepEqual(findAll(page.draw(), isFill).map((n) => [style(n, "rounded_t"), style(n, "rounded_b")]), [[9, 0], [0, 9], [9, 9]], "the two points as one, and the line over them alone");
+});
+
+// The page after a reload: another copy starts while the last one's boxes can still be read, and is drawn until what was
+// being typed is back in its box.
+async function reloaded() {
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null; // A test's copies share the build that says so.
+  const next = await page(), waits = [];
+  next.cx.timer.after = (_ms, fn) => waits.push(fn);
+  for (let i = 0; i < 4; i++) { next.draw(); await settle(); for (const fn of waits.splice(0)) fn(next.cx); }
+  return next;
+}
+const ONE_PAGE = { focused: { pane: "p1", tab: "tab1" }, panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }] };
+const typeIn = (input, words, cx) => { input.listeners.focus({}, cx); input.set_value(words); input.set_selected_range({ start: 2, end: 2 }); input.listeners.change({}, cx); };
+
+test("a note, a comment or a search being typed goes on after a reload, in the same doc or list", async () => {
+  const files = { "asks.md": "# Pick a font\n\nVerdict: needs you: question 1\n\n## 1. Which font?\n\n- **a. The old one:** it reads well.\n- **b. The new one:** it's wider.\n\nMore text.\n", "report.md": DOCS["report.md"] };
+  const note = ({ docs }) => [...docs.answers.notes.values()][0]?.input;
+  const boxes = {
+    note: { open: ({ docs, cx }) => docs.show(key("asks.md"), cx), box: note, says: ({ docs }) => Object.values(host.state.shared["tc.docs.answers"][key("asks.md")].said)[0].note === "half a word" },
+    comment: { open: ({ docs, cx }) => { docs.show(key("report.md"), cx); docs.comments.open(docs.doc(), 1); }, box: ({ docs }) => docs.comments.input, says: ({ docs }) => docs.comments.box.text === "half a word" && placeOf(docs.doc(), docs.comments.box.on).index === 1 },
+    find: { open: ({ docs, cx }) => { docs.show(key("report.md"), cx); docs.openFind(); }, box: ({ docs }) => docs.search.input, says: ({ docs }) => docs.search.open && docs.search.words === "half a word" },
+    list: { open: ({ docs, cx }) => docs.show(null, cx), box: ({ docs }) => docs.find, says: ({ docs }) => docs.query === "half a word" },
+  };
+  for (const [name, { open: opens, box, says }] of Object.entries(boxes)) {
+    const was = await open(files, ONE_PAGE);
+    opens(was); const at = was.docs.here();
+    typeIn(box(was), "half a word", was.cx);
+
+    const other = at === key("asks.md") ? null : key("asks.md"), beside = await page(); beside.docs.at = "tab2"; beside.docs.show(other, beside.cx); // Another tab turned to something else since.
+    const now = await reloaded();
+    assert.equal(now.docs.here(), at, `${name}: the same page`);
+    assert.equal(box(now).value(), "half a word", name);
+    assert.deepEqual(box(now).selected_range(), { start: 2, end: 2 }, `${name}: the caret`);
+    assert.equal(InputState.focused, box(now), `${name}: the keyboard`);
+    assert.ok(says(now), `${name}: and the page knows`);
+    assert.equal(now.docs.wasTyping, null, `${name}: once`);
+
+    box(now).listeners.blur({}, now.cx);
+    assert.equal(globalThis[Symbol.for("tc.typing")]["tc-docs"].box, null, `${name}: not once it was left`);
+  }
+});
+
+// A note half typed in the doc that asks, with its page.
+async function halfTyped(state = {}) {
+  const files = { "asks.md": "# Pick a font\n\nVerdict: needs you: question 1\n\n## 1. Which font?\n\n- **a. The old one:** it reads well.\n- **b. The new one:** it's wider.\n" };
+  const was = await open(files, { ...ONE_PAGE, ...state }); was.docs.show(key("asks.md"), was.cx);
+  const [note] = was.docs.answers.notes.values(); typeIn(note.input, "half a word", was.cx);
+  return { was, note, said: () => Object.values(host.state.shared["tc.docs.answers"][key("asks.md")].said)[0] };
+}
+
+test("a page left for another while Docs is still loading after a reload stays left, and the words are kept", async () => {
+  const { said } = await halfTyped(), { readTextFile } = host.state; let come;
+  host.state.exec = ((exec) => async (...args) => { await new Promise((done) => { come = done; }); return exec(...args); })(host.state.exec);
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
+  const next = await page(), waits = []; next.cx.timer.after = (_ms, fn) => waits.push(fn); next.docs.docs = null;
+  next.docs.wasTyping.input.set_value("half a word more");
+  next.docs.wasTyping.input.listeners.blur({}, next.cx); next.docs.show("home", next.cx); come();
+  for (let i = 0; i < 4; i++) { await settle(); next.draw(); for (const fn of waits.splice(0)) fn(next.cx); }
+  assert.equal(next.docs.here(), "home"); assert.equal(said().note, "half a word more"); assert.equal(next.docs.wasTyping, null);
+});
+
+test("a note that went while Docs was reloaded doesn't come back", async () => {
+  const { said } = await halfTyped();
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
+  const answers = globalThis[Symbol.for("tc.typing")]["tc-docs"].box, { what } = answers;
+  answers.what = () => { const was = what(); const all = host.state.shared["tc.docs.answers"]; const [[id, one]] = Object.entries(all[key("asks.md")].said); host.state.shared["tc.docs.answers"] = { ...all, [key("asks.md")]: { ...all[key("asks.md")], said: { [id]: { ...one, note: "" } } } }; return was; };
+  const next = await reloaded(), [note] = next.docs.answers.notes.values();
+  next.docs.answers.keepNotes(next.docs.doc());
+  assert.deepEqual([note.input.value(), said().note], ["", ""]);
+});
+
+test("the box that stands in after a reload goes when what it waits for never comes", async () => {
+  const waited = async (next) => { const waits = []; next.cx.timer.after = (_ms, fn) => waits.push(fn); const run = async () => { for (let i = 0; i < 4; i++) { for (const tick of next.cx.ticks) tick(next.cx); next.draw(); await settle(); for (const fn of waits.splice(0)) fn(next.cx); } };
+    await run(); assert.ok(next.docs.wasTyping, "it's still waited for");
+    next.docs.wasTyping.left.at -= 60_000; await run(); assert.equal(next.docs.wasTyping, null); };
+  await halfTyped(); host.state.exec = async () => { throw new Error("no shell"); };
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
+  const next = await page(); next.docs.docs = null; next.docs.error = "no shell";
+  await waited(next);
+
+  const { docs, cx } = await open(DOCS, ONE_PAGE); docs.show("activity", cx); typeIn(docs.activity.box, "nav", cx); // Its log is empty, as when it can't be read.
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null;
+  await waited(await page());
 });

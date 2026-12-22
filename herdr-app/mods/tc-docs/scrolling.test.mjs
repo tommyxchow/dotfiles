@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempFolder } from "../../test/temp-folder.mjs";
-import { host, loadMod, find, kids, style } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, kids, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 
 const TALL = 800, FRAME = 16, PIECE_MS = 0.6;
 let clock = 1.8e12;
@@ -16,9 +17,9 @@ const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/a.md";
 const high = (i, words) => (i ? 30 + (words.length % 5) * 20 : 300);
 const long = (lines) => `# Long\n\nIntro.\n\n${Array.from({ length: lines }, (_, i) => `${i % 20 ? "" : `## Part ${i}\n\n`}Line ${i} ${"word ".repeat(1 + (i % 9))}`).join("\n\n")}\n`;
 
-async function open(lines) {
+async function open(lines, shared = {}) {
   const files = { "a.md": long(lines) }; let saves = 0;
-  host.reset({ appHome: tempFolder("docs-scroll-"), window: { platform: "windows", visible: true }, spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }] }],
+  host.reset({ shared, appHome: tempFolder("docs-scroll-"), window: { platform: "windows", visible: true }, spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }] }],
     exec: async () => ({ code: 0, stderr: "", stdout: `${1.79e12 + saves} ${files["a.md"].length} ${PLANS}/a.md` }), readTextFile: async (path) => files[path.slice(PLANS.length + 1)] ?? null });
   const { default: Docs } = await loadMod("tc-docs/main.js");
   let timers = [], dirty = true, tree = null, known = new Map(), asked = null, tops = [];
@@ -62,6 +63,7 @@ async function open(lines) {
     async measured() { let frames = 0; while (page.left() && frames < 2000) { await page.frame(); frames++; } return frames; },
     left: () => docs.doc().blocks.length + 1 - docs.sized.pieces.size,
     scroll: () => docs.scrolls.get(KEY),
+    holds: (input) => findAll(tree, (n) => n.arg === input).length > 0,
     wheel: () => find(tree, `scroll-${KEY}`)[RAW].handlers.on_scroll_wheel({}, cx),
     piece: (text) => docs.doc().blocks.findIndex((block) => block.text?.includes(text)) + 1,
     top: (piece) => Array.from({ length: piece }, (_, i) => high(i, words(i))).reduce((sum, h) => sum + h, 0),
@@ -74,7 +76,7 @@ async function open(lines) {
     // `check` sees every frame until it's loaded, the last of which is the first with the new text.
     async save(change, check) { files["a.md"] = change(files["a.md"]); saves++; let over = false; docs.load(cx).then(() => { over = true; }); await page.until(() => over, check); dirty = true; } };
   await page.until(() => docs.doc(KEY)); page.draws = 0;
-  docs.show(KEY, cx);
+  if (docs.here() !== KEY) docs.show(KEY, cx);
   return page;
 }
 const settled = async (lines) => { const page = await open(lines); await page.measured(); await page.run(40); return page; };
@@ -212,4 +214,42 @@ test("a save leaves \"On this page\" as it was: the same section marked, with no
     for (let i = 0; i < 60; i++) { await page.frame(); assert.deepEqual([marked(), folding(page)], [was, []], `${i} frames after the save`); }
     await page.measured(); await page.run(40);
   }
+});
+
+test("a doc stays where it was in the view while its Find box is typed in and Docs is reloaded", async () => {
+  const was = await settled(400), top = was.top(was.piece("Line 200 ")), { input } = was.docs.search;
+  was.docs.openFind(); input.listeners.focus({}, was.cx); was.scroll().y = top; await was.run(60);
+  input.set_value("Line 3"); // Not looked for yet, which would take the page along.
+
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null; // A test's copies share the build that says so.
+  const now = await open(400); await now.measured(); await now.run(60);
+  assert.equal(now.docs.search.input.value(), "Line 3");
+  assert.ok(Math.abs(now.scroll().y - top) < 2, `${now.scroll().y}, from ${top}`);
+});
+
+test("Find goes on after a reload from the match it was on", async () => {
+  const was = await settled(400), { input } = was.docs.search;
+  was.docs.openFind(); input.listeners.focus({}, was.cx); input.set_value("Line"); input.listeners.change({}, was.cx); await was.run(20);
+  for (let i = 0; i < 40; i++) input.listeners.submit({}, was.cx);
+  await was.run(60); const { at } = was.docs.search, { y } = was.scroll(); assert.ok(at >= 40);
+
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null; // A test's copies share the build that says so.
+  const now = await open(400); await now.measured(); await now.run(60);
+  assert.ok(Math.abs(now.scroll().y - y) < 2, `${now.scroll().y}, from ${y}`);
+  assert.equal(now.docs.search.goesOn, null, "once, so new words start from the view again");
+  now.docs.search.input.listeners.submit({}, now.cx);
+  assert.equal(now.docs.search.at, at + 1);
+});
+
+test("a comment scrolled out of view goes on after a reload, in a box that's drawn before it gets the keyboard", async () => {
+  const was = await settled(400), at = was.piece("Line 200 "), { comments } = was.docs;
+  was.scroll().y = was.top(at); await was.run(60);
+  comments.open(was.docs.doc(), at - 1); comments.input.listeners.focus({}, was.cx); comments.input.set_value("Half a"); comments.input.listeners.change({}, was.cx); await was.run(20);
+  was.wheel(); was.scroll().y = was.top(was.piece("Line 300 ")); await was.run(20);
+  assert.ok(was.holds(comments.input), "drawn while it has the keyboard, though out of view");
+
+  globalThis[Symbol.for("tc.typing")]["tc-docs"].box.by = null; // A test's copies share the build that says so.
+  const now = await open(400, host.state.shared), { input } = now.docs.comments; let had = 0;
+  for (let i = 0; i < 200; i++) { await now.frame(); if (InputState.focused === input) { had++; assert.ok(now.holds(input), `frame ${i}`); } }
+  assert.ok(had > 100); assert.equal(input.value(), "Half a");
 });
