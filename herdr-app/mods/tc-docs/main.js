@@ -36,10 +36,10 @@
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars.
-//   `wait=<path> from <terminal>` opens a doc that needs you in a tab behind the one on screen,
-//   which closes once the doc is done and you've moved on;
-//   answers go to that terminal's session. `read=<path>` opens a doc where Settings > Look says,
-//   for the sidebar's Inbox list, and `read=<path>#<question>` at that question. `activity` opens
+//   `wait=<path> from <terminal>` is how a session says a doc is finished. One that needs you opens in a tab behind the
+//   one on screen, which closes once the doc is done and you've moved on, and its answers go to that terminal's session.
+//   Any other opens nothing and is unread in the list. `read=<path>` opens a doc right away where Settings > Look says,
+//   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question>` at that question. `activity` opens
 //   Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like decided, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs.
@@ -51,7 +51,7 @@ import { theme, settings, shared, setShared, nextCommand, checking, props, watch
 import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
-import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
+import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
@@ -297,7 +297,7 @@ export default class Docs extends View {
       waitWith(doc, this.holds);
       return;
     }
-    console.log(`tc-docs: ${path} doesn't need anyone, so no tab waits with it`);
+    markSent(doc); cx.notify(); // Unread in the list.
   }
 
   // Marks a doc done once every question in it is answered, or lets it ask again when an answer that

@@ -363,6 +363,8 @@ export const isFinished = (doc) => isGuide(doc) || (Boolean(doc.verdict) && (doc
 export function statusOf(doc, state) {
   const seen = state.seen[doc.key];
   if (seen === null) return "unread";
+  // Its session sent it as finished, so it's news until it's read, whatever its verdict says.
+  if (state.sent?.[doc.key]) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   if (isFinished(doc) || doc.repeats) return "read";
   if (isReport(doc) && !state.opened[doc.key]) return "read";
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";

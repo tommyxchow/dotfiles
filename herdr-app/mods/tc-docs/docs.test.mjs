@@ -161,6 +161,9 @@ test("a doc is new, changed or read by what was last opened", () => {
   assert.equal(statusOf(D("d"), state), "new", "marked read from the list, never opened");
   assert.equal(statusOf(D("c", { at: 40 }), state), "read", "older than the first run");
   assert.equal(statusOf(D("c", { at: 40 }), { ...state, seen: { c: null } }), "unread", "marked by hand");
+  const good = (key) => D(key, { verdict: { kind: "good", label: "Good", text: "nothing for you" } }), sent = { ...state, sent: { a: true, b: true, c: true } };
+  assert.equal(statusOf(good("c"), state), "read", "it says there's nothing in it for you");
+  assert.deepEqual(["a", "b", "c"].map((key) => statusOf(good(key), sent)), ["read", "changed", "new"], "sent as finished, it's news until this version is read");
 });
 
 test("a worker's filed report is read until it's opened", () => {

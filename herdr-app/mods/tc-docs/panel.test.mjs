@@ -3319,6 +3319,30 @@ test("a doc that needs you waits in a tab behind the one on screen, once, and a 
   assert.deepEqual(waiting(), ["Later question"]);
 });
 
+test("a doc sent with nothing to answer opens no tab and is unread until it's read, whatever its verdict says", async () => {
+  const files = { "done.md": "# All done\n\nVerdict: good, nothing for you\n\nText.\n", "report-nav.md": "# Report: nav\n\nThe menu works.\n" };
+  const w = await row(files), count = () => text(find(w.draw(), "page-docs-unread") ?? {}) || "0", status = (name) => statusOf(w, name);
+  assert.equal(count(), "0", "saved and not sent, neither is news");
+  await w.wait("done.md"); await w.wait("done.md"); await w.wait("report-nav.md"); await w.tick();
+  assert.deepEqual([w.waiting(), host.ran, count()], [[], [], "2"]);
+
+  host.state.props = null;
+  const main = await page();
+  assert.match(text(find(main.draw(), "docs-list")), /Worth reading2.*All done/s);
+  main.docs.show(key("report-nav.md"), main.cx); pass(1, main); main.docs.show(null, main.cx);
+  assert.equal(count(), "2", "a glance at one isn't reading it");
+  main.docs.show(key("done.md"), main.cx); pass(31, main);
+  assert.deepEqual([status("done.md"), count()], ["read", "1"]);
+
+  const again = () => w.docs.hear(`wait=${PLANS}/done.md`, w.cx); // The fake gives a command to one listener, now the page.
+  await again();
+  assert.equal(count(), "1", "sent again as it was read, it's no news");
+  files["done.md"] += "\nMore.\n"; await w.docs.load(w.cx);
+  assert.equal(count(), "1", "nor is a save nobody sent");
+  await again();
+  assert.equal(count(), "2");
+});
+
 test("a waiting tab closes once its doc needs nothing, but never while it's the one on screen", async () => {
   const files = { ...DOCS };
   const { docs, cx, tabs, waiting, wait, tick } = await row(files);

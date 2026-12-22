@@ -76,7 +76,7 @@ export async function loadDocs() {
 const STATE = "tc.docs";
 const DAY = 86400000;
 export function state() {
-  const s = { since: 0, seen: {}, done: {}, ...readShared(STATE) };
+  const s = { since: 0, seen: {}, done: {}, sent: {}, ...readShared(STATE) };
   // Kept since 12/19. A doc read before then counts as opened.
   return s.opened ? s : { ...s, opened: Object.fromEntries(Object.keys(s.seen).map((key) => [key, true])) };
 }
@@ -118,7 +118,7 @@ function followMoves(docs) {
       for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
       return next;
     };
-    write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done) });
+    write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done), sent: carry(s.sent) });
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
   }
@@ -206,7 +206,7 @@ export function markOpened(doc) {
   if (s.opened[doc.key]) return;
   const seen = { ...s.seen };
   // A worker's report was read before this, so a glance doesn't make it new.
-  if (isReport(doc) && seen[doc.key] !== null) seen[doc.key] = doc.hash;
+  if (isReport(doc) && seen[doc.key] !== null && !s.sent[doc.key]) seen[doc.key] = doc.hash;
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
@@ -217,8 +217,16 @@ function markAllRead(all) {
   const s = state(), docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
   if (!docs.length) return false;
   for (const doc of docs) if (s.opened[doc.key]) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
-  write(STATE, { ...s, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
+  const sent = { ...s.sent };
+  for (const doc of docs) delete sent[doc.key];
+  write(STATE, { ...s, sent, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
   return true;
+}
+// A session says a doc with nothing to answer is finished. It opens no tab, so the list and the sidebar's count are
+// what say it came, until it's read. The version that was read already is no news.
+export function markSent(doc) {
+  const s = state();
+  if (s.seen[doc.key] !== doc.hash && !s.sent[doc.key]) write(STATE, { ...s, sent: { ...s.sent, [doc.key]: true } });
 }
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
