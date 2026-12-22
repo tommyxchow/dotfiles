@@ -91,6 +91,14 @@ test("the arrow keys go past what can't be picked and round the ends, and nothin
   assert.deepEqual(up.ran(), [["tab.close", { id: "t1" }]]);
 });
 
+test("Rename asks in our own box, for a pane, a tab and a space", async () => {
+  for (const [tab, target, args] of [["pane", { pane: "p1", terminal: "k1" }, { pane: "p1" }], ["tab", { id: "t1", space: "s1" }, { id: "t1" }], ["space", { id: "s1", git: null }, { id: "s1" }]]) {
+    const menu = await open({ tab, target });
+    menu.click(`menu-${tab}.rename-`);
+    assert.deepEqual(menu.ran().map(([name, { props }]) => [name, props.command]), [["openOverlay", { name: `${tab}.rename`, args }]]);
+  }
+});
+
 test("Close pane, tab and space ask before they end an agent at work", async () => {
   const state = { spaces: [{ id: "s1", name: "api", tabs: [{ id: "t1" }, { id: "t2" }] }], panes: [{ pane: "p1", tab: "t1", terminal: "k1", status: "working", program: { name: "Claude Code", agent: true } }] };
   for (const [tab, target] of [["pane", { pane: "p1", terminal: "k1" }], ["tab", { id: "t1", space: "s1" }], ["space", { id: "s1", git: null }]]) {

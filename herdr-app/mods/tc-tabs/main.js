@@ -38,14 +38,15 @@ import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark, worst } from "./shared/tab.js";
-import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
 import { closeHere, closeTab } from "./shared/close-tab.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
+import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { rename, renameHere } from "./shared/rename.js";
 import { TabStrip, evenly, widest } from "./shared/tab-strip.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, lightsRoom, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
@@ -122,12 +123,12 @@ export default class Tabs extends View {
     // The tabs' ids as last drawn, where each one was, and how far each still has to come to its new place.
     this.order = ""; this.drawnAt = new Map(); this.slides = null; this.turn = 0;
     this.sent = null; // The order a drop asked for, until Herdr has it.
-    // The keys that close something, which ask as the × does.
+    // The keys that close or rename something, which ask as the × and a second press do.
     if (!checking()) cx.spawn(async () => {
       for (;;) {
-        const command = CLOSE_KEYS[String(await nextCommand()).replace(`${LISTENS}.`, "")];
+        const command = OWN_KEYS[String(await nextCommand()).replace(`${LISTENS}.`, "")];
         // One Herdr refuses, as with no pane in front, mustn't end the loop that listens for the rest.
-        try { if (command) closeHere(command); } catch (e) { console.log(`tc-tabs: ${command} failed: ${e?.message ?? e}`); }
+        try { if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command); } catch (e) { console.log(`tc-tabs: ${command} failed: ${e?.message ?? e}`); }
       }
     });
   }
@@ -477,7 +478,7 @@ export default class Tabs extends View {
           // Both on this one, not the first on the × of one that has closed.
           const twice = e.click_count === 2 && this.last === id;
           this.cards.hide(cx); this.down(cx); this.last = id; this.pressed(e, id);
-          if (twice) run("tab.rename", { id });
+          if (twice) rename("tab", id);
         })
         .on_mouse_up("left", () => { if (this.press?.id === id && !this.dragging()) run("tab.select", { id }); })
         // Pressed and let go on the same tab, as a browser has it, so a slip off it closes nothing.

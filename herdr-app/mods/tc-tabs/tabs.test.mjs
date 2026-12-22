@@ -172,10 +172,11 @@ test("a press between two tabs is the strip's, and one in the band above them th
 
 test("two quick presses on one tab rename it, and the second of two on a × doesn't rename the next", async () => {
   const r = await open(), down = (id, click_count) => r.tab(id).handlers["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx);
+  const asked = () => r.ran("openOverlay").map(({ props }) => props.command);
   down("two", 1); down("two", 2);
-  assert.deepEqual(r.ran("tab.rename"), [{ id: "two" }]);
+  assert.deepEqual(asked(), [{ name: "tab.rename", args: { id: "two" } }]);
   r.row.down(r.cx); down("two", 2); down("three", 2);
-  assert.equal(r.ran("tab.rename").length, 1);
+  assert.equal(asked().length, 1);
 });
 
 test("a single tab can't be dragged", async () => {
@@ -385,11 +386,12 @@ test("with the sidebar hidden or folded, the tabs start clear of macOS's own but
   assert.ok(await start({ size: { px: 84 } }, 0.5) > usual, "zoomed out, they reach past it");
 });
 
-test("the keys that close something ask too, since they come through the row of tabs", async () => {
+test("the keys that close or rename something ask too, since they come through the row of tabs", async () => {
   const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] });
   let listen; r.row.init(null, { ...r.cx, spawn: (fn) => { listen ??= fn; } }); listen(r.cx);
   host.command("close-tab"); await new Promise((done) => setImmediate(done));
-  assert.deepEqual(r.ran("openOverlay").map(({ props }) => [props.close, props.id]), [["tab", "one"]]);
+  host.command("tc-tabs.rename-tab"); await new Promise((done) => setImmediate(done));
+  assert.deepEqual(r.ran("openOverlay").map(({ props }) => props.close ?? props.command.name), ["tab", "tab.rename"]);
 });
 
 test("a close Herdr refuses leaves the keys working for the next press", async () => {

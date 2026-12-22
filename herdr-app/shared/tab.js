@@ -32,6 +32,13 @@ export function paneName(pane, k) {
   return pane.name || (program?.shell && folderName(pane.cwd)) || program?.name || "Terminal";
 }
 
+// The name over a terminal, which says what runs in it, where a tab's says which session or folder it is.
+export function stripName({ name, program, title, terminal }) {
+  // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
+  const own = title && title !== terminal && !/^t\d+$/.test(title) ? title : null;
+  return name || ((program?.agent || program?.shell) && program.name) || own || program?.name || "terminal";
+}
+
 // Each terminal by its address, with `told`, its agent's status as the sidebar has it. The one a terminal reports itself
 // stays "done" after you've looked, and only this one goes back to rest.
 export function liveTerminals() {

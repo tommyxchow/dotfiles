@@ -1,5 +1,5 @@
 // Closes a tab, a pane or a space. One with an agent still working asks first, since closing ends its session for good, and
-// so does one that takes its space along. The shortcuts come here too, through tc-tabs (close-keys.js). A command from a shell
+// so does one that takes its space along. The shortcuts come here too, through tc-tabs (own-keys.js). A command from a shell
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 
 import { panes, run, spaces } from "herdr";

@@ -8,6 +8,7 @@ import { closePane, closeSpace, closeTab } from "./shared/close-tab.js";
 import { openPageTab } from "./shared/docs-open.js";
 import { PAGES } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
+import { rename } from "./shared/rename.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 
@@ -21,7 +22,7 @@ export function paneRows({ pane, terminal }) {
   // Once they go to the program, Shift+right-click still opens this menu.
   const toProgram = term?.labels?.["herdr.right-click"] === "program";
   return [
-    inTab && command("Rename", "square-pen", "pane.rename", { pane }),
+    inTab && command("Rename", "square-pen", "pane.rename", { pane }, { go: () => rename("pane", pane) }),
     inTab && command("Split right", "panel-right", "pane.split", { direction: "right", pane }),
     inTab && command("Split down", "panel-bottom", "pane.split", { direction: "down", pane }),
     inTab && command("Zoom", "square", "pane.zoom", { pane }),
@@ -33,14 +34,14 @@ export function paneRows({ pane, terminal }) {
 }
 
 export const tabRows = ({ id, space }) => [
-  command("Rename", "square-pen", "tab.rename", { id }),
+  command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
   command("New tab", "plus", "tab.new", { space }),
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
 
 // `git` is "main" for a repo's own checkout, "linked" for a worktree, null for neither.
 export const spaceRows = ({ id }, git) => [
-  command("Rename", "square-pen", "space.rename", { id }),
+  command("Rename", "square-pen", "space.rename", { id }, { go: () => rename("space", id) }),
   git && worktree("New worktree", "new", { space: id }, { width: 440, height: 260 }),
   git && worktree("Open worktree", "open", { space: id }, OPENING),
   git === "linked" && worktree("Remove worktree", "remove", { space: id }, { width: 440, height: 260 }),

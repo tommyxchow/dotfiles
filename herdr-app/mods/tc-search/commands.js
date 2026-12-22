@@ -3,13 +3,15 @@
 // - Each command has an icon and a plain name, and a word Herdr's own name had still finds it.
 // - Fewer, larger groups, by what you're doing: what moves you around is one of them, and so is what changes the look.
 // - Scrolling and selecting in a terminal say what they do, since Herdr's bare "Scroll terminal" only fails.
-// - Closing a tab, a pane or a space asks first while an agent in it is working (shared/close-tab.js).
+// - Closing or renaming a tab, a pane or a space asks in our own box (shared/close-tab.js, shared/rename.js).
 // - The pages of tc-docs aren't listed as a mod's commands, since they're a group of their own (places.js).
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, layouts, openOverlay, run, settings, shared, themes, window as win } from "herdr";
+import { commands, layouts, run, settings, shared, themes, window as win } from "herdr";
 import { closeHere } from "./shared/close-tab.js";
+import { openDialog } from "./shared/dialog.js";
+import { renameHere } from "./shared/rename.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { HERDRS } from "./shared/search.js";
 import { MOD as PAGES_MOD } from "./shared/pages.js";
@@ -199,7 +201,8 @@ export function keysOf(e, bound) {
 
 export function runCommand({ name, args }) {
   if (name === "mod.clone" && !args.name) {
-    openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: { title: "Duplicate mod", hint: "Mod to copy; creates <name>-copy", command: { name: "mod.clone", args: {} } } });
+    openDialog({ title: "Duplicate mod", placeholder: "Name of the mod to copy", needed: true, action: "Duplicate", command: { name: "mod.clone", args: {} } });
   } else if (CLOSES.has(name)) closeHere(name);
+  else if (name.endsWith(".rename") && !Object.keys(args).length) renameHere(name);
   else run(name, name === "layout.clone" && !args.name ? { name: shared("layout") ?? "main" } : args);
 }

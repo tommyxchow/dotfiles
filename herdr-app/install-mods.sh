@@ -253,7 +253,7 @@ copy_herdr_app_mods() {
   write_herdr_app_layout "$app_version" "$held"
   write_herdr_app_keys "$held"
 }
-# The shortcut for Herdr's command list opens our search, and the ones that close something ask first. It waits for the mods as the layout does,
+# The shortcut for Herdr's command list opens our search, and the ones that close or rename something ask in our own box. It waits for the mods as the layout does,
 # or it would open a mod that isn't there.
 write_herdr_app_keys() {
   local held="$1" target="$HERDR_APP_DIR/keys.json"
@@ -272,7 +272,7 @@ write_herdr_app_keys() {
     printf "  WARN  herdr-app shortcuts not set: set-keys.mjs failed on %s\n" "$target"
   elif [ -s "$target.new" ]; then
     mv "$target.new" "$target"
-    printf "  WRITE %s (our search's shortcut, and the ones that close)\n" "$target"
+    printf "  WRITE %s (our search's shortcut, and the ones that close or rename)\n" "$target"
   else
     rm -f "$target.new"
     printf "  OK    %s\n" "$target"
