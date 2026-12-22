@@ -23,6 +23,8 @@ const DRAW = { duration: 260, easing: "ease-out" };
 export const DRIFT = { duration: 400, easing: "ease-out" };
 // How long something finished shows its check before it folds away: long enough to read what was sent.
 export const SEEN = 1500;
+// How long a pointer has to rest before rows above it close up, or it would press another one than it was going to.
+export const AIMS = 500;
 export const GONE_MS = GONE.duration;
 // A page someone came to by a link, a row or Back, from the side it's on. Drawn once, so what moves is small.
 // It starts part way in: a page that blinks out on every step tires, and one whose next draw is cut off can still be read.
@@ -208,7 +210,8 @@ export class Motion {
   // in the order `items` come in. Draw each with `folded` under `${name}-${key}` while it's `open`. `items` have a `key`. Call
   // `forget` where the list isn't drawn, or it would fold what left meanwhile.
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
-  // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row.
+  // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
+  // or Infinity for until a later draw asks again.
   leaving(name, items, cx, { done = () => true, held = () => 0 } = {}) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key)), now = Date.now();
     const look = (one, ms) => { one.until = now + ms; cx?.timer.after(ms, (cx) => cx.notify()); };
@@ -221,7 +224,7 @@ export class Motion {
       const id = `${name}-${key}`;
       if (here.has(key)) { if (!one.open) this.fold(id, true, cx); going.delete(key); } // Back before it had gone.
       else if (!one.open) { if (!this.folds.has(id)) going.delete(key); }
-      else if (now >= one.until) { const more = one.done ? held() : 0; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
+      else if (now >= one.until) { const more = one.done ? held() : 0; if (more === Infinity) continue; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
     }
     const drawn = items.map((item) => ({ item, going: false, open: true, done: false }));
     // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.

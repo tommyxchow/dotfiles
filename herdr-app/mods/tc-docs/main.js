@@ -93,7 +93,7 @@ import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
+import { AIMS, NO_FILL, PICK, Motion, more, DRIFT, entered, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
@@ -236,7 +236,7 @@ export default class Docs extends View {
       this.find.on("focus", (_e, cx) => { this.finding = true; cx.notify(); });
       this.find.on("blur", (_e, cx) => { this.finding = false; cx.notify(); });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
+      this.copies = new SectionLinks((words) => words); this.picked = null; this.cards = new HoverCards(); this.marked = new Set(); this.stillWaiting = []; this.movedAt = 0; this.lastMark = {}; this.allNeeds = false; this.back = 0; this.cleared = null; this.changed = new ChangesBar(); // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said(); this.opening = null;
@@ -1530,7 +1530,7 @@ export default class Docs extends View {
   }
 
   // The way out for a doc settled somewhere else, like in chat, since one answered or saved again leaves by itself. The row
-  // stays until the list is left, so the next one doesn't slide under the pointer and Undo is where the check was.
+  // stays until the pointer is off it, so the next one doesn't slide under it and Undo is where the check was.
   doneButton(t, doc, done) {
     const words = done ? "Undo" : "Mark as done";
     return iconButton(`done-${doc.key}`, `${ICON}/${done ? "undo" : "check"}.svg`, true, t, (cx) => {
@@ -1539,6 +1539,8 @@ export default class Docs extends View {
       cx.notify();
     }).size(24).text_color(t.dim).accessibility_label(words).map(tipOn(t, `done-${doc.key}`, words, { below: true }));
   }
+  // Whether the pointer is on a row under Still waiting, one on its way out too.
+  overWaiting() { return this.stillWaiting.some((key) => this.over === `doc-${key}`); }
   markHere(doc, done) {
     if (done) this.marked.add(doc.key); else this.marked.delete(doc.key);
     setDone(doc, done);
@@ -1568,7 +1570,7 @@ export default class Docs extends View {
     const docs = rows.filter((doc) => needsYou(doc, state()));
     setAllDone(docs, true);
     this.cleared = { asks: new Map(docs.map((doc) => [doc.key, doc.verdict.text])), rows };
-    this.marked.clear();
+    this.marked.clear(); this.motion.forget("older"); this.motion.forget("section");
     this.motion.fold("waiting", false, cx);
   }
   unmarkWaiting(cx) {
@@ -1685,9 +1687,11 @@ export default class Docs extends View {
   list(t, cx) {
     const now = groupDocs(this.docs ?? [], state()), searching = Boolean(this.query.trim());
     const { needs, updated } = searching ? { needs: [], updated: [] } : now, listed = searching ? [] : this.docs ?? [];
+    // One dealt with shows its check, then folds away once nothing under the pointer would move by it.
+    const settled = { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, state())), held: () => this.movedAt + AIMS - Date.now() };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view. Until the last card has folded away the page still counts it, so the all clear comes after it.
-    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, { done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, state())) }), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
+    const fresh = needs.filter((d) => asksNow(d.at)), { shown: first, more: folds } = cardsIn(fresh, { short: this.short(), tall: this.height >= TALL }, this.allNeeds), cards = searching ? [] : this.motion.leaving("needs", first, cx, settled), all = now.needs.length || !cards.length ? now : { ...now, needs: [cards.at(-1).item] };
     const { left, column } = this.across(), { pad, text: edge } = this.rowEdge(), short = this.short();
     const title = this.error ? "Couldn't read your docs" : !this.docs ? "" : !this.docs.length ? "No docs yet"
       : all.needs.length ? count(all.needs.length, "doc needs you", "docs need you") : "Nothing needs you";
@@ -1700,14 +1704,23 @@ export default class Docs extends View {
     // has its full width and the pane the height.
     const waits = this.slow && !this.docs && !this.error, some = Boolean(this.docs?.length), room = Math.min(SEARCH, column - 24 - 210), beside = room >= 130, counts = some && !this.error && room === SEARCH && !searching && !short ? tally(all) : null;
     // Each doc shows once, so one whose card is still folding away waits to join another section.
-    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d)), marked = listed.filter((d) => this.marked.has(d.key) && !asksNow(d.at) && !needsYou(d, state())), emptied = this.cleared && !older.length && !marked.length, waiting = [...older, ...marked].sort((a, b) => b.at - a.at), reading = updated.filter((d) => still(d) && !marked.includes(d));
-    if (folding.size && !this.hushed) { this.hushed = true; this.cards.reset(); }
-    const holds = new Set([...needs, ...updated, ...marked]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
+    const folding = new Set(cards.filter(({ going }) => going).map(({ item }) => item.key).concat(this.motion.folds.has("waiting") ? this.cleared?.rows.map((d) => d.key) ?? [] : [])), still = (d) => !folding.has(d.key), older = needs.filter((d) => !asksNow(d.at) && still(d));
+    // A row under Still waiting leaves the same way, but not while the pointer is on one, whose Undo is right there. The last takes the heading with it.
+    const rows = searching ? [] : this.motion.leaving("older", older, cx, { ...settled, held: () => (this.overWaiting() ? Infinity : settled.held()) }), waiting = rows.map(({ item }) => item);
+    this.stillWaiting = waiting.map(({ key }) => key);
+    const [section] = searching ? [] : this.motion.leaving("section", rows.some(({ open }) => open) ? [{ key: "waiting" }] : [], cx, { done: () => false }), emptied = this.cleared && !waiting.length;
+    const closing = cards.concat(rows).some(({ open }) => !open) || this.motion.folds.has("waiting");
+    for (const { item, going } of rows) if (going) folding.add(item.key);
+    const reading = updated.filter(still);
+    if (closing && !this.hushed) { this.hushed = true; this.cards.reset(); }
+    const holds = new Set([...needs, ...updated]), rest = listed.filter((d) => !holds.has(d) && still(d)), days = this.view === "day";
     const views = [["day", "By day"], ["kind", "By kind"]].map(([id, label]) => ({ id, label })), space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })), { all: matched, shown: found, kinds, only } = this.foundDocs();
     const [best, others] = newest(found, IN_DAY);
     const search = () => field(t, "find", this.find, this.finding, searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {}).id("find-box");
-    const above = (key, name, docs, asks, count, many = docs.length, tool = null) => docs.length ? [{ key, body: v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...lines(first, asks), ...this.rest(t, `rest:${key}`, "More", more.length, () => lines(more, asks))]; }, { count, tool })) }] : [];
+    const above = (key, name, docs, draw, count, many = docs.length, tool = null) => v_flex().pt(space).children(this.foldable(t, key, name, many, () => { const [first, more] = newest(docs, IN_DAY); return [...draw(first), ...this.rest(t, `rest:${key}`, "More", more.length, () => draw(more))]; }, { count, tool }));
+    // The space between two folds with the one under it, so nothing is left to jump by.
+    const leaves = (docs) => { const shown = new Set(docs); return [v_flex().mt(-2).children(rows.filter(({ item }) => shown.has(item)).flatMap(({ item, open }) => this.motion.folded(`older-${item.key}`, open, () => lines([item], true), 2)))]; };
     // All of them just marked done at once, until the list is left or another one has waited too long.
     const gone = () => [{ key: "waiting", body: v_flex().pt(space).child(this.clearedLine(t)).children(this.motion.folded("waiting", false, () => lines(newest(this.cleared.rows, IN_DAY)[0], true), 2)) }];
     // From two up, since one alone has its own check.
@@ -1721,11 +1734,12 @@ export default class Docs extends View {
     const results = matched.length ? [{ key: "found", body: v_flex().pt(space).child(under(v_flex().pb(14).child(kinds.length > 1 ? this.chips(t, "only", [{ id: "", label: "All", many: matched.length }, ...kinds.map(({ kind, many }) => ({ id: kind.id, label: kind.many, many, kind }))], (id) => { this.only = only === id ? null : id || null; this.allFound = false; }, only ?? "") : titled(["Found", matched.length]))))
       .child(v_flex().gap(2).children((this.allFound ? found : best).map((hit) => this.line(t, hit.doc, { asks: needsYou(hit.doc, state()) || this.marked.has(hit.doc.key), hit, chip: !only }))))
       .when(!this.allFound && others.length > 0, (e) => e.child(h_flex().pl(edge).pt(10).child(this.button(t, "all-found", `Show ${others.length} more`, () => { this.allFound = true; })))) }] : [];
-    const parts = [...(emptied && !searching ? gone() : above("waiting", "Still waiting", waiting, true, t.ansi9, older.length, clearAll)), ...above("reading", "Worth reading", reading, false, t.accent), ...everything, ...results];
+    const parts = [...(emptied && !searching ? gone() : section ? [{ key: "waiting", body: v_flex().children(this.motion.folded("section-waiting", section.open, () => [above("waiting", "Still waiting", waiting, leaves, t.ansi9, older.length, clearAll)])) }] : []),
+      ...(reading.length ? [{ key: "reading", body: above("reading", "Worth reading", reading, (docs) => lines(docs, false), t.accent) }] : []), ...everything, ...results];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
     this.sections = ["top", ...parts.map(({ key }) => key)];
-    return div().relative().size_full().child(v_flex().id("docs-list").when(Boolean(this.hushed), (e) => e.on_mouse_move((_e, cx) => { if (!folding.size) { this.hushed = false; cx.notify(); } })).size_full().overflow_y_scroll().track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
+    return div().relative().size_full().child(v_flex().id("docs-list").on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (this.hushed && !closing) { this.hushed = false; cx.notify(); } }).size_full().overflow_y_scroll().track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
       // Text starts at the column's edge, like a doc's, after the mark.
       .child(part(0, v_flex().pt(this.top())
         .when(waits, (e) => e.child(this.skeleton(t, { big, edge, short })))
@@ -2308,7 +2322,7 @@ export default class Docs extends View {
     const shown = this.zoomed ?? this.leaving, covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
-    if (this.here() !== null || this.query.trim()) this.motion.forget("needs"); // Only one seen going folds away.
+    if (this.here() !== null || this.query.trim()) for (const name of ["needs", "older", "section"]) this.motion.forget(name); // Only one seen going folds away.
     if (this.here() !== null) { this.marked.clear(); this.cleared = null; }
     const doc = this.doc(), bar = doc && this.width > 0 && !covered && !(this.height > 0 && this.height < FLAT) && this.answers.bar(t, doc, { ...this.across(doc), short: this.short(), slim: this.width < BARE, next: () => this.nextButton(t, doc) }, (id, label, onClick) => this.button(t, id, label, onClick));
     const menu = () => this.menus().find((one) => one.open);

@@ -2900,6 +2900,7 @@ test("the all clear waits for the last card to go, whose buttons do nothing mean
   assert.equal(style(find(draw(), `acts-${name}`), "opacity"), 0);
   click(find(draw(), `act-${name}`), cx);
   assert.ok(!docs.doc(), "its button is over");
+  waits.shift()(cx); draw(); // Its check has shown, and it closes up.
   find(draw(), "docs-list").handlers.on_mouse_move({}, cx);
   assert.equal(cards(), 0, "a move while it folds");
   runs(waits, draw, cx);
@@ -2948,8 +2949,8 @@ test("a worker's report has its session's name on a card and in a row", async ()
 async function waiting(files = { "old.md": "# Old\n\nVerdict: needs you: pick one.\n", "older.md": "# Older\n\nVerdict: needs you: pick two.\n" }) {
   const page = await open(files, here), { docs, draw } = page;
   docs.docs.forEach((doc, i) => { doc.at = Date.now() - (5 + i) * 86400000; });
-  const row = (name) => find(draw(), `doc-${key(name)}`), point = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(true, page.cx);
-  return { ...page, row, point, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
+  const row = (name) => find(draw(), `doc-${key(name)}`), point = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(true, page.cx), leave = (name) => find(row(name), `doc-${key(name)}`).handlers.on_hover(false, page.cx);
+  return { ...page, row, point, leave, button: (name) => find(draw(), `done-${key(name)}`), list: () => text(find(draw(), "docs-list")) };
 }
 
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
@@ -3004,22 +3005,24 @@ test("an older ask reads like any other row until the pointer is on it, at every
   }
 });
 
-test("an older ask marked done stays in its place with Undo until the list is left", async (t) => {
-  const { docs, draw, cx, point, button, list } = await waiting(), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+test("an older ask marked done shows a check with Undo while the pointer is on it, then joins the rest of the list", async () => {
+  const { docs, draw, cx, point, leave, button, list } = await waiting(), needs = () => host.state.shared["tc.docs.needs"].map((d) => d.title);
   point("old.md"); click(button("old.md"), cx);
   assert.match(list(), /^1 doc needs you.*Still waiting1.*Old.*Older/s, "in its place, and no longer counted");
   assert.equal(button("old.md").tip, "Undo");
 
   click(button("old.md"), cx);
   assert.deepEqual(needs(), ["Older"], "the second press of a double click doesn't take it back");
-  t.mock.timers.tick(2000); click(button("old.md"), cx);
+  skipped += 2000; click(button("old.md"), cx);
   assert.deepEqual(needs(), ["Old", "Older"]);
 
   click(button("old.md"), cx);
   assert.deepEqual(needs(), ["Old", "Older"], "nor does a double click on Undo mark it again");
-  t.mock.timers.tick(2000); click(button("old.md"), cx); docs.show(key("older.md"), cx); draw(); docs.show(null, cx);
-  assert.match(list(), /Still waiting1Older.*Everything elseBy dayBy kindLast 7 days1/s, "back on the list, it's among the rest");
+  skipped += 2000; click(button("old.md"), cx); draw();
+  skipped += 5000; draw();
+  assert.match(list(), /Still waiting1.*Old.*Older/s, "still there, with the pointer on its Undo");
+  const waits = keeps(cx); leave("old.md"); draw(); runs(waits, draw, cx);
+  assert.match(list(), /Still waiting1Older.*Everything elseBy dayBy kindLast 7 days1/s, "and then it's among the rest");
 });
 
 test("a doc asked today and marked done from a search can be taken back there", async () => {
@@ -3036,10 +3039,18 @@ test("a row can still be marked done after a picture was enlarged", async () => 
   assert.equal(button("old.md")?.tip, "Undo");
 });
 
-test("Still waiting keeps its rows but counts none once each is marked done", async () => {
-  const { cx, point, button, list } = await waiting();
+test("the last one marked done takes Still waiting with it, once a moving pointer rests", async () => {
+  const { draw, cx, point, leave, button, list } = await waiting(), waits = keeps(cx), folding = () => style(find(draw(), "section-waiting-fold"), "h") !== undefined;
   for (const name of ["old.md", "older.md"]) { point(name); click(button(name), cx); }
-  assert.match(list(), /Still waiting(?!\d).*Old.*Older/s);
+  assert.match(list(), /Still waiting(?!\d).*Old.*Older/s, "both there, and neither counted");
+  skipped += 2000;
+  find(draw(), "docs-list").handlers.on_mouse_move({}, cx); leave("older.md");
+  assert.ok(!folding(), "the pointer is on its way somewhere");
+  skipped += 600;
+  assert.ok(folding());
+  runs(waits, draw, cx);
+  assert.ok(!list().includes("Still waiting"));
+  assert.match(list(), /All docsBy dayBy kindLast 7 days2/);
 });
 
 test("a right click on a doc offers what its hover does, and takes back one marked done anywhere in the list", async () => {

@@ -31,7 +31,7 @@ import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, checkOver, lights, pop, swap } from "./shared/motion.js";
+import { AIMS, Motion, NEXT, NO_FILL, PICK, checkOver, lights, pop, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { stateMark } from "./shared/work-states.js";
@@ -74,8 +74,6 @@ const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a
 const LETTER_PX = ICON, LINK_SIDES = 16 + LETTER_PX + GAP;
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6, SENT_APART = 8;
-// How long a pointer has to rest before rows above it close up, or it would press another one than it was going to.
-const AIMS = 500;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox", CARD_LIST = "inbox-card";
 
