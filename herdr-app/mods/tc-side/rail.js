@@ -41,7 +41,7 @@ export class Rail {
       .children(rows.map(([state, mark, count]) => row(state, stateMark(t, mark), div().font_medium().text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground).child(figures(count, TEXT)))))
       // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
       .when(!rows.length && agents, (el) => el.child(h_flex().id(idle ? "count-idle" : "agents-face").h(ROW).items_center().justify_center().text_color(t.dim).child(idle ? figures(idle, TEXT) : face)))
-      .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(15).text_color(t.muted))))
+      .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))))
       .when(ruled, (el) => el.child(div().h(1).mx(8).my(RULE).flex_none().bg(t.border)))
       .when(reviews > 0, (el) => el.child(row("reviews", svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT)))));
     const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + (ruled ? 2 * RULE + 1 : 0);

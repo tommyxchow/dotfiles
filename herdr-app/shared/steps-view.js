@@ -20,7 +20,7 @@ import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-state
 // × of a small one, or what's inside a large one.
 const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, edge: 2, icon: 16 };
 const LARGE = {
-  icon: 11,
+  icon: 12, // An odd one in an even box starts on half a pixel, which draws it up and to the left.
   box: 16, done: 16, now: 16, next: 6, edge: 2,
   skipped: 10,
 };

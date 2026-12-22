@@ -30,6 +30,26 @@ test("a session's label says where it is, with the steps behind it, and ignores 
   assert.deepEqual([laterOf("build", "review"), laterOf("review", "build")], ["review", "review"]);
 });
 
+test("the × and the check are in the middle of their circle, to the whole pixel", async () => {
+  const { stepLine } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const icons = (large) => findAll(stepLine(t, "nav", stepsOf({ now: "ci", done: ["build"] }), "wrong", 300, { large }), (n) => n.elementId === "step-nav-build" || n.elementId?.startsWith("now-"))
+    .map((mark) => { const [icon] = findAll(mark, (n) => n.kind === "svg"); return icon && (style(mark, "size") - style(icon, "size")) / 2; }).filter((gap) => gap !== undefined);
+  assert.deepEqual([icons(true), icons(false)], [[2, 2], [-3]]);
+  // How far the lines of a drawing are from the middle of its 24, across and down.
+  const off = (name) => {
+    const at = [];
+    for (const [, path] of readFileSync(new URL(`../mods/tc-side/${name}.svg`, import.meta.url), "utf8").matchAll(/ d="([^"]+)"/g)) {
+      const all = path.match(/-?[\d.]+/g).map(Number); // Its first point, then a step from there to each next one, or on "M x y x y" the point itself.
+      let x = 0, y = 0;
+      const steps = path.search(/l/);
+      const plain = steps < 0 && !path.startsWith("m") ? all.length : steps < 0 ? 2 : path.slice(0, steps).match(/-?[\d.]+/g).length;
+      for (let i = 0; i < all.length; i += 2) { [x, y] = i < plain ? [all[i], all[i + 1]] : [x + all[i], y + all[i + 1]]; at.push([x, y]); }
+    }
+    return [0, 1].map((side) => { const all = at.map((point) => point[side]); return (Math.min(...all) + Math.max(...all)) / 2 - 12; });
+  };
+  assert.deepEqual([off("check-bold"), off("x-bold")], [[0, 0], [0, 0]]);
+});
+
 test("HQ's status names the same six", () => {
   const status = readFileSync(new URL("../../plugins/tc/skills/hq/references/status.md", import.meta.url), "utf8");
   assert.match(status, new RegExp(`${STEPS.map(({ name }) => name).join("\\s+")}\\s+who has it`));
