@@ -132,7 +132,7 @@ export const markedWords = (id, text, found, onSelect = null) => found.reduce((e
 // starts in is tried letter by letter after that. It's all known a frame or two after the first draw, so with `on` false,
 // for a button that isn't showing, none of that is done. In the middle of the line's height the button would sit
 // over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
-const BUTTON = 24, AFTER_WORDS = 4;
+const BUTTON = 24, AFTER_WORDS = 4, NEW = textPx("New", TEXT) + 10;
 export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
 // beside a Chinese or Japanese letter or an emoji.
@@ -262,10 +262,10 @@ export function spaceAround(blocks, index) {
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
-// - `copy`, { on, done, over, click } draws a heading's copy button
+// - `copy`, { on, done, over, click } draws a heading's copy button, and `isNew` the word New before it
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
-export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, framed = (el) => el, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
+export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, framed = (el) => el, fresh = null, freshNames = [], marks = [], found = [], copy = null, isNew = false, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   const behind = (top, bottom, at) => (e) => (fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e), page = fresh ? lookOf(t).fresh : t.background;
   if (block.kind === "front") return div().w(width).pt(12).pb(12).map(behind(12, 12)).child(front(t, block.rows, width, freshNames));
@@ -275,7 +275,9 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     const el = div().w(width).pt(top).pb(bottom).text_size(big ? 22 : 18).line_height(big ? 1.25 : 1.3).font_semibold().text_color(t.foreground).map(reading)
       .map(behind(top, bottom));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
-    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: copy.on || copy.done }, copyButton(t, `link-${id}`, copy, "Copy a link to this section"))));
+    return el.child(div().id(`heading-${id}`).on_hover(copy.over).child(withButton(id, block.text, found, { width, size: big ? 22 : 18, onSelect, on: isNew || copy.on || copy.done, box: isNew ? NEW + BUTTON : BUTTON }, h_flex().items_center()
+      .when(isNew, (e) => e.child(div().relative().top(big ? 2 : 1).w(NEW).pl(6).text_size(TEXT).font_family(UI_FONT).font_medium().text_color(t.ansi12).child("New")))
+      .child(copyButton(t, `link-${id}`, copy, "Copy a link to this section")))));
   }
   if (block.kind === "image") {
     const { path, size, loading, came = true } = picture(block);

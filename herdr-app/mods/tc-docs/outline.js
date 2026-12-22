@@ -30,6 +30,13 @@ function headsOf(blocks) {
   return all;
 }
 
+// Whether the section under the heading `at` is new down to its last piece. One inside another that is says nothing of its own.
+export function isNewSection(blocks, at, isNew) {
+  const all = (head) => { for (let i = head.at; i < head.end; i++) if (!isNew(i) && blocks[i].text) return false; return true; };
+  const over = headsOf(blocks).filter((head) => head.at <= at && at < head.end && all(head));
+  return over.length > 0 && over[0].at === at;
+}
+
 // Each row is { at, sub, under, fresh, asks, answered }, `at` its heading's piece and `under` a sub-heading's main one.
 // `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, answered }.
 export function outlineOf(blocks, opens, { changed = () => false, questions = [] } = {}) {

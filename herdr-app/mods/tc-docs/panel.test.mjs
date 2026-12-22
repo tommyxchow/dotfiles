@@ -5043,3 +5043,20 @@ test("a draw that was cut off doesn't bring in again what was already up", async
   assert.throws(() => motion.drawing(cx, () => { motion.on(theme(), cx); throw new Error("interrupted"); }));
   assert.equal(drawn(), true);
 });
+
+test("a new section says New beside its heading, and a section that only gained a line doesn't", async () => {
+  const long = `${LONG}\n\n${[..."ghijklmn"].join("\n\n")}\n`, page = await reread("fresh.md", long, long.replace("\n\na\n", "\n\na\n\nmore\n") + "\n## Other shops\n\nFive of them.\n\n### Two of them\n\nIn the button.\n");
+  for (const heading of ["One", "Other shops", "Two of them"]) laysOut(page.draw(), heading, page.cx);
+  const news = findAll(page.draw(), (n) => kids(n).includes("New"));
+  assert.equal(news.length, 1, "once, not on the smaller one in it");
+});
+
+test("a new choice among old ones says New, and one in a new question leaves that to its heading", async () => {
+  const more = [..."abcdefgh"].map((c) => `Words that were here before, ${c}.`).join("\n\n"), ask = "## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", news = (page) => findAll(page.draw(), (n) => /^choice-/.test(n.elementId ?? "") && !/-(picked|more|comes)$/.test(n.elementId) && findAll(n, (one) => kids(one).includes("New")).length > 0).length;
+  const doc = (rest) => `# Ask\n\nVerdict: needs you: pick one.\n\n${more}\n\n${rest}`;
+  assert.equal(news(await reread("ask-old.md", doc(ask), doc(`${ask}- **c. More.** It is new here.\n`))), 1);
+  assert.equal(news(await reread("ask-new.md", doc(""), doc(ask))), 0);
+  assert.equal(news(await reread("ask-named.md", doc(ask), doc(`${ask.replace("Which?", "Which one do you want?")}- **c. More.** It is new here.\n`))), 1, "also under a heading with new words");
+  const bold = "## Questions\n\nSome words over them.\n\n", second = "**2. How?**\n\n- **a. Fast.** It is quick.\n- **b. Slow.** It is calm.\n";
+  assert.equal(news(await reread("ask-bold.md", doc(bold), doc(bold + second))), 0, "nor in a new question under an old heading");
+});

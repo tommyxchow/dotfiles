@@ -573,7 +573,7 @@ export class Answers {
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
-  card(t, doc, { question: q, nth, fresh = false }, id, marks, onLink, part, width) {
+  card(t, doc, { question: q, nth, fresh = false, isNew = false }, id, marks, onLink, part, width) {
     const answer = this.said(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.sending(doc), last = nth === q.options.length - 1;
     const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to), end = at && Math.min(at[1], part.text.length); return at && at[0] < end ? el.highlight_range(at[0], end, color) : el; },
       TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
@@ -583,7 +583,10 @@ export class Answers {
     const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
     const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
     // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
-    const tagged = option.recommended && (!(on && answer.sent) || Boolean(hit)), over = tagged && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - 10 - textPx("Recommended", 13);
+    const tagged = option.recommended && (!(on && answer.sent) || Boolean(hit)), tags = [isNew && !answer.sent && "New", tagged && "Recommended"].filter(Boolean);
+    const over = tags.length > 0 && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - 14 - 12 - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
+    // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
+    const withTags = (el) => el.when(tags[0] === "New", (e) => e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.ansi12).child("New"))).when(tagged, (e) => e.child(tag()));
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
     const spot = `choice-${q.key}-${option.letter}`, { box, card: own, fresh: blue, line } = lookOf(t), face = fresh ? blue : own, fill = pickedFill(t, answer.sent);
@@ -594,10 +597,10 @@ export class Answers {
       .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(12).items_start().child(this.letter(t, option.letter, on, fresh))
       .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
         .when(on && Boolean(answer.sent), (e) => e.child(this.went(t, answer, "Picked")))
-        .when(over, (e) => e.child(h_flex().child(tag())))
+        .when(over, (e) => e.child(withTags(h_flex().gap(10))))
         .child(h_flex().gap(10).items_start()
           .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(name, "label") : words(option.body, "body")))
-          .when(tagged && !over, (line) => line.child(tag())))
+          .when(tags.length > 0 && !over, withTags))
         .when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
         .when(on && Boolean(answer.sent) && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));
     // The picked one stays, all but its second line, since it's the line they fold to.
