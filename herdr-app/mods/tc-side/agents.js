@@ -247,7 +247,6 @@ export class AgentList {
     this.folded = foldedGroups();
     this.pendingPins = new Map();
     this.writingPins = new Set();
-    this.restoringPins = new Set();
     try { this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}"); }
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -258,31 +257,6 @@ export class AgentList {
     this.within = null; // the card it's drawn in (rail.js), with a `hide` for a click that goes to an agent
 
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && listedAgents().length) cx.notify(); });
-  }
-
-  restorePins(all) {
-    const stored = localStorage.getItem("agents.pendingPins");
-    if (!stored) return;
-    let pins;
-    try { pins = JSON.parse(stored); } catch { return; }
-    if (!Array.isArray(pins) || !pins.length) return;
-
-    const live = new Map(all.filter(terminal => terminal.state === "live").map(terminal => [terminal.address, terminal]));
-    // The core's label is the confirmation, even if the write was sent earlier.
-    const pending = pins.filter(address => {
-      if (typeof address !== "string" || !address) return false;
-      const terminal = live.get(address);
-      if (!terminal || terminal.labels?.["herdr.pinned"]) {
-        this.restoringPins.delete(address);
-        return !terminal;
-      }
-      if (!this.restoringPins.has(address)) {
-        this.restoringPins.add(address);
-        run("terminal.pin", { terminal: address, pinned: true });
-      }
-      return true;
-    });
-    if (pending.length !== pins.length) localStorage.setItem("agents.pendingPins", JSON.stringify(pending));
   }
 
   togglePin(agent, cx) {
@@ -589,7 +563,6 @@ export class AgentList {
   arrange(cx = null) {
     const all = terminals();
     this.cx = cx;
-    if (this.persist) this.restorePins(all);
     const { list, helpers } = this.current(all), listed = new Map(list.map(a => [a.address, a.status]));
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
