@@ -18,12 +18,12 @@ import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-pa
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
-export function nowOf(t, { state, says, since }) {
-  const at = since && dayOf(since) === dayOf(Date.now()) ? ` ${clock(since)}` : "";
+export function nowOf(t, { state, says, since, finished }) {
+  const time = (at) => (at && dayOf(at) === dayOf(Date.now()) ? ` ${clock(at)}` : "");
   if (state === "blocked") return [says || "Needs an answer", stateColor(t, "blocked")];
   if (state === "wrong") return [says || stateName(state), stateColor(t, "wrong")];
-  if (state === "shipped") return [`${stateName(state)}${at}`, t.muted];
-  return [says || (state === "done" ? `${stateName(state)}${at}` : stateName(state) ?? stateName("idle")), t.muted];
+  if (state === "shipped") return [`${stateName(state)}${finished?.kind === "shipped" ? time(finished.at) : ""}`, t.muted]; // `since` moves with a later turn.
+  return [says || (state === "done" ? `${stateName(state)}${time(since)}` : stateName(state) ?? stateName("idle")), t.muted];
 }
 
 const NAME_LEAST = 90; // As in the sidebar.

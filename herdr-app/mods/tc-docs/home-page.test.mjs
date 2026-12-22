@@ -366,6 +366,8 @@ test("how an agent stands is in words of its own, or its state's", async () => {
   const t = theme(), { nowOf } = await loadMod("tc-docs/home-steps.js"), { agentsLine } = await loadMod("tc-docs/home-needs.js");
   assert.equal(nowOf(t, { state: "done", says: "2 commits to push" })[0], "2 commits to push");
   assert.equal(nowOf(t, { state: "done" })[0], "Finished");
+  const at = new Date().setHours(0, 5), shipped = (kind) => nowOf(t, { state: "shipped", since: at + 900_000, finished: { title: "Nav", at, kind } })[0];
+  assert.deepEqual([shipped("shipped"), shipped("read"), nowOf(t, { state: "shipped", since: at })[0]], ["Shipped 12:05am", "Shipped", "Shipped"], "when it shipped, and no time where only a later one is known");
   assert.equal(agentsLine(work([agent("a", "done"), agent("b", "shipped")])), "1 agent shipped, 1 finished");
 });
 

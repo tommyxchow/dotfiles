@@ -122,7 +122,7 @@ export class Work {
     const label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent, , size] = /^(\d+)% (\S+)\/(\S+)$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
-      finished: last ? { title: last.title, at: last.at } : null, work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `${percent}% of ${size}` } : null,
+      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: row ? plainLines(row) : [], context: percent ? { percent: Number(percent), high, says: `${percent}% of ${size}` } : null,
       did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: entry.title, at: day(entry.at, { now }) })),
     };
   }
