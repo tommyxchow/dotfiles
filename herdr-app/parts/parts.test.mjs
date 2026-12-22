@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { focus_handle, loadMod, text, theme } from "../test/fake-host.mjs";
 import { SAME, SCENES, boxesIn, colorOf, filled } from "./same.mjs";
 
 const at = (path) => new URL(path, import.meta.url);
@@ -23,6 +24,13 @@ test("what the page takes from a shared part is still there, since it opens blan
     return names.split(", ").map((name) => name.split(" as ")[0]).filter((name) => !new RegExp(`^export (const|class|(async )?function) (.*[ ,])?${name}\\b|^export \\{[^}]*\\b${name}\\b`, "m").test(part)).map((name) => `${name} in ${file}`);
   });
   assert.deepEqual(gone, []);
+});
+
+// All but "reading", which measures letters as only Herdr can.
+test("the pages of parts draw", async () => {
+  const { default: Parts } = await loadMod("../parts/tc-parts/main.js"), cx = { theme, notify() {}, spawn() {}, timer: { after() {} }, focus_handle }, page = new Parts();
+  page.init({}, cx);
+  for (const [name, says] of [["controls", /Icon button/], ["rows", /Check, and a swap/], ["boxes", /Its story/]]) { page.page = name; assert.match(text(page.render(cx)), says); }
 });
 
 test("each thing to line up is in a scene there is", () => {

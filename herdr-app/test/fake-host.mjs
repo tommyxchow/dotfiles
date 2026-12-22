@@ -14,13 +14,13 @@
 import { register } from "node:module";
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
-const modsDir = new URL("../mods/", import.meta.url).href;
+const modsDir = new URL("../mods/", import.meta.url).href, partsDir = new URL("../parts/", import.meta.url).href;
 const sharedDir = new URL("../shared/", import.meta.url).href;
 const resolver = `
 const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
 export async function resolve(specifier, context, next) {
   if (specifier in map) return { url: map[specifier], shortCircuit: true };
-  if (specifier.startsWith("./shared/") && context.parentURL?.startsWith("${modsDir}")) {
+  if (specifier.startsWith("./shared/") && ["${modsDir}", "${partsDir}"].some((dir) => context.parentURL?.startsWith(dir))) {
     return { url: new URL(specifier.slice("./shared/".length), "${sharedDir}").href, shortCircuit: true };
   }
   return next(specifier, context);

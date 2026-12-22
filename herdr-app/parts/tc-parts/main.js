@@ -183,7 +183,7 @@ export default class Parts extends View {
     const surface = (el) => v_flex().w(340).px(14).py(12).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).line_height(1.45).child(el);
     const facts = { ...AGENT, icon: picture(CLAUDE), did: AGENT.did.map((one) => ({ ...one, icon: kindIcon(t, one.kind) })) }, bare = { id: "bare", name: "nav-flicker" };
     const said = (text) => div().line_height("19px").child(text), at = { wide: 16, high: 19, gap: 6 }, pick = { letter: "a", words: "The day it was first sent", won: true }, lost = { letter: "b", words: "The day it was sent again", won: false };
-    const entry = { more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.", answers: [{ id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", note: "" }] };
+    const entry = { title: "Stop the nav flicker on sign-in", more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.", answers: [{ id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", note: "" }] };
     const ask = (words) => v_flex().w(340).children(askIn(t, words, 340).lines);
     const tint = (hue) => div().relative().w(200).h(60).child(wash(hue, 60)).child(div().p(8).child("Words on it")), color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
     return [
