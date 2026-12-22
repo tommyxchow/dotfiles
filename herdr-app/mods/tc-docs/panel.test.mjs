@@ -564,6 +564,16 @@ test("a command marks docs read or done by path, without showing them", async ()
   assert.deepEqual([status("asks.md"), host.ran], [[true, true], []]);
 });
 
+test("a short name that fits several docs marks none of them, and one that fits a single doc still works", async (t) => {
+  const { docs } = await open({ "nav/plan.md": DOCS["asks.md"], "menu/plan.md": DOCS["asks.md"], "menu/report.md": DOCS["report.md"] }, { props: ROW, ...here });
+  const done = (name) => host.state.shared["tc.docs"].done[docs.doc(key(name)).key] !== undefined, said = t.mock.method(console, "log", () => {});
+  host.command("tc-docs.mark-done=plan.md"); await settle(); await settle();
+  assert.deepEqual([done("nav/plan.md"), done("menu/plan.md")], [false, false]);
+  assert.match(said.mock.calls.at(-1).arguments[0], /plan\.md fits 2 docs, so it needs its full path/);
+  host.command("tc-docs.mark-done=menu/plan.md"); await settle(); await settle();
+  assert.deepEqual([done("nav/plan.md"), done("menu/plan.md")], [false, true]);
+});
+
 test("a doc that was mostly rewritten opens with no highlights, and the button brings them", async () => {
   const name = "rewritten.md", files = { [name]: DOCS["report.md"] }, page = await open(files, here), { docs, draw, cx } = page;
   docs.show(key(name), cx); pass(31, page); docs.close(key(name), cx);

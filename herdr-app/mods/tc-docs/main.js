@@ -42,7 +42,7 @@
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question>` at that question. `activity` opens
 //   Activity there, `activity=<id>` with that entry open or `activity=<kind>` with only those, like decided, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
-//   between them; Herdr's log says which paths aren't docs.
+//   between them; Herdr's log says which paths aren't docs, or fit more than one.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg } from "gpui-kit";
@@ -313,7 +313,7 @@ export default class Docs extends View {
     const { path, from } = splitAsk(words);
     await this.readAgain(cx); // It was likely saved a moment ago.
     const doc = this.named(path);
-    if (!doc) { console.log(`tc-docs: ${path} isn't one of the docs, so nothing says it's finished`); return; }
+    if (!doc) { console.log(`tc-docs: ${this.notNamed(path)}. Nothing says it's finished`); return; }
     if (from) askedBy(doc, from);
     askNow(doc);
     // What a doc asks is all that opens a tab by itself, whichever session sent it.
@@ -344,7 +344,7 @@ export default class Docs extends View {
   markAll(paths, done) {
     const docs = paths.map((path) => this.named(path.trim())), missing = paths.filter((_path, i) => !docs[i]);
     for (const doc of docs.filter(Boolean)) if (done && needsYou(doc, state())) setDone(doc, true); else markRead(doc);
-    console.log(`tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `, and these aren't docs: ${missing.join(", ")}` : ""}`);
+    console.log(`tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `. ${missing.map((path) => this.notNamed(path.trim())).join(". ")}` : ""}`);
   }
 
   // Whether the list was read, and not only the one from before.
@@ -500,10 +500,15 @@ export default class Docs extends View {
     if (asked) this.jump(doc, asked.at, cx, startOf(doc, asked));
   }
 
+  // The doc at a path, written whole or from any folder down. A short one that fits several, like `plan.md`, is none
+  // of them, since taking the first would tie the wrong doc to the session that asked.
   named(path) {
-    const want = slash(path);
-    return this.docs?.find((d) => d.path === want || d.key === want || d.path.endsWith(`/${want}`));
+    const want = slash(path), exact = this.docs?.find((d) => d.path === want || d.key === want), fits = exact ? [exact] : this.fitting(want);
+    return fits.length === 1 ? fits[0] : undefined;
   }
+  fitting(path) { return this.docs?.filter((d) => d.path.endsWith(`/${slash(path)}`)) ?? []; }
+  // Why `named` found none, for Herdr's log.
+  notNamed(path) { const many = this.fitting(path).length; return many > 1 ? `${path} fits ${many} docs, so it needs its full path` : `${path} isn't one of the docs`; }
 
   // The doc this tab was opened for shows first. Docs read and left alone since are closed.
   tidyOpen(cx) {
