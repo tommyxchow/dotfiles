@@ -164,6 +164,12 @@ test("a file over the limit gets smaller pictures, and one Chrome can't read is 
   assert.equal(small.warnings.length, 2);
 });
 
+test("a picture shown twice counts once toward the limit, as it does in the PDF", () => {
+  write("docs/twice/a.png", "a".repeat(300)); write("docs/twice/b.png", "b".repeat(30));
+  const { pictures } = pageFor(write("docs/twice/plan.md", "# Twice\n\n![A](a.png)\n\n![B](b.png)\n\n![A again](a.png)"), { docs });
+  assert.equal(pictures, 330);
+});
+
 test("no Chrome, no file and no doc are one plain line each", () => {
   const run = (args, env = {}) => { const { status, stderr } = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home, ...env } }); return [status, stderr]; };
   assert.deepEqual(run([]), [2, "usage: phone-doc <doc.md>\n"]);

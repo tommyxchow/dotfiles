@@ -172,13 +172,19 @@ table.stack,.stack tbody,.stack tr,.stack td{display:block}.stack{font-size:16px
 .stack tr{border-bottom:1px solid #343331;padding:12px 0}.stack td{border:0;padding:0 0 8px}.stack td:first-child{font-weight:600}.stack td:last-child{padding:0}.stack td:empty{display:none}
 .stack .col{display:block;color:#a3a199;font-size:14px;font-weight:400}`;
 
-// The doc's title, its page, and what was left out of it.
+// The doc's title, its page, what was left out of it, and how many bytes its pictures take. One shown
+// twice counts once, as a PDF holds it, and only the kinds that are compressed already count.
 export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = "" } = {}) {
   const { title: own, blocks } = pageOf(fs.readFileSync(file, "utf8")), title = own ?? path.basename(file, path.extname(file)), warnings = [];
   const asked = new Map(questionsIn({ blocks }).flatMap(({ id, options }) => options.map((o) => [o.at, { ...o, id }])));
-  let verdict = false;
+  const counted = new Set();
+  let verdict = false, pictures = 0;
   const shot = (src, alt) => {
     const { data, why } = picture(src, file, docs);
+    if (/^data:image\/(?:png|jpeg|gif|webp);/.test(data ?? "") && !counted.has(data)) {
+      counted.add(data);
+      pictures += (data.length - data.indexOf(",") - 1) * 0.75;
+    }
     if (data) return `<img src="${data}" alt="${escape(alt)}">`;
     warnings.push(`left out a picture, ${why}: ${src}`);
     return "";
@@ -214,7 +220,7 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
 <title>${escape(title)}</title><style>${fonts}${CSS}</style><body><section><h1>${escape(title)}</h1>
 ${body}</section></body></html>`;
-  return { title, html, warnings };
+  return { title, html, warnings, pictures };
 }
 
 // The title as a file's name that Windows takes too.
@@ -287,7 +293,7 @@ const shrink = (width) => `(async () => {
 
 // Writes the PDF and returns its path and what to say about it. `out`, `docs`, `chrome` and `most` are for the tests.
 export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), out = path.join(os.homedir(), "docs", "phone"), chrome, most = MOST_BYTES } = {}) {
-  const { title, html, warnings } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
+  const { title, html, warnings, pictures } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
   const browser = await launchChrome({ width: WIDTH, height: 932 }, chrome);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-"));
   try {
@@ -302,9 +308,10 @@ export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), o
     await loaded;
     for (const words of await cdp.evaluate(LAY_OUT, 60000)) warnings.push(`left out a picture Chrome couldn't read: ${words}`);
     const print = async () => Buffer.from((await cdp.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true }, 120000)).data, "base64");
-    let pdf = await print();
+    // Those rarely take less in the PDF, so with too many the first print would only be thrown away.
+    let pdf = pictures > most ? null : await print();
     for (const width of PICTURE_WIDTHS) {
-      if (pdf.length <= most) break;
+      if (pdf && pdf.length <= most) break;
       await cdp.evaluate(shrink(width), 120000);
       pdf = await print();
     }
