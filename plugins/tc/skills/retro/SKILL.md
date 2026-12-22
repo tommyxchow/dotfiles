@@ -54,6 +54,8 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Review and tester findings.** Each real finding from the day's PRs gets a line naming the check or rule that should have caught it, and becomes a pick on a repeat, under the same bar as other friction.
 
+**Taste, every time.** Read the messages step 8 prints for what the user likes as well as what went wrong, and group what they repeated or said as a principle. Compare each group with `.claude/CLAUDE.md`, `.claude/references/ui.md`, and `docs/design-picks.md` in dotfiles, and list only what none of them says yet: the quote, its date, and a proposed line, merged into an existing one where it can be. Keep what would still hold in a year, and say in one line what you left out as a one-off. Each is a pick marked `ask`. Dotfiles is public, so nothing from work goes into a proposed line.
+
 **Repeated friction** is the same failure in two or more sessions that day, or once that day plus an existing queue line. One-off friction with no repeat isn't a pick; leave it out.
 
 **Spend and effort** says what HQ can act on, not the table again. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
@@ -100,6 +102,10 @@ Two workers pushed `main` from the shared checkout today (alpha:266, beta:1557),
 ## Repeated friction
 
 One line each: the failure, the sessions it hit, what it cost, and the pick that covers it.
+
+## Taste
+
+One line each: the quote and its date, the proposed line and where it goes, and the pick that covers it. Then one line on what was left out as a one-off.
 
 ## Could be simpler
 
