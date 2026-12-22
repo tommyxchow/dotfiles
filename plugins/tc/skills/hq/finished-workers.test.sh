@@ -73,7 +73,8 @@ EOF
 cat >"$stub/bin/ps" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
-  *comm=*) awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
+  *comm=*) [ ! -f "$STUB/table-fails" ] || { rm "$STUB/table-fails"; exit 1; }
+    awk -F'|' '{ printf "%5s %5s %11s %s\n", $1, $2, $3, $4 }' "$STUB/table" ;;
   *) awk -F'|' '{ printf "%5s %s\n", $1, $6 }' "$STUB/table" ;;
 esac
 EOF
@@ -590,7 +591,10 @@ cat >"$state/board.md" <<'EOF'
 - hand-me (t74): app, export fix. Plan approval · me
 EOF
 
+# The first look at what runs fails, which must not pass for nothing running.
+touch "$stub/table-fails"
 out=$(bash "$script")
+[ ! -f "$stub/table-fails" ] || { echo "FAIL  the first look at what runs was never made"; failed=1; }
 
 # expect <hint> <name> <what the case shows>
 expect() {

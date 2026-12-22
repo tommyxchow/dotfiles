@@ -280,7 +280,7 @@ can_pause() {
 }
 
 # The numbers of this worker's PRs in one state, like "#41, #44".
-numbers() { printf '%s\n' "$prs" | awk -v state="$1" '$1 == state { printf "%s#%s", sep, $2; sep = ", " }'; }
+numbers() { [ -z "$prs" ] || printf '%s\n' "$prs" | awk -v state="$1" '$1 == state { printf "%s#%s", sep, $2; sep = ", " }'; }
 
 # A checkout's remote default branch, like origin/main, or nothing when it
 # can't be told.
@@ -300,8 +300,9 @@ default_ref() {
 # me and other sessions, so its loose changes can't be pinned on this worker.
 is_own_worktree() {
   local dirs
-  dirs=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null | tr -d '\r') || return 1
-  [ "$(printf '%s\n' "$dirs" | sed -n 1p)" != "$(printf '%s\n' "$dirs" | sed -n 2p)" ]
+  dirs=$(git -C "$1" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 1
+  dirs=${dirs//$'\r'/}
+  [ "${dirs%%$'\n'*}" != "${dirs#*$'\n'}" ]
 }
 
 # joined_into <checkout>: the branch that took this checkout's last commit, from
@@ -376,13 +377,20 @@ remember() {
   awk -v a="$1" '$1 != a' "$state/ended" >"$state/ended.$$" && mv -f "$state/ended.$$" "$state/ended"
 }
 
+# look_closer: what the loop below needs of a worker from hc get, in one read:
+# its background jobs, its agent's pid, and its last status change.
+look_closer() {
+  read -r busy pid changed <<<"$(hc get "$address" --json | jq -r '
+    "\([(.records // {})[] | select(.state == "working")] | length) \(.pid // "-") \(.status_ms // "-")"' | tr -d '\r')"
+  pid=${pid#-} changed=${changed#-}
+}
+
 # close_predates_turn: whether the close is more than a minute older than the
 # worker's last status change, which hc get gives as status_ms. A turn that
 # ends on a usage limit or another API error runs no Stop hook, so the close
 # left in place is from an earlier turn and can't say the work is finished.
 close_predates_turn() {
-  local changed saved
-  changed=$(printf '%s' "$info" | jq -r '.status_ms // empty' | tr -d '\r')
+  local saved
   [ -n "$changed" ] || return 1
   saved=$(stat -c %Y "$close" 2>/dev/null || stat -f %m "$close" 2>/dev/null) || return 1
   [ $((changed / 1000 - saved)) -gt 60 ]
@@ -436,6 +444,22 @@ file_report() {
     return
   fi
   rm -f "$closes/reports/$name-$address.md"
+}
+
+# What runs on this machine, read once into $table for every worker the listing
+# looks at, since reading it takes a second or two on Windows. Nothing is
+# stopped by it: orphans.sh --end reads its own. One that couldn't be read is
+# never kept, since it would say no worker has a server up.
+table=""
+trap forget_table EXIT
+read_table() {
+  [ -z "$table" ] || return
+  table=$(mktemp) && bash "$here/process-table.sh" --full >"$table" 2>/dev/null
+  [ -s "$table" ] || forget_table
+}
+forget_table() {
+  [ -z "$table" ] || rm -f "$table"
+  table=""
 }
 
 # How long quit.sh waits for a session to exit on /exit, which took a second
@@ -560,7 +584,8 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
   named=""
   lookup_failed=""
   line=$(printf '%s\n' "$worker_lines" | own_line "$name")
-  named_now=$(printf '%s\n' "$needs_you" | lines_naming "$name")
+  named_now=""
+  case "$needs_you" in *"$name"*) named_now=$(printf '%s\n' "$needs_you" | lines_naming "$name") ;; esac
   was_named=$(printf '%s\n' "$last_kept" | awk -F'\t' -v a="$address" -v t="$turn" '$1 == a && $2 == t { print $3 }')
 
   finished=""
@@ -572,9 +597,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     # Its news hasn't reached hq, so it isn't read through hc get.
     unseen=1
   elif [ "$status" = done ]; then
-    info=$(hc get "$address" --json)
-    busy=$(printf '%s' "$info" | background_jobs)
-    pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
+    look_closer
     if close_predates_turn; then
       stale=1
     elif is_stop_notice "$close"; then
@@ -587,8 +610,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
     # A failed or interrupted turn reads idle too, and leaves the close of an
     # earlier one. One hq hasn't read isn't read through hc get, as above.
     if [ -z "$unread" ]; then
-      info=$(hc get "$address" --json)
-      pid=$(printf '%s' "$info" | jq -r '.pid // empty' | tr -d '\r')
+      look_closer
       if close_predates_turn; then finished="" stale=1; fi
     fi
   fi
@@ -613,7 +635,7 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
       grep -oE "[^[:space:]\`'\"()]*\.herdr/worktrees/[^[:space:]\`'\"()/]+/[^[:space:]\`'\"()/]+" |
       sed -e 's|^[^A-Za-z~/]*||' -e "s|^~|$HOME|" -e 's|[^A-Za-z0-9_-]*$||' | grep . | sort -u)
   fi
-  prs=$(printf '%s\n' "$prs" | tr -d '\r' | grep . | sort -u)
+  [ -z "$prs" ] || prs=$(printf '%s\n' "$prs" | tr -d '\r' | grep . | sort -u)
 
   unpushed=""
   joined=""
@@ -641,7 +663,8 @@ while IFS=$'\t' read -r address name cwd agent status turn <&3; do
       [ -n "$own" ] || sweep=--would-end-shared
       # Its own MCP servers run under its agent too, but none is a server
       # left up to try. --apply still stops them.
-      outside=$(bash "$here/orphans.sh" "$sweep" "$cwd" "${pid:-0}" "$address" $server_list |
+      read_table
+      outside=$(ORPHANS_TABLE=$table bash "$here/orphans.sh" "$sweep" "$cwd" "${pid:-0}" "$address" $server_list |
         grep '^would stop ' | grep -vc '^would stop mcp server ')
       servers=$((servers + outside))
     fi
@@ -717,7 +740,7 @@ EOF
   printf '%-5s %s (%s): %s\n' "$hint" "$name" "$address" "$why"
   [ -n "$apply" ] || continue
   case "$hint" in
-    end | pause) end_worker ;;
+    end | pause) end_worker; forget_table ;;
     *)
       [ -n "$named_now" ] && was_named=1
       printf '%s\t%s\t%s\t%s\t%s\n' "$address" "$turn" "${was_named:-0}" "$quiet" "$why" >>"$kept" ;;
@@ -728,4 +751,4 @@ EOF
 
 # What workers started outside hc and left running, across every worktree
 # and the temp folder. It only lists; --apply stopped an ended worker's own.
-bash "$here/orphans.sh"
+ORPHANS_TABLE=$table bash "$here/orphans.sh"
