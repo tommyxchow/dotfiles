@@ -14,6 +14,15 @@ test("the × over a terminal asks first while its session works, and closes it a
   }
 });
 
+test("a draw of a terminal's row that was cut off is tried again", async () => {
+  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", terminal: "k", get cwd() { throw new Error("interrupted"); } }] });
+  const { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane(), waits = []; let redrawn = 0;
+  const at = { ...cx(), notify() { redrawn++; }, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } };
+  pane.init(null, at);
+  assert.throws(() => pane.render(at)); waits.shift()?.(at);
+  assert.equal(redrawn, 1);
+});
+
 test("over a page it's the page's own row, and a press gives the page the keyboard, but for Find, whose box takes it", async () => {
   const doc = { key: "~/docs/plan.md", title: "The plan", name: "The plan", on: true, asks: false }, bar = { page: "docs", back: true, forward: false, docs: [doc], tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: null }, next: null, waits: 0, split: "beside" };
   host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }], focused: { tab: "t", pane: "p" }, spaces: [{ id: "s", tabs: [{ id: "t" }] }], shared: { "tc.docs.bar": { t: bar } } });

@@ -45,6 +45,15 @@ test("a dragged tab shows where it lands before the drop, and lands there", asyn
   assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 2 }]);
 });
 
+test("a draw of the row that was cut off is tried again", async () => {
+  const { row, cx } = await open(), waits = []; let redrawn = 0;
+  const own = { ...cx, notify() { redrawn++; }, timer: { after: (_ms, fn) => waits.push(fn) } };
+  row.motion.looking = false; host.state.spaces = [{ get active() { throw new Error("interrupted"); } }];
+  assert.throws(() => row.render(own), /interrupted/);
+  waits.shift()?.(own);
+  assert.equal(redrawn, 1);
+});
+
 test("while a tab is dragged only its own ring turns, since Herdr draws one that turns over it", async () => {
   const r = await open(), turns = (el) => findAll(el, (n) => style(n, "spin")).length;
   for (const pane of host.state.panes) pane.status = "working";

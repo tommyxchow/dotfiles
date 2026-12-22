@@ -63,12 +63,13 @@ export default class Pane extends View {
       .child(svg(`mods/pane/${icon}.svg`).size(14));
   }
 
-  render(cx) {
+  render(cx) { return this.bar.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     const pane = props()?.pane;
     const all = panes();
     const p = all.find(p => p.pane === pane);
     if (!p) return div();
-    if (p.mod === "tc-docs") return this.bar.motion.drawing(cx, () => this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx));
+    if (p.mod === "tc-docs") return this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx);
     const base = dress(theme());
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;

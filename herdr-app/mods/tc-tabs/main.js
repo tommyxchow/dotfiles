@@ -398,7 +398,8 @@ export default class Tabs extends View {
       .when(open && !compact, el => el.child(foot("left").left(0)).child(foot("right").right(0)));
   }
 
-  render(cx) {
+  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  draw(cx) {
     const t = dress(this.motion.on(theme(), cx));
     if (this.menu) return this.menu.render(t);
     const space = spaces().find(p => p.active);
