@@ -580,7 +580,7 @@ export default class Docs extends View {
     this.comments.leave(); this.answers.dropped = [];
     if (key !== this.active) this.answers.told = null;
     this.sync();
-    this.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
+    this.over = this.copies.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
     this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.said.leave(); this.opening = null; this.closeImage();
@@ -1542,8 +1542,9 @@ export default class Docs extends View {
     this.rowMenu.ask([
       asking || done ? { id: "row-done", label: asking ? "Mark as done" : "Mark as not done", action: () => this.markHere(doc, asking) }
         : { id: "row-read", label: statusOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read", action: () => this.toggleRead(doc) },
-      { id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(pageLink(doc.title, doc.path)) }], e, cx);
+      this.linkRow(doc)], e, cx);
   }
+  linkRow(doc) { return { id: "row-link", label: "Copy link", action: (cx) => cx.write_to_clipboard(pageLink(doc.title, doc.path)) }; }
 
   // The small words at the end of a row's title, down onto its baseline.
   facts(t) { return div().flex_none().pt(4).text_size(13).text_color(t.dim); }
@@ -1841,8 +1842,11 @@ export default class Docs extends View {
     const about = this.about(t, doc, width, news, stops);
     // Under the title in a doc with nothing else left to be on.
     const bare = !v && !doc.blocks.length;
+    // Its copy button shows while the pointer is on its line, as a section's does, and keeps its place meanwhile.
+    const copy = this.copies.at(`title-${doc.key}`);
     return v_flex().gap(short ? 10 : 14).pb(HEAD_FOOT)
-      .child(div().child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", besideTitle(size))))))
+      .child(div().id(`title-row-${doc.key}`).on_hover(copy.over).on_mouse_down("right", (e, cx) => this.rowMenu.ask([this.linkRow(doc)], e, cx))
+        .child(div().text_size(size).line_height(1.15).font_semibold().text_color(t.foreground).child(withButton(`title-${doc.key}`, doc.title, this.found(t, doc, 0, "title"), { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box }, this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) })))))
       .child(about)
       .when(bare, (e) => e.child(this.comments.part(t, doc, 0, div(), { right: width, top: 0, width, button: false, tint: false })))
       .when(Boolean(v || doc.tldr), (e) => e.child(v_flex().id("top-card").rounded(box).bg(card).when(Boolean(v), (e) => e.child(this.comments.part(t, doc, VERDICT, verdict(), { right: width, top: room.pad, line: 24, edge: MARGIN, beside: this.besideParts(this.across(doc), width), inset: CARD_SIDE, width, tint: false }))).when(Boolean(doc.tldr), (e) => e.child(this.tldr(t, doc, !v, width, room.under)))));

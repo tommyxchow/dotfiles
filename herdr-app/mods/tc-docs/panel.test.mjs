@@ -4077,6 +4077,26 @@ test("a title's copy button follows its last letter, on whichever line Herdr put
   assert.equal(line(), "first", "a pane being dragged keeps the last place until the new one is known");
 });
 
+test("a title's copy button shows only under the pointer and while it says it copied, and a right click has the link too", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\ntext\n", "b.md": "# Other\n\ntext\n" });
+  let copied = null, wake;
+  const copy = { ...cx, write_to_clipboard: (words) => { copied = words; }, sleep: () => new Promise((resolve) => { wake = resolve; }) }; copy.spawn = (fn) => { fn(copy); };
+  docs.show(key("a.md"), cx); docs.pane = { x: 0, y: 0 }; docs.height = 900; laysOut(draw(), "Plan", cx);
+  const row = () => find(draw(), `title-row-${key("a.md")}`), shows = () => style(find(draw(), `copy-title-${key("a.md")}`), "opacity");
+  assert.equal(shows(), 0, "there from the start, unseen, so nothing moves as it comes");
+  row().handlers.on_hover(true, cx); assert.equal(shows(), 1);
+  click(find(draw(), `copy-title-${key("a.md")}`), copy); row().handlers.on_hover(false, cx);
+  assert.deepEqual([shows(), /Plan/.test(copied)], [1, true], "up while it says so");
+  wake(); await new Promise((resolve) => setImmediate(resolve)); assert.equal(shows(), 0);
+
+  copied = null;
+  row().handlers["on_mouse_down right"]({ position: { x: 90, y: 90 } }, cx); draw(); docs.pane = { x: 0, y: 0, width: 1400, height: 900 }; click(find(draw(), "row-link"), copy);
+  assert.match(copied, /Plan/);
+
+  row().handlers.on_hover(true, cx); docs.show(key("b.md"), cx); docs.show(key("a.md"), cx);
+  assert.equal(shows(), 0, "not still up from the last look");
+});
+
 test("pressing the button by a selection copies it though the press clears it, and then says so", async () => {
   const { docs, draw, cx } = await open({ "a.md": "# Plan\n\nVerdict: good, done.\n\n## Why\n\nIt is quick.\n\nIt is small.\n" });
   let copied = null, wake;
