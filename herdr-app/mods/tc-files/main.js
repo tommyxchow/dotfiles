@@ -412,7 +412,8 @@ export default class Files extends View {
     cx.spawn(async cx => {
       try {
         const r = await exec("git", [...READ, "ls-files", "-co", "--exclude-standard", "-z"], { cwd: context.cwd, on: context.on });
-        if (this.current(context)) this.list = r.code === 0 ? { context, at: Date.now(), paths: r.stdout.split("\0").filter(Boolean) } : { context, at: Date.now(), paths: [], failed: true };
+        // A file in a merge conflict is listed once for each side.
+        if (this.current(context)) this.list = r.code === 0 ? { context, at: Date.now(), paths: [...new Set(r.stdout.split("\0").filter(Boolean))] } : { context, at: Date.now(), paths: [], failed: true };
       } catch {
         // Recorded like a list, so the retry waits out LIST_TTL instead of running every frame.
         if (this.current(context)) this.list = { context, at: Date.now(), paths: [], failed: true };

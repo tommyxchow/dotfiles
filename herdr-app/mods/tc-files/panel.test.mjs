@@ -1228,3 +1228,10 @@ test("a link by name gets its address in the piece that uses it", async () => {
   await run((cx) => panel.followLink("", cx));
   assert.equal(panel.file, file, "a link with no address goes nowhere");
 });
+
+test("a file in a merge conflict is in Go to file once, though git lists it for each side", async () => {
+  const { panel, run } = await docPanel({}), { exec } = host.state;
+  host.state.exec = async (cmd, args, options) => (args.includes("-co") ? { code: 0, stdout: "a.js\0a.js\0a.js\0b.js\0", stderr: "" } : exec(cmd, args, options));
+  await run((cx) => panel.setQuick("js", cx));
+  assert.deepEqual(panel.matches().map((match) => match.path), ["a.js", "b.js"]);
+});
