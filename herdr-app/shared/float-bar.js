@@ -3,6 +3,9 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { figures, figuresPx } from "./figures.js";
+import { thousands } from "./format.js";
+import { textPx } from "./lines.js";
 import { FLOAT_PAD, ROW, TEXT, lookOf } from "./look.js";
 
 // How far it is over the page's end, and how tall it is with one row in it.
@@ -22,6 +25,17 @@ export const STEPS_ROOM = 2 * FLOAT_WORDS + 2 * ROW + 9 + 4 * 2;
 export const floatSteps = (t, words, slot, back, next, ends) => h_flex().gap(2).items_center().child(back).child(next)
   .child(words.flex_1().min_w(slot + 2 * FLOAT_WORDS).px(FLOAT_WORDS).justify_center().whitespace_nowrap().font_medium().text_color(t.foreground))
   .child(floatRule(t)).child(ends);
+
+// The same row beside the box of a search in a page, where its close is as easy to hit by a slip. `at` is the match it's
+// on, `more` a "+" when there are more than were counted, and `ready` is false until they've been counted. With nothing
+// typed it says "0 of 0", so the room it keeps isn't a hole, and it fits two digits from the start.
+const NONE = "No results";
+export function findSteps(t, { typed, ready = true, at, count, more = "" }, back, next, close) {
+  const most = thousands(Math.max(99, count)), none = typed && ready && !count;
+  const says = none ? NONE : typed && !ready ? "" : `${thousands(count && at + 1)} of ${thousands(count)}${more}`;
+  return floatSteps(t, h_flex().id("find-count").child(div().when(!count, (e) => e.text_color(none ? t.error_words : t.muted)).child(figures(says, TEXT))),
+    Math.max(figuresPx(`${most} of ${most}${more}`, TEXT), textPx(NONE, TEXT)), back, next, close).flex_none();
+}
 
 // `rows` go over each other in it. `left` and `width` are what it's centered on, or the whole page. `put` is how it comes
 // and goes. A press on it isn't one on the page under it, unless `through` says so.

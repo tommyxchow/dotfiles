@@ -1216,6 +1216,15 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   assert.equal(find(column, "comments-send").tip, "Send to fix-nav");
 });
 
+test("find has its count between its arrows and its close, and says when there are more than it counted", async () => {
+  const panel = await panelShowing("src/notes.md", 368);
+  const row = () => { const all = kids(kids(panel.findBar(theme())).at(-1)); return [all.map((el) => el.elementId ?? null), text(all[2])]; }, order = ["find-prev", "find-next", "find-count", null, "find-close"];
+  assert.deepEqual(row(), [order, "0 of 0"]);
+  let stopped = false; panel.findBar(theme()).handlers["on_mouse_down left"]({}, { stop_propagation: () => { stopped = true; } }); assert.ok(stopped, "a press on the count leaves the keyboard in the box");
+  panel.query = "x"; assert.deepEqual(row(), [order, "No results"]);
+  panel.matches = Array(10000); panel.findAt = 41; assert.deepEqual(row(), [order, "42 of 10,000+"]);
+});
+
 test("the change arrows draw a different icon from the find arrows one row below", async () => {
   const panel = await panelShowing("src/notes.md", 368);
   panel.changes = [3];

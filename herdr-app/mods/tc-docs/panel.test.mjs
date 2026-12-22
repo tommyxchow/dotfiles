@@ -3599,6 +3599,14 @@ test("find's place keeps the width of its widest, so the box beside it holds sti
   assert.ok(style(place, "min_w") > few + 20, "room for 1,204 of 1,204");
 });
 
+test("find has its count between its arrows and its close, with room kept for it before a word is typed", async () => {
+  const { docs, draw } = await finding("needle");
+  const row = () => { const all = kids(kids(find(draw(), "find-bar")).at(-1)); return [all.map((el) => el.elementId ?? null), style(all[2], "min_w")]; }, was = row();
+  assert.deepEqual(was[0], ["find-prev", "find-next", "find-count", null, "find-close"]);
+  docs.search.words = ""; docs.search.hits = []; draw();
+  assert.deepEqual([counted(draw), row()], ["0 of 0", was]);
+});
+
 test("find tints every match and the current one more strongly", async () => {
   const { draw } = await finding("needle");
   const tints = findAll(draw(), (n) => n.calls?.some(([name]) => name === "highlight_range")).flatMap((n) => n.calls.filter(([name]) => name === "highlight_range").map(([, args]) => args[2]));

@@ -1147,9 +1147,9 @@ export default class Files extends View {
   // The text box over the list, with a note at its right edge. Its icon and its note start and end 14px
   // in, where the rows below do, so a summary and a "Loading files…" line up with them. Beside a file it
   // sits in a band level with the file's header, as Changes' filter does.
-  box(id, state, focusedNow, note, tone, clear, t) {
+  box(id, state, focusedNow, note, clear, t) {
     return div().flex_none().px(6).pt(4).h(this.columned() ? BAR : BAR - 1).when(this.columned(), (e) => e.border_b(1).border_color(t.border))
-      .child(field(t, id, state, focusedNow, { note, tone, clear }));
+      .child(field(t, id, state, focusedNow, { note, clear }));
   }
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
@@ -1222,7 +1222,7 @@ export default class Files extends View {
     const waiting = !this.list || this.list.context !== this.context;
     const none = Boolean(quick && this.isRepo && !matches.length && !waiting && !this.list.failed);
     const note = quick && matches.length ? (this.ranked.more ? `${thousands(LIMITS.matches)}+ matches` : count(matches.length, "match", "matches")) : "";
-    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, undefined, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
+    const box = (this.boxShown ?? true) ? this.box("quick-open", this.quickInput, this.quickFocused, note, this.quick ? (cx) => this.clearQuick(cx) : null, t) : null;
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
         .child(none ? notice(`No files match ${quoted(quick)}`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
@@ -1247,7 +1247,7 @@ export default class Files extends View {
     // always, and in a narrow panel when it would leave less than QUERY_MIN to type in.
     const none = r && !r.searching && !r.error && !r.count, under = Boolean(note) && (this.columned() || (this.width > 0 && this.width - BOX_TAKES - figuresPx(note, TEXT) < QUERY_MIN));
     return v_flex().flex_1().min_h(0)
-      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
+      .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, this.query ? (cx) => this.clearSearch(cx) : null, t))
       .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.error)
         : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),

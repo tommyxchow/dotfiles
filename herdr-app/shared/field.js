@@ -25,8 +25,8 @@ export function fieldButton(t, id, label, onClick, hint = "") {
 }
 
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
-// drawn at the end in `tone`, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
-export function field(t, id, input, focused, { note = "", tone, clear } = {}) {
+// drawn at the end, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
+export function field(t, id, input, focused, { note = "", clear } = {}) {
   const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
   return div().relative().flex_none()
     // Its own layer behind the box, since a box takes only the shadows the kit names.
@@ -36,7 +36,7 @@ export function field(t, id, input, focused, { note = "", tone, clear } = {}) {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(glass(focused ? t.foreground : faint))
       .child(div().flex_1().min_w(0).h_full().child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
-      .when(Boolean(note), (e) => e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(tone ?? faint).child(figures(note, TEXT))))
+      .when(Boolean(note), (e) => e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))))
       .when(Boolean(clear), (e) => e.child(lit(t, `${id}-clear`, div(), { radius: corner - 4 }).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(faint).hover((s) => s.text_color(t.foreground)).map(tipOn(t, `${id}-clear`, "Clear"))
         .on_click((_e, cx) => { cx.stop_propagation(); clear(cx); input.focus(); cx.notify(); }).child(svg("mods/tc-docs/x.svg").size(12)))));
 }

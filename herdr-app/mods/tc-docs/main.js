@@ -106,7 +106,7 @@ import { isNewSection, outlineOf, readingAt } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, counted, landing } from "./changes.js";
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { FLOAT_TALL, FLOAT_UP, floatBar, floatRule } from "./shared/float-bar.js";
+import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRule } from "./shared/float-bar.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -1203,16 +1203,14 @@ export default class Docs extends View {
 
   findBar(t, doc) {
     const { input, focused, words, at } = this.search, hits = this.hits(doc), some = hits.length > 0;
-    const most = thousands(Math.max(99, hits.length)), says = !words.trim() || (doc && !readyToFind(doc)) ? "" : some ? `${thousands(at + 1)} of ${thousands(hits.length)}` : "No results";
     const button = (id, glyph, on, onClick, tip) => iconButton(id, `${ICON}/${glyph}.svg`, on, t, (cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); }, tip);
     return h_flex().id("find-bar").absolute().top(8).right(8).w(Math.min(380, this.width - 16)).h(36).px(3).gap(4).items_center()
       .rounded(lookOf(t).corner + 4).border_1().border_color(t.border).bg(t.popover).shadow_lg().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       .child(div().flex_1().min_w(0).child(field(t, "find-text", input, focused)))
-      // Its slot fits the widest place among these matches, or a two-digit one, and it ends at the right, so "of 17" holds still.
-      .child(h_flex().id("find-count").flex_none().min_w(figuresPx(`${most} of ${most}`, 13)).px(4).justify_end().text_size(13).text_color(words.trim() && !some ? t.error_words : t.muted).child(figures(says, 13)))
-      .child(button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"))
-      .child(button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"))
-      .child(button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"));
+      .child(findSteps(t, { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
+        button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"),
+        button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"),
+        button("find-close", "x", true, () => this.closeFind(), "Close (Escape)")));
   }
 
   key(e, cx) {

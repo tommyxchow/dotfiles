@@ -215,6 +215,7 @@ import { statusColor } from "./shared/status.js";
 import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, dress, lookOf } from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
+import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
 import { Motion, foldArrow, lights } from "./shared/motion.js";
@@ -2673,13 +2674,13 @@ export default class Changes extends View {
 
   findBar(t) {
     const count = this.matches.length, limited = count >= 10000;
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border)
-      // The count sits inside the box at its right, as in Filter files, so the box keeps its width as it ticks.
-      // It has no x of its own, since the bar's is right beside it.
-      .child(field(t, "find-text", this.findInput, this.finding, { note: !this.query ? "" : count ? `${thousands(this.findAt + 1)} of ${thousands(count)}${limited ? "+" : ""}` : "No results", tone: this.query && !count ? t.error : undefined }).flex_1().min_w(0))
-      .child(iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"))
-      .child(iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"))
-      .child(iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)"));
+    // A press beside the box, like on the count, leaves the keyboard in it.
+    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(field(t, "find-text", this.findInput, this.finding).flex_1().min_w(0))
+      .child(findSteps(t, { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
+        iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"),
+        iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"),
+        iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
   }
 
   clearFilter(cx) { this.filter = ""; this.filterInput.set_value(""); cx.notify(); }
