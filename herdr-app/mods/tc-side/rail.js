@@ -45,7 +45,8 @@ export class Rail {
       .when(ruled, (el) => el.child(div().h(1).mx(8).my(RULE).flex_none().bg(t.border)))
       .when(reviews > 0, (el) => el.child(row("reviews", svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT)))));
     const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + (ruled ? 2 * RULE + 1 : 0);
-    return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_hover(over), high)
+    return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_mouse_move(() => this.split.still.moves("agents"))
+      .on_hover((on, cx) => { over(on, cx); if (on) this.split.still.moves("agents"); else this.split.still.leaves("agents", cx); }), high)
       // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
       .child(this.rows.draw(t, "agents-card-list", cardRoom(this.split), [v_flex().flex_none().children(list(CARD_AS))]))));
   }

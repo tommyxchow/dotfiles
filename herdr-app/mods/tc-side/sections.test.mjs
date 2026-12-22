@@ -337,6 +337,150 @@ test("a question that's taken back, or a send that fails, never shows a check", 
   assert.equal(row("question-row-9"), null, "and it doesn't wait");
 });
 
+test("while the pointer is on the Inbox no row moves or leaves, and once it goes or rests for five seconds they catch up", async (t) => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null }), { row, later, cx, side, tick, checked } = page;
+  host.state.window = { visible: true, active: true };
+  const part = () => row("sheet-inbox-part").handlers, ids = () => findAll(row("inbox-list"), (n) => /^question-row-\d+$|^needs-(?!open).*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId), write = async (lines) => { files[BOARD] = `## Needs you\n${lines.join("\n")}\n`; await side.inbox.load(cx); };
+  const nine = "- 9. hq: save the rule (pick a: yes).", ten = board.split("\n")[2], eight = "- 8. hq: push it? (a, pick: yes / b: no)", before = ids();
+  part().on_hover(true, cx);
+  assert.equal(before.length, 3);
+  await write([eight, ten]); // A new one on top, and one HQ dropped.
+  assert.deepEqual(ids(), before);
+  assert.match(text(row("section-answer")), /^Inbox3/, "the count is what's so");
+  part().on_hover(false, cx); side.split.still.moves("agents"); later(50);
+  assert.deepEqual(ids(), before, "on its way to the agents it's on neither for a moment");
+  side.split.still.leaves("agents", cx, () => {}); later(50); row("question-row-9"); later(500);
+  assert.deepEqual([Boolean(row("question-row-8")), row("question-row-9")], [true, null]);
+
+  // A doc dealt with says so in its place, and goes with the rest.
+  part().on_hover(true, cx); host.state.shared["tc.docs.list"] = needs; host.state.shared["tc.docs.needs"] = [needs[0]];
+  assert.ok(checked(needs[1].path)); later(3000); row("inbox-list"); later(700);
+  assert.ok(row(`needs-${needs[1].path}`));
+  later(1400); tick();
+  await write([nine, eight, ten]);
+  assert.ok(row("question-row-9"), "a pointer left lying there holds nothing");
+  later(500);
+  assert.equal(row(`needs-${needs[1].path}`), null);
+});
+
+test("a question opened from elsewhere comes in while the pointer is on the Inbox", async (t) => {
+  const { row, cx, side, press, later } = await moving(t);
+  press("question-row-10", "choice-10-b", "send-hq"); await settle(); row("question-row-10"); later(1600); row("question-row-10"); later(600);
+  assert.equal(row("question-row-10"), null);
+  row("sheet-inbox-part").handlers.on_hover(true, cx);
+  side.inbox.revisit({ id: "10", key: "10", title: "Menu look", entry: "e", doc: null, gone: PICKS }, cx);
+  assert.ok(row("question-row-10"));
+});
+
+// The Inbox with the pointer on it, and a way to change what HQ's board asks.
+async function pointed(t, width = 362, more = {}) {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" }, page = await moving(t, { files, readTextFile: async (path) => files[path] ?? null, ...more }, width), { row, cx, side, later } = page;
+  host.state.window = { visible: true, active: true };
+  const over = (on) => row("sheet-inbox-part").handlers.on_hover(on, cx), move = () => row("sheet-inbox-part").handlers.on_mouse_move({}, cx);
+  over(true); move();
+  return { ...page, over, wait: (ms) => { for (; ms > 0; ms -= 500) { move(); later(500); row("inbox-list"); } }, write: async (...lines) => { files[BOARD] = `## Needs you\n${lines.join("\n")}\n`; await side.inbox.load(cx); } };
+}
+const [NINE, TEN] = board.split("\n").slice(1);
+
+test("what you answered doesn't come back unanswered under the pointer once HQ or its session has dropped it", async (t) => {
+  const { row, press, wait, write } = await pointed(t);
+  press("question-row-10", "choice-10-b", "send-hq"); await settle(); wait(3000);
+  assert.equal(row("question-row-10"), null);
+  await write(NINE); wait(1000);
+  assert.equal(row("question-row-10"), null);
+  t.mock.timers.reset();
+
+  const agent = { address: "t5", state: "live", program: claude, name: "wk", status: "blocked" }, at = (status) => { host.state.terminals = [hq, ...(status ? [{ ...agent, status }] : [])]; host.state.agents = [{ address: "t1", pane: "p1" }, ...(status ? [{ address: "t5", pane: "p5", status, program: claude }] : [])]; };
+  const other = await pointed(t, 362, { terminals: [hq, agent], agents: [{ address: "t5", pane: "p5", status: "blocked", program: claude }] });
+  assert.ok(other.row("stopped-t5"));
+  at("working"); assert.ok(other.checked("stopped-t5")); other.wait(1000);
+  at(null); assert.ok(other.checked("stopped-t5"), "its check stays after it closes");
+});
+
+test("a question HQ took back under the pointer keeps its place and can't be answered", async (t) => {
+  const { row, press, write } = await pointed(t);
+  press("question-row-10"); assert.ok(row("choice-10-b"));
+  await write();
+  assert.deepEqual([text(row("says-10")), row("choice-10-b").handlers.on_click, row("send-hq")], ["nav-menu · No longer asked", undefined, null]);
+  press("question-row-9");
+  assert.deepEqual([text(row("says-9")), row("choice-9-a")], ["hq · No longer asked", null]);
+});
+
+test("Use all recommended leaves out a question that waits out of sight", async (t) => {
+  const { row, press, write, over, later } = await pointed(t);
+  await write(NINE, TEN, "- 12. hq: delete the old copies? (a, pick: yes / b: no)");
+  assert.equal(row("question-row-12"), null);
+  assert.doesNotMatch(row("recommend-all").tip, /12a/);
+  press("recommend-all");
+  assert.equal(text(row("send-hq")), "Send 9a 10a to hq");
+  over(false); later(50);
+  assert.match(row("recommend-all").tip, /^Pick 12a\./, "it's there to take once you can see it");
+});
+
+test("the folded sidebar's card opens with what's asked now, not with what it last held", async (t) => {
+  const { row, cx, write, over, later } = await pointed(t, 48), card = (on) => row("answer-card").handlers.on_open_change(on, cx);
+  card(true); later(100); assert.match(text(row("answer-card-inside")), /Menu look/);
+  over(true); card(false); row("answer-card"); later(3_600_000);
+  await write("- 11. hq: a new one (a, pick: yes / b: no)", "- 12. hq: another (a, pick: yes / b: no)");
+  row("answer-card"); over(true); card(true); later(100);
+  assert.deepEqual(["9", "10", "11", "12"].map((id) => Boolean(row(`question-row-${id}`))), [false, false, true, true]);
+});
+
+test("with the pointer on the agents, an answered question and an open Decided stay until it goes", async (t) => {
+  const { row, side, cx, press, over, later } = await pointed(t), { still } = side.split;
+  press("question-row-10", "choice-10-b", "send-hq"); await settle(); row("question-row-10");
+  over(false); still.moves("agents"); later(50);
+  for (let i = 0; i < 12; i++) { still.moves("agents"); later(250); row("inbox-list"); }
+  assert.ok(row("question-row-10"));
+  side.inbox.look = "elsewhere"; side.inbox.tidy(cx);
+  assert.equal(side.inbox.look, "elsewhere");
+  still.leaves("agents", cx); later(50); row("question-row-10"); later(600);
+  assert.equal(row("question-row-10"), null);
+  side.inbox.tidy(cx); assert.equal(side.inbox.look, null);
+});
+
+test("the room of the Send line stays with a question that was taken back, and closes with it", async (t) => {
+  const { row, press, write, over, later } = await pointed(t), room = () => row("inbox-list-send hq-room") ?? findAll(row("inbox-list"), (n) => /-send .*-room$/.test(n.elementId ?? ""))[0];
+  press("question-row-9", "choice-9-a", "question-row-9"); assert.ok(row("send-hq"));
+  await write(TEN);
+  assert.deepEqual([row("send-hq"), Boolean(room())], [null, true]);
+  over(false); later(50); assert.ok(row("question-row-9")); later(600);
+  assert.deepEqual([row("question-row-9"), room() ?? null, row("send-hq")], [null, null, null]);
+});
+
+test("a question you close yourself takes its Send line along, beside one that was taken back", async (t) => {
+  const { row, press, write } = await pointed(t), room = () => findAll(row("inbox-list"), (n) => /-send .*-room$/.test(n.elementId ?? "")).length;
+  press("question-row-10"); assert.ok(row("send-bar-hq"));
+  await write(TEN); assert.equal(text(row("says-9")), "hq · No longer asked");
+  press("question-row-10");
+  assert.deepEqual([row("send-bar-hq"), room()], [null, 0]);
+});
+
+test("the folded sidebar's card stays while the pointer is on it, though HQ took back all it had", async (t) => {
+  const { row, cx, over, write, later } = await pointed(t, 48, { shared: { "tc.docs.needs": [] } });
+  row("answer-card").handlers.on_open_change(true, cx); row("answer-card-inside"); over(true);
+  await write();
+  assert.ok(row("answer-card-inside"));
+  over(false); later(50); row("answer-card-inside"); later(600); row("answer-card-inside");
+  assert.equal(row("answer-card-inside"), null);
+});
+
+test("a pointer that leaves with nothing held doesn't stop the next one from holding", async () => {
+  const { side, cx } = await sidebar(362, {}, "inbox"), { still } = side.split, draw = () => side.render(cx), go = () => cx.after.splice(0).forEach((fn) => fn(cx));
+  draw(); still.leaves("inbox", cx); go();
+  still.moves("inbox");
+  assert.ok(still.of("inbox")?.length);
+});
+
+test("once the lists let go both are drawn, whichever saw it", async () => {
+  const { side, cx } = await sidebar(362, {}, "lists"), told = [];
+  host.state.window = { visible: true, active: true };
+  const { still } = side.split; side.render(cx);
+  still.told = () => told.push("both");
+  still.drew("inbox", []); still.moves("agents"); still.leaves("agents", cx); cx.after.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual([told, still.of("inbox")], [["both"], null]);
+});
+
 test("nothing closes up while the pointer is still on its way over the Inbox", async (t) => {
   const { row, later, press, cx } = await moving(t), part = () => row("sheet-inbox-part").handlers;
   press("question-row-10", "choice-10-b", "send-hq"); await settle();
@@ -2732,7 +2876,7 @@ test("Decided closes by itself once you've gone elsewhere and the pointer has le
   assert.equal(rows().length, 3, "one opened from the list, with the pointer still on it");
   over(false); page.side.inbox.cards.warm = true; tick();
   assert.equal(rows().length, 3, "on its way to a row's card");
-  page.side.inbox.cards.warm = false; tick();
+  page.side.inbox.cards.warm = false; cx.after.splice(0).forEach((fn) => fn(cx)); tick(); // The lists let go a moment after it leaves.
   cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual(rows(), []);
 });

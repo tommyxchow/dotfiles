@@ -239,7 +239,7 @@ export class Answering {
   // HQ reads a letter by its board, so where the doc's is another choice the answer says which.
   spelled(ask, { pick }) { return ask.board && ask.doc && pick && !sameChoice(pick, ask.board, ask.options) ? { ...ask, says: says(ask.options, pick) } : ask; }
   leftToRecommend(group) { return group.asks.filter((ask) => !isAnswered(this.answer(ask)) && recommended(ask)); }
-  recommend(group) { for (const ask of this.leftToRecommend(group)) this.pick(group, ask, recommended(ask).letter); }
+  recommend(group, asks = this.leftToRecommend(group)) { for (const ask of asks) this.pick(group, ask, recommended(ask).letter); }
 
   async send(group, cx) {
     const list = this.waiting(group), began = Date.now();

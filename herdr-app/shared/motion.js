@@ -292,12 +292,12 @@ export class Motion {
   // `forget` where the list isn't drawn, or it would fold what left meanwhile.
   // One that `done` says was dealt with is kept for a moment to show its check. Any other goes at once, so it never looks
   // answered when it wasn't. `held` is how many ms longer nothing may move, like while a pointer is on its way to a row,
-  // or Infinity for until a later draw asks again.
+  // or Infinity for until a later draw asks again; it's given the item.
   leaving(name, items, cx, { done = () => true, held = () => 0 } = {}) {
     const { was, going } = this.lists.get(name) ?? { was: [], going: new Map() }, here = new Set(items.map((item) => item.key)), now = Date.now();
     const look = (one, ms) => { one.until = now + ms; cx?.timer.after(ms, (cx) => cx.notify()); };
     for (const item of was) if (!here.has(item.key) && !going.has(item.key)) {
-      const one = { done: Boolean(done(item)), open: true, until: now };
+      const one = { item, done: Boolean(done(item)), open: true, until: now };
       if (one.done) look(one, SEEN);
       going.set(item.key, one);
     }
@@ -305,7 +305,7 @@ export class Motion {
       const id = `${name}-${key}`;
       if (here.has(key)) { if (!one.open) this.fold(id, true, cx); going.delete(key); } // Back before it had gone.
       else if (!one.open) { if (!this.folds.has(id)) going.delete(key); }
-      else if (now >= one.until) { const more = one.done ? held() : 0; if (more === Infinity) continue; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
+      else if (now >= one.until) { const more = one.done ? held(one.item) : 0; if (more === Infinity) continue; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
     }
     // With motion off nothing folds, and nothing would draw again to let it go.
     for (const [key, one] of going) if (!one.open && !this.folds.has(`${name}-${key}`)) going.delete(key);

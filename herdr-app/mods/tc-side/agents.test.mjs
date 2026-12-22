@@ -573,6 +573,78 @@ test("the sort menu says how the agents are sorted, and a pick in it sorts them"
   assert.deepEqual(groups(), ["api"]);
 });
 
+test("while the pointer is on the agents no row changes place, and each still says how it is", async () => {
+  const [one, two, three] = [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle", { pinned: true })], now = (...list) => Object.assign(host.state, { agents: list, terminals: list.map((a) => ({ address: a.address, state: "live" })), spaces: space(list.map((a) => a.tab)) });
+  const { cx, side, draw } = await agentsPart([one, two, three]), rows = () => findAll(draw(), (n) => /^agent-t\d$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(6)), block = () => find(draw(), "agents-block").handlers, before = rows();
+  host.state.window = { visible: true, active: true };
+  block().on_mouse_move({}, cx);
+  now({ ...two, status: "blocked" }, three, agent("t4", "blocked")); // One needs you, one went and one is new.
+  assert.deepEqual(rows(), before);
+  assert.deepEqual([...host.order].sort(), ["t2", "t3"], "no key goes to the one that went");
+  const mark = () => icons(find(draw(), "mark-t2")).join(), held = mark();
+  side.split.still.free();
+  assert.deepEqual([...rows()].sort(), ["t2", "t3", "t4"]);
+  assert.equal(mark(), held, "its mark never waited");
+
+  // What you press yourself goes at once.
+  block().on_mouse_move({}, cx);
+  side.agents.togglePin({ ...three }, cx);
+  assert.equal(side.split.still.of("agents"), null);
+  block().on_mouse_move({}, cx);
+  find(find(draw(), "sheet-agent-sort"), "sheet-agent-sort-menu").handlers.on_open_change(true, cx);
+  find(draw(), "sort-grouped").handlers.on_click({}, cx);
+  assert.equal(findAll(draw(), (n) => /^agent-section-space/.test(n.elementId ?? "")).length > 0, true);
+});
+
+test("a helper that starts or ends under the pointer moves no agent", async () => {
+  const kid = { address: "k1", state: "live", parent: "t1", status: "working", name: "tests", program: claude }, own = [{ address: "t1", state: "live" }, { address: "t2", state: "live" }];
+  const { cx, side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "working")], { terminals: own }), on = () => find(draw(), "agents-block").handlers.on_mouse_move({}, cx);
+  on(); host.state.terminals = [...own, kid];
+  assert.equal(find(draw(), "helper-fold-t1"), null);
+  side.split.still.free(); find(draw(), "helper-fold-t1").handlers.on_click({}, cx);
+  const says = () => text(find(draw(), "helper-t1-k1"));
+  on(); assert.doesNotMatch(says(), /Half way/);
+  host.state.terminals = [...own, { ...kid, report: { msg: "Half way" } }];
+  assert.match(says(), /Half way/, "but it says what's so");
+  host.state.terminals = own;
+  assert.ok(find(draw(), "helper-fold-t1"));
+  side.split.still.free(); assert.equal(find(draw(), "helper-fold-t1"), null);
+});
+
+test("the last agent to close keeps its place under the pointer, folded too", async () => {
+  const shut = () => Object.assign(host.state, { agents: [], terminals: [], spaces: [] });
+  const { cx, draw, side } = await agentsPart([agent("t1", "working")]);
+  host.state.window = { visible: true, active: true };
+  find(draw(), "agents-block").handlers.on_mouse_move({}, cx); shut();
+  assert.ok(find(draw(), "agent-t1")); assert.doesNotMatch(text(find(draw(), "agents-block")), /No agents to show yet/);
+  side.split.still.free();
+  assert.match(text(find(draw(), "agents-block")), /No agents to show yet/);
+
+  const card = await folded([agent("t1", "working")]);
+  host.state.window = { visible: true, active: true };
+  card.over(true); card.list(); card.at("agents-card").handlers.on_mouse_move({}, card.cx); shut();
+  assert.ok(find(card.list(), "agent-t1"));
+});
+
+test("a move between a pin and the next draw doesn't hold the old order", async () => {
+  const { cx, side, draw } = await agentsPart([agent("t1", "working"), agent("t2", "working")]), rows = () => findAll(draw(), (n) => /^agent-t\d$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(6)), last = rows()[1], block = find(draw(), "agents-block").handlers;
+  block.on_mouse_move({}, cx);
+  side.agents.togglePin(agent(last, "working"), cx);
+  block.on_mouse_move({}, cx);
+  assert.equal(rows()[0], last);
+});
+
+test("the folded sidebar's card holds still under the pointer, and its counts don't", async () => {
+  const [one, two] = [agent("t1", "working"), agent("t2", "working")], now = (...list) => Object.assign(host.state, { agents: list, terminals: list.map((a) => ({ address: a.address, state: "live" })), spaces: space(list.map((a) => a.tab)) });
+  const { cx, draw, at, over, list } = await folded([one, two]), rows = () => findAll(list(), (n) => /^agent-t\d$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(6));
+  host.state.window = { visible: true, active: true };
+  over(true); const before = rows();
+  at("agents-card").handlers.on_mouse_move({}, cx);
+  now(one, { ...two, status: "blocked" }, agent("t4", "working"), agent("t5", "working"));
+  assert.deepEqual(rows(), before);
+  assert.equal(text(at("count-working")), "3");
+});
+
 // Folded, with what a pointer resting on the counts opens.
 async function folded(list, more) {
   const page = await agentsPart(list, { sidebarWidth: 48, ...more }), at = (id) => find(page.draw(), id), over = (on) => { at("row-agents-counts").handlers.on_hover(on, page.cx); page.side.rail.cards.warm = on; };

@@ -53,17 +53,6 @@ export class LastLook {
   open(ask) { this.opened.add(`${ask.id} ${ask.at}`); }
 }
 
-// The list as it was when the pointer came onto it, so no row moves as you go to press it. A pointer left lying there lets
-// go of it soon, and so does a window you aren't in.
-const HOLD_MS = 5000;
-export class HeldList {
-  asks = null; at = 0;
-  hold(asks, now = Date.now()) { this.asks = asks; this.at = now; }
-  drop() { this.asks = null; }
-  // Once a second. True when it just let go.
-  tick(now = Date.now()) { if (!this.asks || (window()?.active && now - this.at < HOLD_MS)) return false; this.drop(); return true; }
-}
-
 // Which asks show and in what order: what's new, the newest first, then the open ones, then what was finished today or
 // yesterday. `all` is every one the log has, and `most` how many show without it.
 const FINISHED_DAYS = 1;

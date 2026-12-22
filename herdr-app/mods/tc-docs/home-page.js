@@ -8,7 +8,8 @@
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { shared, window } from "herdr";
-import { HeldList, LastLook, asked } from "./home-asked.js";
+import { LastLook, asked } from "./home-asked.js";
+import { HeldList } from "./shared/held-list.js";
 import { cards, agents } from "./home-cards.js";
 import { decided, shipped, wrong } from "./home-day.js";
 import { docs } from "./home-docs.js";

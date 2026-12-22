@@ -45,6 +45,7 @@
 //   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring between Working and Idle,
 //   and its line says what it waits on (shared/waiting.js).
 //   Herdr spins it, since Claude Code still reports it working.
+// - No row moves, comes or goes while the pointer is on the list, for up to five seconds after its last move (sidebar.js).
 // - The Idle heading has "Close finished" once a session under it is done with (finished.js).
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - A worker's branch cuts at the start, keeping the end that differs.
@@ -260,6 +261,7 @@ export class AgentList {
     this.finished = new Finished();
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.redraw = cx => cx.notify(); // for what a row changes in the list, set by the view
+    this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
@@ -269,6 +271,7 @@ export class AgentList {
   }
 
   togglePin(agent, cx) {
+    this.still?.free(cx);
     const request = this.pendingPins.get(agent.address);
     this.writePin(agent.address, !(request?.visible ? request.pinned : agent.pinned), cx);
   }
@@ -603,12 +606,30 @@ export class AgentList {
       || b.agent.seq - a.agent.seq);
     // HQ leads without being pinned, since everything else is what it's running.
     const hq = top.filter(item => this.isHq(item.agent)), others = top.filter(item => !this.isHq(item.agent));
-    const leads = [...hq, ...others.filter(item => item.agent.pinned)], rest = others.filter(item => !item.agent.pinned);
-    if (byPriority) this.lookFinished(cx, rest.filter(({ state }) => (state ?? "idle") === "idle").map(item => item.agent), helpers);
-    const ordered = [...leads, ...rest];
+    const live = { byPriority, leads: [...hq, ...others.filter(item => item.agent.pinned)], rest: others.filter(item => !item.agent.pinned) };
+    if (byPriority) this.lookFinished(cx, live.rest.filter(({ state }) => (state ?? "idle") === "idle").map(item => item.agent), helpers);
+    const counted = new Map(helpers); // As they are now, whatever is held.
+    const { leads, rest } = this.asHeld(live, helpers, now), ordered = [...leads, ...rest];
+    this.still?.drew("agents", { byPriority, leads, rest, helpers });
     // Keys move between panes, so one without a pane isn't in the order.
-    setAgentOrder(ordered.filter(({ agent }) => agent.pane).map(({ agent }) => agent.address));
-    return { list, helpers, listed, now, byPriority, leads, rest, ordered };
+    setAgentOrder(ordered.filter(({ agent, gone }) => agent.pane && !gone).map(({ agent }) => agent.address));
+    return { list, helpers, counted, listed, now, byPriority, leads, rest, ordered };
+  }
+
+  // The same rows in the same places as when the pointer came onto the list, each saying what's so now. A new one waits, and
+  // one that went stays until the list lets go.
+  asHeld(live, helpers, now) {
+    const held = this.still?.of("agents");
+    if (!held || held.byPriority !== live.byPriority) return live;
+    const here = new Map([...live.leads, ...live.rest].map(item => [item.agent.address, item]));
+    const place = ({ agent, state }) => {
+      const { address } = agent, item = here.get(address), kids = new Map((helpers.get(address) ?? []).map(kid => [kid.terminal.address, kid]));
+      helpers.set(address, (held.helpers.get(address) ?? []).map(kid => kids.get(kid.terminal.address) ?? kid));
+      if (item) return { ...item, state };
+      this.changed[address] ??= { s: agent.status, at: now };
+      return { agent: { ...agent, focused: false }, state, gone: true };
+    };
+    return { leads: held.leads.map(place), rest: held.rest.map(place) };
   }
 
   // Which of those under Idle are done with, for the heading's button. By space there's no Idle heading.
@@ -618,11 +639,11 @@ export class AgentList {
   }
 
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
-  face(t, { list }) { const a = list.find(a => this.isHq(a)) ?? list[0]; return a ? appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim) : null; }
+  face(t, { ordered }) { const a = ordered[0]?.agent; return a ? appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim) : null; }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one
   // whose work is live counts among what's done. HQ isn't one: everything else is what it's running.
-  counts({ list, helpers }) {
+  counts({ list, counted: helpers }) {
     const counts = {};
     for (const status of [...list.filter(a => !this.isHq(a)).map(a => this.marked(this.byAddr.get(a.address), a.status)), ...[...helpers.values()].flat().filter(({ terminal: k }) => !isPlain(k)).map(kid => this.marked(kid.terminal, kid.status))]) counts[status] = (counts[status] ?? 0) + 1;
     return counts;
