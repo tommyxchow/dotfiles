@@ -193,7 +193,19 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 271a, Home, Agents, Docs and Activity in one line at the sidebar's top left. 270a, one page that changes in place. 272a, the steps are a view of Agents, with a switch beside the title. 273a, no tabs on the page.
 - **Lost:** a grid of four, one Home row, a page of its own for each, Pipeline as a page, and a row of tabs that said the same words as the sidebar right beside it.
 - **Why:** each page is one press away, in half the rows, and nothing says the same thing twice.
-- **Source:** 12/21, `home-layout`. The line itself was replaced the same day by 57a: four icons beside the search box, with no row of their own.
+- **Source:** 12/21, `home-layout`. The line itself was replaced the same day by 57a, four icons beside the search box, and that by [82d](#the-pages-by-name-with-search-as-an-icon).
+
+### The pages by name, with search as an icon
+
+![The top row with page names, over the two rows of icons that lost](design-picks/top-row.webp)
+
+> it does feel a bit weird that the search bar just randomly shows up in the middle of the buttons on first glance
+
+- **Won:** 82d. Home, Agents, Docs and Activity with their names, in the row they already had, and search as an icon beside the sidebar's button. Docs has its unread number again.
+- **Lost:** 57a, the four as icons with a wide search box after them, picked a few hours before.
+- **Why:** the box sat between two sets of buttons and took the most room for the thing its shortcut opens anyway. The names fill that room with something useful, and the pages are easier to find. What it gives up is the box, whose shortcut is in a tooltip now, and a calmer row.
+- **Where the names don't all fit**, all four are icons again, with the box: never a mix, and never a cut-off name.
+- **Source:** 12/22, `side-scroll`.
 
 ## Character and motion
 

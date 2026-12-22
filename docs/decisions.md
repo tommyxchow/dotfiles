@@ -439,13 +439,17 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   made two rows, 76 pixels in place of 32. Only the `tc` layout has that header,
   so in one of Herdr's own a page has no row, only its keys and commands.
 
-- **Those four are icons beside the search box (2026-12-21, my pick 57a).** A
-  row of their own took 36 pixels off the lists under it to hold four words I
-  know by now. The names are in the tooltips, and unread docs are a dot, with
-  the number in its tooltip. As the sidebar gets narrower the search box gives
-  way first, to "Search" and then to an icon, and only where not even that fits
-  do the four get a line back. That is under 268 beside macOS's own buttons and
-  under 197 elsewhere. Names in a shorter row lost.
+- **Those four are on the sidebar's top row, by name (2026-12-22, my pick
+  82d).** Search is an icon at the row's end, with its shortcut in the tooltip,
+  and Docs has its unread number. It replaces 57a, picked the day before: four
+  icons with a wide search box after them, which looked odd in the middle of
+  the buttons. A row of their own had taken 36 pixels off the lists under it,
+  so they stay on this one. All four names need 397 pixels, and a sidebar
+  comes out 399 wide. Under that, and beside macOS's own buttons under about
+  470, all four are icons with a dot for unread docs, and the search box has
+  the room that leaves. The narrower it gets the more the box gives way, to
+  "Search" and then to an icon, and only where not even that fits do the four
+  get a line of their own. That is under 268 on a Mac and under 197 elsewhere.
 
 - **A doc that asks doesn't open a tab of its own (2026-12-21, part of 1a).**
   Each one used to (12a), named after the doc, and with several asking at once

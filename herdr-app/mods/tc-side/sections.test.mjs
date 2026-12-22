@@ -750,8 +750,29 @@ test("where macOS's own buttons aren't over the sidebar, its top row is the one 
 
 const WINDOWS = { platform: "windows", titlebar: "none", fullscreen: false, visible: true };
 const PAGE_BUTTONS = ["home", "agents", "docs", "activity"].map((page) => `page-${page}`);
-test("the four pages are icons before the search box, with their names in tooltips and a dot while a doc is unread", async () => {
-  const shown = { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }, at = (unread) => partAt("top", 430, WINDOWS, 1, { ...shown, shared: { "tc.docs.shows": { t2: "home" }, "tc.docs.unread": unread } });
+test("the four pages have their names, how many docs are unread, and search as an icon at the end", async () => {
+  const at = (unread, width = 430) => partAt("top", width, WINDOWS, 1, { shared: { "tc.docs.unread": unread } }), says = (top) => PAGE_BUTTONS.map((id) => text(find(top, id)));
+  const top = await at(12), tips = PAGE_BUTTONS.map((id) => [find(top, id).tip].find((tip) => typeof tip === "string") ?? null);
+  assert.deepEqual(says(top), ["Home", "Agents", "Docs12", "Activity"]);
+  assert.deepEqual(tips, [null, null, "12 unread docs", null], "a name isn't said twice");
+  assert.deepEqual([find(top, "page-docs-dot"), text(find(top, "sheet-search"))], [null, ""]);
+  assert.deepEqual(says(await at(0)), ["Home", "Agents", "Docs", "Activity"]);
+  // All four or none, and never by how many are unread, up to 99.
+  let least = 430; while (says(await at(0, least - 1))[0]) least--;
+  assert.ok(least <= 399, `from ${least}, and a sidebar comes out 399 wide`);
+  for (const unread of [0, 5, 99]) assert.deepEqual([says(await at(unread, least))[1], says(await at(unread, least - 1)).join("")], ["Agents", ""], `${unread} unread`);
+  const cx = { stop_propagation() {}, notify() {} };
+  host.ran = []; click(find(top, "page-agents"), cx);
+  assert.equal(host.state.shared["tc.docs.open"].page, "agents");
+  // On a Mac they're after the window's own buttons, and a press on one doesn't start dragging the window.
+  const mac = await partAt("top", 480, MAC);
+  assert.deepEqual(says(mac), ["Home", "Agents", "Docs", "Activity"]);
+  assert.ok(style(mac, "pl") >= 16 + 52, "past the last of the three");
+  for (const id of [...PAGE_BUTTONS, "sheet-search"]) { let held = 0; find(mac, id).handlers.on_mouse_down("left", { stop_propagation() { held++; } }); assert.equal(held, 1, id); }
+});
+
+test("with no room for their names the four pages are icons before the search box, with their names in tooltips and a dot while a doc is unread", async () => {
+  const shown = { panes: [{ pane: "p2", mod: "tc-docs", tab: "t2" }], focused: { tab: "t2", pane: "p2" } }, at = (unread) => partAt("top", 380, WINDOWS, 1, { ...shown, shared: { "tc.docs.shows": { t2: "home" }, "tc.docs.unread": unread } });
   const top = await at(3), cx = { stop_propagation() {}, notify() {} };
   assert.deepEqual(PAGE_BUTTONS.map((id) => find(top, id).tip ?? find(top, id).accessibilityLabel), ["Home", "Agents", "Docs, 3 unread docs", "Activity"]);
   assert.deepEqual(PAGE_BUTTONS.map((id) => style(find(top, id), "bg") !== undefined), [true, false, false, false]);
@@ -764,7 +785,7 @@ test("the four pages are icons before the search box, with their names in toolti
 // The box says as much as it has room for, and the four go to a line of their own only where not even an icon fits.
 test("the search box gives way before the page buttons do, beside macOS's own buttons too", async () => {
   const at = async (width, on, zoom) => { const top = await partAt("top", width, on, zoom); return [Boolean(find(top, "page-home")), find(top, "sheet-search") && text(find(top, "sheet-search"))]; };
-  assert.match((await at(430, WINDOWS))[1], /^Search or run/);
+  assert.match((await at(390, WINDOWS))[1], /^Search or run/);
   assert.deepEqual(await at(268, WINDOWS), [true, "Search"]);
   assert.deepEqual([await at(197, WINDOWS), await at(196, WINDOWS)], [[true, ""], [false, "Search or run"]]);
   assert.match((await at(430, MAC))[1], /^Search or run/);
@@ -802,6 +823,8 @@ test("a sidebar folded at an older width on macOS gets the one its window button
 });
 
 test("Home's icon, the first on the top row, is in line with the rows' under it", async () => {
+  const named = await partAt("top", 430, WINDOWS);
+  assert.equal(style(named, "pl") + style(find(named, "page-home"), "px"), 16);
   const top = await partAt("top", 362, WINDOWS), home = find(top, "page-home");
   assert.equal(style(top, "pl") + (style(home, "size") - 14) / 2, 16);
 });

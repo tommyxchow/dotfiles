@@ -328,7 +328,7 @@ uncommitted lines. Its agents list groups the agents by state, with a running
 nearly full, and one line for what it is doing (from Claude Code's own status
 report), or what went wrong, or where it runs, with the six steps of its work at
 the end. Resting on a row opens its card. Inbox, at the top
-under the page buttons and the search box, lists the agents stopped on a prompt, the numbered
+under the page buttons and search, lists the agents stopped on a prompt, the numbered
 questions on a running `hq` session's board, and the docs from today or yesterday
 that need me, with older ones counted in one line. Each row names the session or
 task it belongs to, and a click on a live session's name goes there. A question opens there to its choices and a button that sends my
@@ -360,7 +360,7 @@ button closes one, and each says what is open with the mark its agent's row has.
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
 command list, and `tc-pane` of `sheet-pane`, the strip over each terminal. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
-`docs/`, with the ones that need me first. Four icons beside the sidebar's search box open them in one tab, or below or beside the
+`docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in one tab, or below or beside the
 session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
