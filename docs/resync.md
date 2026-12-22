@@ -397,7 +397,7 @@ them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
 `menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
-The session picker, header menus, title rules, sidebar widths and scroll-edge fade moved out of those copies
+The session picker, header menus, title rules and sidebar widths moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
 Herdr's update: port it into the repo copy, bump the version, and look at it in

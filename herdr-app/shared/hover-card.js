@@ -2,10 +2,9 @@
 // or give a cut name in full are a tooltip (tip.js).
 
 import { div } from "gpui-kit";
-import { v_flex, HoverCard, Popup, ScrollHandle } from "gpui-base";
+import { v_flex, HoverCard, Popup, Scrollbar, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
-import { FADE_PX, afterScroll, fadeEdges, fades } from "./fade.js";
-import { TEXT, lookOf } from "./look.js";
+import { FLOAT_PAD, TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
@@ -31,7 +30,7 @@ const OPEN = 600, SOON = 200, CLOSE = 300;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.scroll = ScrollHandle.new(); this.faded = ""; this.opening = { id: null, count: 0 }; }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.closed = new Map(); this.up = false; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
@@ -49,18 +48,15 @@ export class HoverCards {
     return beside ? this.level(id, trigger, draw) : this.float(id, trigger, below ? "top_left" : "bottom_left", draw);
   }
 
-  // Draws the fades again once the card's sizes or its place are known, when they changed.
-  fadeSoon(cx) { afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.faded) cx.notify(); }); }
-
-  // What a card says, which scrolls once it's taller than a card gets, with a fade where it's cut.
+  // What a card says, which scrolls once it's taller than a card gets.
   within(id, t, inside) {
-    return div().relative().child(v_flex().id(`${id}-says`).max_h(tallest() - 2).overflow_y_scroll().track_scroll(this.scroll)
-      .on_scroll_wheel((_e, cx) => this.fadeSoon(cx))
+    // Cut a menu's padding inside the edge, so words never run into the card's line.
+    return div().relative().py(FLOAT_PAD).child(v_flex().id(`${id}-says`).max_h(tallest() - 2 - 2 * FLOAT_PAD).overflow_y_scroll().track_scroll(this.scroll)
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
-      // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
-      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y).child(inside)))
-      // In from the round corners, which a square fade would stick out of.
-      .child(div().id(`${id}-fades`).absolute().top(0).bottom(0).left(PAD_X / 2).right(PAD_X / 2).children(fades(t.popover, this.faded = fadeEdges(this.scroll), FADE_PX, false)));
+      // The rest of the padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
+      .child(v_flex().flex_none().px(PAD_X).py(PAD_Y - FLOAT_PAD).child(inside)))
+      // Clear of the words and of the round corners.
+      .child(Scrollbar.vertical(`${id}-says`).mode("hover").viewport_from_layout().absolute().top(PAD_Y).bottom(PAD_Y).left(0).right(-2));
   }
 
   // One beside its row, starting level with the row's top, so the eye goes straight across to its title and it never
@@ -109,7 +105,6 @@ export class HoverCards {
       this.over.clear();
       if (this.warm) this.opens(id);
       cx.notify();
-      if (this.warm) this.fadeSoon(cx); // One that takes another's place is drawn once, before it knows how tall it is.
     }
     this.over.add(part);
     if (this.warm && !this.up) { this.up = true; cx.notify(); } // Caught on its way out.

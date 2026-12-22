@@ -2,9 +2,7 @@
 // License 2.0 (herdr-app/LICENSE in the dotfiles repo). This copy draws the spaces
 // and agents parts of the `tc` layout and its top; the foot stays on Herdr's own
 // sheet-side. Changes here: the top row is drawn in top.js, where the search box looks like every other
-// text box of ours, with a magnifier in place of Herdr's picture, and the button beside it has our own tooltip; both lists' scroll edges fade into the sidebar while
-// more of the list sits past them, as overlays that take no room (Herdr's lists
-// have none); the agents list gets the sidebar's width and the view's cx, for its
+// text box of ours, with a magnifier in place of Herdr's picture, and the button beside it has our own tooltip; the agents list gets the sidebar's width and the view's cx, for its
 // status lines and its workers' git, and has under it the work that is no agent's here, which the folded
 // sidebar counts with them, and Activity (sections.js); a part of its own above Spaces,
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
@@ -32,23 +30,22 @@ import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } fr
 import { HomeShare, MarkShare } from "./home.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HOLDING, LIST_FADE, isHq, loading } from "./parts.js";
+import { CARD_AS, HOLDING, isHq, loading } from "./parts.js";
 import { Rail } from "./rail.js";
 import { Sections } from "./sections.js";
 import { SpaceList } from "./spaces.js";
 import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, fitSpaces, lightsRoom, NO_CEILING, rememberWidth, SIDEBAR, spacesFitKey, spacesRoom, tellSplit, toggleSidebar } from "./sidebar.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, lights } from "./shared/motion.js";
+import { Motion, afterScroll, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
-// scrolls with the rows and a cut list fades right at the edge, with no empty strip under it. As
-// padding on the list, scrolling to the last row would stop short of it and leave that row faded.
+// scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
+// padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
 const LIST_END = 6;
 
@@ -69,19 +66,15 @@ export default class SheetSide extends View {
     else if (this.part === "agents") { this.agents = new AgentList(cx, persist); this.sections = new Sections(cx, persist); this.agents.work = this.sections.work; this.rail = new Rail(); this.sortMenu = new Menu("sheet-agent-sort-menu", cx); }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
-      this.fadesDrawn = "";
-      // A fade comes or goes when rows or the list's height change, which the
-      // list's own events don't all report.
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents) }; });
       const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED)] : [];
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         home?.tick();
         for (const one of marks) one.tick();
-        if (this.agents) { fitRail(); this.rail.moved(cx); }
+        if (this.agents) fitRail();
         this.sortMenu?.closeIfLeft(cx);
         if (this.part === "spaces") this.fitSpaces();
-        if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify();
         this.sections?.moved(cx);
       });
     }
@@ -234,12 +227,9 @@ export default class SheetSide extends View {
             this.revealSpace();
             cx.notify();
           })
-          // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); }))
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
           .children((folded ? [] : spaceRows).map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
-            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
-        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll))));
+            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row)))));
   }
 
   // How the list is ordered. Its button is a heading's, as wide, on the same column.
@@ -289,8 +279,7 @@ export default class SheetSide extends View {
         .child(div().relative().min_h(0).flex_1()
         .child(v_flex().id("sheet-agents").w_full().h_full().px(8)
           .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
-          // Redraw only when an edge's fade comes or goes, not on every wheel step.
-          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.scroll) !== this.fadesDrawn) cx.notify(); this.sections.moved(cx); }))
+          .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.sections.moved(cx)))
           // In one block, whose height says where the sections under it start. The heading scrolls
           // with its rows, since over the other sections it would name the wrong list.
           .child(v_flex().id("agents-block").flex_none().when(!sectionRows.length, block => block.pb(LIST_END))
@@ -302,8 +291,7 @@ export default class SheetSide extends View {
               .child("No agents to show yet. Each one you start shows here.")))
             .children(folded ? [] : rows)
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
-          .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)))))
-        .children(fades(t.chrome, this.fadesDrawn = fadeEdges(this.scroll), LIST_FADE)))
+          .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row))))))
         .when(Boolean(below), el => el.child(below.pb(LIST_END))));
   }
 

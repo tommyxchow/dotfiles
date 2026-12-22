@@ -16,7 +16,6 @@ import { KINDS } from "./shared/activity.js";
 import { iconButton, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
 import { followCodeFont } from "./shared/code-font.js";
 import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
-import { fades } from "./shared/fade.js";
 import { field, fieldButton } from "./shared/field.js";
 import { figures } from "./shared/figures.js";
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
@@ -187,7 +186,6 @@ export default class Parts extends View {
       this.part(t, "Its story", [["In Activity", div().w(340).child(answersStory(t, entry))]]),
       this.part(t, "Comment", [["One you wrote", commentRow(h_flex(), FILLED, t.accent).w(340).child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE))], ["Removed", commentRow(h_flex(), BUBBLE, t.dim).w(340).child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE)))]]),
       this.part(t, "Tint", [["Needs you", tint(needsHue(t, true))], ["Nothing does", tint(needsHue(t, false))], ["Filled, red", color(tinted(t, t.blocked))], ["Filled, green", color(tinted(t, t.ansi2))]]),
-      this.part(t, "Edge of a list", [["More below", div().relative().w(200).h(60).overflow_hidden().children(["One", "Two", "Three", "Four"].map((words) => div().h(20).child(words))).children(fades(t.background, "bottom"))]]),
     ];
   }
 

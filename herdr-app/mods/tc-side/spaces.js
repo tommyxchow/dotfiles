@@ -24,7 +24,6 @@
 // a space's menu opens 4px under its row from the pointer's x and stays inside the Spaces
 // part, flipping above the row near its bottom and opening beside the rail, not at the
 // pointer, where it lay across the terminals.
-// The scroll-edge fades are in main.js.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";

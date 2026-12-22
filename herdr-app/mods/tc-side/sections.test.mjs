@@ -759,21 +759,17 @@ test("in a card taller than its room, a question opened low down is scrolled to,
   find(draw(), "answer-card").handlers.on_open_change(true, cx);
   assert.equal(bars(), 2, "its own, and the one kept under the list");
   click(find(draw(), "question-row-20"), cx); draw();
-  assert.deepEqual(asked, [1, 11], "after the one it opened at");
+  assert.deepEqual(asked, [0, 10], "after the one it opened at");
   scroll.offset = () => ({ x: 0, y: 4000 });
   assert.equal(bars(), 1);
 
   // Its list is where it was left, so it goes back to the question that's open.
   for (const open of [false, true]) find(draw(), "answer-card").handlers.on_open_change(open, cx);
   draw();
-  assert.deepEqual(asked, [1, 11, 11]);
+  assert.deepEqual(asked, [0, 10, 10]);
 
-  // Nothing drew it again when its edges changed.
   tick(); cx.redraws = 0; tick();
-  assert.equal(cx.redraws, 0);
-  scroll.viewport_size = () => ({ width: 1, height: 500 }); scroll.content_size = () => ({ width: 1, height: 9000 });
-  tick();
-  assert.ok(cx.redraws > 0);
+  assert.equal(cx.redraws, 0, "left alone, it isn't drawn again");
 });
 
 test("the folded check unfolds the sidebar, with Inbox open even if it was folded", async () => {
@@ -954,8 +950,8 @@ test("in a long Inbox the Send button stays in reach once something is picked, u
   assert.deepEqual(kept(lay()), ["send-bar-hq"]);
   assert.equal(findAll(find(lay(), "inbox-room"), (n) => n.elementId === "question-doc-10").length, 1, "and the one at the edge, away from the question, has no link");
   // Two questions and the button end at 84, and the list at 118.
-  assert.deepEqual(kept(lay({ y: 46 })), ["send-bar-hq"], "its own place is in the list's fade, which would gray it");
-  assert.deepEqual(kept(lay({ y: 47 })), [], "nothing more is below, so nothing is faded");
+  assert.deepEqual(kept(lay({ y: 12 })), ["send-bar-hq"], "its own place is still cut");
+  assert.deepEqual(kept(lay({ y: 13 })), [], "its own place is in sight");
 
   const roomy = await tray({ room: 70 });
   click(find(roomy.draw(), "question-row-10"), roomy.cx);
@@ -988,7 +984,7 @@ test("opening a question scrolls to it, and Inbox draws again when what it keeps
   const { cx, lay, draw, inbox } = await tray({ part: 100, agents: 100, room: 70 });
   click(find(draw(), "question-row-10"), cx);
   draw();
-  assert.deepEqual(inbox.scroll.scrolledTo, [2], "with the row after it, so the edge's fade isn't over its last choice");
+  assert.deepEqual(inbox.scroll.scrolledTo, [1]);
   cx.after.splice(0).forEach((fn) => fn(cx));
   assert.deepEqual(inbox.scroll.scrolledTo.splice(1), [1]);
   draw();
@@ -1005,9 +1001,8 @@ test("opening a question scrolls to it, and Inbox draws again when what it keeps
   cx.after.splice(0).forEach((fn) => fn(cx));
   draw();
   assert.deepEqual(inbox.scroll.scrolledTo, [], "a pick moves nothing, nor does Send as it comes and goes with the wheel");
-  inbox.scroll.content = 9999;
-  const moves = (from, to) => { inbox.scroll.y = from; draw(); const before = cx.redraws; inbox.scroll.y = to; find(draw(), "inbox-list"); inbox.fadesDrawn = inbox.edges(); inbox.kept = from < 47 ? "hq" : undefined; inbox.moved(cx); return cx.redraws - before; };
-  assert.deepEqual([moves(2, 30), moves(30, 47), moves(47, 60)], [0, 1, 0]);
+  const moves = (from, to) => { inbox.scroll.y = from; draw(); const before = cx.redraws; inbox.scroll.y = to; find(draw(), "inbox-list"); inbox.kept = from < 13 ? "hq" : undefined; inbox.moved(cx); return cx.redraws - before; };
+  assert.deepEqual([moves(2, 8), moves(8, 13), moves(13, 60)], [0, 1, 0]);
 });
 
 // A home whose activity log has these entries, each some minutes old, and the state that reads it.
@@ -1074,7 +1069,6 @@ test("a click on a heading kept at the bottom opens its section and scrolls ther
 test("the list draws again when scrolling changes what is kept at the bottom, not on every step", async () => {
   const { side, cx, lay, draw } = await short(340, only("activity"));
   lay();
-  side.fadesDrawn = "bottom"; side.scroll.content = 9999;
   // As GPUI does, the handler runs before the list moves.
   const wheel = (y) => { const before = cx.redraws; find(draw(), "sheet-agents").handlers.on_scroll_wheel({}, cx); side.scroll.y = y; cx.after.splice(0).forEach((fn) => fn(cx)); return cx.redraws - before; };
   const moves = (from, to) => { side.scroll.y = from; draw(); const before = cx.redraws; side.scroll.y = to; side.sections.moved(cx); return cx.redraws - before; };
@@ -1091,18 +1085,6 @@ test("the Agents list's last row holds the 6px above the divider, with sections 
   assert.deepEqual(end(draw()), [6, undefined]);
   assert.equal(kids(find(bare.draw(), "sheet-agents")).length, 1);
   assert.deepEqual(end(bare.draw()), [6, undefined]);
-});
-
-test("one turn of the wheel fades Inbox's cut edge, though its handler runs before the list moves", async () => {
-  const { cx, lay, draw, inbox } = await tray({ part: 100, agents: 100, room: 70 });
-  lay(); lay();
-  Object.assign(inbox.scroll, { viewport: 70, content: 118 });
-  cx.after.length = 0;
-  const list = find(draw(), "inbox-list"), before = cx.redraws;
-  list.handlers.on_scroll_wheel({}, cx);
-  inbox.scroll.y = 30;
-  cx.after.splice(0).forEach((fn) => fn(cx));
-  assert.equal(cx.redraws - before, 1);
 });
 
 test("at 200% zoom the same list keeps the same headings", async () => {

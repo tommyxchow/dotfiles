@@ -165,11 +165,28 @@ test("scrolling away from the pick takes it along, so Enter never runs a row tha
   Object.assign(search.search.scroll, { y: 200, viewport: 200 });
   search.search.scrolled({ notify() {} });
   const { rows, tops } = search.search, at = rows.indexOf(search.search.picked());
-  assert.ok(tops[at] >= 224 && tops[at - 1] < 224, `${tops[at]}, clear of the 24px fade`);
+  assert.ok(tops[at] >= 200 && tops[at - 1] < 200, `${tops[at]}`);
   search.search.scroll.y = 0;
   search.search.scrolled({ notify() {} });
   const back = search.search.rows.indexOf(search.search.picked());
-  assert.ok(tops[back] + 28 <= 176 && tops[back + 1] + 28 > 176, `${tops[back]}`);
+  assert.ok(tops[back] + 28 <= 200 && tops[back + 1] + 28 > 200, `${tops[back]}`);
+});
+
+test("a drag of the scroll bar draws the rows it lands on and takes the pick along, and a pointer over a still list draws nothing", async () => {
+  const search = await open(), list = search.search; let drawn = 0; const cx = { notify() { drawn++; } };
+  search.draw(); Object.assign(list.scroll, { viewport: 200 });
+  const move = () => find(search.draw(), "search-window").handlers.on_window_mouse_move({}, cx);
+  move(); assert.equal(drawn, 0);
+  const window = find(search.draw(), "search-window");
+  list.scroll.y = 200; window.handlers.on_window_mouse_move({}, cx);
+  const at = list.rows.indexOf(list.picked());
+  assert.ok(drawn === 1 && list.tops[at] >= 200 && list.tops[at] < 400, `${drawn} ${list.tops[at]}`);
+  // Its last step lands only after the button is let go.
+  const after = []; cx.timer = { after: (_ms, fn) => after.push(fn) };
+  find(search.draw(), "search-window").handlers["on_window_mouse_up left"]({}, cx); list.scroll.y = 600;
+  search.draw(); // Herdr can draw it before the look, as when an agent changes state.
+  after.forEach((fn) => fn(cx));
+  assert.ok(list.tops[list.rows.indexOf(list.picked())] >= 600);
 });
 
 test("Enter right after a letter runs what that letter finds, not what was drawn before it", async () => {

@@ -46,7 +46,6 @@
 //   Herdr spins it, since Claude Code still reports it working.
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
 // - A worker's branch cuts at the start, keeping the end that differs.
-// The scroll-edge fades are in main.js.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";

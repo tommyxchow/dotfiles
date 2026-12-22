@@ -378,16 +378,6 @@ test("the last space holds the 6px above the divider, and Spaces folded to its h
   assert.deepEqual(held(), [[], 6]);
 });
 
-test("one turn of the wheel fades the Spaces list's cut edge, though its handler runs before the list moves", async () => {
-  const { side } = await sidebarPart("spaces", { view: 300, content: 900 }), later = [];
-  let redraws = 0;
-  const cx = { ...sideCx, timer: { every() {}, after: (_ms, fn) => later.push(fn) }, notify: () => { redraws++; } };
-  find(side.render(cx), "sheet-spaces").handlers.on_scroll_wheel({}, cx);
-  side.scroll.y = 63;
-  later.forEach((fn) => fn(cx));
-  assert.equal(redraws, 1);
-});
-
 test("a resize Herdr won't make, like one under the part's least height, isn't asked for again or read as a drag", async () => {
   // Herdr keeps the part at 80px; one 30px row wants 80 - 44 + 30 = 66.
   const { side, root } = await sidebarPart("spaces", { view: 44, content: 44 });
@@ -414,13 +404,6 @@ test("at 150% zoom the Spaces part converts GPUI's window px to the layout's", a
 
   // 334 - 310 + 30, in script px.
   assert.deepEqual(host.ran.at(-1), ["layout.resize", { id: "spaces", px: 54 }]);
-});
-
-test("the Agents list fades 40px, so a cut between agent rows still fades text", async () => {
-  const { side, cx } = await sidebarPart("agents", { view: 400, content: 900 });
-  const root = side.render(cx);
-  assert.deepEqual(["top", "bottom"].map((edge) => style(find(root, `fade-${edge}`), "opacity")), [0, 1], "more sits below, so the bottom fades");
-  assert.equal(style(find(root, "fade-bottom"), "h"), 40);
 });
 
 test("a click on the Spaces heading folds its rows and gives their room back, remembered, and a drag meanwhile keeps the old ceiling", async () => {

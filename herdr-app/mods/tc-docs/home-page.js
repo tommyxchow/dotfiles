@@ -22,7 +22,6 @@ import { commits, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, WASH, layoutOf } from "./home-style.js";
 import { switchPx, switcher } from "./shared/buttons.js";
 import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -82,7 +81,7 @@ export class HomePage {
     this.looks.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== this.minute || this.edges(id) !== this.fadesDrawn || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
+    if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
   }
   leave() { this.held.drop(); this.cards.reset(); }
   pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
@@ -99,7 +98,6 @@ export class HomePage {
     return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [] };
   }
   isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
-  edges(id) { return fadeEdges(this.scrolls.get(id)); }
 
   home(t, view, cx) {
     const { at } = view, draw = (sections) => sections.map((part) => part(t, view, cx)).filter(Boolean);
@@ -134,10 +132,8 @@ export class HomePage {
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
     return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
-      .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.edges(id) !== this.fadesDrawn) cx.notify(); }))
       .child(div().relative().w_full().flex_none()
         .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
-        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
-      .children(fades(t.background, this.fadesDrawn = this.edges(id)));
+        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))));
   }
 }

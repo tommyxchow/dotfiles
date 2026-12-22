@@ -75,7 +75,7 @@
 //   open folder's is drawn open.
 // - The file header reads name first, then its folder, dim, as tc-changes' does. A long name cuts in
 //   the middle and a folder at its start, so siblings with a long
-//   shared start keep the ends that tell them apart. The list's clipped edges fade, as there. Go to file cuts a name too long for its
+//   shared start keep the ends that tell them apart. Go to file cuts a name too long for its
 //   row whole, without its marks; one that fits keeps them, and should it still run over,
 //   its longest plain run gives way, never a one-letter mark (which left no ellipsis).
 // - `herdr-app check` renders the first load only: its 500ms timer and command loop start
@@ -101,7 +101,6 @@ import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, listColumn, layoutAt, ICON, dres
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { Motion, NEXT, lights, pop } from "./shared/motion.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { tipOn } from "./shared/tip.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -274,7 +273,7 @@ export default class Files extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); if (this.fadesMoved()) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-files\./, "");
@@ -1088,18 +1087,12 @@ export default class Files extends View {
       .child(field(t, id, state, focusedNow, { note, tone, clear }));
   }
 
-  // Whether the list's cut edges changed since they were drawn faded.
-  fadesMoved() { return Boolean(this.shownScroll && window()?.visible) && fadeEdges(this.shownScroll) !== this.drawnFades; }
-
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
   // Rows of a virtual list can't hold their own click handlers, so the list hands over the row's key.
-  scrollList(t, id, count, keyOf, renderRange, onItem, scroll) {
-    const edges = this.drawnFades = fadeEdges(scroll);
-    this.shownScroll = scroll;
+  scrollList(id, count, keyOf, renderRange, onItem, scroll) {
     return div().flex_1().min_h(0).relative()
-      .child(div().absolute().inset_0().on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.fadesMoved()) cx.notify(); }))
+      .child(div().absolute().inset_0()
         .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem).track_scroll(scroll)))
-      .children(fades(t.background, edges))
       .child(Scrollbar.vertical(id).absolute().inset_0());
   }
 
@@ -1171,14 +1164,14 @@ export default class Files extends View {
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
         .child(none ? notice(`No files match ${quoted(quick)}`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
-          ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
+          ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
           : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
-        ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
+        ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || this.fileError || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
         : this.error ? notice(failed("Couldn't read this folder", this.error), t.ansi1, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
         : this.loading ? notice("Loading files…", t.dim) : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted))
@@ -1195,7 +1188,7 @@ export default class Files extends View {
       .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
       .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
-        : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
+        : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
         : none ? notice(`Nothing in these files matches ${quoted(r.query)}`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))
         : notice(!r ? (this.isRepo ? "Searches every file git doesn't ignore. Capitals don't matter." : this.root ? "Search only works in a git repository" : "No folder to search") : "", t.dim))

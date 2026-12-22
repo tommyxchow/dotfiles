@@ -36,6 +36,8 @@ const ASIDE = { duration: 200, easing: "ease-out" }, AWAY = { duration: 140, eas
 const RISE = 6, LIFT = 2;
 // Herdr animates a change and not a start, so what arrives is drawn a step away first. Two frames.
 export const NEXT = 32;
+// Looks at a list once a turn of the wheel has moved it, since the handler runs before it moves.
+export const afterScroll = (cx, check) => cx.timer.after(NEXT, check);
 // The most of a section that folds: what's past it is off the screen, where a long list would only
 // make the end of its slide too fast to follow.
 const FOLD_MOST = 900;

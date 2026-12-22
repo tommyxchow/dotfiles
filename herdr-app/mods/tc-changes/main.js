@@ -189,9 +189,6 @@
 // - As the diff narrows, Open in Files and Find fold into a "More" menu, then the previous and next
 //   file buttons go, then the word Viewed, so the file header's name keeps about 12 characters
 //   (FILE_GIVE_WAY).
-// - Scroll-edge fades: the file list's clipped edges fade into the
-//   background, as tc-side's lists do (shared/fade.js, the same helper). The diff stays
-//   unfaded so code at its edges stays readable.
 // - No commit box: agents make every commit, and the box's `git add -A` would have
 //   swept another session's half-done work into it. The panel only shows changes.
 // - A long name and the `name:lines` labels cut in the middle, and a folder at its start, so
@@ -207,7 +204,6 @@ import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeFont } from "./shared/code-font.js";
@@ -503,7 +499,6 @@ export default class Changes extends View {
     // The words of a comment being written when the panel left a checkout, by its comments' key.
     this.typed = new Map();
     this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
-    this.fileFades = "";
     this.options = readOptions(localStorage.getItem("options"));
     this.plan = null; this.reader = new Reader(this); this.wantLine = null;
     this.width = shared(this.widthKey()) ?? 0;
@@ -555,7 +550,7 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.fadesMoved() || this.boxMoved() || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
+    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.boxMoved() || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
     cx.spawn(async cx => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
@@ -2657,13 +2652,6 @@ export default class Changes extends View {
     return { plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx, planCount: planCountPx };
   }
 
-  // Whether a fade on the file list should come or go since the last draw,
-  // like after rows load or the panel's height changes.
-  fadesMoved() {
-    if (!window()?.visible) return false;
-    return fadeEdges(this.fileScroll) !== this.fileFades;
-  }
-
   render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
   draw(cx) {
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
@@ -2837,7 +2825,7 @@ export default class Changes extends View {
           clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
         })),
       // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row
-      // scrolls a pixel and shows its fade. A state line holds the same height, growing only
+      // scrolls a pixel. A state line holds the same height, growing only
       // when a long error wraps. Once git says there are no files nothing sits under the box,
       // so no line; while a folder loads the line stays, so it doesn't blink on a switch.
       div().relative().when(columned, (e) => e.flex_1().min_h(0))
@@ -2846,12 +2834,9 @@ export default class Changes extends View {
         .when(shown.length > 0, (e) => e
           // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
           .child(div().absolute().inset_0()
-            // Redraw only when an edge's fade comes or goes, not on every wheel step.
-            .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (fadeEdges(this.fileScroll) !== this.fileFades) cx.notify(); }))
             .child(v_virtual_list("changes-list", shown.length, ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
-          .children(fades(t.background, this.fileFades = fadeEdges(this.fileScroll)))
           .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
         .when(!columned && stateLine, (e) => e.child(stateLine))
         .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match ${quoted(filtered)}`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),

@@ -2,9 +2,8 @@
 // with, so their headings and rows line up.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex, Scrollbar, ScrollHandle } from "gpui-base";
 import { agents, home, machines, run } from "herdr";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
@@ -25,10 +24,6 @@ export const LINE_PX = 18;
 export const HEADING_TOP = 8, HEADING_BOTTOM = 2;
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
 export const GROUP_TOP = 10, GROUP_H = 24;
-// How far Inbox's and Agents' fades reach: about a tall row's two status lines, so a cut that
-// falls between rows still fades text and shows that more sits past it (16px fell on a row's
-// empty padding).
-export const LIST_FADE = 40;
 export const CHROME = "mods/workspace-chrome";
 
 export const userHome = () => home().replace(/\\/g, "/");
@@ -62,15 +57,14 @@ export const railCell = (t, id, tip, child) => h_flex().id(id).w(RAIL_W).h(RAIL_
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
 export const CARD_W = 372, CARD_PAD = 4;
 export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).p(CARD_PAD).rounded(lookOf(t).box).border_1().border_color(lookOf(t).line).bg(t.popover).shadow_lg().text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
-// Its rows, which scroll past `room` and fade where they're cut, like the sidebar's own.
+// Its rows, which scroll past `room`, like the sidebar's own.
 export class CardRows {
-  constructor() { this.scroll = ScrollHandle.new(); this.faded = ""; }
-  // Whether the edges it fades are other ones by now, like after a row in it grew.
-  stale() { return fadeEdges(this.scroll) !== this.faded; }
-  draw(t, id, room, rows, moved = null) {
+  constructor() { this.scroll = ScrollHandle.new(); }
+  draw(id, room, rows, moved = null) {
     return div().relative().min_h(0)
-      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => { if (this.stale()) cx.notify(); moved?.(cx); })).children(rows))
-      .children(fades(t.popover, this.faded = fadeEdges(this.scroll), LIST_FADE));
+      .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows))
+      // In the card's own padding, clear of what a row says at its end.
+      .child(Scrollbar.vertical(id).mode("hover").viewport_from_layout().absolute().top(0).bottom(0).left(0).right(-CARD_PAD));
   }
 }
 // The rows in one measure their room as in a sidebar this wide, whose rows are 8px from its edges.

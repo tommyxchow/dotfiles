@@ -10,7 +10,7 @@ import { focused, machines, readTextFile, run, setShared, settings, shared, term
 import { questionsOn, unreadable } from "./asks.js";
 import { Answering } from "./answering.js";
 import { listedAgents, needingYou } from "./agents.js";
-import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, LIST_FADE, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
+import { CARD_AS, CARD_PAD, CHROME, GAP, HEADING_BOTTOM, HEADING_TOP, HOLDING, INDENT_PX, LINE_PX, RAIL_H, RETRY_MS, SIDES_PX, TICK_MS, besideCard, CardRows, firstFew, goTo, heading, hqDir, isHq, line, loading, nameOf, railCell, sayOf, userHome } from "./parts.js";
 import { answeredCard, choiceWords, docCard, questionCard } from "./inbox-cards.js";
 import { cardRoom } from "./rail.js";
 import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
@@ -26,7 +26,6 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { answered, named } from "./shared/decision.js";
 import { choiceRow, choicesOf, idPx, letterPx, lostRow } from "./shared/decided-view.js";
 import { answersTo } from "./shared/doc-answers.js";
-import { afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { figures } from "./shared/figures.js";
 import { appsIn } from "./shared/harness.js";
 import { textPx, twoLines } from "./shared/lines.js";
@@ -53,7 +52,7 @@ const KEPT_PX = ROW + 6 + 8 + 1;
 // the line that ends it.
 const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM, END_PX = 8 + 1;
 // The tint fades out where an Inbox with nothing in it ends, so it never reaches Spaces. Over rows it
-// ends with the heading, where the list's own fade would cut it off.
+// ends with the heading, where the list's edge would cut it off.
 const TINT = HEAD_PX + END_PX;
 // 18%: at the 8% the Docs homepage has over 170px, green over these 48 was lost on a dark sidebar.
 const TINT_STRENGTH = "2e";
@@ -91,7 +90,6 @@ export class Inbox {
     this.laid = []; // What the last draw put in the list, in order: { id, margin, group }.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
-    this.fadesDrawn = "";
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.over = false; // Whether the pointer is on this.
     this.answering = new Answering();
@@ -294,18 +292,15 @@ export class Inbox {
   below({ capped, room, scroll } = this) {
     if (!capped || !room) return null;
     const { answering } = this, waits = (group) => this.sends(group);
-    // A pixel of give, since sizes come back rounded at a zoom like 110%. While more sits under it,
-    // the list's last stretch is faded, and a faded button looks off.
+    // A pixel of give, since sizes come back rounded at a zoom like 110%.
     const end = scroll.offset().y + room + 1;
     let at = 0;
     const placed = this.laid.map((row) => ({ ...row, end: (at += (this.heights.get(row.id) ?? ROW) + row.margin) }));
-    const bars = placed.filter((row) => row.group && waits(row.group) && row.end > end - (at > end ? LIST_FADE : 0));
+    const bars = placed.filter((row) => row.group && waits(row.group) && row.end > end);
     return (bars.find(({ group }) => answering.opened?.startsWith(`${group.id}|`)) ?? bars[0])?.group ?? null;
   }
-  edges() { return this.capped ? fadeEdges(this.scroll) : ""; }
-  // Redraws only when an edge's fade or what is kept there changes, not on every wheel step.
-  // Folded, only its card has either.
-  moved(cx) { if (this.narrow ? this.card.open && (this.card.rows.stale() || this.below(this.sized())?.id !== this.kept) : (this.edges() !== this.fadesDrawn || this.below()?.id !== this.kept)) cx.notify(); }
+  // Redraws only when what is kept at the bottom edge changes, not on every wheel step. Folded, only its card keeps anything.
+  moved(cx) { if (this.narrow ? this.card.open && this.below(this.sized())?.id !== this.kept : this.below()?.id !== this.kept) cx.notify(); }
 
   // The card, with whether its rows are past its room by how tall they are now.
   sized() { return Object.assign(this.card, { capped: this.tall() > this.card.room }); }
@@ -317,8 +312,7 @@ export class Inbox {
     const at = this.laid.findIndex((row) => row.id === this.reveal);
     this.reveal = null;
     if (at < 0) return;
-    // With the next row in sight too, its last choice is clear of the fade at the edge.
-    scroll.scroll_to_item(Math.min(at + 1, this.laid.length - 1));
+    scroll.scroll_to_item(at);
     // A request runs after layout, and only the last one made before it.
     cx.timer.after(50, (cx) => { scroll.scroll_to_item(at); cx.notify(); });
   }
@@ -337,8 +331,7 @@ export class Inbox {
     return part.border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").flex_1().min_h(0).on_size_change((size, cx) => { this.room = size.height / (settings().zoom ?? 1); this.moved(cx); })
         .child(div().relative().flex_1().min_h(0)
-          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows))
-          .children(fades(t.chrome, this.fadesDrawn = this.edges(), LIST_FADE)))
+          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows)))
         .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX, true).px(16).pt(6).border_t(1).border_color(t.border))));
   }
 
@@ -399,7 +392,7 @@ export class Inbox {
     const group = this.below(this.sized());
     this.kept = group?.id;
     return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle), RAIL_H)
-      .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most - (group ? KEPT_PX : 0), rows, (cx) => this.moved(cx)))
+      .child(this.heading(t, CARD_AS, true)).child(card.rows.draw("answer-card-list", most - (group ? KEPT_PX : 0), rows, (cx) => this.moved(cx)))
       .when(Boolean(group), (el) => el.child(this.sendBar(t, group, CARD_AS - SIDES_PX - INDENT_PX, true).pt(6).border_t(1).border_color(t.border)));
   }
 

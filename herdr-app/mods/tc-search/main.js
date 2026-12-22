@@ -12,17 +12,16 @@
 // It comes and goes at once, with no motion, like anything opened from the keyboard many times a day.
 
 import { View, div, svg } from "gpui-kit";
-import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { InputState, Scrollbar, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, keys, notify, props, settings, theme } from "herdr";
 import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./commands.js";
 import { find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
 import { textButton } from "./shared/buttons.js";
-import { FADE_PX, afterScroll, fadeEdges, fades } from "./shared/fade.js";
 import { field } from "./shared/field.js";
 import { day, thousands } from "./shared/format.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
-import { Motion, NEXT } from "./shared/motion.js";
+import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
 import { stateColor, stateMark, stateName } from "./shared/work-states.js";
@@ -54,11 +53,11 @@ const CHEVRON = "mods/workspace-chrome/chevron-down.svg";
 export default class Search extends View {
   init(_props, cx) {
     this.motion = new Motion();
-    this.query = ""; this.faded = ""; this.tall = Number(localStorage.getItem(TALL) ?? 0);
+    this.query = ""; this.tall = Number(localStorage.getItem(TALL) ?? 0);
     // What's picked, by its id and its place in the list; no id is the first one. No rows are ones to work out again.
     this.on = null; this.at = 0; this.rows = null; this.tops = [];
     this.whole = new Set(); // The groups you asked to see all of.
-    this.scroll = ScrollHandle.new(); this.handle = cx.focus_handle();
+    this.scroll = ScrollHandle.new(); this.lookedAt = 0; this.handle = cx.focus_handle();
     this.recent = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
     // Neither changes while it's open, and reading them again on each letter would be most of a draw.
     this.docs = docItems(); this.commands = this.commandItems([]);
@@ -71,7 +70,7 @@ export default class Search extends View {
       if (mods.length) { this.commands = this.commandItems(mods); cx.notify(); }
     });
     if (!checking()) cx.timer.after(FOCUS_AGAIN, () => this.input.focus());
-    this.settle(cx);
+    cx.notify();
   }
 
   // Another search, which starts at its top.
@@ -83,9 +82,9 @@ export default class Search extends View {
     return commandList(mods).map((e) => ({ id: e.id, kind: "command", group: e.group, title: e.title, more: `${e.group.replace(" commands", "")} ${e.name} ${e.words}`, icon: e.icon, once: ONCE.has(e.name), keys: keysOf(e, bound), go: () => runCommand(e) }));
   }
 
-  // Draws, and again once that's laid out, since only then is it known what the list cuts off.
+  // Draws, and again once that's laid out if the list moved, since only then is it known which rows are near enough to draw.
   // Herdr's check of a mod draws it once and reports a timer still waiting.
-  settle(cx) { cx.notify(); if (!checking()) cx.timer.after(NEXT, (cx) => { if (fadeEdges(this.scroll) !== this.faded) cx.notify(); }); }
+  settle(cx) { const from = this.scroll.offset().y; cx.notify(); if (!checking()) cx.timer.after(NEXT, (cx) => { const at = this.scroll.offset().y; if (at !== from) { this.lookedAt = at; cx.notify(); } }); }
 
   close() { closeOverlay(props().overlay); }
   go(item, cx) {
@@ -133,8 +132,7 @@ export default class Search extends View {
     // Stops at the ends: going around jumps out of sight.
     const at = Math.max(0, Math.min(rows.length - 1, from + by));
     this.on = rows[at].id; this.at = at;
-    // The one past it too, so the picked one is clear of the fade at the list's edge.
-    this.scroll.scroll_to_item(Math.max(0, Math.min(rows.length - 1, at + Math.sign(by))));
+    this.scroll.scroll_to_item(at);
   }
   key(e, cx) {
     const by = { down: 1, up: -1, pagedown: PAGE, pageup: -PAGE }[e.key];
@@ -146,15 +144,18 @@ export default class Search extends View {
   // Pointing at a row picks it. Only a pointer that moves does: a list that opens or scrolls under a still one keeps its pick.
   // One typed away and not redrawn yet isn't in the list.
   point(item, cx) { const at = this.rows?.indexOf(item) ?? -1; if (at < 0 || item.id === this.on) return; this.on = item.id; this.at = at; cx.notify(); }
-  // The pick stays on screen as the list scrolls under it, clear of the fade at either edge, so Enter never runs something you can't see.
+  // The pick stays on screen as the list scrolls under it, so Enter never runs something you can't see.
   scrolled(cx) {
-    const edges = fadeEdges(this.scroll), under = (edge) => (edges.includes(edge) ? FADE_PX : 0), y = this.scroll.offset().y;
-    const top = y + under("top"), bottom = y + this.scroll.viewport_size().height - under("bottom"), { rows, tops } = this;
+    const top = this.lookedAt = this.scroll.offset().y, bottom = top + this.scroll.viewport_size().height, { rows, tops } = this;
     if (!rows) return; // Typed since, and not drawn yet.
     const seen = rows.filter((_item, i) => tops[i] >= top && tops[i] + ROW <= bottom), now = this.picked();
     if (seen.length && !seen.includes(now)) { const next = rows.indexOf(now) < rows.indexOf(seen[0]) ? seen[0] : seen.at(-1); this.on = next.id; this.at = rows.indexOf(next); }
     cx.notify();
   }
+  // A drag of the scroll bar moves the list and tells it nothing, so each move of the pointer looks whether it did, and
+  // the end of one looks once more, since the last step lands after it. It asks where the pick was last looked at, not where
+  // the list was last drawn, since Herdr can draw it in between.
+  dragged(cx) { if (this.scroll.offset().y !== this.lookedAt) this.scrolled(cx); }
 
   // What a row says at its end: a command's keys, a doc's date, or how an agent is doing.
   detail(t, item) {
@@ -200,12 +201,13 @@ export default class Search extends View {
           .child(v_flex().id("search-rows").min_h(0).max_h(most).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.scrolled(cx))).children(drawn)
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
             .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
-          .children(fades(t.popover, this.faded = fadeEdges(this.scroll)))
+          // In the box's own padding, clear of what a row says at its end.
+          .child(Scrollbar.vertical("search-rows").mode("hover").viewport_from_layout().absolute().top(0).bottom(0).left(0).right(-FLOAT_PAD))
         : div().mx(-NOTICE_IN).child(notice(`Nothing matches ${quoted(typed)}`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))
       // The box's line, over the list, whose bottom corners meet it.
       .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(line));
     return div().id("search-window").relative().size_full().on_mouse_down("left", () => this.close()).on_mouse_down("right", () => this.close())
-      .on_size_change((size, cx) => this.sized(size.height, cx))
+      .on_size_change((size, cx) => this.sized(size.height, cx)).on_window_mouse_move((_e, cx) => this.dragged(cx)).on_window_mouse_up("left", (_e, cx) => afterScroll(cx, (cx) => this.dragged(cx)))
       .child(h_flex().absolute().top(TOP).bottom(16).left(0).right(0).px(16).items_start().justify_center().child(card));
   }
   clear(cx) { this.input.set_value(""); this.input.focus(); this.asks("", cx); }
