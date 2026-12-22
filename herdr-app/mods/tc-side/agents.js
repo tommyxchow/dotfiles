@@ -433,8 +433,8 @@ export class AgentList {
       .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more${past ? `, ${past} unfinished` : ""}`)));
   }
 
-  // Shows an agent, and closes the card its row is in.
-  go(cx, show) { show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
+  // Shows an agent, and closes its row's card, or the one the row is in, which would cover it.
+  go(cx, show) { this.cards.hide(cx); show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
 
   // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where
   // that leaves what HQ is doing most of the line, and goes where the steps would.

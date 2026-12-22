@@ -470,8 +470,8 @@ export class Inbox {
     if (card.handle.is_focused()) card.held = true;
     else if (card.held) this.showCard(false, cx);
   }
-  // Goes to what a row is about, which the card would cover.
-  leave(cx, go) { go(); if (this.card.open) this.showCard(false, cx); }
+  // Goes to what a row is about, which its card or the folded sidebar's would cover.
+  leave(cx, go) { this.cards.hide(cx); go(); if (this.card.open) this.showCard(false, cx); }
 
   answerCard(t, rows, cx) {
     const { card } = this, most = cardRoom(this.split) - ROW - 2 * CARD_PAD;

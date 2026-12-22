@@ -152,7 +152,7 @@ export class Sections {
   loosely(t, row, fits) {
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state), clicked = this.clicks.says(row.id);
     const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `work-${row.id}`))
-      .on_click((_e, cx) => { this.clicks.press(row, cx, goTo); this.cards.redraw(cx); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
+      .on_click((_e, cx) => { this.cards.hide(cx); this.clicks.press(row, cx, goTo); this.cards.redraw(cx); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
       .child(svg(icon).size(ICON).flex_none().text_color(isReview(row) ? t.muted : hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when(fits || clicked, (e) => e.child(row.state === "lines" && (row.added || row.removed) && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
@@ -279,7 +279,7 @@ export class Sections {
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
   entry(t, entry, more, { now, times, address, app, first, last }) {
     const id = `activity-${entry.id}`;
-    const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click(() => run(`tc-docs.activity=${entry.id}`))
+    const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { this.cards.hide(cx); run(`tc-docs.activity=${entry.id}`); })
       .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to.
@@ -290,16 +290,17 @@ export class Sections {
 
   // The line that says whose it was goes to that session while it's live.
   entryCard(t, entry, more, now, address, app) {
-    const id = `card-${entry.id}`, report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", () => run(`tc-docs.report=${entry.id}`)).flex_none();
+    const id = `card-${entry.id}`, leave = (go) => (_e, cx) => { this.cards.hide(cx); go(); };
+    const report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => { this.cards.hide(cx); run(`tc-docs.report=${entry.id}`); }).flex_none();
     // One answer alone looks as it does on the Inbox's card.
-    const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().map(tipOn(t, `${id}-by`, `Go to ${entry.by}`)).hover((s) => s.text_color(t.foreground)).on_click(() => goTo(address))).child(credit(t, entry, now, app, Boolean(address)));
+    const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().map(tipOn(t, `${id}-by`, `Go to ${entry.by}`)).hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
     const column = alone ? columnOf(one.id) : COLUMN, inset = (el) => el.pl(column), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: CARD - 2 * CARD_SIDE - column, size: TEXT });
     return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(entry.title), by))
       .children(alone ? [] : story(t, entry).map(inset))
       .children(linkRow([report, ...linksOf(t, id, entry)].filter(Boolean)).map(inset))
       .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-        .on_click(() => run(`tc-docs.activity=${one.id}`)).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
+        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(one.title).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
         .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
   }
 }

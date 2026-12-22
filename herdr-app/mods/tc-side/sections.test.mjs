@@ -2309,6 +2309,26 @@ const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () =>
 });
 const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
 
+test("a press on a row that opens something takes its card down, which would cover it", async () => {
+  const { row, rest, cx } = await open(), doc = needs[1].path;
+  for (const button of [`needs-${doc}`, `needs-open-${doc}`]) {
+    assert.ok(rest(`needs-${doc}`));
+    click(row(button), cx);
+    assert.equal(row(`needs-${doc}-inside`), null, button);
+  }
+  const log = await activity([{ id: "one", by: "nav", minutes: 5 }]);
+  assert.ok(log.rest("activity-one"));
+  click(log.row("activity-one"), log.cx);
+  assert.equal(log.row("activity-one-inside"), null);
+  // And one in the card itself.
+  const terminals = [{ address: "t3", state: "live", program: claude, name: "nav", created_ms: 2 }], day = [{ id: "one", by: "nav", minutes: 5, report: "2026-12-19-nav.md" }, { id: "two", by: "nav", minutes: 9 }];
+  for (const id of ["card-one-by", "card-one-report", "card-one-two"]) {
+    const { row, rest, cx } = await activity(day, { terminals });
+    click(find(rest("activity-one"), id), cx);
+    assert.equal(row("activity-one-inside"), null, id);
+  }
+});
+
 test("Activity has today with a row for each session, which says how much more it did, and only then", async () => {
   const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "Nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
   const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);

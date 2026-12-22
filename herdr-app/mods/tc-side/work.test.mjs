@@ -47,6 +47,17 @@ test("work shows on its own agent's row, as the six steps and what went wrong, a
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
 });
 
+test("a press on an agent, or on work with none here, takes the row's card down", async () => {
+  const { row, rest, restOn, cx } = await sidebar({ workers: [worker("nav")], prs: [PR("other", "open")] });
+  assert.ok(rest("nav"));
+  row("agent-nav").handlers.on_click({}, cx);
+  assert.equal(row("agent-nav-inside"), null);
+  const { elementId: id } = findAll(row("sheet-agents"), (n) => /^work-pr-/.test(n.elementId ?? ""))[0];
+  assert.ok(restOn(id));
+  row(id).handlers.on_click({}, cx);
+  assert.equal(row(`${id}-inside`), null);
+});
+
 test("a narrow sidebar keeps the mark and the steps, and gives its words to the name", async () => {
   const { row, slots } = await sidebar({ width: 280, workers: [worker("nav")], pushes: [push("nav", "failed")] });
   assert.equal(text(row("mark-nav")), "");
