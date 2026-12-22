@@ -39,7 +39,7 @@ import { SpaceList } from "./spaces.js";
 import { DEFAULT_SIDEBAR_WIDTH, expanded, findNode, fitRail, lightsRoom, rememberWidth, SIDEBAR, Split, toggleSidebar } from "./sidebar.js";
 import { figures } from "./shared/figures.js";
 import { count } from "./shared/format.js";
-import { NEEDS, STOPPED, TAB_AGENT, TAB_ASKS, WORK } from "./shared/home-data.js";
+import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights } from "./shared/motion.js";
@@ -86,12 +86,12 @@ export default class SheetSide extends View {
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
       const home = this.agents && new HomeShare(WORK, () => { if (loading()) return null; const agents = this.agents.forHome(); return { agents, loose: this.sections.forHome(agents), reviews: this.sections.reviews.rows }; });
-      const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome(({ address }) => address === shared(TAB_ASKS))), TAB_AGENT, () => shared(TAB_ASKS))] : [];
+      const marks = this.agents ? [new MarkShare(() => (loading() ? null : this.agents.tabMarks())), new MarkShare(() => (loading() ? null : this.agents.stopped()), STOPPED), new MarkShare(() => (loading() ? null : this.agents.forHome()), TAB_AGENTS, () => shared(TAB_ASKS))] : [];
       if (persist) cx.timer.every(250, cx => {
         if (!window()?.visible) return;
         home?.tick();
         for (const one of marks) one.tick();
-        if (this.agents) fitRail();
+        if (this.agents) { fitRail(); this.sections.work.ahead(cx); }
         this.sortMenu?.closeIfLeft(cx);
         this.sections?.moved(cx);
       });

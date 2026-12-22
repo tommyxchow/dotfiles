@@ -26,7 +26,7 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
   looks.look = (...args) => (under = look.apply(looks, args));
   // What an agent has in front of it is on the card that opens on its own, and only one that's open is looked at. Here all of them count as open.
   if (open) cards.live = () => true;
-  const opened = (name) => { cards.on = `home-${name}`; cards.warm = true; return find(page.draw(), `home-${name}-inside`); };
+  const opened = (name) => { cards.on = `home-${name}`; cards.warm = true; cards.had.clear(); return find(page.draw(), `home-${name}-inside`); };
   const at = (id) => (id.startsWith("look-") ? find(opened(id.slice(5)), id) : page.at(id));
   return { ...page, asked, opened, at, tick: async () => { const before = asked.length; page.draw(); page.tick(); await page.settle(); if (asked.length > before) await under; } };
 }
@@ -105,17 +105,32 @@ test("one at rest is asked about up to when it stopped, since a later change the
   assert.deepEqual(page.asked[0].map(({ id, until }) => [id, until]), [["stopped", 17_000], ["going", undefined], ["no-pane", 15_000]], "by Herdr's own time where it has one");
 });
 
-test("an agent is looked at only while its card is open, at once, and not again after", async () => {
+test("no agent is looked at until a card opens: its own at once, then the others, which the pointer can go on to, and not again after", async () => {
   const page = await home([agent("rested on"), agent("other")], { open: false, found: { "rested on": { seen: change, run: null } } }), who = () => page.asked.map((all) => all.filter(({ skip }) => !skip).map(({ id }) => id));
   await page.tick();
   assert.deepEqual(who(), []);
   const { cards } = page.it;
   cards.enter("home-rested on", "row", page.cx); cards.opens("home-rested on");
   page.draw(); await page.settle();
-  assert.deepEqual(who(), [["rested on"]], "without waiting for the next second");
+  assert.deepEqual(who(), [["rested on"], ["other"]], "without waiting for the next second");
   cards.reset();
   await later(60_000, page.tick);
-  assert.equal(page.asked.length, 1);
+  assert.equal(page.asked.length, 2);
+});
+
+test("a card that's up doesn't grow as what it shows comes late, and has it the next time, while a run's jobs go on", async () => {
+  let jobs = run.jobs;
+  const page = await home([agent("reads slowly"), agent("builds", "waiting", { run: RUN })], { open: false, found: () => ({ "reads slowly": { seen: change, run: null }, builds: { seen: null, run: { ...run, jobs } } }), words: { "reads slowly": "● It holds still now.\n" } }), { cards } = page.it, up = (id) => text(find(page.draw(), `home-${id}-inside`));
+  // From another card, so it's up before anything was read.
+  const onto = (id) => { cards.warm = true; cards.on = "another"; cards.enter(`home-${id}`, "row", page.cx); return up(id); };
+  const first = onto("reads slowly");
+  await page.settle(); await page.settle();
+  assert.equal(up("reads slowly"), first);
+  assert.match(onto("reads slowly"), /Last saidIt holds still now\..*nav\.js/);
+  assert.match(onto("builds"), /failed in 6mShell tests/);
+  jobs = run.jobs.map((job) => ({ ...job, state: "failed", to: 721_000 }));
+  for (let ms = 1000; ms <= 42_000; ms += 1000) await later(ms, page.tick); // A second at a time, or the page takes it for a sleep.
+  assert.match(up("builds"), /windows.*failed in 12m/, "its jobs are what you're watching");
 });
 
 test("an agent waiting on CI shows its jobs, the failed one first, and one back at work shows its newer change", async () => {

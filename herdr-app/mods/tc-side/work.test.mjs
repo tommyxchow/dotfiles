@@ -192,8 +192,7 @@ test("resting on an agent shows its task, steps, last words, what it did today a
   const screen = { code: 0, stdout: "● Bash(ls)\n  ⎿  a\n\n● The nav waits now.\n  Next is its test.\n\n> \n" }, at = Date.now();
   const log = [{ id: "e1", at, kind: "shipped", title: "The nav has a test", by: "nav", links: [] }, { id: "e2", at, kind: "decided", title: "Someone else's", by: "menu", links: [] }];
   const page = await sidebar({ workers: [worker("nav", { status: "working", report: { msg: "Writing the nav's test" }, labels: { ctx: "39% 156K/400K", model: "Opus 5.5", effort: "high" } })], log, reads: { nav: screen }, shared: { "tc.docs.plans": [{ address: "nav", path: "/p.md", title: "A calmer nav" }] }, folders: { nav: { added: "+3" } } });
-  assert.deepEqual(page.asked.filter(([verb]) => verb === "read"), [], "no terminal is read until someone looks");
-  page.rest("nav"); await page.settle();
+  page.rest("nav"); await page.settle(); page.away("nav");
   const words = text(page.rest("nav"));
   for (const says of [
     "A calmer nav",
@@ -203,8 +202,8 @@ test("resting on an agent shows its task, steps, last words, what it did today a
     "Opus · high",
   ]) assert.ok(words.includes(says), `${says} in ${words}`);
   assert.ok(!words.includes("Someone else's"));
-  page.rest("nav");
-  assert.equal(page.asked.filter(([verb]) => verb === "read").length, 1, "read once while it's up");
+  page.row("agent-nav"); await page.settle();
+  assert.equal(page.asked.filter(([verb]) => verb === "read").length, 2, "one at work is read once an opening");
 });
 
 test("a card leads with what the agent is for: its label, else its plan, and its own name where neither says", async () => {
@@ -380,18 +379,35 @@ test("an agent's card opens its run on GitHub", async () => {
   assert.deepEqual(opened, ["https://ci/nav"]);
 });
 
-test("each opening of a card reads the agent's words again, and keeps the old ones until they're there", async () => {
-  const reads = { nav: { code: 0, stdout: "● First thing." } }, { row, rest, away, settle, asked } = await sidebar({ workers: [worker("nav", { status: "working" })], reads });
-  const looks = () => asked.filter(([verb]) => verb === "read").length;
-  rest("nav"); await settle();
-  assert.match(text(row("agent-nav-inside")), /First thing/);
-  const once = looks();
-  away("nav");
-  reads.nav = { code: 0, stdout: "● Second thing." };
+test("a card that's up doesn't grow as its agent's words come late, and has them the next time", async () => {
+  const reads = { nav: { code: 0, stdout: "● First thing." } }, { row, rest, away, settle } = await sidebar({ workers: [worker("nav", { status: "working" }), worker("menu")], reads }), card = () => text(row("agent-nav-inside"));
+  rest("menu"); // Another's is up, so this one's is at once.
+  const first = text(rest("nav"));
+  await settle();
+  assert.deepEqual([first.includes("Last said"), card()], [false, first]);
+  away("nav"); reads.nav = { code: 0, stdout: "● Second thing." };
   assert.match(text(rest("nav")), /First thing/);
   await settle();
-  assert.equal(looks(), once + 1);
-  assert.match(text(row("agent-nav-inside")), /Second thing/);
+  assert.match(card(), /First thing/);
+  away("nav"); rest("nav");
+  assert.match(card(), /Second thing/, "one at work is read again each time");
+});
+
+test("an agent's words are read before anyone points at it, once each time it stops or starts, one terminal at a time", async () => {
+  const workers = [worker("nav", { turn: 1 }), worker("menu", { turn: 1 }), worker("tabs", { turn: 1 })], reads = Object.fromEntries(["nav", "menu", "tabs"].map((id) => [id, { code: 0, stdout: `● ${id} is done.` }]));
+  const { side, row, rest, settle, asked, cx } = await sidebar({ workers, reads }), looked = () => asked.filter(([verb]) => verb === "read").map(([, at]) => at).filter((at) => at !== "hq");
+  cx.sleep = async () => {};
+  const tick = async () => { row("agent-nav"); side.sections.work.ahead(cx); const now = looked().length; for (let i = 0; i < 12; i++) await settle(); return now; };
+  assert.equal(await tick(), 0, "none before it settled");
+  assert.deepEqual(looked().sort(), ["menu", "nav", "tabs"]);
+  rest("menu");
+  assert.match(text(rest("nav")), /nav is done/, "so it's there with the card");
+  await tick(); await tick();
+  assert.equal(looked().length, 3, "at rest, nothing is read again");
+  host.state.terminals = host.state.terminals.map((k) => (k.address === "nav" ? { ...k, turn: 2 } : k)); reads.nav = { code: 1, stdout: "" };
+  await tick();
+  assert.deepEqual(looked().slice(3), ["nav"]);
+  assert.match(text(rest("nav")), /nav is done/, "with nothing to read, it keeps what it had");
 });
 
 test("a step an agent moved past is done, and one it starts on after shipping isn't still shipped", async () => {
@@ -441,11 +457,11 @@ test("an agent on a failed run has the working color, since it's on it, and so h
   assert.deepEqual(["waiting", "blocked", "idle"].map((status) => stepState(status, true)), ["working", "blocked", "wrong"]);
 });
 
-test("the agent a tab's card wants is read only while it's wanted, and another one at the next tick", async () => {
+test("what a tab's card wants is read only while it's wanted, and at the next tick", async () => {
   const { MarkShare } = await loadMod("tc-side/home.js"), read = [];
   let wanted = null;
   host.reset();
-  const share = new MarkShare(() => { read.push(wanted); return [wanted]; }, "tc.side.tab-agent", () => wanted);
+  const share = new MarkShare(() => { read.push(wanted); return [wanted]; }, "tc.side.tab-agents", () => wanted);
   for (const [now, one] of [[1000, null], [1250, "a"], [1500, "a"], [1750, "b"], [2000, null], [2750, "b"]]) { wanted = one; share.tick(now); }
   assert.deepEqual(read, ["a", "b", "b"]);
 });

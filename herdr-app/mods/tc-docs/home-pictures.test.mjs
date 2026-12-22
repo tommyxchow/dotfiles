@@ -31,7 +31,7 @@ async function home(agents, { width = 1490, ...state } = {}) {
     exec: async () => ({ code: 0, stdout: "{}", stderr: "" }), hc: async () => ({ code: 0, stdout: "", stderr: "" }), ...state,
   });
   const { cards, pictures } = page.it;
-  const opened = (name) => { cards.on = `home-${name}`; cards.warm = true; cards.live = () => true; return find(page.draw(), `home-${name}-inside`); };
+  const opened = (name) => { cards.on = `home-${name}`; cards.warm = true; cards.had.clear(); cards.live = () => true; return find(page.draw(), `home-${name}-inside`); };
   // The next look, and what it found.
   const looked = async (ms = 0) => { let ran; const real = page.cx.spawn; page.cx.spawn = (fn) => { const job = fn(page.cx); if (!ran) ran = job; }; await later(ms, () => { pictures.at = 0; pictures.tick(page.cx); }); page.cx.spawn = real; await ran; };
   page.draw(); // Which asks for the first time.

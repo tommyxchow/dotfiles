@@ -327,16 +327,19 @@ test("a tab is tinted while it needs you, and the open one has only the dot", as
   assert.deepEqual([tint("one"), tint("three")], ["#background", undefined], "the open one stays joined to its sheet");
 });
 
-test("resting on an agent's tab asks the sidebar for that agent and opens its card", async () => {
+test("resting on an agent's tab asks the sidebar for the agents and opens its card", async () => {
   const r = await open({ terminals: [{ address: "k-two", name: "two", report: { msg: "Push it?" } }] });
   host.state.panes[1].status = "blocked";
   const rest = (on) => find(r.draw(), "row-card-two").handlers.on_hover(on, r.cx), inside = () => text(find(r.draw(), "card-two-inside"));
   assert.equal(r.tab("two").tip, undefined, "no tooltip over it");
   assert.equal(host.state.shared["tc.tabs.asks"], undefined);
   rest(true); r.settle(); r.draw(); r.settle();
-  assert.equal(host.state.shared["tc.tabs.asks"], "k-two");
-  assert.match(inside(), /Needs you.*Push it\?/, "what the tab knows, until the sidebar has said more");
-  host.state.shared["tc.side.tab-agent"] = [{ address: "k-two", name: "two", state: "blocked", says: "Push it to main?", task: "Stop the flicker", work: [], did: [] }];
+  assert.equal(host.state.shared["tc.tabs.asks"], true);
+  const known = inside();
+  assert.match(known, /Needs you.*Push it\?/, "what the tab knows, until the sidebar has said more");
+  host.state.shared["tc.side.tab-agents"] = [{ address: "k-two", name: "two", state: "blocked", says: "Push it to main?", task: "Stop the flicker", work: [], did: [] }];
+  assert.equal(inside(), known, "one that's up doesn't grow as the answer comes");
+  rest(false); r.settle(); r.settle(); r.draw(); rest(true); r.settle(); r.draw(); r.settle();
   assert.match(inside(), /Stop the flicker.*Push it to main\?/);
   rest(false); r.settle(); r.settle(); r.draw();
   assert.equal(host.state.shared["tc.tabs.asks"], null, "and it stops asking");
@@ -436,7 +439,7 @@ test("the open list keeps its order when another tab starts to need you", async 
 test("a card goes when the row moves, on a middle press, and with the agent it was about", async () => {
   const setup = async () => {
     const r = await open({ names: MANY, terminals: MANY.map((id) => ({ address: `k-${id}`, name: id, state: "live" })) }); r.narrow();
-    find(r.draw(), "row-card-two").handlers.on_hover(true, r.cx); r.settle(); r.draw(); assert.equal(host.state.shared["tc.tabs.asks"], "k-two"); return r;
+    find(r.draw(), "row-card-two").handlers.on_hover(true, r.cx); r.settle(); r.draw(); assert.equal(host.state.shared["tc.tabs.asks"], true); return r;
   };
   const gone = (r) => { r.draw(); r.draw(); assert.deepEqual([r.row.cards.on, host.state.shared["tc.tabs.asks"]], [null, null]); };
   let r = await setup(); r.bar().on_scroll_wheel({ delta: { x: -60, y: 0 }, delta_lines: { x: -3, y: 0 }, touch_phase: "moved", modifiers: {} }, r.cx); r.draw(); r.settle(); gone(r);

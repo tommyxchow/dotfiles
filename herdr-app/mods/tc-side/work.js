@@ -32,10 +32,13 @@ const GOAL_LABEL = "tc.goal";
 const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
 const LABELS = "work.labels", LABELS_MOST = 100;
+// How long after an agent stops or starts its words are read, for what it's still writing.
+const SETTLE_MS = 1000;
+const LIVE = new Set(["working", "waiting", "blocked"]), turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
 
 export class Work {
   constructor(pipeline, log, persist) {
-    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.loose = [];
+    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.due = new Set(); this.live = new Map(); this.loose = [];
     try { this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []); } catch { this.labels = new Map(); }
   }
 
@@ -43,7 +46,7 @@ export class Work {
   // task of its own, and a helper in its parent's folder is on its parent's.
   // `drawn` are the addresses with a row: work of one without has a row of its own.
   look(drawn, now = Date.now()) {
-    const running = new Map(terminals().filter((k) => k.state === "live").map((k) => [k.address, k])), live = new Map([...running].filter(([at]) => drawn.has(at)));
+    const running = new Map(terminals().filter((k) => k.state === "live").map((k) => [k.address, k])), live = this.live = new Map([...running].filter(([at]) => drawn.has(at)));
     this.owned = new Map();
     this.loose = [];
     this.all = []; // Every row with its agent, or null, and the names of each it could be from, in the order they're shown.
@@ -100,21 +103,29 @@ export class Work {
   // What it's for, by its label, else its plan's title, else its change's.
   task({ goal, plan, row }) { return goal || (plan?.title ?? (row?.title ? bare(row.title) : null)); }
 
-  // Its last words, read from its terminal each time its card opens, which `opened` counts (null until it's
-  // about to), and again when it moves on meanwhile. The old ones stay until the new ones are there.
+  // Reads the last words of each agent once it's at another turn or status, before anyone points at it, since a card is up
+  // at once when the pointer comes from another one. One terminal at a time.
+  ahead(cx) {
+    for (const [at, k] of this.live) if (this.words.get(at)?.turn !== turnOf(k)) this.due.add(at);
+    if (!this.due.size || this.reading) return;
+    this.reading = true;
+    cx.spawn(async (cx) => {
+      try { await cx.sleep(SETTLE_MS); for (const at of this.due) { this.due.delete(at); await this.read(at); } }
+      finally { this.reading = false; }
+    });
+  }
+  // With none in its terminal, the ones it had stay.
+  async read(at) {
+    const k = this.live.get(at);
+    if (!k) return;
+    const turn = turnOf(k), r = await hc(["read", at]).catch(() => null);
+    this.words.set(at, { turn, words: (r?.code === 0 && lastWords(r.stdout)) || (this.words.get(at)?.words ?? "") });
+  }
+  // Its last words as far as they're known. One at work says more as it goes, so it's read again when its card is about to
+  // open, which `opened` counts (null until then). Nothing is redrawn for that: the card draws as it comes up.
   said(k, cx, opened) {
-    if (opened == null) return this.words.get(k.address)?.words ?? "";
-    const had = this.words.get(k.address), stamp = `${opened}|${k.status}|${sayOf(k) ?? ""}|${k.turn ?? ""}`;
-    if (had?.stamp !== stamp) {
-      this.words.set(k.address, { stamp, words: had?.words ?? "" });
-      cx.spawn(async (cx) => {
-        const r = await hc(["read", k.address]).catch(() => null), words = r?.code === 0 ? lastWords(r.stdout) : "";
-        if (this.words.get(k.address)?.stamp !== stamp || !words || words === had?.words) return;
-        this.words.set(k.address, { stamp, words });
-        cx.notify();
-      });
-    }
-    return this.words.get(k.address).words;
+    if (opened != null && opened !== this.opened && (LIVE.has(k.status) || !this.words.has(k.address))) { this.opened = opened; cx.spawn(() => this.read(k.address)); }
+    return this.words.get(k.address)?.words ?? "";
   }
 
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did

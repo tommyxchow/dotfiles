@@ -397,7 +397,8 @@ export class AgentList {
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
     const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), says: stateName(status), age: since == null ? null : duration(since, { words: true }), icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, this.cx);
-    return this.cards.card(`agent-${k.address}`, t, row, () => agentCard(t, facts()), { beside: true });
+    const card = () => { const it = facts(); return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }); };
+    return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
   }
 
   // What a folded group holds: who, and what each says, as its row would have it.
@@ -553,7 +554,7 @@ export class AgentList {
       return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
         task: this.work?.task(work) ?? null, steps: work.steps ?? null, wrong: Boolean(work.wrong),
         folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: work.row?.state === "running",
-        model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }) };
+        said: (k && this.work?.said(k)) || null, model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }) };
     }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
 

@@ -1,6 +1,7 @@
 // What an agent last had in front of it, for the card that opens on its own (home-cards.js): a picture, a change or the CI
-// run it waits on, which look.mjs finds, and its last words. Only an agent whose card is open is looked at, and one at
-// rest only once, since nothing of it changes until it works again or who it shares its checkout with does.
+// run it waits on, which look.mjs finds, and its last words. With no card open none is looked at. The one whose card opens
+// comes first and then the others, since the pointer going on to them has their cards up at once. One at rest is
+// looked at only once, since nothing of it changes until it works again or who it shares its checkout with does.
 
 import { agents, appHome, exec, hc, home, terminals } from "herdr";
 import { imageCopier } from "./shared/doc-images.js";
@@ -20,7 +21,7 @@ const SETTLE_MS = 10_000;
 const FAILING_MS = 300_000;
 const LIVE = new Set(["working", "waiting", "blocked"]);
 
-// Shared by every Home, so one opened later draws whole at once: address -> { stamp, among, at, fails, unseen, seen, own, settled, run, runAt, runOf, runFailed, words }.
+// Shared by every Home, so one opened later draws whole at once: address -> { stamp, among, at, fails, unseen, seen, own, settled, run, runAt, runOf, runFailed, words, wordsAt }.
 const known = new Map();
 const copy = imageCopier("home-images");
 
@@ -47,15 +48,17 @@ export class Looks {
     if (run && (state === "waiting" || state === "wrong" || !seen || began > seen.at)) return { kind: "run", ...run };
     return seen ?? null;
   }
-  // Its last words for the card that opens on its name, read again each time one does, which `opened` counts.
-  said({ address }, opened) {
-    const it = known.get(address);
+  // Its last words for the card that opens on its name: the sidebar's, which reads them each time it stops or starts. One at
+  // work says more as it goes, so its are read again as the card opens, which `opened` counts.
+  said(agent, opened) {
+    const { address } = agent;
     if (opened != null && this.cx && this.opened.get(address) !== opened) {
       this.opened.set(address, opened);
       this.tick(this.cx); // Now, so what it has in front of it is there as the card opens.
-      this.cx.spawn(async (cx) => { if (await this.read(address)) cx.notify(); });
+      if (LIVE.has(agent.state) || !agent.said) this.cx.spawn(() => this.read(agent));
     }
-    return it?.words ?? "";
+    const it = known.get(address);
+    return (it?.wordsAt === stampOf(agent) && it.words) || agent.said || it?.words || "";
   }
 
   due(agent, now, among) {
@@ -69,10 +72,12 @@ export class Looks {
 
   tick(cx, now = Date.now()) {
     if (this.busy > now) return;
-    const among = amongOf(this.all), due = this.wanted.filter((agent) => this.live(agent) && this.due(agent, now, among));
-    if (!due.length) return;
+    const open = this.wanted.filter((agent) => this.live(agent));
+    if (!open.length) return;
+    const among = amongOf(this.all), due = [open, this.wanted].map((some) => some.filter((agent) => this.due(agent, now, among))).find((some) => some.length);
+    if (!due) return;
     this.busy = now + LIMIT_MS; // Each page's own, since one closed meanwhile never hears the answer and would hold up the rest.
-    cx.spawn(async (cx) => { try { await this.look(cx, due, now, among); } finally { this.busy = 0; } });
+    cx.spawn(async (cx) => { try { await this.look(cx, due, now, among); } finally { this.busy = 0; } this.tick(cx); });
   }
 
   async look(cx, due, now, among) {
@@ -112,11 +117,10 @@ export class Looks {
     if (changed) cx.notify();
   }
 
-  // Its last words, out of its terminal. True when they're new.
-  async read(address) {
-    const r = await hc(["read", address]).catch(() => null), it = known.get(address) ?? {}, words = (r?.code === 0 && lastWords(r.stdout)) || it.words || "", changed = words !== it.words;
-    known.set(address, { ...it, words });
-    return changed;
+  // Its last words, out of its terminal.
+  async read(agent) {
+    const { address } = agent, r = await hc(["read", address]).catch(() => null), it = known.get(address) ?? {};
+    known.set(address, { ...it, words: (r?.code === 0 && lastWords(r.stdout)) || it.words || "", wordsAt: stampOf(agent) });
   }
 
   // Herdr draws pictures only from its own folder.

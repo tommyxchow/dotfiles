@@ -35,7 +35,7 @@ import { spaces, panes, checking, nextCommand, run, props, theme, window, shared
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
-import { STOPPED, TAB_AGENT, TAB_ASKS } from "./shared/home-data.js";
+import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark, worst } from "./shared/tab.js";
 import { CLOSE_KEYS, LISTENS } from "./shared/close-keys.js";
@@ -346,13 +346,13 @@ export default class Tabs extends View {
   }
 
   // What resting on a tab opens: its agent's card. The sidebar works out what an agent is for and how far it
-  // got, so it's asked for that one as the card is about to open, and until it says the card has what the tab knows.
+  // got, so it's asked as the first card is about to open. One that's up before it answers keeps to what the tab knows.
   cardFor(t, id, { state, about: { agent }, others }) {
-    if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCard(agent.address);
-    const known = [...(shared(TAB_AGENT) ?? []), ...(shared(STOPPED) ?? [])].find((one) => one.address === agent.address);
+    if (this.cards.live(id) && this.cards.openingOf(id) !== null) this.wantCards(true);
+    const found = [...(shared(TAB_AGENTS) ?? []), ...(shared(STOPPED) ?? [])].find((one) => one.address === agent.address), known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
     return agentCard(t, { ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }), note: others.length ? `Also here: ${others.join(", ")}` : null });
   }
-  wantCard(address) { if ((shared(TAB_ASKS) ?? null) !== address) setShared(TAB_ASKS, address); }
+  wantCards(on) { if ((shared(TAB_ASKS) ?? null) !== on) setShared(TAB_ASKS, on); }
 
   // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
@@ -499,7 +499,7 @@ export default class Tabs extends View {
     // Last in the strip, so it's over the ones it passes.
     const lifted = tab => div().id("tab-lifted").absolute().bottom(0).left(up.left).when(!isStill(), el => el.transition("left", up.policy)).child(this.slot(t, this.tab(t, tab, faces.get(tab.id), lookFor(tab), true), lookFor(tab)));
 
-    if (!this.cards.live(this.cards.on)) this.wantCard(null);
+    if (!this.cards.live(this.cards.on)) this.wantCards(null);
     // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
       const away = shown.filter((tab, i) => !tab.active && !this.strip.shows(i)), state = worst(away.map(tab => faces.get(tab.id).state)), red = state === "blocked";

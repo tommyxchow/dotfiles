@@ -175,10 +175,12 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const face = h_flex().relative().id(`face-${address}`).w(width).h(AGENT_HIGH).pl(AGENT_X).child(side)
     .when(Boolean(picture), (e) => e.child(image(picture.image).id(`picture-${address}`).absolute().right(PICTURE_IN).top(PICTURE_IN).w(PICTURE.wide).h(PICTURE.high).rounded(box - PICTURE_IN)));
   // The card that opens on it.
-  const big = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1), openWide = big ? OPENED : wide;
+  const drawn = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1), big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null, openWide = big ? OPENED : wide;
   // Under a picture of the work, a change says little more, but the CI run it waits on does.
-  const seen = () => { const it = view.looks.of(agent); return big && it?.kind !== "run" ? null : it; };
-  const more = () => agentCard(t, { ...cardFacts(t, agent, view.looks.said(agent, view.cards.openingOf(own))), shows: look(t, address, seen(), openWide - CARD_SIDES), room: openWide - CARD_SIDES });
+  const newest = () => { const it = view.looks.of(agent); return big && it?.kind !== "run" ? null : it; };
+  // A run's jobs go on under your eyes. Anything else that comes once the card is up is in the next one.
+  const seen = () => { const it = newest(), had = view.cards.asOpened(own, "seen", it); return had?.kind === "run" && it?.url === had.url ? it : had; };
+  const more = () => agentCard(t, { ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))), shows: look(t, address, seen(), openWide - CARD_SIDES), room: openWide - CARD_SIDES });
   // A line under the picture, since one of a page is as white as the card in light and its words would read as the card's.
   const head = big && { high: big.high + 1, el: v_flex().flex_none().child(big.el.id(`opened-${address}`)).child(div().h(1).w_full().bg(lookOf(t).rule)) };
   return lifted(t, id, lit(t, `${id}-card`, v_flex().w(width).flex_none().bg(fill), { radius: box, color: cardOver, press: cardPress, layer: id }).rounded(box).cursor_pointer()

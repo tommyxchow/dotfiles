@@ -42,11 +42,18 @@ const AGAIN = 50;
 // another's place is simply there, since a card that moved on every row would tire the eye.
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
-  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; }
+  constructor(close = CLOSE, open = OPEN) { this.close = close; this.open = open; this.on = null; this.over = new Set(); this.warm = false; this.turn = 0; this.up = false; this.tips = null; this.aim = new Aim(); this.box = null; this.next = null; this.held = 0; this.scroll = ScrollHandle.new(); this.opening = { id: null, count: 0 }; this.had = new Map(); }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
   openingOf(id) { return this.opening.id === id ? this.opening.count : null; }
-  opens(id) { this.opening = { id, count: this.opening.count + 1 }; }
+  opens(id) { this.opening = { id, count: this.opening.count + 1 }; this.had.clear(); }
+  // For what a card shows that's fetched, so it can come late: `value` as it was when `id`'s card came up, for as long as
+  // it's up. A card that grew under the pointer would move what you're reading, so what comes meanwhile is in the next one.
+  asOpened(id, name, value) {
+    if (this.on !== id || !this.warm) return value;
+    if (!this.had.has(name)) this.had.set(name, value);
+    return this.had.get(name);
+  }
 
   // `trigger` keeps its own clicks. What's in it can have tooltips, which the card gives way to, but it takes none itself,
   // since that would keep the card away. The card opens above it, with `beside` to its right, where a sidebar's card covers

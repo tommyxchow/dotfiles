@@ -8,7 +8,7 @@ export const STALE_MS = 3 * 60_000;
 
 // { at, agents, loose, reviews }, worst first. `reviews` are teammates' pull requests that wait for you, as review-card.js takes them. Each agent is { address, name, app, state, since, says, task, steps, wrong },
 // where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `app` is { icon, tint }, `since` when it came to
-// that state, `task` what it's on, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
+// that state, `task` what it's on, `said` its last words, and `steps` the six (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
 // when it started, `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
 // `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `finished` is the last thing it finished since it started, { title, at, kind }, or null, with `kind` "shipped" or "read", a doc. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, counts, url, address, by }, where `counts` are the lines one not committed has and `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
@@ -21,10 +21,10 @@ export const laterThan = ({ since }, finished) => Boolean(finished && since) && 
 // The agents of WORK that stopped on a prompt, alone and always shared, so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";
 
-// The address of the agent whose tab the pointer rests on, and that agent alone as WORK has it, shared only while its card
-// is wanted, so a tab's card says as much as the row's.
+// Whether the pointer rests on an agent's tab, and every agent as WORK has it, shared only while such a card is wanted, so
+// a tab's card says as much as the row's. All of them, since from one tab to the next the card is up at once.
 export const TAB_ASKS = "tc.tabs.asks";
-export const TAB_AGENT = "tc.side.tab-agent";
+export const TAB_AGENTS = "tc.side.tab-agents";
 
 // { at, open, older, went, quiet, items }: what waits on the person, as the Inbox lists it. `older` is how many docs have
 // waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words). `went` has the
