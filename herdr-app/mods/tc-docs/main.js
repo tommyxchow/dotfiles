@@ -111,6 +111,7 @@ import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, UI_FONT, dress, lookO
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
+const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
@@ -616,6 +617,7 @@ export default class Docs extends View {
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
+    this.sayBar(); // With the press, or the page is drawn twice for it: every mod is, each time shared state changes.
   }
 
   // The same from a link, a row or Back, which comes in from the side it's on: `way` is 1 further on and -1 back.
@@ -1076,14 +1078,13 @@ export default class Docs extends View {
     if (doc.key === this.active) this.keptUnread = true;
   }
 
-  // Only the page on screen is drawn, so a drawing is what says this one is. The section waits for
-  // the scrolling to rest, since shared state is saved to disk each time.
+  // Only the page on screen is drawn, so a drawing is what says this one is. The section waits until the page has rested
+  // a while, since every mod in the window is drawn again each time shared state changes.
   sayWhere() {
     const doc = this.drawn && this.doc();
     if (!doc || !this.measured(doc)) return;
-    const y = this.scrolls.get(doc.key).offset().y, rests = y === this.restedAt;
-    this.restedAt = y;
-    if (!rests) return;
+    const y = this.scrolls.get(doc.key).offset().y, rested = this.rested?.y === y && this.rested.key === doc.key ? this.rested : this.rested = { key: doc.key, y, since: 0 };
+    if ((rested.since += TICK) <= RESTED) return;
     this.drawn = false;
     const section = doc.blocks[this.section(doc).section]?.text ?? null, was = shared(HERE);
     if (was?.path === doc.path && was.section === section && was.title === doc.title) return;
@@ -1302,6 +1303,7 @@ export default class Docs extends View {
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
+      if (known?.path && JSON.stringify([known.path, known.size]) === JSON.stringify([copy?.path, copy?.size])) return; // As it was, so nothing changes.
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
       const now = this.doc()?.key === doc.key ? this.doc() : doc;
       now.blocks.forEach((b, i) => { if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1); }); // As tall as its picture now.
@@ -1844,9 +1846,8 @@ export default class Docs extends View {
     };
   }
   // Said once a draw is over, since every page is drawn again when it changes, and not in the middle of an answer closing up.
-  sayBarSoon(cx) {
-    if (this.at) this.saying ??= cx.timer.after(playing(), () => { this.saying = null; oneRead(() => sayBar(this.at, this.bar())); });
-  }
+  sayBarSoon(cx) { if (this.at) this.saying ??= cx.timer.after(playing(), () => { this.saying = null; this.sayBar(); }); }
+  sayBar() { if (this.at && this.width > 0) oneRead(() => sayBar(this.at, this.bar())); }
 
   header(t, doc, width) {
     const narrow = width < 560, short = this.short(), v = doc.verdict, asks = needsYou(doc, state()), done = v?.kind === "needs" && !asks, color = done ? t.muted : tone(t, v?.kind);

@@ -4689,25 +4689,55 @@ test("a card's one-click answer leaves a comment still being written", async () 
   assert.deepEqual(host.state.shared["tc.docs.comments"][key("a.md")].drafts, [comment]);
 });
 
+test("a doc come back to is known as it lies, so none of it is measured again", async () => {
+  const long = (name) => `# ${name}\n\n${Array.from({ length: 60 }, (_, i) => `${name} ${i}.`).join("\n\n")}\n`, { docs, draw } = await open({ "a.md": long("A"), "b.md": long("B") });
+  const size = () => { for (const el of findAll(draw(), (n) => /^piece-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 900, height: 100 }, context()); };
+  docs.pieces.enough = 0; // As on a busy computer, where a draw measures only a few.
+  for (const name of ["a.md", "b.md"]) { docs.show(key(name), context()); for (let i = 0; i < 40; i++) size(); assert.equal(docs.sized.pieces.size, 61); }
+  docs.show(key("a.md"), context());
+  const root = draw();
+  assert.equal(find(root, "unseen"), null);
+  assert.equal(docs.sized.pieces.size, 61);
+});
+
+test("the row over the page is told of a switch with the press, so the page isn't drawn again for it", async () => {
+  const { docs, draw, cx } = await open(); docs.at = "tab1"; host.state.panes = [{ pane: "p0", tab: "tab1" }];
+  draw();
+  docs.show(key("report.md"), cx);
+  assert.deepEqual(host.state.shared["tc.docs.bar"].tab1.docs.map(({ key, on }) => [key, on]), [[key("report.md"), true]]);
+});
+
+test("a picture that's looked at again and is as it was draws nothing again", async () => {
+  const dir = tempFolder("docs-pictures-"); writeFileSync(`${dir}/a.png`, new Uint8Array([1, 2, 3]));
+  const { docs, cx } = await open(), block = { src: `${dir}/a.png` }, doc = { key: "k", hash: "h", path: `${dir}/d.md`, blocks: [] }; let drawn = 0;
+  cx.notify = () => { drawn++; };
+  const ask = async () => { const waits = []; docs.imageOf(block, doc, { ...cx, spawn: (fn) => waits.push(fn(cx)) }); await Promise.all(waits); };
+  await ask(); assert.ok(drawn > 0); drawn = 0;
+  docs.lookAgain(`k|${block.src}`); await ask();
+  assert.deepEqual([drawn, docs.images.get(`k|${block.src}`).hash], [0, "h"]);
+  writeFileSync(`${dir}/a.png`, new Uint8Array([4, 5, 6])); docs.lookAgain(`k|${block.src}`); await ask();
+  assert.equal(drawn, 1);
+});
+
 test("the doc on screen and its section can be looked up, once the scrolling rests", async () => {
   const { docs, draw, cx } = await open();
   const here = () => { const { path, section } = host.state.shared["tc.docs.here"] ?? {}; return [path?.split("/").at(-1), section]; };
-  const tick = () => { for (const fn of cx.ticks) fn(cx); };
-  docs.show(key("asks.md"), cx); draw(); tick(); tick();
+  const tick = () => { for (const fn of cx.ticks) fn(cx); }, rest = () => { for (let i = 0; i < 6; i++) tick(); };
+  docs.show(key("asks.md"), cx); draw(); rest();
   assert.deepEqual(here(), [undefined, undefined], "where its sections are isn't known yet");
   // Each piece is 100 tall, so the second heading is 400 down.
   for (const name of ["asks.md", "report.md"]) for (let i = 0; i < 12; i++) docs.heights.set(`${key(name)}|${i}`, 100);
-  tick(); tick();
+  rest();
   assert.deepEqual(here(), ["asks.md", "One"]);
 
-  docs.scrolls.get(key("asks.md")).y = 420; draw(); tick();
-  assert.deepEqual(here(), ["asks.md", "One"], "still scrolling");
-  tick();
+  docs.scrolls.get(key("asks.md")).y = 420; draw(); tick(); tick();
+  assert.deepEqual(here(), ["asks.md", "One"], "still on the way there");
+  rest();
   assert.deepEqual(here(), ["asks.md", "Two"]);
 
-  docs.show(key("report.md"), cx); tick(); tick();
+  docs.show(key("report.md"), cx); rest();
   assert.deepEqual(here(), ["asks.md", "Two"], "a page that isn't drawn isn't on screen");
-  draw(); tick(); tick();
+  draw(); rest();
   assert.deepEqual(here(), ["report.md", null]);
 });
 
