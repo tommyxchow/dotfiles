@@ -1,4 +1,5 @@
-// The popup that lists every tab, opened by the count at the end of a row that has some out of view.
+// The popup that lists every tab, opened by the count at the end of a row that has some out of view. What needs you comes first
+// and then the rest as they stand in the row, and it opens on the first that needs you, or else on the open one.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -7,7 +8,7 @@ import { TEXT, ROW, ICON, FLOAT_PAD, lookOf } from "./shared/look.js";
 import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
-import { stateMark } from "./shared/work-states.js";
+import { rowMark } from "./shared/work-states.js";
 import { cutName, liveTerminals, picture, tabFace } from "./shared/tab.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -18,12 +19,19 @@ export const hiddenHeight = (count) => 2 * (FLOAT_PAD + 1) + ROW * (count > MOST
 
 export class HiddenTabs {
   constructor(ids, cx) {
-    this.ids = ids; this.at = Math.max(0, this.tabs().findIndex((tab) => tab.active)); this.middle = null; // The tab the middle button went down on.
+    // Sorted once, as it opens: one that starts to need you meanwhile gets its dot, and no row moves under the pointer.
+    const all = panes(), live = liveTerminals(), here = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => ids.includes(tab.id)), first = here.filter((tab) => this.asks(tab, all, live));
+    this.ids = [...first, ...here.filter((tab) => !first.includes(tab))].map((tab) => tab.id);
+    const tabs = this.tabs(); this.at = this.asks(tabs[0]) ? 0 : Math.max(0, tabs.findIndex((tab) => tab.active)); this.middle = null; // The tab the middle button went down on.
     this.focus = cx.focus_handle(); this.scroll = ScrollHandle.new();
     this.focus.focus();
     if (ids.length > MOST) this.scroll.scroll_to_item(this.at);
   }
-  tabs() { return (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.ids.includes(tab.id)); }
+  asks(tab, all = panes(), live = liveTerminals()) { return Boolean(tab) && !tab.active && tabFace(tab, all, live).state === "blocked"; }
+  tabs() {
+    const open = new Map((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => [tab.id, tab]));
+    return this.ids.map((id) => open.get(id)).filter(Boolean);
+  }
 
   render(t) {
     const close = () => closeOverlay(props().overlay), all = panes(), live = liveTerminals();
@@ -57,7 +65,7 @@ export class HiddenTabs {
           .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
           // In words, as a check here is finished work.
           .when(tab.active, (el) => el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")))
-          .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, face.state)].filter(Boolean)));
+          .child(h_flex().w(ICON).flex_none().justify_center().children([rowMark(t, face.state)].filter(Boolean)));
       }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
   }
 }

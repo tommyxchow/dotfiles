@@ -34,6 +34,10 @@ export const MARKS = "tc.marks";
 // How work stands at its step, as the state its mark there goes by (steps-view.js): red while it needs you, amber while
 // someone's on it, orange with an × when it stopped with something wrong, and none of them at rest.
 export const stepState = (status, wrong) => (status === "blocked" ? "blocked" : status === "working" || status === "waiting" ? "working" : wrong ? "wrong" : null);
+// What needs you where many stand in a row, like tabs. The full red on several of them at once is harsh, so it's a tint
+// behind the usual words, and its dot is a step smaller. "29" is 16%.
+export const needsTint = (t) => `${stateColor(t, "blocked")}29`;
+export const rowMark = (t, id, still = false) => (id === "blocked" ? stateMark(t, id).size(lookOf(t).dot - 2) : stateMark(t, id, still));
 // Its mark, for a 14px slot. A finished turn has the check of shipped work, and one at rest has none. `still` holds the
 // working ring, for one something passes over: Herdr draws all that spins over everything else.
 export function stateMark(t, id, still = false) {

@@ -800,7 +800,12 @@ test("closing the doc on screen shows its neighbor, then the list", async () => 
 
   click(find(draw(), `close-${key("report.md")}`), cx);
   assert.equal(docs.active, key("asks.md"));
-  click(find(draw(), `close-${key("asks.md")}`), cx);
+  assert.equal(find(draw(), `close-${key("asks.md")}`), null, "its dot is there while it needs you");
+  find(draw(), `tab-${key("asks.md")}-lit`).handlers.on_hover(true, cx);
+  const close = () => find(draw(), `close-${key("asks.md")}`), twice = (click_count) => { close().handlers["on_mouse_down left"]({ click_count }, cx); click(close(), cx); };
+  docs.lastTab = key("asks.md"); twice(2);
+  assert.equal(docs.active, key("asks.md"), "the second press of two that opened it closes nothing");
+  twice(1);
   assert.equal(docs.active, null);
 });
 
@@ -890,7 +895,7 @@ test("a page on half the window has a × of its own that closes only that half, 
 
 test("a press shows the page at once, Docs is always its list, and Back goes through all of them to the doc", async () => {
   const { docs, cx, draw } = await open(DOCS, { ...SESSION, panes: [...SESSION.panes, { pane: "p2", mod: "tc-docs", tab: "tab1" }] }), { openPage } = await loadMod("../shared/docs-open.js");
-  docs.show(key("asks.md"), cx); docs.at = "tab1"; docs.settled = true; // It has been looked at for a moment, so it knows its tab.
+  docs.show(key("asks.md"), cx); docs.at = "tab1"; docs.settled = true; host.state.focused = { tab: "tab1" }; host.state.spaces = [{ id: "s1", tabs: [{ id: "tab1" }] }]; // It has been looked at for a moment, so it knows its tab.
   const press = (page) => { openPage(page); for (const tick of cx.ticks) tick(cx); return docs.active; };
   assert.deepEqual(["home", "agents", "activity", "docs", "docs"].map(press), ["home", "agents", "activity", null, null]);
   assert.ok(find(draw(), "back"));
@@ -1109,6 +1114,19 @@ test("a new tab leaves someone where they went before it settled", async () => {
   host.state.shared["tc.docs.shows"] = { tab1: "docs" };
   one.page.show("home", one.cx); back.tick(4);
   assert.equal(one.page.pageId(), "home", "nor does one that came back after a reload turn them away");
+});
+
+test("a doc's tab says it needs you, in the page's bar and to the window's own row of tabs", async () => {
+  const { docs, draw, cx } = await open(DOCS, here);
+  docs.show(key("asks.md"), cx); docs.show(key("report.md"), cx); docs.at = "tab1"; docs.settled = true; host.state.focused = { tab: "tab1" }; host.state.spaces = [{ id: "s1", tabs: [{ id: "tab1" }] }];
+  const look = (name) => { const tab = find(draw(), `tab-${key(name)}`); return [style(tab, "bg") === `${theme().ansi9}29`, findAll(tab, (n) => style(n, "bg") === theme().ansi9).length]; };
+  assert.deepEqual([look("asks.md"), look("report.md")], [[true, 1], [false, 0]]);
+  docs.show(key("asks.md"), cx);
+  assert.deepEqual(look("asks.md"), [false, 1], "the one on screen has only the dot");
+  docs.sayShown();
+  assert.match(host.state.shared["tc.docs.reads"].tab1, /asks\.md$/);
+  docs.show(null, cx); docs.sayShown();
+  assert.deepEqual(host.state.shared["tc.docs.reads"], {});
 });
 
 test("a page our own button made stays, though the space has another", async () => {
@@ -2102,10 +2120,10 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
   const shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name.replace(".md", "")).join(" "); };
   assert.deepEqual([at(6 * 164 - 4), button()], ["One Two Three Four Five Six", null]);
   assert.deepEqual([at(6 * 164 - 5), text(button())], ["Two Three Four Five Six", "6"], "one that would be cut goes, and the button says how many there are");
-  assert.equal(at(2 * 164 + 60), "Five Six");
+  assert.equal(at(2 * 164 + 100), "Five Six");
   for (const name of names) assert.ok(find(draw(), `tab-${key(name)}`) === null || find(draw(), `close-${key(name)}`), "a tab that shows has its ×");
 
-  assert.equal(at(3 * 164 + 60), "Four Five Six");
+  assert.equal(at(3 * 164 + 100), "Four Five Six");
   docs.show(key("Four.md"), cx); assert.equal(shown(), "Four Five Six", "going to a tab in the row moves none");
   docs.show(key("Two.md"), cx); assert.equal(shown(), "Two Three Four", "and one from the list comes in with the least move");
   docs.show(key("Five.md"), cx); assert.equal(shown(), "Three Four Five");
@@ -2113,6 +2131,8 @@ test("open docs that don't all fit show as whole tabs, with a button that lists 
 
   docs.tabList.setOpen(true, cx);
   assert.ok(docs.tabbed().every((doc) => find(draw(), `tab-list-${doc.key}`)));
+  docs.listFirst = [key("Five.md")];
+  assert.deepEqual([...new Set(findAll(draw(), (n) => /^tab-list-~.*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId.split("/").at(-1)))], ["Five.md", "Two.md", "Three.md", "Four.md"], "what needed you as it opened stays first, whatever has changed since");
   docs.tabList.choose({ action: (cx) => docs.show(key("Two.md"), cx) }, cx);
   assert.deepEqual([docs.active, docs.tabList.open, shown()], [key("Two.md"), false, "Two Three Four"]);
 });
@@ -2121,7 +2141,7 @@ test("with too many open docs a sideways swipe moves their row and opens none, a
   const files = Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`${name}.md`, `# ${name}\n\nText.\n`])), names = Object.keys(files);
   const { docs, draw, cx } = await open(files, here), shown = () => { const tree = draw(); return names.filter((name) => tabShows(docs, tree, key(name))).map((name) => name[0]).join(""); };
   for (const name of names) docs.show(key(name), cx);
-  docs.width = 1100; docs.tabRoom = 2 * 164 + 60;
+  docs.width = 1100; docs.tabRoom = 2 * 164 + 100;
   const turn = (x, y = 0) => find(draw(), "tab-room").handlers.on_scroll_wheel({ delta: { x: 20 * x, y: 20 * y }, delta_lines: { x, y }, touch_phase: "moved", modifiers: {} }, cx);
   assert.equal(shown(), "de"); turn(3); assert.equal(shown(), "cd"); assert.equal(docs.active, key("e.md"), "the one being read can go out of view");
   assert.equal(style(find(draw(), "open-strip"), "left"), -2 * docs.strip.pitch); turn(0, 3); assert.equal(shown(), "cd");
@@ -2137,8 +2157,8 @@ test("the row of open docs never asks for more than its room, and the one being 
     const tree = draw(), tabs = names.filter((one) => tabShows(docs, tree, key(one))), alone = tabs.length === 1, button = find(tree, "tab-list-button");
     const least = tabs.length * 164 - 4;
     assert.ok(tabShows(docs, tree, key(name)), `${name} at ${room}`);
-    assert.ok(alone || least + (button ? 46 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
-    assert.ok(button || tabs.length === names.length || room < 180, `the rest are listed at ${room}`);
+    assert.ok(alone || least + (button ? 62 : 0) <= room, `${tabs.length} tabs take ${least} of ${room}`);
+    assert.ok(button || tabs.length === names.length || room < 230, `the rest are listed at ${room}`);
   }
 });
 

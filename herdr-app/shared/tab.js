@@ -4,7 +4,9 @@
 import { image, svg } from "gpui-kit";
 import { agents, home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
-import { MOD, PAGES, pageIn, pageOf } from "./pages.js";
+import { NEEDS_DOCS } from "./docs-page.js";
+import { tabName } from "./docs-open.js";
+import { MOD, PAGES, docIn, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
@@ -44,6 +46,21 @@ export function paneState(pane, k) {
   return status === "error" ? "blocked" : status ?? null;
 }
 
+// The doc open in a pane of ours while it needs you, as NEEDS_DOCS has it. A page says which one it has once it's been on
+// screen, and until then its tab has the name Docs gave it for that doc, like one opened behind for you to read.
+function askingDoc(pane, tab) {
+  if (pageOn(pane)?.id !== "docs") return null;
+  const path = docIn(tab.id);
+  return shared(NEEDS_DOCS)?.find((doc) => (path ? doc.path === path : tab.name === tabName(doc.title))) ?? null;
+}
+// A pane's mark on its tab. A check there is news, that it finished and you haven't looked, so work that shipped keeps its
+// own only in the lists, or checks would pile up along the row.
+function markOf(pane, k, tab) {
+  if (askingDoc(pane, tab)) return "blocked";
+  const state = paneState(pane, k);
+  return state !== "shipped" ? state : (k?.told ?? pane.status) === "done" ? "done" : null;
+}
+
 export const worst = (states) => states.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
@@ -55,8 +72,9 @@ export function tabFace(tab, panes, live) {
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
   // One named after its program was named by Herdr, not by anyone.
   const name = tab.named && tab.name !== program?.name ? tab.name : nameOf(lead);
-  const states = own.map((pane) => paneState(pane, live.get(pane.terminal))), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
-  const doing = stateName(state) && `${stateName(state)}${report(state, live.get(own[states.indexOf(state)].terminal))}`;
+  const states = own.map((pane) => markOf(pane, live.get(pane.terminal), tab)), state = worst(states), others = own.filter((pane) => pane !== lead).map(nameOf);
+  const marked = state ? own[states.indexOf(state)] : lead, k = live.get(marked?.terminal), doc = askingDoc(marked, tab);
+  const doing = stateName(state) && `${stateName(state)}${doc ? `: ${doc.ask}` : report(state, k)}`;
   return {
     name, state, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
     says: [[name, ...others].join(", "), doing].filter(Boolean).join(" · "),

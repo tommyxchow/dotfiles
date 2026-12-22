@@ -17,7 +17,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   const size = () => { for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 114 }, cx); }; // 7px of it on each side lie over its neighbors.
   size();
   // As narrow as shows two of its tabs, each laid out at the one width they all have by then.
-  const narrow = () => { row.rowWidth = 690; draw(); const { whole, pitch } = row.strip; assert.equal(whole, 2); for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: pitch + 14 }, cx); return pitch; };
+  const narrow = () => { row.rowWidth = 720; draw(); const { whole, pitch } = row.strip; assert.equal(whole, 2); for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: pitch + 14 }, cx); return pitch; };
   const at = (x, y = 28, more = {}) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1, bounds: { x, y, width: 28, height: 28 }, ...more });
   const tab = (id) => find(draw(), `tab-${id}`), ran = (name) => host.ran.filter(([command]) => command === name).map(([, args]) => args);
   return {
@@ -306,14 +306,34 @@ test("a title loses its end when it's too long, and a session's name its middle,
   assert.deepEqual(names.map((name) => /Current$/.test(text(find(list.render(cx), `hidden-tab-${name}`)))), [false, true], "the open one says so");
 });
 
-test("the count at the end lists every tab under itself, with the mark of one out of view that needs you", async () => {
+test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {
   const r = await open({ names: MANY }); r.narrow();
-  const list = () => find(r.draw(), "tab-list"), red = () => findAll(list(), (n) => style(n, "bg") === "#ansi9").length;
-  host.state.panes[1].status = "blocked"; assert.deepEqual([text(list()), red()], ["5", 0], "that one shows");
-  host.state.panes[2].status = "blocked"; assert.equal(red(), 1);
+  const list = () => find(r.draw(), "tab-list"), look = () => [text(list()), style(list(), "bg"), findAll(list(), (n) => style(n, "bg") === "#ansi9").length, list().tip], wide = r.row.strip.pitch;
+  host.state.panes[0].status = host.state.panes[1].status = "blocked"; assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
+  host.state.panes[2].status = "blocked"; assert.deepEqual(look(), ["2 of 5", "#ansi929", 1, "5 open tabs, 2 need you"], "all but the open one, as its list has them");
+  assert.equal(r.row.strip.pitch, wide, "and no tab gets narrower for it");
   list().handlers["on_mouse_down left"](r.at(400), r.cx); list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
   assert.deepEqual(spec.props.hidden, MANY); assert.deepEqual(spec.at, { x: 388, y: 48 }, "less the 12px its shadow takes");
+});
+
+test("a tab is tinted while it needs you, and the open one has only the dot", async () => {
+  const r = await open(), tint = (id) => style(r.tab(id), "bg"), dots = (id) => findAll(r.tab(id), (n) => style(n, "bg") === "#ansi9").length;
+  assert.equal(tint("two"), undefined);
+  host.state.panes[0].status = host.state.panes[1].status = "blocked"; host.state.panes[2].status = "working";
+  assert.deepEqual([tint("two"), style(r.tab("two"), "text_color")], ["#ansi929", "#foreground"], "in the usual words");
+  assert.deepEqual(["one", "two", "three"].map(dots), [1, 1, 0]);
+  assert.deepEqual([tint("one"), tint("three")], ["#background", undefined], "the open one stays joined to its sheet");
+});
+
+test("the list of tabs starts with the ones that need you, and opens on the first of them or else on the open one", async () => {
+  host.reset({ spaces: spacesOf(NAMES, "one"), panes: [{ tab: "two", terminal: "k2", program: claude, status: "working" }, { tab: "three", terminal: "k3", program: claude, status: "blocked" }], props: { hidden: ["two", "three"], overlay: "o" }, settings: { zoom: 1 } });
+  const { default: Tabs } = await loadMod("tc-tabs/main.js"), list = new Tabs(), cx = { focus_handle: () => ({ focus() {} }), spawn() {}, timer: { after() {} }, notify() {} };
+  list.init(null, cx);
+  assert.deepEqual(findAll(list.render(cx), (n) => /^hidden-tab-\w+$/.test(n.elementId ?? "")).map((n) => n.elementId), ["hidden-tab-three", "hidden-tab-two"]);
+  assert.equal(list.menu.at, 0);
+  host.state.spaces = spacesOf(NAMES, "three"); host.state.props = { hidden: NAMES, overlay: "o" }; list.init(null, cx);
+  assert.equal(list.menu.at, 2, "the open one asks in its own sheet");
 });
 
 test("the list of hidden tabs closes one with the middle button and stays for the next", async () => {
@@ -385,4 +405,14 @@ test("the open tab keeps its least width and its × for as long as anything else
       if (files || find(row, "tab-list")) assert.ok(find(row, `close-${names[0]}`) && (!pitch || pitch >= 130), `${many} tabs at ${width}, each ${pitch}`);
     }
   }
+});
+
+test("the open list keeps its order when another tab starts to need you", async () => {
+  host.reset({ spaces: spacesOf(NAMES, "one"), panes: NAMES.map((tab) => ({ tab, terminal: `k-${tab}`, program: claude, status: tab === "two" ? "blocked" : "working" })), props: { hidden: NAMES, overlay: "o" }, settings: { zoom: 1 } });
+  const { default: Tabs } = await loadMod("tc-tabs/main.js"), list = new Tabs(), cx = { focus_handle: () => ({ focus() {} }), spawn() {}, timer: { after() {} }, notify() {} }; list.init(null, cx);
+  const rows = () => findAll(list.render(cx), (n) => /^hidden-tab-\w+$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(11));
+  assert.deepEqual(rows(), ["two", "one", "three"]);
+  host.state.panes[1].status = "working"; host.state.panes[2].status = "blocked";
+  assert.deepEqual(rows(), ["two", "one", "three"]);
+  assert.equal(findAll(find(list.render(cx), "hidden-tab-three"), (n) => style(n, "bg") === "#ansi9").length, 1, "with its dot");
 });

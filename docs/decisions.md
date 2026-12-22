@@ -399,6 +399,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   icons alone would look the same for every agent. In the window a plain wheel
   goes on switching tabs, so only a thumb wheel, a swipe or Shift moves the row.
 
+- **Color on a tab says how its work is doing and nothing else (2026-12-21).**
+  A soft red tint and a dot need me, a green check finished and I haven't
+  looked, amber works, orange went wrong, and the rest is gray. It beat a color
+  for each project, since three of a space's six colors already mean a state.
+  The tint is 16%: a dot alone was easy to miss, 12% nearly so on black, and at
+  24% several in a row felt harsh. Tabs never move by themselves, since one could
+  slide under the pointer. The count of all tabs says "2 of 16" instead.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and

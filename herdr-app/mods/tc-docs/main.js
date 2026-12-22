@@ -81,7 +81,7 @@ import { RightMenu } from "./right-menu.js";
 import { widthButton } from "./shared/width-switch.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, PLACES, folders, slash, shownDocs, shownPlace, canOpen, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, closeHalf, waitWith, waitsWith, openedSince, waitsOffScreen, tidyTwins, tidyWaiting } from "./shared/docs-open.js";
-import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayPage } from "./shared/pages.js";
+import { HANDOFF, PAGES, keptPage, madeFor, pageOf, sayDoc, sayPage } from "./shared/pages.js";
 import { Menu } from "./shared/menu.js";
 import { listOf, codeOf, plain, resolvePath, sectionAt, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, serif, titleSize, imageBox, blockBox, changeBar, BAR_OFF, CHANGED, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
@@ -100,6 +100,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
 import { wash, needsHue, mix } from "./shared/wash.js";
+import { needsTint, rowMark } from "./shared/work-states.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { outlineOf, readingAt } from "./outline.js";
@@ -129,9 +130,9 @@ const BAR = 12, EDGE = BESIDE + BUTTON + BAR + 2; // Herdr's scrollbar, and the 
 // and the changes bar waits a strip earlier, since both can be there.
 // TAB_LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a
 // tab of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do. MORE_TABS is what the
-// button that lists them all has beside its number, its gap too. A pane that would leave less than TAB_ALONE for the one
+// button that lists them all has beside its words, its gap and the dot it can have too. A pane that would leave less than TAB_ALONE for the one
 // being read has no such button.
-const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, MORE_TABS = 40;
+const TAB_LEAST = 160, TAB_ALONE = 120, TAB_GAP = 4, MORE_TABS = 56;
 // The line before a group of tools, with its gap, and how wide the bar is before the tabs give up Next's room for good.
 const TOOLS_LINE = 17, ROOMY = 1000;
 const TIGHT = 560, WORDED = 1100, WORDED_ALONE = 470, SLIM = 420, BARE = 360, CLOSE_PX = 49, SHORT = 400, FLAT = 150;
@@ -641,7 +642,7 @@ export default class Docs extends View {
   // How the open docs' tabs share the row: as wide as they want or a little less (`each` is null), or all `each` wide and
   // going sideways, with the one being read in view. `listed` is whether they need the button that lists them all.
   tabRun(open, cx) {
-    const room = this.tabRoom, sizes = { least: TAB_LEAST, gap: TAB_GAP }, doc = this.doc(), button = MORE_TABS + textPx(String(open.length), 13);
+    const room = this.tabRoom, sizes = { least: TAB_LEAST, gap: TAB_GAP }, doc = this.doc(), button = MORE_TABS + textPx(`${open.length} of ${open.length}`, 13);
     const fits = !room || open.length <= evenly(room, sizes).whole, listed = !fits && room - button >= TAB_ALONE, { whole, each } = fits ? { whole: open.length, each: null } : evenly(listed ? room - button : room, sizes);
     this.strip.lay({ all: open.length, whole, pitch: fits ? 0 : each + TAB_GAP });
     if (doc) this.strip.keep(doc.key, open.indexOf(doc), cx);
@@ -942,7 +943,7 @@ export default class Docs extends View {
   }
   onScreen() { return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at; }
   // One still asked for something has yet to turn to it.
-  sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) sayPage(this.at, this.pageId()); }
+  sayShown() { if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) { sayPage(this.at, this.pageId()); sayDoc(this.at, this.doc()?.path ?? null); } }
 
   // Kept whenever the scrolling rests, since a window can close without a word, and only when it was this
   // page that scrolled: one out of sight or going to its place says nothing about where someone is.
@@ -1795,8 +1796,8 @@ export default class Docs extends View {
   // ---- a doc
 
   tabs(t, cx) {
-    const tab = (id, label, on, onClick) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
-      .text_color(on ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
+    const tab = (id, label, on, onClick, needs) => lit(t, id, h_flex(), { color: on ? NO_FILL : t.hover }).h(ROW).px(10).gap(6).items_center().cursor_pointer().text_size(13).font_medium()
+      .text_color(on || needs ? t.foreground : t.muted).when(on, (e) => e.bg(t.selected)).when(needs && !on, (e) => e.bg(needsTint(t))).hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(div().min_w(0).truncate().child(label));
     const half = onHalf(this.at), width = this.barWidth(), roomy = width >= 900, doc = this.doc(), tight = width < TIGHT, open = this.tabbed();
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
@@ -1814,6 +1815,10 @@ export default class Docs extends View {
       : TOOLS_LINE + 32 * (3 + [widens, layoutOptions().docs_font, this.canMove()].filter(Boolean).length) + (waits ? TOOLS_LINE + 48 + figuresPx(waits, 13) + textPx("more needs you", 13) : 0);
     const cap = roomy ? 336 : 232;
     const shown = !docs || (doc && width < BARE) ? [] : open, { each, listed, whole } = shown.length ? this.tabRun(open, cx) : {}, alone = shown.length === 1;
+    // The count of all of them turns red while one out of view needs you, and lists those first.
+    const asks = (doc) => needsYou(doc, state()), needing = open.filter((doc) => doc.key !== this.active && asks(doc)), away = needing.some((doc) => !this.strip.shows(open.indexOf(doc)));
+    if (!this.tabList.open) this.listFirst = needing.map((doc) => doc.key); // As it opened, so no row moves under the pointer.
+    const inList = [true, false].flatMap((first) => open.filter((doc) => this.listFirst.includes(doc.key) === first));
     const bar = h_flex().flex_1().min_w(0).gap(4).items_center()
       .child(tool("back", "arrow-left", "Back", false, (cx) => this.go("back", cx, true), this.ahead("back") >= 0))
       .when(width >= SLIM, (e) => e.child(tool("forward", "arrow-right", "Forward", false, (cx) => this.go("forward", cx, true), this.ahead("forward") >= 0).mr(tight ? 0 : 4)))
@@ -1823,14 +1828,18 @@ export default class Docs extends View {
       .when(docs && !tight && this.tabbed().length > 0, (e) => e.child(line()))
       .child(h_flex().id("tab-room").flex_1().min_w(0).gap(TAB_GAP).on_size_change((size, cx) => { this.tabRoom = size.width / (settings().zoom ?? 1); cx.notify(); })
         .on_scroll_wheel((e, cx) => { this.strip.wheel(e, cx, settings().zoom ?? 1); })
-        .child(h_flex().id("open-docs").min_w(0).overflow_hidden().map((e) => (each ? e.flex_none().w(whole * (each + TAB_GAP) - TAB_GAP) : e.flex_1())).child(this.strip.draw(() => (each ? this.strip.place(h_flex().id("open-strip")).flex_none() : h_flex().flex_1().min_w(0)).gap(TAB_GAP).children(shown.map((doc, i) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => { this.show(doc.key, cx); this.strip.pressed(); })
+        .child(h_flex().id("open-docs").min_w(0).overflow_hidden().map((e) => (each ? e.flex_none().w(whole * (each + TAB_GAP) - TAB_GAP) : e.flex_1())).child(this.strip.draw(() => (each ? this.strip.place(h_flex().id("open-strip")).flex_none() : h_flex().flex_1().min_w(0)).gap(TAB_GAP).children(shown.map((doc, i) => tab(`tab-${doc.key}`, nameOf(doc), doc.key === this.active, (cx) => { this.show(doc.key, cx); this.strip.pressed(); }, asks(doc))
           // All of them shrink alike, the one being read too, so going to another changes no width.
           .when(alone, (e) => e.max_w_full().min_w(0)).when(!alone && !each, (e) => e.max_w(cap).min_w(TAB_LEAST)).when(Boolean(each), (e) => e.w(each).flex_none().justify_between().when(!this.strip.moving && !this.strip.shows(i), (e) => e.invisible())).pr(4).map(tipOn(t, `tab-${doc.key}`, doc.title))
-          .on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
-          .child(lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
-            .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
-            .child(svg(`${ICON}/x.svg`).size(12))))))))
-        .when(listed, (e) => e.child(this.tabList.render(t, String(open.length), open.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: `${open.length} open docs`, align: "right" }))))
+          .on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", (_e, cx) => { this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
+          // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
+          // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
+          .child(asks(doc) && !(doc.key === this.active && this.motion.has(`tab-${doc.key}`)) ? h_flex().size(22).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
+            : lit(t, `close-${doc.key}`, div(), { radius: lookOf(t).corner - 3 }).size(22).flex_none().flex().items_center().justify_center().text_color(t.dim)
+              .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", (e) => { this.twice = e?.click_count > 1 && this.lastTab === doc.key; })
+              .on_click((_e, cx) => { cx.stop_propagation(); if (this.twice) return; this.close(doc.key, cx); cx.notify(); this.strip.pressed(); })
+              .child(svg(`${ICON}/x.svg`).size(12))))))))
+        .when(listed, (e) => e.child(this.tabList.render(t, away ? h_flex().gap(6).items_center().child(rowMark(t, "blocked")).child(`${needing.length} of ${open.length}`) : String(open.length), inList.map((doc) => ({ id: `tab-list-${doc.key}`, label: nameOf(doc), mark: asks(doc) ? rowMark(t, "blocked") : null, checked: doc.key === this.active, action: (cx) => this.show(doc.key, cx) })), { width: 340, tip: [count(open.length, "open doc"), away && count(needing.length, "needs you", "need you")].filter(Boolean).join(", "), align: "right", tint: away ? needsTint(t) : null }))))
       .child(h_flex().id("doc-tools").flex_none().gap(4).items_center().justify_end().min_w(tools)
         .when(!tight && (Boolean(doc) || (docs && open.length > 0)), (e) => e.child(line()))
         // First, so nothing beside it moves as it comes and goes.

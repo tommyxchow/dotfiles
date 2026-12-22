@@ -12,6 +12,8 @@
 // - A tab is as wide closed as it is open, so opening another moves none of them (Herdr's open one is about 38px wider). Every
 //   tab ends in one slot: its mark, or else a × (Herdr has a × on the open tab only). The feet of the open one lie over the
 //   tabs beside it.
+// - Color on a tab says how it's doing and nothing else: a red tint and a dot while it or its doc needs you, a check once
+//   it finished and until you look, amber while it works (Herdr has a mark on each, and no fill).
 // - Every tooltip is ours (shared/tip.js), and a tab's says its full name and its state in words, on each tab
 //   whose name is cut or that has a mark (Herdr's is the open tab's name).
 // - With less room every tab gets narrower, and then the row goes sideways and rests on whole tabs (shared/tab-strip.js): a
@@ -19,7 +21,8 @@
 //   tab it cuts at each end, and has a count of the hidden ones there.
 // - The new tab menu and the list of tabs hang under their button (Herdr's open over it, at the pointer), and
 //   the new tab and right-click menus are ours (tc-menu).
-// - The count of all tabs has the red dot when one out of view needs you, and the orange mark when its work went wrong.
+// - The count of all tabs turns red and says how many need you when one of them is out of view, with those first in its list, and
+//   has the orange mark when the work of one out of view went wrong.
 // - Tabs never take the last stretch before Files and Changes, so there's always somewhere to grab the window (Herdr leaves
 //   10px there, and tabs take the rest).
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
@@ -41,7 +44,7 @@ import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/moti
 import { tipOn } from "./shared/tip.js";
 import { TabStrip, evenly, widest } from "./shared/tab-strip.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, lightsRoom, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./shared/sidebar.js";
-import { stateMark } from "./shared/work-states.js";
+import { needsTint, rowMark } from "./shared/work-states.js";
 
 const TAB_HEIGHT = 35;
 // The open tab's corners, and the two curves at its feet that join it to the sheet.
@@ -62,7 +65,7 @@ const GRAB = 120, GRAB_LEAST = 10;
 // How narrow tabs get before the row goes sideways instead. Of 137 names my tasks had, 27 looked like another's in a tab of
 // 100, 7 in one of 120 and none in one of 130.
 const NARROW = 130;
-// What the button that lists every tab has beside its number: its ends, its arrow, and room for the mark it can have.
+// What the button that lists every tab has beside its words: its ends, its arrow, and room for the mark it can have.
 const LIST = 64;
 // Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
 // put there `AT_ONCE`, since Herdr moves only what had a policy before it changed.
@@ -339,7 +342,7 @@ export default class Tabs extends View {
   // The end of a tab, one size whatever is in it: its mark, or a × where it has none. The open one's mark gives way to the ×
   // under the pointer. A closed one's doesn't, so a press meant to open what needs you never closes it.
   ending(t, tab, { state }, { open, sheet, squeeze }, ink, lifted) {
-    const { corner, faint } = lookOf(t), mark = stateMark(t, state, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
+    const { corner, faint } = lookOf(t), mark = rowMark(t, state, !lifted && Boolean(this.dragging() || this.rest)), close = !squeeze && (!mark || open), shown = !mark || this.motion.has(`tab-${tab.id}`);
     const layer = (id, on, el) => div().id(`${id}-${tab.id}`).absolute().inset_0().flex().items_center().justify_center().opacity(on ? 1 : 0).transition("opacity", PICK).child(el);
     return div().relative().size(ICON).ml(squeeze ? 4 : GAP).flex_none()
       .when(Boolean(mark), el => el.child(layer("mark", !close || !shown, mark)))
@@ -355,20 +358,21 @@ export default class Tabs extends View {
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
   tab(t, tab, face, { open, sheet, squeeze, compact, most, wide }, lifted = false) {
-    const { corner, line, tab: { tall, icon } } = lookOf(t), ink = open ? sheet?.ink ?? t.foreground : lifted ? t.foreground : t.muted;
+    const { corner, line, tab: { tall, icon } } = lookOf(t), needs = !open && !lifted && face.state === "blocked", ink = open ? sheet?.ink ?? t.foreground : lifted || needs ? t.foreground : t.muted;
     const pic = picture(face, ink), full = open || tall === TAB_HEIGHT;
     return h_flex().id(`tab-${tab.id}`).relative().items_center().flex_none().text_size(TEXT).text_color(ink).font_medium().h(open ? TAB_HEIGHT : tall).pl(squeeze ? 4 : START).pr(squeeze ? 4 : END).when(Number.isFinite(most), el => el.max_w(most)).when(wide !== null, el => el.w(wide))
       .when(full, el => el.rounded_t(FOOT)).when(!full, el => el.rounded(corner))
       .when(open, el => el.bg(sheet?.color ?? t.background))
+      .when(needs, el => el.bg(needsTint(t)))
       // The open one stays as it is under the pointer, which only brings its × up.
       .when(!lifted && !this.dragging(), el => el.map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : t.hover })).when(!open, el => el.hover(s => s.text_color(t.foreground))))
       // Off the row, it has the surface and the edge of everything that floats.
       .when(!open && lifted, el => el.bg(t.popover).shadow_md().child(div().absolute().inset_0().rounded(corner).border_1().border_color(line)))
-      .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : GAP).opacity(open || lifted ? 1 : icon).child(pic)))
+      .when(Boolean(pic), el => el.child(div().flex_none().mr(squeeze ? 4 : GAP).opacity(open || lifted || needs ? 1 : icon).child(pic)))
       .child(cutName(div().min_w(0).when(wide !== null, el => el.flex_1()).when(wide === null, el => el.max_w(NAME_MOST)), face.name).child(face.name))
       .when(!squeeze && Boolean(tab.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).ml(GAP).flex_none().text_color(t.accent)))
       // With no room to spare only a mark stays.
-      .when(!squeeze || Boolean(stateMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
+      .when(!squeeze || Boolean(rowMark(t, face.state)), el => el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)));
   }
 
   // A tab in its room, the open one with its feet.
@@ -410,7 +414,7 @@ export default class Tabs extends View {
     const iconWidths = enabled.filter(panel => panel === "files" || panel === "changes").length * 34;
     this.lap = compact ? 0 : 2 * LAP; // How much of a tab's box lies over its neighbors.
     // The button that lists every tab, which goes only once the open one would have less than its least.
-    const button = LIST + textPx(String(shown.length), TEXT), listRoom = shown.length > 1 ? button : 0;
+    const button = LIST + textPx(`${shown.length} of ${shown.length}`, TEXT), listRoom = shown.length > 1 ? button : 0;
     // What the tabs need before anything else takes room: the open one at its narrowest, and with it the button or a second tab.
     const least = NARROW + this.lap, both = least + (listRoom && Math.max(listRoom, NARROW));
     // Between + and the panels, which lose their words before it gets any narrower.
@@ -475,13 +479,14 @@ export default class Tabs extends View {
     // Last in the strip, so it's over the ones it passes.
     const lifted = tab => div().id("tab-lifted").absolute().bottom(0).left(up.left).when(!isStill(), el => el.transition("left", up.policy)).child(this.slot(t, this.tab(t, tab, faces.get(tab.id), lookFor(tab), true), lookFor(tab)));
 
-    // Lists every tab, and has the mark of the worst one out of view.
+    // Lists every tab, and has the mark of the worst one out of view. While that one needs you it says how many do.
     const list = () => {
-      const away = shown.filter((_tab, i) => !this.strip.shows(i)), state = worst(away.map(tab => faces.get(tab.id).state)), label = openTabs(shown.length);
-      const el = lit(t, "tab-list", h_flex()).h(ROW).min_w(button - 4).px(8).gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer()
+      const away = shown.filter((tab, i) => !tab.active && !this.strip.shows(i)), state = worst(away.map(tab => faces.get(tab.id).state)), red = state === "blocked";
+      const needs = red ? shown.filter(tab => !tab.active && faces.get(tab.id).state === "blocked").length : 0, label = [openTabs(shown.length), needs && count(needs, "needs you", "need you")].filter(Boolean).join(", ");
+      const el = lit(t, "tab-list", h_flex()).h(ROW).min_w(button - 4).px(8).gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(red ? t.foreground : t.muted).when(red, el => el.bg(needsTint(t))).hover(s => s.text_color(t.foreground)).cursor_pointer()
         .accessibility_label(label).on_mouse_down("left", (e, cx) => { this.down(cx); this.under = e.bounds; })
         .on_click(() => openMenu(this.hung(), { width: HIDDEN_WIDTH, height: hiddenHeight(shown.length) }, { hidden: ids }, "tc-tabs"))
-        .when(state === "blocked" || state === "wrong", el => el.child(stateMark(t, state))).child(String(shown.length)).child(svg("mods/tc-docs/chevron-down.svg").size(12));
+        .when(red || state === "wrong", el => el.child(rowMark(t, state))).child(red ? `${needs} of ${shown.length}` : String(shown.length)).child(svg("mods/tc-docs/chevron-down.svg").size(12));
       return div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center().mr(4).child(el.map(tipOn(t, "tab-list", label)));
     };
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");

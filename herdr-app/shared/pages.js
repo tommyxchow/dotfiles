@@ -45,6 +45,16 @@ export function sayPage(tab, id) {
   setShared(SHOWS, { ...stillOpen(all), [tab]: id });
 }
 
+// A tab's id -> the path of the doc open in it, so the tab can say when that doc needs you.
+const READS = "tc.docs.reads";
+export function sayDoc(tab, path) {
+  const all = shared(READS) ?? {};
+  if ((all[tab] ?? null) === path) return;
+  const { [tab]: _was, ...rest } = stillOpen(all);
+  setShared(READS, path ? { ...rest, [tab]: path } : rest);
+}
+export const docIn = (tab) => shared(READS)?.[tab] ?? null;
+
 // What a tab that has a page showed last, or null for one that never said.
 export const keptPage = (tab) => shared(SHOWS)?.[tab] ?? null;
 export const pageIn = (tab) => (panes().some((p) => p.mod === MOD && p.tab === tab) ? keptPage(tab) ?? unsaid(tab) : null);
