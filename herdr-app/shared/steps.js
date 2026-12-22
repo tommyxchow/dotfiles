@@ -45,9 +45,3 @@ export function whereOf(steps) {
   const at = steps.findIndex((step) => step.at === "now"), last = steps.length - 1;
   return at < 0 ? { name: STEPS[last].name, count: "" } : at === last ? { name: "To ship", count: "" } : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
 }
-
-// Why the hollow ones are hollow, a line each: "Plan skipped: no plan file", then "No review or UAT planned".
-export function gapsOf(steps) {
-  const gaps = steps.filter(({ at }) => at === "skipped"), ahead = gaps.filter(({ why }) => !why).map(({ name }) => (name === name.toUpperCase() ? name : name.toLowerCase()));
-  return [...gaps.filter(({ why }) => why).map(({ name, why }) => `${name} skipped: ${why}`), ...(ahead.length ? [`No ${ahead.join(" or ")} planned`] : [])];
-}

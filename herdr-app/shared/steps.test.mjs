@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { findAll, loadMod, style, text, theme } from "../test/fake-host.mjs";
-import { STEPS, labelled, gapsOf, laterOf, stepsOf, whereOf } from "./steps.js";
+import { STEPS, labelled, laterOf, stepsOf, whereOf } from "./steps.js";
 
 const MARK = { done: "✓", now: "●", next: "○", skipped: "–" };
 const drawn = (work) => stepsOf(work).map(({ at }) => MARK[at]).join("");
@@ -16,13 +16,10 @@ test("there are always six, and one nothing speaks for is skipped, never done", 
   assert.equal(drawn({ now: null }), "–––––✓", "all that's known is that it's live");
 });
 
-test("each hollow one says why, and one still ahead only that it isn't planned", () => {
-  const passed = gapsOf(stepsOf({ now: null }));
-  assert.equal(new Set(passed).size, 5);
-  for (const words of passed) assert.match(words, /^\w+ skipped: \w/);
-  assert.deepEqual(gapsOf(stepsOf({ now: "ci", done: ["build"] })), ["Plan skipped: no plan file", "No review or UAT planned"]);
-  assert.deepEqual(gapsOf(stepsOf({ now: "ci", done: ["plan", "build"], expected: ["review"] })), ["No UAT planned"]);
-  assert.deepEqual(gapsOf(stepsOf({ now: "ci", done: ["plan", "build"], expected: ["review", "uat"] })), []);
+test("each skipped one behind says why, and one still ahead says nothing", () => {
+  const why = (work) => stepsOf(work).filter((step) => step.why).map((step) => `${step.name}: ${step.why}`);
+  assert.equal(new Set(why({ now: null })).size, 5);
+  assert.deepEqual(why({ now: "ci", done: ["build"] }), ["Plan: no plan file"], "a review may still come");
 });
 
 test("a session's label says where it is, with the steps behind it, and ignores what isn't a step", () => {

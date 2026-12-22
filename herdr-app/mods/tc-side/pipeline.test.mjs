@@ -203,7 +203,7 @@ test("the folded sidebar counts the work with no agent's row while it's one to a
   }
 });
 
-const STEPS_SAY = "PlanBuildCIReviewUATShippedPlan skipped: no plan fileNo review or UAT planned";
+const STEPS_SAY = "PlanBuildCIReviewUATShipped";
 // The words of the card that resting on a row opens, which are only there while the pointer is.
 const rest = ({ side, row, cx }, id) => { row(`row-${id}`).handlers.on_hover(true, cx); for (const { cards } of [side.sections, side.agents]) cards.warm = Boolean(cards.on); return row(`${id}-inside`); };
 const { stateColor } = await loadMod("../shared/work-states.js");
@@ -241,13 +241,13 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 
-test("the card names each step under the bar, and says why one was skipped", async () => {
+test("the card names each step under the bar, and leaves what a hollow one means to the bar", async () => {
   const id = "push-/code/app/.git-main-a", card = rest(await sidebar(() => answer([fresh("a", "failed")])), `work-${id}`), t = theme();
   const fill = (step) => style(find(card, `step-${id}-${step}`), "bg") ?? "hollow";
   assert.deepEqual(["build", "ci", "shipped"].map(fill), [done, stateColor(t, "wrong"), ahead]);
   assert.deepEqual(["plan", "review", "uat"].map(fill), ["hollow", "hollow", "hollow"]);
   assert.equal(text(find(card, `name-${id}-ci`)), "CI");
-  assert.match(text(card), /Plan skipped: no plan file/);
+  assert.doesNotMatch(text(card), /skipped|planned/);
 });
 
 test("while GitHub can't be asked, what it said last stays beside the new counts", async () => {

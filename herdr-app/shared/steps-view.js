@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
 import { TEXT, lookOf } from "./look.js";
-import { gapsOf, whereOf } from "./steps.js";
+import { whereOf } from "./steps.js";
 import { LIVE, stateColor, stateMark, stateName } from "./work-states.js";
 
 const GAP = 3;
@@ -54,11 +54,10 @@ export function stepBar(t, id, steps, color, width = null, { tall = null, each =
   }));
 }
 
-// The bar with each step's name under its piece, then why each skipped one is.
+// The bar with each step's name under its piece. A hollow one is skipped, and why is for the hover of that one step, on Agents.
 export function namedSteps(t, id, steps, color) {
-  const gaps = gapsOf(steps), { faint } = lookOf(t);
+  const { faint } = lookOf(t);
   return v_flex().id(`named-${id}`).gap(4).child(stepBar(t, id, steps, color, "fill"))
     .child(h_flex().gap(GAP).text_size(12).children(steps.map(({ id: step, name, at }) => div().id(`name-${id}-${step}`).flex_1().min_w(0).whitespace_nowrap()
-      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()).child(name))))
-    .when(gaps.length > 0, (el) => el.child(v_flex().mt(4).text_color(faint).children(gaps.map((words) => div().child(words)))));
+      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()).child(name))));
 }
