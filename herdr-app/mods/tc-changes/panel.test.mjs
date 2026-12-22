@@ -2755,6 +2755,74 @@ test("a comment set aside for an edit lets go of its lines once a changed diff r
   assert.equal(panel.draft, "half a thought", "the words are kept");
 });
 
+// The open file as the agent leaves it: `change` turns the diff git gave into the one it gives now, and the panel reads it.
+async function agentSaves({ panel, live, settle }, change) {
+  const { exec } = host.state;
+  host.state.exec = async (cmd, args, more) => { const said = await exec(cmd, args, more); return args.includes("--no-color") ? { ...said, stdout: `diff --git a/src/a.js b/src/a.js\n${change.join("\n")}\n` } : said; };
+  panel.loading = false; // A draw since can have begun a read, which `cx` never ends.
+  panel.refresh(live, true); await settle();
+}
+const MORE = ["@@ -1,4 +1,7 @@", " const a = 1;", "+// new", "+// and this", ...HUNK.slice(2)];
+
+test("the comment box stays open on its lines, with its words, when the agent saves the file", async () => {
+  const made = await followingPanel(), { panel } = made, picked = () => panel.selectedRows().map((row) => row.text);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 }; panel.setDraft("half a thought");
+  await agentSaves(made, MORE);
+  assert.equal(panel.rows.length, MORE.length, "the new diff is on screen");
+  assert.deepEqual([picked(), panel.draft], [["const b = 3;", "const c = b * 2;"], "half a thought"]);
+  assert.ok(find(panel.render(cx), "comment-box"));
+  assert.equal(panel.inline.box, 6, "under the same line, two rows down");
+
+  await agentSaves(made, MORE.with(6, "+const c = b * 3;"));
+  assert.deepEqual([picked(), panel.draft], [["const b = 3;", "const c = b * 3;"], "half a thought"], "a line rewritten under it keeps its place");
+});
+
+test("a line that's put back as it was while you comment on it is shown again, with the box under it", async () => {
+  const made = await followingPanel(), { panel } = made;
+  panel.sel = { path: "src/a.js", a: 3, b: 3 }; panel.setDraft("why three?");
+  const kept = ["const a = 1;", "const b = 2;", "const d = 4;", ...Array.from({ length: 40 }, (_, i) => `line(${i});`)];
+  host.state.readTextFile = async () => `${kept.join("\n")}\n`;
+  await agentSaves(made, ["@@ -30,2 +30,3 @@", ` ${kept[29]}`, "+// far down", ` ${kept[30]}`]);
+  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["const b = 2;"]);
+  assert.ok(find(panel.render(cx), "comment-box"));
+});
+
+test("showing hidden lines over a comment being written keeps its box open on its line", async () => {
+  const made = await followingPanel(), { panel } = made, lines = Array.from({ length: 40 }, (_, i) => `line(${i + 1});`);
+  host.state.readTextFile = async () => `${lines.join("\n")}\n`;
+  await agentSaves(made, ["@@ -30,2 +30,3 @@", " line(30);", "+line(31);", " line(32);"]);
+  panel.sel = { path: "src/a.js", a: panel.rows.findIndex((row) => row.kind === "+"), b: panel.rows.findIndex((row) => row.kind === "+") }; panel.setDraft("why?");
+  const { gap } = panel.rows.find((row) => row.gap);
+  panel.toggleGap(gap);
+  assert.ok(panel.rows.length > 30, "they show");
+  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["line(31);"]);
+
+  panel.sel = { path: "src/a.js", a: 5, b: 5 };
+  panel.toggleGap(panel.rows.find((row) => row.gap?.open).gap);
+  assert.equal(panel.sel, null, "one on lines hidden again goes with them");
+});
+
+test("a comment being edited stays in its box when the agent rewrites the line it's on", async () => {
+  const made = await followingPanel(), { panel } = made;
+  panel.sel = { path: "src/a.js", a: 3, b: 3 }; panel.setDraft("why three?"); panel.addComment(cx);
+  panel.render(cx); panel.editComment(panel.pending()[0].id, cx); panel.setDraft("why three, not four?");
+  await agentSaves(made, HUNK.with(3, "+let total = sum(all);"));
+  assert.ok(find(panel.render(cx), "comment-box"));
+  assert.equal(panel.draft, "why three, not four?");
+});
+
+test("a drag goes on when the agent saves the file under it, and ends with its lines gone", async () => {
+  const made = await followingPanel(), { panel } = made, move = { pressed_button: "left" };
+  panel.sel = { path: "src/a.js", a: 4, b: 3 }; panel.dragging = true;
+  await agentSaves(made, MORE);
+  panel.rowUnder = () => 1; panel.dragRow(move, cx);
+  assert.deepEqual([panel.sel.a, panel.sel.b, panel.selectedRows().length], [6, 1, 6], "from the line it began on");
+
+  panel.sel = null;
+  panel.dragRow(move, cx);
+  assert.equal(panel.dragging, false);
+});
+
 test("a file's diff is asked for by its exact name, brackets and all", async () => {
   const { panel, goTo } = await followingPanel(), asked = [], { exec } = host.state;
   host.state.exec = (cmd, args, more) => { if (args.includes("--no-color")) asked.push(args); return exec(cmd, args, more); };

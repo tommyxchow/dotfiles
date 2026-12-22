@@ -784,6 +784,31 @@ export default class Changes extends View {
     return this.split ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole } : { path: this.open, a, b, side: undefined, whole };
   }
 
+  // The lines a selection is on, with their words, to find them again in the diff a reload draws.
+  quotedLines(sel) {
+    if (!sel) return null;
+    const { marks, side } = sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side };
+    const rows = this.rows.filter((row) => row.number !== undefined && marks.has(mark(row)));
+    return { marks: rows.map(mark), quote: quoteRows(rows), side, up: sel.a > sel.b };
+  }
+  // The selection, and one set aside for an edit, on the same lines once the agent saves the file, so the box stays open and
+  // a drag goes on. `held` are their quotedLines from `before`. A line that was rewritten keeps its place, as a comment does.
+  followSelection(held, before) {
+    const after = lineView(this.diffLines, this.viewLines), beforeView = before.view();
+    const find = (lines) => {
+      if (!lines) return null;
+      const { marks } = followMarks(lines.marks, lines.quote, after, beforeView, before.base === this.diffBase), whole = { marks: new Set(marks), side: lines.side };
+      // Put back as it was, a line is between the changes now, where a fold would hide it and the box with it.
+      let found = this.selectionOn(whole);
+      if (!found && this.openGapAt(marks[0])) found = this.selectionOn(whole);
+      // A drag upward goes on from its lower end, and picks its lines anew.
+      return found && { ...found, ...(lines.up && { a: found.b, b: found.a }), ...(this.dragging && { whole: undefined }) };
+    };
+    // One after the other, since a gap opened for the second renumbers the first.
+    if (this.stash) this.stash.sel = find(held[1]);
+    this.sel = find(held[0]);
+  }
+
   // Switches between one column and side by side, with the selection, and one set aside for an edit, still on
   // their lines. Side by side has room for one side of them, the new one unless the last line is one taken out. All of
   // them are kept as `whole`, so a switch there and back loses none.
@@ -835,11 +860,15 @@ export default class Changes extends View {
     const gaps = this.gaps;
     if (gap.open) { gaps.old = closeRange(gaps.old, gap.old); gaps.keys.delete(gap.key); }
     else { gaps.old = [...gaps.old, gap.old]; gaps.keys.add(gap.key); }
-    // Row indices move, so a selection goes, but the view stays where it is, and find keeps
-    // its current match by line rather than by its place in the list.
-    this.sel = null; this.changeAt = undefined; this.dropStashedSelection();
+    // Row indices move, so a selection stays by its lines, unless they're the ones hidden, and find keeps
+    // its current match by line too, rather than by its place in the list. The view stays where it is.
+    const held = [this.sel, this.stash?.sel].map((sel) => this.linesOf(sel));
+    this.changeAt = undefined;
     const current = this.matches?.[this.findAt], at = current && { key: mark(this.rows[current.row]), from: current.from };
     this.buildRows(false);
+    const [sel, stashed] = held.map((whole) => this.selectionOn(whole));
+    this.sel = sel;
+    if (this.stash) this.stash.sel = stashed;
     if (at) {
       const kept = this.matches.findIndex(m => mark(this.rows[m.row]) === at.key && m.from === at.from);
       if (kept >= 0) this.findAt = kept;
@@ -883,9 +912,10 @@ export default class Changes extends View {
     if (this.pressedButton && event.pressed_button !== "left") { this.pressedButton = null; return; }
     if (!this.dragging) return;
     // A release outside the window sends no mouse-up: the next move without the button ends the drag.
-    if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
+    // And with the lines it began on gone from the diff, there's nothing left to drag.
+    if (event.pressed_button !== "left" || !this.sel) { this.releaseRow(cx); return; }
     const index = this.rowUnder(event);
-    if (index < 0 || index === this.sel?.b) return;
+    if (index < 0 || index === this.sel.b) return;
     this.sel.b = index;
     // Keep the moving end on screen while dragging past the edge.
     const top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height, spans = this.spans();
@@ -1186,17 +1216,20 @@ export default class Changes extends View {
     cx.notify();
   }
 
+  // Opens the closed gap an unchanged line is in. Says whether there was one.
+  openGapAt(target) {
+    const line = target?.startsWith(" ") ? Number(target.slice(1)) : NaN;
+    const gap = this.rows.find(row => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count)?.gap;
+    if (gap) this.toggleGap(gap);
+    return Boolean(gap);
+  }
+
   jumpToMark() {
     if (!this.jump) return;
     const target = this.pending().find(c => c.id === this.jump)?.marks[0];
     let index = target ? this.rows.findIndex(row => row.number !== undefined && mark(row) === target) : -1;
     // A comment on a shown line whose gap is closed: open that gap first.
-    const line = target?.startsWith(" ") ? Number(target.slice(1)) : NaN;
-    const gap = index < 0 ? this.rows.find(row => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count)?.gap : null;
-    if (gap) {
-      this.toggleGap(gap);
-      index = this.rows.findIndex(row => row.number !== undefined && mark(row) === target);
-    }
+    if (index < 0 && this.openGapAt(target)) index = this.rows.findIndex(row => row.number !== undefined && mark(row) === target);
     if (index >= 0) this.scrollToRow(index, "center");
     this.jump = null;
   }
@@ -1969,10 +2002,12 @@ export default class Changes extends View {
       const before = this.drawnFrom && (this.drawnFrom.path === path || this.drawnFrom.path === file.oldPath) ? { view: () => lineView(diffLines, viewLines), base: this.diffBase } : null;
       // The old file this diff starts from, which old-side line numbers count in.
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
+      const held = before && [this.sel, this.stash?.sel].map((sel) => this.quotedLines(sel));
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
       this.drawnFrom = answer;
       this.viewLines = textLines ?? fileLines;
       this.followComments(path, before);
+      if (held?.some(Boolean)) this.followSelection(held, before);
       this.keepTopLine(anchor);
       this.jumpToMark();
       this.goToLine();
@@ -2033,7 +2068,7 @@ export default class Changes extends View {
 
   // `fileLines` is the new side's text by line, which the gaps between hunks show; null means no gaps.
   setLines(lines, family = null, fileLines = null) {
-    // A selection points at row numbers, so it only survives a reload that changed nothing.
+    // A selection points at row numbers, so it only survives a reload that changed nothing. load() puts it back on its lines.
     // The file's length counts, since it sets how many lines the end row shows.
     const text = lines.join("\n") + (fileLines ? `\0${fileLines.length}` : "");
     const changed = text !== this.linesText;
@@ -2256,7 +2291,8 @@ export default class Changes extends View {
     }
     for (const { c, removed } of mine) {
       const found = c.marks.map(m => this.indexByMark.map.get(m))
-        .filter((index, i) => index !== undefined && readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i]));
+        // The one open in the box stays on a line rewritten under it, or the box would go while it's typed in.
+        .filter((index, i) => index !== undefined && (c.id === this.editing || readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i])));
       if (!found.length) continue;
       const last = Math.max(...found);
       // A comment made in one column has no side: a removed line's goes under the before half.
