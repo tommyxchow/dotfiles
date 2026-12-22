@@ -19,8 +19,7 @@ command -v zsh >/dev/null 2>&1 || exit 0
 # Claude Code runs commands in CLAUDE_CODE_SHELL, else SHELL. Under bash, a
 # bash-only line like `;;&` in a case would fail zsh's check yet run fine.
 case "${CLAUDE_CODE_SHELL:-$SHELL}" in *zsh*) ;; *) exit 0 ;; esac
-[ "$(printf '%s' "$input" | jq -r '.tool_name // empty' 2>/dev/null)" = Bash ] || exit 0
-command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
+command=$(jq -r 'select(.tool_name == "Bash") | .tool_input.command // empty' <<<"$input" 2>/dev/null)
 [ -n "$command" ] || exit 0
 
 # -n reads without running, so a setopt inside the script would never take
@@ -29,11 +28,11 @@ parse() {
   zsh -f -n -o no_extended_glob -o no_bare_glob_qual -o no_brace_ccl \
     -o no_magic_equal_subst -o no_rc_quotes -o no_equals 2>&1 >/dev/null
 }
-# A zsh that rejects one of those options would fail every command, so an
-# empty script that doesn't parse cleanly lets everything run.
-[ -z "$(printf '\n' | parse)" ] || exit 0
-error=$(printf '%s\n' "$command" | parse)
+error=$(parse <<<"$command")
 [ -n "$error" ] || exit 0
+# A zsh that rejects one of those options would fail every command, so when an
+# empty script doesn't parse cleanly either, everything runs.
+[ -z "$(parse <<<"")" ] || exit 0
 
 echo "This command doesn't parse, so none of it ran. zsh says: $error. Fix the quoting, heredoc, or bracket it points at and run it again." >&2
 exit 2
