@@ -600,8 +600,6 @@ function placeOf(body, low, words) {
 // When a doc was saved, with its time, and the same mid-sentence, as in "Updated yesterday 3:40pm".
 export const when = (at, now = Date.now()) => day(at, { now, time: true });
 export const whenIn = (at) => day(at, { time: true, within: true });
-// What a doc's row says once you've read it: "Read 3:40pm", "Read yesterday", "Read Fri".
-export const readOn = (at) => `Read ${day(at, { within: true })}`;
 
 // A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
 export function inFull(at, now = Date.now()) {

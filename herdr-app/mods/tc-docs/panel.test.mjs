@@ -1294,31 +1294,31 @@ test("in a space with no terminal there's nowhere else to put the page, so it ha
   assert.ok(menu());
 });
 
-test("a long doc opens where it was left, after its tab closed, and its row says how much is left", async () => {
+test("a long doc opens where it was left, after its tab closed, and its card says how much is left", async () => {
   const body = `# Long\n\n${Array.from({ length: 8 }, (_, i) => `Part ${i} ${"word ".repeat(150)}`).join("\n\n")}\n`, { docs, draw, cx } = await open({ "a.md": body, "b.md": "# B\n\nText.\n" }, here), id = key("a.md");
   for (const doc of docs.docs) doc.at = Date.now();
-  const tick = () => { for (const fn of cx.ticks) fn(cx); }, row = () => text(find(draw(), `doc-${id}`)), rest = (y) => { docs.scrolls.get(id).y = y; tick(); tick(); };
+  const tick = () => { for (const fn of cx.ticks) fn(cx); }, row = () => text(find(draw(), `doc-${id}`)), card = () => { find(draw(), `row-doc-${id}`).handlers.on_hover(true, cx); return text(findAll(find(draw(), `row-doc-${id}`), (n) => n.kind === "hover_card")[0].card); }, rest = (y) => { docs.scrolls.get(id).y = y; tick(); tick(); };
   const fresh = () => { const handle = new (docs.scrolls.get("list").constructor)(); handle.viewport = 0; docs.scrolls.set(id, handle); docs.show(id, cx); return handle; };
   docs.show(id, cx); for (let i = 0; i <= 8; i++) docs.heights.set(`${id}|${i}`, 300);
   docs.scrolls.get(id).content = 2700; docs.held = null;
   rest(1067); // The view is 400 tall, so what's a third of the way down it is the middle of the fourth part.
   docs.close(id, cx);
-  assert.match(row(), /3 min left, \d/);
+  assert.match(card(), /3 min left/); assert.ok(!/min/.test(row()), "the row leaves it to its card");
 
   const handle = fresh();
   assert.deepEqual([docs.held.piece, docs.held.share.toFixed(1)], [4, "0.0"]);
   tick(); tick();
-  assert.match((docs.show(null, cx), row()), /3 min left/, "a page that hasn't drawn it yet doesn't lose the place");
+  assert.match((docs.show(null, cx), card()), /3 min left/, "a page that hasn't drawn it yet doesn't lose the place");
   docs.show(id, cx); handle.viewport = 400; handle.content = 2700;
   tick(); tick();
-  assert.match((docs.show(null, cx), row()), /3 min left/, "nor one drawn at its top, before it scrolls there");
+  assert.match((docs.show(null, cx), card()), /3 min left/, "nor one drawn at its top, before it scrolls there");
   docs.show(id, cx);
   assert.deepEqual([docs.held.piece, docs.held.moved], [4, true], "at its top here and read further in another tab, it goes on from there");
   docs.show(null, cx); handle.y = 1067; docs.show(id, cx);
   assert.equal(docs.held, null, "a place of its own here stays");
   rest(2300);
   docs.close(id, cx);
-  assert.match(row(), /5 min read, \d/, "read to its end, it starts over");
+  assert.match(card(), /5 min read/, "read to its end, it starts over");
   fresh();
   assert.equal(docs.held, null);
 });
@@ -2538,10 +2538,8 @@ test("a row's chip says its doc's kind, dimmer on one that's read", async () => 
 test("every row says one line under its title, and one that waits on you says what it asks", async () => {
   const body = "# Menus\n\nVerdict: keep the old menu.\n\n**TL;DR**\n\n- Ten menus were tried.\n- Two were close.\n", files = { "nav/plan.md": body, "bar/ask.md": body.replace("keep the old menu", "needs you: pick a menu") }, { docs, draw, cx } = await open(files, here), row = (name) => text(find(draw(), `doc-${key(name)}`));
   for (const doc of docs.docs) doc.at = Date.now();
-  assert.match(row("nav/plan.md"), /^MenusPlan1 min read, [^ ]+mKeep the old menu\.nav$/);
+  assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "its card says how long it is");
   assert.match(row("bar/ask.md"), /^Pick a menu\.Menus1 min read, [^ ]+mMark as doneOpen$/, "and a card that before its title");
-  docs.toggleRead(docs.doc(key("nav/plan.md")));
-  assert.match(row("nav/plan.md"), /^MenusPlan\d+:\d\d[ap]mKeep the old menu\.nav$/, "once read it no longer says how long it is");
 });
 
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true }, OPEN = { key: "opencode", name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true };
@@ -2569,7 +2567,7 @@ test("a title the row cuts is whole on its card, however much sits beside it", a
   const { wide } = await loadMod("../shared/lines.js"), { textPx } = await loadMod("../shared/lines.js");
   const { docs, draw, cx } = await open({ "nav/plan.md": "# Menus\n\nText.\n" }, here), id = `doc-${key("nav/plan.md")}`, doc = docs.docs[0], from = new Date(); from.setDate(from.getDate() - 1); from.setHours(22, 40, 0, 0); doc.at = +from;
   find(draw(), `row-${id}`).handlers.on_hover(true, cx);
-  const card = () => text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card), room = docs.across().column - 14 - textPx("1 min read, Yesterday 10:40pm", 13) - 10 - textPx("Plan", 12) - 14;
+  const card = () => text(findAll(find(draw(), `row-${id}`), (n) => n.kind === "hover_card")[0].card), room = docs.across().column - 14 - textPx("Yesterday 10:40pm", 13) - 10 - textPx("Plan", 12) - 14;
   doc.title = "M"; while (wide(`${doc.title}m`, 16) <= room) doc.title += "m";
   assert.ok(!card().startsWith("Mm"), "one that fits isn't said twice");
   doc.title += "m"; assert.ok(card().startsWith(doc.title));
@@ -4132,11 +4130,13 @@ test("a doc read and left alone for a day closes its tab, with nothing saved mea
   assert.equal(docs.open.length, 2, "never the one on screen");
   docs.active = null; later();
   assert.deepEqual(docs.open, [key("asks.md")], "one that needs you stays");
-  assert.match(text(find(draw(), `doc-${key("report.md")}`)), /Read \d+:\d\d[ap]m/);
+  assert.ok(!/Read \d/.test(text(find(draw(), `doc-${key("report.md")}`))), "the gray dot says it");
+  find(draw(), `row-doc-${key("report.md")}`).handlers.on_hover(true, cx);
+  assert.match(text(findAll(find(draw(), `row-doc-${key("report.md")}`), (n) => n.kind === "hover_card")[0].card), /Read .*\d:\d\d[ap]m/, "and the card says when");
 });
 
-test("the list says when a doc was read only for the version that was on screen", async () => {
-  const files = { ...DOCS }, page = await open(files, here), { docs, draw, cx } = page, said = () => /Read \d/.test(text(find(draw(), `doc-${key("report.md")}`)));
+test("a row's card says when a doc was read only for the version that was on screen", async () => {
+  const files = { ...DOCS }, page = await open(files, here), { docs, draw, cx } = page, said = () => { docs.cards.reset(); find(draw(), `row-doc-${key("report.md")}`).handlers.on_hover(true, cx); return /Read .*\d:\d\d[ap]m/.test(text(findAll(find(draw(), `row-doc-${key("report.md")}`), (n) => n.kind === "hover_card")[0].card)); };
   docs.show(key("report.md"), cx); pass(31, page); docs.show(null, cx);
   assert.ok(said());
   files["report.md"] += "\nMore.\n"; await docs.load(cx);

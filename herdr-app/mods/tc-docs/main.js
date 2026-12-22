@@ -49,7 +49,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, home, window } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, readOn, inFull, docLink, findIn, readyToFind, readMore, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, readyToFind, readMore, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
@@ -1465,19 +1465,19 @@ export default class Docs extends View {
   // time above it. A row with a card keeps to one line, since the card has the rest, and the others
   // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
   // search's hit, which says why it's there on one.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], last = null, read = null } = {}) {
-    if ((!words && !name && !app && !lead.length && !read) || (this.short() && !hit)) return [];
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [] } = {}) {
+    if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
       .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).map(tipOn(t, `from-${id}`, "Go to this session")).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
-    const whose = [...(read && !tight ? [small(div()).child(figures(read, 13))] : []), ...(icon.length || name ? [from] : [])], room = tight ? 0 : this.whosePx({ name, app, read });
+    const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
-    const own = tight && (whose.length || lead.length || last) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose).when(Boolean(last), (e) => e.child(div().flex_1()).child(small(div()).child(last)))] : [];
+    const own = tight && (whose.length || lead.length) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose)] : [];
     return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.map(tipOn(t, `says-${id}`, words))).children(own)
       .children(lines.map((line, i) => h_flex().h(20).line_height("20px").child(this.lit(t, line, 14, width - (i ? 0 : room), found).flex_1())
-        .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).gap(BETWEEN).items_center().children(whose)))))];
+        .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).items_center().children(whose)))))];
   }
   // What a row's line has for its words, past its session.
   lineRoom(who, less = 0) { return this.across().column - less - (this.tight() ? 0 : this.whosePx(who)); }
@@ -1487,7 +1487,7 @@ export default class Docs extends View {
     return this.across().column - less - 14 - Math.max(textPx(facts, 13), 54) - beside.reduce((sum, px) => sum + px + 10, 0);
   }
   // How much of a row's line its session takes, with the space before it.
-  whosePx({ name = null, app = null, read = null }) { return name || app || read ? BETWEEN + (read ? figuresPx(read, 13) + (name || app ? BETWEEN : 0) : 0) + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
+  whosePx({ name = null, app = null }) { return name || app ? BETWEEN + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
 
   // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
   // at one line, so there it takes two. `taken` is what the time and a button take of the first.
@@ -1521,8 +1521,9 @@ export default class Docs extends View {
   // A worker's report is titled "Report: nav", and beside its chip or under its kind the word would be said twice.
   titled(doc, said) { return said && isReport(doc) ? doc.title.slice("Report: ".length) : doc.title; }
 
-  // Resting on a row shows whatever its line couldn't: where the doc stands, the start of its summary or its
-  // opening, then when it changed in full. `room` is what the line had for its words.
+  // Resting on a row shows whatever its line couldn't: how long it is or how much is left, where the doc stands, the start
+  // of its summary or its opening, then when it changed and when you read it. The row keeps to what helps pick a doc: its
+  // dot, title, kind, summary, session and time. `room` is what the line had for its words.
   carded(t, id, doc, row, says, { at = doc.at, room, titleRoom }) {
     const card = () => {
       const { points, about } = aboutOf(doc), tight = this.tight(), { column } = this.across(), title = this.titled(doc, true), cutTitle = tight ? twoLines(title, 16, column, 90).cut : wide(title, 16) > titleRoom;
@@ -1545,7 +1546,7 @@ export default class Docs extends View {
   // A task's docs as one row, named for the doc that says what it's about, with all of them under it once it's open.
   folder(t, { folder, docs, at }, day) {
     const open = this.unfolded.has(folder), { pad, gap, text } = this.rowEdge(), face = faceOf(docs, state()), says = aboutOf(face).line;
-    const who = this.whose(face), facts = [!this.tight() && minutesLeft(face) && this.lasts(face), this.dated(at, day)].filter(Boolean).join(", "), over = `folder-${folder}`;
+    const who = this.whose(face), facts = this.dated(at, day), over = `folder-${folder}`;
     const row = lit(t, `folder-${folder}`, h_flex()).on_hover(this.hovering(over)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { this.fold(folder, cx); cx.notify(); })
       .child(this.arrow(t, `arrow-${folder}`, open, 22))
@@ -1678,16 +1679,15 @@ export default class Docs extends View {
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
     const kept = state(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
-    const carded = !hit && !asks, seen = !hit && !asks && readAt(doc, kept), who = { ...(inside ? {} : this.whose(doc)), read: seen ? readOn(seen) : null }, says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
-    // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
-    const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
+    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
+    const facts = this.dated(doc.at, day);
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
       .on_click((_e, cx) => { if (hit) this.openFound(hit, cx, true); else this.turn(1, doc.key, cx); cx.notify(); }).on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx))
       .child(div().h(22).flex_none().flex().items_center().child(this.mark(t, doc, status, id, asks || asking)))
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
           this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(54).flex().justify_end().child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
-        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: !this.tight() ? null : minutesLeft(doc) ? this.lasts(doc) : who.read })));
+        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [] })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
 
