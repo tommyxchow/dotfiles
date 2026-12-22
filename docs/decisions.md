@@ -414,6 +414,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   24% several in a row felt harsh. Tabs never move by themselves, since one could
   slide under the pointer. The count of all tabs says "2 of 16" instead.
 
+- **The docs that need me are a pile with a Next button (2026-12-21, my pick
+  2a).** The count over a doc opens all of them, each with why it's there, and
+  Next goes to the one after. An agent that stopped to wait for me comes first,
+  then the oldest ask, by when it asked and not when it was last saved. Next
+  never clears anything, so it's also how I skip, and a skipped one comes round
+  at the end. It never moves on by itself after I send. It beat a button that
+  only says where it goes, and a list that stays open beside the doc.
+
 - **Keep editor helpers in `vscode/`.** I still make rare manual edits and run
   the Flutter debugger, so formatters, linters, debug settings, and themes
   stay. Suggest a drop only for deprecated extensions, secondary AI tools, and

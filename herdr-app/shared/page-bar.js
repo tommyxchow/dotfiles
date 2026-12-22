@@ -11,7 +11,7 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, lookOf } from "./look.js";
-import { Menu } from "./menu.js";
+import { MENU_BUTTON_PX, Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { pageIn, pageOf, stillOpen } from "./pages.js";
 import { SERIFS } from "./serifs.js";
@@ -28,13 +28,7 @@ export function sayBar(tab, bar) {
 }
 export const barIn = (tab) => shared(BAR)?.[tab] ?? { page: pageIn(tab) ?? "docs" };
 
-export const nextWords = (many, short) => (short ? "more" : many === 1 ? "more needs you" : "more need you");
-// The way on to the next doc that asks. `next` is { many, title }.
-export function nextButton(t, id, { many, title }, short, onClick, quiet = false) {
-  const says = nextWords(many, false);
-  return textButton(id, h_flex().gap(4).child(div().child(figures(many, TEXT))).child(nextWords(many, short)), t, onClick, null, quiet)
-    .child(svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none()).accessibility_label(`${many} ${says}. Next: ${title}`).map(tipOn(t, id, `Go to ${title}, in this tab`));
-}
+const needs = (many) => (many === 1 ? "needs you" : "need you");
 
 // Under TIGHT a doc's own name and tools need the room, so "Docs" is only its icon. Under SLIM Forward goes too, and under
 // BARE the tabs, since each would show under eight letters of a title. From ROOMY the tabs keep Next's room free for good.
@@ -47,8 +41,12 @@ const LEAST = 160, ALONE = 120, GAP = 4, MORE = 56;
 // After the last button, which puts the × of a half right under the window's.
 const END = 3;
 const TOOL = ROW + 2, LINE = 13; // A tool with its gap, and the room before a group of them with its.
-const shortNext = (width) => width < 700;
-const nextPx = (many, width) => LINE + 46 + figuresPx(many, TEXT) + textPx(shortNext(width) ? "more" : many === 1 ? "more needs you" : "more need you", TEXT);
+// The docs that need you, as a count that opens them all and Next. In a narrow row the count is only its number, and in a
+// very narrow one Next is only its arrow. DOT has the count's dot in it, with its gap.
+// APART is the clear room after Next where the × is beside it, since Next is pressed over and over.
+const NUMBER = 680, ARROWED = 480, DOT = 14, PILE = 372, APART = 12;
+const nextPx = (width, half) => (half ? APART : 0) + GAP + (width < ARROWED ? ROW : 22 + ICON + 6 + textPx("Next", TEXT));
+const pilePx = (many, next, width, half) => LINE + MENU_BUTTON_PX + DOT + figuresPx(many, TEXT) + (width < NUMBER ? 0 : 4 + textPx(needs(many), TEXT)) + (next ? nextPx(width, half) : 0);
 export const isZoomed = (tab) => Boolean(spaces().flatMap((s) => s.tabs).find((one) => one.id === tab)?.zoomed);
 // The fonts a doc can be read in, as the arrow beside Aa lists them. A narrow row has no room for it, and Aa and Settings still do.
 const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
@@ -60,12 +58,12 @@ const ARROW = 20;
 // Which presses hand the page the keyboard: not Find, whose box takes it, nor a font, whose list keeps it and stays open.
 export const keepsKeys = (command) => command !== "find" && !command.startsWith("font=");
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it.
-export const pastContents = ({ tools, next }, half, width, zoomed) => END + (zoomed ? TOOL : 0) + TOOL * [tools?.wide != null, tools?.serif != null, canOpen("beside")].filter(Boolean).length + (tools?.serif != null && listsFonts(width - (half ? LINE + TOOL : 0)) ? ARROW : 0) + (next ? nextPx(next.many, width - (half ? LINE + TOOL : 0)) : 0) + (half ? LINE + TOOL : 0);
+export const pastContents = ({ tools, pile }, half, width, zoomed) => END + (zoomed ? TOOL : 0) + TOOL * [tools?.wide != null, tools?.serif != null, canOpen("beside")].filter(Boolean).length + (tools?.serif != null && listsFonts(width - (half ? LINE + TOOL : 0)) ? ARROW : 0) + (pile ? pilePx(pile.rows.length, pile.next, width - (half ? LINE + TOOL : 0), half) : 0) + (half ? LINE + TOOL : 0);
 
 export class PageBar {
   constructor(cx) {
     this.motion = new Motion();
-    this.places = new Menu("place", cx); this.fonts = new Menu("fonts", cx); this.list = new Menu("tab-list", cx); this.strip = new TabStrip(cx);
+    this.places = new Menu("place", cx); this.fonts = new Menu("fonts", cx); this.list = new Menu("tab-list", cx); this.pile = new Menu("pile", cx); this.strip = new TabStrip(cx);
     this.width = 0; this.room = 0;
   }
 
@@ -75,14 +73,14 @@ export class PageBar {
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
   draw(t, { pane, tab, zoomed }, bar, cx) {
     this.pane = pane;
-    this.watching ??= cx.timer.every(200, (cx) => { this.places.closeIfLeft(cx); this.fonts.closeIfLeft(cx); this.list.closeIfLeft(cx); });
-    const page = pageOf(bar.page), { back, forward, docs = [], tools: doc, next, waits = 0, split } = bar, open = page.id === "docs" ? docs : [];
+    this.watching ??= cx.timer.every(200, (cx) => { this.places.closeIfLeft(cx); this.fonts.closeIfLeft(cx); this.list.closeIfLeft(cx); this.pile.closeIfLeft(cx); });
+    const page = pageOf(bar.page), { back, forward, docs = [], tools: doc, pile, split } = bar, open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
     const half = onHalf(tab), width = this.width - (half ? LINE + TOOL : 0), tight = width < TIGHT, moves = canOpen("beside"), line = () => div().w(1).h(14).mx(5).flex_none().bg(t.border);
     const tool = (id, icon, tip, command, { on = false, off = false } = {}) => (on ? toggleButton(id, icon, on, tip, t, () => this.press(command)) : iconButton(id, icon, !off, t, () => this.press(command), tip));
     const glyph = (name) => `${OWN}/${name}.svg`, aa = () => div().text_size(14).line_height(1).font_family(doc.font).child("Aa");
     // The least room the tools take is that of every one some doc has, so going from one open doc to another moves no tab.
-    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, layoutOptions().docs_font, moves].filter(Boolean).length) + (layoutOptions().docs_font ? ARROW : 0) + (waits && width >= ROOMY ? nextPx(waits, width) : 0);
+    const least = tight || open.length < 2 ? 0 : LINE + TOOL * (3 + [bar.widens, layoutOptions().docs_font, moves].filter(Boolean).length) + (layoutOptions().docs_font ? ARROW : 0) + (pile && width >= ROOMY ? pilePx(pile.rows.length, true, width, half) : 0);
     const row = h_flex().flex_1().min_w(0).overflow_hidden().gap(2).items_center()
       .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
       .when(width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward })))
@@ -100,8 +98,8 @@ export class PageBar {
         .when(doc?.serif != null, (e) => e.child(h_flex().flex_none().child(tool("font", aa(), doc.serif ? "Switch to sans" : "Switch to serif", "font", { on: doc.serif }))
           .when(listsFonts(width), (e) => e.child(this.font(t, doc.font)))))
         .when(moves, (e) => e.child(this.place(t, split ?? "beside")))
-        // Last, so it's under the pointer again on the next doc, whatever tools that one has.
-        .when(Boolean(next && doc), (e) => e.child(line()).child(nextButton(t, "next-ask", next, shortNext(width), () => this.press("next-ask"), true))));
+        // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
+        .when(Boolean(pile && doc), (e) => e.child(line()).child(this.needing(t, pile, width, half)).when(Boolean(pile?.next), (e) => e.child(this.next(t, pile.next, width, half)))));
     // An even line height, or the words sit a pixel above their icons.
     return h_flex().id("page-bar").size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
       .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).child(row)
@@ -109,6 +107,25 @@ export class PageBar {
       // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
       // takes it along. A page in its own tab has the tab's.
       .when(half, (e) => e.child(line()).child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`)));
+  }
+
+  // How many docs need you, which opens the pile of them, each with why it's where it is. Its rows stay as they were while
+  // it's open, so none moves under the pointer. The red is only the dot, as everywhere.
+  needing(t, { rows, unread, next }, width, half) {
+    if (!this.pile.open || !this.piled) this.piled = rows;
+    const many = rows.length, says = `${many} ${needs(many)}`, was = this.piled, mixed = was.some(({ stopped }) => stopped) && was.some(({ stopped }) => !stopped);
+    const face = h_flex().gap(DOT - 6).items_center().text_color(t.foreground).child(rowMark(t, "blocked")).child(h_flex().gap(4).child(figures(many, TEXT)).when(width >= NUMBER, (e) => e.child(needs(many))));
+    const title = h_flex().gap(12).justify_between().child(div().font_medium().text_color(t.foreground).child(`${was.length} ${needs(was.length)}`)).when(mixed, (e) => e.child("Stopped work first"));
+    const lead = (stopped) => (stopped ? rowMark(t, "blocked") : div().size(6).rounded(3).bg(t.dim));
+    const under = ({ name, why }) => h_flex().min_w(0).gap(4).when(Boolean(name), (e) => e.child(div().min_w(0).truncate().child(name))).child(div().flex_none().child(why));
+    return this.pile.render(t, face, [
+      ...was.map((row, i) => ({ id: `pile-${row.key}`, label: row.title, under: under(row), lead: lead(row.stopped), here: row.on, end: row.on ? "Open now" : null, title: i ? null : title, line: unread > 0 && i === was.length - 1, action: () => { if (!row.on) this.press(`next-ask=${row.key}`); } })),
+      ...(unread > 0 ? [{ id: "pile-reading", label: div().text_color(t.muted).child(`${unread} more to read, nothing to answer`), mark: svg(`${OWN}/arrow-right.svg`).size(ICON).text_color(t.muted), action: () => this.press("reading") }] : []),
+    ], { width: Math.min(PILE, Math.max(width - (next ? nextPx(width, half) : 0) - 2 * END - GAP, 240)), align: "right", tip: width < NUMBER ? says : null });
+  }
+  next(t, { title, back }, width, half) {
+    const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(), says = `${back ? "Back to one you skipped" : "Next"}: ${title}`, press = () => this.press("next-ask");
+    return (width < ARROWED ? textButton("next-ask", arrow, t, press).px(0).w(ROW).justify_center() : textButton("next-ask", "Next", t, press).child(arrow)).ml(GAP - 2).mr(half ? APART : 0).accessibility_label(says).map(tipOn(t, "next-ask", says));
   }
 
   // Which page it is, and with a doc open the way back to all of them.

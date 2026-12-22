@@ -3956,57 +3956,132 @@ test("docs sent together share a read of the list, and one sent during it gets a
 
 // Three docs that ask, newest first, with the first one open.
 const TRIO = { "one.md": "# One\n\nVerdict: needs you: pick one.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n", "two.md": "# Two\n\nVerdict: needs you: pick two.\n", "three.md": "# Three\n\nVerdict: needs you: pick three.\n" };
-async function stepping(files = TRIO) {
-  const p = await open(files, here);
+async function stepping(files = TRIO, more = {}) {
+  const p = await open(files, { ...here, ...more });
   p.docs.show(key("one.md"), p.cx);
-  return { ...p, next: () => find(p.draw(), "next-ask"), names: () => p.docs.open.map((one) => one.slice(one.lastIndexOf("/") + 1)) };
+  const pile = () => { if (!p.row.pile.open) p.row.pile.setOpen(true, p.cx); return p.docs.bar().pile.rows.map((one) => find(p.draw(), `pile-${one.key}`)); };
+  return { ...p, next: () => find(p.draw(), "next-ask"), count: () => { const el = find(p.draw(), "pile-button"); return el && text(el); }, pile, names: () => p.docs.open.map((one) => one.slice(one.lastIndexOf("/") + 1)), title: () => p.docs.doc().title };
+}
+// The sessions that asked, as `askers` has them by doc: one that's `gone` has closed since.
+async function asked(askers) {
+  const agent = (name, status) => ({ address: name, name, state: "live", report: { app: "claude-code" }, cwd: "/w", status });
+  const p = await stepping(TRIO, { terminals: [...Object.entries(askers).map(([, [name, status]]) => agent(name, status)), agent("other", "idle")] });
+  const answers = host.state.shared["tc.docs.answers"];
+  for (const [file, [name]] of Object.entries(askers)) answers[key(file)] = { ...answers[key(file)], from: { address: name, name } };
+  host.state.terminals = host.state.terminals.filter((one) => one.status !== "gone");
+  return p;
 }
 
-test("a doc that asks says how many more do and goes to the next, in its own place, and Back returns", async () => {
-  const p = await stepping({ ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n" });
-  assert.equal(text(p.next()), "2more need you");
+test("Next goes through the docs that need you from the oldest ask, in one tab, and Back returns", async () => {
+  const p = await stepping();
+  assert.equal(p.count(), "3need you");
+  assert.deepEqual([text(p.next()), p.next().tip], ["Next", "Next: Three"], "the one open is the last to ask, so it goes round");
   const seen = [];
-  for (let i = 0; i < 3; i++) { click(p.next(), p.cx); seen.push([p.docs.doc().title, ...p.names()]); }
-  assert.deepEqual(seen, [["Two", "two.md"], ["Three", "three.md"], ["One", "one.md"]], "round again after the oldest, with one tab all along");
+  for (let i = 0; i < 3; i++) { click(p.next(), p.cx); seen.push([p.title(), ...p.names()]); }
+  assert.deepEqual(seen, [["Three", "three.md"], ["Two", "two.md"], ["One", "one.md"]]);
   p.docs.go("back", p.cx);
-  assert.equal(p.docs.doc().title, "Three");
+  assert.equal(p.title(), "Two");
   click(p.next(), { ...p.cx, spawn() {} });
   assert.equal(p.docs.entering.way, 1, "it comes from the right, as a link's page does");
-  p.docs.go("back", p.cx);
-
-  p.docs.show(key("good.md"), p.cx);
-  assert.equal(p.next(), null, "a doc that asks nothing leaves you to it");
-  p.docs.width = 455; p.docs.show(key("two.md"), p.cx);
-  assert.equal(text(p.next()), "2more");
 });
 
-test("the way on is under what was just sent too, once nothing in the doc is left to send", async () => {
-  const p = await stepping(), after = () => find(p.draw(), "next-after");
+test("one passed with Next comes round again after the rest, and its tooltip says so until it asks something new", async () => {
+  const p = await stepping();
+  click(p.next(), p.cx); click(p.next(), p.cx);
+  assert.deepEqual([p.title(), p.next().tip], ["Two", "Next: One"], "it's simply the row under this one");
+  click(p.next(), p.cx); assert.equal(p.next().tip, "Back to one you skipped: Three");
+  p.docs.passed.set(key("three.md"), 1); // As if it asked again since.
+  assert.equal(p.next().tip, "Next: Three");
+});
+
+test("agents that stopped come first, then those still working, then a doc whose agent has closed", async () => {
+  const p = await asked({ "one.md": ["closed-one", "gone"], "two.md": ["busy-one", "working"], "three.md": ["stopped-one", "idle"] });
+  const said = p.pile().map((row) => text(row).replace(/\d+:\d+[ap]m/, "T"));
+  assert.deepEqual(said, ["Threestopped-oneis stopped, asked at T", "Twobusy-oneis still working, asked at T", "OneOpen nowclosed-onehas closed, asked at T"]);
+  assert.match(text(find(p.draw(), "pile-list")), /3 need youStopped work first/);
+  click(p.pile()[1], p.cx);
+  assert.deepEqual([p.title(), p.names(), p.row.pile.open], ["Two", ["two.md"], false]);
+});
+
+test("while Herdr is starting no doc's agent has closed", async () => {
+  const p = await asked({ "one.md": ["closed-one", "gone"] });
+  assert.equal(p.docs.pile().find(({ doc }) => doc.title === "One").is, "closed");
+  host.state.machines = [{ name: null, layout: "loading" }];
+  assert.deepEqual(p.docs.bar().pile.rows.map(({ name, why }) => [name, why.replace(/\d+:\d+[ap]m/, "T")]), [[null, "Asked at T"], [null, "Asked at T"], [null, "Asked at T"]]);
+});
+
+test("rows in the open pile stay where they are as another doc asks, and only the count changes", async () => {
+  const files = { ...TRIO }, p = await stepping(files);
+  p.draw(); p.pile(); files["four.md"] = "# Four\n\nVerdict: needs you: pick four.\n"; await p.docs.load(p.cx);
+  assert.equal(p.count(), "4need you"); assert.ok(!find(p.draw(), `pile-${key("four.md")}`));
+  p.row.pile.setOpen(false, p.cx); p.draw(); p.pile(); assert.ok(find(p.draw(), `pile-${key("four.md")}`));
+});
+
+test("the count is there over a doc that asks nothing too, whose tab stays, and what's only to read is one press away", async () => {
+  const p = await stepping({ ...TRIO, "good.md": "# Good\n\nVerdict: good, all of it.\n", "plain.md": "# Plain\n\nText.\n" });
+  p.docs.show(key("plain.md"), p.cx);
+  assert.equal(p.next().tip, "Next: Three", "it starts at the top");
+  p.pile(); const read = find(p.draw(), "pile-reading");
+  assert.equal(text(read), "2 more to read, nothing to answer".replace("2", String(p.docs.bar().pile.unread)));
+  click(p.next(), p.cx); assert.deepEqual(p.names(), ["one.md", "plain.md", "three.md"]);
+  p.docs.query = "three"; p.pile(); click(find(p.draw(), "pile-reading"), p.cx); assert.deepEqual([p.docs.here(), p.docs.query], [null, ""], "the whole list");
+});
+
+test("with one doc left there's a count and nowhere to go, and with none there's neither", async () => {
+  const p = await stepping({ "one.md": TRIO["one.md"] });
+  assert.deepEqual([p.count(), p.next()], ["1needs you", null]);
+  p.docs.runCommand("done", p.cx);
+  assert.deepEqual([p.count(), p.next()], [null, null]);
+});
+
+test("a narrow row leaves the count its number and says the rest in its tooltip, and a very narrow one leaves Next its arrow", async () => {
+  const p = await stepping(); p.docs.width = 600;
+  assert.deepEqual([p.count(), find(p.draw(), "pile-button").tip, text(p.next())], ["3", "3 need you", "Next"]);
+  p.docs.width = 455; assert.deepEqual([p.count(), text(p.next()), p.next().tip], ["3", "", "Next: Three"]);
+});
+
+test("what was just sent has the way on beside it with where it goes, and says when no other doc needs you", async () => {
+  const p = await stepping(), after = () => find(p.draw(), "next-after"), told = () => text(find(p.draw(), "answer-told"));
   p.docs.runCommand("answer=1a", p.cx);
   assert.equal(after(), null);
-  p.docs.answers.told = { key: p.docs.active, text: "Copied" }; click(find(p.draw(), "mark-done"), p.cx);
-  click(after(), p.cx);
-  assert.equal(p.docs.doc().title, "Two");
+  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav", went: true }; p.docs.runCommand("done", p.cx);
+  assert.deepEqual([told(), text(after())], ["Sent to nav", "Next: Three"]);
+  click(after(), p.cx); assert.equal(p.title(), "Three");
+  for (const name of ["two.md", "three.md"]) { p.docs.show(key(name), p.cx); p.docs.runCommand("done", p.cx); }
+  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav", went: true };
+  assert.deepEqual([told(), after()], ["Sent to nav. No other doc needs you.", null]);
+  p.docs.answers.told = { key: p.docs.active, text: "Sent to nav" }; assert.equal(told(), "Sent to nav", "comments alone answer nothing");
 });
 
-test("the way on stays once the doc is done, and goes with the last that asks", async () => {
-  const p = await stepping();
-  click(find(p.draw(), "mark-done"), p.cx);
-  assert.equal(text(p.next()), "2more need you");
-  click(p.next(), p.cx); click(find(p.draw(), "mark-done"), p.cx);
-  assert.equal(text(p.next()), "1more needs you");
-  click(p.next(), p.cx); click(find(p.draw(), "mark-done"), p.cx);
-  assert.equal(p.next(), null);
+test("one that asked days ago, or was marked done before you opened it, keeps its tab, and one you just answered doesn't", async () => {
+  const p = await stepping(); p.docs.close(key("one.md"), p.cx);
+  p.docs.doc(key("two.md")).at = Date.now() - 5 * 86400000; askedThen(p.docs);
+  p.docs.show(key("two.md"), p.cx); click(p.next(), p.cx);
+  assert.ok(p.names().includes("two.md"), "it isn't in the pile");
+  p.docs.close(key("two.md"), p.cx); p.docs.show(key("one.md"), p.cx); p.docs.runCommand("done", p.cx); click(p.next(), p.cx);
+  assert.ok(!p.names().includes("one.md"), "answered while it was open");
+  p.docs.show(key("one.md"), p.cx); click(p.next(), p.cx);
+  assert.ok(p.names().includes("one.md"), "opened again only to read");
+  p.docs.show(key("three.md"), p.cx); p.docs.cameIn = undefined; p.docs.bar(); p.docs.runCommand("done", p.cx); p.docs.goNext(p.docs.doc(), p.docs.doc(key("one.md")), p.cx);
+  assert.ok(!p.names().includes("three.md"), "back from a reload, then answered");
+});
+
+test("the pile reads Herdr's lists once however many docs are in it", async () => {
+  const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`d${i}.md`, `# D${i}\n\nVerdict: needs you: pick ${i}.\n`])), p = await stepping({ ...TRIO, ...many });
+  let reads = 0; const list = host.state.terminals;
+  Object.defineProperty(host.state, "terminals", { configurable: true, get: () => { reads++; return list; } });
+  try { assert.equal(p.docs.pile().length, 33); } finally { Object.defineProperty(host.state, "terminals", { configurable: true, writable: true, enumerable: true, value: list }); }
+  assert.ok(reads < 5, `read ${reads} times`);
 });
 
 test("a doc left with words in it that haven't gone keeps its tab", async () => {
   const p = await stepping();
   p.docs.runCommand("answer=1a", p.cx);
   click(p.next(), p.cx);
-  assert.deepEqual([p.docs.doc().title, p.names()], ["Two", ["one.md", "two.md"]]);
+  assert.deepEqual([p.title(), p.names()], ["Three", ["one.md", "three.md"]]);
   p.docs.runCommand("comment=open 0", p.cx); p.docs.comments.input.set_value("Not this one"); p.docs.comments.input.listeners.change?.({}, p.cx);
   click(p.next(), p.cx);
-  assert.deepEqual(p.names(), ["one.md", "two.md", "three.md"]);
+  assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
 });
 
 // Two tabs of the page, both open at once in a window whose tabs act as Herdr's do: only the shown one draws.

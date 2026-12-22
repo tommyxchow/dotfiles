@@ -30,7 +30,7 @@
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you; answer=<number and letter, like 20c>,
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo or cancel> <part, from 1, or 0 for the verdict> <words> for a comment on it; font for the other reading font, or font=<allo, libron, literata, plex or platypi> for that one;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
@@ -55,6 +55,7 @@ import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
 import { nextOf } from "./next.js";
+import { inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
@@ -80,7 +81,7 @@ import { VERDICT, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { RightMenu } from "./right-menu.js";
-import { isZoomed, keepsKeys, nextButton, nextWords, pastContents, sayBar } from "./shared/page-bar.js";
+import { isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import { HERE, folders, slash, shownDocs, cameFrom, moveDocs, namePanes, nameTab, giveWay, retireHome, openActivity, openDoc, openPage, onHalf, tidyTwins } from "./shared/docs-open.js";
@@ -88,7 +89,7 @@ import { HANDOFF, PAGES, keptPage, madeFor, sayPage } from "./shared/pages.js";
 import { listOf, codeOf, literal, plain, resolvePath, sectionAt, slugsOf, pageLink, quoteLink, sectionLink } from "./shared/markdown.js";
 import { TEXT_WIDTH, pageFont, reading, serif, titleSize, imageBox, blockBox, freshFill, HANG, drawPiece, spaceAround, copyable, withButton, besideTitle, copyButton, topsOf, pieceAt, blankHeadPx, Counted, Glide, Pieces, scrollAnchor, SectionLinks, CodeButtons } from "./shared/page.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { iconButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
+import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
@@ -173,6 +174,7 @@ const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000;
+const NEXT_MOST = 340; // The most the button after the last answer takes, with its doc's title in it.
 
 // How far the verdict's color runs behind a page's title. It ends above the reading text.
 const WASH = 170;
@@ -233,6 +235,7 @@ export default class Docs extends View {
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
       this.view = localStorage.getItem("view") === "kind" ? "kind" : "day"; // How the list's last part is grouped.
+      this.passed = new Map(); // Each doc you went past with Next while it asked, and when it had asked.
       this.past = []; this.future = []; // What Back and Forward go to: a doc's key, a page, or null for the list.
       this.comments = new Comments(() => this.pieces.moving()); this.comments.grew = (cx) => this.keepClear(cx, (doc) => this.comments.opensAt(doc)); this.comments.done = () => { if (this.zoomed) this.handle.focus(); }; // Or Escape and the arrows would reach nothing.
       this.answers = new Answers(async (key, cx) => { const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key); return doc && !doc.stale ? doc : null; }, this.comments);
@@ -445,7 +448,10 @@ export default class Docs extends View {
     else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
     // For looking at a state with no pointer, as in a test window.
     else if ((command === "next-change" || command === "prev-change") && this.doc()) this.stepChange(this.doc(), command === "next-change", cx);
-    else if (command === "next-ask" && this.doc()) { const { to } = this.nextAsk(this.doc()); if (to) this.goNext(this.doc(), to, cx, clicked); }
+    else if (command === "next-ask" && this.doc()) { const next = this.nextUp(this.doc()); if (next) this.goNext(this.doc(), next.doc, cx, clicked); }
+    else if (command.startsWith("next-ask=") && this.doc()) { const to = this.named(command.slice(9)); if (to && to !== this.doc()) this.goNext(this.doc(), to, cx, clicked); }
+    // The list, at Worth reading, which has to have been drawn to go to.
+    else if (command === "reading") { this.clearSearch(); this.runCommand("home", cx, clicked); cx.spawn(async (cx) => { await cx.sleep(60); this.goTo("reading", cx); }); }
     else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set) this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
@@ -599,6 +605,7 @@ export default class Docs extends View {
     this.over = this.copies.over = null; this.cards.reset(); this.pictures.leave(cx); if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
+    if (to !== this.active) this.cameIn = Boolean(doc) && inPile(doc); // Whether Next took you here, or could have.
     this.active = to; this.picked = null; this.jumpedTo = null; this.held = null; this.glide.stop(); this.arriving = null; this.contents = false; this.said.leave(); this.opening = null; this.closeImage();
     if (doc && !this.open.includes(key)) {
       this.open.push(key);
@@ -679,27 +686,27 @@ export default class Docs extends View {
     if (this.laidOut === key) this.laidOut = null; // Opened again, it's laid out from nothing.
   }
 
-  // The other docs that ask now, from today or yesterday as in the sidebar's Inbox: how many, and the one to go to from
-  // this one, which is the next older, and the newest again after the oldest.
-  nextAsk(doc) {
-    const s = state(), after = (a, b) => b.at - a.at || (a.key < b.key ? -1 : 1);
-    const others = doc.verdict?.kind === "needs" ? this.docs.filter((d) => d.verdict?.kind === "needs" && d.key !== doc.key && asksNow(askedAt(d)) && needsYou(d, s)).sort(after) : [];
-    return { many: others.length, to: others.find((d) => after(doc, d) < 0) ?? others[0] ?? null };
-  }
-  // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it, and one with
-  // words in it that haven't gone keeps its tab.
+  // The docs that need you, in the order Next goes through them (pile.js), and where it goes from this one.
+  pile() { return this.docs ? oneRead(() => pileOf(this.docs, this.sessions)) : []; }
+  nextUp(doc, pile = this.pile()) { return nextIn(pile, doc.key, this.passed); }
+  // The doc's tab goes on to the next one, so going through ten of them leaves one tab. Back returns to it. One with
+  // words in it that haven't gone keeps its tab, and so does one that wasn't in the pile when you opened it.
   goNext(doc, to, cx, clicked = false) {
-    const at = this.open.indexOf(doc.key), known = this.open.includes(to.key);
+    const at = this.open.indexOf(doc.key), known = this.open.includes(to.key), going = this.cameIn || inPile(doc);
+    if (needsYou(doc, state())) this.passed.set(doc.key, askedAt(doc));
     if (clicked) this.turn(1, to.key, cx); else this.show(to.key, cx);
-    if (holdsWords(doc)) return;
+    if (!going || holdsWords(doc)) return;
     this.close(doc.key, cx);
     if (!known && at >= 0) { this.open.splice(this.open.indexOf(to.key), 1); this.open.splice(at, 0, to.key); this.save(); }
   }
-  // Beside what was just sent, where your hand is by then, and how wide it is. The row over the page has another.
-  nextPx(doc) { const { many } = this.nextAsk(doc); return Math.ceil(figuresPx(many, 13) + 4 + textPx(nextWords(many, this.width < 700), 13) * 1.04 + 6 + ICON_PX + 2 * 11); }
-  nextButton(t, doc) {
-    const { many, to } = this.nextAsk(doc);
-    return to ? nextButton(t, "next-after", { many, title: to.title }, this.width < 700, (cx) => this.goNext(doc, to, cx, true)) : null;
+  // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
+  // nowhere to go, and `last` once no doc at all is left that needs you.
+  wayOn(t, doc, room) {
+    const to = this.nextUp(doc)?.doc, kept = state();
+    if (!to) return { last: !this.docs.some((d) => d.key !== doc.key && needsYou(d, kept)) };
+    const px = (words) => Math.ceil(textPx(words, TEXT_PX) * 1.04) + 26 + 6 + ICON_PX, whole = `Next: ${to.title}`, most = Math.min(room, NEXT_MOST), label = most < 140 ? "Next" : whole, wide = Math.min(px(label), Math.max(most, px("Next")));
+    const el = solidButton("next-after", label, t, (cx) => this.goNext(doc, to, cx, true)).max_w(wide).gap(6).child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()).when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
+    return { el, wide };
   }
 
   // Text keeps a readable line length unless the doc asks to be wide or the button says so.
@@ -1829,7 +1836,8 @@ export default class Docs extends View {
 
   // What the row over the page holds, which the pane's header draws (shared/page-bar.js).
   bar() {
-    const doc = this.doc(), open = this.tabbed(), s = state(), next = doc && this.nextAsk(doc), { sections, widens } = this.across(doc);
+    const doc = this.doc(), open = this.tabbed(), s = state(), pile = doc ? this.pile() : [], next = pile.length ? this.nextUp(doc, pile) : null, { sections, widens } = this.across(doc);
+    if (pile.some((one) => one.doc === doc)) this.cameIn = true; // It can ask while it's open, and a reload opens it with no `show`.
     // A report's tab leaves out the word its title starts with, which would be all a short tab shows. Not when another has that name.
     const short = ({ title }) => title.replace(/^report:\s*(?=\S)/i, ""), nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
     return {
@@ -1842,7 +1850,11 @@ export default class Docs extends View {
         contents: sections ? this.contents && !this.outlineShows(doc) : null, beside: sections && this.outlineShows(doc),
         wide: widens ? this.isWide(doc) : null, serif: layoutOptions().docs_font ? serif() : null, font: pageFont(),
       },
-      next: next?.to ? { many: next.many, title: next.to.title } : null, waits: Math.max(0, ...open.map((one) => this.nextAsk(one).many)), widens,
+      pile: !pile.length ? null : {
+        rows: pile.map((one) => ({ key: one.doc.key, title: one.doc.title, name: one.name, why: whyOf(one), stopped: one.is === "stopped", on: one.doc === doc })),
+        unread: this.docs.filter((one) => !needsYou(one, s) && statusOf(one, s) !== "read").length, next: next && { title: next.doc.title, back: next.back },
+      },
+      widens,
     };
   }
   // Said once a draw is over, since every page is drawn again when it changes, and not in the middle of an answer closing up.
@@ -2271,7 +2283,7 @@ export default class Docs extends View {
     if (this.height > 0 && this.height < FLAT) return [];
     const room = column - 2 * FLOAT_PAD - 2, was = this.floated.key === doc.key ? this.floated : (this.floated = { key: doc.key, tall: 0, most: 0, last: null });
     const steps = (now) => this.changed.row(t, now, { read: lastRead(doc), room, hide: () => this.setHighlighted(doc, false), go: (stop, cx) => this.goToChange(doc, stop, cx) });
-    const changes = now && steps(now), rule = 9 + 2 * 4, answers = this.answers.bar(t, doc, { room, short: this.short(), next: () => { const el = this.nextButton(t, doc); return el && { el, wide: this.nextPx(doc) }; } }, (id, label, onClick) => this.button(t, id, label, onClick));
+    const changes = now && steps(now), rule = 9 + 2 * 4, answers = this.answers.bar(t, doc, { room, short: this.short(), next: (room) => this.wayOn(t, doc, room) }, (id, label, onClick) => this.button(t, id, label, onClick));
     const one = changes && answers && changes.wide + rule + answers.wide <= room;
     // Alone in the bar, the changes fade out with it.
     const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)), parts = changes || answers ? null : was.last;

@@ -11,6 +11,8 @@ import { tipOn } from "./tip.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
+// The same for rows of two lines: about nine and a half, so the cut one says there are more.
+const TALL_MAX = 17 * ROW;
 
 // The room a menu's button takes besides its words: 8px each side, a 4px gap and the chevron.
 export const MENU_BUTTON_PX = 2 * 8 + 4 + ICON;
@@ -38,6 +40,7 @@ export class Menu {
     this.open = open;
     this.at = -1;
     this.held = false;
+    this.placed = false;
     if (open) this.motion?.over.clear(); // Herdr never says the pointer left what an open menu covers, so it would stay lit after.
     this.up = !open; // Drawn a step away first, then it drops into place. Closing is at once.
     if (open) cx.timer.after(NEXT, (cx) => { this.up = true; cx.notify(); });
@@ -74,9 +77,10 @@ export class Menu {
   // `face` is what the button shows before its chevron, or on its own in a square when `icon` is true, or as wide as it says. Each row is { id, label, action } and any
   // of: `lead` (drawn in a 14px slot before every label), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
-  // `line` (a divider under it) and `tip`. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
+  // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
   render(t, face, rows, { width, tip, align = "left", icon = false, tint = null }) {
     this.motion = t.motion;
+    if (this.open && !this.placed) { this.placed = true; if (rows.some((row) => row.under)) this.scroll.scroll_to_item(Math.max(0, rows.findIndex((row) => row.here))); }
     const button = lit(t, `${this.id}-button`, h_flex(), { color: this.open ? NO_FILL : t.hover }).h(ROW).when(Boolean(icon), (e) => e.w(icon === true ? ROW : icon).justify_center()).when(!icon, (e) => e.px(8).gap(4)).flex_none().items_center().cursor_pointer()
       .text_size(TEXT).font_medium().text_color(this.open || tint ? t.foreground : t.muted).when(this.open || Boolean(tint), (e) => e.bg(this.open ? t.selected : tint))
       .hover((s) => s.text_color(t.foreground))
@@ -97,19 +101,20 @@ export class Menu {
       .text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
       .on_scroll_wheel((_e, cx) => cx.stop_propagation())
-      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h(LIST_MAX + 2 * FLOAT_ENDS).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll)
+      .child(div().relative().child(v_flex().id(`${this.id}-rows`).max_h((rows.some((row) => row.under) ? TALL_MAX : LIST_MAX) + 2 * FLOAT_ENDS).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll)
         // One child a row, title and divider included, so the arrow keys scroll to the right one.
         .children(rows.map((row, i) => v_flex().flex_none().when(i === 0, (e) => e.pt(FLOAT_ENDS)).when(i === rows.length - 1, (e) => e.pb(FLOAT_ENDS))
           .when(Boolean(row.title), (e) => e.child(div().px(8).pt(4).pb(2).text_color(faint).child(row.title)))
-          .child((row.action ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).h(ROW).px(8).gap(8).items_center().rounded(corner).when(i === this.at, (e) => e.bg(t.selected))
+          .child((row.action ? lit(t, row.id, h_flex(), { radius: corner, color: i === this.at ? NO_FILL : t.hover }) : h_flex().id(row.id)).when(!row.under, (e) => e.h(ROW).items_center()).when(Boolean(row.under), (e) => e.py(5).items_start().line_height("19px")).px(8).gap(8).rounded(corner).when(i === this.at || Boolean(row.here), (e) => e.bg(t.selected))
             .when(Boolean(row.action), (e) => e.cursor_pointer()
               .on_click((_e, cx) => this.choose(row, cx)))
             .when(!row.action, (e) => e.text_color(faint))
             .when(Boolean(row.tip), (e) => e.map(tipOn(t, row.id, row.tip)))
-            .when(led, (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().when(Boolean(row.lead), (slot) => slot.child(row.lead))))
-            .child(h_flex().flex_1().min_w(0).gap(8)
+            .when(led, (e) => e.child(h_flex().w(14).when(Boolean(row.under), (slot) => slot.h(19)).flex_none().items_center().justify_center().when(Boolean(row.lead), (slot) => slot.child(row.lead))))
+            .child(((label) => (row.under ? v_flex().flex_1().min_w(0).child(label).child(h_flex().min_w(0).text_color(t.muted).child(row.under)) : label.flex_1()))(h_flex().min_w(0).gap(8)
               .child(div().min_w(0).truncate().child(row.label))
-              .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(faint).child(row.note))))
+              .when(Boolean(row.note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_middle().text_color(faint).child(row.note)))
+              .when(Boolean(row.end), (e) => e.child(div().flex_none().ml_auto().text_color(t.muted).child(row.end)))))
             .when(Boolean(row.count), (e) => e.child(div().flex_none().text_color(t.unread).child(row.count)))
             .when(Boolean(row.mark), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)))
             .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))

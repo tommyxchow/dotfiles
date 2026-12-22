@@ -33,8 +33,8 @@ import { keeps } from "./keeps.js";
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
 const CHECK = "mods/tc-docs/check.svg";
 // In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
-// wide a line over the buttons can be when they are narrower.
-const SEND_MOST = 220, BOLDER = 1.04, ASIDE = 360;
+// wide a line over the buttons can be when they are narrower. NEXT_LEAST is what Next keeps beside a long name.
+const SEND_MOST = 220, BOLDER = 1.04, ASIDE = 360, NEXT_LEAST = 110;
 const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
@@ -49,10 +49,10 @@ export function askedBy(doc, address) {
 // Who the answers go to: the session that asked, or, when none said so, the one the doc's header
 // links to. `address` is null for one that has closed or was never known, and `guessed` is set for
 // one found only by its name.
-export function asker(doc, sessions = null) {
+export function asker(doc, sessions = null, all = terminals()) {
   const { from } = answersTo(doc);
   if (!from) { const own = (sessions ?? sessionFinder()).of(doc, taskName(doc)); return own?.address ? own : { address: null, name: null }; }
-  const found = terminals().find((t) => t.address === from.address && isAgent(t));
+  const found = all.find((t) => t.address === from.address && isAgent(t));
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
 
@@ -516,6 +516,7 @@ export class Answers {
       const logged = list.length ? logDecision(list, went, { by: to.name ?? "", to: to.address, path }) : null;
       this.told = { key: doc.key, text: to.address ? `Sent to ${to.name}` : "Copied" };
       if (!list.length) { this.busy--; cx.notify(); return gone; } // Comments answer nothing, so the doc asks what it did.
+      this.told.went = true;
       if (known?.key === doc.key) settle(known);
       if (to.address && !needsYou(known ?? doc, state())) this.told.text = `All sent to ${to.name}`;
       goes = at + GOES_MS;
@@ -677,14 +678,15 @@ export class Answers {
   // is sent, to say so, until the doc is left. `room` is how wide a row can be. The words and the buttons share a row while
   // they fit. Else the session's name gives way in a short pane and goes on the button's tooltip, and in any other the words
   // go over the buttons.
-  bar(t, doc, { room, short, next = () => null }, button) {
+  bar(t, doc, { room, short, next = () => ({}) }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told.text : null, questions = questionsIn(doc), asks = questions.length > 0 && needsYou(doc, state()), comments = this.comments.waiting(doc).length;
     const row = () => h_flex().flex_none().gap(8).items_center(), words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
-    // Once it has all gone, the way on to the next doc that needs you.
+    // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
-      const on = next(), most = room - (on ? on.wide + 8 : 0), full = textPx(told, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + 8 : 0), rows: [row().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(told)).when(full > most, (e) => e.map(tipOn(t, "answer-told", told)))).children(on ? [on.el] : [])] };
+      const px = (words) => textPx(words, TEXT) + ICON + 6 + 2 * FLOAT_WORDS, way = this.told.went ? next(Math.max(room - px(told) - 8, NEXT_LEAST)) : {}, on = way.el ? way : null;
+      const says = way.last ? `${told}. No other doc needs you.` : told, most = room - (on ? on.wide + 8 : 0), full = px(says), wide = Math.min(full, most);
+      return { wide: wide + (on ? on.wide + 8 : 0), rows: [row().id("answer-bar").child(words(h_flex()).id("answer-told").max_w(most).gap(6).items_center().child(checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(div().min_w(0).truncate().child(says)).when(full > most, (e) => e.map(tipOn(t, "answer-told", says)))).children(on ? [on.el] : [])] };
     }
     const said = this.said(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.sending(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
     const to = asker(doc), failed = this.failed?.key === doc.key ? this.failed.text : null;

@@ -116,7 +116,7 @@ test("nothing is sent before Send, and then every answer goes as one message and
   await page.click("answers-send");
   assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
   assert.match(text(page.draw()), /Done.*The readerPicked bSent \S+.*both, for nowAnsweredSent \S+/s);
-  assert.match(bar(page), /^All sent to hq$/);
+  assert.match(bar(page), /^All sent to hq. No other doc needs you.$/);
 });
 
 test("an answered question folds with the code and words that go with its choices", async () => {
