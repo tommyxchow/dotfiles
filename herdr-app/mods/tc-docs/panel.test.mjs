@@ -4051,10 +4051,10 @@ test("every block of code copies without its fences, and says so for a moment", 
   const button = () => find(draw(), `copy-${blockId(docs, 0)}`);
   click(button(), copy);
   assert.equal(copied, "pnpm dev");
-  assert.equal(button().tip, "Copied"); assert.equal(text(button()), "Copy", "its width holds still");
+  assert.equal(button().tip, "Copied");
   assert.equal(style(findAll(button(), (n) => n.kind === "svg").at(-1), "text_color"), theme().ansi2, "on the icon, since the button's own color changes under the pointer");
   wake(); await settle();
-  assert.equal(button().tip, undefined);
+  assert.equal(button().tip, "Copy");
 });
 
 test("a block the line above hands to a running session opens it, and others don't offer to", async () => {
@@ -4114,14 +4114,44 @@ test("a step for a session with a long name cuts the name short, not the row", a
   assert.ok(findAll(button, (n) => (n[RAW] ?? n).calls.some(([call]) => call === "truncate")).length);
 });
 
-test("a block with no language starts at its own first line, with its buttons beside it and what it's for beneath", async () => {
-  const { docs, draw, cx } = await open({ "a.md": "# A\n\nVerdict: good, done.\n\nThe line:\n\n```\nfont = 14\n```\n\nAnd:\n\n```toml\nfont = 14\n```\n\nPaste this into the `nav` session:\n\n```\nRead it.\nThen stop.\n```\n" }, { terminals: [NAV_SESSION] });
+const codeDoc = (...blocks) => `# A\n\nVerdict: good, done.\n\n${blocks.map((block) => `The next:\n\n${block}\n`).join("\n")}`;
+const kindOf = (el) => (el[RAW] ?? el).kind, isCode = (n) => kindOf(n) === "text_view" && /^\s*[`~]{3}/.test((n[RAW] ?? n).arg.text);
+
+test("every block of code has one row over it, with its name at the left and its buttons at the right, and none beside the code", async () => {
+  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n");
+  const blocks = [["```\nfont = 14\n```", "Text"], ["```\none\ntwo\n```", "Text"], [`\`\`\`\n${lines(40)}\n\`\`\``, "Text"], ["```text\none\n```", "Text"], ["```toml\nfont = 14\n```", "toml"], ["```diff\n-a\n+b\n```", "diff"], ['```js title="src/nav.js"\nrun()\n```', "src/nav.js"], ["- A point:\n\n  ```\n  set in\n  ```", "Text"], ["```\nstill being", "Text"]];
+  for (const width of [330, 900]) {
+    const { docs, draw, cx } = await open({ "a.md": codeDoc(...blocks.map(([block]) => block)) }, { width });
+    docs.show(key("a.md"), cx);
+    const page = draw();
+    for (const [n, [, name]] of blocks.entries()) {
+      const id = blockId(docs, n), row = findAll(page, (el) => find(el, `name-${id}`) && find(el, `copy-${id}`)).at(-1);
+      assert.equal(text(find(page, `name-${id}`)), name);
+      assert.equal(style(row, "bg"), theme().hover, "the fill Herdr puts under the code");
+      assert.equal(kindOf(row), "h_flex"); assert.equal(findAll(row, isCode).length, 0, `${name}'s code is under the row, not in it`);
+      assert.equal(kindOf(findAll(page, (el) => find(el, `copy-${id}`) && findAll(el, isCode).length).at(-1)), "v_flex");
+    }
+  }
+});
+
+test("a block for a session has its button in the same row, first of the three, and a long name leaves the block's own", async () => {
+  const code = `Read it.\n${"and then more words ".repeat(20)}`;
+  for (const [name, file] of [["nav", ""], ["a very long name that a session gave itself", ""], ["a very long name that a session gave itself", "md src/customers/invoices/verification/notes-to-read.md"]]) {
+    const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: good, done.\n\nPaste this into the \`${name}\` session:\n\n\`\`\`${file}\n${code}\n\`\`\`\n` }, { width: 330, terminals: [{ ...NAV_SESSION, name }] });
+    docs.show(key("a.md"), cx);
+    const page = draw(), id = blockId(docs, 0), row = findAll(page, (el) => find(el, `name-${id}`) && find(el, `type-${id}`)).at(-1);
+    assert.deepEqual(kids(row).map((el) => (el[RAW] ?? el).elementId), ["name", "type", "wrap", "copy"].map((part) => `${part}-${id}`));
+    assert.ok(style(find(page, `name-${id}`), "min_w") > 20);
+    if (file) assert.deepEqual([find(page, `name-${id}`).tip, text(find(page, `name-${id}`))], [file.slice(3), "…/notes-to-read.md"], "without its folders, and whole in a tooltip");
+    assert.equal(style(find(page, `type-${id}`), "flex_shrink"), 1);
+  }
+});
+
+test("a file's name too long for its row is whole in a tooltip, and one that fits has none", async () => {
+  const long = "src/customers/invoices/verification/email-banner-with-a-retry.test.tsx";
+  const { docs, draw, cx } = await open({ "a.md": codeDoc(`\`\`\`tsx ${long}\nrun()\n\`\`\``, "```js nav.js\nrun()\n```") }, { width: 330 });
   docs.show(key("a.md"), cx);
-  const page = draw(), copy = (n) => text(find(page, `copy-${blockId(docs, n)}`)), holds = (n, id) => findAll(page, (el) => find(el, id) && findAll(el, (v) => (v[RAW] ?? v).kind === "text_view" && (v[RAW] ?? v).arg.text === docs.doc().blocks.filter((b) => b.kind === "code")[n].text.replace("toml", "")).length).at(-1);
-  assert.deepEqual([copy(0), copy(1), copy(2)], ["", "Copy", ""]);
-  const kind = (el) => (el[RAW] ?? el).kind;
-  assert.equal(kind(holds(0, `copy-${blockId(docs, 0)}`)), "h_flex"); assert.equal(kind(holds(1, `copy-${blockId(docs, 1)}`)), "v_flex");
-  assert.equal(kind(holds(2, `type-${blockId(docs, 2)}`)), "v_flex");
+  assert.deepEqual([0, 1].map((n) => find(draw(), `name-${blockId(docs, n)}`).tip ?? null), [long, null]);
 });
 
 test("only a block with a line too long for it can stop wrapping, and it stays that way after a reload", async () => {

@@ -22,9 +22,9 @@ export function iconButton(id, icon, enabled, t, onClick, tip, radius = lookOf(t
 }
 
 // An icon that stays highlighted while its option is on. Faded, it still works: it only
-// says there's nothing for it to act on right now.
-export function toggleButton(id, icon, on, tip, t, onClick, faded = false) {
-  return square(t, id, tip, lit(t, id, div(), { color: on ? NO_FILL : t.hover })).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
+// says there's nothing for it to act on right now. `radius` is as for iconButton.
+export function toggleButton(id, icon, on, tip, t, onClick, faded = false, radius = lookOf(t).corner) {
+  return square(t, id, tip, lit(t, id, div(), { color: on ? NO_FILL : t.hover, radius })).relative().cursor_pointer().text_color(on ? t.foreground : t.muted)
     .when(faded && !on, (e) => e.opacity(0.4)).when(on, (e) => e.bg(t.selected))
     .hover((s) => s.text_color(t.foreground)).active(sink)
     .on_click((_e, cx) => onClick(cx)).child(glyph(icon));

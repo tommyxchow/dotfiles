@@ -66,6 +66,29 @@ Body text with **bold words**, \`code\` in a line and [a link](https://example.c
 const to = invoice.customer.email.trim();
 \`\`\`
 
+\`\`\`js title="src/customers/invoices/verification/email-banner-with-a-retry-and-a-very-long-name.test.js"
+await sendTheInvoiceAgain({ to: invoice.customer.email.trim(), from: "billing@example.com", subject: "Your invoice for December" });
+\`\`\`
+
+\`\`\`diff
+-  const to = invoice.email;
++  const to = invoice.customer.email.trim();
+\`\`\`
+
+\`\`\`
+A note with no language, long enough to wrap, whose lines run to the box's edge under its buttons and not only beside them.
+
+1. Read the invoices.
+2. Check each one.
+3. Send the ones that failed.
+
+https://example.com/shop/actions/runs/20418834417/attempts/3/checks/check_suite_focus/20418834417/20418834417/step
+
+Then say how many went out.
+Then say how many didn't.
+Then stop.
+\`\`\`
+
 ![A picture that is gone](gone.png)
 `;
 
@@ -169,8 +192,10 @@ export default class Parts extends View {
   }
 
   reading(t, cx) {
-    const { blocks } = docOf(DOC), code = { char: 7.8, copy: this.links.at("code", ""), wrap: { on: true, click: none } };
-    return [div().relative().w(WIDE).ml(166).child(this.codes.ruler(cx)).children(blocks.map((block, i) => drawPiece(t, `doc-${i}`, blocks, i, { column: WIDE, left: 40, height: 1000 }, { onLink: none, picture: () => ({}), code: block.kind === "code" ? code : null, copy: { on: i === 0, done: false, over: none, click: none } })))];
+    const { blocks } = docOf(DOC), act = { label: "Type into hq", tip: "", click: none }, code = (block) => ({ ...this.codes.at("parts", block), act: block.text.startsWith("```\n") ? act : null });
+    return [div().relative().w(WIDE).ml(166).child(this.codes.ruler(cx)).children(blocks.map((block, i) => drawPiece(t, `doc-${i}`, blocks, i, { column: WIDE, left: 40, height: 1000 }, { onLink: none, picture: () => ({}), code: block.kind === "code" ? code(block) : null, copy: { on: i === 0, done: false, over: none, click: none } })))
+      // As Activity and Changes draw one, with nothing to press.
+      .child(drawPiece(t, "doc-shown", blocks, blocks.findLastIndex((block) => block.kind === "code"), { column: WIDE, left: 40, height: 1000 }, { onLink: none, picture: () => ({}) }))];
   }
 
   render(cx) {

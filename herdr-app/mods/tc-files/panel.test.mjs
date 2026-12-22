@@ -831,7 +831,7 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
 test("a page's block of code copies without its fences", async () => {
   const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": "# Api\n\nRun:\n\n```bash\npnpm dev\n```\n" }); let copied = null;
   await run((cx) => panel.show({ path: "README.md" }, cx));
-  const button = () => findAll(draw(), (n) => String(n.elementId).startsWith("copy-") && text(n).trim() === "Copy")[0];
+  const button = () => findAll(draw(), (n) => /^copy-.*\|\d+$/.test(String(n.elementId)))[0];
   await run((cx) => button().handlers.on_click({}, { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }));
   assert.equal(copied, "pnpm dev");
   assert.equal(button().tip, "Copied");

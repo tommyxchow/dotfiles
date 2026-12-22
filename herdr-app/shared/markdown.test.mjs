@@ -1,7 +1,7 @@
 // node --test herdr-app/shared/markdown.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { frontBlock, headless, splitFront, pageOf, pieceLines } from "./markdown.js";
+import { codeOf, frontBlock, headless, splitFront, pageOf, pieceLines } from "./markdown.js";
 
 const pieceAt = (page, line) => pieceLines(page).findLastIndex((start) => start <= line);
 const rows = (yaml) => frontBlock(`---\n${yaml}\n---\n`)[0]?.rows;
@@ -204,4 +204,16 @@ test("a table has no header when every cell of its first row is blank, and only 
   assert.ok(!blank("| | Now |", "|---|---|", "| a | b |"));
   assert.ok(!blank("| a | b |", "|---|---|", "| | |"), "a blank row further down");
   assert.ok(!headless({ kind: "text", text: "" }));
+});
+
+test("a block of code says which file it is where its first line does, and whether it's words", () => {
+  const of = (info) => { const { language, file, reads } = codeOf({ kind: "code", text: `\`\`\`${info}\nrun\n\`\`\`` }); return [language, file, reads]; };
+  for (const info of ['js title="nav.js"', "js title='nav.js'", "js title=nav.js", 'js {1,3} filename="nav.js"', "js nav.js", "js nav.js {1,3}"]) assert.deepEqual(of(info), ["js", "nav.js", false], info);
+  assert.deepEqual(of("tsx src/app/[id]/page.tsx"), ["tsx", "src/app/[id]/page.tsx", false]);
+  assert.deepEqual(of("sh .env"), ["sh", ".env", false]);
+  assert.deepEqual(of('title="nav.js"'), ["", "nav.js", false]); assert.deepEqual(of('title="notes.txt"'), ["", "notes.txt", true]);
+  for (const title of ["Prompt", "Message to HQ", "v1.2 notes"]) assert.deepEqual(of(`title="${title}"`), ["", title, true], title);
+  for (const info of ["js", "js{1,3}", "js showLineNumbers", "js /run/", "js 3.11", 'js title="', 'js title=""', "js Install it"]) assert.deepEqual(of(info), ["js", "", false], info);
+  for (const info of ["", "text", "txt"]) assert.deepEqual(of(info), ["", "", true], info);
+  assert.deepEqual(of("markdown"), ["markdown", "", true]); assert.deepEqual(of("md"), ["md", "", true]);
 });

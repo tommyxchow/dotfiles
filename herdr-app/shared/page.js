@@ -4,14 +4,14 @@
 
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
-import { checking, layoutOptions, settings } from "herdr";
+import { checking, layoutOptions, settings, theme } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
-import { textPx } from "./lines.js";
+import { folderIn, overflows, textPx } from "./lines.js";
 import { SERIFS } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
-import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, UI_FONT } from "./look.js";
+import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT } from "./look.js";
 import { tipOn } from "./tip.js";
 
 // Where a full line of docs holds about 81 characters in Allo and 78 in Libron. 45 to 75 is the usual
@@ -85,8 +85,8 @@ export function imageBox(size, across) {
 const centered = (wide, { column, reach = 0, past = 0 }) => ({ wide, out: Math.min(reach, Math.max(wide - column - past, Math.round((wide - column) / 2))) });
 
 // The same for a table, which goes past the text's edges only when its own words need it, as far on both
-// sides, and off that only where its columns would get too narrow. Code stays in the text's column, since
-// it wraps there and a line of it reads no better longer. `full` is how wide a table is that no room is enough for: it scrolls
+// sides, and off that only where its columns would get too narrow. Code stays in the text's column, where
+// it scrolls or wraps. `full` is how wide a table is that no room is enough for: it scrolls
 // sideways, from edge to edge of the pane.
 const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
 const tableWants = (block) => {
@@ -161,35 +161,36 @@ export function withButton(id, text, found, { width, size, onSelect, fixed = fal
       .child(div().absolute().top(0).bottom(0).right(-box - AFTER_WORDS).flex().items_center().child(div().flex_none().relative().top(Math.floor(size / 11)).child(button)))));
 }
 
-// A block of code with its buttons in a strip along its top, where Herdr has the language's name. With none
-// the strip would be empty but for them, so they sit beside the first line, and what it's for goes beneath.
-// - `copy` is { done, click }.
+// A block of code or words: one box, with its name at the left of a row along the top and its buttons at the
+// right of that, so none of them takes room from the lines below. The name is its file's, or its language, or "Text",
+// since a row with nothing at its left looks like a mistake. The row and the code have the same fill.
+// - `copy` is { done, click }. Without it, as where a page is only shown, there are no buttons and long lines wrap.
 // - `wrap` is { on, click }, and drawn only for a block with a line too long for it. Off, the block
-//   scrolls sideways. `char` is how wide one letter of code draws.
+//   scrolls sideways, with a bar under it that always shows. `char` is how wide one letter of code draws.
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
-const CODE_PAD = 13, STRIP = ROW + 8, LEDGE = 44; // How tall one line of code is with the space around it, but for the 2 that put the buttons on that line.
+const CODE_PAD = 13, STRIP = ROW + 8, NAME_LEAST = 56; // Enough of a name to know it by, before a long button takes the rest.
+const SCROLLS = 6; // Under the last line of one that scrolls, so its bar isn't on the words.
 const codeWidth = (block, char) => Math.ceil(codeOf(block).longest * char) + 2 * CODE_PAD;
-function codeBox(t, id, block, width, { copy, wrap, act, char }, marks, onLink, onSelect) {
+function codeBox(t, id, block, width, { copy = null, wrap = { on: true }, act = null, char = CHAR }, marks, onLink, onSelect) {
   // A block still being written can be its first line only.
-  const { language, named } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named;
-  const text = marks.filter(([from]) => from >= fence + named).reduce((el, [from, to, color]) => el.highlight_range(from - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
-  const longest = codeWidth(block, char), beside = (wide) => FLOAT_PAD + BUTTON + (wide ? ROW + 2 : 0), long = longest > width - (language ? 0 : beside(false)), sideways = long && !wrap.on;
-  // Herdr's own edge around the code is cut off, and some of the space above it where the strip has that.
-  const body = div().map(codeFont()).overflow_hidden().child(div().m(-1).mt(language ? -11 : -1).child(text));
-  // Both ways are its own to scroll, as a wide table's are.
-  const code = !sideways ? body : div().relative().child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().w(longest).child(body))).child(Scrollbar.horizontal(`code-${id}`).mode("hover").absolute().inset_0());
-  const type = (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip)));
-  const wraps = (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }));
-  if (!language) return rounded(t, v_flex().p(1)
-    .child(h_flex().items_stretch().child(div().flex_1().min_w(0).child(code))
-      // The code has the same fill of its own, which shows through what is under it.
-      .child(div().w(beside(long)).flex_none().bg(t.hover).child(h_flex().h(LEDGE).mt(2).pr(FLOAT_PAD).gap(2).items_center().justify_end().when(long, wraps).child(copyButton(t, `copy-${id}`, { ...copy, on: true }, "Copy")))))
-    .when(Boolean(act), (e) => e.child(type(h_flex().justify_end().pl(CODE_PAD).pr(FLOAT_PAD).pb(FLOAT_PAD).bg(t.hover).font_family(UI_FONT)))));
-  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(t.hover).text_size(TEXT).font_family(UI_FONT)
-    .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(language))
-    .when(Boolean(act), type).when(long, wraps)
-    // Only its icon changes once pressed, so the strip holds still.
-    .child(textButton(`copy-${id}`, "Copy", t, copy.click, checkOver(t, `copy-${id}`, "mods/tc-docs/copy.svg", copy.done), true).when(copy.done, tipOn(t, `copy-${id}`, "Copied")));
+  const { language, file, named } = codeOf(block), fence = (block.text.includes("\n") ? block.text.indexOf("\n") : block.text.length) - named, starts = fence + named;
+  // What the first line names isn't drawn with the code, so a mark over it covers only the lines below.
+  const text = marks.filter(([, to]) => to > starts).reduce((el, [from, to, color]) => el.highlight_range(Math.max(from, starts) - named, to - named, color), TextView.markdown(id, block.text.slice(0, fence) + block.text.slice(fence + named)).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
+  const longest = codeWidth(block, char), long = longest > width, sideways = long && !wrap.on;
+  const fill = theme().hover; // What Herdr puts under the code, which our look's own hover is a few shades off.
+  // Herdr's own edge around the code is cut off, and some of the space above it, which the row has.
+  const body = div().map(codeFont()).overflow_hidden().child(div().m(-1).mt(-11).child(text));
+  // Both ways are its own to scroll, as a wide table's are. It ends inside the box's line, which is see-through, so
+  // letters passing under that would show in it.
+  const under = () => div().absolute().top(0).bottom(0).w(1).bg(fill);
+  const code = !sideways ? body : div().relative().px(1).child(under().left(0)).child(under().right(0)).child(div().id(`code-${id}`).w_full().overflow_scroll().child(div().ml(-1).w(longest).child(body).child(div().h(SCROLLS).bg(fill)))).child(Scrollbar.horizontal(`code-${id}`).mode("always").absolute().inset_0());
+  const name = file || language || "Text", acts = act ? textPx(act.label, TEXT) + 22 + 4 : 0, room = width - 2 - CODE_PAD - 4 - (copy ? ROW + 4 : 0) - (copy && long ? ROW + 4 : 0) - acts, fits = Math.max(NAME_LEAST, room);
+  const strip = h_flex().h(STRIP).pl(CODE_PAD).pr(4).gap(4).items_center().bg(fill).text_size(TEXT).font_family(UI_FONT)
+    // A long path loses its first folders, and then its file's name its middle, since that's what tells two apart.
+    .child(div().id(`name-${id}`).flex_1().min_w(Math.min(NAME_LEAST, textPx(name, TEXT))).truncate().text_ellipsis_middle().font_medium().text_color(t.dim).map(tipOn(t, `name-${id}`, overflows(name, fits, TEXT) ? name : null)).child(folderIn(name, fits, TEXT)))
+    .when(Boolean(act), (e) => e.child(textButton(`type-${id}`, div().min_w(0).truncate().child(act.label), t, act.click, null, false, true).flex_shrink(1).min_w(0).map(tipOn(t, `type-${id}`, act.tip))))
+    .when(Boolean(copy) && long, (e) => e.child(toggleButton(`wrap-${id}`, "mods/tc-docs/wrap-text.svg", wrap.on, wrap.on ? "Don't wrap long lines" : "Wrap long lines", t, (cx) => { wrap.click(cx); cx.notify(); }, false, FLOAT_RADIUS).when(!wrap.on, (b) => b.text_color(t.dim))))
+    .when(Boolean(copy), (e) => e.child(copyButton(t, `copy-${id}`, { ...copy, on: true, box: ROW, radius: FLOAT_RADIUS }, "Copy")));
   return rounded(t, v_flex().p(1).child(strip).child(code));
 }
 // A line of code that is one step for the reader, like words to say to a session: the words as they'd
@@ -248,7 +249,7 @@ export function spaceAround(blocks, index) {
 //   theirs join it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
-// - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block is only drawn
+// - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
 export function drawPiece(t, id, blocks, index, across, { onLink, picture, openPicture, pressPicture = null, away = false, framed = (el) => el, fresh = null, freshNames = [], marks = [], found = [], copy = null, code = null, onSelect = null }) {
   const block = blocks[index], { column: width, reach = 0, left = reach, bleed = left } = across, box = blockBox(block, across);
   if (block.kind === "front") return div().w(width).pt(12).pb(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).child(front(t, block.rows, width, freshNames));
@@ -272,7 +273,7 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
   }
   const step = block.kind === "code" && code?.step && stepRow(t, id, block, width, code, [...marks, ...found], onSelect);
   if (step) return div().w(width).pt(6).pb(14).when(Boolean(fresh), (e) => changeBar(t, fresh, 6, 14)(e)).text_color(t.foreground).child(step); // Nearer the line it belongs to.
-  if (block.kind === "code" && code) return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code, [...marks, ...found], onLink, onSelect));
+  if (block.kind === "code") return div().w(width).py(12).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 12)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(codeBox(t, id, block, width, code ?? {}, [...marks, ...found], onLink, onSelect));
   const text = [...marks, ...found].reduce((el, mark) => el.highlight_range(...mark), TextView.markdown(id, block.text).selectable(true).on_link_click(onLink).when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)));
   const wide = block.kind !== "text";
   const edge = left - reach;
@@ -282,15 +283,15 @@ export function drawPiece(t, id, blocks, index, across, { onLink, picture, openP
     .child(div().pt(12).pb(14).w(box.full + 2 * edge).px(edge).when(Boolean(fresh), (e) => changeBar(t, fresh, 12, 14, edge)(e)).text_size(14).line_height(1.6).text_color(t.foreground).child(table(t, id, block, text))))
     .child(Scrollbar.horizontal(`table-${id}`).mode("always").absolute().inset_0());
   const [top, bottom] = spaceAround(blocks, index);
-  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).when(block.kind === "code", (e) => e.map(codeFont())).child(block.kind === "table" ? table(t, id, block, text) : wide ? rounded(t, text) : text);
+  return div().ml(-box.out).w(box.wide).pt(top).pb(bottom).when(Boolean(fresh), (e) => changeBar(t, fresh, top, bottom)(e)).text_size(wide ? 14 : 16).line_height(1.6).text_color(t.foreground).child(block.kind === "table" ? table(t, id, block, text) : wide ? rounded(t, text) : text);
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 // Beside a title it grows with the letters, or it would look like a speck there.
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
-export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON }, tip, side) {
-  return lit(t, id, div()).size(box).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
+export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON, radius }, tip, side) {
+  return lit(t, id, div(), { radius }).size(box).flex_none().flex().items_center().justify_center().cursor_pointer().opacity(on || done ? 1 : 0).transition("opacity", 120)
     .text_color(done ? t.ansi2 : t.dim).map(tipOn(t, id, done ? "Copied" : tip, side))
     .hover((s) => s.text_color(done ? t.ansi2 : t.foreground))
     .on_click((_e, cx) => { cx.stop_propagation(); click(cx); cx.notify(); })
