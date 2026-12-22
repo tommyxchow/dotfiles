@@ -96,6 +96,50 @@ expect_ask 'git push && gh pr merge 7 && gh pr merge 1'      'PR 1'             
 expect_ask "bash -c 'gh pr merge 1 --squash'"                'PR 1'                     "a merge inside bash -c is checked"
 expect_ask 'gh pr merge 8 --squash'                          'Could not resolve'        "a failed gh asks and says why"
 expect_ask 'gh pr merge "$pr" --squash'                      'variable'                 "a PR in a variable asks"
+# A variable counts only when the command plainly gives it one value, or the guard would read another PR's body.
+for command in 'pr=7; for pr in 1 3; do gh pr merge "$pr"; done' 'pr=7; while read -r pr; do gh pr merge $pr; done <list' \
+  'pr=7; while true; do gh pr merge $pr; pr=$((pr+1)); done' 'pr=7; for i in 1 2; do gh pr merge $pr; ((pr++)); done' \
+  'pr=7; pr+=1; gh pr merge $pr' 'pr=7; [ -z "$x" ] || pr=1; gh pr merge $pr' 'pr=7; printf -v pr 1; gh pr merge $pr' \
+  'i=7; for i in 1 3; do pr=$i; gh pr merge $pr; done' 'pr=7; while true; do gh pr merge $pr; : $((pr++)); done' \
+  "pr=7; pr=1 bash -c 'gh pr merge \$pr'" 'export pr=7; export "pr=1"; gh pr merge $pr' \
+  'declare GUARD_TEST_PR=3; gh pr merge $GUARD_TEST_PR' 'while true; do gh pr merge $GUARD_TEST_PR; GUARD_TEST_PR=3; done' \
+  'for GUARD_TEST_PR in 1 3; do gh pr merge "$GUARD_TEST_PR"; done' "pr=7; bash -c 'for pr in 1 3; do gh pr merge \$pr; done'"; do
+  GUARD_TEST_PR=7 expect_ask "$command" 'variable' "a variable that can hold another PR asks"
+done
+TOOL=PowerShell expect_ask '$pr = 7; foreach ($pr in 1, 3) { gh pr merge $pr }' 'variable' "PowerShell: so does a foreach's"
+TOOL=PowerShell expect_ask '$pr = 7; $PR += 1; gh pr merge $pr' 'variable'           "PowerShell: and one added to"
+TOOL=PowerShell expect_ask '$n = 7; foreach ($n in 1, 3) { $pr = $n; gh pr merge $pr }' 'variable' "PowerShell: and one taken from a loop's"
+TOOL=PowerShell expect_quiet '$pr = 7; gh pr merge $pr'      "PowerShell: a variable set once is read"
+TOOL=PowerShell expect_ask '$pr = (gh pr list --json number | ConvertFrom-Json)[0].number; gh pr merge $pr' 'variable' "PowerShell: and one a command gives"
+TOOL=PowerShell expect_ask '$pr = 7; 1, 3 | % { $pr = $_; gh pr merge $pr }' 'variable' "PowerShell: and one set for each of a list"
+expect_ask 'pr=7; function f { pr=1; gh pr merge $pr; }; f'  'variable'                 "one set in a function asks"
+# A variable that can change doesn't hide that the command is a merge.
+for command in 'owner=o; base="repos/$owner/r"; gh api -X PUT "$base/pulls/1/merge"' 'repo=o/r; n=1; path=repos/$repo/pulls/$n; gh api --method PUT $path/merge' \
+  'gh pr view 1; m=GET; [ -n "$x" ] && m=PUT; gh api -X $m repos/o/r/pulls/1/merge' 'gh pr view 1; a=view; a=merge; gh pr $a 1'; do
+  expect_ask "$command" 'variable' "a merge written with variables asks"
+done
+TOOL=PowerShell expect_ask '$repo = "o/r"; $base = "repos/$repo/pulls"; gh api -X PUT "$base/1/merge"' 'variable' "PowerShell: so does one"
+expect_quiet 'x=1; x=2; gh pr merge 1 --disable-auto $x'     "turning auto-merge off still isn't a merge"
+# A flag in a variable can name another repo or host, whose PR 7 isn't this one's.
+for command in 'repo=o/r; flag=--repo=$repo; gh pr merge 7 $flag --squash' 'R=; [ -n "$x" ] && R=--repo=o/r; gh pr merge 7 $R' \
+  'repo=o/r; flag=-R$repo; gh pr merge $flag 7' 'dom=example.com; host=ghe.$dom; gh api --hostname $host -X PUT repos/a/b/pulls/7/merge' \
+  'dom=example.com; host=--hostname=ghe.$dom; gh api $host -X PUT repos/a/b/pulls/7/merge' 'H=; [ -n "$x" ] && H=--hostname=ghe.example.com; gh api -XPUT $H repos/a/b/pulls/7/merge' \
+  'gh pr merge 7 `cat flags`' 'gh pr merge 7 --squash "$(cat flags)"'; do
+  expect_ask "$command" 'variable' "a merge whose repo or host can be in a variable asks"
+done
+for command in 'gh pr merge 7 --squash >"$log" 2>&1' 't=a; t=b; gh pr merge 7 --subject "$t"' 'b=x; b=y; gh pr merge 7 -b $b --squash' \
+  'sha=a; sha=b; gh api -X PUT repos/a/b/pulls/7/merge -f "sha=$sha"' 'q=.a; q=.b; gh api -X PUT repos/a/b/pulls/7/merge --jq $q' 'q=.a; q=.b; gh pr merge 7 --match-head-commit "$q"'; do
+  expect_quiet "$command" "a variable that can't name another repo is no reason to ask"
+done
+TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash 2>$null'  "PowerShell: nor is an output thrown away"
+# The hook has 30 seconds, and one that runs out lets the merge through. This took a minute when each gh read it all again.
+long=$(for n in $(seq 250); do printf 'n%s=1; gh pr edit "$n%s"\n' "$n" "$n"; done)
+started=$SECONDS
+expect_ask "$long"$'\ngh pr merge "$n1"'                      '## Migration'             "a merge after many gh commands is read"
+[ $((SECONDS - started)) -lt 15 ] || { echo "FAIL  a long command took $((SECONDS - started))s to read"; failed=1; }
+expect_quiet 'pr=7; echo "merging pr $pr, then $((pr+1))"; gh pr merge "$pr" --squash' "a variable set once is read"
+expect_ask 'pr=1; gh pr merge "$pr" --squash'                '## Migration'             "and its PR's body counts"
+GUARD_TEST_PR=1 expect_ask 'gh pr merge "$GUARD_TEST_PR"'    '## Migration'             "one from the environment is read too"
 TOOL=PowerShell expect_ask 'gh pr merge 1 --squash'           '## Migration'             "PowerShell: a Migration heading asks"
 TOOL=PowerShell expect_quiet 'gh pr merge 7 --squash'         "PowerShell: a clean body runs"
 expect_quiet 'gh pr merge 2 --squash'                        "headings in fences and words in prose don't count"
@@ -151,6 +195,7 @@ expect_view 'GH_HOST=$h gh pr merge 7'                        'host=$'          
 expect_view 'GH_HOST=ghe.example.com true && gh pr merge 7'   'host=$'                    "an env word on another command isn't passed"
 
 # The repo reaches gh pr view from each way to name it, and gh api's --hostname as GH_HOST.
+expect_view 'flag=--repo=o/r; gh pr merge 7 $flag'             'pr view 7 --repo o/r'     "a flag in a variable set once is read"
 expect_view 'gh pr -R someone/app merge 7'                    'pr view 7 --repo someone/app' "a repo before the word merge is passed"
 expect_view 'gh api -X PUT repos/someone/app/pulls/7/merge'   'pr view 7 --repo someone/app' "gh api's repo is passed"
 expect_view 'gh api -XPUT repos/{owner}/{repo}/pulls/7/merge' 'pr view 7 --json'          "gh api's {owner}/{repo} is this repo's"
