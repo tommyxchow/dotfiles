@@ -13,7 +13,7 @@ sweep() {
     [ -L "$path" ] || continue
     case "$LINKED" in *"|$path|"*) continue ;; esac
     t="$(readlink "$path")"
-    if [ "${t#"$DOTFILES"}" != "$t" ] || { [ ! -e "$path" ] && [ "${t#*dotfiles}" != "$t" ]; }; then
+    if [ "${t#"$DOTFILES/"}" != "$t" ] || { [ ! -e "$path" ] && [ "${t#*dotfiles}" != "$t" ]; }; then
       rm -f "$path"
       printf "  PRUNE %s\n" "$path"
     fi

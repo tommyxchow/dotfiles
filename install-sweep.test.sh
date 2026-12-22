@@ -31,6 +31,10 @@ plant "$HOME/.claude/skills/gone"         "$DOTFILES/plugins/tc/skills/gone"
 plant "$HOME/.claude/agents/old.md"       "$DOTFILES/.claude/agents/old.md"
 # Left by a dotfiles checkout that was deleted.
 plant "$HOME/.local/bin/stale"            "$tmp/old-dotfiles/bin/stale"
+# Another checkout whose name starts the same, like a work fork beside this one.
+mkdir -p "$DOTFILES-work/bin"
+printf 'x\n' > "$DOTFILES-work/bin/work-tool"
+plant "$HOME/.local/bin/work-tool"        "$DOTFILES-work/bin/work-tool"
 # Linked by this run, made on this machine, or dangling into something else.
 plant "$HOME/.claude/hooks/push-guard.sh" "$DOTFILES/.claude/hooks/push-guard.sh"
 plant "$HOME/.local/bin/wait-for"         "$DOTFILES/bin/wait-for"
@@ -59,6 +63,7 @@ expect_pruned "$HOME/.local/bin/stale"            "a link into a deleted dotfile
 expect_kept   "$HOME/.claude/hooks/push-guard.sh" "a hook this run linked stays"
 expect_kept   "$HOME/.local/bin/wait-for"         "a helper this run linked stays"
 expect_kept   "$HOME/.claude/hooks/my-hook.sh"    "a hook made on this machine stays"
+expect_kept   "$HOME/.local/bin/work-tool"        "a working link into a folder named like this one stays"
 expect_kept   "$HOME/.local/bin/other-missing"    "a dead link into something else stays"
 
 # Settings name a hook that's linked, one whose link the sweep just pruned,
