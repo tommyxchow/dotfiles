@@ -5,7 +5,7 @@
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, layoutOptions, settings, theme } from "herdr";
-import { listOf, columnsOf, headless, literal, cells, codeOf, plain } from "./markdown.js";
+import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { codeFont } from "./code-font.js";
 import { folderIn, overflows, textPx } from "./lines.js";
@@ -102,10 +102,6 @@ export function blockBox(block, across) {
   return { ...centered(Math.max(column, Math.min(room, wants)), across), full };
 }
 
-const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
-const wordsOf = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-// Whether an image's alt text says nothing of what's in it, like "Screenshot".
-export const isFiller = (alt) => wordsOf(alt).every((word) => FILLER.has(word));
 // What a picture shows, from its alt text, for a line under it. None for one that only says its heading
 // or its file's name again, or for a small one like a badge.
 export function captionOf(blocks, index, size) {

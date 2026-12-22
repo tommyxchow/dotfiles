@@ -433,6 +433,11 @@ function readCode({ text }) {
   return { language: /^(?:text|txt|plain|plaintext)$/i.test(language) ? "" : language, file, reads: !kind || WORDS.test(kind), code: code.join("\n"), named: info.length, id: hash(text), longest: Math.max(0, ...code.map(cells)) };
 }
 
+export const FILLER = new Set(["a", "an", "the", "of", "in", "and", "with", "for", "to", "on", "its", "image", "picture", "screenshot"]);
+export const wordsOf = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+// Whether an image's alt text says nothing of what's in it, like "Screenshot".
+export const isFiller = (alt) => wordsOf(alt).every((word) => FILLER.has(word));
+
 // A table's columns, each as the words in its cells, or none for any other piece. Every draw asks, so each is read once.
 const tables = new WeakMap();
 export function columnsOf(block) {
