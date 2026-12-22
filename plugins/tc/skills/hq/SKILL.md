@@ -63,7 +63,7 @@ When you tell me about a problem, a gap, or something that misled me, the same m
 
 **When I send several messages before you reply**, quote each one in a few words above its answer, in the order I sent them, so I can see none was skipped. One you already answered gets one line, like "answered at 2:40pm: it's live", and no second lookup.
 
-**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question's picture, options, and pick together. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc, unless one needs its picture on my phone.
+**The block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says. Copy the worker's options in word for word, since the chat line leaves them out. When that file puts questions whole in chat, skip the doc, unless one needs its picture on my phone.
 
 Call a doc by the title the Inbox shows, never its file name, with the numbers of the questions in it, so I can match your list to the Inbox row by row. Give a PR or ticket number a few plain words the first time it appears, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 

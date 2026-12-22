@@ -12,8 +12,8 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names. In a doc that needs me, its first item says what the task is and where it stands, and links the task's plan when it has one, since I come to it from another task and may not remember this one.
 - **What's new:** a doc updated in place leads with what is new, right under the TL;DR: a short `New since <when>` list, each item one line that links to its section, with anything that needs me first. Settled material moves down under one `Settled` heading, in the order it was decided, shortened to the decision and its why; it is never left above what is open.
 - **One picture,** when the doc is about how something looks or flows.
-- **Other questions.** Each one is a heading like `## 20. Which font?` with its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked, and moves under `Settled` as above.
-- A picture or table that a question depends on sits right above that question, never below it or under an older picture, so I look first and pick second.
+- **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked, and moves under `Settled` as above.
+- A picture or table that a question depends on goes inside that question: under its heading and its one-line description, right above the options, never above the heading or below the options, so I look first and pick second.
 
 ## The body, by kind
 
