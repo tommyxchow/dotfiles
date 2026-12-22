@@ -42,6 +42,10 @@ else
   echo "no board yet"
 fi
 
+echo "== Inbox against the board"
+mismatched=$(bash "$here/inbox-check.sh")
+echo "${mismatched:-nothing to report}"
+
 echo "== Failed pushes to main, today and yesterday"
 if command -v activity >/dev/null 2>&1; then
   yesterday=$(date -d yesterday +%F 2>/dev/null || date -v-1d +%F 2>/dev/null)
