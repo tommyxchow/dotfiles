@@ -4563,6 +4563,12 @@ const cardOf = (draw) => find(draw(), "top-card"), pointsOf = (draw) => findAll(
 const markedIn = (draw) => findAll(find(draw(), "tldr"), (n) => n.calls?.some(([name]) => name === "highlight_range")).map((n) => n.arg.text.slice(...n.calls.find(([name]) => name === "highlight_range")[1].slice(0, 2)));
 const pieceText = (draw, name, i) => text(find(draw(), `piece-${key(name)}|${i}`));
 
+test("what a doc needs from you runs under its button once it doesn't fit beside it", async () => {
+  const says = async (ask) => { const { docs, draw, cx } = await open({ "a.md": `# A\n\nVerdict: needs you: ${ask}.\n` }, here); docs.width = 1400; docs.show(key("a.md"), cx); return text(cardOf(draw)).replace(/\s+/g, " "); };
+  assert.match(await says("pick one"), /Needs youPick one\.Mark as done/);
+  assert.match(await says("pick what a customer sees while a refund is on its way, and say whether partial refunds wait"), /Needs youMark as donePick what/);
+});
+
 test("a doc's TL;DR shares the top card with its verdict, and isn't drawn again on the page", async () => {
   const { docs, draw, cx } = await open({ "a.md": `# Menus\n\nVerdict: good, nothing for you${SUMMED}`, "none.md": "# None\n\nVerdict: good, nothing for you\n\nText.\n", "bare.md": `# Bare${SUMMED}`, "plain.md": "# Plain\n\nText.\n" });
   docs.show(key("a.md"), cx);
