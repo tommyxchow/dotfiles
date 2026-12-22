@@ -112,6 +112,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
+const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
@@ -258,11 +259,12 @@ export default class Docs extends View {
     cx.spawn((cx) => this.load(cx));
     if (!this.row && !this.docs) cx.timer.after(SLOW, (cx) => { this.slow = true; cx.notify(); });
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
-    if (this.row) { this.keepUp(cx); return; }
+    if (this.row) { this.keepUp(cx); cx.timer.every(1000, (cx) => this.loadAgain(cx)); return; }
     if (this.docs) { this.tidyOpen(cx); this.takeHandoff(cx); } // The row's list is here already, so no other doc flashes by.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.timer.every(TICK, (cx) => { if (playing()) return; saveNext(); namePanes(); this.nameOwnTab(cx); this.activity.find(cx); this.takeHandoff(cx); this.readToFind(cx); this.sayShown(); for (const menu of this.menus()) menu.closeIfLeft(cx); this.arrive(cx); this.followScroll(cx); this.reading(cx); this.notePlace(); this.lookOnceDrawn(cx); this.sayWhere(); this.answers.renew(); this.newDay(cx); const doc = this.doc(); this.answers.rest(doc); if (doc) { this.answers.tick(doc); if (this.comments.tick(doc)) cx.notify(); } this.freeKeys(); });
     cx.timer.every(1000, (cx) => { if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active); });
+    cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
@@ -345,9 +347,12 @@ export default class Docs extends View {
     console.log(`tc-docs: marked ${paths.length - missing.length} ${done ? "done" : "read"}${missing.length ? `. ${missing.map((path) => this.notNamed(path.trim())).join(". ")}` : ""}`);
   }
 
+  // Herdr can drop what a mod had just begun when it's reloaded twice in a row, and the page would stay empty.
+  loadAgain(cx) { if (!this.docs && !this.error && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx)); }
+
   // Whether the list was read, and not only the one from before.
   async load(cx) {
-    let read = false;
+    let read = false; this.askedAt = Date.now();
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
       if (playing()) await cx.sleep(playing());

@@ -2527,6 +2527,31 @@ test("without room for the bar, or with one kind of doc only, it's gone and the 
   assert.equal(unreadHeading(gone("all unread")), "4");
 });
 
+test("a first read of the docs that Herdr dropped is asked for again, by a page and by the sidebar's row", async () => {
+  for (const part of [null, "row"]) {
+    let asked = 0;
+    const list = async () => ({ code: 0, stdout: "", stderr: "" });
+    host.reset({ appHome: tempFolder("docs-test-"), window: { platform: "macos", visible: true }, props: part && { part }, exec: () => (asked++ ? list() : new Promise(() => {})), readTextFile: async () => null });
+    const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs(), cx = context();
+    docs.init(null, cx); docs.docs = null; // As in a window just opened, where no copy has read them yet.
+    await settle();
+    const passes = async () => { for (const tick of cx.ticks) tick(cx); await settle(); };
+    await passes();
+    assert.equal(docs.docs, null, "one that's only slow is waited for");
+
+    docs.askedAt -= 60_000; await passes();
+    assert.deepEqual(docs.docs, []);
+  }
+});
+
+test("a dropped read of what was read before holds up no later one", async () => {
+  let asked = 0;
+  await open(DOCS, { readTextFile: async (path) => (path.endsWith("docs-read.json") ? (asked++ ? null : new Promise(() => {})) : DOCS[path.slice(PLANS.length + 1)] ?? null) });
+  const { loadDocs } = await loadMod("tc-docs/store.js");
+  asked = 0; loadDocs();
+  assert.equal((await loadDocs()).length, 2);
+});
+
 test("a failed reload takes the bar away, since the docs it counts are old", async () => {
   const { docs, draw, cx } = await standing();
   host.state.exec = async () => ({ code: 1, stdout: "", stderr: "no disk" });

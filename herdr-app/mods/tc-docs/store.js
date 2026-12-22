@@ -232,9 +232,14 @@ function reopen(doc) {
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
 // props, so a doc read in one page would look unread in another: they get a file.
 const LINES = "docs-read.json";
-let readLines = {}, loadingLines = null;
-const loadLines = () => (loadingLines ??= readTextFile(`${slash(appHome())}/${LINES}`)
-  .then((text) => { readLines = { ...JSON.parse(text ?? "{}"), ...readLines }; }).catch(() => {}));
+let readLines = {}, linesHere = false;
+// Herdr can drop a read when the mod starts over right after it began, and that one never ends. So every load asks for
+// itself until one has it, or all of them would wait for the first.
+const loadLines = async () => {
+  if (linesHere) return;
+  try { const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}"); if (!linesHere) readLines = { ...kept, ...readLines }; } catch {} // None yet.
+  linesHere = true;
+};
 // One write at a time, each with everything so far, so of those that queue only the last is made. A page that
 // closes stops its script midway, so its write never ends, and the next one waits for it only this long. Herdr has
 // no timer without a page, so theirs asks for what waits (`next`).
