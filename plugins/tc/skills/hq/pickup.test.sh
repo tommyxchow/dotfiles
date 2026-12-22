@@ -17,9 +17,11 @@ mkdir -p "$hq" "$stub/bin" "$state/activity" "$state/hq/closes/seen" "$tmp/home/
 cp "$here/pickup.sh" "$here/hq-waits.sh" "$here/inbox-check.sh" "$here/board.sh" "$hq/"
 [ -f "$here/process-table.sh" ] && cp "$here/process-table.sh" "$hq/"
 
-# hc get gives a terminal's label from $STUB/label-<address>, hq by default.
+# hc get gives a terminal's label from $STUB/label-<address>, hq by default. $STUB/fails names
+# a call that fails, as "ls" or "get <address>".
 cat >"$stub/bin/hc" <<'EOF'
 #!/bin/bash
+if grep -qx "$*\|$1 $2" "$STUB/fails" 2>/dev/null; then exit 1; fi
 case "$1" in
   get) printf '{"labels":{"tc.agent":"%s"}}\n' "$(cat "$STUB/label-$2" 2>/dev/null || echo hq)" ;;
   ls) if [ "$2" = --label ]; then echo '{"terminals":[]}'; else cat "$STUB/ls.json"; fi ;;
@@ -86,6 +88,14 @@ section "Inbox against the board" | grep -q "^Question 3 on the board has b as i
 agents=$(section "Live agents" | cut -d' ' -f1 | tr '\n' ' ')
 [ "$agents" = "t2 t3 t4 " ] || { echo "FAIL  a starting agent is listed and a server isn't, got: $agents"; failed=1; }
 section "Machine" | grep -qE '^3 live agents, [0-9]+ GB disk free, [0-9]+ GB memory free' || { echo "FAIL  this machine's agents, disk and memory are counted, got: $(section "Machine")"; failed=1; }
+
+# With a session's name unknown, its close can't be told from one a gone session left.
+echo "get t3" >"$stub/fails"
+closes=$(out=$(run); section "Close files")
+case "$closes" in *delete*) echo "FAIL  no close is to delete while a live session's name can't be read, got: $closes"; failed=1 ;; esac
+echo "ls --json" >"$stub/fails"
+[ "$(run)" = "pickup: hc ls failed" ] || { echo "FAIL  a failed listing never reads as nothing running"; failed=1; }
+rm "$stub/fails"
 
 [ "$failed" = 0 ] && echo "All pickup tests pass."
 exit "$failed"

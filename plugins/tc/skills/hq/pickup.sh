@@ -4,6 +4,8 @@
 # check. It reads only. Written for
 # Tommy's machines: Windows Git Bash first, with macOS and Linux where cheap.
 [ -n "$HC_TERMINAL_ID" ] || { echo "pickup: HC_TERMINAL_ID is not set, so there is no hq" >&2; exit 1; }
+# Without it a failed hc would hide behind tr and read as nothing running.
+set -o pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 state="$HOME/.local/state/hq"
 board="$state/board.md"
@@ -66,13 +68,14 @@ fi
 echo "== Close files"
 # The names of the live sessions: an hc name, or for one an earlier HQ picked up,
 # its label. A close of theirs is worth reading with no board line. A child of
-# this HQ isn't asked for its label, for the reason given below.
+# this HQ isn't asked for its label, for the reason given below. One that can't
+# be told leaves a ? here, and then no close is called untracked.
 # Each case pattern has its opening bracket, since bash 3.2 would otherwise end
 # the substitution at the closing one.
 live=$(printf '%s' "$terminals" | jq -r --arg me "$HC_TERMINAL_ID" '.terminals[]
   | select(.address != $me and .status != null and (.state // "live") == "live")
   | .name // (if .parent == $me then empty else "?\(.address)" end)' | tr -d '\r' | while IFS= read -r name; do
-  case "$name" in (\?*) label "${name#?}" tc.agent ;; (*) printf '%s\n' "$name" ;; esac
+  case "$name" in (\?*) label "${name#?}" tc.agent || echo "?" ;; (*) printf '%s\n' "$name" ;; esac
 done)
 # The names board lines start with. Both lists are asked about in the shell, since
 # a grep and a basename for each of a few hundred closes took 16 seconds on Windows.
@@ -86,6 +89,8 @@ for f in "$state"/closes/*.md; do
     found="$found $name (tracked)"
   elif has_line "$live" "$name"; then
     found="$found $name (live with no board line: read it)"
+  elif has_line "$live" "?"; then
+    found="$found $name (a live session's name couldn't be read, so leave it)"
   else
     found="$found $name (untracked: delete)"
   fi
@@ -97,7 +102,7 @@ for f in "$state"/closes/seen/*.md; do
   name=${f##*/} name=${name%.md}
   has_line "$on_board" "$name" || has_line "$live" "$name" || seen="$seen $name"
 done
-[ -z "$seen" ] || echo "seen/ holds closes of untracked workers (delete):$seen"
+[ -z "$seen" ] || has_line "$live" "?" || echo "seen/ holds closes of untracked workers (delete):$seen"
 
 echo "== Live agents other than you"
 # hc names a server's program, like pnpm, as its agent, so an agent is told as
@@ -128,8 +133,6 @@ waits=$( [ -n "$root" ] && bash "$here/hq-waits.sh" "$root" 2>/dev/null)
 echo "${waits:-unknown} hc wait --children under you"
 
 echo "== Your open PRs in repos a worker line names"
-# Without it a failed gh would hide behind tr and read as no open PRs.
-set -o pipefail
 prs=$(gh search prs --author=@me --state=open --json url,title --limit 20 \
   --jq '.[] | "\(.url) \(.title)"' 2>/dev/null | tr -d '\r') || prs="lookup failed"
 if [ "$prs" = "lookup failed" ]; then
