@@ -4,20 +4,22 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 
 **Older versions are kept**, saved at the end of each turn. For what a doc said before, `git -C ~/docs log -- <task>/plan.md` lists its versions, and `git -C ~/docs show <commit>:<task>/plan.md` prints one. Never commit there yourself or give it a remote.
 
+**Write a doc the way you'd explain it to me at my desk.** Short paragraphs of connected sentences carry the story: what this is, what happened, and why it matters. Use a list for what I'd scan, compare, or do in order, like options, steps, or parallel facts, and make each item a sentence that makes sense alone. Before you open it, read it through once: where it sounds like a log or a row of labels, write it as sentences. When a doc grows through the day, rewrite the page so it reads as if written once, and never add a dated line for each change outside a plan's History.
+
 ## The top, in this order
 
 - **Title:** what the doc is about in my words, not the task's slug.
 - **Verdict line.** Change it in the same turn that what I owe changes, before any other work: when I answer, when my new notes send you back to rework what the doc asked me to look at, when the ask goes moot, or when a new one opens. A doc that says it needs me while you are still changing the thing is a false alarm on my Docs homepage; while reworking it reads like `Verdict: good, nothing for you: reworking on your notes, a new picture follows`. Once the advice in a research or review doc is acted on, its verdict becomes `Verdict: applied: <what changed because of it>`, which takes it off what's worth reading there; the session that applies it makes that change.
 - **The one action.** A doc that needs me puts the one thing to do right under the verdict, as an action I can take without reading on: a clickable question with the recommended option first where a pick settles it, or else the exact step. Anything I have to type or run goes in a code block of its own, right under a line that ends in a colon and says where, like "Paste this into the `nav` session:" or "Run this:", because Docs puts a button there that opens that session with the words typed in, or copies them. The button has its own short label, like "Go to session", so never write one. A word or two can stay in one sentence, as "Type `yes` in the `nav` session." One action leads; other choices and the detail follow for when I read the whole doc.
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names. In a doc that needs me, its first item says what the task is and where it stands, and links the task's plan when it has one, since I come to it from another task and may not remember this one.
-- **What's new:** a doc updated in place leads with what is new, right under the TL;DR: a short `New since <when>` list, each item one line that links to its section, with anything that needs me first. Settled material moves down under one `Settled` heading, in the order it was decided, shortened to the decision and its why; it is never left above what is open.
+- **What's new:** a doc updated in place says what is new in one to three plain sentences right under the TL;DR, linked to what changed, with anything that needs me first. Settled material moves down under one `Settled` heading, in the order it was decided, shortened to the decision and its why; it is never left above what is open.
 - **One picture,** when the doc is about how something looks or flows.
 - **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line saying what was picked, and moves under `Settled` as above.
 - A picture or table that a question depends on goes inside that question: under its heading and its one-line description, right above the options, never above the heading or below the options, so I look first and pick second.
 
 ## The body, by kind
 
-Leave out a section with nothing to say, and add one the doc needs.
+These are the parts in their order, not a call for bullets. Leave out a section with nothing to say, and add one the doc needs.
 
 - **Plan:** Where it stands (done, left, not checked, as checkboxes). Decisions. How it works. Done when. Out of scope. Then a rule line, and under it For the next session (files, scripts, commit ids) and History, newest first.
 - **Picks:** a section per choice with its picture, what it adds and what it costs. What I took from elsewhere. Not checked. What gets built first.
@@ -27,11 +29,11 @@ Leave out a section with nothing to say, and add one the doc needs.
 
 ## Markdown
 
-- **Bold** opens a list item with its label and marks nothing else.
+- **Bold** opens a list item where a few words help me find it, as the start of its sentence and not a label before a fragment, and marks nothing else.
 - *Italics* mark the standing of a claim in passing, like *not checked* or *can't be undone*, and a word used as a word.
 - A quote block holds my words word for word, or the one warning a doc has, opened with a bold label. Two a doc at most.
 - Checkboxes for what is done or left. A numbered list only for steps in order or items I'll name by number.
 - A table only for a grid: three or more facts about each row, and no cell past two sentences. Otherwise a list.
-- A heading says what its section found. Three levels at most.
+- A heading covers more than a sentence or two and says what its section found. Three levels at most.
 - Link a doc, commit or page on its name, and embed a picture, never its path.
 - Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.
