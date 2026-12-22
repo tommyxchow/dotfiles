@@ -27,7 +27,7 @@ import { NEEDS, STALE_MS, WORK } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { DRIFT } from "./shared/motion.js";
+import { AIMS, DRIFT } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -74,7 +74,7 @@ export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
     this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.clicks = new Clicks();
-    this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.looked = new LastLook(); this.held = new HeldList(); this.heldReviews = new HeldList(); this.allNeeds = this.allAsked = false; this.movedAt = 0; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
   }
 
@@ -144,11 +144,11 @@ export class HomePage {
     const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
     this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now), reviews = work && !work.stale ? this.heldReviews.asks ?? work.reviews ?? [] : [];
-    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
+    const view = { at, motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews, log: this.log, docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, looked: this.looked, held: this.held, rests: () => this.movedAt + AIMS - Date.now(), allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
-    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scroll().track_scroll(scroll)
+    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).on_mouse_move(() => { this.movedAt = Date.now(); }).size_full().overflow_y_scroll().track_scroll(scroll)
       .child(div().relative().w_full().flex_none()
         .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
         .child(div().id("page-rows").pl(at.left).pt(top).pb(64)

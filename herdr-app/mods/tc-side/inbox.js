@@ -16,7 +16,7 @@ import { cardRoom } from "./rail.js";
 import { splitPx, tellNeed, toggleSidebar } from "./sidebar.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { asksNow, taskOf, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
+import { asksNow, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader, NAME_GAP } from "./shared/activity-view.js";
 import { answersOf, dayOf } from "./shared/activity.js";
@@ -404,10 +404,10 @@ export class Inbox {
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone.
     let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
-    if (card.open && !names.length && !(card.look && lately) && !this.laid.some(({ past }) => !past)) this.shut();
+    if (card.open && !names.length && !(card.look && lately) && !this.leaves.length) this.shut();
     if (!card.open) { this.reveal = rows = null; this.leaves = []; motionOf(t)?.forget(CARD_LIST); }
     const cell = names.length ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, big(names.length)).when(card.open, (el) => el.bg(`${needsHue(t, true)}33`))
-      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(t.ansi2)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
+      : clear || card.open ? railCell(t, "answer-clear", card.open ? "" : "Inbox: nothing needs you", svg(CHECK).size(16).text_color(clear ? t.ansi2 : t.muted)).when(!card.open && !lately, (el) => el.on_click(() => unfold())) : null;
     return v_flex().items_center().child(this.rule(t, RAIL_ROOM).w_full()).child(h_flex().h(RAIL_ROOM).items_center().children(!cell ? [] : names.length || lately || card.open
       ? [Popover.new("answer-card").anchor("top_left").open(card.open).track_focus(card.handle).on_open_change((open, cx) => this.showCard(open, cx)).trigger(cell).when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))]
       : [cell]));
@@ -517,7 +517,7 @@ export class Inbox {
   // Whether something that left the list was dealt with, rather than taken back or put elsewhere in it.
   isSettled({ agent, ask, doc }) {
     if (agent) return this.sessions.some(({ address }) => address === agent.address) && !needingYou(listedAgents(terminals()), terminals()).includes(agent.address);
-    return ask ? Boolean(this.answering.answer(ask).sent) : !(shared(NEEDS_DOCS) ?? []).some(({ path }) => path === doc.path);
+    return ask ? Boolean(this.answering.answer(ask).sent) : isDealtWith(doc.path, shared(NEEDS_DOCS), shared(DOC_LIST));
   }
   // As a row starts to leave: what was sent is kept with it, since the board can drop the question while it's still in sight,
   // and its choices and the button under it close with it.

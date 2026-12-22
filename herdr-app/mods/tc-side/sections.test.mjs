@@ -282,7 +282,7 @@ test("nothing closes up while the pointer is still on its way over the Inbox", a
 test("an agent you answered and a doc that's settled leave with a check too, and one whose terminal died without", async (t) => {
   const agent = (address, status) => ({ address, state: "live", name: `at-${address}`, program: claude, status, report: { msg: "Run it?" } });
   const all = (...agents) => ({ terminals: [hq, ...agents], agents: [{ address: "t1", pane: "p1" }, ...agents] });
-  const { row, checked, later } = await moving(t, all(agent("t2", "blocked"), agent("t3", "blocked")));
+  const { row, checked, later } = await moving(t, { ...all(agent("t2", "blocked"), agent("t3", "blocked")), shared: { "tc.docs.needs": needs, "tc.docs.list": needs, "tc.side.split.px": 900 } });
   assert.ok(row("stopped-t2") && row("stopped-t3"));
   Object.assign(host.state, all(agent("t2", "working")));
   host.state.shared["tc.docs.needs"] = [needs[0]];
@@ -290,6 +290,48 @@ test("an agent you answered and a doc that's settled leave with a check too, and
   assert.ok(!row("stopped-t3") || !checked("stopped-t3"));
   later(1600); row("stopped-t2"); later(500);
   assert.deepEqual([row("stopped-t2"), row("stopped-t3"), row(`needs-${needs[1].path}`)], [null, null, null]);
+});
+
+test("a doc that's deleted or moved leaves without a check, since nobody dealt with it", async (t) => {
+  const { row, checked } = await moving(t, { shared: { "tc.docs.needs": needs, "tc.docs.list": needs, "tc.side.split.px": 900 } });
+  assert.ok(row(`needs-${needs[1].path}`));
+  Object.assign(host.state.shared, { "tc.docs.needs": [needs[0]], "tc.docs.list": [needs[0]] });
+  assert.ok(!row(`needs-${needs[1].path}`) || !checked(needs[1].path));
+});
+
+test("a question isn't in Decided while it's still on its way out", async (t) => {
+  const { row, later, press, side } = await moving(t), { inbox } = side;
+  press("question-row-9", "choice-9-a", "send-hq"); await settle();
+  inbox.lately = [{ id: "9", key: "9", row: "#9", entry: "e", title: "Save the rule", pick: "a", says: "yes", over: [], by: "hq", doc: null, at: Date.now() }];
+  assert.ok(row("question-row-9")); assert.equal(row("section-decided"), null);
+  later(1600); row("question-row-9"); later(500); row("question-row-9");
+  assert.ok(row("section-decided"));
+});
+
+test("with motion off an answered question is in Decided as soon as it has left", async (t) => {
+  const { row, later, press, side, cx } = await moving(t), { inbox } = side, { setStill } = await import("../../shared/motion.js");
+  press("question-row-9", "choice-9-a", "send-hq"); await settle();
+  setStill(true); // After the first draw, which asks the system.
+  try {
+    inbox.lately = [{ id: "9", key: "9", row: "#9", entry: "e", title: "Save the rule", pick: "a", says: "yes", over: [], by: "hq", doc: null, at: Date.now() }];
+    assert.ok(row("question-row-9"));
+    later(1600);
+    assert.ok(row("section-decided"), "in the draw it leaves in, since nothing asks for another");
+    assert.equal(row("question-row-9"), null);
+  } finally { setStill(false); }
+});
+
+test("the folded sidebar's card shows the last check, then closes, with older docs waiting or none", async (t) => {
+  for (const older of [[], [{ ...needs[0], at: Date.now() - 9 * 86_400_000 }]]) {
+    const { row, later, press, cx } = await moving(t, { files: { [BOARD]: "## Needs you\n- 9. hq: save the rule (pick a: yes).\n" }, shared: { "tc.docs.needs": older, "tc.docs.list": older } }, 48);
+    row("answer-card").handlers.on_open_change(true, cx);
+    press("choice-9-a", "send-hq"); await settle();
+    row("answer-card"); later(1000);
+    assert.ok(row("answer-card-inside"), "not before the check has been seen");
+    later(700); row("answer-card"); later(500); row("answer-card");
+    assert.equal(row("answer-card-inside"), null);
+    t.mock.timers.reset();
+  }
 });
 
 test("a draw that Herdr cuts off doesn't leave the Inbox with what was so then", async (t) => {

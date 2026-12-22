@@ -226,6 +226,8 @@ export class Motion {
       else if (!one.open) { if (!this.folds.has(id)) going.delete(key); }
       else if (now >= one.until) { const more = one.done ? held() : 0; if (more === Infinity) continue; if (more > 0) look(one, more); else { one.open = false; this.fold(id, false, cx); } }
     }
+    // With motion off nothing folds, and nothing would draw again to let it go.
+    for (const [key, one] of going) if (!one.open && !this.folds.has(`${name}-${key}`)) going.delete(key);
     const drawn = items.map((item) => ({ item, going: false, open: true, done: false }));
     // Each after what was drawn right above it, so one that finishes leaving never moves another that hasn't.
     was.forEach((item, i) => {

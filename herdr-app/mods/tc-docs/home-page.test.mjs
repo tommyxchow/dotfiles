@@ -336,6 +336,25 @@ test("a card shows a check only for what was dealt with, never for a question th
   assert.deepEqual(["1", "2", "3"].map(checked), [true, false, false]);
 });
 
+test("a doc's card shows a check once the doc is settled, and none when the doc was deleted or moved", async () => {
+  const doc = (n) => ({ id: `doc /${n}.md`, kind: "doc", title: `Read ${n}`, doc: n, path: `/${n}.md`, at: Date.now() }), page = await mod(shared(asks([doc("a"), doc("b")]), work()));
+  page.at("section-needs");
+  Object.assign(host.state.shared, { [NEEDS]: { at: Date.now(), ...asks([]) }, "tc.docs.needs": [], "tc.docs.list": [{ path: "/a.md", title: "a", at: 1 }] });
+  const checked = (n) => { const mark = page.at(`needs-doc /${n}.md-mark-check`); return mark ? style(mark, "w") > 0 : false; };
+  assert.deepEqual(["a", "b"].map(checked), [true, false]);
+});
+
+test("Home's cards don't close up while the pointer is on its way over them", async () => {
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2")]), work()));
+  const card = (ms) => later(ms, () => { host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) }; return page.at("needs-question 1-card"); });
+  page.at("section-needs"); card(0);
+  later(1400, () => findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_mouse_move)[0].handlers.on_mouse_move({}, page.cx));
+  card(1600);
+  assert.equal(page.docs.motion.folds.size, 0, "it has been seen, but the pointer moved just now");
+  card(2200);
+  assert.equal(page.docs.motion.folds.size, 1, "once it rests, it goes");
+});
+
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
   const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "not committed", counts: { added: "+3", removed: "−1" }, by: ["nav", "menu", "docs", "side"] };
   const page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])) });

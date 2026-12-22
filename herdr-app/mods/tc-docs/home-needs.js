@@ -20,7 +20,7 @@ import { count, day } from "./shared/format.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
-import { NEEDS_DOCS } from "./shared/docs-page.js";
+import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { flat, named } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
 
@@ -143,8 +143,8 @@ export function needs(t, view, cx) {
   const { needs, work, motion, at } = view, { headline, main: room, short } = at, said = headlineOf(needs), stands = needs?.stale ? HIDDEN : standsIn(work, view.reviews);
   const items = (needs?.items ?? []).map((item) => ({ key: item.id, ...item })), { shown, more } = cardsIn(items, at, view.allNeeds);
   // Only what was dealt with shows a check. One that was taken back, or that the cards have no more room for, just goes.
-  const here = new Set(items.map((item) => item.key)), waits = new Set((shared(NEEDS_DOCS) ?? []).map((doc) => doc.path));
-  const cards = motion.leaving(LEAVING, shown, cx, { done: (item) => !here.has(item.key) && (item.kind === "doc" ? !waits.has(item.path) : Boolean(needs?.went?.includes(item.id))) });
+  const here = new Set(items.map((item) => item.key)), needing = shared(NEEDS_DOCS), listed = shared(DOC_LIST);
+  const cards = motion.leaving(LEAVING, shown, cx, { done: (item) => !here.has(item.key) && (item.kind === "doc" ? isDealtWith(item.path, needing, listed) : Boolean(needs?.went?.includes(item.id))), held: view.rests });
   // One on HQ's board has a card of its own.
   const carded = new Set(items.filter((item) => item.kind === "question").map((item) => `${item.path}#${item.question}`));
   const asked = shown.map((item) => { const doc = item.kind === "doc" && view.docs?.find((one) => one.path === item.path); return doc ? asksIn(doc).filter((q) => !carded.has(`${item.path}#${q.id}`)) : []; });
