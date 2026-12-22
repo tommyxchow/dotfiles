@@ -142,11 +142,35 @@ side_repo mods/tc-side/store.js 'export const store = 2, more = 3;'
 side_repo mods/tc-side/about.js 'import { tldr } from "./tldr.js"; import { more } from "./store.js"; export const about = 2;'
 side_repo mods/tc-side/main.js 'import "./shared/a-top.js"; import "./about.js"; import "./store.js"; // 2'
 # Every file that changes in a mod's folder reloads it, so they go in together, whatever the order they're put aside in.
-into_mod() { for last in "$@"; do :; done; case "$last" in "$HERDR_APP_DIR"/mods/tc-side/*) echo "$tool" >> "$tmp/into" ;; esac; command "$tool" "$@"; }
+# A move can still fail partway, as on a file some program holds open, so one file at a time it never leaves an import
+# with no file. A move that stopped is this one cut short.
+into_mod() {
+  for last in "$@"; do :; done
+  case "$last" in "$HERDR_APP_DIR"/mods/tc-side/*) echo "$tool" >> "$tmp/into" ;; *) command "$tool" "$@"; return ;; esac
+  for each in "$@"; do
+    case "$each" in -* | "$last") continue ;; esac
+    command "$tool" -f "$each" "$last"
+    (cd "$installed" && for want in $(grep -ohE '"\./[^"]+\.js"' ./*.js | tr -d '"' | sort -u); do [ -e "$want" ] || echo "$want after ${each##*/}"; done) >> "$tmp/missing"
+  done
+}
 upgrade="$(cp() { tool=cp into_mod "$@"; }; mv() { tool=mv into_mod "$@"; }; run | sed -n 's|^  COPY  .*/mods/tc-side/\([^ ]*\) .*|\1|p' | tr '\n' ' ')"
 into="$(tr '\n' ' ' < "$tmp/into")"
-if [ "$into" != "mv mv " ] || ! cmp -s "$side/about.js" "$installed/about.js" || ! cmp -s "$DOTFILES/herdr-app/shared/z-new.js" "$installed/shared/z-new.js"; then
-  echo "FAIL  a mod's changed files go in with one move, and its shared ones with another; got: $into"
+if [ "$into" != "mv mv mv " ] || ! cmp -s "$side/about.js" "$installed/about.js" || ! cmp -s "$DOTFILES/herdr-app/shared/z-new.js" "$installed/shared/z-new.js"; then
+  echo "FAIL  a mod's changed files go in together: its shared ones, its own, then main.js; got: $into"
+  failed=1
+fi
+# A file some program holds open: mv says so, moves the others and fails.
+side_repo mods/tc-side/about.js 'export const about = 3;'
+side_repo mods/tc-side/main.js 'import "./about.js"; // 3'
+(set -e; trap 'rm -rf ${aside:+"$aside"}' EXIT; mv() { for each in "$@"; do case "$each" in */tc-side/about.js) return 1 ;; esac; done; command mv "$@"; }; PATH="$tmp/bin:$PATH"; copy_herdr_app_mods) >/dev/null 2>&1
+if grep -q '// 3' "$installed/main.js"; then
+  echo "FAIL  the new main.js stays out when a file it imports couldn't be put in"
+  failed=1
+fi
+run >/dev/null
+grep -q '// 3' "$installed/main.js" || { echo "FAIL  and the next install puts both in"; failed=1; }
+if [ -s "$tmp/missing" ]; then
+  echo "FAIL  each file goes in after the ones it imports; not there yet: $(tr '\n' ',' < "$tmp/missing")"
   failed=1
 fi
 if [ -n "$(find "$HERDR_APP_DIR" -maxdepth 1 -name '.install.*')" ]; then

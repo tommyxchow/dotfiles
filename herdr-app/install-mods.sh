@@ -52,14 +52,19 @@ copy_herdr_file() {
 # Moves the files put aside in folder $1 into the mod folder $2, together. Herdr reloads a mod as soon as a file in it
 # changes, so copying them there one by one was up to seven reloads an install, and each starts its text boxes over.
 # mod.json leads, as in herdr_mod_files, and a new folder is made only now, so that it's never without one for long.
+# The rest go in the order of the caller's $shared and $files, and main.js only once they're all in. A move can stop
+# partway, or go on past a file some program holds open, and a new main.js would then ask for a file that isn't there.
 move_herdr_files() {
-  local from="$1" to="$2"
+  local from="$1" to="$2" file
   mkdir -p "$to"
   if [ -f "$from/mod.json" ]; then mv -f "$from/mod.json" "$to/"; fi
-  set -- "$from"/shared/*.js
-  if [ -f "$1" ]; then mkdir -p "$to/shared" && mv -f "$@" "$to/shared/"; fi
-  set -- "$from"/*.*
-  if [ -f "$1" ]; then mv -f "$@" "$to/"; fi
+  set --
+  for file in $shared; do if [ -f "$from/shared/$file" ]; then set -- "$@" "$from/shared/$file"; fi; done
+  if [ $# -gt 0 ]; then mkdir -p "$to/shared" && mv -f "$@" "$to/shared/" || return; fi
+  set --
+  for file in $files; do if [ "$file" != main.js ] && [ -f "$from/$file" ]; then set -- "$@" "$from/$file"; fi; done
+  if [ $# -gt 0 ]; then mv -f "$@" "$to/" || return; fi
+  if [ -f "$from/main.js" ]; then mv -f "$from/main.js" "$to/"; fi
 }
 # The files named after folder $1, one per line, each after those of them it imports, since
 # Herdr can reload between two copies and would miss a file or an export not there yet. In a
