@@ -40,8 +40,11 @@ const TIMES_FROM = 200;
 const NAME_LEAST = 90;
 // Room for the report, a commit and a doc on one line beside the copy button.
 const CARD = 360;
-// How many reviews show before the rest are a press away: a morning's worth, with your own work still in sight under them.
-const REVIEWS_MOST = 5, ALL_REVIEWS = "reviews.all";
+// How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
+// in sight under them, and what Activity had since you last looked.
+const MOST = { [REVIEWS.id]: 5, activity: 7 };
+// What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
+const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
 // A week, so Monday still has Friday's.
@@ -111,7 +114,7 @@ export class Sections {
   inWork(t, width) {
     return this.groups().flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => {
       const fits = roomFor(rows, width), { shown, more } = this.cut(id, rows);
-      return [...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))), ...(more ? [this.moreRow(t, more)] : [])];
+      return [...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))), ...(more ? [this.moreRow(t, id, more)] : [])];
     }));
   }
   // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
@@ -121,20 +124,23 @@ export class Sections {
       const { shown, more } = this.cut(id, rows), first = alone && !i, fits = roomFor(rows, width);
       return [...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
         heading(t, id, name, { label: t.muted, count: rows.length }).mt(first ? 0 : HEADING_TOP).mb(HEADING_BOTTOM),
-        ...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, more)] : [])];
+        ...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, id, more)] : [])];
     });
   }
 
-  // A team can be asked for more than there's room for. It never folds just one, since the button takes its room.
-  cut(id, rows) {
-    if (id !== REVIEWS.id || rows.length <= REVIEWS_MOST + 1) return { shown: rows, more: null };
-    const all = localStorage.getItem(ALL_REVIEWS) === "true";
-    return { shown: all ? rows : rows.slice(0, REVIEWS_MOST), more: all ? "Show fewer" : `Show ${rows.length - REVIEWS_MOST} more` };
+  // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
+  // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
+  cut(id, rows, many = () => 1) {
+    const most = MOST[id] ?? Infinity;
+    if (rows.length <= most + 1) return { shown: rows, more: null };
+    const all = localStorage.getItem(`${id}.all`) === allOf(id);
+    return { shown: all ? rows : rows.slice(0, most), more: all ? "Show fewer" : `Show ${rows.slice(most).reduce((sum, row) => sum + many(row), 0)} more` };
   }
-  moreRow(t, says) {
+  moreRow(t, section, says) {
+    const id = `${section}-more`, key = `${section}.all`;
     this.motion = t.motion; // It knows when the pointer is on this.
-    return h_flex().id("reviews-more").h(ROW).flex_none().px(8).pl(8 + INDENT_PX).items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(lights(t, "reviews-more")).hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => { localStorage.setItem(ALL_REVIEWS, String(localStorage.getItem(ALL_REVIEWS) !== "true")); cx.notify(); }).child(says);
+    return h_flex().id(id).h(ROW).flex_none().px(8).pl(8 + INDENT_PX).items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(lights(t, id)).hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => { localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section)); cx.notify(); }).child(says);
   }
 
   // A row as a view of its own, where the view has set that up (shared/row-views.js).
@@ -165,15 +171,16 @@ export class Sections {
     return [...this.inWork(t, width), ...this.inActivity(t, width)];
   }
 
-  // All of today, a row for each session, so one that did ten things is one row that says so. Before today has
-  // anything, the last few from before it.
+  // Today, a row for each session, so one that did ten things is one row that says so. The newest few show, and the rest
+  // are a press away. Before today has anything, the last few from before it.
   inActivity(t, width) {
     const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX, today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
     const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
     const live = running();
     // One column for the times, as wide as the widest of them, or none on a sidebar where it would leave the words no room.
     const times = room >= TIMES_FROM ? Math.ceil(Math.max(0, ...groups.map(([entry]) => textPx(day(entry.at, { now }), TEXT)))) : 0;
-    return this.section(t, "activity", entries.length > 0, today.length, () => groups.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === groups.length - 1 }))));
+    const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
+    return this.section(t, "activity", entries.length > 0, today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, times, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
   }
   today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
 

@@ -2098,13 +2098,39 @@ const activity = (entries, { width = 362, ...state } = {}) => atNoon(async () =>
 });
 const atNoonNow = (draw) => { const real = Date.now; Date.now = () => NOW; try { return draw(); } finally { Date.now = real; } };
 
-test("Activity has all of today with a row for each session, which says how much more it did, and only then", async () => {
+test("Activity has today with a row for each session, which says how much more it did, and only then", async () => {
   const day = [...[...Array(9)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 100 - i })), { id: "early", title: "The nav has a test", by: "Nav", minutes: 120 }, { id: "top", title: "The nav waits for the session", by: "nav", kind: "wrong" }];
   const { ids, row } = await activity([{ id: "old", minutes: 40 * HOUR, title: "Two days ago" }, ...day]);
-  assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3, 2, 1, 0].map((i) => `activity-row-e${i}`)]);
+  assert.deepEqual(ids(), ["rule-activity", "section-activity", "activity-row-top", ...[8, 7, 6, 5, 4, 3].map((i) => `activity-row-e${i}`), "activity-more"]);
+  assert.equal(text(row("activity-more")), "Show 3 more");
   assert.equal(text(row("section-activity")), "Activity11 todaySee all");
   assert.equal(text(row("activity-top")), "The nav waits for the session+111:59am");
   assert.equal(text(row("activity-e8")), "Work e810:28am");
+});
+
+test("a busy day's Activity shows its newest seven until it's asked for the rest, and starts short again the next day", async () => {
+  const day = (n) => [...Array(n)].map((_, i) => ({ id: `e${i}`, by: `agent-${i}`, minutes: 10 + i })), joined = (page, id) => findAll(page.row(id), (el) => style(el, "w") === 1).length;
+  const eight = await activity(day(8));
+  assert.deepEqual([eight.ids().length, eight.row("activity-more")], [2 + 8, null], "never just one away");
+  const { ids, row, cx, ...page } = await activity(day(12)), rows = () => ids().filter((id) => id.startsWith("activity-row-")).length;
+  assert.deepEqual([rows(), text(row("activity-more"))], [7, "Show 5 more"]);
+  // The line between the icons ends at the last one that shows.
+  const ends = (id) => joined({ row }, `activity-${id}`);
+  assert.deepEqual([ends("e0"), ends("e5"), ends("e6")], [1, 2, 1]);
+  atNoonNow(() => click(find(page.draw(), "activity-more"), cx));
+  assert.deepEqual([rows(), text(row("activity-more")), ends("e6"), ends("e11")], [12, "Show fewer", 2, 1]);
+  atNoonNow(() => click(find(page.draw(), "activity-more"), cx));
+  assert.equal(rows(), 7);
+  atNoonNow(() => click(find(page.draw(), "activity-more"), cx));
+  const { sections } = page.side, DAY = 24 * HOUR * 60_000, real = Date.now;
+  sections.log.entries = sections.log.entries.map((entry) => ({ ...entry, at: new Date(new Date(entry.at).getTime() + DAY).toISOString() }));
+  try { Date.now = () => NOW + DAY; assert.equal(text(find(page.draw(), "activity-more")), "Show 5 more", "the next day's twelve"); } finally { Date.now = real; }
+});
+
+test("the button under Activity counts what the heading does, so the two add up", async () => {
+  const { row } = await activity([...Array(20)].map((_, i) => ({ id: `e${i}`, by: `agent-${i % 10}`, minutes: 10 + i })));
+  assert.match(text(row("section-activity")), /^Activity20 today/);
+  assert.equal(text(row("activity-more")), "Show 6 more", "three sessions with two each, under seven with two each");
 });
 
 test("two entries with no session known stay apart, and before today has anything the last three show", async () => {
