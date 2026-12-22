@@ -2,10 +2,11 @@
 // or give a cut name in full are a tooltip (tip.js).
 
 import { div } from "gpui-kit";
-import { v_flex, HoverCard, Popup, Scrollbar, ScrollHandle } from "gpui-base";
+import { v_flex, HoverCard, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { FLOAT_PAD, TEXT, lookOf } from "./look.js";
 import { pop, GONE_MS, NEXT } from "./motion.js";
+import { scrollBar } from "./scroll-bar.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the six
 // steps in an agent's card come out one width, to the pixel.
@@ -55,8 +56,7 @@ export class HoverCards {
       // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
       // The rest of the padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
       .child(v_flex().flex_none().px(PAD_X).py(PAD_Y - FLOAT_PAD).child(inside)))
-      // Clear of the words and of the round corners.
-      .child(Scrollbar.vertical(`${id}-says`).mode("hover").viewport_from_layout().absolute().top(PAD_Y).bottom(PAD_Y).left(0).right(-2));
+      .children(scrollBar(t, `${id}-says`, this.scroll, { top: FLOAT_PAD, bottom: FLOAT_PAD }));
   }
 
   // One beside its row, starting level with the row's top, so the eye goes straight across to its title and it never

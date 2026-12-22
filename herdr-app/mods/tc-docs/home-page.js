@@ -28,6 +28,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { DRIFT } from "./shared/motion.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { Clicks } from "./shared/work-rows.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 export const HOME = "home", AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
@@ -131,9 +132,10 @@ export class HomePage {
     const said = headlineOf(view.needs), tinted = id === HOME && (said.needs || said.clear);
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
-    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
+    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(div().id(`page-${id}`).size_full().overflow_y_scroll().track_scroll(scroll)
       .child(div().relative().w_full().flex_none()
         .children(tinted ? [true, false].map((red) => wash(needsHue(t, red), WASH).id(red ? "tint-red" : "tint-green").opacity(red === said.needs ? 1 : 0).transition("opacity", DRIFT)) : [])
-        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))));
+        .child(div().pl(at.left).pt(top).pb(64).child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
+      .children(scrollBar(t, `page-${id}`, scroll));
   }
 }

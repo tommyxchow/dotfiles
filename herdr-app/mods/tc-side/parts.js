@@ -2,7 +2,7 @@
 // with, so their headings and rows line up.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, Scrollbar, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { home, machines } from "herdr";
 import { figures } from "./shared/figures.js";
 import { railWidth } from "./sidebar.js";
@@ -11,6 +11,7 @@ import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { ownTitle } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // No such folder yet, or too many watches: look again this often, like the Docs page does.
 export const RETRY_MS = 60_000;
@@ -60,11 +61,11 @@ export const besideCard = (t, el, high) => el.w(CARD_W).mt(-high).ml((railWidth(
 // Its rows, which scroll past `room`, like the sidebar's own.
 export class CardRows {
   constructor() { this.scroll = ScrollHandle.new(); }
-  draw(id, room, rows, moved = null) {
+  draw(t, id, room, rows, moved = null) {
     return div().relative().min_h(0)
       .child(v_flex().id(id).max_h(room).overflow_y_scroll().track_scroll(this.scroll).when(Boolean(moved), (el) => el.on_scroll_wheel((_e, cx) => afterScroll(cx, moved))).children(rows))
       // In the card's own padding, clear of what a row says at its end.
-      .child(Scrollbar.vertical(id).mode("hover").viewport_from_layout().absolute().top(0).bottom(0).left(0).right(-CARD_PAD));
+      .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }));
   }
 }
 // The rows in one measure their room as in a sidebar this wide, whose rows are 8px from its edges.

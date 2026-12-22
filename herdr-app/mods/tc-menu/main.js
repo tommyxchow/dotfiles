@@ -16,6 +16,7 @@ import { checkoutOf, newRows, paneRows, spaceRows, tabRows } from "./items.js";
 import { FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf } from "./shared/look.js";
 import { Motion, NO_FILL, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
 
@@ -95,7 +96,7 @@ export default class Menu extends View {
     const corner = (framed ? HERDRS : box) - FLOAT_PAD - 1; // Its padding and the line around it in from the edge.
     const menu = v_flex().id("tc-menu").track_focus(this.handle).w_full().min_h(0).max_h(MOST).p(FLOAT_PAD).when(!framed, (el) => el.rounded(box).border_1().border_color(line)).bg(t.popover).text_size(TEXT).text_color(t.foreground)
       .on_key_down((e, cx) => this.key(e, rows, cx))
-      .child(v_flex().id("tc-menu-rows").min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(rows.map((row) => {
+      .child(v_flex().relative().min_h(0).child(v_flex().id("tc-menu-rows").min_h(0).overflow_y_scroll().track_scroll(this.scroll).children(rows.map((row) => {
         const on = row.id === this.on, id = `menu-${row.id}`;
         // One child a row, its heading and divider included, so the arrow keys scroll to the right one.
         return v_flex().flex_none()
@@ -110,7 +111,7 @@ export default class Menu extends View {
             .when(Boolean(row.hint), (el) => el.child(div().flex_none().text_color(faint).child(row.hint)))
             .when(Boolean(row.colors), (el) => el.child(chrome(`chevron-${this.colors ? "down" : "right"}`).text_color(faint))))
           .when(Boolean(row.colors) && this.colors, (el) => el.child(this.swatches(t, corner)));
-      })));
+      }))).children(scrollBar(t, "tc-menu-rows", this.scroll, { right: -FLOAT_PAD })));
     return framed ? menu : shaded(menu, () => closeOverlay(props().overlay));
   }
 }

@@ -22,6 +22,7 @@ import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, moment } from "./shared/format.js";
 import { field } from "./shared/field.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
 export const ACTIVITY = "activity";
@@ -196,10 +197,11 @@ export class ActivityPage {
       if (at >= 0) for (const ms of [0, 60]) cx.timer.after(ms, (cx) => { this.goTop(scroll, this.stood.tops[rows[at - 2].day ? at - 1 : at], height); cx.notify(); });
     }
     if (this.toTop) { this.toTop = false; cx.timer.after(0, (cx) => { this.goTop(scroll, 0, height); cx.notify(); }); }
-    return v_flex().id("activity-list").size_full().overflow_y_scrollbar().mode("hover").track_scroll(scroll)
+    return div().relative().size_full().child(v_flex().id("activity-list").size_full().overflow_y_scroll().track_scroll(scroll)
       .on_scroll_wheel((_e, cx) => { this.anchor = null; this.pieces.movedAt = Date.now(); if (this.pieces.near(scroll.offset().y)) cx.notify(); })
       .child(this.anchor ? scrollAnchor(this.anchor) : div().absolute().size(0)) // What the page scrolls to.
-      .children(list);
+      .children(list))
+      .children(scrollBar(t, "activity-list", scroll));
   }
   goTop(scroll, top, height) { this.anchor = { top: Math.round(top), tall: scroll.viewport_size().height || height }; this.pieces.goes(this.anchor.top); scroll.scroll_to_item(0); }
   // The parts near the view, and a space as tall as the rest. One nobody has drawn yet counts as a row of one line, and

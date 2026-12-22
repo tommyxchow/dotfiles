@@ -23,6 +23,7 @@ import { sessionName } from "./shared/sessions.js";
 import { TEXT, ROW, FLOAT_PAD, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -503,10 +504,11 @@ export class Reader {
     return div().id("reader").flex_1().min_h(0).w_full().relative()
       .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
-      .child(v_flex().id(`reader-${page.id}`).size_full().font_family(pageFont()).overflow_y_scrollbar().mode("hover").track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
+      .child(v_flex().id(`reader-${page.id}`).size_full().font_family(pageFont()).overflow_y_scroll().track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
         .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)))
         .children(children)
         .child(div().h(AFTER).flex_none()))
+      .children(scrollBar(t, `reader-${page.id}`, page.scroll))
       .when(this.drawnBar !== "" && page.changes.length > 0, (e) => e.child(this.bar(t)));
   }
 

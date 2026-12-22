@@ -197,7 +197,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, TextareaState, Textarea, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, hc, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, checking } from "herdr";
 import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
 import { Reader } from "./reader-view.js";
@@ -225,6 +225,7 @@ import { inDocs, openDoc, slash } from "./shared/docs-open.js";
 import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
@@ -2837,7 +2838,7 @@ export default class Changes extends View {
             .child(v_virtual_list("changes-list", shown.length, ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
             // A click on the open file's row does nothing; nothing in the panel closes by a second click.
             .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
-          .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
+          .children(scrollBar(t, "changes-list", this.fileScroll)))
         .when(!columned && stateLine, (e) => e.child(stateLine))
         .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match ${quoted(filtered)}`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
@@ -2866,7 +2867,7 @@ export default class Changes extends View {
                 ? this.cells.slice(range.start, range.end).map((cell, k) => this.withInline(this.splitRow(cell, range.start + k, t, size, marked), range.start + k, t, size))
                 : this.rows.slice(range.start, range.end).map((row, k) => this.withInline(this.diffRow(row, range.start + k, t, size, marked), range.start + k, t, size))).size_full().track_scroll(this.diffScroll))
             .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd)))))
-        .child(Scrollbar.vertical("changes-diff").viewport_from_layout().absolute().inset_0())
+        .children(scrollBar(t, "changes-diff", this.diffScroll))
         .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))))
         .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),

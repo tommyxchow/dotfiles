@@ -12,7 +12,7 @@
 // It comes and goes at once, with no motion, like anything opened from the keyboard many times a day.
 
 import { View, div, svg } from "gpui-kit";
-import { InputState, Scrollbar, ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { InputState, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, keys, notify, props, settings, theme } from "herdr";
 import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./commands.js";
 import { find, grouped } from "./find.js";
@@ -25,6 +25,7 @@ import { Motion, NEXT, afterScroll } from "./shared/motion.js";
 import { notice, quoted } from "./shared/notice.js";
 import { row } from "./shared/row.js";
 import { stateColor, stateMark, stateName } from "./shared/work-states.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room for a doc's title, its folder and its date on one line, and still short enough that the eye keeps the row.
 const WIDTH = 640;
@@ -202,7 +203,7 @@ export default class Search extends View {
             // The list is cut at the box's edge. Its own end keeps the room the box has at its sides.
             .child(div().h(FLOAT_PAD - CLEAR).flex_none()))
           // In the box's own padding, clear of what a row says at its end.
-          .child(Scrollbar.vertical("search-rows").mode("hover").viewport_from_layout().absolute().top(0).bottom(0).left(0).right(-FLOAT_PAD))
+          .children(scrollBar(t, "search-rows", this.scroll, { right: -FLOAT_PAD }))
         : div().mx(-NOTICE_IN).child(notice(`Nothing matches ${quoted(typed)}`, t.muted, textButton("search-clear", "Clear the search", t, (cx) => this.clear(cx)))))
       // The box's line, over the list, whose bottom corners meet it.
       .child(div().absolute().top(-1).left(-1).right(-1).bottom(-1).rounded(box).border_1().border_color(line));

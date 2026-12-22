@@ -82,7 +82,7 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, InputState, Scrollbar, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, InputState, v_virtual_list, ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, shared, setShared, props, run, checking } from "herdr";
 import { kindOf, rankFiles, isIgnored, parseGrep, grepPlan, matchRanges, hitText, lineNow, lineRange, editorCommand, LIMITS } from "./files.js";
 import { machineOf, basename, isAgent, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
@@ -102,6 +102,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { Motion, NEXT, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -904,12 +905,13 @@ export default class Files extends View {
     const across = { left, column, reach: left - pad, past: left - pad, height: this.height };
     if (!page.title && !page.blocks.length) return notice("This file is empty", t.dim);
     const child = (i, el) => div().id(`piece-${page.id}|${i}`).pl(left).w_full().flex_none().on_size_change((size) => { page.heights.set(i, size.height / zoom); }).child(el);
-    return div().flex_1().min_h(0).w_full()
-      .child(v_flex().id(`page-${file.abs}`).size_full().font_family(pageFont()).overflow_y_scrollbar().mode("hover").track_scroll(file.scroll)
+    return div().flex_1().min_h(0).w_full().relative()
+      .child(v_flex().id(`page-${file.abs}`).size_full().font_family(pageFont()).overflow_y_scroll().track_scroll(file.scroll)
         .child(child(0, div().w(column).pt(page.title ? 32 : 16).pb(page.title ? 10 : 0).text_size(titleSize(column)).line_height(1.15).font_semibold().text_color(t.foreground).child(markedWords(`${file.abs}|title`, page.title ?? "", marked === -1 && page.title ? [[0, page.title.length, t.ansi3 + "55"]] : []))))
         .children(page.blocks.map((block, i) => child(i + 1, drawPiece(t, `${file.abs}|${i}`, page.blocks, i, across, {
           onLink: (url, cx) => this.followLink(url, cx), picture: (b) => this.picture(b, cx), found: marked === i ? this.markIn(block, i, t) : [], copy: this.links.at(`${file.abs}|${i}`, block), code: block.kind === "code" ? this.codeButtons.at(file.abs, block) : null }))))
         .child(div().h(64).flex_none()))
+      .children(scrollBar(t, `page-${file.abs}`, file.scroll))
       .child(this.codeButtons.ruler(cx));
   }
 
@@ -1089,11 +1091,11 @@ export default class Files extends View {
 
   // A scroll area whose padding sits inside the scroll, so rows run to the border at both ends.
   // Rows of a virtual list can't hold their own click handlers, so the list hands over the row's key.
-  scrollList(id, count, keyOf, renderRange, onItem, scroll) {
+  scrollList(t, id, count, keyOf, renderRange, onItem, scroll) {
     return div().flex_1().min_h(0).relative()
       .child(div().absolute().inset_0()
         .child(v_virtual_list(id, count, ROW, keyOf, renderRange).size_full().p(6).on_item_click(onItem).track_scroll(scroll)))
-      .child(Scrollbar.vertical(id).absolute().inset_0());
+      .children(scrollBar(t, id, scroll));
   }
 
   fileHeader(t) {
@@ -1164,14 +1166,14 @@ export default class Files extends View {
     if (quick && this.isRepo) {
       return v_flex().flex_1().min_h(0).child(box)
         .child(none ? notice(`No files match ${quoted(quick)}`, t.muted, textButton("quick-none", "Clear the search", t, (cx) => this.clearQuick(cx))) : matches.length
-          ? this.scrollList("files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
+          ? this.scrollList(t, "files-matches", matches.length, (i) => matches[i].path, (range) => matches.slice(range.start, range.end).map((m, k) => this.matchRow(m, range.start + k, t)),
               (path, cx) => { this.quickAt = Math.max(0, matches.findIndex(m => m.path === path)); this.show({ path }, cx); cx.notify(); }, this.matchScroll)
           : waiting ? notice("Loading files…", t.dim) : notice("Couldn't list this repository's files", t.ansi1, textButton("quick-again", "Try again", t, (cx) => { this.list = null; this.loadList(cx); })));
     }
     const rows = this.treeRows();
     return v_flex().flex_1().min_h(0).when(Boolean(box), (e) => e.child(box))
       .child(rows.length
-        ? this.scrollList("files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
+        ? this.scrollList(t, "files-tree", rows.length, (i) => rows[i].path, (range) => rows.slice(range.start, range.end).map(row => this.treeRow(row, t)),
             (path, cx) => { const row = rows.find(r => r.path === path); if (row?.dir) this.toggle(path, cx); else if (row && (this.file?.path !== path || this.fileError || !this.columned())) { this.show({ path }, cx); cx.notify(); } }, this.treeScroll)
         : this.error ? notice(failed("Couldn't read this folder", this.error), t.ansi1, textButton("files-again", "Try again", t, (cx) => { this.context.dirtyAt = Date.now(); this.refresh(cx); }))
         : this.loading ? notice("Loading files…", t.dim) : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted))
@@ -1188,7 +1190,7 @@ export default class Files extends View {
       .child(this.box("search-text", this.searchInput, this.searchFocused, under ? "" : note, undefined, this.query ? (cx) => this.clearSearch(cx) : null, t))
       .when(under, (e) => e.child(div().id("search-summary").flex_none().px(14).pt(10).text_color(t.dim).child(figures(note, TEXT))))
       .child(r?.error ? notice(r.error, t.ansi1)
-        : r?.rows?.length ? this.scrollList("search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
+        : r?.rows?.length ? this.scrollList(t, "search-results", r.rows.length, (i) => r.rows[i].group ? `g:${r.rows[i].group.path}` : `h:${r.rows[i].path}:${r.rows[i].hit.line}`, (range) => r.rows.slice(range.start, range.end).map(row => this.searchRow(row, t, size)),
             (key, cx) => { const hit = r.rows.find(row => row.hit && `h:${row.path}:${row.hit.line}` === key); if (hit) { this.show({ path: hit.path, line: hit.hit.line, mark: r.query }, cx); cx.notify(); } }, this.searchScroll)
         : none ? notice(`Nothing in these files matches ${quoted(r.query)}`, t.muted, textButton("search-none", "Clear the search", t, (cx) => this.clearSearch(cx)))
         : notice(!r ? (this.isRepo ? "Searches every file git doesn't ignore. Capitals don't matter." : this.root ? "Search only works in a git repository" : "No folder to search") : "", t.dim))

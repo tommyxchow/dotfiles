@@ -105,6 +105,7 @@ import { outlineOf, readingAt } from "./outline.js";
 import { headingOver, STRIP, ChangesBar, counted, landing } from "./changes.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
@@ -1733,7 +1734,7 @@ export default class Docs extends View {
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el, behind = []) => div().id(`list-${i}`).w_full().flex_none().relative().pl(left - edge).on_size_change((size) => { this.listed.set(i, size.height / (settings().zoom ?? 1)); }).children(behind).child(v_flex().w(column + edge + pad).child(el));
     this.sections = ["top", ...parts.map(({ key }) => key)];
-    return v_flex().id("docs-list").when(Boolean(this.hushed), (e) => e.on_mouse_move((_e, cx) => { if (!folding.size) { this.hushed = false; cx.notify(); } })).size_full().overflow_y_scrollbar().mode("hover").track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
+    return div().relative().size_full().child(v_flex().id("docs-list").when(Boolean(this.hushed), (e) => e.on_mouse_move((_e, cx) => { if (!folding.size) { this.hushed = false; cx.notify(); } })).size_full().overflow_y_scroll().track_scroll(this.scrolls.get("list")).relative().on_scroll_wheel(() => this.glide.stop())
       // Text starts at the column's edge, like a doc's, after the mark.
       .child(part(0, v_flex().pt(this.top())
         .when(waits, (e) => e.child(this.skeleton(t, { big, edge, short })))
@@ -1754,7 +1755,8 @@ export default class Docs extends View {
       hue ? [true, false].map((red) => wash(needsHue(t, red), WASH - TOP + this.top()).id(red ? "tint-red" : "tint-green").opacity(red === asked > 0 ? 1 : 0).transition("opacity", DRIFT)) : []))
       .children(parts.map(({ body }, i) => part(i + 1, body)))
       .child(div().h(64).flex_none())
-      .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor));
+      .children([this.glide.anchor(this.scrolls.get("list"))].filter(Boolean).map(scrollAnchor)))
+      .children(scrollBar(t, "docs-list", this.scrolls.get("list")));
   }
 
   logPage(t, cx) {

@@ -142,7 +142,7 @@ test("a menu is the popover's to open and close, holds its keyboard, and lines u
 test("an open menu keeps every key from the panel behind it, scrolls to the arrow keys' row, and shuts on Escape", async () => {
   const panel = await panelWith(agentsIn({ address: "t1", title: "✳ First", started: 1 }));
   const menu = panel.picker.menu, scrolled = [];
-  menu.scroll = { scroll_to_item: (i) => scrolled.push(i) };
+  menu.scroll.scroll_to_item = (i) => scrolled.push(i);
   menu.setOpen(true, cx);
   const press = (key) => { let stopped = false; find(panel.render(cx), "session-menu-list").handlers.on_key_down({ key }, { ...cx, stop_propagation() { stopped = true; } }); return stopped; };
 

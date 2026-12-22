@@ -1356,12 +1356,12 @@ test("a thumb under the diff shows how far it has scrolled sideways, and draggin
 test("the thumb sits under the last row of a short diff, and at the panel's foot under a tall one", async () => {
   const panel = await splitPanel();
   const track = () => find(panel.render(cx), "changes-diff-track");
-  panel.diffScroll = { ...panel.diffScroll, viewport_size: () => ({ width: 1360, height: 800 }), offset: () => ({ x: 0, y: 0 }) };
+  Object.assign(panel.diffScroll, { viewport_size: () => ({ width: 1360, height: 800 }), offset: () => ({ x: 0, y: 0 }) });
 
   assert.equal(style(track(), "top"), panel.cells.length * 18);
   assert.equal(style(track(), "bottom"), undefined);
 
-  panel.diffScroll = { ...panel.diffScroll, viewport_size: () => ({ width: 1360, height: 60 }) };
+  Object.assign(panel.diffScroll, { viewport_size: () => ({ width: 1360, height: 60 }) });
   assert.equal(style(track(), "bottom"), 0);
   assert.equal(style(track(), "top"), undefined);
 });

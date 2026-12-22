@@ -35,6 +35,7 @@ import { NEXT, NO_FILL, PICK, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { needsHue, wash } from "./shared/wash.js";
 import { stateMark } from "./shared/work-states.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 const TITLE = "Inbox", FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: whether it's open, how many it lists, from how
@@ -331,7 +332,8 @@ export class Inbox {
     return part.border_b(1).border_color(t.border).child(this.rule(t)).child(this.heading(t, width))
       .child(v_flex().id("inbox-room").flex_1().min_h(0).on_size_change((size, cx) => { this.room = size.height / (settings().zoom ?? 1); this.moved(cx); })
         .child(div().relative().flex_1().min_h(0)
-          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows)))
+          .child(v_flex().id("inbox-list").size_full().px(8).overflow_y_scroll().track_scroll(this.scroll).on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.moved(cx))).children(rows))
+          .children(scrollBar(t, "inbox-list", this.scroll)))
         .when(Boolean(group), (el) => el.child(this.sendBar(t, group, width - SIDES_PX - INDENT_PX, true).px(16).pt(6).border_t(1).border_color(t.border))));
   }
 
@@ -392,7 +394,7 @@ export class Inbox {
     const group = this.below(this.sized());
     this.kept = group?.id;
     return besideCard(t, pop(v_flex(), card.up, { left: -6 }).id("answer-card-inside").track_focus(card.handle), RAIL_H)
-      .child(this.heading(t, CARD_AS, true)).child(card.rows.draw("answer-card-list", most - (group ? KEPT_PX : 0), rows, (cx) => this.moved(cx)))
+      .child(this.heading(t, CARD_AS, true)).child(card.rows.draw(t, "answer-card-list", most - (group ? KEPT_PX : 0), rows, (cx) => this.moved(cx)))
       .when(Boolean(group), (el) => el.child(this.sendBar(t, group, CARD_AS - SIDES_PX - INDENT_PX, true).pt(6).border_t(1).border_color(t.border)));
   }
 

@@ -42,6 +42,7 @@ import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, lights } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -221,7 +222,7 @@ export default class SheetSide extends View {
       .when(narrow, el => el.pt(LIST_END))
       .child(div().relative().flex_1().min_h(0)
         .child(v_flex().id("sheet-spaces").size_full().px(narrow ? 0 : 8)
-          .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+          .overflow_y_scroll().track_scroll(this.scroll)
           .on_size_change((_size, cx) => {
             if (this.spaces.activeAt < 0) return;
             this.revealSpace();
@@ -229,7 +230,8 @@ export default class SheetSide extends View {
           })
           .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
           .children((folded ? [] : spaceRows).map((row, i) => div().id(`space-fit-${this.rowsDrawn}-${i}`)
-            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row)))));
+            .when(i === spaceRows.length - 1, (el) => el.pb(LIST_END)).on_size_change((size) => this.rowHeights.set(i, size.height / (settings().zoom ?? 1))).child(row))))
+        .children(scrollBar(t, "sheet-spaces", this.scroll)));
   }
 
   // How the list is ordered. Its button is a heading's, as wide, on the same column.
@@ -278,7 +280,7 @@ export default class SheetSide extends View {
       .child(v_flex().id("sheet-agents-room").min_h(0).flex_1().on_size_change((size, cx) => { this.listHeight = size.height / zoom - LIST_END; cx.notify(); })
         .child(div().relative().min_h(0).flex_1()
         .child(v_flex().id("sheet-agents").w_full().h_full().px(8)
-          .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+          .overflow_y_scroll().track_scroll(this.scroll)
           .on_scroll_wheel((_e, cx) => afterScroll(cx, (cx) => this.sections.moved(cx)))
           // In one block, whose height says where the sections under it start. The heading scrolls
           // with its rows, since over the other sections it would name the wrong list.
@@ -291,7 +293,8 @@ export default class SheetSide extends View {
               .child("No agents to show yet. Each one you start shows here.")))
             .children(folded ? [] : rows)
             .on_size_change((size, cx) => { this.agentsHeight = size.height / zoom; cx.notify(); }))
-          .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row))))))
+          .children(sectionRows.map((row, i) => (i < sectionRows.length - 1 ? row : div().w_full().flex_none().pb(LIST_END).child(row)))))
+        .children(scrollBar(t, "sheet-agents", this.scroll)))
         .when(Boolean(below), el => el.child(below.pb(LIST_END))));
   }
 

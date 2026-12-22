@@ -9,6 +9,7 @@ import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { stateMark } from "./shared/work-states.js";
 import { cutName, liveTerminals, picture, tabFace } from "./shared/tab.js";
+import { scrollBar } from "./shared/scroll-bar.js";
 
 export const HIDDEN_WIDTH = 240;
 const MOST = 9; // Rows before it scrolls. Half of the next one shows, which says there's more.
@@ -29,7 +30,7 @@ export class HiddenTabs {
     // The shape of the menus our panels open (shared/menu.js), its rows' corners level with its own.
     const { box, line } = lookOf(t), corner = box - FLOAT_PAD - 1;
     return shaded(v_flex().id("hidden-tabs").track_focus(this.focus).w_full().min_h(0).p(FLOAT_PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT)
-      .when(long, (el) => el.h(hiddenHeight(tabs.length)).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
+      .when(long, (el) => el.h(hiddenHeight(tabs.length)))
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
         else if ((e.key === "up" || e.key === "down") && tabs.length) {
@@ -41,7 +42,7 @@ export class HiddenTabs {
         cx.stop_propagation();
         cx.notify();
       })
-      .children(tabs.map((tab, i) => {
+      .child(div().relative().min_h(0).when(long, (el) => el.h_full()).child(v_flex().id("hidden-rows").when(long, (el) => el.size_full().overflow_y_scroll().track_scroll(this.scroll)).children(tabs.map((tab, i) => {
         const face = tabFace(tab, all, live), on = i === this.at, id = `hidden-tab-${tab.id}`;
         return h_flex().id(id).h(ROW).px(8).gap(8).rounded(corner).items_center().flex_none().text_color(t.foreground).cursor_pointer()
           .when(on, (el) => el.bg(t.selected)).map(lights(t, id, { radius: corner, color: on ? NO_FILL : t.hover }))
@@ -52,6 +53,6 @@ export class HiddenTabs {
           .child(h_flex().size(ICON).flex_none().children([picture(face, t.foreground)].filter(Boolean)))
           .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
           .child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, face.state)].filter(Boolean)));
-      })), close);
+      }))).children(long ? scrollBar(t, "hidden-rows", this.scroll, { right: -FLOAT_PAD }) : [])), close);
   }
 }
