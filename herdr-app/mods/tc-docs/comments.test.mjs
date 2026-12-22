@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, style, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { scaledTo } from "./zoom.js";
 
@@ -510,7 +510,7 @@ async function enlarged(body = PICTURES) {
   let onPage = 0, held = true; // How often the page took the keyboard, and whether it has it.
   Object.assign(docs.handle, { focus: () => { onPage++; held = true; }, is_focused: () => held }); docs.comments.input.focus = () => { held = false; };
   const keys = (...names) => names.forEach((key) => docs.key({ key, keystroke: key }, cx));
-  const say = async (words) => { await page.click("zoomed-comment"); page.type(words); }, icon = () => findAll(page.at("zoomed-comment"), (n) => n.kind === "svg").map((n) => String(n.arg).split("/").at(-1))[0];
+  const say = async (words) => { await page.click("zoomed-comment"); page.type(words); }, icon = () => (page.draw(), icons(page.at("zoomed-comment")))[0];
   const sits = () => { const { x, y, scale } = docs.zoomed.aim(); return [x, y, scale]; };
   return { ...page, enlarge, keys, say, icon, sits, onPage: () => onPage };
 }

@@ -43,7 +43,7 @@ import { count } from "./shared/format.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, WORK } from "./shared/home-data.js";
 import { TEXT, ROW, ICON, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, afterScroll, foldArrow, lights } from "./shared/motion.js";
+import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark } from "./shared/work-states.js";
 import { RowViews } from "./shared/row-views.js";
@@ -275,7 +275,7 @@ export default class SheetSide extends View {
     return div().id("sheet-agent-sort").flex_none().font_normal().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => cx.stop_propagation())
       // With no agents there is nothing to sort: dimmed like the Changes panel's idle switches, still working.
       .when(empty, el => el.opacity(0.4))
-      .child(this.sortMenu.render(t, this.sortGlyph(), rows, { width: 200, tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, align: "right", icon: true }));
+      .child(this.sortMenu.render(t, swap(t, "sort-icon", grouped, icon(SORT_GLYPHS.priority, ICON), icon(SORT_GLYPHS.grouped, ICON)), rows, { width: 200, tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`, align: "right", icon: true }));
   }
 
   // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).

@@ -219,7 +219,7 @@ import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
-import { Motion, foldArrow, gapArrow, lights } from "./shared/motion.js";
+import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { reviewMessage } from "./review-message.js";
 import { BUBBLE, CLOSE, FILLED, LINE, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, removedWords } from "./shared/comments.js";
 import { sendFailure } from "./shared/send.js";
@@ -2572,7 +2572,7 @@ export default class Changes extends View {
     return listRow(t, open).id(`file-${f.path}`).gap(8)
       .text_size(TEXT).tooltip(`${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}${f.onDisk ? "\nRemoved from git, still on disk" : ""}${Math.max(f.add, f.del) >= 1000 ? `\n+${thousands(f.add)} −${thousands(f.del)}` : ""}`)
       // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
-      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t)).child(viewed ? svg("mods/workspace-chrome/check.svg").size(ICON) : f.status))
+      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t)).child(swap(t, `seen-${f.path}`, viewed, div().child(f.status), svg("mods/workspace-chrome/check.svg").size(ICON))))
       .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, this.pathRoom(slots, f), t, false, dim)))
       .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
       .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)));
@@ -2633,8 +2633,10 @@ export default class Changes extends View {
   viewedToggle(file, t, labeled, id = "file-viewed", radius = lookOf(t).corner) {
     return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(radius).cursor_pointer().map(lights(t, id, { radius }))
       .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
-      .child(div().size(14).flex_none().rounded(4).border_1().border_color(file.viewed ? t.solid : lookOf(t).faint).bg(file.viewed ? t.solid : t.background).flex().items_center().justify_center()
-        .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
+      // The filled box fades in over the empty one. The next file has its own, so it opens as it is.
+      .child(div().relative().size(14).flex_none().child(div().absolute().inset_0().rounded(4).border_1().border_color(lookOf(t).faint).bg(t.background))
+        .child(div().id(`${id}-tick-${file.path}`).absolute().inset_0().rounded(4).bg(t.solid).flex().items_center().justify_center().opacity(file.viewed ? 1 : 0).transition("opacity", PICK)
+          .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
       .when(labeled, (e) => e.child("Viewed"))
       .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
   }

@@ -94,7 +94,7 @@ import { field } from "./shared/field.js";
 import { cheer } from "./shared/cheer.js";
 import { tipOn } from "./shared/tip.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
+import { AIMS, GOES_MS, NO_FILL, PICK, Motion, more, DRIFT, entered, foldArrow, isStill, lit, lifted, pop, swap, checkOver, STEP_IN, fadedIn, slid } from "./shared/motion.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
@@ -1586,7 +1586,7 @@ export default class Docs extends View {
   // stays until the pointer is off it, so the next one doesn't slide under it and Undo is where the check was.
   doneButton(t, doc, done) {
     const words = done ? "Undo" : "Mark as done";
-    return iconButton(`done-${doc.key}`, `${ICON}/${done ? "undo" : "check"}.svg`, true, t, (cx) => {
+    return iconButton(`done-${doc.key}`, swap(t, `done-icon-${doc.key}`, done, `${ICON}/check.svg`, `${ICON}/undo.svg`), true, t, (cx) => {
       cx.stop_propagation();
       if (this.lastMark.key !== doc.key || Date.now() - this.lastMark.at > TWICE) { this.markHere(doc, !done); this.lastMark = { key: doc.key, at: Date.now() }; }
       cx.notify();
@@ -2108,7 +2108,7 @@ export default class Docs extends View {
     return [div().id("quote").absolute().top(top).left(Math.max(8, Math.min(left, this.width - wide - 8)))
       .on_hover((over, cx) => { picked.over = over; cx.notify(); }).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(pop(div(), this.motion.here("quote"), { top: 4 }).id("quote-in").rounded(lookOf(t).corner + 1).border_1().border_color(t.border).bg(t.popover).shadow_lg()
-        .child(this.button(t, "copy-quote", done ? "Copied" : "Copy with path", (cx) => { picked.copied = true; copy.click(cx); }, done ? "check" : "copy", true)))];
+        .child(textButton("copy-quote", done ? "Copied" : "Copy with path", t, (cx) => { picked.copied = true; copy.click(cx); }, checkOver(t, "copy-quote", `${ICON}/copy.svg`, done), true)))];
   }
   // The heading a block is under, or nothing above the first.
   sectionOf(doc, index) { return doc.blocks.slice(0, Math.max(0, index + 1)).findLast((b) => b.kind === "h2" || b.kind === "h3")?.text ?? null; }
@@ -2318,7 +2318,7 @@ export default class Docs extends View {
   commentButton(t, view) {
     const at = this.commentedAt(view), last = at && this.comments.lastOn(at.doc, at.index), open = this.writesOn(view);
     if (!at) return null;
-    return toggleButton("zoomed-comment", last ? svg(FILLED).size(ICON_PX).text_color(last.sent ? t.muted : t.foreground) : BUBBLE, open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
+    return toggleButton("zoomed-comment", swap(t, `zoomed-bubble-${at.index}`, last, BUBBLE, svg(FILLED).size(ICON_PX).text_color(last?.sent ? t.muted : t.foreground)), open, open ? "Close the comment" : last ? (last.sent ? "Edit this comment" : "Edit this comment, not sent yet") : "Comment on this", t, (cx) => { cx.stop_propagation(); this.commentOver(); cx.notify(); }, false, 7);
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
   commentOver() {
