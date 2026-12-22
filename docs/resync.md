@@ -422,14 +422,17 @@ marketplace, whose `grill-me` would collide with ours.
 Review Claude Code's memory folders under `~/.claude/projects/*/memory`. Delete
 a follow-up that's done, a note whose file, plan, or issue is gone, and one a
 newer note or a repo file now covers. Merge notes that say the same thing, and
-fix index lines that point at missing files. Rewrite a note that has grown into
-a dated log as what is true now, keeping every path, value, and open item,
-since git and the transcripts keep the dates. Check only what's quick to check,
-like whether a path exists or an issue is still open, and never add memories
-here. Report each removal in one line, and never drop a feedback note without
-naming it, since those record how the user wants to work. A note that
-states a lasting rule or preference is proposed for an instruction file, as
-the global memory rule says, and stays in memory until I pick.
+fix index lines that point at missing files. Read the notes against each other
+too: where two disagree, or a newer one replaces part of an older one, keep
+what's true now and say what changed. Where you can't tell which is newer, ask
+me. Rewrite a note that has grown into a dated log as what is true now, keeping
+every path, value, and open item, since git and the transcripts keep the dates.
+Check only what's quick to check, like whether a path exists or an issue is
+still open, and never add memories here. Report each removal in one line, and
+never drop a feedback note without naming it, since those record how the user
+wants to work. A note that states a lasting rule or preference is proposed for
+an instruction file, as the global memory rule says, and stays in memory until I
+pick.
 
 ## Report
 
