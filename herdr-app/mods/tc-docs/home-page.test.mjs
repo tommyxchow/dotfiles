@@ -210,8 +210,10 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
   page.click("shipped-a");
   assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "a", report: false });
-  page.click("shipped-more");
-  assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped", report: false });
+  for (const way of ["shipped-more", "shipped-name"]) {
+    host.state.shared["tc.docs.open"] = null; page.click(way);
+    assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped", report: false });
+  }
 });
 
 test("a lone agent's card fills the row, and two still share one", async () => {

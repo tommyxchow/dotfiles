@@ -18,8 +18,10 @@ export { goToSession as goTo } from "./shared/doc-session.js";
 
 // A section's name, how many it has, and a way to all of them at the end.
 export function heading(t, id, name, many = null, more = null) {
-  return h_flex().h(ROW).gap(8).flex_none().items_center().text_size(LEAD)
-    .child(div().flex_none().font_semibold().text_color(t.foreground).child(name)).when(many !== null, (e) => e.child(div().flex_none().text_color(t.dim).child(typeof many === "number" ? figures(many, LEAD) : many)))
+  const words = [div().flex_none().font_semibold().text_color(t.foreground).child(name), many !== null && div().flex_none().text_color(t.dim).child(typeof many === "number" ? figures(many, LEAD) : many)].filter(Boolean);
+  // The name goes where "See all" does, since a page's own name is what's reached for first.
+  const lead = more ? lit(t, `${id}-name`, h_flex(), {}).h(ROW).px(REACH).ml(-REACH).cursor_pointer().on_click((_e, cx) => { more.go(cx); cx.notify(); }) : h_flex();
+  return h_flex().h(ROW).flex_none().items_center().text_size(LEAD).child(lead.gap(8).flex_none().items_center().children(words))
     .when(Boolean(more), (e) => e.child(div().flex_1()).child(lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(8).mr(-8).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
       .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says)));
 }
