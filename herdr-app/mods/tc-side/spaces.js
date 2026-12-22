@@ -99,6 +99,10 @@ const FALLBACK = 60000;
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
+// Badge scripts running at once. Each is a Node program with Git and gh under it, about 100 MB
+// together, and a commit wants one from every space on its repo. For twelve spaces, all at once
+// took 920 MB, and three at once take 300 and are done in 3 seconds instead of 1.3.
+const BADGES_AT_ONCE = 3;
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
 async function both(a, b) {
@@ -156,6 +160,8 @@ export class SpaceList {
     this.badge = remembered("badge"); // location key -> { pr, added, removed } from the badge script
     this.badgeAt = {}; // location key -> when the badge script last started there
     this.badgeTrailing = new Set(); // location keys with a run waiting for the throttle window to end
+    this.badgeQueue = new Set(); // location keys waiting for one of the BADGES_AT_ONCE to finish
+    this.badgesRunning = 0;
     this.width = Infinity; // the sidebar's, set by the view before each draw
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
@@ -366,7 +372,7 @@ export class SpaceList {
       this.git[key] = info;
       if (!on) {
         this.watch(repo, cx);
-        this.refreshBadge(key, cwd, cx);
+        this.refreshBadge(key, cx);
       }
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
@@ -376,9 +382,9 @@ export class SpaceList {
   }
 
   // The badge runs whenever git was looked at here (a turn ended, a commit, the
-  // fallback), at most once per throttle window, in the background so a slow gh
-  // call never holds up the branch and ahead/behind.
-  refreshBadge(key, cwd, cx) {
+  // fallback), at most once per throttle window and a few at a time, in the background
+  // so a slow gh call never holds up the branch and ahead/behind.
+  refreshBadge(key, cx) {
     const wait = (this.badgeAt[key] ?? 0) + BADGE_THROTTLE_MS - Date.now();
     if (wait > 0) {
       // One run at the window's end, so the last change of a burst (a commit right
@@ -387,28 +393,44 @@ export class SpaceList {
         this.badgeTrailing.add(key);
         cx.timer.after(wait, (cx) => {
           this.badgeTrailing.delete(key);
-          this.refreshBadge(key, cwd, cx);
+          this.refreshBadge(key, cx);
         });
       }
       return;
     }
-    this.badgeAt[key] = Date.now();
+    this.badgeQueue.add(key);
+    if (this.badgesRunning < BADGES_AT_ONCE) this.runBadges(cx);
+  }
+
+  // One of the few runners: takes the place that has waited longest until none is left.
+  runBadges(cx) {
+    this.badgesRunning++;
     cx.spawn(async (cx) => {
-      const r = await exec("node", [badgeScript(), cwd]).catch((err) => warn("node badge.mjs", err));
-      if (r && r.code !== 0) warn(`badge.mjs in ${cwd}`, r.stderr.trim());
-      if (r?.code === 0) {
-        try {
-          const values = JSON.parse(r.stdout);
-          // gh signed out or offline: keep the last badge, but take the new counts.
-          if (values.error) warn(`PR badge in ${cwd}`, values.error);
-          this.badge[key] = { ...values, pr: values.error ? this.badge[key]?.pr ?? null : values.pr };
-          this.save("badge", recent(this.badge));
-        } catch (err) {
-          warn(`badge.mjs output in ${cwd}`, err);
+      try {
+        for (const key of this.badgeQueue) {
+          this.badgeQueue.delete(key);
+          this.badgeAt[key] = Date.now();
+          await this.runBadge(key);
+          cx.notify();
         }
-      }
-      cx.notify();
+      } finally { this.badgesRunning--; }
     });
+  }
+
+  async runBadge(key) {
+    const [, cwd] = JSON.parse(key);
+    const r = await exec("node", [badgeScript(), cwd]).catch((err) => warn("node badge.mjs", err));
+    if (r && r.code !== 0) warn(`badge.mjs in ${cwd}`, r.stderr.trim());
+    if (r?.code !== 0) return;
+    try {
+      const values = JSON.parse(r.stdout);
+      // gh signed out or offline: keep the last badge, but take the new counts.
+      if (values.error) warn(`PR badge in ${cwd}`, values.error);
+      this.badge[key] = { ...values, pr: values.error ? this.badge[key]?.pr ?? null : values.pr };
+      this.save("badge", recent(this.badge));
+    } catch (err) {
+      warn(`badge.mjs output in ${cwd}`, err);
+    }
   }
 
   watch(repo, cx) {

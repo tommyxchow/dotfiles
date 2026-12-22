@@ -79,7 +79,7 @@ async function defaultBranchBadge(checkout) {
   const sha = run("git", ["-C", checkout, "rev-parse", "HEAD"]);
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
-  const found = run("gh", ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"], checkout);
+  const found = await ask(["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"], checkout);
   return runsBadge(await excused(checkout, JSON.parse(found)));
 }
 
@@ -90,7 +90,7 @@ async function prBadge(checkout) {
   if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout);
   const fields = "number,state,isDraft,reviewDecision,statusCheckRollup";
   // gh reads the repository from its working directory, so run it in the checkout.
-  const found = run("gh", ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
+  const found = await ask(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
   const [pr] = JSON.parse(found);
   return pr ? formatBadge(pr) : null;
 }
@@ -233,7 +233,8 @@ export function folderState(folder) {
   return { checkout, repo: repoOf(checkout, gitFolder), branch, ...diffCounts(checkout), ahead: toPush(checkout, branch), made: madeHere(checkout) };
 }
 
-// A network that drops packets can hold a call for minutes, and the line counts wait with it.
+// A network that drops packets can hold a call for minutes, and the line counts wait with it, as do
+// the spaces waiting their turn for a badge.
 const ASK_MS = 10_000;
 const ask = (args, cwd) => new Promise((resolve, reject) => {
   execFile("gh", args, { cwd, timeout: ASK_MS, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => (error ? reject(new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${stderr.trim() || error.message}`)) : resolve(stdout.trim())));

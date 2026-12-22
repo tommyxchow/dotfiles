@@ -170,6 +170,36 @@ test("a remembered place is still looked at again on the list's first check, eve
   assert.ok(due.has(key), "the remembered answer is checked against git");
 });
 
+test("a commit in a repo with twelve spaces runs three badge scripts at a time, and every space still gets its badge", async () => {
+  const folders = Array.from({ length: 12 }, (_, i) => `C:/repos/api-${i}`), answer = checkout();
+  const waiting = [];
+  let running = 0, most = 0;
+  host.reset({
+    spaces: folders.map((folder, i) => ({ id: `s${i}`, name: `api-${i}`, folder, tabs: [] })),
+    exec: async (command, args) => {
+      if (command !== "node") return answer(command, args);
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => waiting.push(resolve));
+      running--;
+      // One that can't run gives its place to the next as well.
+      if (args[1] === folders[0]) throw new Error("no such folder");
+      return answer(command, args);
+    },
+  });
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  const { cx, settle } = context();
+  const list = new SpaceList(cx, false), keys = folders.map((folder) => JSON.stringify([null, folder]));
+  list.refreshGit(keys, cx);
+  await settle();
+  assert.equal(keys.filter((key) => list.git[key]).length, 12, "the branches don't wait for the badges");
+  for (let turns = 0; waiting.length && turns < 50; turns++) {
+    waiting.shift()();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(most, 3);
+  assert.deepEqual(keys.filter((key) => !list.badge[key]), keys.slice(0, 1));
+});
+
 test("a long name is capped only when something follows it", async () => {
   const withTail = await spaceRow();
   host.reset({ spaces: [{ id: "s2", name: "A space with a really long name for tests", folder: "C:/notes", active: false, tabs: [] }] });
