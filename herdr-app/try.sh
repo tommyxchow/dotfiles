@@ -306,6 +306,11 @@ copy_mod() {
       [ "$file" = mod.json ] || copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"
     done
   } | grep -v '^  OK '
+  # A script here can use one of another mod's, whose copy in the home can be from before it had it.
+  for file in $(grep -ohE '"\.\./[a-z][a-z-]*/[^"/]+\.mjs"' "$src"/*.mjs 2>/dev/null | tr -d '"' | sort -u); do
+    file="${file#../}"
+    cmp -s "$src/../$file" "$home/mods/$file" || { mkdir -p "$home/mods/${file%/*}" && cp "$src/../$file" "$home/mods/$file"; }
+  done
   link_herdr_badge "$name"
   if ! out="$("$app" check "$dest" 2>&1)" || printf '%s\n' "$out" | grep -q 'WARN'; then
     printf 'try.sh: herdr-app check on %s:\n%s\n' "$name" "$out" >&2

@@ -33,6 +33,8 @@ printf 'import { fade } from "./shared/fade.js"; // new\n' > "$repo/mods/tc-chan
 printf 'test\n' > "$repo/mods/tc-changes/panel.test.mjs"
 printf 'export {};\n' > "$repo/shared/fade.js"
 printf 'export {};\n' > "$repo/shared/unused.js"
+printf 'import { wait } from "../agents/wait.mjs";\n' > "$repo/mods/tc-changes/look.mjs"
+mkdir -p "$repo/mods/agents" && printf 'export const wait = 1;\n' > "$repo/mods/agents/wait.mjs"
 
 # The stub's window is open while $tmp/open exists; status prints $tmp/status.json.
 stub="$tmp/herdr-app"
@@ -119,7 +121,7 @@ try wait "$dir" 30 >/dev/null 2>&1 || fail "wait finds the window up opened"
 
 if grep -q new "$home/mods/tc-changes/main.js" && [ -f "$home/mods/tc-changes/shared/fade.js" ] &&
   [ ! -e "$home/mods/tc-changes/shared/unused.js" ] && [ ! -e "$home/mods/tc-changes/panel.test.mjs" ] &&
-  [ -f "$home/mods/agents/mod.json" ]; then
+  [ -f "$home/mods/agents/mod.json" ] && [ -f "$home/mods/agents/wait.mjs" ]; then
   pass "up puts the repo's mod and the shared files it imports over the installed copy, without its tests"
 else
   fail "up copies the mod: $(ls -R "$home/mods" | tr '\n' ' ')"

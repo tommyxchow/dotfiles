@@ -12,8 +12,9 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { repoAt } from "./commits.mjs";
 import { secretIn } from "./secrets.mjs";
+import { letFinish } from "../tc-side/let-finish.mjs";
 
-const GIT_MS = 10_000, GH_MS = 10_000;
+const GIT_MS = 10_000;
 // More lines than a card has room for, each past the longest it can show. A checkout with more changes than FILES is
 // a big move, where any of them says as much as the newest.
 const LINES = 10, WIDE = 160, FILES = 300, READ = 200_000;
@@ -187,7 +188,7 @@ export function jobNames(names) {
 const jobsOf = (jobs) => { const names = jobNames(jobs.map((job) => job.name)); return jobs.map((job, i) => ({ ...job, name: names[i] })); };
 
 // GitHub's checks end with an error code while one runs or fails, with the answer printed all the same.
-const github = (args) => run("gh", args, GH_MS).catch(({ out }) => out);
+const github = (args) => letFinish("gh", args).catch(({ out }) => out);
 // Undefined when GitHub didn't answer, and null for an address that's neither a run nor a pull request.
 export async function runLook(url, ask = github) {
   const [, repo, id] = /^https:\/\/(.+?)\/actions\/runs\/(\d+)/.exec(url) ?? [], [, number] = /\/pull\/(\d+)/.exec(url) ?? [];

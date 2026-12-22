@@ -185,7 +185,8 @@ export class Reader {
       const pushed = await exec("git", ["rev-parse", "--abbrev-ref", "@{upstream}"], { cwd: root }).catch(() => null);
       // A worktree's branch can track the default branch it was cut from, which has no request of its own.
       if (pushed?.code !== 0 || !pushed.stdout.trim().endsWith(`/${branch}`)) { asked.pull = null; return; }
-      const r = await exec("gh", ["pr", "view", "--json", "number,title,body,url"], { cwd: root, timeout: 10000 }).catch(() => null);
+      // Long enough for gh to renew your sign-in first, since one stopped halfway signs you out. Only the first page waits, and not for all of it.
+      const r = await exec("gh", ["pr", "view", "--json", "number,title,body,url"], { cwd: root, timeout: 4 * 60_000 }).catch(() => null);
       let pull = null;
       try { pull = r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { /* Not an answer. */ }
       asked.pull = pull?.title ? pull : null;

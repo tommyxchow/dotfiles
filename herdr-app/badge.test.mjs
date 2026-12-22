@@ -85,7 +85,7 @@ test("commits the session landing them has taken name its branch, until another 
   assert.deepEqual([folderState(mine).joined, folderState(mine).ahead], ["landing", 1]);
   const copied = join(root, "copied"), here = (file) => fileURLToPath(new URL(file, import.meta.url));
   mkdirSync(copied);
-  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"]]) copyFileSync(here(file), join(copied, name));
+  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"], ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"]]) copyFileSync(here(file), join(copied, name));
   assert.equal(JSON.parse(execFileSync("node", [join(copied, "badge.mjs"), "--pipeline", mine], { encoding: "utf8" })).folders[mine].joined, "landing", "as a private window has it");
   writeFileSync(join(mine, "loose"), "");
   assert.equal(folderState(mine).joined, null, "a file changed since is the session's own again");
@@ -164,8 +164,8 @@ test("run as a program, it answers for each folder, and for a repo that isn't on
 });
 
 // A `gh` that is node under another name, so it starts on Windows too, where only a real program
-// does. It notes what it was asked and gives the answer kept for it.
-function withGh(name, answers) {
+// does. It notes what it was asked and gives the answer kept for it, after `slow` milliseconds.
+function withGh(name, answers, slow = 0) {
   const bin = join(root, `${name}-bin`), log = join(bin, "log"), fake = join(bin, "fake.cjs");
   mkdirSync(bin);
   nodeAs(join(bin, "gh"));
@@ -173,6 +173,7 @@ function withGh(name, answers) {
   writeFileSync(fake, `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
+    if (${slow}) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${slow}); require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n"); }
     process.stdout.write(${JSON.stringify(answers)}[args.slice(0, 2).join(" ")] ?? "");
     process.exit(0);
   }`);
@@ -180,7 +181,7 @@ function withGh(name, answers) {
   delete env.Path;
   const script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
   const print = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", env }));
-  return { look: (...folders) => print("--pipeline", ...folders), badge: (folder) => print(folder).pr, asked: () => readFileSync(log, "utf8").trim().split("\n") };
+  return { env, look: (...folders) => print("--pipeline", ...folders), badge: (folder) => print(folder).pr, asked: () => readFileSync(log, "utf8").trim().split("\n") };
 }
 
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
@@ -198,6 +199,18 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
   assert.equal(runs.length, 1);
   assert.deepEqual(prs.map((line) => /--author @me --state \w+/.exec(line)?.[0]).sort(), ["--author @me --state merged", "--author @me --state open"]);
   assert.match(runs[0], /--user someone --event push/);
+});
+
+test("a gh that takes too long is left to finish, since it may be renewing the sign-in, and nothing waits on it", async () => {
+  const { mine } = repos("slow"), began = Date.now();
+  git(mine, "checkout", "-b", "topic");
+  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url)), gh = withGh("slow", { "pr list": "[]" }, 14_000);
+  const said = JSON.parse(execFileSync(process.execPath, [script, mine], { encoding: "utf8", env: gh.env }));
+  assert.match(said.error, /^gh pr list failed: no answer in 10 seconds/);
+  assert.equal(said.branch, "topic", "what git knows is still told");
+  assert.ok(!gh.asked().includes("finished"), `the answer came before gh was done, after ${Date.now() - began}ms`);
+  for (const end = Date.now() + 30_000; !gh.asked().includes("finished") && Date.now() < end;) await new Promise((done) => setTimeout(done, 200));
+  assert.ok(gh.asked().includes("finished"));
 });
 
 test("a push GitHub lists for a fork's checkout as well is only its own repo's, while that one is asked about too", () => {

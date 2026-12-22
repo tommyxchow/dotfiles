@@ -14,6 +14,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinedInto } from "./joined.mjs";
+import { letFinish } from "./let-finish.mjs";
 
 // Git and GitHub answer in under a second here; past this they aren't going to.
 const ASK_MS = 10_000;
@@ -179,7 +180,7 @@ async function leftBehind(folder, head, since) {
 }
 
 // A squash merge leaves the branch's own commits off the main one, so only GitHub knows. Null when it can't say.
-const pullsOf = (folder, branch) => run("gh", ["pr", "list", "--head", branch, "--state", "all", "--limit", "20", "--json", "number,state,headRefOid"], { cwd: folder }).then(JSON.parse).catch(() => null);
+const pullsOf = (folder, branch) => letFinish("gh", ["pr", "list", "--head", branch, "--state", "all", "--limit", "20", "--json", "number,state,headRefOid"], { cwd: folder }).then(JSON.parse).catch(() => null);
 
 // { why, note } for one end of a branch.
 async function wentWhere(folder, sha, branch, { remote, main }, pulls) {
