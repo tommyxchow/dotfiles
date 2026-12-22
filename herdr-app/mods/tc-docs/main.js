@@ -48,7 +48,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
 import { theme, settings, shared, setShared, nextCommand, checking, props, watchFolder, layoutOptions, notify, focused, home, window } from "herdr";
-import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
+import { groupDocs, byTask, taskName, byDay, searchDocs, searchWords, spotsOf, needsYou, statusOf, brief, when, whenIn, readOn, inFull, docLink, findIn, sameMatch, shareAbove, gist, faceOf, tally, beside, handsTo, isReport, verdictIn } from "./docs.js";
+import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
 import { loadDocs, lastDocs, state, firstRun, setDone, setAllDone, askAgain, markRead, markUnread, markSent, markOpened, forgetMarks, marks, lastRead, copyImage, folderThere, isMissing, openDocs, staleDocs, lookedAt, saveNext } from "./store.js";
@@ -102,6 +103,7 @@ import { keepPlace, placeIn, minutesLeft } from "./places.js";
 import { TEXT as TEXT_PX, ROW, FLOAT_PAD, RADIUS, ICON as ICON_PX, dress, lookOf } from "./shared/look.js";
 
 const TICK = 200, READ = 30000, READ_SHORT = 10000, AT_END = 5000, IDLE = 5000, NEAR_END = 160; // Reading, in ms and px.
+const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const SLOW = 400; // How long the first read of the docs takes before the list shows that it's coming.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const ICON = "mods/tc-docs", NAME = 180; // The most room a session's name takes in a row.
@@ -503,6 +505,13 @@ export default class Docs extends View {
     this.waiting = null;
     if (doc) { this.show(doc.key, cx); this.glance = null; } // Nobody may be looking at this tab yet.
     if (this.doc()) this.resume(this.doc());
+    this.closeStale(cx);
+  }
+
+  // Closes the tabs you're through with, never the one on screen or one with words in it that haven't gone. The doc stays
+  // in the list, which says when you read it.
+  closeStale(cx) {
+    this.tidied = Date.now();
     const s = state(), finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && !needsYou(d, s) && !holdsWords(d);
     for (const key of staleDocs(this.docs, finished)) this.close(key, cx);
   }
@@ -922,11 +931,12 @@ export default class Docs extends View {
   reading(cx) {
     const doc = this.doc(), seen = doc && state().seen[doc.key];
     if (!doc) return;
-    if (this.glance?.idle < IDLE) markOpened(doc);
+    const id = `${doc.key}|${doc.hash}`;
+    if (this.glance?.id === id && this.glance.idle < IDLE) markOpened(doc);
     // Marked unread by hand while it's open, here or in another page, it stays so until it's left.
     if (seen !== null) this.keptUnread = true;
     else if (this.keptUnread) return;
-    const scroll = this.scrolls.get(doc.key), y = scroll.offset().y, whole = scroll.content_size().height, id = `${doc.key}|${doc.hash}`;
+    const scroll = this.scrolls.get(doc.key), y = scroll.offset().y, whole = scroll.content_size().height;
     if (this.glance?.id !== id) this.glance = { id, spent: 0, atEnd: 0, idle: IDLE, y }; // Saved again, or back after a reload.
     if (seen === doc.hash) return;
     const glance = this.glance;
@@ -1305,30 +1315,31 @@ export default class Docs extends View {
 
   group(view) { this.view = view; localStorage.setItem("view", view); }
 
-  // A list left open overnight still has yesterday's docs under Today.
+  // A list left open overnight still has yesterday's docs under Today, and its tabs grow old.
   newDay(cx) {
     const today = new Date().toDateString(), turned = this.today && this.today !== today;
     this.today = today;
     if (turned && !this.doc()) cx.notify();
+    if (this.docs && Date.now() - this.tidied > HOUR) { const many = this.open.length; this.closeStale(cx); if (this.open.length < many) cx.notify(); } // For a day nothing is saved on.
   }
 
   // What a row says under its title, with whose doc it is at the far end of that line, as quiet as the
   // time above it. A row with a card keeps to one line, since the card has the rest, and the others
   // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
   // search's hit, which says why it's there on one.
-  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], last = null } = {}) {
-    if ((!words && !name && !app && !lead.length) || (this.short() && !hit)) return [];
+  under(t, id, words, color, { less = 0, hit = false, found = false, name = null, app = null, address = null, carded = false, first: lead = [], last = null, read = null } = {}) {
+    if ((!words && !name && !app && !lead.length && !read) || (this.short() && !hit)) return [];
     const tight = this.tight(), width = this.across().column - less, icon = harnessIcon(t, id, app, Boolean(address)), small = (el) => el.flex_none().text_size(13).text_color(t.dim);
     // Its session, as a way to it while it runs, and only its quiet name once it has closed.
     const from = h_flex().id(`from-${id}`).flex_none().gap(6).items_center().children(icon).children(name ? [small(div()).max_w(NAME).truncate().when(Boolean(address), (e) => e.text_color(t.muted)).child(name)] : [])
       .when(Boolean(address), (e) => e.cursor_pointer().hover((s) => s.opacity(0.75)).map(tipOn(t, `from-${id}`, "Go to this session")).on_click((_e, cx) => { cx.stop_propagation(); goToSession(address); }));
-    const whose = icon.length || name ? [from] : [], room = tight ? 0 : this.whosePx({ name, app });
+    const whose = [...(read && !tight ? [small(div()).child(figures(read, 13))] : []), ...(icon.length || name ? [from] : [])], room = tight ? 0 : this.whosePx({ name, app, read });
     const { first, rest, cut } = twoLines(words, 14, width, room), one = this.short() || carded, lines = (one ? [words] : [first, rest]).filter((line, i) => line || (!i && room));
     // A tight pane gives what kind of doc it is and whose a line of their own, so its words keep theirs.
     const own = tight && (whose.length || lead.length || last) ? [h_flex().h(22).gap(6).items_center().children(lead).children(whose).when(Boolean(last), (e) => e.child(div().flex_1()).child(small(div()).child(last)))] : [];
     return [v_flex().id(`says-${id}`).text_size(14).text_color(color).when(!carded && (this.short() ? Boolean(rest) : cut), (e) => e.map(tipOn(t, `says-${id}`, words))).children(own)
       .children(lines.map((line, i) => h_flex().h(20).line_height("20px").child(this.lit(t, line, 14, width - (i ? 0 : room), found).flex_1())
-        .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).gap(6).items_center().children(whose)))))];
+        .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).gap(BETWEEN).items_center().children(whose)))))];
   }
   // What a row's line has for its words, past its session.
   lineRoom(who, less = 0) { return this.across().column - less - (this.tight() ? 0 : this.whosePx(who)); }
@@ -1338,7 +1349,7 @@ export default class Docs extends View {
     return this.across().column - less - 14 - Math.max(textPx(facts, 13), 54) - beside.reduce((sum, px) => sum + px + 10, 0);
   }
   // How much of a row's line its session takes, with the space before it.
-  whosePx({ name = null, app = null }) { return name || app ? BETWEEN + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
+  whosePx({ name = null, app = null, read = null }) { return name || app || read ? BETWEEN + (read ? figuresPx(read, 13) + (name || app ? BETWEEN : 0) : 0) + (name ? Math.min(Math.ceil(wide(name, 13) * 1.03), NAME) : 0) + (app ? ICON_PX : 0) + (name && app ? 6 : 0) : 0; }
 
   // A row's title with what's beside it: its chip, how many docs, the time. A tight pane cuts most titles
   // at one line, so there it takes two. `taken` is what the time and a button take of the first.
@@ -1386,7 +1397,7 @@ export default class Docs extends View {
         // The top of the doc in short: where it stands, then its first points.
         .when(Boolean(stands) && !said(stands), (e) => e.child(div().when(words.length > 0, (e) => e.font_medium()).child(stands)))
         .children(words.map((point) => h_flex().items_start().gap(10).when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim))).child(div().flex_1().min_w(0).child(listed ? brief(point) : point))))
-        .child(div().text_color(t.dim).child(inFull(at)));
+        .child(v_flex().text_color(t.dim).child(inFull(at)).when(Boolean(readAt(doc)), (e) => e.child(`Read ${inFull(readAt(doc))}`)));
     };
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
     if (this.hushed) return div().id(`row-${id}`).flex_none().child(row);
@@ -1528,7 +1539,7 @@ export default class Docs extends View {
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
     const kept = state(), asking = needsYou(doc, kept), done = asks && !asking, status = statusOf(doc, kept), id = doc.key, quiet = done || (status === "read" && !asks), { pad, gap, text } = this.rowEdge();
-    const carded = !hit && !asks, who = inside ? {} : this.whose(doc), says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
+    const carded = !hit && !asks, seen = !hit && !asks && readAt(doc, kept), who = { ...(inside ? {} : this.whose(doc)), read: seen ? readOn(seen) : null }, says = hit?.place || (asking || asks ? gist(doc) : aboutOf(doc).line), less = inside ? text - pad : 0;
     // How long it is helps choose what to read, so the docs to read say it, and so does one left halfway.
     const facts = [!asks && !this.tight() && ((!quiet && !hit) || minutesLeft(doc)) && this.lasts(doc), this.dated(doc.at, day)].filter(Boolean).join(", ");
     const row = lit(t, `doc-${id}`, h_flex()).on_hover(this.hovering(`doc-${id}`)).py(7).gap(gap).px(pad).items_start().cursor_pointer()
@@ -1537,7 +1548,7 @@ export default class Docs extends View {
       .child(v_flex().flex_1().min_w(0)
         .children(this.headed(t, this.titled(doc, true), { color: quiet ? t.muted : t.foreground, chip: chip ? this.chip(t, doc, quiet) : null, less, found: hit, taken: 66, right: [
           this.dateOrCopy(t, doc, `doc-${id}`, (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at)).min_w(54).flex().justify_end().child(facts), undefined, asks && this.doneButton(t, doc, done))] }))
-        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: this.tight() && minutesLeft(doc) ? this.lasts(doc) : null })));
+        .children(this.under(t, id, says, quiet || hit ? t.dim : t.muted, { less, hit: Boolean(hit?.place), found: hit, ...who, carded, first: chip && this.tight() ? [this.chip(t, doc, quiet)] : [], last: !this.tight() ? null : minutesLeft(doc) ? this.lasts(doc) : who.read })));
     return carded ? this.carded(t, `doc-${id}`, doc, row, says, { room: this.lineRoom(who, less), titleRoom: this.titleRoom(doc, facts, { less, chip }) }) : row;
   }
 

@@ -3711,7 +3711,7 @@ test("tidying up never closes the doc being read, one that changed since, or one
   assert.deepEqual(docs.open, [key("a.md"), key("b.md"), key("c.md")]);
 });
 
-test("an old doc that was only glanced at closes its tab after two days too", async () => {
+test("an old doc that was only glanced at closes its tab after a day too", async () => {
   const { docs, cx } = await open(DOCS, here);
   host.state.shared["tc.docs"].since = Date.now() + 1000;
   docs.show(key("report.md"), cx); docs.show(null, cx);
@@ -3742,16 +3742,51 @@ test("searching lists what it found, best first, and one found by its text opens
   assert.equal(docs.query, "");
 });
 
-test("a doc read and left alone for two days closes its tab, and one that needs you stays", async () => {
-  const { docs, draw, cx } = await open(DOCS, here);
-  for (const name of ["report.md", "asks.md", "report.md"]) { docs.show(key(name), cx); pass(31, { docs, draw, cx }); }
+test("a doc read and left alone for a day closes its tab, with nothing saved meanwhile, and the list says when it was read", async () => {
+  const page = await open(DOCS, here), { docs, draw, cx } = page;
+  for (const name of ["report.md", "asks.md", "report.md"]) { docs.show(key(name), cx); pass(31, page); }
   docs.show(null, cx);
-  const days = (n) => localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: Date.now() - n * 86400000, [key("asks.md")]: Date.now() - n * 86400000 }));
+  const hours = (n) => localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: Date.now() - n * 3600000, [key("asks.md")]: Date.now() - n * 3600000 }));
+  const later = () => { docs.tidied = Date.now() - 3700000; docs.newDay(cx); };
 
-  days(1); await docs.load(cx);
+  hours(23); later();
   assert.deepEqual(docs.open, [key("report.md"), key("asks.md")]);
-  days(3); await docs.load(cx);
-  assert.deepEqual(docs.open, [key("asks.md")]);
+  hours(25); docs.newDay(cx);
+  assert.equal(docs.open.length, 2, "it looks once an hour");
+  docs.active = key("report.md"); later();
+  assert.equal(docs.open.length, 2, "never the one on screen");
+  docs.active = null; later();
+  assert.deepEqual(docs.open, [key("asks.md")], "one that needs you stays");
+  assert.match(text(find(draw(), `doc-${key("report.md")}`)), /Read \d+:\d\d[ap]m/);
+});
+
+test("the list says when a doc was read only for the version that was on screen", async () => {
+  const files = { ...DOCS }, page = await open(files, here), { docs, draw, cx } = page, said = () => /Read \d/.test(text(find(draw(), `doc-${key("report.md")}`)));
+  docs.show(key("report.md"), cx); pass(31, page); docs.show(null, cx);
+  assert.ok(said());
+  files["report.md"] += "\nMore.\n"; await docs.load(cx);
+  assert.ok(!said(), "it has changed since");
+  docs.markAll([`${PLANS}/report.md`], false);
+  assert.equal(statusOf(page, "report.md"), "read");
+  assert.ok(!said(), "a session marked it");
+  docs.show(key("report.md"), cx); pass(31, page);
+  files["report.md"] += "\nAnd more.\n"; await docs.load(cx);
+  docs.markAll([`${PLANS}/report.md`], false); docs.reading(cx); docs.show(null, cx);
+  assert.ok(!said(), "a session marked it while it was left open");
+});
+
+test("a doc read and left alone with a comment that hasn't gone keeps its tab", async () => {
+  const page = await open(DOCS, here), { docs, cx } = page, one = { id: "c1", on: { text: "First line." }, text: "Which font?" };
+  docs.show(key("report.md"), cx); pass(31, page); docs.show(null, cx);
+  localStorage.setItem("looked", JSON.stringify({ [key("report.md")]: 1 }));
+  for (const kept of [{ list: [one] }, { list: [], drafts: [one] }]) {
+    host.state.shared["tc.docs.comments"] = { [key("report.md")]: kept };
+    docs.closeStale(cx);
+    assert.equal(docs.open.length, 1);
+  }
+  host.state.shared["tc.docs.comments"] = { [key("report.md")]: { list: [{ ...one, sent: 1 }] } };
+  docs.closeStale(cx);
+  assert.deepEqual(docs.open, []);
 });
 
 test("the search hears of every doc, newest first, one that's done too", async () => {

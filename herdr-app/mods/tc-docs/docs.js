@@ -356,7 +356,7 @@ const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
 const asksNothing = ({ kind, text }) => kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
 export const isFinished = (doc) => isGuide(doc) || (Boolean(doc.verdict) && (doc.verdict.kind === "paused" || (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") || asksNothing(doc.verdict)));
 
-// `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: true }, done: { key: verdict marked done } }.
+// `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: hash last on screen }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
 // A worker's report counts as read until it's opened, since HQ already passed on what it says, and one
 // that only repeats a doc or a finished doc always does, unless it's marked unread by hand.
@@ -548,6 +548,8 @@ function placeOf(body, low, words) {
 // When a doc was saved, with its time, and the same mid-sentence, as in "Updated yesterday 3:40pm".
 export const when = (at, now = Date.now()) => day(at, { now, time: true });
 export const whenIn = (at) => day(at, { time: true, within: true });
+// What a doc's row says once you've read it: "Read 3:40pm", "Read yesterday", "Read Fri".
+export const readOn = (at) => `Read ${day(at, { within: true })}`;
 
 // A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
 export function inFull(at, now = Date.now()) {

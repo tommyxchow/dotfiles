@@ -203,13 +203,13 @@ function keepLines(key, lines) {
 // then nothing in it has been seen, so there's nothing for a change to be marked against.
 export function markOpened(doc) {
   const s = state();
-  if (s.opened[doc.key]) return;
+  if (s.opened[doc.key]) { if (s.opened[doc.key] !== doc.hash) write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } }); return; }
   const seen = { ...s.seen };
   // A worker's report was read before this, so a glance doesn't make it new.
   if (isReport(doc) && seen[doc.key] !== null && !s.sent[doc.key]) seen[doc.key] = doc.hash;
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
-  write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: true } });
+  write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: lineKeys(doc.body), at: Date.now() });
 }
 export function markRead(doc) { return markAllRead([doc]); }
@@ -254,12 +254,16 @@ export function marks(doc) {
 // When the version that marks() compares with was read, or undefined for one read before times were kept.
 export const lastRead = (doc) => readLines[doc.key]?.[seenAsIs(doc) ? "beforeAt" : "at"];
 
+// When you read the doc as it is now, or undefined while it's unread, or was marked read without this version being opened.
+// One opened before versions were kept is `true`.
+export const readAt = (doc, s = state()) => (s.seen[doc.key] === doc.hash && [true, doc.hash].includes(s.opened[doc.key]) ? readLines[doc.key]?.at : undefined);
+
 // Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
 // that waits with one doc has a list of its own.
 export const openDocs = () => JSON.parse(localStorage.getItem("open") ?? "[]");
-// The open docs nobody has looked at for two days, with nothing left in them to read or answer.
+// The open docs nobody has looked at for a day, with nothing left in them to read or answer.
 // One with no time yet, from before times were kept, starts from now.
-const STALE = 2 * DAY;
+const STALE = DAY;
 export function staleDocs(docs, finished) {
   const looked = JSON.parse(localStorage.getItem("looked") ?? "{}"), open = openDocs(), now = Date.now();
   const times = Object.fromEntries(open.map((key) => [key, looked[key] ?? now]));
