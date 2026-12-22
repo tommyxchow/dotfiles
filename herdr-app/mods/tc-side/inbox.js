@@ -831,8 +831,8 @@ export class Inbox {
     const back = asked ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id) : [];
     const ask = back.length ? `Stopped with the same choices for ${back.join(" and ")}` : doc.ask.replaceAll("`", "").slice(ids.length === 1 && doc.ask.startsWith(`${ids[0]}. `) ? ids[0].length + 2 : 0);
     // Its first question's number leads it, as a question's own does, so it can be found from the number HQ said. All of
-    // them go in the line under the title, or this title would start further in than the others.
-    const words = ids.length > 1 && !back.length ? `${numbersOf(ids)}: ${ask}` : ask;
+    // them go in the line under the title, or this title would start further in than the others, except where its own words have them.
+    const words = ids.length > 1 && !back.length && !doc.ask.startsWith(`${ids[0]}. `) ? `${numbersOf(ids)}: ${ask}` : ask;
     const row = h_flex().id(`needs-${doc.path}`).px(8).py(6).gap(6).flex_none().items_start().rounded(lookOf(t).corner).cursor_pointer()
       .map(lights(t, `needs-${doc.path}`)).when(this.card.open, (el) => el.map(tipOn(t, `needs-${doc.path}`, `${owner.name ? `${owner.name}: ` : ""}${doc.title}. ${ask}`))).on_click((_e, cx) => this.leave(cx, () => openDoc(doc.path)))
       .child(this.start(t, doc.path, ids.length ? number(t, ids[0]) : docMark(t), done))

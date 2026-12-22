@@ -201,14 +201,15 @@ test("an agent stopped on a prompt says what it's for too", async () => {
 });
 
 test("a doc's row starts with the first number it still asks, and says them all under its title", async () => {
-  const drawn = async (ids, sent = []) => {
+  const drawn = async (ids, sent = [], ask = ids.length > 1 ? "Pick a look." : `${ids[0]}. Pick a look.`) => {
     const doc = asking({ questions: ids.map((id) => ({ ...asking().questions[0], id, key: `k${id}` })), to: { ...asking().to, guessed: true } });
-    const { row } = await open({ files: {}, terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], ask: ids.length > 1 ? "Pick a look." : `${ids[0]}. Pick a look.` }], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: Object.fromEntries(sent.map((id) => [`k${id}`, { pick: "a", sent: Date.now() }])) } } } });
+    const { row } = await open({ files: {}, terminals: [], shared: { "tc.docs.needs": [{ ...needs[0], ask }], "tc.docs.questions": [doc], "tc.docs.answers": { [doc.key]: { said: Object.fromEntries(sent.map((id) => [`k${id}`, { pick: "a", sent: Date.now() }])) } } } });
     return [text(row(`start-${PICKS}`)), text(row(`says-${PICKS}`)).split(" · ").at(-1)];
   };
   assert.deepEqual(await drawn(["84", "85", "86", "87", "88", "89", "90", "91"]), ["84", "84–91: Pick a look."]);
   assert.deepEqual(await drawn(["84", "85", "86", "87", "88", "89"], ["84"]), ["85", "85–89: Pick a look."], "one that's answered is off it");
   assert.deepEqual(await drawn(["99"]), ["99", "Pick a look."]);
+  assert.deepEqual(await drawn(["30", "31"], [], "30. Which words? 31. How long?"), ["30", "30. Which words? 31. How long?"], "and once, where the doc's words have them");
   const { numbersOf } = await loadMod("tc-side/inbox.js");
   assert.deepEqual([["99"], ["84", "85"], ["84", "86", "87", "88"], ["1", "3", "5", "7", "8", "9"], []].map(numbersOf), ["99", "84, 85", "84, 86–88", "1, 3 +4", ""]);
 });
