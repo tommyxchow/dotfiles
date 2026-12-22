@@ -61,11 +61,14 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Claude Code turns the advisor off for everyone from January 2027, so this
   sentence can go then. Aliases follow the newest release of each family, so a new model
   needs no edit here. Pin a version or add a suffix like `[1m]` only when the model docs
-  say the bare alias falls short. They do on Amazon Bedrock and Google
-  Cloud's Agent Platform, where `sonnet` and `haiku` resolve to the 4.5
-  models (checked 2026-11-15), so a machine on one of those pins
-  `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL` in its
-  own settings, and the installer warns when they are missing. The one saved
+  say the bare alias falls short. They do for `haiku` on Amazon Bedrock and
+  Google Cloud's Agent Platform, where it resolves to Haiku 4.5, so a machine
+  on one of those pins `ANTHROPIC_DEFAULT_HAIKU_MODEL` in its own settings, and
+  the installer warns when it is missing. From Claude Code 2.1.354 `sonnet`
+  means Sonnet 5.6 there too, except in Bedrock's EU and Asia Pacific regions,
+  which can stay on 4.5 (checked 2026-12-21). Anywhere else, take out an
+  `ANTHROPIC_DEFAULT_SONNET_MODEL` set before then, since it holds the machine
+  on an older Sonnet. The one saved
   effort is `modelSettings.claude-opus-5-5.effortLevel` at `high`, my choice
   (2026-12-01), since Opus 5.5 defaults to `medium`. It is keyed to that model,
   so a newer Opus behind the `opus` alias starts at its own default until I

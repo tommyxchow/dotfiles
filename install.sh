@@ -408,32 +408,36 @@ check_joined_lines() {
 }
 check_joined_lines
 
-# On Amazon Bedrock and Google Cloud's Agent Platform the sonnet and haiku
-# aliases resolve to older models than the Anthropic API gives, so lookups and
-# cheap workers would quietly run on them. The ids differ per provider, so
+# On Amazon Bedrock and Google Cloud's Agent Platform the haiku alias resolves
+# to an older model than the Anthropic API gives, so lookups and cheap workers
+# would quietly run on it. The sonnet alias did too until Claude Code 2.1.354,
+# and a pin from then now holds it back. The ids differ per provider, so
 # each machine pins its own, in its environment or in the env block of its
 # settings file. A session that runs this script passes on whatever its
 # settings files set, managed ones included; a bare shell only shows its own
 # exports, so no line there doesn't mean pinned.
 check_model_pins() {
   local settings="$DOTFILES/.claude/settings.json"
-  local provider="" missing="" var
+  local provider="" var haiku sonnet
+  # What a variable is pinned to, in the environment or in the settings file.
+  pinned() { [ -n "${!1}" ] && printf '%s' "${!1}" || sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$settings" 2>/dev/null; }
   for var in CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX; do
     if [ -n "${!var}" ] || grep -q "\"$var\"" "$settings" 2>/dev/null; then
       provider="$var"
     fi
   done
   [ -n "$provider" ] || return 0
-  for var in ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL; do
-    if [ -z "${!var}" ] && ! grep -q "\"$var\"" "$settings" 2>/dev/null; then
-      missing="$missing $var"
-    fi
-  done
-  if [ -n "$missing" ]; then
-    printf "  WARN  %s is set without%s; sonnet and haiku resolve to older models there, so pin each to the newest id your provider lists\n" "$provider" "$missing"
+  haiku=$(pinned ANTHROPIC_DEFAULT_HAIKU_MODEL)
+  sonnet=$(pinned ANTHROPIC_DEFAULT_SONNET_MODEL)
+  if [ -n "$haiku" ]; then
+    printf "  OK    haiku is pinned for %s\n" "$provider"
   else
-    printf "  OK    sonnet and haiku are pinned for %s\n" "$provider"
+    printf "  WARN  %s is set without ANTHROPIC_DEFAULT_HAIKU_MODEL; haiku resolves to an older model there, so pin it to the newest id your provider lists\n" "$provider"
   fi
+  case "$sonnet" in
+    eu.*|apac.*|jp.*|au.*) ;; # Bedrock can keep the alias on Sonnet 4.5 in these regions.
+    *sonnet-4*|*sonnet-5|*sonnet-5-5*) printf "  WARN  ANTHROPIC_DEFAULT_SONNET_MODEL holds sonnet on %s; the alias means Sonnet 5.6 from Claude Code 2.1.354, so take the pin out\n" "$sonnet" ;;
+  esac
 }
 check_model_pins
 
