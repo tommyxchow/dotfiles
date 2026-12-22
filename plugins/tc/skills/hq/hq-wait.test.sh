@@ -528,6 +528,15 @@ check "a move is told as it was seen" 0 "^t7g stuck-watch: turn 1 to 2, working$
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and one right after it at the next run" 0 "^t7g stuck-watch: turn 2 to 3, done$" "$code" "$out"
 
+# The same for one hc's own news told of, when another wait takes the news of the second.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+(within 30 started; children t7g stuck-watch 3 done >"$stub/ls"; touch "$stub/news-once"; echo '{"children":[{"ended":true,"status":"done","terminal":"t7g","turn":2}],"ended":true,"reason":"children"}' >"$stub/news") &
+out=$(HQ_WATCH_EVERY=60 bash "$hq/hq-wait.sh"); code=$?
+check "a turn hc told of is told" 0 '"turn":2' "$code" "$out"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one that ended right after it at the next run" 0 "^t7g stuck-watch: turn 2 to 3, done$" "$code" "$out"
+
 reset
 children t7g stuck-watch 1 working t7n dotfiles-edits 1 done >"$stub/ls"
 echo '{"ended":true,"reason":"message","children":[]}' >"$stub/news"

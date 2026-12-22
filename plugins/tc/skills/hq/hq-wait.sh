@@ -300,19 +300,22 @@ if children >"$moved.now"; then
   fi
   touch "$before.ok"
 fi
-# hand_off [<file of addresses hc's news named> <what this run reported moved>]:
+# hand_off [<what hc's news named, as "<address> <turn> <status>"> <what this run reported moved>]:
 # leaves the next run this run's first list, with each child it reported moved on.
-# One reported moved goes to the turn that was told, not to where it is by now,
-# since a turn that ended in between is still news.
+# Each goes to the turn that was told, not to where it is by now, since a turn
+# that ended in between is still news.
 hand_off() {
   [ -d "${handoff%/*}" ] && [ -e "$before.ok" ] || return 0
   children >"$moved.now" || : >"$moved.now"
   {
     printf '%s %s %s\n' "$HC_TERMINAL_ID" "${owner:--}" "$(date +%s)"
-    awk 'FILENAME == ARGV[1] { told[$1] = 1; next }
+    awk 'FILENAME == ARGV[1] { told[$1] = $2; as[$1] = $3; next }
       FILENAME == ARGV[2] { turn[$1] = ($3 == "turn") ? $6 + 0 : ""; status[$1] = ($3 == "turn") ? $7 : $3; next }
       FILENAME == ARGV[3] { now[$1] = $0; next }
-      ($1 in told) { if ($1 in now) print now[$1]; next }
+      ($1 in told) {
+        if ($1 in now) { split(now[$1], at, " "); print (told[$1] == "-" || told[$1] == at[3] ? now[$1] : $1 " " $2 " " told[$1] " " as[$1]) }
+        next
+      }
       ($1 in status) { if ($1 in now) print $1, $2, (turn[$1] == "" ? $3 : turn[$1]), status[$1]; next }
       { print }' "${1:-/dev/null}" "${2:-/dev/null}" "$moved.now" "$before"
   } >"$handoff.$$" && mv "$handoff.$$" "$handoff"
@@ -497,7 +500,7 @@ wait "$watch_pid"
 # What HQ is told about, so the next run doesn't tell it again. An answer says
 # nothing of its worker's turn, and has its own time in keep_since.
 : >"$moved.told"
-[ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | .terminal' 2>/dev/null | tr -d '\r' >"$moved.told"
+[ -n "$news" ] && tr -d '\r' <"$out" | jq -r 'select(.reason != "timeout") | .children[]? | select(.ended != false) | "\(.terminal) \(.turn // "-") \(.status // "-")"' 2>/dev/null | tr -d '\r' >"$moved.told"
 hand_off "$moved.told" "$moved"
 # The last look for an answer, after everything slow, since HQ starts no new wait
 # when nothing is left to hear. Docs drops the question a moment before it writes
