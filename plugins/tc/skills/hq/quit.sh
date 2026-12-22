@@ -30,18 +30,17 @@ address=$1
 deadline=${2:-15}
 [ -n "$address" ] || { echo "usage: quit.sh [--unless-moved <turn>] <address> [seconds]" >&2; exit 2; }
 
-# Reads the terminal once into $info, $app, and $state. With --unless-moved it
-# stops the script when the agent moved or can't be read.
+# Reads the terminal once into $app and $state, empty when it can't be. With
+# --unless-moved it stops the script when the agent moved or can't be read.
 read_it() {
-  info=$(hc get "$address" --json 2>/dev/null) || info=""
-  app=$(printf '%s' "$info" | jq -r '.status.app // empty' 2>/dev/null | tr -d '\r')
-  state=$(printf '%s' "$info" | jq -r '.status.state // empty' 2>/dev/null | tr -d '\r')
+  local live now
+  read -r state live now app <<<"$(hc get "$address" --json 2>/dev/null |
+    jq -r '[.status.state, .state, .turn, .status.app] | map(. // "-") | join(" ")' 2>/dev/null | tr -d '\r')"
+  app=${app#-} state=${state#-}
   [ -n "$turn" ] || return 0
   # It may have quit since the last look, and a terminal that has shows no status.
-  live=$(printf '%s' "$info" | jq -r '.state // empty' 2>/dev/null | tr -d '\r')
-  [ -z "$live" ] || [ "$live" = live ] || { echo exited; exit 0; }
-  [ "$(printf '%s' "$info" | jq -r '.turn // empty' 2>/dev/null | tr -d '\r')" = "$turn" ] &&
-    { [ "$state" = idle ] || [ "$state" = done ]; } && return 0
+  case "$live" in "" | - | live) ;; *) echo exited; exit 0 ;; esac
+  [ "$now" = "$turn" ] && { [ "$state" = idle ] || [ "$state" = done ]; } && return 0
   echo moved
   exit 3
 }
@@ -54,7 +53,6 @@ kill_it() {
 }
 
 read_it
-[ -n "$info" ] || kill_it
 # Typed into a session mid-turn, /exit would wait in its queue or reach the
 # turn as a message, so only an idle or done one gets it.
 [ "$app" = claude-code ] || kill_it
