@@ -379,6 +379,13 @@ test("force pushes and database scripts are found in the command, not in its mes
   assert.deepEqual(commandBreaks("git push -f origin main"), ["force push"]);
   assert.deepEqual(commandBreaks("git push --force-with-lease origin stack-2"), ["force push with lease"]);
   assert.deepEqual(commandBreaks("pnpm db:push && pnpm dev"), ["destructive database command"]);
+  for (const command of ["git push -uf origin nav", "git push -fu origin nav", "(cd app && git push -f)"]) assert.deepEqual(commandBreaks(command), ["force push"], command);
+  assert.deepEqual(commandBreaks("git push -u origin fix-f"), []);
+  // The script comes after pnpm's own flags, which can take a value, and its name holds the word whole.
+  for (const command of ["pnpm --filter db db:push", "pnpm --filter=db run db:migrate:deploy", "pnpm -r db:reset", "pnpm -C apps/web dbPush", "npm run resetdb", "npm -w db run migrate", "npm --workspace db run migrate", "pnpm -w db:push"]) {
+    assert.deepEqual(commandBreaks(command), ["destructive database command"], command);
+  }
+  for (const command of ["pnpm run presets", "pnpm dropdown", "pnpm --filter push build", "pnpm -C reset dev"]) assert.deepEqual(commandBreaks(command), [], command);
   assert.deepEqual(commandBreaks('git commit -m "never git push --force or pnpm db:push"'), []);
   assert.deepEqual(commandBreaks("hc send t3 \"$(cat <<'MSG'\nrun pnpm db:push, then git push --force\nMSG\n)\""), []);
 });

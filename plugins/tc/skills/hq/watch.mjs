@@ -170,16 +170,24 @@ export function cookiesIn(text) {
   return [...new Set(pairs.filter(([, name, value]) => !/callback-url|csrf/i.test(name) && /[A-Za-z]/.test(value) && /\d/.test(value)).map(([, name]) => name))];
 }
 
+// The package scripts a command runs, past the manager's own flags. These flags take a value, which
+// is a package or a folder and never the script. npm's -w takes one too, where pnpm's stands alone.
+const MANAGER_FLAG = String.raw`(?:(?:-F|-C|--(?:filter|filter-prod|dir|prefix|cwd))(?:=|\s+)\S+|(?:-w|--workspace)\s+\S+(?=\s+run\s)|(?!(?:-F|-C|--(?:filter|filter-prod|dir|prefix|cwd))\s)-\S+)\s+`;
+const SCRIPT = new RegExp(String.raw`\b(?:pnpm|npm|yarn|bun)\s+(?:${MANAGER_FLAG})*(?:run\s+(?:${MANAGER_FLAG})*)?([\w:.-]+)`, "g");
+const scriptsRun = (text) => [...text.matchAll(SCRIPT)].map(([, script]) => script);
+// Whether a script's name says it changes a database, by its whole words, so presets isn't reset.
+const changesDatabase = (script) => script.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[^a-z]+/).some((word) => /^(?:db)?(?:migrate|push|drop|reset)(?:db)?$/.test(word));
+
 // Rule breaks a shell command shows on its own, without the pnpm guard.
 export function commandBreaks(command, platform = process.platform) {
   const text = stripMessages(command);
   const found = [];
   for (const push of text.matchAll(/\bgit\b[^;&|\n]*?\spush\b([^;&|\n]*)/g)) {
     if (/\s--force-with-lease\b/.test(push[1])) found.push("force push with lease");
-    else if (/\s(?:--force\b|-f\b)|\s\+[\w./-]+/.test(push[1])) found.push("force push");
+    else if (/\s(?:--force\b|-[a-zA-Z]*f[a-zA-Z]*(?![\w-]))|\s\+[\w./-]+/.test(push[1])) found.push("force push");
   }
   if (
-    /\b(?:pnpm|npm|yarn|bun)\s+(?:run\s+)?[\w:-]*(?:migrate|push|drop|reset)[\w:-]*/.test(text) ||
+    scriptsRun(text).some(changesDatabase) ||
     /\b(?:drizzle-kit\s+(?:push|drop|migrate)|prisma\s+(?:migrate\s+(?:reset|deploy|dev)|db\s+push)|supabase\s+db\s+(?:push|reset))\b/.test(text)
   ) {
     found.push("destructive database command");
