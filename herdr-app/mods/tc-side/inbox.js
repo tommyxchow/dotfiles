@@ -736,6 +736,8 @@ export class Inbox {
   choices(t, group, ask, name, answer, room, wide, gone) {
     const last = this.lastNote(ask, answer);
     return v_flex().id(`choices-${name}`).pl(this.lead + 6).pb(6).gap(2).opacity(gone ? 0.5 : 1)
+        // The choices are its doc's, which can ask it the other way around, as "disable" for "enable".
+        .when(Boolean(ask.inDoc) && !sameQuestion(ask.title, ask.inDoc), (box) => box.child(div().id(`in-doc-${name}`).px(8).pb(2).line_height(`${LINE_PX}px`).child(`Its doc asks: ${ask.inDoc}`)))
         .children(ask.options.map((option) => this.choice(t, group, ask, option, name, answer.pick === option.letter, room - LETTER_PX - GAP - 8, answer, gone)))
         .when(Boolean(answer.note?.trim()) && !(answer.sent && answer.pick), (box) => box.child(div().id(`note-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(`Your note: ${answer.note.trim()}`)))
         .when(Boolean(last), (box) => box.child(div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(last)))

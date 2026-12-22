@@ -2287,6 +2287,17 @@ test("docs that asked before yesterday are one quiet line the count leaves out, 
   for (const id of ["answer-count", "answer-clear"]) assert.equal(find(alone.sections.inbox.rail(theme()), id), null);
 });
 
+test("an open question says what its doc asks where that's worded another way, since the choices are the doc's", async () => {
+  const says = async (title) => {
+    const { row, cx } = await answerHQ({ shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking({ questions: [{ ...asking().questions[0], id: "10", title }] })] } });
+    click(row("question-row-10"), cx);
+    const line = row("in-doc-10");
+    return line && text(line);
+  };
+  assert.equal(await says("Which look should the menu lose?"), "Its doc asks: Which look should the menu lose?");
+  assert.equal(await says("Menu look?"), null, "the same question is said once");
+});
+
 test("an answer changed after it was sent stays with its question when the doc is reworded", async () => {
   const q = { key: "k1", id: "10", title: "Menu look", options: [{ letter: "a", label: "three sections", why: "", recommended: true }, { letter: "b", label: "one list", why: "", recommended: false }] };
   const { row, cx } = await answerHQ({ shared: { "tc.docs.needs": needs, "tc.docs.questions": [asking({ questions: [q] })] } });
