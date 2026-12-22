@@ -355,10 +355,10 @@ export class AgentList {
 
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
-  // `beside` is what else its name shares the line with.
-  stands(t, k, status, { room, beside = 0 }) {
+  // `beside` is what else its name shares the line with, and `since` when it began what it's doing, where that's known.
+  stands(t, k, status, { room, beside = 0, since = null }) {
     const id = k?.address ?? "none", state = this.marked(k, status), steps = this.work?.of(k).steps;
-    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps }) : mark(t, state);
+    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps, since }) : mark(t, state);
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
@@ -394,11 +394,11 @@ export class AgentList {
   groupCard(t, label, everyone) {
     const more = everyone.length - GROUP_MOST;
     return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).child(div().text_color(t.dim).child(figures(everyone.length, TEXT))))
-      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name }) => {
+      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since }) => {
         const says = this.says(k, status), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
         return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
           .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says))))
-          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, now: stepState(status, work.wrong) }, { line: CARD_LINE })));
+          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, since, now: stepState(status, work.wrong) }, { line: CARD_LINE })));
       }))
       .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more`)));
   }
@@ -480,7 +480,7 @@ export class AgentList {
         .when(members.length > 0, el => el.child(div().flex_1()))
         .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
         // HQ has no steps, so its state is the mark alone and its line has the room.
-        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, { room, beside })).id(`mark-${a.address}`)))
+        .child((lead ? mark(t, this.marked(k, a.status)) : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at })).id(`mark-${a.address}`)))
       .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), el => el.child(div().pl(indent).child(under)));
     return this.carded(t, k, row, { name: title, status: a.status, since });
@@ -570,7 +570,9 @@ export class AgentList {
     const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
-    this.track(list, now);
+    // HQ's workers have a row of their own only by status, and Home says how long each has been at it in either view. One
+    // that hasn't said its status yet is idle, as in the list, or each draw would read as a change.
+    this.track([...list, ...this.hqs({ list, helpers }).filter(({ terminal: k }) => !listed.has(k.address)).map(({ terminal: k, status }) => ({ address: k.address, status: status ?? "idle" }))], now);
     const top = list.map(a => ({ agent: a, state: status(a) }));
     const byPriority = !groupedBySpace();
     if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
@@ -650,7 +652,7 @@ export class AgentList {
       const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
       // Folded, the ones it counts are named on hover, helpers too.
       const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
-      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean);
+      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name, since: this.changed[a.address].at }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean);
       const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
         .text_color(t.dim).child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.

@@ -42,7 +42,7 @@ function line(t, row, columns, table, clicks) {
       .child(h_flex().size(20).w(ICON).flex_none().items_center().children([app].filter(Boolean)))
       .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, row.name)).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name)))
         .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).map(tipOn(t, `under-${row.id}`, under)).child(under)))))
-    .child(table ? stepsOf(t, row, columns.step, at) : statusBlock(t, row.id, { state: row.state, steps: row.steps, now: at }))
+    .child(table ? stepsOf(t, row, columns.step, at) : statusBlock(t, row.id, { state: row.state, steps: row.steps, since: row.since, now: at }))
     .when(columns.who > 0, (e) => e.child(h_flex().ml(AFTER_STEPS).flex_1().min_w(0).gap(8).items_center().child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, row.state)].filter(Boolean)))
       .child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, who)).child(who))));
 }

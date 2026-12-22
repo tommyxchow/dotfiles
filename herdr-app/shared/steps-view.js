@@ -9,6 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
+import { duration } from "./format.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { isStill } from "./motion.js";
@@ -35,9 +36,10 @@ export const isShipped = (steps) => steps.at(-1).at === "done";
 // six that is, "Review 4 of 6". With no steps it's the state by name.
 // This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. One at it again after
 // its work shipped goes by its state too, since "Shipped" isn't what it's doing. `width` is what the two share.
-export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {}) {
+export function statusWords(t, id, { state, steps, since = null }, { width = STATUS_PX, now = Date.now() } = {}) {
   const byStep = steps && !(isShipped(steps) && LIVE.has(state)), { name, count } = byStep ? whereOf(steps) : { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
-  const end = count;
+  // With no steps, how long it's been at it since `since`, once that's a minute: "1h" and never "1h 48m", which wouldn't fit.
+  const end = count || (!byStep && state === "working" && since && now - since >= 60_000 ? duration(now - since).split(" ")[0] : "");
   return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
     .child(h_flex().w(14).flex_none().justify_center().children([stateMark(t, state)].filter(Boolean)))
     // Quieter than the agent's name, so a list reads down its names.
@@ -46,8 +48,8 @@ export function statusWords(t, id, { state, steps }, { width = STATUS_PX } = {})
 }
 
 // Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (t, id, { state, steps, now }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
-  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps }, { width })))
+export const statusBlock = (t, id, { state, steps, since, now }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
+  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps, since }, { width })))
   .when(Boolean(steps), (el) => el.child(h_flex().h(line).items_center().child(stepLine(t, id, steps, now, width))));
 
 // The marks on their line, `room` px wide. `now` is how the work stands at its step, by a state's name (stepState in

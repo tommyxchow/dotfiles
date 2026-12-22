@@ -315,9 +315,9 @@ test("the table's steps are the marks a row has: filled when done, hollow when s
 });
 
 test("with no room for the table's columns, a row says its step in words over the bar, as the sidebar does", async () => {
-  const page = await mod({ page: "agents", width: 500, ...shared(CLEAR, work([agent("a", "working", { says: "On it" }), agent("b", "idle", { steps: null })])) });
+  const page = await mod({ page: "agents", width: 500, ...shared(CLEAR, work([agent("a", "working", { says: "On it" }), agent("b", "idle", { steps: null }), agent("c", "working", { steps: null, since: Date.now() - 12.5 * 60_000 })])) });
   localStorage.setItem("agents.view", "steps");
-  assert.deepEqual(["a", "b"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 6", "Idle"]);
+  assert.deepEqual(["a", "b", "c"].map((id) => text(page.at(`status-block-${id}`))), ["Build2 of 6", "Idle", "Working12m"]);
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {

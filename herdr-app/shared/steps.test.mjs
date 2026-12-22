@@ -137,6 +137,7 @@ test("a status reads without color: the step and its count, or the state's name 
 test("a status fits the room it asks for, whichever words it has", async () => {
   const { STATUS_PX } = await loadMod("../shared/steps-view.js"), { textPx } = await loadMod("../shared/lines.js"), { figuresPx } = await loadMod("../shared/figures.js"), { stateName } = await loadMod("../shared/work-states.js");
   for (const { id } of STEPS) { const { name, count } = whereOf(stepsOf({ now: id })); assert.ok(14 + 4 + textPx(name, 13) + 4 + figuresPx(count, 13) <= STATUS_PX, `${name} ${count}`); }
-  const { statusWords } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme());
+  const { statusWords } = await loadMod("../shared/steps-view.js"), { dress } = await loadMod("../shared/look.js"), t = dress(theme()), at = Date.now(), lasting = (minutes) => text(statusWords(t, "nav", { state: "working", steps: null, since: at - minutes * 60_000 }, { now: at }));
+  assert.deepEqual([0, 12, 60, 168, 6000].map(lasting), ["Working", "Working12m", "Working1h", "Working2h", "Working4d"], "how long it's been at it, in one unit, since two don't fit");
   for (const id of ["blocked", "wrong", "working", "waiting", "done", "idle"]) assert.ok(14 + 4 + textPx(stateName(id), 13) <= STATUS_PX, id);
 });

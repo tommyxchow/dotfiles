@@ -289,6 +289,44 @@ test("a paneless worker that only watches CI after its turn draws the still mark
   assert.match(text(helper), /Still running: Watch the CI run for 1a2b3c4/);
 });
 
+test("how long HQ's worker has been at it starts again with each turn, by space too", async () => {
+  const at = Date.now(), old = { s: "working", at: at - 26 * 3_600_000 };
+  const worker = (status) => ({ agents: [agent("hq", "working")], spaces: space(["tab-hq"]), shared: { "agents.sort": "grouped" },
+    terminals: [{ address: "hq", state: "live", program: claude, labels: { "tc.agent": "hq" } }, { address: "nav", name: "nav", parent: "hq", state: "live", status, program: claude }] });
+  reset({ ...worker("idle"), localStorage: { "agents.changed": JSON.stringify({ hq: old, nav: old }) } });
+  const { AgentList } = await loadMod("tc-side/agents.js"), list = new AgentList(context().cx, false);
+  list.rows(theme());
+  reset({ ...worker("working") });
+  list.rows(theme());
+  assert.ok(list.forHome().find(({ address }) => address === "nav").since >= at);
+});
+
+test("a worker of HQ's that hasn't said its status yet is kept once, not on every draw", async () => {
+  reset({ agents: [agent("hq", "working")], spaces: space(["tab-hq"]), shared: { "agents.sort": "grouped" },
+    terminals: [{ address: "hq", state: "live", program: claude, labels: { "tc.agent": "hq" } }, { address: "nav", name: "nav", parent: "hq", state: "live", status: null, program: claude }] });
+  const { AgentList } = await loadMod("tc-side/agents.js"), list = new AgentList(context().cx, false);
+  list.rows(theme());
+  const kept = list.changed.nav;
+  list.rows(theme());
+  assert.ok(kept);
+  assert.equal(list.changed.nav, kept);
+});
+
+test("a row with no steps says how long its agent has been working", async () => {
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "blocked")], sidebarWidth: 362,
+    terminals: [{ address: "t1", state: "live" }, { address: "t2", state: "live" }],
+    spaces: space(["tab-t1", "tab-t2"]),
+    localStorage: { "agents.changed": JSON.stringify(Object.fromEntries([["t1", "working"], ["t2", "blocked"]].map(([id, s]) => [id, { s, at: Date.now() - 12.5 * 60_000 }]))) },
+  });
+  const { AgentList } = await loadMod("tc-side/agents.js");
+
+  const list = new AgentList(context().cx, false), rows = list.rows(theme()), says = (id) => text(rows.map((row) => find(row, `mark-${id}`)).find(Boolean));
+
+  assert.equal(says("t1"), "Working12m");
+  assert.equal(says("t2"), "Needs you", "a time there would read as how long it worked");
+});
+
 test("by priority, Waiting sits between Working and Idle and counts its own agents", async () => {
   reset({
     agents: [agent("t1", "working"), agent("t2", "working"), agent("t3", "idle")],
@@ -748,6 +786,8 @@ test("a folded group names only who it counts, and a folded space has the worst 
   assert.deepEqual([text(byState.head), byState.card], ["Needs you1", "Needs you1stuckNeeds you"]);
   const { head: byName, card } = folded({ shared: { "agents.sort": "grouped" } });
   assert.deepEqual([text(byName), card], ["api3", "api3apiWorkingstuckNeeds youcalm"]);
+  const aged = Object.fromEntries(["t1", "stuck"].map((id) => [id, { s: "working", at: Date.now() - 12.5 * 60_000 }])), timed = { "agents.changed": JSON.stringify(aged) }, busy = { ...state.terminals[1], status: "working" };
+  assert.equal(folded({ shared: { "agents.sort": "grouped" }, localStorage: timed, terminals: [state.terminals[0], busy] }).card, "api2apiWorking12mstuckWorking", "with how long, as its row has it, but not for a helper, even one that was an agent once");
   assert.ok(findAll(byName, (n) => [style(n, "bg"), style(n, "text_color")].includes(theme().ansi9)).length, "red, and not the spinner of the one it's under");
   assert.ok(!spins(byName));
 });
