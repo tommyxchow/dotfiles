@@ -558,6 +558,13 @@ test("Escape closes the box and keeps its words, then the picture", async () => 
   assert.match(text(page.at("answer-bar")), /^1 unsent comment/);
 });
 
+test("the box is drawn once, as a picture grows and as it flies back", async () => {
+  const page = await enlarged(), { docs, cx } = page, boxes = () => findAll(page.draw(), (n) => n.elementId === "comment-box").length;
+  docs.zoomed.phase = "growing"; await page.say("Mine"); assert.equal(boxes(), 1);
+  await page.click("comment-add"); docs.closeImage(cx); assert.ok(docs.leaving);
+  docs.comments.edit(docs.doc(), ids()[0]); assert.equal(boxes(), 1);
+});
+
 test("each picture keeps its own words as they step through, and an empty box leaves nothing", async () => {
   const page = await enlarged(), { docs } = page;
   await page.say("On one"); await page.click("zoomed-next");

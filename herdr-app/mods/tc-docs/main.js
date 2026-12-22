@@ -2322,6 +2322,7 @@ export default class Docs extends View {
     if (!view) return;
     if (this.writesOn(view)) this.shutBox();
     view.closed = true; this.zoomed = null;
+    view.writes = null; // On its way back it shows no box, since the page can have it again.
     if (this.held?.until === Infinity) this.held.until = Date.now() + HOLD;
     if (cx && view.set) this.showPicture(view.set);
     if (!cx || !view.size) return;
